@@ -1,0 +1,40 @@
+package httpapi
+
+import (
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/history"
+	"net/http"
+)
+
+type JSON interface {
+	Read(http.ResponseWriter, *http.Request, any) bool
+	Write(http.ResponseWriter, any)
+}
+type Cookies interface {
+	Read(*http.Request) struct{ UID, UUID, Token, Email, BootstrapHint string }
+	DecimalPrefix(string) (int64, bool)
+}
+type Handlers struct {
+	Service history.Service
+	Cookies Cookies
+	JSON    JSON
+}
+
+func (h Handlers) register(out transport.Routes, method, path string, handler http.HandlerFunc) error {
+	id := method + " " + path
+	return out.AddRoute(transport.Route{ID: id, Method: method, Path: path, OperationOwner: "history", OperationName: id, Handle: handler})
+}
+func (h Handlers) Register(out transport.Routes) error {
+	if err := h.register(out, http.MethodPost, "/history/merge", h.Merge); err != nil {
+		return err
+	}
+	return h.register(out, http.MethodGet, "/history/filter", h.Filter)
+}
+func (h Handlers) Merge(w http.ResponseWriter, r *http.Request) {
+	var in history.HistoryEntry
+	if !h.JSON.Read(w, r, &in) {
+		return
+	}
+	c := h.Cookies.Read(r)
+	h.JSON.Write(w, h.Service.Merge(r.Context(), c.UUID, c.Token, in))
+}

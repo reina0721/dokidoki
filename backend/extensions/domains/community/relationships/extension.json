@@ -1,0 +1,127 @@
+{
+  "format": 1,
+  "id": "domains.relationships",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.relationships.read",
+      "register": "RegisterRead",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ],
+      "provides": [
+        {
+          "name": "relationships.following",
+          "version": "1.0.0"
+        },
+        {
+          "name": "relationships.feed-authors",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.relationships.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "transaction.within",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "accounts.subject",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "accounts.session-lock",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "profiles.read",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "profiles.relationship-privacy",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "sessionguard.cookies",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "webpolicy.json",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "POST /feed/following",
+            "POST /feed/unfollowing",
+            "GET /feed/stats",
+            "GET /feed/following/list",
+            "GET /feed/follower/list"
+          ]
+        }
+      ]
+    }
+  ]
+}

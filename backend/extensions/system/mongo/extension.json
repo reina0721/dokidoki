@@ -1,0 +1,68 @@
+{
+  "format": 1,
+  "id": "system.mongo",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "system.mongo.pool",
+      "register": "Register",
+      "load": "Load",
+      "provides": [
+        {
+          "name": "mongo.database",
+          "version": "1.0.0"
+        },
+        {
+          "name": "transaction.within",
+          "version": "1.0.0"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.probes",
+          "major": 1,
+          "ids": [
+            "mongo.primary"
+          ]
+        }
+      ],
+      "accepts": [
+        {
+          "slot": "mongo.setup",
+          "major": 1,
+          "factory": "NewSetups",
+          "method": "AddSetup",
+          "identity": "Identity"
+        }
+      ],
+      "config": [
+        "MONGODB_CLUSTER_HOST",
+        "MONGODB_MAX_POOL_SIZE",
+        "MONGODB_NAME",
+        "MONGODB_PASSWORD",
+        "MONGODB_PROTOCOL",
+        "MONGODB_TIMEOUT",
+        "MONGODB_TLS_CA_BASE64",
+        "MONGODB_TLS_CERT_BASE64",
+        "MONGODB_TLS_KEY_BASE64",
+        "MONGODB_URI",
+        "MONGODB_USERNAME"
+      ]
+    },
+    {
+      "id": "system.mongo.adapters",
+      "register": "RegisterAdapters",
+      "provides": [
+        {
+          "name": "mongo.adapters",
+          "version": "1.0.0"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+package publication
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+)
+
+type Submission struct {
+	Title                            string
+	Parts                            []Part
+	Image                            string
+	Duration                         float64
+	Description, Category, Copyright string
+	PushToFeed, EnsureOriginal       bool
+	Tags                             []TagSnapshot
+	OriginalAuthor, OriginalLink     *string
+	Now                              int64
+}
+
+type Change uint8
+
+const (
+	Approve Change = iota
+	Remove
+	Reconcile
+)
+
+type IndexSource struct {
+	Title, Description, Category, Tags json.RawMessage
+	EncodingError                      error
+}
+
+type ApplyIndex func(context.Context, IndexSource, bool) error
+
+type Store interface {
+	SaveVideoUpload(context.Context, int64, string, Submission) (int64, error)
+	ChangeIndex(context.Context, int64, int64, string, Change, ApplyIndex) error
+}
+
+var (
+	ErrActor   = errors.New("video actor missing")
+	ErrVideoID = errors.New("video ID unavailable")
+	ErrArchive = errors.New("could not save video archive")
+)

@@ -1,0 +1,36 @@
+package store
+
+import (
+	"context"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"strings"
+)
+
+func (s *Store) Logout(ctx context.Context, uuid, token, newToken, hint string, now int64) error {
+	_, err := s.accounts().UpdateOne(ctx, bson.M{"UUID": uuid, "token": token},
+		bson.M{"$set": bson.M{"token": newToken, "userDataBootstrapHint": hint, "editDateTime": now}})
+	return err
+}
+
+// A credential or factor rotation between proof validation and update invalidates the write.
+func (s *Store) changeCredentials(ctx context.Context, previous api.Credentials, changes bson.M) error {
+	filter := bson.M{"UUID": previous.UUID, "token": previous.Token, "emailLowerCase": previous.EmailLower, "passwordHashHash": previous.Password}
+	if previous.Factor != "" {
+		filter["authenticatorType"] = previous.Factor
+	}
+	res, err := s.accounts().UpdateOne(ctx, filter, bson.M{"$set": changes})
+	if err == nil && res.MatchedCount != 1 {
+		return mongo.ErrNoDocuments
+	}
+	return err
+}
+
+func (s *Store) SetEmail(ctx context.Context, previous api.Credentials, email string, now int64) error {
+	return s.changeCredentials(ctx, previous, bson.M{"email": email, "emailLowerCase": strings.ToLower(email), "editDateTime": now})
+}
+
+func (s *Store) SetPassword(ctx context.Context, previous api.Credentials, password, token, hint string, now int64) error {
+	return s.changeCredentials(ctx, previous, bson.M{"passwordHashHash": password, "token": token, "userDataBootstrapHint": hint, "passwordUpdateDateTime": now, "editDateTime": now})
+}

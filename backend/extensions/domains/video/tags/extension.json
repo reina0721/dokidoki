@@ -1,0 +1,114 @@
+{
+  "format": 1,
+  "id": "domains.tags",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.tags.projections",
+      "register": "RegisterProjections",
+      "provides": [
+        {
+          "name": "tags.block-list",
+          "version": "1.0.0"
+        },
+        {
+          "name": "tags.snapshot",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.tags.setup",
+      "register": "RegisterSetup",
+      "requires": [
+        {
+          "name": "mongo.adapters",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "mongo.setup",
+          "major": 1,
+          "ids": [
+            "video-tag"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.tags.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "transaction.within",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "validation.dto",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "patterncheck.classifier",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "webpolicy.json",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "POST /video/tag/create",
+            "GET /video/tag/search",
+            "POST /video/tag/get"
+          ]
+        }
+      ]
+    }
+  ]
+}

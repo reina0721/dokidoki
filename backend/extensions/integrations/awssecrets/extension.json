@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "id": "integrations.awssecrets",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "integrations.awssecrets.read",
+      "register": "Register",
+      "load": "Load",
+      "config": [
+        "AWS_SECRET_REGION",
+        "AWS_SECRET_ACCESS_KEY",
+        "AWS_SECRET_ACCESS_SECRET",
+        "SERVER_ENV"
+      ],
+      "requires": [
+        {
+          "name": "outboundhttp.client",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ],
+      "provides": [
+        {
+          "name": "awssecrets.read",
+          "version": "1.0.0"
+        }
+      ]
+    }
+  ]
+}

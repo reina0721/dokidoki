@@ -1,0 +1,158 @@
+{
+  "format": 1,
+  "id": "domains.rbac",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.rbac.setup",
+      "register": "RegisterSetup",
+      "requires": [
+        {
+          "name": "mongo.adapters",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "mongo.setup",
+          "major": 1,
+          "ids": [
+            "rbac"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.rbac.path",
+      "register": "RegisterPath",
+      "requires": [
+        {
+          "name": "accounts.role-source",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "mongo.database",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ],
+      "provides": [
+        {
+          "name": "rbac.path",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.rbac.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "transaction.within",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "accounts.role-source",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "accounts.roles",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "profiles.read",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "sessionguard.cookies",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "webpolicy.json",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "validation.dto",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "POST /rbac/createRbacApiPath",
+            "DELETE /rbac/deleteRbacApiPath",
+            "GET /rbac/getRbacApiPath",
+            "POST /rbac/createRbacRole",
+            "DELETE /rbac/deleteRbacRole",
+            "GET /rbac/getRbacRole",
+            "POST /rbac/updateApiPathPermissionsForRole",
+            "POST /rbac/adminUpdateUserRole",
+            "GET /rbac/adminGetUserRolesByUid"
+          ]
+        }
+      ]
+    }
+  ]
+}

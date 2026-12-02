@@ -1,0 +1,21 @@
+package client
+
+import (
+	"context"
+
+	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
+)
+
+type Settings struct {
+	Endpoint string
+	Token    string
+}
+
+func Load(ctx context.Context, s configport.Section) (Settings, error) {
+	if err := ctx.Err(); err != nil {
+		return Settings{}, err
+	}
+	endpoint, _ := s.Lookup("CF_STREAM_TUS_ENDPOINT_URL")
+	token, _ := s.Lookup("CF_STREAM_TOKEN")
+	return Settings{Endpoint: endpoint, Token: token}, nil
+}

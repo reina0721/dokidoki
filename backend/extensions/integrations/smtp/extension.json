@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "id": "integrations.smtp",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "integrations.smtp.delivery",
+      "register": "Register",
+      "load": "Load",
+      "config": [
+        "SMTP_ENDPOINT",
+        "SMTP_PORT",
+        "SMTP_USER_NAME",
+        "SMTP_PASSWORD",
+        "DOKIDOKI_EMAIL_SENDER_ADDRESS"
+      ],
+      "provides": [
+        {
+          "name": "mail.delivery",
+          "version": "1.0.0"
+        }
+      ]
+    }
+  ]
+}

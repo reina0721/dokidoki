@@ -1,0 +1,36 @@
+package proof
+
+import (
+	"context"
+	"crypto/subtle"
+	"strings"
+
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
+)
+
+func (s *Service) CheckEmail(ctx context.Context, bound bool, owner, code, purpose string) (store.EmailChallenge, error) {
+	if owner == "" || code == "" || purpose == "" {
+		return store.EmailChallenge{}, invalidFactor
+	}
+	limits := s.Limits.Email
+	if bound {
+		limits = s.Limits.FactorEmail
+	}
+	challenge, err := s.Store.ClaimEmail(ctx, bound, owner, purpose, s.Now(), limits.Attempts, limits.TTL)
+	if err != nil || subtle.ConstantTimeCompare([]byte(challenge.Code), []byte(code)) != 1 {
+		return store.EmailChallenge{}, invalidFactor
+	}
+	return challenge, nil
+}
+
+func (s *Service) emailProof(ctx context.Context, bound bool, owner, code, purpose string) error {
+	challenge, err := s.CheckEmail(ctx, bound, owner, code, purpose)
+	if err != nil {
+		return err
+	}
+	return proofResult(s.Store.ConsumeEmail(ctx, bound, challenge))
+}
+
+func (s *Service) VerifyEmail(ctx context.Context, email, proof, purpose string) error {
+	return s.emailProof(ctx, false, strings.ToLower(email), proof, purpose)
+}

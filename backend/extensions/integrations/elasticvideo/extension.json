@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "id": "integrations.elasticvideo",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "integrations.elasticvideo.index",
+      "register": "Register",
+      "load": "Load",
+      "config": [
+        "ELASTICSEARCH_CLUSTER_HOST",
+        "ELASTICSEARCH_ADMIN_USERNAME",
+        "ELASTICSEARCH_ADMIN_PASSWORD",
+        "ELASTICSEARCH_VIDEO_INDEX"
+      ],
+      "provides": [
+        {
+          "name": "elasticvideo.search",
+          "version": "1.0.0"
+        },
+        {
+          "name": "elasticvideo.write",
+          "version": "1.0.0"
+        }
+      ],
+      "requires": [
+        {
+          "name": "outboundhttp.client",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "id": "integrations.cfimages",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "integrations.cfimages.sign",
+      "register": "Register",
+      "load": "Load",
+      "config": [
+        "CF_IMAGES_ENDPOINT_URL",
+        "CF_IMAGES_TOKEN"
+      ],
+      "provides": [
+        {
+          "name": "images.avatar",
+          "version": "1.0.0"
+        },
+        {
+          "name": "images.video-cover",
+          "version": "1.0.0"
+        },
+        {
+          "name": "images.group-cover",
+          "version": "1.0.0"
+        }
+      ],
+      "requires": [
+        {
+          "name": "outboundhttp.client",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ]
+    }
+  ]
+}

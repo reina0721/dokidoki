@@ -1,0 +1,143 @@
+{
+  "format": 1,
+  "id": "domains.history",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.history.setup",
+      "register": "RegisterSetups",
+      "contributes": [
+        {
+          "slot": "mongo.setup",
+          "major": 1,
+          "ids": [
+            "history"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.adapters",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "domains.history.watch",
+      "register": "RegisterWatch",
+      "provides": [
+        {
+          "name": "history.watch",
+          "version": "1.0.0"
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "mongo.adapters",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "domains.history.http",
+      "register": "RegisterHTTP",
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "POST /history/merge",
+            "GET /history/filter"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "mongo.adapters",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "accounts.subject",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "profiles.read",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "videos.history-lookup",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "validation.dto",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "sessionguard.cookies",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "webpolicy.json",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ]
+    }
+  ]
+}

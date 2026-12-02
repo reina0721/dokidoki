@@ -1,0 +1,254 @@
+{
+  "format": 1,
+  "id": "domains.accounts",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.accounts.identifier",
+      "register": "RegisterIdentifier",
+      "contributes": [
+        {
+          "slot": "validation.rules",
+          "major": 1,
+          "ids": [
+            "uid"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.accounts.setup",
+      "register": "RegisterSetups",
+      "requires": [
+        {
+          "name": "mongo.adapters",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "mongo.setup",
+          "major": 1,
+          "ids": [
+            "accounts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.accounts.subject",
+      "register": "RegisterSubject",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "mongo.adapters",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ],
+      "provides": [
+        {
+          "name": "accounts.subject",
+          "version": "1.0.0"
+        },
+        {
+          "name": "accounts.role-source",
+          "version": "1.0.0"
+        },
+        {
+          "name": "accounts.profile-projection",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.accounts.store",
+      "register": "RegisterStore",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "transaction.within",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ],
+      "provides": [
+        {
+          "name": "accounts.credentials",
+          "version": "1.0.0"
+        },
+        {
+          "name": "account.factor",
+          "version": "1.0.0"
+        },
+        {
+          "name": "accounts.bootstrap",
+          "version": "1.0.0"
+        },
+        {
+          "name": "accounts.roles",
+          "version": "1.0.0"
+        },
+        {
+          "name": "accounts.session-lock",
+          "version": "1.0.0"
+        },
+        {
+          "name": "accounts.issuer",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.accounts.registration",
+      "register": "RegisterRegistration",
+      "requires": [
+        {
+          "name": "accounts.credentials",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "transaction.within",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "verification.proof",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "invitations.claim",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "profiles.seed",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ],
+      "provides": [
+        {
+          "name": "accounts.registration",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.accounts.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "accounts.registration",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "accounts.credentials",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "accounts.subject",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "verification.proof",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "sessionguard.cookies",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "webpolicy.json",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "POST /user/registering",
+            "POST /user/login",
+            "GET /user/existsCheck",
+            "POST /user/update/email",
+            "GET /user/check",
+            "GET /user/logout",
+            "POST /user/update/password",
+            "POST /user/forgot/password"
+          ]
+        }
+      ]
+    }
+  ]
+}

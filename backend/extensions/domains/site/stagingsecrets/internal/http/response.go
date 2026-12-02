@@ -1,0 +1,24 @@
+package endpoint
+
+import (
+	"encoding/json"
+	"net/http"
+)
+
+func writeSecret(jsonBody JSON, w http.ResponseWriter, values map[string]json.RawMessage, err error) {
+	var response struct {
+		Success bool   `json:"success"`
+		Message string `json:"message"`
+		Result  struct {
+			Envs *map[string]json.RawMessage `json:"envs,omitempty"`
+		} `json:"result"`
+	}
+	if err != nil {
+		response.Message = err.Error()
+	} else {
+		response.Success = true
+		response.Message = "获取预生产环境后端环境变量机密成功"
+		response.Result.Envs = &values
+	}
+	jsonBody.Write(w, response)
+}

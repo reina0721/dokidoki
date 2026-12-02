@@ -1,0 +1,127 @@
+package arch_test
+
+import (
+	"encoding/json"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+type ownershipUse struct{ Owner, File string }
+
+func TestSelectedResourceOwnership(t *testing.T) {
+	root := projectRoot(t)
+	selected := selectedLeaves(t, root, "serverfull")
+	collections := map[string]ownershipUse{}
+	configKey := regexp.MustCompile("^[A-Z][A-Z0-9_]+$")
+	for owner := range selected {
+		var manifest struct{ Units []struct{ Config []string } }
+		data, err := os.ReadFile(filepath.Join(root, owner, "extension.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = json.Unmarshal(data, &manifest); err != nil {
+			t.Fatal(err)
+		}
+		keys := map[string]bool{}
+		for _, unit := range manifest.Units {
+			for _, key := range unit.Config {
+				keys[key] = true
+			}
+		}
+		err = fs.WalkDir(os.DirFS(root), owner, func(file string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() && d.Name() == "testdata" {
+				return fs.SkipDir
+			}
+			if d.IsDir() || !strings.HasSuffix(file, ".go") || strings.HasSuffix(file, "_test.go") {
+				return nil
+			}
+			set := token.NewFileSet()
+			src, err := parser.ParseFile(set, filepath.Join(root, file), nil, parser.ParseComments)
+			if err != nil {
+				return err
+			}
+			ast.Inspect(src, func(node ast.Node) bool {
+				call, ok := node.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				fn, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				at := 0
+				switch fn.Sel.Name {
+				case "Documents":
+					at = 1
+				case "Lookup", "Collection":
+				default:
+					return true
+				}
+				if len(call.Args) <= at {
+					return true
+				}
+				lit, ok := call.Args[at].(*ast.BasicLit)
+				if !ok || lit.Kind != token.STRING {
+					return true
+				}
+				name, err := strconv.Unquote(lit.Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				pos := set.Position(lit.Pos()).String()
+				if fn.Sel.Name == "Lookup" {
+					if configKey.MatchString(name) && !keys[name] {
+						t.Error(architectureDiagnostic(pos, name, "declare the configuration input in backend/"+owner+"/extension.json"))
+					}
+					return true
+				}
+				// Sequence documents have distinct per-domain keys in the same collection.
+				if name == "sequence-values" {
+					return true
+				}
+				if previous, found := collections[name]; found && previous.Owner != owner {
+					t.Error(architectureDiagnostic(pos, name, "use the collection owner's narrow projection or write port; other owner "+previous.Owner+" at "+previous.File))
+				} else {
+					collections[name] = ownershipUse{owner, file}
+				}
+				return true
+			})
+			for _, comments := range src.Comments {
+				for _, comment := range comments.List {
+					patterns, ok := strings.CutPrefix(comment.Text, "//go:embed ")
+					if !ok {
+						continue
+					}
+					for _, pattern := range strings.Fields(patterns) {
+						paths, err := fs.Glob(os.DirFS(root), path.Join(path.Dir(file), strings.TrimPrefix(pattern, "all:")))
+						if err != nil || len(paths) == 0 {
+							t.Errorf("%s: unresolved embedded resource %q", set.Position(comment.Pos()), pattern)
+						}
+						for _, match := range paths {
+							if !under(match, owner) {
+								t.Error(architectureDiagnostic(set.Position(comment.Pos()).String(), match, "keep assets within backend/"+owner))
+							}
+						}
+					}
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeMatrixEvidence(t, "collection-owners", collections)
+}

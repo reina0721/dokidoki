@@ -1,0 +1,93 @@
+package settings
+
+import (
+	"cmp"
+	"context"
+	"strconv"
+	"time"
+
+	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
+)
+
+type CodeLimits struct {
+	Creates, Attempts int
+	Cooldown, TTL     time.Duration
+}
+type Verification struct {
+	Email, FactorEmail       CodeLimits
+	TOTPAttempts, TOTPWindow int
+	TOTPLock                 time.Duration
+}
+
+type codeSettings struct {
+	Creates         int
+	Attempts        int
+	CooldownSeconds int
+	TTLMillis       int
+}
+
+type verificationSettings struct {
+	Email          codeSettings
+	FactorEmail    codeSettings
+	TOTPAttempts   int
+	TOTPWindow     int
+	TOTPLockMillis int
+}
+
+func (s codeSettings) limits() CodeLimits {
+	return CodeLimits{Creates: s.Creates, Attempts: s.Attempts, Cooldown: time.Duration(s.CooldownSeconds) * time.Second, TTL: time.Duration(s.TTLMillis) * time.Millisecond}
+}
+
+func (s verificationSettings) limits() Verification {
+	v := Verification{Email: s.Email.limits(), FactorEmail: s.FactorEmail.limits(), TOTPAttempts: s.TOTPAttempts, TOTPWindow: s.TOTPWindow, TOTPLock: time.Duration(s.TOTPLockMillis) * time.Millisecond}
+	return v.WithDefaults()
+}
+
+// WithDefaults also accepts the partial verification settings supplied by embedders.
+func (v Verification) WithDefaults() Verification {
+	v.Email.Creates = cmp.Or(max(0, v.Email.Creates), 3)
+	v.FactorEmail.Creates = cmp.Or(max(0, v.FactorEmail.Creates), 5)
+	for _, c := range []*CodeLimits{&v.Email, &v.FactorEmail} {
+		c.Attempts = cmp.Or(max(0, c.Attempts), 5)
+		c.Cooldown = cmp.Or(max(0, c.Cooldown), 55*time.Second)
+		c.TTL = cmp.Or(max(0, c.TTL), 30*time.Minute)
+	}
+	v.TOTPAttempts = cmp.Or(max(0, v.TOTPAttempts), 5)
+	v.TOTPWindow = cmp.Or(max(0, v.TOTPWindow), 1)
+	v.TOTPLock = cmp.Or(max(0, v.TOTPLock), 30*time.Minute)
+	return v
+}
+
+func Load(ctx context.Context, s configport.Section) (Verification, error) {
+	if err := ctx.Err(); err != nil {
+		return Verification{}, err
+	}
+	var in verificationSettings
+	for _, field := range []struct {
+		key  string
+		dest *int
+	}{
+		{"GENERAL_EMAIL_VERIFICATION_CODE_DAILY_MAX_CREATE_ATTEMPTS", &in.Email.Creates},
+		{"GENERAL_EMAIL_VERIFICATION_CODE_DAILY_MAX_VERIFIER_ATTEMPTS", &in.Email.Attempts},
+		{"GENERAL_EMAIL_VERIFICATION_CODE_COOLINGDOWN_SECONDS", &in.Email.CooldownSeconds},
+		{"GENERAL_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS", &in.Email.TTLMillis},
+		{"GENERAL_2FA_EMAIL_VERIFICATION_CODE_DAILY_MAX_CREATE_ATTEMPTS", &in.FactorEmail.Creates},
+		{"GENERAL_2FA_EMAIL_VERIFICATION_CODE_DAILY_MAX_VERIFIER_ATTEMPTS", &in.FactorEmail.Attempts},
+		{"GENERAL_2FA_EMAIL_VERIFICATION_CODE_COOLINGDOWN_SECONDS", &in.FactorEmail.CooldownSeconds},
+		{"GENERAL_2FA_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS", &in.FactorEmail.TTLMillis},
+		{"GENERAL_2FA_TOTP_VERIFICATION_CODE_DAILY_MAX_VERIFIER_ATTEMPTS", &in.TOTPAttempts},
+		{"TOTP_ADDITIONAL_WINDOWS", &in.TOTPWindow},
+		{"GENERAL_2FA_TOTP_VERIFICATION_CODE_MAX_VERIFIER_COOLINGDOWN_MILLISECONDS", &in.TOTPLockMillis},
+	} {
+		v, ok := s.Lookup(field.key)
+		if !ok || v == "" {
+			continue
+		}
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			return Verification{}, &configport.FieldError{Field: field.key}
+		}
+		*field.dest = n
+	}
+	return in.limits(), nil
+}

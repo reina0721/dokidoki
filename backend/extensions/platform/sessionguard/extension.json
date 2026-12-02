@@ -1,0 +1,55 @@
+{
+  "format": 1,
+  "id": "platform.sessionguard",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "platform.sessionguard",
+      "register": "Register",
+      "provides": [
+        {
+          "name": "sessionguard.decisions",
+          "version": "1.0.0"
+        }
+      ],
+      "requires": [
+        {
+          "name": "accounts.subject",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "rbac.path",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "platform.sessionguard.cookies",
+      "register": "RegisterCookies",
+      "load": "LoadCookies",
+      "config": [
+        "SERVER_ENV",
+        "SERVER_ROOT_URL"
+      ],
+      "provides": [
+        {
+          "name": "sessionguard.cookies",
+          "version": "1.0.0"
+        }
+      ]
+    }
+  ]
+}

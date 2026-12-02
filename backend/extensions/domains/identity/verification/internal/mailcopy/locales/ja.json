@@ -1,0 +1,37 @@
+{
+  "notice": "このコードの有効期限は30分です。他の人に教えないでください。心当たりがない場合は、このメールを無視してください。",
+  "messages": {
+    "SendRegistrationVerificationCode": {
+      "subject": "アカウント登録の確認",
+      "instruction": "次のコードを入力して、DokiDoki のアカウント登録を完了してください。"
+    },
+    "SendChangeEmailVerificationCode": {
+      "subject": "メールアドレス変更の確認",
+      "instruction": "次のコードを入力して、アカウントのメールアドレスの変更を確定してください。"
+    },
+    "SendChangePasswordVerificationCode": {
+      "subject": "パスワード変更の確認",
+      "instruction": "次のコードを入力して、パスワードの変更を確定してください。"
+    },
+    "SendResetPasswordVerificationCode": {
+      "subject": "パスワードの再設定",
+      "instruction": "次のコードを入力して、アカウントの新しいパスワードを設定してください。"
+    },
+    "SendLoginVerificationCode": {
+      "subject": "ログインの確認",
+      "instruction": "次のコードを入力して、DokiDoki にログインしてください。"
+    },
+    "SendDisableUserEmail2FAVerificationCode": {
+      "subject": "メールによる二要素認証の解除",
+      "instruction": "次のコードを入力して、メールによる二要素認証を解除してください。"
+    },
+    "SendGeneral2FAEmailVerificationCode": {
+      "subject": "二要素認証コード",
+      "instruction": "次のコードを入力して、アカウントの二要素認証を完了してください。"
+    },
+    "SendGeneralEmailVerificationCode": {
+      "subject": "メールアドレスの確認",
+      "instruction": "次のコードを入力して、このメールアドレスを確認してください。"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+# Build and release outputs
+/.cache/
+/dist/
+/server
+
+# Go test and debug outputs
+*.test
+coverage.out
+*.prof
+*.pprof
+_debug_bin*

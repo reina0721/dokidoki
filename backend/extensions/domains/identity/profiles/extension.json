@@ -1,0 +1,247 @@
+{
+  "format": 1,
+  "id": "domains.profiles",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.profiles.setup",
+      "register": "RegisterSetups",
+      "requires": [
+        {
+          "name": "mongo.adapters",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "mongo.setup",
+          "major": 1,
+          "ids": [
+            "profiles"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.seed",
+      "register": "RegisterSeed",
+      "provides": [
+        {
+          "name": "profiles.seed",
+          "version": "1.0.0"
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.read",
+      "register": "RegisterRead",
+      "provides": [
+        {
+          "name": "profiles.read",
+          "version": "1.0.0"
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "mongo.adapters",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.names",
+      "register": "RegisterNames",
+      "provides": [
+        {
+          "name": "profiles.names",
+          "version": "1.0.0"
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.relationship-privacy",
+      "register": "RegisterRelationshipPrivacy",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ],
+      "provides": [
+        {
+          "name": "profiles.relationship-privacy",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.http",
+      "register": "RegisterHTTP",
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "POST /user/update/info",
+            "POST /user/self",
+            "POST /user/getUserBootstrapDataByHintController",
+            "GET /user/info",
+            "GET /user/exists",
+            "POST /user/settings",
+            "POST /user/settings/update",
+            "GET /user/checkUsername",
+            "GET /user/blocked/info",
+            "GET /user/adminGetUserInfo",
+            "POST /user/adminEditUserInfo",
+            "POST /user/approveUserInfo",
+            "POST /user/adminClearUserInfo",
+            "POST /user/adminRotationAllUserDataBootstrapHintController"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "mongo.adapters",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "accounts.subject",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "accounts.bootstrap",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "blocking.visibility",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "relationships.following",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "accounts.profile-projection",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "invitations.read",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "sessionguard.cookies",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "webpolicy.json",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "profiles.names",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ]
+    }
+  ]
+}

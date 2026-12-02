@@ -1,0 +1,25 @@
+package fixtures
+
+import (
+	"net/http"
+	"net/url"
+)
+
+// SetSession attaches the UUID and token cookies used by the authenticated site.
+func SetSession(r *http.Request, uuid, token string) {
+	r.AddCookie(&http.Cookie{Name: "uuid", Value: uuid})
+	r.AddCookie(&http.Cookie{Name: "token", Value: token})
+}
+
+func (d *BrowserClient) Cookie(name string) string {
+	u, err := url.Parse(d.Server.URL)
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	for _, c := range d.Client.Jar.Cookies(u) {
+		if c.Name == name {
+			return c.Value
+		}
+	}
+	return ""
+}

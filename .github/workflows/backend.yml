@@ -1,0 +1,57 @@
+name: Backend verification
+on:
+  pull_request:
+  push:
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Linux / ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [verify, race]
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DOKIDOKI_TEST_MONGODB_URI: mongodb://127.0.0.1:27017/?replicaSet=dokidoki-test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      - name: Start dedicated replica set
+        run: |
+          mkdir -p .cache/ci-mongo
+          docker run -d --name dokidoki-ci --network host -v "$PWD/.cache/ci-mongo:/data/db" mongo:8.0.38 --bind_ip 127.0.0.1 --replSet dokidoki-test
+          timeout 90s sh -c 'until docker exec dokidoki-ci mongosh --quiet --eval "db.adminCommand({ping:1}).ok" >/dev/null 2>&1; do sleep 1; done'
+          docker exec dokidoki-ci mongosh --quiet --eval 'rs.initiate({_id:"dokidoki-test",members:[{_id:0,host:"127.0.0.1:27017"}]})'
+          timeout 90s sh -c 'until docker exec dokidoki-ci mongosh --quiet --eval "quit(db.hello().isWritablePrimary ? 0 : 1)"; do sleep 1; done'
+      - name: Verify backend
+        run: make "${{ matrix.target }}"
+      - name: Cross-compile both release targets
+        if: matrix.target == 'verify'
+        run: make release
+      - name: Compare container binaries with the Linux releases
+        if: matrix.target == 'verify'
+        run: |
+          mkdir -p .cache/ci-image
+          export BUILDX_CONFIG="$PWD/.cache/ci-image/buildx"
+          for arch in amd64 arm64; do
+            image="dokidoki-ci:$arch"
+            docker buildx build --platform "linux/$arch" --load --tag "$image" .
+            test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" = "linux/$arch"
+            container=$(docker create --platform "linux/$arch" "$image")
+            trap 'docker rm -f "$container"' EXIT
+            docker cp "$container:/dokidoki" ".cache/ci-image/dokidoki-$arch"
+            cmp ".cache/ci-image/dokidoki-$arch" "dist/dokidoki-linux-$arch"
+            docker rm "$container"
+            trap - EXIT
+          done
+      - name: Stop dedicated replica set
+        if: always()
+        run: docker rm -f dokidoki-ci

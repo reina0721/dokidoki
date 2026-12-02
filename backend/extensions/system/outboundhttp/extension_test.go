@@ -1,0 +1,17 @@
+package outboundhttp
+
+import (
+	"github.com/reina0721/dokidoki/backend/kernel/host"
+	"testing"
+)
+
+type sink struct{ id string }
+
+func (s *sink) Add(u host.Unit) error { s.id = u.ID; return nil }
+func TestRegistersClientOwnerWithoutDialing(t *testing.T) {
+	var s sink
+	c, err := Register(&s)
+	if err != nil || c.Transport == nil || s.id != "system.outboundhttp.client" {
+		t.Fatal(s.id, err)
+	}
+}

@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "id": "domains.greeting",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.greeting.http",
+      "register": "RegisterHTTP",
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "GET /",
+            "HEAD /",
+            "GET /02/koa/hello",
+            "HEAD /02/koa/hello"
+          ]
+        }
+      ]
+    }
+  ]
+}

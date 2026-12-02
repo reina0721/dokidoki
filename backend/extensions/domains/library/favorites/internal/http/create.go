@@ -1,0 +1,40 @@
+package httpapi
+
+import (
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/library/favorites/internal/folders"
+	"net/http"
+)
+
+type JSON interface {
+	Read(http.ResponseWriter, *http.Request, any) bool
+	Write(http.ResponseWriter, any)
+}
+type Cookies interface {
+	Read(*http.Request) struct{ UID, UUID, Token, Email, BootstrapHint string }
+	DecimalPrefix(string) (int64, bool)
+}
+type Handlers struct {
+	Service folders.Service
+	Cookies Cookies
+	JSON    JSON
+}
+
+func (h Handlers) register(out transport.Routes, method, path string, handler http.HandlerFunc) error {
+	id := method + " " + path
+	return out.AddRoute(transport.Route{ID: id, Method: method, Path: path, OperationOwner: "favorites", OperationName: id, Handle: handler})
+}
+func (h Handlers) Register(out transport.Routes) error {
+	if err := h.register(out, http.MethodPost, "/favorites/create", h.Create); err != nil {
+		return err
+	}
+	return h.register(out, http.MethodGet, "/favorites", h.List)
+}
+func (h Handlers) Create(w http.ResponseWriter, r *http.Request) {
+	var in map[string]any
+	if !h.JSON.Read(w, r, &in) {
+		return
+	}
+	c := h.Cookies.Read(r)
+	h.JSON.Write(w, h.Service.CreateFolder(r.Context(), h.uid(c.UID), c.Token, in))
+}

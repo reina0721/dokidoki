@@ -1,0 +1,55 @@
+{
+  "format": 1,
+  "id": "system.http",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "system.http.accept",
+      "register": "Register",
+      "load": "Load",
+      "config": [
+        "SERVER_ENV",
+        "SERVER_HOST",
+        "SERVER_PORT",
+        "SERVER_TLS_MODE",
+        "SSL_CERT",
+        "SSL_KEY"
+      ],
+      "requires": [
+        {
+          "name": "telemetry.logger",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ],
+      "accepts": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "factory": "NewRoutes",
+          "method": "AddRoute",
+          "ownedMethod": "AddOwnedRoute",
+          "identity": "RouteID",
+          "afterContributors": true
+        },
+        {
+          "slot": "transport.http.layers",
+          "major": 1,
+          "factory": "NewLayers",
+          "method": "AddLayer",
+          "ownedMethod": "AddOwnedLayer",
+          "identity": "LayerID",
+          "afterContributors": true
+        }
+      ]
+    }
+  ]
+}

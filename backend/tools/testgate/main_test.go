@@ -1,0 +1,32 @@
+package main
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+)
+
+func TestEventAccounting(t *testing.T) {
+	start := `{"Action":"start","Package":"p"}
+{"Action":"run","Package":"p","Test":"T"}
+{"Action":"output","Package":"p","Output":"private test output"}
+`
+	end := `{"Action":"pass","Package":"p","Test":"T"}
+{"Action":"pass","Package":"p"}`
+	for _, tc := range []struct {
+		name, input string
+		pass        bool
+	}{
+		{"complete", start + end, true}, {"test-skip", start + strings.Replace(end, "pass", "skip", 1), false},
+		{"test-fail", start + strings.Replace(end, "pass", "fail", 1), false}, {"truncated", start, false},
+		{"empty-package", `{"Action":"start","Package":"p"} {"Action":"skip","Package":"p"}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			err := verify(strings.NewReader(tc.input), &out)
+			if (err == nil) != tc.pass || strings.Contains(out.String(), "private") {
+				t.Fatalf("err=%v evidence=%s", err, out.String())
+			}
+		})
+	}
+}

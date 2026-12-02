@@ -1,0 +1,56 @@
+{
+  "format": 1,
+  "id": "domains.stagingsecrets",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.stagingsecrets.http",
+      "register": "RegisterHTTP",
+      "load": "Load",
+      "config": [
+        "SERVER_ENV",
+        "AWS_SECRET_NAME"
+      ],
+      "requires": [
+        {
+          "name": "awssecrets.read",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "webpolicy.json",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "GET /secret/getStgEnvBackEndSecret"
+          ]
+        }
+      ]
+    }
+  ]
+}

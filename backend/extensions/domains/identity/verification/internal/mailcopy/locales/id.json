@@ -1,0 +1,37 @@
+{
+  "notice": "Kode ini berlaku selama 30 menit. Jangan bagikan kode ini kepada siapa pun. Jika Anda tidak mengajukan permintaan ini, abaikan email ini.",
+  "messages": {
+    "SendRegistrationVerificationCode": {
+      "subject": "Konfirmasi pendaftaran",
+      "instruction": "Masukkan kode berikut untuk menyelesaikan pendaftaran akun DokiDoki Anda."
+    },
+    "SendChangeEmailVerificationCode": {
+      "subject": "Konfirmasi perubahan alamat email",
+      "instruction": "Masukkan kode berikut untuk mengonfirmasi perubahan alamat email akun Anda."
+    },
+    "SendChangePasswordVerificationCode": {
+      "subject": "Konfirmasi perubahan kata sandi",
+      "instruction": "Masukkan kode berikut untuk mengonfirmasi perubahan kata sandi Anda."
+    },
+    "SendResetPasswordVerificationCode": {
+      "subject": "Atur ulang kata sandi",
+      "instruction": "Masukkan kode berikut untuk menetapkan kata sandi baru bagi akun Anda."
+    },
+    "SendLoginVerificationCode": {
+      "subject": "Konfirmasi masuk",
+      "instruction": "Masukkan kode berikut untuk masuk ke DokiDoki."
+    },
+    "SendDisableUserEmail2FAVerificationCode": {
+      "subject": "Nonaktifkan autentikasi dua faktor melalui email",
+      "instruction": "Masukkan kode berikut untuk mengonfirmasi bahwa Anda ingin menonaktifkan autentikasi dua faktor melalui email."
+    },
+    "SendGeneral2FAEmailVerificationCode": {
+      "subject": "Kode autentikasi dua faktor",
+      "instruction": "Masukkan kode berikut untuk menyelesaikan langkah verifikasi tambahan bagi akun Anda."
+    },
+    "SendGeneralEmailVerificationCode": {
+      "subject": "Verifikasi alamat email",
+      "instruction": "Masukkan kode berikut untuk memverifikasi alamat email ini."
+    }
+  }
+}

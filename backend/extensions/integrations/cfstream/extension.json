@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "id": "integrations.cfstream",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "integrations.cfstream.create",
+      "register": "Register",
+      "load": "Load",
+      "config": [
+        "CF_STREAM_TUS_ENDPOINT_URL",
+        "CF_STREAM_TOKEN"
+      ],
+      "provides": [
+        {
+          "name": "cfstream.create",
+          "version": "1.0.0"
+        }
+      ],
+      "requires": [
+        {
+          "name": "outboundhttp.client",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "id": "system.config",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "system.config.source",
+      "register": "Register",
+      "configSource": "Source"
+    }
+  ]
+}
+

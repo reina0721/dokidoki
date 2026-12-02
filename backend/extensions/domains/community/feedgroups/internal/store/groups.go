@@ -1,0 +1,62 @@
+package store
+
+import (
+	"context"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
+	"time"
+)
+
+type Database interface{ Database() *mongo.Database }
+type Accounts interface {
+	UIDs(context.Context, []float64) ([]struct {
+		UID  int64
+		UUID string
+	}, error)
+}
+type FeedGroups struct {
+	Database Database
+	Accounts Accounts
+	Tx       transaction.Transactor
+}
+
+func (g *FeedGroups) collection() *mongo.Collection {
+	return g.Database.Database().Collection("feed-groups", options.Collection().SetReadPreference(readpref.Primary()))
+}
+func (g *FeedGroups) GroupAuthors(ctx context.Context, owner, group string) ([]string, error) {
+	var row struct {
+		Authors []string `bson:"uuidList"`
+	}
+	err := g.collection().FindOne(ctx, bson.M{"feedGroupUuid": group, "feedGroupCreatorUuid": owner}, options.FindOne().SetProjection(bson.M{"uuidList": 1})).Decode(&row)
+	if err == nil && row.Authors == nil {
+		return nil, mongo.ErrNoDocuments
+	}
+	return row.Authors, err
+}
+func (g *FeedGroups) Create(ctx context.Context, owner, id, name, cover string, uids []float64) error {
+	members, err := g.resolveMembers(ctx, uids)
+	if err != nil {
+		return err
+	}
+	now := time.Now().UnixMilli()
+	_, err = g.collection().InsertOne(ctx, bson.M{"feedGroupUuid": id, "feedGroupCreatorUuid": owner, "feedGroupName": name, "customCover": cover, "uuidList": members, "isUpdatedAfterReview": true, "editDateTime": now, "createDateTime": now, "__v": 0})
+	return err
+}
+func (g *FeedGroups) List(ctx context.Context, owner string) ([]bson.M, error) {
+	fields := bson.M{"feedGroupUuid": 1, "feedGroupName": 1, "feedGroupCreatorUuid": 1, "uuidList": 1, "customCover": 1, "editDateTime": 1, "createDateTime": 1}
+	cur, err := g.collection().Find(ctx, bson.M{"feedGroupCreatorUuid": owner}, options.Find().SetProjection(fields))
+	if err != nil {
+		return nil, err
+	}
+	rows := []bson.M{}
+	err = cur.All(ctx, &rows)
+	for _, row := range rows {
+		if _, exists := row["uuidList"]; !exists {
+			row["uuidList"] = []string{}
+		}
+	}
+	return rows, err
+}

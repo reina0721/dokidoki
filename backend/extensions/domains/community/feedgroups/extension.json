@@ -1,0 +1,119 @@
+{
+  "format": 1,
+  "id": "domains.feedgroups",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.feedgroups.authors",
+      "register": "RegisterAuthors",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ],
+      "provides": [
+        {
+          "name": "feedgroups.authors",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.feedgroups.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "transaction.within",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "accounts.subject",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "images.group-cover",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "sessionguard.cookies",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "webpolicy.json",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "validation.dto",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "POST /feed/createFeedGroup",
+            "POST /feed/addNewUid2FeedGroup",
+            "POST /feed/removeUidFromFeedGroup",
+            "DELETE /feed/deleteFeedGroup",
+            "GET /feed/getFeedGroupCoverUploadSignedUrl",
+            "POST /feed/createOrEditFeedGroupInfo",
+            "POST /feed/administratorApproveFeedGroupInfoChange",
+            "DELETE /feed/administratorDeleteFeedGroup",
+            "GET /feed/getFeedGroupList"
+          ]
+        }
+      ]
+    }
+  ]
+}

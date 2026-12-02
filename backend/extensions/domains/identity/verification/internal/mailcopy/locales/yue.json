@@ -1,0 +1,37 @@
+{
+  "notice": "呢個驗證碼喺 30 分鐘內有效，唔好話畀其他人知。如果唔係你提出呢個要求，可以唔使理呢封電郵。",
+  "messages": {
+    "SendRegistrationVerificationCode": {
+      "subject": "確認註冊",
+      "instruction": "請輸入下面嘅驗證碼，完成 DokiDoki 帳戶註冊。"
+    },
+    "SendChangeEmailVerificationCode": {
+      "subject": "確認更改電郵地址",
+      "instruction": "請輸入下面嘅驗證碼，確認更改帳戶嘅電郵地址。"
+    },
+    "SendChangePasswordVerificationCode": {
+      "subject": "確認更改密碼",
+      "instruction": "請輸入下面嘅驗證碼，確認更改帳戶密碼。"
+    },
+    "SendResetPasswordVerificationCode": {
+      "subject": "重設密碼",
+      "instruction": "請輸入下面嘅驗證碼，幫帳戶設定新密碼。"
+    },
+    "SendLoginVerificationCode": {
+      "subject": "確認登入",
+      "instruction": "請輸入下面嘅驗證碼，登入 DokiDoki。"
+    },
+    "SendDisableUserEmail2FAVerificationCode": {
+      "subject": "關閉電郵雙重認證",
+      "instruction": "請輸入下面嘅驗證碼，確認關閉電郵雙重認證。"
+    },
+    "SendGeneral2FAEmailVerificationCode": {
+      "subject": "雙重認證驗證碼",
+      "instruction": "請輸入下面嘅驗證碼，完成帳戶嘅雙重認證。"
+    },
+    "SendGeneralEmailVerificationCode": {
+      "subject": "驗證電郵地址",
+      "instruction": "請輸入下面嘅驗證碼，驗證呢個電郵地址。"
+    }
+  }
+}

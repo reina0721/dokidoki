@@ -1,0 +1,2 @@
+# Keep backend build inputs and embedded assets reproducible across checkouts.
+/backend/** text=auto eol=lf

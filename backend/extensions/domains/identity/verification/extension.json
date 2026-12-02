@@ -1,0 +1,214 @@
+{
+  "format": 1,
+  "id": "domains.verification",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.verification.runtime",
+      "register": "RegisterRuntime",
+      "load": "Load",
+      "config": [
+        "GENERAL_EMAIL_VERIFICATION_CODE_DAILY_MAX_CREATE_ATTEMPTS",
+        "GENERAL_EMAIL_VERIFICATION_CODE_DAILY_MAX_VERIFIER_ATTEMPTS",
+        "GENERAL_EMAIL_VERIFICATION_CODE_COOLINGDOWN_SECONDS",
+        "GENERAL_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS",
+        "GENERAL_2FA_EMAIL_VERIFICATION_CODE_DAILY_MAX_CREATE_ATTEMPTS",
+        "GENERAL_2FA_EMAIL_VERIFICATION_CODE_DAILY_MAX_VERIFIER_ATTEMPTS",
+        "GENERAL_2FA_EMAIL_VERIFICATION_CODE_COOLINGDOWN_SECONDS",
+        "GENERAL_2FA_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS",
+        "GENERAL_2FA_TOTP_VERIFICATION_CODE_DAILY_MAX_VERIFIER_ATTEMPTS",
+        "TOTP_ADDITIONAL_WINDOWS",
+        "GENERAL_2FA_TOTP_VERIFICATION_CODE_MAX_VERIFIER_COOLINGDOWN_MILLISECONDS"
+      ],
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "transaction.within",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "account.factor",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ],
+      "provides": [
+        {
+          "name": "verification.runtime",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.verification.proof",
+      "register": "RegisterProof",
+      "requires": [
+        {
+          "name": "verification.runtime",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ],
+      "provides": [
+        {
+          "name": "verification.proof",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.verification.templates",
+      "register": "RegisterTemplates",
+      "provides": [
+        {
+          "name": "verification.templates",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.verification.mail",
+      "register": "RegisterMail",
+      "requires": [
+        {
+          "name": "verification.runtime",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "verification.templates",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "mail.delivery",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ],
+      "provides": [
+        {
+          "name": "verification.mail",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.verification.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "verification.proof",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "verification.runtime",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "verification.mail",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "webpolicy.json",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "sessionguard.cookies",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "GET /user/checkUserHave2FAByEmail",
+            "GET /user/checkUserHave2FAByUUID",
+            "POST /user/createTotpAuthenticator",
+            "POST /user/createEmailAuthenticator",
+            "POST /user/confirmUserTotpAuthenticator",
+            "DELETE /user/deleteTotpAuthenticatorByTotpVerificationCodeController",
+            "DELETE /user/deleteUserEmailAuthenticator",
+            "POST /user/sendGeneral2FAEmailVerificationCode",
+            "POST /user/sendGeneralEmailVerificationCode"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.verification.setup",
+      "register": "RegisterSetup",
+      "requires": [
+        {
+          "name": "mongo.adapters",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "mongo.setup",
+          "major": 1,
+          "ids": [
+            "factors"
+          ]
+        }
+      ]
+    }
+  ]
+}

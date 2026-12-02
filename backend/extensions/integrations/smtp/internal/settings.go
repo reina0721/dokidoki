@@ -1,0 +1,28 @@
+package smtpconfig
+
+import (
+	"context"
+
+	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
+)
+
+type SMTP struct {
+	Host     string `env:"SMTP_ENDPOINT"`
+	Port     string `env:"SMTP_PORT"`
+	Username string `env:"SMTP_USER_NAME"`
+	Password string `env:"SMTP_PASSWORD"`
+	From     string `env:"DOKIDOKI_EMAIL_SENDER_ADDRESS"`
+}
+
+func Load(ctx context.Context, s configport.Section) (SMTP, error) {
+	if err := ctx.Err(); err != nil {
+		return SMTP{}, err
+	}
+	var v SMTP
+	v.Host, _ = s.Lookup("SMTP_ENDPOINT")
+	v.Port, _ = s.Lookup("SMTP_PORT")
+	v.Username, _ = s.Lookup("SMTP_USER_NAME")
+	v.Password, _ = s.Lookup("SMTP_PASSWORD")
+	v.From, _ = s.Lookup("DOKIDOKI_EMAIL_SENDER_ADDRESS")
+	return v, nil
+}

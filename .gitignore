@@ -1,0 +1,30 @@
+# Local workspace
+/.references/
+/AGENTS.md
+/.cache/
+/dist/
+node_modules/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Local tool output
+go.work
+go.work.sum
+*.exe
+*.log
+
+# Editor and OS files
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+Desktop.ini

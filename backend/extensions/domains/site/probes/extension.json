@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "id": "domains.probes",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.probes.http",
+      "register": "RegisterHTTP",
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "GET /healthz",
+            "GET /readyz"
+          ]
+        }
+      ],
+      "accepts": [
+        {
+          "slot": "transport.http.probes",
+          "major": 1,
+          "factory": "NewChecks",
+          "method": "AddProbe",
+          "ownedMethod": "AddOwnedProbe",
+          "identity": "ProbeID",
+          "afterContributors": true
+        }
+      ]
+    }
+  ]
+}
