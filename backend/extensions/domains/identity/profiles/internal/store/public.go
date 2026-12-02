@@ -3,16 +3,17 @@ package store
 import (
 	"context"
 	"errors"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/identity"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/profile"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"time"
 )
 
 func (p *Profiles) SaveProfile(ctx context.Context, uuid string, uid int64, patch profile.Fields) (profile.Fields, error) {
-	return oneProfile(p.Adapter.Documents(p.Database.Database(), "user-infos").FindOneAndUpdate(ctx, bson.M{"UUID": uuid, "uid": uid}, bson.M{"$set": patch, "$setOnInsert": bson.M{"createDateTime": time.Now().UnixMilli()}}, options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)))
+	return oneProfile(p.Adapter.Documents(p.Database.Database(), "user-infos").FindOneAndUpdate(ctx, bson.M{"UUID": uuid, "uid": uid}, bson.M{"$set": patch, "$setOnInsert": bson.M{"createDateTime": clock.Now(p.Clock).UnixMilli()}}, options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)))
 }
 
 type Names struct{ Database Source }

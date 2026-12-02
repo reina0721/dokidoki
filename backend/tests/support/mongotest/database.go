@@ -8,19 +8,26 @@ import (
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/event"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // MongoDatabase creates a disposable database on the configured test replica set.
 // A zero timeout uses the test's own context until its cleanup begins.
-func MongoDatabase(t *testing.T, timeout time.Duration) (context.Context, *mongo.Database) {
+func MongoDatabase(t testing.TB, timeout time.Duration) (context.Context, *mongo.Database) {
+	t.Helper()
+	return MongoDatabaseWithMonitor(t, timeout, nil)
+}
+
+// MongoDatabaseWithMonitor allows a test to examine commands issued on its own client.
+func MongoDatabaseWithMonitor(t testing.TB, timeout time.Duration, monitor *event.CommandMonitor) (context.Context, *mongo.Database) {
 	t.Helper()
 	uri := os.Getenv("DOKIDOKI_TEST_MONGODB_URI")
 	if uri == "" {
 		t.Fatal("DOKIDOKI_TEST_MONGODB_URI must identify a writable, dedicated test replica set")
 	}
-	client, err := mongo.Connect(options.Client().ApplyURI(uri).SetServerSelectionTimeout(5 * time.Second))
+	client, err := mongo.Connect(options.Client().ApplyURI(uri).SetMonitor(monitor).SetServerSelectionTimeout(5 * time.Second))
 	if err != nil {
 		t.Fatal(err)
 	}

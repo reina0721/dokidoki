@@ -3,11 +3,11 @@ package persistence
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/discussion"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"time"
 )
 
 func (d Discussion) RemoveComment(ctx context.Context, uuid string, uid int64, id float64, route string, admin bool) error {
@@ -32,7 +32,7 @@ func (d Discussion) RemoveComment(ctx context.Context, uuid string, uid int64, i
 				return discussion.ErrCommentOwner
 			}
 		}
-		row["_operatorUUID_"], row["_operatorUid_"], row["editDateTime"], row["__v"] = uuid, uid, time.Now().UnixMilli(), 0
+		row["_operatorUUID_"], row["_operatorUid_"], row["editDateTime"], row["__v"] = uuid, uid, clock.Now(d.Clock).UnixMilli(), 0
 		if _, err = d.DB.Database().Collection("removed-video-comments").InsertOne(tx, row); err != nil {
 			return err
 		}

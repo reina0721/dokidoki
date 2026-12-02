@@ -10,12 +10,14 @@ import (
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
+
+	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
 )
 
 func TestProductAcceptsExternalIdentityAndVerification(t *testing.T) {
 	f := platformCheckout(t, "identity-replacement")
 	fixture := filepath.Join(f.root, "tests/arch/testdata/identity-replacement")
-	if err := os.CopyFS(f.dir, os.DirFS(fixture)); err != nil {
+	if err := testcheckout.Copy(f.dir, fixture); err != nil {
 		t.Fatal(err)
 	}
 	consumers := func() map[string]string {
@@ -54,10 +56,40 @@ func TestProductAcceptsExternalIdentityAndVerification(t *testing.T) {
 	if err = os.WriteFile(name, append(data, '\n'), 0644); err != nil {
 		t.Fatal(err)
 	}
-	f.catalog("generate", "serverfull", 0)
-	f.catalog("check", "serverfull", 0)
-	out := f.command("three external providers over real HTTP", "go", []string{"test", "-mod=readonly", "-count=1", "-v", "./tests/identityreplacement"}, 0)
-	if !bytes.Contains(out, []byte("--- PASS: TestLiveIdentityReplacements ")) || !maps.Equal(original, consumers()) {
-		t.Fatalf("consumer source or expected evidence changed: %s", out)
+	verify := func(step string) {
+		t.Helper()
+		f.catalog("generate", "serverfull", 0)
+		f.catalog("check", "serverfull", 0)
+		out := f.databaseTest(step, "identityreplacement")
+		if !bytes.Contains(out, []byte("--- PASS: TestLiveIdentityReplacements ")) ||
+			!bytes.Contains(out, []byte("--- PASS: TestUnknownProofFailuresOverHTTP ")) ||
+			bytes.Contains(out, []byte("private-proof-provider-fixture")) || !maps.Equal(original, consumers()) {
+			t.Fatal("consumer sources, public projection or diagnostics changed")
+		}
 	}
+	verify("three external providers over real HTTP")
+
+	// A v1 JSON provider may publish only webpolicy.json. The newer access
+	// layer must still start, preserve wire responses and observe HTTP results.
+	path := filepath.Join(f.dir, "extensions/platform/webpolicy/extension.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest spi.Manifest
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	for i, unit := range manifest.Units {
+		if unit.ID == "platform.webpolicy.json" {
+			manifest.Units[i].Register = "RegisterJSON"
+			manifest.Units[i].Provides = slices.DeleteFunc(unit.Provides, func(p spi.Capability) bool { return p.Name != "webpolicy.json" })
+		}
+	}
+	raw, err = json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeRemovalFile(t, path, append(raw, '\n'))
+	verify("original v1 JSON provider without the optional observer")
 }

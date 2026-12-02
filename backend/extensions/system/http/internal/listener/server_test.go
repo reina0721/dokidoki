@@ -1,9 +1,11 @@
 package listener
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -215,5 +217,44 @@ func TestForcedCloseWaitsForInFlightRepair(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("listener did not finish after repair")
+	}
+}
+
+type diagnosticCapture chan []byte
+
+func (c diagnosticCapture) Write(raw []byte) (int, error) {
+	c <- bytes.Clone(raw)
+	return len(raw), nil
+}
+
+func TestNetHTTPReportsOnlyTheStaticServerDiagnostic(t *testing.T) {
+	s, _ := newServer(t, Config{Address: "127.0.0.1:0", TLSMode: "proxy"}, func() (http.Handler, error) {
+		return http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("private-diagnostic-fixture") }), nil
+	}, t.Context())
+	lines := make(diagnosticCapture, 4)
+	s.log = slog.New(slog.NewJSONHandler(lines, &slog.HandlerOptions{Level: slog.LevelError}))
+	if err := s.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := s.Stop(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
+	client := &http.Client{Timeout: 3 * time.Second}
+	defer client.CloseIdleConnections()
+	resp, err := client.Get("http://" + s.running.socket.Addr().String() + "/private-path")
+	if err == nil {
+		resp.Body.Close()
+		t.Fatal("net/http panic handling unexpectedly returned a response")
+	}
+	select {
+	case line := <-lines:
+		var event struct{ Msg string }
+		if err := json.Unmarshal(line, &event); err != nil || event.Msg != "HTTP server error" || bytes.Contains(line, []byte("private")) || bytes.Contains(line, []byte("goroutine")) || bytes.Contains(line, []byte("127.0.0.1")) {
+			t.Fatalf("net/http input escaped the diagnostic boundary: %q", line)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("net/http did not use the instance diagnostic handler")
 	}
 }

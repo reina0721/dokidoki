@@ -1,7 +1,6 @@
 package arch_test
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -16,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
 )
 
 type permissionCounter struct{ file, signature, name string }
@@ -90,7 +91,7 @@ func TestFullProfileRequiresPathPermissionBeforeIO(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			f := platformCheckout(t, "matrix4-rbac-"+mode)
 			copyFrom := filepath.Join(f.root, "tests/arch/testdata/permissionprobe")
-			if err := os.CopyFS(filepath.Join(f.dir, "cmd", "permissionprobe"), os.DirFS(copyFrom)); err != nil {
+			if err := testcheckout.Copy(filepath.Join(f.dir, "cmd", "permissionprobe"), copyFrom); err != nil {
 				t.Fatal(err)
 			}
 			countPermissionResources(t, f.dir)
@@ -141,20 +142,22 @@ func TestFullProfileRequiresPathPermissionBeforeIO(t *testing.T) {
 			}
 			strict := f.catalog("check", "serverfull", want)
 			candidate := f.binary("permissionprobe")
-			listener, err := net.Listen("tcp", "127.0.0.1:0")
-			if err != nil {
-				t.Fatal(err)
-			}
-			port := listener.Addr().(*net.TCPAddr).Port
-			if err = listener.Close(); err != nil {
-				t.Fatal(err)
-			}
-			t.Setenv("DOKI_RBAC_HTTP_PORT", strconv.Itoa(port))
-			_, db := mongotest.MongoDatabase(t, 60*time.Second)
-			t.Setenv("DOKI_RBAC_DB_NAME", db.Name())
 			countDir := t.TempDir()
-			t.Setenv("DOKI_RBAC_COUNTER_DIR", countDir)
-			runtime := f.command("start serverfull", candidate, []string{"serverfull"}, want)
+			env := []string{"DOKI_RBAC_COUNTER_DIR=" + countDir}
+			if mode == "matching" {
+				listener, err := net.Listen("tcp", "127.0.0.1:0")
+				if err != nil {
+					t.Fatal(err)
+				}
+				port := listener.Addr().(*net.TCPAddr).Port
+				if err = listener.Close(); err != nil {
+					t.Fatal(err)
+				}
+				_, db := mongotest.MongoDatabase(t, 60*time.Second)
+				env = append(env, "DOKI_RBAC_HTTP_PORT="+strconv.Itoa(port), "DOKI_RBAC_DB_NAME="+db.Name(),
+					"DOKIDOKI_TEST_MONGODB_URI="+os.Getenv("DOKIDOKI_TEST_MONGODB_URI"))
+			}
+			runtime := f.command("start serverfull", candidate, []string{"serverfull"}, want, env...)
 			observed := permissionCounts(t, countDir)
 			if mode == "matching" {
 				for _, k := range []string{"config", "pool", "listener", "smtp"} {
@@ -180,13 +183,10 @@ func TestFullProfileRequiresPathPermissionBeforeIO(t *testing.T) {
 				}
 				exe := f.binary("server")
 				out := f.command("production server preflight", exe, nil, 1)
-				if !bytes.Contains(out, []byte("rbac.path@1")) {
-					t.Fatal("command lost preflight failure", string(out))
-				}
+				assertSafeAssemblyFailure(t, out, nil)
 			}
 			minimalDir := t.TempDir()
-			t.Setenv("DOKI_RBAC_COUNTER_DIR", minimalDir)
-			f.command("start minimal", candidate, []string{"minimal"}, 0)
+			f.command("start minimal", candidate, []string{"minimal"}, 0, "DOKI_RBAC_COUNTER_DIR="+minimalDir)
 			for k, n := range permissionCounts(t, minimalDir) {
 				if k != "config" && n != 0 {
 					t.Fatalf("minimal constructed %s", k)

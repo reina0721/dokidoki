@@ -191,7 +191,7 @@ func (a *App) step(ctx context.Context, n *node, phase string) error {
 	} else {
 		n.state = "Initializing"
 	}
-	scope := &resourceScope{app: a, node: n, phase: phase}
+	scope := &resourceScope{app: a, node: n, phase: phase, done: ctx.Done()}
 	a.mu.Unlock()
 	var err error
 	var pending <-chan error

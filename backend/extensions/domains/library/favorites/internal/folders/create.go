@@ -2,8 +2,9 @@ package folders
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"go.mongodb.org/mongo-driver/v2/bson"
-	"time"
 	"unicode/utf16"
 )
 
@@ -25,6 +26,8 @@ type Folders interface {
 	ListFavorites(context.Context, int64) ([]map[string]any, error)
 }
 type Service struct {
+	Clock    clock.Source
+	Policy   admission.Policy
 	Store    Folders
 	Accounts Accounts
 }
@@ -41,7 +44,7 @@ func (s Service) CreateFolder(ctx context.Context, uid int64, token string, fiel
 	if !s.signed(ctx, uid, token) {
 		return Reply{Message: "创建收藏夹失败，用户校验失败"}
 	}
-	now := time.Now().UnixMilli()
+	now := clock.Now(s.Clock).UnixMilli()
 	doc := bson.M{"_id": bson.NewObjectID(), "__v": 0, "creator": uid, "editor": bson.A{}, "favoritesTitle": title, "favoritesVisibility": -1, "favoritesCreateDateTime": now, "createDateTime": now, "editDateTime": now}
 	for _, key := range []string{"favoritesCover", "favoritesBio"} {
 		if v, ok := fields[key]; ok {
@@ -57,6 +60,9 @@ func (s Service) CreateFolder(ctx context.Context, uid int64, token string, fiel
 			return Reply{Message: "创建收藏夹失败，数据存储时出错"}
 		}
 		doc["favoritesVisibility"] = n
+	}
+	if !admission.AllowOrigin(ctx, s.Policy, admission.Guarded) {
+		return Reply{Message: "创建收藏夹失败，用户校验失败"}
 	}
 	row, err := s.Store.CreateFavorites(ctx, doc)
 	if err != nil {

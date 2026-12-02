@@ -10,7 +10,7 @@
   "units": [
     {
       "id": "platform.sessionguard",
-      "register": "Register",
+      "register": "BindAdmission",
       "provides": [
         {
           "name": "sessionguard.decisions",
@@ -33,12 +33,20 @@
             "minMinor": 0,
             "maxMinor": 0
           }
-        }
+        },
+        {
+          "name": "audit.recorder",
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "optional": true,
+          "fallback": "empty"
+        },
+        {"name":"admission.policy","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
       ]
     },
     {
       "id": "platform.sessionguard.cookies",
-      "register": "RegisterCookies",
+      "register": "BindCookies",
+      "requires": [{"name":"time.clock","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}],
       "load": "LoadCookies",
       "config": [
         "SERVER_ENV",

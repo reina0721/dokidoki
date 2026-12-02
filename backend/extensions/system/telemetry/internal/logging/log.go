@@ -3,7 +3,6 @@ package logging
 import (
 	"context"
 	"log/slog"
-	"os"
 
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
 )
@@ -25,8 +24,4 @@ func Level(ctx context.Context, section configport.Section) (slog.Level, error) 
 	default:
 		return 0, &configport.FieldError{Field: "LOG_LEVEL"}
 	}
-}
-
-func New(level slog.Level) *slog.Logger {
-	return slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level}))
 }

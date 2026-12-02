@@ -3,13 +3,13 @@ package persistence
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"time"
 )
 
-func updateVoteDocuments(tx context.Context, db *mongo.Database, own bson.M, canonical string, video, uid int64, uuid string, down, active bool) (bool, error) {
+func (d Discussion) updateVoteDocuments(tx context.Context, db *mongo.Database, own bson.M, canonical string, video, uid int64, uuid string, down, active bool) (bool, error) {
 	target, opposite := db.Collection("video-comment-upvotes"), db.Collection("video-comment-downvotes")
 	if down {
 		target, opposite = opposite, target
@@ -22,7 +22,7 @@ func updateVoteDocuments(tx context.Context, db *mongo.Database, own bson.M, can
 	if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
 		return false, err
 	}
-	now := time.Now().UnixMilli()
+	now := clock.Now(d.Clock).UnixMilli()
 	retire := bson.M{"$set": bson.M{"invalidFlag": true, "editDateTime": now}}
 	if _, err = target.UpdateMany(tx, own, retire); err != nil {
 		return false, err

@@ -1,6 +1,6 @@
 # 架构守卫与 CI 判定
 
-当前 `TestExtensionCompositionBoundary` 扫描 `cmd`、`internal` 下的生产 Go 文件，禁止宿主外使用若干 Fx API；它跳过测试文件，也不检查导入的传递依赖。旧整站测试构造器就能在 `fixtures_test.go` 中重新把所有业务装在一起。目标守卫把**导入与类型、构建闭包、运行行为**分别检查。下述目录与规则是未来实施规格，本次不创建检查工具。 [现有守卫](../../../backend/internal/platform/host/boundary_test.go) · [现有测试入口](../../../backend/internal/handler/fixtures_test.go)
+生产发行的静态与动态门禁集中在 tests/arch。TestSourceBoundaries 遍历含测试和条件文件的 Go 源码，跳过 .cache、dist、.git、testdata；负例及实验目录另由专门测试检查。TestBindingAndRuntimeTypes 对当前构建目标的叶与 cmd/server 做类型及注册调用检查。下表列出约束与具体覆盖边界。[源码与退役检查](../../../backend/tests/arch/imports_test.go) · [注册调用图与违规样本](../../../backend/tests/arch/thin_entry_test.go) · [替身组合检查](../../../backend/tests/arch/composition_test.go)
 
 ## 源码与类型检查
 
@@ -8,13 +8,13 @@
 |---|---|
 | kernel 只导入标准库，contracts 只导入标准库及 kernel | 扫描两个独立模块全部源码、`_test.go`、外部测试包、条件编译文件及生成文件。用 Go 标准包元数据确认来源；按 Go import 路径核对允许闭包。kernel 的生命周期、状态与事件公共类型也禁止引入具体传输、驱动、认证 DTO 和站点字段。例如用标准 `net/http` 作为强制 Start 参数仍违反边界。 |
 | 产品命令、装配器与叶子各有唯一职责 | `cmd/server` 只能进入发行装配入口或其形态包，不能自己打开数据库、安装某域路由或构造外部客户端。通用装配器只处理协议与构造计划。允许知晓多个域实际包的代码限于指定形态目录中由生成器复算验证的绑定文件。不能仅凭 `// Code generated` 字样放行任意代码。 |
-| 叶子间不越过私有边界 | Go 编译器拒绝跨别的叶子 `internal/` 导入；架构测试再拒绝业务实现、测试夹具或根包直接 import 另一叶的实现。需要提供者目录可被实际删除的消费者，其常驻源码也不能 import 对方 `api`；由本域窄接口与选中形态的静态适配完成绑定。检查别名 import、点导入、匿名副作用 import，报告来源包、目标包及所属扩展。 |
+| 叶子间不越过私有边界 | Go 编译器拒绝跨别的叶子 `internal/` 导入；架构测试再拒绝业务实现、测试夹具或根包直接 import 另一叶的实现。不同叶的源码（含测试）也不能直接 import 对方 `api`；由本域窄接口与选中形态的静态适配完成绑定。检查别名 import、点导入、匿名副作用 import，报告来源包、目标包及所属扩展。 |
 | 运行期无法查询依赖 | 每个叶按装配入口、业务执行包、资源适配包及后台任务边界标明职责。handler、用例和 repo 不得持有或返回 `kernel/bind` 作用域、装配上下文、宿主资源集合，不能接收万能 `Resolve`/按键取服务的函数。用类型信息追踪别名、字段、函数参数/返回值和被调用符号，不能只搜方法名。后台任务可以接收自己的受限监督/上报端口；请求只用标准 ctx、窄能力和显式业务参数。 |
-| context 不承载服务或凭据容器 | 对 `context.WithValue`、读取自定义 ctx 键及包装帮助函数的调用按符号审查。允许不可变操作标识、追踪传播以及驱动自己的事务/会话派生；发现全量配置、服务注册表、数据库连接池、原始 token 或整份 DTO 的写入即失败。接口值和闭包可能隐藏数据，另用代码评审与真实事务测试补足。 |
-| 登记、选择和配置不能绕行 | 禁止包级 `init` 挂路由或扩展、全局注册表、隐式构造业务客户端、在请求期重新读全局环境。按目标平台识别实际挂载或开资源的调用，校对它是否归声明所有者。迁移中的旧桥只允许在明确阶段及范围内存在。CI 的错误列出 owner、符号、文件位置和该阶段应使用的入口。 |
+| context 不承载服务或凭据容器 | `executionViolation` 识别到叶或服务命令直接引用标准库 `context.WithValue` 或 `context.Context.Value` 就报错，含对函数的直接取值。现行操作标识使用 `kernel/operation`，事务沿驱动派生的 ctx 传递。新增追踪传播要按相同边界验证。第三方包装、接口动态派发与载荷的业务含义还需评审及专项用例。 |
+| 登记、选择和配置不能绕行 | 禁止包级 `init` 挂路由或扩展、全局注册表、隐式构造业务客户端、在请求期重新读全局环境。按目标平台识别实际挂载或开资源的调用，校对它是否归声明所有者。TestFinalRetirement 检查已退役的横向目录与依赖。CI 的错误列出 owner、符号、文件位置和该阶段应使用的入口。 |
 | 防止新的横向公共目录 | 新增跨域公共类型要标明所有者。对启用形态比对修改的集合、业务 env 键、嵌入资源和路由贡献的归属。不能靠给 `model` 或 `repository` 改名重新聚集多个业务。联合查询须使用提供者的公开投影；允许哪些聚合片段由领域契约及回归测试确定。 |
 
-实现入口规划在 `backend/tests/arch/`，静态扫描优先用标准库 `go/parser`、`go/ast`、`go/types` 与工具链导出的包信息解析符号。需要按目标组合载入多包时可评估仅供工具使用的 `go/packages`。诊断定位到文件、行、接收方包和被引用符号。将故意违规的微型源码放入架构测试自己的 `testdata/` 验证检查器能报错，其中包括伪装的生成文件、重命名的绑定器、间接导入和散落在测试包的备用注册器。 [检查工具的依赖范围](../05-tech-stack/evaluation-matrix.md) · [Go AST](https://pkg.go.dev/go/ast)
+这些规则组合 AST、Go 工具链导出类型和编译闭包；类型调用检查具有明确的符号集，不能代替检查接口动态派发、字符串拼装或业务权限语义。TestSelectedResourceOwnership 检查 serverfull 选中的叶、字面配置键与集合名、embed 资源归属；动态读取和 Mongo 查询逻辑需要 owner 测试。高风险动作名、引用种类需在叶内静态声明，TestSourceBoundaries 检查实际使用，TestAuditDeclarationExamples 覆盖别名和正反例。[审计声明守卫](../../../backend/tests/arch/audit_declarations_test.go)[资源所有权](../../../backend/tests/arch/ownership_test.go) · [编译闭包](../../../backend/tests/arch/closure_test.go)
 
 ### 薄入口和内部深度如何验收
 
@@ -31,12 +31,10 @@
 
 ## CI 与行为门槛
 
-| 时点 | 触发与校验 |
+| 门禁 | 当前执行的检查 |
 |---|---|
-| P0 固定旧边界 | 拍下当前 107 个业务方法/路径及两探针、两显式 HEAD 的独立验收输入，记录已知旧横向引用、归属与退出批次。旧合同放在迁移证据中，不能由被测新清单生成预期结果。 [外部契约](../../distill-spec.md) |
-| P1 接入守卫 | 把 `tools/extcatalog` 的只读陈旧检查、`tests/arch` 静态检查、三模块检查、最小测试宿主启动/停止接到正常 CI。必须能拦住上述故意违规样本。生成文件缺失或过期时给出目标形态及需要重生成的路径。 |
-| P2–P5 逐批收紧 | 允许未迁移的源路径仅使用具体 owner、符号及截止批次表示，随每个所有者交付移除例外。新域、生成文件、测试替身不继承旧桥的豁免。测试覆盖依赖逆序回收、启动失败未监听、取消后等待有界补偿及慢订阅者背压。检查热路径不发生二次构造。 |
-| P6 完成 | 删除旧桥、横向目录和阶段例外，重新核对 Fx/dig 的实际依赖。运行真实副本集、上游协议替身、发布镜像和停机验证。对外契约、数据库终态及副作用都要独立断言。完整站点中的陈旧或缺必需项不能被测试跳过。 |
+| 发行与兼容 | TestCheckedInCatalogs 比较入库生成源，TestProductInventoryBeforeStartup 核对独立冻结的路由预期，setup 顺序另验。缺单元、孤儿贡献与路径权限提供者必须在业务 I/O 前暴露。[闭包与发行](../../../backend/tests/arch/closure_test.go) · [路由底账](../../../backend/tests/compat/route_inventory_test.go) · [权限提供者](../../../backend/tests/arch/permission_provider_test.go) |
+| 卸除与替换 | TestIndependentKernelCommand、TestExternalArchiveConsumption 用独立模块运行；TestProductWithoutDomains、TestPlatformRemoveNativeHTTP、TestFavoritesPhysicalRemoval 实际改动隔离副本；TestPlatformSubstituteOutbound 验真实调用记录。原有去 HTTP 夹具使用内存适配器。另有[真实 Mongo 池无 HTTP 的独立发行](../foundation-review/evidence/04-readiness.md)与[只读维护命令](../foundation-review/evidence/16-data-governance.md)。[独立消费](../../../backend/tests/arch/archive_consumer_test.go) · [去域和传输](../../../backend/tests/arch/p2_platform_test.go) · [出站替换](../../../backend/tests/arch/p2_outbound_test.go) |
+| 三模块及发布 | 工作区 check 比较 profile 生成结果；verify 先 vet，再用 testgate 和专用可写副本集验三个模块及零跳过。race 运行两个独立模块及产品 extensions/compat；release 生成五个命令的本机及 Linux 双架构实物。CI 从同一入口验证每件的构建信息、依赖与 SBOM，并检查文档链接和标题。[任务](../../../backend/Taskfile.yml) · [测试门禁](../../../backend/tools/testgate/main.go) · [CI](../../../.github/workflows/backend.yml) |
 
-CI 配置和薄脚本只调用上述共同入口，不自行列举业务域。架构测试输出到 `backend/.cache/`，发布到 `backend/dist/`。`.references/` 的固定源码仅作静态对照。这些门槛衡量未来实现，本阶段的可核实成果限于对当前源代码和文档内部一致性的审查。 [评审索引](../README.md) · [仓库约定](../../../AGENTS.md)
-
+测试临时数据与本地证据放在 `backend/.cache/`，发布产物位于 `backend/dist/`。P0–P6 各时期用途见[历史验收](../06-migration-and-acceptance/review-and-gates.md)，新批次验证及回退见[共同门禁](../foundation-review/gates.md)。

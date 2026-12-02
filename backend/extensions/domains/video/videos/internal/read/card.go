@@ -2,6 +2,10 @@ package read
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
 	"time"
 )
@@ -50,6 +54,8 @@ type SearchIndex interface {
 	Search(context.Context, string) ([]int64, error)
 }
 type Service struct {
+	Clock       clock.Source
+	Admission   admission.Policy
 	Store       api.Reader
 	Accounts    Accounts
 	Following   Following
@@ -59,10 +65,11 @@ type Service struct {
 	SearchIndex SearchIndex
 }
 
-func videoList(success bool, message string, videos []Row) Reply {
+func videoList(ctx context.Context, result transport.Result, message string, videos []Row) Reply {
+	transport.ReportResult(ctx, result)
 	if videos == nil {
 		videos = []Row{}
 	}
 	n := len(videos)
-	return Reply{Success: success, Message: message, VideosCount: &n, Videos: &videos}
+	return Reply{Success: result == transport.Succeeded, Message: message, VideosCount: &n, Videos: &videos}
 }

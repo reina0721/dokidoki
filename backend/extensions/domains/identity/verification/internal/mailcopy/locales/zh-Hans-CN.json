@@ -1,5 +1,13 @@
 {
   "notice": "验证码 30 分钟内有效，请勿转告他人。如果你没有发起此操作，可以忽略这封邮件。",
+  "expiryV2": {
+    "notice": "验证码 {duration}内有效，请勿转告他人。如果你没有发起此操作，可以忽略这封邮件。",
+    "minute": "分钟",
+    "second": "秒",
+    "millisecond": "毫秒",
+    "separator": " ",
+    "pluralSuffix": ""
+  },
   "messages": {
     "SendRegistrationVerificationCode": {
       "subject": "确认注册",

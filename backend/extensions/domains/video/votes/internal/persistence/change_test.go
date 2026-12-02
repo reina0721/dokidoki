@@ -5,6 +5,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/internal/ballot"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/principals"
@@ -12,10 +13,15 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
+type voteClock struct{ time.Time }
+
+func (c voteClock) Now() time.Time { return c.Time }
+
 func TestOppositeVotesSerializeAndRestoreAccountLockAndVoteClock(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	a := mongoadapters.ForDatabase(db)
-	l := Ledger{DB: a, Tx: a, Locks: principals.New(t, a)}
+	at := time.UnixMilli(1893455999123)
+	l := Ledger{DB: a, Tx: a, Locks: principals.New(t, a), Clock: voteClock{at}}
 	if err := Ensure(ctx, db, a); err != nil {
 		t.Fatal(err)
 	}
@@ -42,6 +48,9 @@ func TestOppositeVotesSerializeAndRestoreAccountLockAndVoteClock(t *testing.T) {
 	}
 	if n, err := l.ChangeVideoVote(ctx, 8, "viewer", "valid", false, true); n != 1 || err != nil {
 		t.Fatal(n, err)
+	}
+	if err := db.Collection(upvotes).FindOne(ctx, bson.M{"UUID": "viewer", "videoId": 8, "upvoteTime": 21, "editDateTime": at.UnixMilli(), "invalidFlag": true}).Err(); err != nil {
+		t.Fatal("retired vote has incorrect business timestamps", err)
 	}
 	if err := db.Collection(upvotes).FindOne(ctx, bson.M{"UUID": "foreign", "invalidFlag": false, "upvoteTime": 14}).Err(); err != nil {
 		t.Fatal(err)

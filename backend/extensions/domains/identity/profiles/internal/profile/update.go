@@ -2,10 +2,10 @@ package profile
 
 import (
 	"context"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/fields"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/identity"
-
-	"time"
 )
 
 func (s Service) Update(ctx context.Context, actor string, patch Fields) Reply {
@@ -33,7 +33,7 @@ func (s Service) Update(ctx context.Context, actor string, patch Fields) Reply {
 	patch["username"] = name
 	patch["isUpdatedAfterReview"] = true
 	patch["editOperatorUUID"] = actor
-	patch["editDateTime"] = time.Now().UnixMilli()
+	patch["editDateTime"] = clock.Now(s.Clock).UnixMilli()
 	row, err := s.Store.SaveProfile(ctx, actor, uid, fields.WithIDs(patch))
 	if err != nil {
 		return Reply{Message: "更新用户信息失败，没有返回用户数据"}

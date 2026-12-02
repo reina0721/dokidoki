@@ -1,37 +1,75 @@
 package mailcopy
 
 import (
-	"bytes"
-	"fmt"
+	"errors"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/reina0721/dokidoki/backend/contracts/expression"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/maillocale"
 )
 
-type Email struct {
-	Subject string
-	HTML    string
+type Email = api.Email
+
+// Catalog presents exactly one owner's templates, with the same rendering
+// implementation in both the assembled release and standalone callers.
+type Catalog struct {
+	load func() (expression.View, error)
 }
 
-// RenderVerificationEmail renders a verification code exactly as supplied,
-// including leading zeroes. Only embedded copy can determine the subject.
-func (library *Catalog) RenderVerificationEmail(clientLanguage, scenario, code string) (Email, error) {
-	c, err := library.load()
-	if err != nil {
-		return Email{}, err
-	}
-	locale := NormalizeLocale(clientLanguage)
-	pack := c.packs[locale]
-	msg, ok := pack.Messages[scenario]
-	if !ok {
-		return Email{}, fmt.Errorf("unknown verification email scenario %q", scenario)
-	}
-	var body bytes.Buffer
-	err = c.template.Execute(&body, struct {
-		Locale      string
-		Instruction string
-		Code        string
-		Notice      string
-	}{locale, msg.Instruction, code, pack.Notice})
-	if err != nil {
-		return Email{}, err
-	}
-	return Email{Subject: "DokiDoki · " + msg.Subject, HTML: body.String()}, nil
+// New builds a standalone catalog for a release without a shared renderer.
+func New() *Catalog {
+	return &Catalog{load: sync.OnceValues(func() (expression.View, error) { return expression.Compile(Resource()) })}
 }
+
+// FromView borrows the initialized scope; it never opens the owner files.
+func FromView(view expression.View) *Catalog {
+	return &Catalog{load: func() (expression.View, error) { return view, nil }}
+}
+
+func (c *Catalog) Validate() error {
+	_, err := c.load()
+	return err
+}
+
+func (c *Catalog) RenderVerificationEmail(clientLanguage, scenario, code string) (Email, error) {
+	return c.RenderMail(maillocale.Select(clientLanguage), scenario, code, 0, false)
+}
+
+func (c *Catalog) RenderMail(language maillocale.Choice, scenario, code string, ttl time.Duration, effectiveExpiry bool) (Email, error) {
+	view, err := c.load()
+	if err != nil {
+		return Email{}, err
+	}
+	if !slices.Contains(scenarios[:], scenario) {
+		return Email{}, unknownScenario{}
+	}
+	locale := language.Tag()
+	// Only the HTML program needs the verification code.
+	subject, err := view.Render(locale, scenario, "subject", nil)
+	if err != nil {
+		return Email{}, errors.New("verification email subject unavailable")
+	}
+	program := "html"
+	params := map[string]string{"Code": code}
+	if effectiveExpiry && ttl != 30*time.Minute {
+		if ttl <= 0 {
+			return Email{}, errors.New("invalid verification email expiry")
+		}
+		program = "html-v2"
+		params["TTLCount"], params["TTLUnit"], params["TTLPlural"] = expiryQuantity(locale, ttl)
+	}
+	body, err := view.Render(locale, scenario, program, params)
+	if err != nil {
+		return Email{}, errors.New("verification email body unavailable")
+	}
+	return Email{Subject: subject, HTML: body}, nil
+}
+
+// A caller-selected scenario outside the owner's catalog is a business rejection.
+type unknownScenario struct{}
+
+func (unknownScenario) Error() string          { return "verification email subject unavailable" }
+func (unknownScenario) BusinessRejected() bool { return true }

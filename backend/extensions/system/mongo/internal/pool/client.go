@@ -26,6 +26,15 @@ func clientOptions(cfg Config) *options.ClientOptions {
 	return opts
 }
 
+func (p *Pool) options() *options.ClientOptions {
+	opts := clientOptions(p.config)
+	if p.observer != nil {
+		opts.SetMonitor(commandMonitor(p.observer))
+		opts.SetPoolMonitor(checkoutMonitor(p.observer))
+	}
+	return opts
+}
+
 func disconnect(ctx context.Context, client *mongo.Client) error {
 	closeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()

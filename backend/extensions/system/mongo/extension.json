@@ -10,8 +10,16 @@
   "units": [
     {
       "id": "system.mongo.pool",
-      "register": "Register",
+      "register": "RegisterPool",
       "load": "Load",
+      "requires": [
+        {
+          "name": "telemetry.observe",
+          "range": { "major": 1, "minMinor": 0, "maxMinor": 0 },
+          "optional": true,
+          "fallback": "empty"
+        }
+      ],
       "provides": [
         {
           "name": "mongo.database",
@@ -20,15 +28,6 @@
         {
           "name": "transaction.within",
           "version": "1.0.0"
-        }
-      ],
-      "contributes": [
-        {
-          "slot": "transport.http.probes",
-          "major": 1,
-          "ids": [
-            "mongo.primary"
-          ]
         }
       ],
       "accepts": [
@@ -55,13 +54,31 @@
       ]
     },
     {
+      "id": "system.mongo.readiness",
+      "register": "RegisterReadiness",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": { "major": 1, "minMinor": 0, "maxMinor": 0 }
+        }
+      ],
+      "provides": [
+        {
+          "name": "mongo.primary-probe",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
       "id": "system.mongo.adapters",
-      "register": "RegisterAdapters",
+      "register": "BindAdapters",
       "provides": [
         {
           "name": "mongo.adapters",
           "version": "1.0.0"
-        }
+        },
+        {"name":"mongo.sequence","version":"1.0.0"},
+        {"name":"mongo.stable-key","version":"1.0.0"}
       ]
     }
   ]

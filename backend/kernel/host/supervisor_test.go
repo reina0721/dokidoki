@@ -8,15 +8,65 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/kernel/host"
+	"github.com/reina0721/dokidoki/backend/kernel/operation"
 )
+
+func TestSupervisedTasksHaveIndependentOperations(t *testing.T) {
+	type privateKey struct{}
+	start, cancel := context.WithCancel(operation.With(context.WithValue(t.Context(), privateKey{}, "startup-only"),
+		operation.Info{Owner: "caller", Name: "start", CorrelationID: "caller-id", TraceLink: "caller-trace"}))
+	defer cancel()
+	seen := make(chan context.Context, 4)
+	plan := host.Plan{Units: []host.Unit{{ID: "runner.node", Start: func(_ context.Context, _ host.ResourceScope, scope host.TaskScope) error {
+		if err := host.Once(scope, "once", true, func(ctx context.Context) error { seen <- ctx; return nil }); err != nil {
+			return err
+		}
+		return scope.Go("worker", true, func(ctx context.Context) error {
+			seen <- ctx
+			<-ctx.Done()
+			return ctx.Err()
+		})
+	}}}}
+	for range 2 {
+		app := newApp(t, plan, host.Options{Owners: map[string]string{"runner.node": "declared-owner"}})
+		if err := app.Start(start); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := app.Stop(context.Background()); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	cancel()
+	ids := map[string]bool{}
+	counts := map[string]int{}
+	for range 4 {
+		ctx := requireWithin(t, seen)
+		info, ok := operation.From(ctx)
+		if !ok || ctx.Err() != nil || ctx.Value(privateKey{}) != nil || info.Owner != "declared-owner" ||
+			info.TraceLink != "" || info.CorrelationID == "" || info.CorrelationID == "caller-id" || ids[info.CorrelationID] {
+			t.Fatal("host task missing its own operation or inherited startup state")
+		}
+		counts[info.Name]++
+		ids[info.CorrelationID] = true
+	}
+	if counts["worker"] != 2 || counts["once"] != 2 {
+		t.Fatalf("wrong task names %v", counts)
+	}
+}
 
 func TestFatalTaskWakesWaitBeforeResourceRelease(t *testing.T) {
 	trigger, draining, drained := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	sentinel := errors.New("scanner failed")
 	type privateKey struct{}
 	var a *host.App
+	var firstReady, secondReady func() bool
 	p := host.Plan{Units: []host.Unit{
-		{ID: "source", Start: func(_ context.Context, _ host.ResourceScope, s host.TaskScope) error {
+		{ID: "source", Init: func(_ context.Context, r host.ResourceScope, _ host.TaskScope) error {
+			firstReady = host.Readiness(r)
+			return nil
+		}, Start: func(_ context.Context, _ host.ResourceScope, s host.TaskScope) error {
 			if err := host.Once(s, "finite", true, func(context.Context) error { return nil }); err != nil {
 				return err
 			}
@@ -34,7 +84,10 @@ func TestFatalTaskWakesWaitBeforeResourceRelease(t *testing.T) {
 		{ID: "consumer", Quiesce: func(context.Context) error { close(draining); <-drained; return nil }},
 	}, Edges: []host.Edge{{From: "source", To: "consumer", Reason: "input"}}}
 	a = newApp(t, p, host.Options{})
-	two := newApp(t, host.Plan{Units: []host.Unit{{ID: "source"}}}, host.Options{})
+	two := newApp(t, host.Plan{Units: []host.Unit{{ID: "source", Init: func(_ context.Context, r host.ResourceScope, _ host.TaskScope) error {
+		secondReady = host.Readiness(r)
+		return nil
+	}}}}, host.Options{})
 	ctx, cancel := context.WithCancel(context.WithValue(t.Context(), privateKey{}, "request"))
 	if err := a.Start(ctx); err != nil {
 		t.Fatal(err)
@@ -43,12 +96,15 @@ func TestFatalTaskWakesWaitBeforeResourceRelease(t *testing.T) {
 	if err := two.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	if firstReady == nil || secondReady == nil || !firstReady() || !secondReady() {
+		t.Fatal("running hosts missed readiness")
+	}
 	close(trigger)
 	requireWithin(t, draining)
 	if err := a.Wait(t.Context()); !errors.Is(err, sentinel) || !strings.Contains(err.Error(), "source task scan") {
 		t.Fatal(err)
 	}
-	if a.RuntimeContext().Err() != nil || a.Ready() || !two.Ready() {
+	if a.RuntimeContext().Err() != nil || a.Ready() || !two.Ready() || firstReady() || !secondReady() {
 		t.Fatal("runtime lifetime or host isolation lost")
 	}
 	if !strings.Contains(a.Snapshot()[1].Health, "unavailable") {
@@ -66,7 +122,11 @@ func TestFatalTaskWakesWaitBeforeResourceRelease(t *testing.T) {
 
 func TestOptionalWorkerPanicDegradesOnlyOwner(t *testing.T) {
 	trigger := make(chan struct{})
-	a := newApp(t, host.Plan{Units: []host.Unit{{ID: "observer", Start: func(_ context.Context, _ host.ResourceScope, s host.TaskScope) error {
+	var ready func() bool
+	a := newApp(t, host.Plan{Units: []host.Unit{{ID: "observer", Init: func(_ context.Context, r host.ResourceScope, _ host.TaskScope) error {
+		ready = host.Readiness(r)
+		return nil
+	}, Start: func(_ context.Context, _ host.ResourceScope, s host.TaskScope) error {
 		return s.Go("watch", false, func(context.Context) error { <-trigger; panic("private payload") })
 	}}}}, host.Options{})
 	if e := a.Start(t.Context()); e != nil {
@@ -77,7 +137,7 @@ func TestOptionalWorkerPanicDegradesOnlyOwner(t *testing.T) {
 	for a.State() != "Degraded" && time.Now().Before(end) {
 		time.Sleep(time.Millisecond)
 	}
-	if a.State() != "Degraded" || !a.Ready() {
+	if a.State() != "Degraded" || !a.Ready() || ready == nil || !ready() {
 		t.Fatalf("%s", a.State())
 	}
 	health := a.Snapshot()[0].Health

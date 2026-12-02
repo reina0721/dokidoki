@@ -2,6 +2,8 @@ package discussion
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 
 	"encoding/hex"
 	"math"
@@ -18,6 +20,10 @@ func (s Service) Vote(ctx context.Context, uid int64, token string, in Input, do
 	}
 	uuid, _, err := s.Accounts.ProfileAccount(ctx, Subject{UID: &uid}, token)
 	if err != nil {
+		return Result{Message: "评论投票失败，用户校验未通过"}
+	}
+	if !admission.AllowOrigin(ctx, s.Admission, admission.Guarded) {
+		transport.ReportResult(ctx, transport.BusinessFailure)
 		return Result{Message: "评论投票失败，用户校验未通过"}
 	}
 	changed, err := s.Store.Vote(ctx, int64(*in.VideoID), uid, uuid, in.ID, down, active)

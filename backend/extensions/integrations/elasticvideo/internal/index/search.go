@@ -18,11 +18,14 @@ func (s *Index) Search(ctx context.Context, keyword string) ([]int64, error) {
 		} `json:"hits"`
 	}
 	query := map[string]any{"query": map[string]any{"query_string": map[string]string{"query": keyword}}, "_source": []string{"kvid"}}
-	if err := s.request(ctx, http.MethodPost, "_search", query, &response); err != nil {
+	err := s.request(ctx, http.MethodPost, "_search", query, &response, func() error {
+		if response.TimedOut || response.Hits == nil {
+			return errors.New("incomplete video search")
+		}
+		return nil
+	})
+	if err != nil {
 		return nil, err
-	}
-	if response.TimedOut || response.Hits == nil {
-		return nil, errors.New("incomplete video search")
 	}
 	ids := make([]int64, 0, len(response.Hits.Hits))
 	seen := map[int64]bool{}

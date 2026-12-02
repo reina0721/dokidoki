@@ -3,7 +3,10 @@ package read
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
+	"github.com/reina0721/dokidoki/backend/kernel/operation"
 	"slices"
 	"testing"
 	"time"
@@ -15,6 +18,55 @@ type detailPorts struct {
 	blocked bool
 	video   int64
 	now     time.Time
+}
+
+type visitClock struct {
+	now   time.Time
+	reads int
+}
+
+func (c *visitClock) Now() time.Time { c.reads++; return c.now }
+
+func TestVisitRecordsOneLocalInstant(t *testing.T) {
+	loc := time.FixedZone("viewer", -4*60*60)
+	clk := &visitClock{now: time.Date(2025, 11, 2, 1, 35, 40, 0, loc)}
+	p := &detailPorts{}
+	service := Service{Store: p, Accounts: p, Blocking: p, Following: p, History: p, Votes: p, Clock: clk}
+	for i := 1; i <= 2; i++ {
+		r := service.Detail(t.Context(), 7, "viewer", "current")
+		if !r.Success || clk.reads != i || p.now != clk.now {
+			t.Fatal("visit did not preserve the supplied local timestamp", p.now, clk.reads)
+		}
+		clk.now = clk.now.Add(-time.Hour)
+	}
+	service.Admission = &deniedWatchOrigin{}
+	service.Detail(t.Context(), 7, "viewer", "current")
+	if clk.reads != 2 {
+		t.Fatal("rejected history mutation read the clock")
+	}
+}
+
+type deniedWatchOrigin struct {
+	admission.Policy
+	checks int
+}
+
+func (p *deniedWatchOrigin) AllowOrigin(_ context.Context, c admission.Class) bool {
+	if c != admission.Guarded {
+		panic("unexpected video watch origin class")
+	}
+	p.checks++
+	return false
+}
+
+func TestDetailDeniesOnlyVerifiedWatchSideEffects(t *testing.T) {
+	ports := &detailPorts{}
+	origin := &deniedWatchOrigin{}
+	s := Service{Store: ports, Accounts: ports, Blocking: ports, Following: ports, History: ports, Votes: ports, Admission: origin}
+	r := s.Detail(t.Context(), 7, "viewer", "current")
+	if !r.Success || r.Video == nil || origin.checks != 1 || !slices.Equal(ports.calls, []string{"detail", "session", "block", "follow", "votes"}) {
+		t.Fatal("rejected history writes must preserve the authorized video read")
+	}
 }
 
 func (p *detailPorts) Detail(_ context.Context, id int64) (map[string]any, error) {
@@ -72,7 +124,15 @@ func TestDetailStopsAtBlockAndKeepsPartialVotesAndHistoryFailure(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			p := &detailPorts{blocked: tc.blocked}
 			s := Service{Store: p, Accounts: p, Blocking: p, Following: p, History: p, Votes: p}
-			result := s.Detail(t.Context(), tc.id, tc.viewer, tc.token)
+			ctx := transport.BeginRequest(t.Context(), operation.Info{})
+			result := s.Detail(ctx, tc.id, tc.viewer, tc.token)
+			want := transport.Succeeded
+			if tc.token == "current" && !tc.blocked {
+				want = transport.Degraded
+			}
+			if got, _ := transport.RequestResult(ctx); got != want {
+				t.Fatalf("completion = %v, want %v", got, want)
+			}
 			if !result.Success || !slices.Equal(p.calls, tc.want) {
 				t.Fatal(result, p.calls)
 			}

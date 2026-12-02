@@ -15,6 +15,9 @@ func TestResolveExistingVideoIndex(t *testing.T) {
 		{"existing alias", `{"aliases":[{"name":"search-example-video-elasticsearch"}]}`, "search-example-video-elasticsearch"},
 		{"empty cluster", `{"indices":[],"aliases":[]}`, "search-dokidoki-video-elasticsearch"},
 		{"ambiguous indices", `{"indices":[{"name":"one"},{"name":"two"}]}`, ""},
+		{"index and alias", `{"indices":[{"name":"one"}],"aliases":[{"name":"two"}]}`, ""},
+		{"unknown shape", `{"other":[]}`, ""},
+		{"missing name", `{"aliases":[{}]}`, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := 0
@@ -27,12 +30,12 @@ func TestResolveExistingVideoIndex(t *testing.T) {
 			}))
 			defer server.Close()
 			s := New("", transport.New(server.URL, "user", "pass", nil))
-			name, err := s.indexName(t.Context())
+			name, _, err := s.indexName(t.Context())
 			if name != tc.want || (err != nil) != (tc.want == "") {
 				t.Fatal(name, err)
 			}
 			if err == nil {
-				if _, err = s.indexName(t.Context()); err != nil {
+				if _, _, err = s.indexName(t.Context()); err != nil {
 					t.Fatal(err)
 				}
 			}

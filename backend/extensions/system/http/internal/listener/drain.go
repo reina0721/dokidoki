@@ -36,7 +36,7 @@ func (r *listener) stop(ctx context.Context, grace time.Duration, log *slog.Logg
 	case <-done:
 	case <-cleanup.Done():
 		if active := r.requests.count(); active != 0 {
-			log.Error("HTTP handlers still running after drain", "count", active)
+			log.ErrorContext(listenerOperation(ctx, r.owner), "HTTP handlers still running after drain", "count", active)
 			err = errors.Join(err, fmt.Errorf("%d HTTP handlers still running: %w", active, cleanup.Err()))
 		}
 	}

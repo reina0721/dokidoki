@@ -10,14 +10,29 @@
   "units": [
     {
       "id": "integrations.smtp.delivery",
-      "register": "Register",
+      "register": "BindChannels",
       "load": "Load",
+      "requires": [
+        {
+          "name": "telemetry.observe",
+          "range": { "major": 1, "minMinor": 0, "maxMinor": 0 },
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "name": "dependency.channels",
+          "range": { "major": 1, "minMinor": 0, "maxMinor": 0 },
+          "optional": true,
+          "fallback": "empty"
+        }
+      ],
       "config": [
         "SMTP_ENDPOINT",
         "SMTP_PORT",
         "SMTP_USER_NAME",
         "SMTP_PASSWORD",
-        "DOKIDOKI_EMAIL_SENDER_ADDRESS"
+        "DOKIDOKI_EMAIL_SENDER_ADDRESS",
+        "*_EMAIL_SENDER_ADDRESS"
       ],
       "provides": [
         {

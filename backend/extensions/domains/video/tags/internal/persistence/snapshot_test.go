@@ -17,7 +17,7 @@ func TestVideoTagSnapshotMongo(t *testing.T) {
 	if err := EnsureIndexes(port)(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	store := Store{DB: port, Tx: port}
+	store := Store{Sequence: SequenceFor(nil), DB: port, Tx: port}
 	id := bson.NewObjectID()
 	names := []api.TagLanguage{{Lang: "zh", TagName: []api.TagName{{ID: id.Hex(), Name: "星", IsDefault: new(false)}}}}
 	got, err := store.Create(ctx, names)
@@ -52,7 +52,7 @@ func TestConcurrentTagIDsRecoverFromImportedCollection(t *testing.T) {
 		bson.M{"lang": "ja", "tagName": bson.A{bson.M{"name": "先", "isDefault": true}}}}}); err != nil {
 		t.Fatal(err)
 	}
-	store := Store{DB: port, Tx: port}
+	store := Store{Sequence: port, DB: port, Tx: port}
 	type result struct {
 		id  int64
 		err error

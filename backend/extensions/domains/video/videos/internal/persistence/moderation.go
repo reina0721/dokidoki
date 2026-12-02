@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/publication"
 	"time"
+
+	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 func indexSource(row map[string]any) publication.IndexSource {
@@ -29,8 +32,20 @@ func indexSource(row map[string]any) publication.IndexSource {
 	return source
 }
 
-func (w Writer) ChangeIndex(ctx context.Context, id, uid int64, token string, change publication.Change, apply publication.ApplyIndex) error {
-	return w.Tx.Within(ctx, func(tx context.Context) error {
+// IndexCompletionContext preserves the request cause and cancellation but keeps
+// durable bookkeeping and truth reads outside an embedding's uncommitted session.
+func (w Writer) IndexCompletionContext(ctx context.Context) (context.Context, bool) {
+	session := mongo.SessionFromContext(ctx)
+	if session == nil {
+		return ctx, true
+	}
+	return mongo.NewSessionContext(ctx, nil), !session.TransactionRunning()
+}
+
+func (w Writer) ChangeIndex(ctx context.Context, id, uid int64, token string, change publication.Change, apply publication.ApplyIndex) (bool, error) {
+	changed := false
+	err := w.Tx.Within(ctx, func(tx context.Context) error {
+		changed = false // each retry measures its own locked preimage
 		var actor string
 		if change != publication.Reconcile {
 			var err error
@@ -49,12 +64,14 @@ func (w Writer) ChangeIndex(ctx context.Context, id, uid int64, token string, ch
 		published := video.Row["pendingReview"] == false
 		switch change {
 		case publication.Approve:
+			changed = !published
 			if err := video.Approve(tx); err != nil {
 				return err
 			}
 			published = true
 		case publication.Remove:
-			if err := w.Archive(tx, video, uid, actor, time.Now); err != nil {
+			changed = true
+			if err := w.Archive(tx, video, uid, actor, func() time.Time { return clock.Now(w.Clock) }); err != nil {
 				return err
 			}
 			published = false
@@ -71,4 +88,5 @@ func (w Writer) ChangeIndex(ctx context.Context, id, uid int64, token string, ch
 		}
 		return video.RestoreLock(tx)
 	})
+	return err == nil && changed, err
 }

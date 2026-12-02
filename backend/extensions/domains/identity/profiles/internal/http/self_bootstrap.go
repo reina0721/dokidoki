@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/profile"
 	"net/http"
 	"strconv"
@@ -17,10 +18,10 @@ func (h Handlers) self(r *routeList) {
 		if row, ok := reply.Result.(profile.Fields); reply.Success && ok {
 			uid, ok := profileNumber(row["uid"])
 			hint, _ := row["userDataBootstrapHint"].(string)
-			if ok {
+			if ok && admission.AllowOrigin(r.Context(), h.Policy, admission.Guarded) {
 				h.Cookies.Refresh(w, strconv.FormatInt(uid, 10), hint)
 			}
-		} else {
+		} else if admission.AllowOrigin(r.Context(), h.Policy, admission.Guarded) {
 			h.Cookies.Clear(w)
 		}
 		h.write(w, reply)

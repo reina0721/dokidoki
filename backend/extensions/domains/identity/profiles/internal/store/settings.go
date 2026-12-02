@@ -2,10 +2,11 @@ package store
 
 import (
 	"context"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/profile"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"time"
 )
 
 func (p *Profiles) Settings(ctx context.Context, uuid string) (profile.Fields, error) {
@@ -13,6 +14,6 @@ func (p *Profiles) Settings(ctx context.Context, uuid string) (profile.Fields, e
 }
 
 func (p *Profiles) SaveSettings(ctx context.Context, uuid string, uid int64, patch profile.Fields) error {
-	_, err := p.Database.Database().Collection("user-settings").UpdateOne(ctx, bson.M{"uid": uid}, bson.M{"$set": patch, "$setOnInsert": bson.M{"UUID": uuid, "createDateTime": time.Now().UnixMilli()}}, options.UpdateOne().SetUpsert(true))
+	_, err := p.Database.Database().Collection("user-settings").UpdateOne(ctx, bson.M{"uid": uid}, bson.M{"$set": patch, "$setOnInsert": bson.M{"UUID": uuid, "createDateTime": clock.Now(p.Clock).UnixMilli()}}, options.UpdateOne().SetUpsert(true))
 	return err
 }

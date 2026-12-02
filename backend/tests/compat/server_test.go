@@ -3,6 +3,7 @@ package compat_test
 import (
 	"github.com/reina0721/dokidoki/backend/extensions/catalog/serverfull"
 	"github.com/reina0721/dokidoki/backend/tests/compat/fixtures"
+	"github.com/reina0721/dokidoki/backend/tests/compat/testsupport"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"net/http"
 	"slices"
@@ -61,5 +62,28 @@ func TestRouterCoverage(t *testing.T) {
 		if resp.StatusCode != 200 || !slices.Equal(actual, methods) {
 			t.Errorf("%s: %d Allow %v, want %v", path, resp.StatusCode, actual, methods)
 		}
+	}
+}
+
+func TestExplicitGreetingHEAD(t *testing.T) {
+	_, db := mongotest.MongoDatabase(t, 0)
+	site := fixtures.Start(t, "dev", db)
+	for _, tc := range []struct {
+		method, path, body string
+	}{
+		{http.MethodGet, "/", "Hello World"},
+		{http.MethodHead, "/", ""},
+		{http.MethodGet, "/02/koa/hello?something=Beautiful", "Hello Beautiful World"},
+		{http.MethodHead, "/02/koa/hello?something=Beautiful", ""},
+	} {
+		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+			status, headers, body, err := testsupport.RequestWithHeaders(t.Context(), site.Client(), site.URL, tc.method, tc.path, "", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if status != http.StatusOK || headers.Get("Content-Type") != "text/plain; charset=utf-8" || string(body) != tc.body {
+				t.Fatalf("got %d %q %q, want 200 text/plain; charset=utf-8 and %q", status, headers.Get("Content-Type"), body, tc.body)
+			}
+		})
 	}
 }

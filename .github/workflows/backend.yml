@@ -19,39 +19,34 @@ jobs:
     env:
       DOKIDOKI_TEST_MONGODB_URI: mongodb://127.0.0.1:27017/?replicaSet=dokidoki-test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
         with:
           go-version-file: backend/go.mod
           cache: false
       - name: Start dedicated replica set
         run: |
           mkdir -p .cache/ci-mongo
-          docker run -d --name dokidoki-ci --network host -v "$PWD/.cache/ci-mongo:/data/db" mongo:8.0.38 --bind_ip 127.0.0.1 --replSet dokidoki-test
+          docker run -d --name dokidoki-ci --network host -v "$PWD/.cache/ci-mongo:/data/db" mongo:8.0.38@sha256:9441accde1ef1963cd2c03f8b375d0e68fd0eec1ee087fb5735a4a688023e4f4 --bind_ip 127.0.0.1 --replSet dokidoki-test
           timeout 90s sh -c 'until docker exec dokidoki-ci mongosh --quiet --eval "db.adminCommand({ping:1}).ok" >/dev/null 2>&1; do sleep 1; done'
           docker exec dokidoki-ci mongosh --quiet --eval 'rs.initiate({_id:"dokidoki-test",members:[{_id:0,host:"127.0.0.1:27017"}]})'
           timeout 90s sh -c 'until docker exec dokidoki-ci mongosh --quiet --eval "quit(db.hello().isWritablePrimary ? 0 : 1)"; do sleep 1; done'
+      - name: Provide the matching mongod for isolated authorization tests
+        run: |
+          mkdir -p .cache/ci-tools
+          docker cp dokidoki-ci:/usr/bin/mongod .cache/ci-tools/mongod
+          .cache/ci-tools/mongod --version
+          echo "DOKIDOKI_TEST_MONGOD_EXE=$PWD/.cache/ci-tools/mongod" >> "$GITHUB_ENV"
       - name: Verify backend
         run: make "${{ matrix.target }}"
-      - name: Cross-compile both release targets
+      - name: Check documentation links and anchors
         if: matrix.target == 'verify'
-        run: make release
-      - name: Compare container binaries with the Linux releases
+        run: make doccheck
+      - name: Build local binaries and inspect dependencies
         if: matrix.target == 'verify'
-        run: |
-          mkdir -p .cache/ci-image
-          export BUILDX_CONFIG="$PWD/.cache/ci-image/buildx"
-          for arch in amd64 arm64; do
-            image="dokidoki-ci:$arch"
-            docker buildx build --platform "linux/$arch" --load --tag "$image" .
-            test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" = "linux/$arch"
-            container=$(docker create --platform "linux/$arch" "$image")
-            trap 'docker rm -f "$container"' EXIT
-            docker cp "$container:/dokidoki" ".cache/ci-image/dokidoki-$arch"
-            cmp ".cache/ci-image/dokidoki-$arch" "dist/dokidoki-linux-$arch"
-            docker rm "$container"
-            trap - EXIT
-          done
+        run: make release-audit
       - name: Stop dedicated replica set
         if: always()
         run: docker rm -f dokidoki-ci

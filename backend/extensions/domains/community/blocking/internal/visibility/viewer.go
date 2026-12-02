@@ -3,6 +3,8 @@ package visibility
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
+	"time"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/rules"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -39,10 +41,20 @@ type BlockFilter struct {
 // Merge AdditionalFields into the consumer's final inclusion projection.
 // An anonymous or unrecognized viewer receives empty stages and a nil error.
 func BuildBlockFilter(ctx context.Context, db *mongo.Database, accounts AccountReader, source BlockFilterSource, viewer BlockViewer) (BlockFilter, error) {
+	return ObservedBlockFilter(ctx, db, accounts, source, viewer, nil)
+}
+
+func ObservedBlockFilter(ctx context.Context, db *mongo.Database, accounts AccountReader, source BlockFilterSource, viewer BlockViewer, observer telemetry.Observer) (BlockFilter, error) {
 	empty := BlockFilter{Stages: mongo.Pipeline{}, AdditionalFields: bson.M{}}
 	uuid, err := blockViewerUUID(ctx, accounts, source, viewer)
 	if err != nil || uuid == "" {
 		return empty, err
+	}
+	var active contentBlockRules
+	outcome := "unknown"
+	if observer != nil {
+		start := time.Now()
+		defer func() { telemetry.RecordWork(ctx, observer, "stored_regex", outcome, time.Since(start)) }()
 	}
 	projection := bson.M{"_id": 0, "type": 1, "value": 1}
 	cur, err := db.Collection("blocklists").Find(ctx, bson.M{"operatorUUID": uuid}, options.Find().SetProjection(projection))
@@ -50,7 +62,6 @@ func BuildBlockFilter(ctx context.Context, db *mongo.Database, accounts AccountR
 		return empty, err
 	}
 	defer cur.Close(ctx)
-	var active contentBlockRules
 	for cur.Next(ctx) {
 		var row struct {
 			Type  rules.BlockKind `bson:"type"`
@@ -66,6 +77,9 @@ func BuildBlockFilter(ctx context.Context, db *mongo.Database, accounts AccountR
 	if err := cur.Err(); err != nil {
 		return empty, err
 	}
+	if observer != nil {
+		outcome = active.regexWork()
+	}
 	return BlockFilter{
 		Success: true, Stages: active.stages(source, uuid),
 		AdditionalFields: bson.M{"isBlockedByOther": 1},
@@ -79,7 +93,7 @@ func blockViewerUUID(ctx context.Context, accounts AccountReader, source BlockFi
 			return "", nil
 		}
 		ok, err := accounts.ValidSession(ctx, rules.Subject{UUID: viewer.UUID}, viewer.Token)
-		if !ok {
+		if err != nil || !ok {
 			return "", err
 		}
 		return viewer.UUID, nil

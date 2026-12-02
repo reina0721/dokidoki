@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -19,6 +20,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
 )
 
 type archiveEvent struct {
@@ -97,12 +100,22 @@ func archiveHashes(t *testing.T, root string, selectFile func(string) bool) map[
 	return sums
 }
 
-func (f *archiveFixture) command(step, name string, args []string, want int) []byte {
+func (f *archiveFixture) command(step, name string, args []string, want int, env ...string) []byte {
 	f.t.Helper()
 	cmd := isolatedCommand(f.t, f.dir, name, args...)
-	if f.cache != "" {
+	if name == f.tool {
+		// extcatalog runs native go mod/list commands in this fixture.
+		cmd.Env = append(testcheckout.BuildEnv(), "GOWORK=off", "GOPROXY=off", "GOSUMDB=off")
+	}
+	cmd.Env = append(cmd.Env, env...)
+	if name == "go" && f.cache != "" {
 		cmd.Env = append(cmd.Env, "GOCACHE="+f.cache)
 	}
+	return f.observeCommand(step, cmd, want)
+}
+
+func (f *archiveFixture) observeCommand(step string, cmd *exec.Cmd, want int) []byte {
+	f.t.Helper()
 	out, err := cmd.CombinedOutput()
 	n := 0
 	var exit *exec.ExitError
@@ -125,6 +138,51 @@ func (f *archiveFixture) catalog(mode, profile string, want int) string {
 	f.t.Helper()
 	return string(f.command(mode+" "+profile, f.tool, []string{mode, "-root", f.dir, "-profile", profile}, want))
 }
+
+// The compiler and generator do not need access to the writable replica set.
+func (f *archiveFixture) databaseTest(step, pkg string) []byte {
+	f.t.Helper()
+	exe := filepath.Join(f.binDir, exeName(pkg+".test"))
+	f.command("compile "+pkg, "go", []string{"test", "-c", "-mod=readonly", "-p=3", "-o", exe, "./tests/" + pkg}, 0)
+	cmd := isolatedCommand(f.t, filepath.Join(f.dir, "tests", pkg), exe, "-test.v")
+	cmd.Env = append(cmd.Env, "DOKIDOKI_TEST_MONGODB_URI="+os.Getenv("DOKIDOKI_TEST_MONGODB_URI"))
+	return f.observeCommand(step, cmd, 0)
+}
+
+func archiveInputHashes(t *testing.T, root string) map[string]string {
+	t.Helper()
+	files := map[string]bool{}
+	if err := testcheckout.Walk(root, func(name string, d fs.DirEntry) error {
+		if !d.IsDir() {
+			files[name] = true
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return archiveHashes(t, root, func(name string) bool { return files[name] })
+}
+
+func TestArchiveEvidenceExcludesPrivateInputs(t *testing.T) {
+	root, copyDir := t.TempDir(), t.TempDir()
+	private := rand.Text()
+	for name, data := range map[string]string{"extension.go": "package fixture", ".env": private, "secrets/" + private + ".json": private} {
+		writeRemovalFile(t, filepath.Join(root, name), []byte(data))
+	}
+	if err := testcheckout.Copy(copyDir, root); err != nil {
+		t.Fatal(err)
+	}
+	input := archiveInputHashes(t, root)
+	staged := archiveHashes(t, copyDir, func(string) bool { return true })
+	if len(input) != 1 || input["extension.go"] == "" || !reflect.DeepEqual(input, staged) {
+		t.Fatal("archive fingerprint includes a private input or omits the staged source")
+	}
+	encoded, err := json.Marshal(archiveAudit{Input: input, SourceBefore: staged})
+	if err != nil || bytes.Contains(encoded, []byte(private)) {
+		t.Fatal("archive evidence included a private marker or could not be encoded", err)
+	}
+}
+
 func (f *archiveFixture) binary(profile string) string {
 	f.t.Helper()
 	exe := filepath.Join(f.binDir, exeName(profile))
@@ -423,11 +481,11 @@ func TestExternalArchiveConsumption(t *testing.T) {
 	for _, rel := range []string{"kernel", "contracts", "extensions/assemble", "tools/extcatalog"} {
 		source := filepath.Join(root, rel)
 		target := filepath.Join(snapshot, rel)
-		if err := os.CopyFS(target, os.DirFS(source)); err != nil {
+		if err := testcheckout.Copy(target, source); err != nil {
 			t.Fatal(err)
 		}
 		all := func(string) bool { return true }
-		if !reflect.DeepEqual(archiveHashes(t, source, all), archiveHashes(t, target, all)) {
+		if !reflect.DeepEqual(archiveInputHashes(t, source), archiveHashes(t, target, all)) {
 			t.Fatalf("source changed while pinning %s", rel)
 		}
 	}
@@ -440,12 +498,12 @@ func TestExternalArchiveConsumption(t *testing.T) {
 	for _, name := range []string{"matrix1-delete-domains", "matrix2-delete-http", "matrix4-remove-provider", "matrix4-version", "matrix6-archive"} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
-			if err := os.CopyFS(dir, os.DirFS(fixture)); err != nil {
+			if err := testcheckout.Copy(dir, fixture); err != nil {
 				t.Fatal(err)
 			}
 			sdk := t.TempDir()
 			for _, rel := range []string{"contracts", "kernel"} {
-				if err := os.CopyFS(filepath.Join(sdk, rel), os.DirFS(filepath.Join(snapshot, rel))); err != nil {
+				if err := testcheckout.Copy(filepath.Join(sdk, rel), filepath.Join(snapshot, rel)); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -454,7 +512,7 @@ func TestExternalArchiveConsumption(t *testing.T) {
 			all := func(string) bool { return true }
 			f.data.Kernel = archiveHashes(t, filepath.Join(snapshot, "kernel"), all)
 			f.data.Contracts = archiveHashes(t, filepath.Join(snapshot, "contracts"), all)
-			f.data.Input = archiveHashes(t, fixture, all)
+			f.data.Input = archiveInputHashes(t, fixture)
 			b, err := os.ReadFile(filepath.Join(dir, "go.mod"))
 			if err != nil {
 				t.Fatal(err)

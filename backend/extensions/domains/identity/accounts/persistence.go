@@ -24,12 +24,16 @@ func RegisterSetups(out SetupSink, indexes Indexes) error {
 }
 
 type DocumentReader = store.DocumentReader
+type Sequence = store.Sequence
 
 func RegisterSubject(db api.Database, documents DocumentReader) (api.Subjects, api.RoleSource, api.ProfileProjection, error) {
 	s := store.New(db, nil)
 	return s, s, &store.ProfileRead{Database: db, Documents: documents}, nil
 }
 func RegisterStore(db api.Database, tx transaction.Transactor) (api.CredentialStore, api.Factors, api.Bootstrap, api.Roles, api.SessionLock, api.InvitationIssuer, error) {
-	s := store.New(db, tx)
+	return BindStore(db, tx, nil)
+}
+func BindStore(db api.Database, tx transaction.Transactor, seq Sequence) (api.CredentialStore, api.Factors, api.Bootstrap, api.Roles, api.SessionLock, api.InvitationIssuer, error) {
+	s := store.NewWithSequence(db, tx, seq)
 	return s, s, s, s, s, s, nil
 }

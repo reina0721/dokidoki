@@ -30,7 +30,7 @@ type Server struct {
 
 func (s *Server) Client() *http.Client { return s.client }
 
-func certificate(t *testing.T) (string, string, *x509.CertPool) {
+func certificate(t testing.TB) (string, string, *x509.CertPool) {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -63,9 +63,23 @@ func Start(t *testing.T, environment string, db *mongo.Database) *Server {
 }
 
 // StartWithConfig binds integration settings for caller-owned test providers.
-func StartWithConfig(t *testing.T, environment string, db *mongo.Database, integration map[string]string) *Server {
+func StartWithConfig(t testing.TB, environment string, db *mongo.Database, integration map[string]string) *Server {
 	t.Helper()
-	uri := os.Getenv("DOKIDOKI_TEST_MONGODB_URI")
+	server, stop := Open(t, environment, db, integration)
+	t.Cleanup(stop)
+	return server
+}
+
+// Open starts a full release. The caller must stop it before releasing its database.
+func Open(t testing.TB, environment string, db *mongo.Database, integration map[string]string) (*Server, func()) {
+	t.Helper()
+	return OpenWithURI(t, environment, db, os.Getenv("DOKIDOKI_TEST_MONGODB_URI"), integration)
+}
+
+// OpenWithURI binds the same generated profile to a caller-owned, privately
+// authenticated replica without placing its credentials in the process environment.
+func OpenWithURI(t testing.TB, environment string, db *mongo.Database, uri string, integration map[string]string) (*Server, func()) {
+	t.Helper()
 	if uri == "" {
 		t.Fatal("missing replica fixture")
 	}
@@ -78,12 +92,15 @@ func StartWithConfig(t *testing.T, environment string, db *mongo.Database, integ
 		t.Fatal(err)
 	}
 	cert, key, roots := certificate(t)
-	inputs := map[string]string{"SERVER_ENV": environment, "SERVER_HOST": address.IP.String(), "SERVER_PORT": strconv.Itoa(address.Port), "SERVER_TLS_MODE": "direct", "SSL_CERT": cert, "SSL_KEY": key, "MONGODB_URI": uri, "MONGODB_NAME": db.Name(), "LOG_LEVEL": "error"}
+	inputs := map[string]string{"SERVER_ENV": environment, "SERVER_HOST": address.IP.String(), "SERVER_PORT": strconv.Itoa(address.Port), "SERVER_TLS_MODE": "direct", "SSL_CERT": cert, "SSL_KEY": key, "MONGODB_URI": uri, "MONGODB_NAME": db.Name()}
 	for key, value := range integration {
 		if _, local := inputs[key]; local {
 			t.Fatalf("integration setting conflicts with fixture setting %s", key)
 		}
 		inputs[key] = value
+	}
+	if _, specified := inputs["LOG_LEVEL"]; !specified {
+		inputs["LOG_LEVEL"] = "error"
 	}
 	plan, err := assemble.Build(t.Context(), serverfull.Catalog(), func(_ context.Context, keys []string) (map[string]string, error) {
 		values := make(map[string]string)
@@ -105,11 +122,11 @@ func StartWithConfig(t *testing.T, environment string, db *mongo.Database, integ
 		t.Fatal(err)
 	}
 	client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots}}}
-	t.Cleanup(func() {
+	stop := func() {
 		client.CloseIdleConnections()
 		if err := app.Stop(context.Background()); err != nil {
 			t.Error(err)
 		}
-	})
-	return &Server{URL: "https://" + address.String(), client: client}
+	}
+	return &Server{URL: "https://" + address.String(), client: client}, stop
 }

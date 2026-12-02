@@ -3,7 +3,8 @@ package store
 import (
 	"context"
 	"errors"
-	"time"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/rules"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -23,6 +24,10 @@ func (s *Blocks) Write(ctx context.Context, uuid, token string, m rules.BlockMut
 		uid, restore, err := s.Locks.LockSession(tx, uuid, token)
 		if err != nil {
 			return rules.AccountLockError(err)
+		}
+		if !admission.AllowOrigin(tx, s.Admission, admission.Guarded) {
+			// The session lock and its preimage belong to this same transaction.
+			return rules.ErrBlockSession
 		}
 		live := s.DB.Database().Collection("blocklists")
 		match := bson.M{"operatorUUID": uuid, "type": m.Kind, "value": value}
@@ -54,7 +59,7 @@ func (s *Blocks) insert(ctx context.Context, live *mongo.Collection, match bson.
 		return err
 	}
 	match["operatorUid"] = uid
-	match["createDateTime"] = time.Now().UnixMilli()
+	match["createDateTime"] = clock.Now(s.Clock).UnixMilli()
 	match["__v"] = 0
 	_, err = live.InsertOne(ctx, match)
 	return err

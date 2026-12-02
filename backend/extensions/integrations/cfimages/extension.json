@@ -10,7 +10,7 @@
   "units": [
     {
       "id": "integrations.cfimages.sign",
-      "register": "Register",
+      "register": "BindSources",
       "load": "Load",
       "config": [
         "CF_IMAGES_ENDPOINT_URL",
@@ -38,7 +38,15 @@
             "minMinor": 0,
             "maxMinor": 0
           }
-        }
+        },
+        {
+          "name": "dependency.channels",
+          "range": { "major": 1, "minMinor": 0, "maxMinor": 0 },
+          "optional": true,
+          "fallback": "empty"
+        },
+        {"name":"time.clock","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
+        {"name":"random.bytes","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
       ]
     }
   ]

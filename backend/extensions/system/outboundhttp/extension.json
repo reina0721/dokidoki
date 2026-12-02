@@ -10,7 +10,15 @@
   "units": [
     {
       "id": "system.outboundhttp.client",
-      "register": "Register",
+      "register": "Bind",
+      "requires": [
+        {
+          "name": "telemetry.observe",
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "optional": true,
+          "fallback": "empty"
+        }
+      ],
       "provides": [
         {
           "name": "outboundhttp.client",

@@ -2,7 +2,10 @@ package store
 
 import (
 	"context"
-	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/rules"
@@ -25,13 +28,16 @@ type Adapters interface {
 	AggregateRows(context.Context, *mongo.Collection, bson.A, ...options.Lister[options.AggregateOptions]) ([]map[string]any, error)
 }
 type Blocks struct {
-	DB       Database
-	Tx       transaction.Transactor
-	Accounts Targets
-	Locks    Locks
-	Profiles Profiles
-	Tags     Tags
-	Adapters Adapters
+	Clock     clock.Source
+	Admission admission.Policy
+	Observer  telemetry.Observer
+	DB        Database
+	Tx        transaction.Transactor
+	Accounts  Targets
+	Locks     Locks
+	Profiles  Profiles
+	Tags      Tags
+	Adapters  Adapters
 }
 
 // resolveTarget returns the UUID used in blocklists for both user actions.
@@ -43,7 +49,7 @@ func (s *Blocks) resolveTarget(ctx context.Context, owner string, m rules.BlockM
 		return "", rules.ErrBlockUserMissing
 	}
 	target, err := s.Accounts.TargetUUID(ctx, m.TargetUID)
-	if errors.Is(err, mongo.ErrNoDocuments) || (err == nil && target == "") {
+	if fault.Is(err, mongo.ErrNoDocuments) || (err == nil && target == "") {
 		return "", rules.ErrBlockUserMissing
 	}
 	if err == nil && target == owner {

@@ -30,11 +30,15 @@ type document struct {
 }
 
 type Store struct {
-	db api.Database
-	tx transaction.Transactor
+	sequence Sequence
+	db       api.Database
+	tx       transaction.Transactor
 }
 
-func New(db api.Database, tx transaction.Transactor) *Store { return &Store{db: db, tx: tx} }
+func New(db api.Database, tx transaction.Transactor) *Store { return NewWithSequence(db, tx, nil) }
+func NewWithSequence(db api.Database, tx transaction.Transactor, seq Sequence) *Store {
+	return &Store{db: db, tx: tx, sequence: SequenceFor(seq)}
+}
 func (s *Store) accounts() *mongo.Collection {
 	return s.db.Database().Collection("user-auths", options.Collection().SetReadPreference(readpref.Primary()))
 }
@@ -66,11 +70,7 @@ func (s *Store) NextUID(ctx context.Context) (int64, error) {
 	if err := s.requireTransaction(ctx); err != nil {
 		return 0, err
 	}
-	var seq struct {
-		Value int64 `bson:"sequenceValue"`
-	}
-	err := s.db.Database().Collection("sequence-values").FindOneAndUpdate(ctx, bson.M{"_id": "user"}, bson.M{"$inc": bson.M{"sequenceValue": 1}}, options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)).Decode(&seq)
-	return seq.Value, err
+	return s.sequence.AdvanceSequence(ctx, s.db.Database(), "user", bson.M{"$inc": bson.M{"sequenceValue": 1}}, true)
 }
 func (s *Store) InsertAccount(ctx context.Context, a api.Credentials) error {
 	if err := s.requireTransaction(ctx); err != nil {

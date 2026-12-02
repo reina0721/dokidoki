@@ -1,6 +1,9 @@
 package guard
 
 import (
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/sessionguard/internal/cookie"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/sessionguard/internal/subject"
 	"net/http"
@@ -40,12 +43,26 @@ func (a *Auth) protect(by SubjectSource, reject func(http.ResponseWriter), prepa
 			return
 		}
 		token := cookie.CookieValue(r, "token")
+		reason := transport.BusinessFailure
+		outcome := audit.Denied
 		if token != "" {
-			if valid, err := a.ValidSession(r.Context(), s, token); err == nil && valid {
+			valid, err := a.ValidSession(r.Context(), s, token)
+			if err == nil && valid {
+				if transport.IsCookieMutation(r.Context()) && !admission.AllowOrigin(r.Context(), a.policy, admission.Guarded) {
+					transport.ReportResult(r.Context(), transport.BusinessFailure)
+					reject(w)
+					return
+				}
 				action()
 				return
 			}
+			if err != nil {
+				reason = transport.Failure(err)
+				outcome = audit.Failed
+			}
 		}
+		transport.ReportResult(r.Context(), reason)
+		a.recordRejection(r.Context(), sessionDecision, outcome)
 		reject(w)
 	}
 }

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/reina0721/dokidoki/backend/kernel/operation"
 )
 
 type taskID struct{ node, name string }
@@ -47,7 +49,10 @@ func (t unitTasks) launch(name string, critical, once bool, run func(context.Con
 	}
 	a.tasks[key] = true
 	go func() {
-		err := protected(func() error { return run(a.taskCtx) })
+		// A supervised worker belongs to the host lifetime, even if the
+		// caller's Start context carried a request operation.
+		ctx := operation.With(a.taskCtx, operation.Info{Owner: n.owner, Name: name, CorrelationID: operation.NewCorrelationID()})
+		err := protected(func() error { return run(ctx) })
 		a.taskExit(n, key, critical, once, err)
 	}()
 	return nil

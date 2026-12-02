@@ -1,5 +1,13 @@
 {
   "notice": "このコードの有効期限は30分です。他の人に教えないでください。心当たりがない場合は、このメールを無視してください。",
+  "expiryV2": {
+    "notice": "このコードの有効期限は{duration}です。他の人に教えないでください。心当たりがない場合は、このメールを無視してください。",
+    "minute": "分",
+    "second": "秒",
+    "millisecond": "ミリ秒",
+    "separator": "",
+    "pluralSuffix": ""
+  },
   "messages": {
     "SendRegistrationVerificationCode": {
       "subject": "アカウント登録の確認",

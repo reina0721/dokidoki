@@ -9,6 +9,19 @@
   },
   "units": [
     {
+      "id": "domains.accounts.retention",
+      "register": "RegisterRetention",
+      "contributes": [{"slot": "mongo.retention-reports", "major": 1, "ids": ["accounts"]}]
+    },
+    {
+      "id": "domains.accounts.passwords",
+      "register": "RegisterPasswords",
+      "load": "LoadPasswords",
+      "config": ["ACCOUNTS_BCRYPT_COST", "ACCOUNTS_BCRYPT_MAX_IN_FLIGHT"],
+      "requires": [{ "name": "telemetry.observe", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "empty" }],
+      "provides": [{"name": "accounts.passwords", "version": "1.0.0"}]
+    },
+    {
       "id": "domains.accounts.identifier",
       "register": "RegisterIdentifier",
       "contributes": [
@@ -82,7 +95,7 @@
     },
     {
       "id": "domains.accounts.store",
-      "register": "RegisterStore",
+      "register":"BindStore",
       "requires": [
         {
           "name": "mongo.database",
@@ -99,7 +112,8 @@
             "minMinor": 0,
             "maxMinor": 0
           }
-        }
+        },
+        {"name":"mongo.sequence","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
       ],
       "provides": [
         {
@@ -130,7 +144,7 @@
     },
     {
       "id": "domains.accounts.registration",
-      "register": "RegisterRegistration",
+      "register": "BindRegistrationSources",
       "requires": [
         {
           "name": "accounts.credentials",
@@ -171,7 +185,17 @@
             "minMinor": 0,
             "maxMinor": 0
           }
-        }
+        },
+        {
+          "name": "audit.recorder",
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "optional": true,
+          "fallback": "empty"
+        },
+        { "name": "accounts.passwords", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "empty" },
+        { "name": "admission.policy", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "empty" },
+        { "name": "time.clock", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" },
+        { "name": "random.strings", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" }
       ],
       "provides": [
         {
@@ -182,7 +206,7 @@
     },
     {
       "id": "domains.accounts.http",
-      "register": "RegisterHTTP",
+      "register": "BindHTTPSources",
       "requires": [
         {
           "name": "accounts.registration",
@@ -231,7 +255,17 @@
             "minMinor": 0,
             "maxMinor": 0
           }
-        }
+        },
+        {
+          "name": "audit.recorder",
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "optional": true,
+          "fallback": "empty"
+        },
+        { "name": "accounts.passwords", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "empty" },
+        { "name": "admission.policy", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "empty" },
+        { "name": "time.clock", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" },
+        { "name": "random.strings", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" }
       ],
       "contributes": [
         {
@@ -246,6 +280,36 @@
             "GET /user/logout",
             "POST /user/update/password",
             "POST /user/forgot/password"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.accounts.index-inspections",
+      "register": "RegisterIndexInspections",
+      "contributes": [
+        {
+          "slot": "mongo.inspections",
+          "major": 1,
+          "ids": [
+            "accounts.uuid",
+            "accounts.uid",
+            "accounts.email",
+            "accounts.email-lower",
+            "accounts.token"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.accounts.repair",
+      "register": "RegisterRepair",
+      "contributes": [
+        {
+          "slot": "mongo.repairs",
+          "major": 1,
+          "ids": [
+            "accounts.uid"
           ]
         }
       ]

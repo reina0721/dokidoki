@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -82,5 +83,20 @@ func TestTagReadVirtualIDsRequireStoredObjectID(t *testing.T) {
 		if _, exists := child.(map[string]any)["id"]; exists {
 			t.Fatalf("unexpected virtual id: %#v", child)
 		}
+	}
+}
+
+type privateMarshalCause struct{}
+
+func (privateMarshalCause) Error() string { panic("formatted private stored value") }
+
+type cannotMarshal struct{}
+
+func (cannotMarshal) MarshalJSON() ([]byte, error) { return nil, privateMarshalCause{} }
+
+func TestInvalidReadJSONPreservesEncodingFailureWithoutFormattingStoredCause(t *testing.T) {
+	value := readValue(bson.D{{Key: "private-field", Value: cannotMarshal{}}}, false)
+	if _, err := json.Marshal(value); err == nil || !strings.Contains(err.Error(), "invalid stored video JSON") || strings.Contains(err.Error(), "private") {
+		t.Fatal("unexpected encoding projection for invalid historical field")
 	}
 }

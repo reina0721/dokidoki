@@ -2,6 +2,8 @@ package read
 
 import (
 	"context"
+
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 )
 
 type Visibility struct {
@@ -16,7 +18,11 @@ func (v Service) visibility(ctx context.Context, viewer, author string, uid int6
 }
 func (v Service) isFollowing(ctx context.Context, viewer, author string) bool {
 	follows, err := v.Following.IsFollowing(ctx, viewer, author)
-	return err == nil && follows
+	if err != nil {
+		transport.ReportResult(ctx, transport.Degraded)
+		return false
+	}
+	return follows
 }
 func videoBlockMessage(state Visibility) string {
 	if state.IsBlockedByOther {

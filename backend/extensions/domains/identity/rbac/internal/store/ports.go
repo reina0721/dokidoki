@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -42,6 +43,7 @@ type Indexes interface {
 	EnsureUniqueFields(context.Context, *mongo.Collection, ...string) error
 }
 type RBAC struct {
+	Observer telemetry.Observer
 	DB       Database
 	Tx       transaction.Transactor
 	Accounts RoleSource

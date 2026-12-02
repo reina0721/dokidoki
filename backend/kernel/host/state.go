@@ -15,6 +15,28 @@ func (a *App) Ready() bool {
 	return state == "Ready" || state == "Degraded"
 }
 
+// Readiness binds an instance's current readiness during Init. The returned
+// function remains valid through shutdown. A foreign, closed or non-Init
+// scope returns nil.
+func Readiness(scope ResourceScope) func() bool {
+	s, ok := scope.(*resourceScope)
+	if !ok || s == nil || s.phase != "Init" {
+		return nil
+	}
+	a := s.app
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if s.sealed || a.stopping {
+		return nil
+	}
+	select {
+	case <-s.done:
+		return nil
+	default:
+		return a.Ready
+	}
+}
+
 // RuntimeContext is independent of startup deadlines and remains live while accepted work drains.
 func (a *App) RuntimeContext() context.Context { return a.runCtx }
 

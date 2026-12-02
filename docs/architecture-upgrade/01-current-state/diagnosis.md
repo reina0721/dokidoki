@@ -1,4 +1,6 @@
-# 当前系统从哪里启动，一次调用落到哪里
+# 迁移前的启动与请求链路
+
+**上一轮迁移前基线。** 文中“当前”、旧目录和 P0–P6 均以当时快照为准，供回查迁移责任与行为。现行实现见 [发行入口](../../../backend/extensions/catalog/serverfull/run.go) · [请求绑定](../../../backend/extensions/system/http/internal/router/build.go)。
 
 [总览](../README.md) · [隐藏行为](hidden-behaviors.md) · [文件总账](file-inventory-map.md) · [权威接口表](../../distill-spec.md)
 

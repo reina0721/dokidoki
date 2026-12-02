@@ -1,6 +1,7 @@
 package cookie
 
 import (
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/sessionguard/internal/subject"
 	"net/http"
 	"time"
@@ -8,17 +9,22 @@ import (
 
 type CookiePolicy struct {
 	domain string
+	clock  clock.Source
 }
 
 func NewCookiePolicy(environment, rootDomain string) CookiePolicy {
+	return WithClock(environment, rootDomain, nil)
+}
+
+func WithClock(environment, rootDomain string, source clock.Source) CookiePolicy {
 	if environment == "dev" {
-		return CookiePolicy{}
+		rootDomain = ""
 	}
-	return CookiePolicy{domain: rootDomain}
+	return CookiePolicy{domain: rootDomain, clock: source}
 }
 
 func (p CookiePolicy) Write(w http.ResponseWriter, values Cookies) {
-	p.writeAll(w, values, time.Now().UTC().Add(cookieAge))
+	p.writeAll(w, values, clock.Now(p.clock).UTC().Add(cookieAge))
 }
 
 func (p CookiePolicy) writeAll(w http.ResponseWriter, values Cookies, expires time.Time) {
@@ -37,13 +43,13 @@ func (p CookiePolicy) Refresh(w http.ResponseWriter, uid, hint string) {
 	if hint == "" {
 		return
 	}
-	expires := time.Now().UTC().Add(cookieAge)
+	expires := clock.Now(p.clock).UTC().Add(cookieAge)
 	p.set(w, "uid", uid, http.SameSiteLaxMode, expires)
 	p.set(w, hintCookie, hint, http.SameSiteLaxMode, expires)
 }
 
 func (p CookiePolicy) WriteEmail(w http.ResponseWriter, email string) {
-	p.set(w, "email", email, http.SameSiteStrictMode, time.Now().UTC().Add(cookieAge))
+	p.set(w, "email", email, http.SameSiteStrictMode, clock.Now(p.clock).UTC().Add(cookieAge))
 }
 
 func (p CookiePolicy) Clear(w http.ResponseWriter) {

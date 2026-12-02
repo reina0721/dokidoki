@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "id": "videoindexworker",
+  "selected": [
+    "domains.videos.index-intents",
+    "domains.videos.index-worker",
+    "integrations.elasticvideo.index",
+    "system.config.source",
+    "system.dependency.channels",
+    "system.mongo.adapters",
+    "system.mongo.pool",
+    "system.outboundhttp.client",
+    "system.primitives.clock"
+  ]
+}

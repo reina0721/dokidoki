@@ -1,19 +1,22 @@
 package endpoint
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
 	chi "github.com/go-chi/chi/v5"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/internal/store"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/guardtest"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/wiretest"
 	"github.com/reina0721/dokidoki/backend/tests/support/validationtest"
-	"net/http"
-	"net/http/httptest"
-	"reflect"
-	"strings"
-	"testing"
 )
 
 type rbacHTTPStore struct {
@@ -203,5 +206,39 @@ func install(t *testing.T, r chi.Router, repo Repository, identity guardtest.Ide
 	t.Helper()
 	if err := testHandler(t, repo, identity).Register(routeSink{r}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+type fixedWall struct{ at time.Time }
+
+func (w fixedWall) Now() time.Time { return w.at }
+func TestRBACCreatesUseVersionFourAndRejectShortEntropyBeforeWriting(t *testing.T) {
+	s := new(rbacHTTPStore)
+	h := testHandler(t, s, rbacIdentity{})
+	h.Clock = fixedWall{time.UnixMilli(321)}
+	h.Bytes = bytes.NewReader(make([]byte, 32))
+	r := chi.NewRouter()
+	if err := h.Register(routeSink{r}); err != nil {
+		t.Fatal(err)
+	}
+	post := func(path, body string, want bool) {
+		t.Helper()
+		req := httptest.NewRequest("POST", "/rbac/"+path, strings.NewReader(body))
+		req.AddCookie(&http.Cookie{Name: "uuid", Value: "operator"})
+		req.AddCookie(&http.Cookie{Name: "token", Value: "session"})
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		var result struct{ Success bool }
+		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &result) != nil || result.Success != want {
+			t.Fatal("creation result differs")
+		}
+	}
+	post("createRbacRole", `{"roleName":"original"}`, true)
+	post("createRbacApiPath", `{"apiPath":"/original"}`, true)
+	post("createRbacRole", `{"roleName":"unexpected"}`, false)
+	post("createRbacApiPath", `{"apiPath":"/unexpected"}`, false)
+	const id = "00000000-0000-4000-8000-000000000000"
+	if s.role.Name != "original" || s.path.Path != "/original" || s.path.UUID != id || s.role.UUID != id || s.role.Created != 321 || s.path.Edited != 321 {
+		t.Fatal("persisted method, UUID, or timestamp differs")
 	}
 }

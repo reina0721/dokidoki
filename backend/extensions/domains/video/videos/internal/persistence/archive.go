@@ -2,7 +2,7 @@ package persistence
 
 import (
 	"context"
-	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/publication"
 	"time"
 
@@ -16,7 +16,7 @@ func (w Writer) Archive(tx context.Context, video LockedVideo, uid int64, actor 
 		return api.ErrNotFound
 	}
 	err := w.Profiles.CheckUploader(tx, uploader)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	if fault.Is(err, mongo.ErrNoDocuments) {
 		return api.ErrNotFound
 	}
 	if err != nil {

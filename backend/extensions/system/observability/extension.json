@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "id": "system.observability",
+  "version": "1.0.0",
+  "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
+  "units": [
+    {
+      "id": "system.observability.runtime",
+      "register": "Register",
+      "load": "Load",
+      "config": ["TELEMETRY_ZIPKIN_URL", "TELEMETRY_TRACE_SAMPLE_RATIO", "TELEMETRY_TRUSTED_PEERS", "TELEMETRY_TRACE_ORIGINS"],
+      "provides": [
+        {"name": "telemetry.observe", "version": "1.0.0"},
+        {"name": "telemetry.metrics", "version": "1.0.0"}
+      ]
+    }
+  ]
+}

@@ -51,20 +51,23 @@ tasks:
   verify:
     deps: [vet]
     cmds: ['{{.go_command}} run ./tools/testgate']
+  doccheck:
+    cmds: ['node --test tools/doccheck/check.test.mjs','node tools/doccheck/check.mjs']
   release:
-    cmds:
-      - for: [amd64, arm64]
-        task: release-{{.ITEM}}
+    deps: [prepare]
+    cmds: ['{{.go_command}} run ./tools/localrelease -target all']
+  release-host:
+    deps: [prepare]
+    cmds: ['{{.go_command}} run ./tools/localrelease -target host']
+  release-audit:
+    deps: [release]
+    cmds: ['{{.go_command}} run ./tools/localrelease -target all -audit']
   release-*:
+    deps: [prepare]
     vars:
       arch: '{{index .MATCH 0}}'
     requires:
       vars:
         - name: arch
           enum: [amd64, arm64]
-    cmds:
-      - '{{.workspace_command}} check -goos linux -goarch {{.arch}}'
-      - mkdir -p dist
-      - |-
-        export GOOS=linux GOARCH={{.arch}}
-        {{.go_command}} build -mod=readonly -trimpath -buildvcs=false -ldflags='-s -w' -o 'dist/dokidoki-linux-{{.arch}}' ./cmd/server
+    cmds: ['{{.go_command}} run ./tools/localrelease -target {{.arch}}']

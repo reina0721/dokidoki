@@ -80,6 +80,49 @@ type registration struct {
 func (r *registration) Add(u host.Unit) error            { r.unit = u; return nil }
 func (r *registration) AddProbe(p transport.Probe) error { r.probe = p; return nil }
 
+type databaseSource func() *mongo.Database
+
+func (source databaseSource) Database() *mongo.Database { return source() }
+
+func TestPoolAndOptionalReadinessShareThePublishedDatabase(t *testing.T) {
+	uri := os.Getenv("DOKIDOKI_TEST_MONGODB_URI")
+	if uri == "" {
+		t.Fatal("dedicated replica set required")
+	}
+	cfg := api.Config{URI: uri, Name: "dokidoki_test_" + bson.NewObjectID().Hex(), Timeout: 4 * time.Second}
+	var record registration
+	native, transaction, err := extension.RegisterPool(&record, cfg, extension.NewSetups(), nil)
+	if err != nil || transaction == nil || record.probe.Check != nil {
+		t.Fatal("pool acquired an HTTP dependency", err)
+	}
+	// An independently supplied database capability need not expose the pool's methods.
+	probe, err := extension.RegisterReadiness(databaseSource(native.Database))
+	if err != nil || probe.ID != "mongo.primary" || probe.Check(t.Context()) == nil {
+		t.Fatal("unstarted socket reported ready", err)
+	}
+	app, err := host.New(host.Plan{Units: []host.Unit{record.unit}}, host.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := app.Stop(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
+	if err := probe.Check(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if probe.Check(t.Context()) == nil {
+		t.Fatal("readiness retained a released pool")
+	}
+}
+
 func TestPassiveSetupNativeFacetsAndPrimaryProbe(t *testing.T) {
 	uri := os.Getenv("DOKIDOKI_TEST_MONGODB_URI")
 	if uri == "" {

@@ -79,6 +79,11 @@ func runModule(root, evidence, module, name string, race bool) error {
 	if race && module == "." {
 		args = append(args, "./extensions/...", "./tests/compat/...")
 	} else {
+		// tests/arch includes sequential cold builds of physically independent
+		// checkouts. Give the package time to finish all gates on a shared host.
+		if module == "." {
+			args = append(args, "-timeout=30m")
+		}
 		args = append(args, "./...")
 	}
 	cmd := exec.Command(goCmd, args...)

@@ -10,7 +10,7 @@
   "units": [
     {
       "id": "domains.stagingsecrets.http",
-      "register": "RegisterHTTP",
+      "register": "BindAdmission",
       "load": "Load",
       "config": [
         "SERVER_ENV",
@@ -40,7 +40,14 @@
             "minMinor": 0,
             "maxMinor": 0
           }
-        }
+        },
+        {
+          "name": "audit.recorder",
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "optional": true,
+          "fallback": "empty"
+        },
+        {"name":"admission.policy","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
       ],
       "contributes": [
         {

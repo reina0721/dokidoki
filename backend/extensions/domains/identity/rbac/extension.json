@@ -61,7 +61,7 @@
     },
     {
       "id": "domains.rbac.http",
-      "register": "RegisterHTTP",
+      "register": "BindSources",
       "requires": [
         {
           "name": "mongo.database",
@@ -134,7 +134,21 @@
             "minMinor": 0,
             "maxMinor": 0
           }
-        }
+        },
+        {
+          "name": "audit.recorder",
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "name": "telemetry.observe",
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "optional": true,
+          "fallback": "empty"
+        },
+        { "name": "time.clock", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" },
+        { "name": "random.bytes", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" }
       ],
       "contributes": [
         {
@@ -150,6 +164,22 @@
             "POST /rbac/updateApiPathPermissionsForRole",
             "POST /rbac/adminUpdateUserRole",
             "GET /rbac/adminGetUserRolesByUid"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.rbac.index-inspections",
+      "register": "RegisterIndexInspections",
+      "contributes": [
+        {
+          "slot": "mongo.inspections",
+          "major": 1,
+          "ids": [
+            "rbac.api-path",
+            "rbac.api-id",
+            "rbac.role-name",
+            "rbac.role-id"
           ]
         }
       ]

@@ -3,6 +3,8 @@ package endpoint
 import (
 	"encoding/json"
 	"net/http"
+
+	"github.com/reina0721/dokidoki/backend/extensions/domains/site/stagingsecrets/internal/read"
 )
 
 func writeSecret(jsonBody JSON, w http.ResponseWriter, values map[string]json.RawMessage, err error) {
@@ -14,7 +16,7 @@ func writeSecret(jsonBody JSON, w http.ResponseWriter, values map[string]json.Ra
 		} `json:"result"`
 	}
 	if err != nil {
-		response.Message = err.Error()
+		response.Message = read.Message(err)
 	} else {
 		response.Success = true
 		response.Message = "获取预生产环境后端环境变量机密成功"

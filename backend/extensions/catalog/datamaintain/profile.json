@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "id": "datamaintain",
+  "selected": [
+    "domains.accounts.index-inspections",
+    "domains.accounts.repair",
+    "domains.accounts.retention",
+    "domains.blocking.index-inspections",
+    "domains.comments.index-inspections",
+    "domains.comments.repair",
+    "domains.comments.retention",
+    "domains.favorites.index-inspections",
+    "domains.history.index-inspections",
+    "domains.invitations.index-inspections",
+    "domains.profiles.index-inspections",
+    "domains.rbac.index-inspections",
+    "domains.tags.index-inspections",
+    "domains.verification.index-inspections",
+    "domains.verification.retention",
+    "domains.videos.index-inspections",
+    "domains.videos.repair",
+    "domains.videos.retention",
+    "domains.votes.index-inspections",
+    "system.config.source",
+    "system.mongo.pool",
+    "system.mongomaintenance.run"
+  ]
+}

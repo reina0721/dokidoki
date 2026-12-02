@@ -24,5 +24,8 @@ func Load(ctx context.Context, s configport.Section) (SMTP, error) {
 	v.Username, _ = s.Lookup("SMTP_USER_NAME")
 	v.Password, _ = s.Lookup("SMTP_PASSWORD")
 	v.From, _ = s.Lookup("DOKIDOKI_EMAIL_SENDER_ADDRESS")
+	if v.From == "" {
+		v.From, _ = s.Lookup("*_EMAIL_SENDER_ADDRESS")
+	}
 	return v, nil
 }

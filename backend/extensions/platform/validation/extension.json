@@ -10,7 +10,17 @@
   "units": [
     {
       "id": "platform.validation.dto",
-      "register": "Register",
+      "register": "Bind",
+      "load": "Load",
+      "config": ["VALIDATION_DTO_OBSERVE_BUDGET"],
+      "requires": [
+        {
+          "name": "telemetry.observe",
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "optional": true,
+          "fallback": "empty"
+        }
+      ],
       "accepts": [
         {
           "slot": "validation.rules",

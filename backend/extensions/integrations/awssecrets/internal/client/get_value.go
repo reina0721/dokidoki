@@ -3,10 +3,11 @@ package client
 
 import (
 	"context"
+	"net/http"
+
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
-	"net/http"
 )
 
 type secretReader interface {
@@ -15,12 +16,21 @@ type secretReader interface {
 
 type Client struct{ reader secretReader }
 
-func New(region, keyID, keySecret string, transport *http.Client) Client {
-	if region == "" || keyID == "" || keySecret == "" {
+func New(region, keyID, keySecret string, borrowed *http.Client) Client {
+	if region == "" || keyID == "" || keySecret == "" || borrowed == nil {
 		return Client{}
 	}
+	// The SDK chooses and signs the endpoint. Its HTTP client must not replay
+	// signed headers, the secret identifier or cookies at a redirect target.
+	httpClient := &http.Client{
+		Transport: borrowed.Transport,
+		Timeout:   borrowed.Timeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 	return Client{reader: secretsmanager.NewFromConfig(aws.Config{
-		Region: region, Credentials: aws.NewCredentialsCache(credentials.NewStaticCredentialsProvider(keyID, keySecret, "")), HTTPClient: transport,
+		Region: region, Credentials: aws.NewCredentialsCache(credentials.NewStaticCredentialsProvider(keyID, keySecret, "")), HTTPClient: httpClient,
 	})}
 }
 func (c Client) Configured() bool { return c.reader != nil }

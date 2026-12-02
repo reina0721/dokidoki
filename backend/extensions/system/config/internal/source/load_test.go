@@ -7,22 +7,14 @@ import (
 	"testing"
 )
 
-func TestWindowsEmptyOverrideAndSenderAliases(t *testing.T) {
-	values := merge(map[string]string{"SERVER_PORT": "9999", "SMTP_USER_NAME": "file"}, []string{"server_port=", "smtp_user_name=export", "SITE_EMAIL_SENDER_ADDRESS=sender@example.test"}, true)
-	if values["SERVER_PORT"] != "" || values["SMTP_USER_NAME"] != "export" || values["DOKIDOKI_EMAIL_SENDER_ADDRESS"] != "sender@example.test" {
-		t.Fatal("Windows precedence or sender alias differs")
+func TestWindowsEmptyOverrideAndCase(t *testing.T) {
+	values := merge(map[string]string{"PORT": "9999", "SITE_NAME": "file"}, []string{"port=", "site_name=export"}, true)
+	if port, present := values["PORT"]; !present || port != "" || values["SITE_NAME"] != "export" {
+		t.Fatal("Windows exported empty or case-insensitive precedence changed")
 	}
-	for _, test := range []struct {
-		pairs []string
-		want  string
-	}{
-		{[]string{"SITE_EMAIL_SENDER_ADDRESS=x", "SECOND_EMAIL_SENDER_ADDRESS=y"}, ""},
-		{[]string{"SITE_EMAIL_SENDER_ADDRESS=x", "SECOND_EMAIL_SENDER_ADDRESS=x"}, "x"},
-		{[]string{"DOKIDOKI_EMAIL_SENDER_ADDRESS=explicit", "SITE_EMAIL_SENDER_ADDRESS=x"}, "explicit"},
-	} {
-		if got := merge(nil, test.pairs, false)["DOKIDOKI_EMAIL_SENDER_ADDRESS"]; got != test.want {
-			t.Fatalf("sender resolution %q", got)
-		}
+	values = merge(map[string]string{"UPPER": "file"}, []string{"upper=export"}, false)
+	if values["UPPER"] != "file" || values["upper"] != "export" {
+		t.Fatal("case-sensitive environment keys were merged")
 	}
 }
 func TestUnreadableDotenvRedactsContents(t *testing.T) {

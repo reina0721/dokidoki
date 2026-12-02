@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -13,8 +12,7 @@ import (
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := serverfull.Run(ctx); err != nil {
-		slog.Error("server stopped", "error", err)
+	if err := serverfull.RunWithDiagnostics(ctx, os.Stderr); err != nil {
 		os.Exit(1)
 	}
 }

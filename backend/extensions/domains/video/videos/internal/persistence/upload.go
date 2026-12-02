@@ -2,7 +2,8 @@ package persistence
 
 import (
 	"context"
-	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/publication"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
@@ -22,7 +23,7 @@ type AccountLookup struct{ Accounts Accounts }
 
 func (l AccountLookup) LookupAccount(ctx context.Context, subject Subject, token string) (string, int64, bool, error) {
 	uuid, uid, err := l.Accounts.ProfileAccount(ctx, subject, token)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	if fault.Is(err, mongo.ErrNoDocuments) {
 		return "", 0, false, nil
 	}
 	return uuid, uid, err == nil, err
@@ -33,6 +34,8 @@ type UploaderProfiles interface {
 }
 
 type Writer struct {
+	Sequence Sequence
+	Clock    clock.Source
 	DB       Database
 	Docs     Documents
 	Tx       transaction.Transactor
@@ -45,7 +48,7 @@ func (w Writer) Actor(ctx context.Context, uid int64, token string) (string, err
 		return "", publication.ErrActor
 	}
 	uuid, _, err := w.Accounts.ProfileAccount(ctx, Subject{UID: &uid}, token)
-	if errors.Is(err, mongo.ErrNoDocuments) || (err == nil && uuid == "") {
+	if fault.Is(err, mongo.ErrNoDocuments) || (err == nil && uuid == "") {
 		return "", publication.ErrActor
 	}
 	return uuid, err
@@ -62,7 +65,7 @@ func (w Writer) SaveVideoUpload(ctx context.Context, uid int64, token string, su
 		if err != nil {
 			return err
 		}
-		id, err = nextVideoID(tx, w.DB.Database())
+		id, err = nextVideoID(tx, w.DB.Database(), w.Sequence)
 		if err != nil {
 			return err
 		}

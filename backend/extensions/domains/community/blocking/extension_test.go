@@ -16,7 +16,7 @@ type setupCapture struct {
 
 func (s *setupCapture) AddSetup(v Setup) error { s.setup = v; return s.err }
 
-func TestBlockPreparationUsesCompatibilityOrderAndBothIndexes(t *testing.T) {
+func TestBlockPreparationUsesCompatibilityOrderAndReadIndexes(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	sink := new(setupCapture)
 	if err := RegisterSetup(sink, mongoadapters.Adapters()); err != nil || sink.setup.ID != "block" || sink.setup.Order != 40 || sink.setup.Suborder != 0 || sink.setup.Ensure == nil {
@@ -33,7 +33,7 @@ func TestBlockPreparationUsesCompatibilityOrderAndBothIndexes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wanted := map[string]bool{"createDateTime_1": false, "operatorUUID_1_type_1_value_1": false}
+	wanted := map[string]bool{"createDateTime_1": false, "operatorUUID_1_type_1_value_1": false, "operatorUUID_1_type_1_createDateTime_1": false}
 	for _, index := range indexes {
 		if _, ok := wanted[index.Name]; ok {
 			if index.Unique != nil && *index.Unique {

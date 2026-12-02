@@ -1,0 +1,251 @@
+package ingress
+
+import (
+	"context"
+	"errors"
+	"net/http/httptest"
+	"net/netip"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
+)
+
+type section map[string]string
+
+func (s section) Lookup(k string) (string, bool) { v, ok := s[k]; return v, ok }
+
+type observations struct {
+	telemetry.Observer
+	mu   sync.Mutex
+	seen []telemetry.Sample
+}
+
+func (o *observations) Record(_ context.Context, s telemetry.Sample) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.seen = append(o.seen, s)
+}
+
+func configured(t *testing.T, s section, obs telemetry.Observer) *Policy {
+	t.Helper()
+	cfg, err := Load(t.Context(), s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return New(cfg, obs)
+}
+func TestBoundedSourcesAndTrustedForwarding(t *testing.T) {
+	p := configured(t, section{"ADMISSION_LOGIN_POLICY": `{"ratePerSecond":1,"burst":1}`, "ADMISSION_TRUSTED_PROXIES": "127.0.0.1/32, 10.0.0.0/8"}, nil)
+	for _, tt := range []struct{ remote, forwarded, want string }{
+		{"192.0.2.6:70", "198.51.100.7", "192.0.2.6"},
+		{"127.0.0.1:70", "192.0.2.18, 198.51.100.7, 10.0.0.1", "198.51.100.7"},
+		{"127.0.0.1:70", "bad, 10.0.0.2", "127.0.0.1"},
+		{"127.0.0.1:70", strings.Repeat("10.0.0.1,", 20) + "192.0.2.1", "127.0.0.1"},
+		{"127.0.0.1:70", strings.Repeat("x", 2050), "127.0.0.1"},
+		{"malformed", "192.0.2.1", "invalid IP"},
+		{"[::ffff:192.0.2.6]:70", "192.0.2.1", "192.0.2.6"},
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = tt.remote
+		r.Header.Set("X-Forwarded-For", tt.forwarded)
+		if got := p.source(p.Context(r)).Peer.String(); got != tt.want {
+			t.Fatalf("wrong trust boundary for %s", tt.remote)
+		}
+	}
+}
+
+func TestOriginClassAndInstanceIsolation(t *testing.T) {
+	o := &observations{}
+	p := configured(t, section{"ADMISSION_ENFORCE_ORIGIN": "credentials", "ADMISSION_ALLOWED_ORIGINS": "https://console.example:443,http://localhost:4000"}, o)
+	other := configured(t, nil, nil)
+	for _, tc := range []struct {
+		origin []string
+		site   string
+		allow  bool
+		reason string
+	}{
+		{nil, "", true, "absent"}, {nil, "cross-site", false, "cross"},
+		{nil, "same-site", false, "cross"}, {nil, "same-origin", true, "absent"}, {nil, "none", true, "absent"}, {nil, "unknown", false, "cross"},
+		{[]string{"https://console.example"}, "cross-site", true, "trusted"},
+		{[]string{"http://localhost:4000"}, "", true, "trusted"},
+		{[]string{"https://console.example:444"}, "same-site", false, "cross"},
+		{[]string{"https://console.example.attacker.invalid"}, "", false, "cross"},
+		{[]string{"null"}, "", false, "cross"},
+		{[]string{"https://console.example", "https://console.example"}, "", false, "cross"},
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Header["Origin"] = tc.origin
+		if tc.site != "" {
+			r.Header.Set("Sec-Fetch-Site", tc.site)
+		}
+		ctx := p.Context(r)
+		if p.AllowOrigin(ctx, admission.Credentials) != tc.allow || o.seen[len(o.seen)-1].Outcome != tc.reason {
+			t.Fatal("unexpected origin decision", tc.reason)
+		}
+		if !p.AllowOrigin(ctx, admission.Signing) {
+			t.Fatal("an unconfigured class rejected the request")
+		}
+		if !tc.allow && o.seen[len(o.seen)-1].Outcome != "would_cross" {
+			t.Fatal("shadow origin was not recorded")
+		}
+		if other.source(ctx).Origin != admission.CrossOrigin {
+			t.Fatal("origin proof leaked between instances")
+		}
+	}
+	if p.AllowOrigin(t.Context(), admission.Credentials) {
+		t.Fatal("enforcement accepted missing request provenance")
+	}
+}
+
+type rateClock struct{ at time.Time }
+
+func (c *rateClock) Now() time.Time { return c.at }
+
+func TestRateSeparatesPeerAndVerifiedSubjectWithBoundedReclaim(t *testing.T) {
+	o := &observations{}
+	cfg, err := Load(t.Context(), section{"ADMISSION_LOGIN_POLICY": `{"mode":"enforce","ratePerSecond":1,"burst":1,"maxKeys":4,"idleTTL":"1s"}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wall := &rateClock{at: time.Unix(100, 0)}
+	p := NewWithClock(cfg, o, wall)
+	attempt := func(peer string, actor admission.Subject) bool {
+		t.Helper()
+		r := httptest.NewRequest("POST", "/", nil)
+		r.RemoteAddr = peer + ":8731"
+		release, ok := p.Begin(p.Context(r), admission.Login, actor)
+		release()
+		return ok
+	}
+	u := admission.VerifiedUUID("private")
+	if !attempt("192.0.2.1", u) || attempt("192.0.2.2", u) || attempt("192.0.2.1", admission.VerifiedUID(12)) {
+		t.Fatal("peer and verified actor budgets were not independent")
+	}
+	if !attempt("192.0.2.3", admission.Subject{}) || attempt("192.0.2.4", admission.Subject{}) {
+		t.Fatal("full table did not share its overflow budget")
+	}
+	for i := range 100 {
+		attempt("198.51.100."+strconv.Itoa(i), admission.Subject{})
+	}
+	if len(p.budgets[admission.Login].entries) != 4 {
+		t.Fatal("unbounded source table")
+	}
+	wall.at = wall.at.Add(2 * time.Second)
+	if !attempt("192.0.2.5", admission.Subject{}) || len(p.budgets[admission.Login].entries) != 1 {
+		t.Fatal("idle source quotas were not reclaimed")
+	}
+	for _, s := range o.seen {
+		if s.Signal != "admission.rate" || s.Operation != "login" || (s.Outcome != "allowed" && s.Outcome != "rate") {
+			t.Fatal("unbounded metric label")
+		}
+	}
+}
+
+func TestConcurrentPermitReleaseAndShadow(t *testing.T) {
+	for _, mode := range []string{"observe", "enforce"} {
+		o := &observations{}
+		p := configured(t, section{"ADMISSION_MAIL_POLICY": `{"maxInFlight":1,"mode":"` + mode + `"}`}, o)
+		ctx, cancel := context.WithCancel(t.Context())
+		first, ok := p.Begin(ctx, admission.Mail, admission.Subject{})
+		if !ok {
+			t.Fatal("first work rejected")
+		}
+		var admitted atomic.Int32
+		var group sync.WaitGroup
+		for range 20 {
+			group.Go(func() {
+				release, ok := p.Begin(t.Context(), admission.Mail, admission.Subject{})
+				if ok {
+					admitted.Add(1)
+				}
+				release()
+			})
+		}
+		group.Wait()
+		if mode == "observe" && admitted.Load() != 20 || mode == "enforce" && admitted.Load() != 0 {
+			t.Fatal("wrong concurrent admission count")
+		}
+		want := "concurrency"
+		if mode == "observe" {
+			want = "would_concurrency"
+		}
+		for _, sample := range o.seen[1:] {
+			if sample.Outcome != want {
+				t.Fatal("wrong saturation observation")
+			}
+		}
+		cancel()
+		first()
+		first()
+		release, ok := p.Begin(t.Context(), admission.Mail, admission.Subject{})
+		release()
+		if !ok {
+			t.Fatal("permit was not released after canceled work returned")
+		}
+		release, ok = p.Begin(ctx, admission.Mail, admission.Subject{})
+		release()
+		if ok != (mode == "observe") {
+			t.Fatal("unexpected cancellation decision")
+		}
+		release, ok = p.Begin(ctx, admission.Login, admission.Subject{})
+		release()
+		if !ok {
+			t.Fatal("other class inherited a deployment threshold")
+		}
+	}
+}
+
+func TestRateShadowEnforcementAndIsolation(t *testing.T) {
+	observe := &observations{}
+	shadow := configured(t, section{"ADMISSION_LOGIN_POLICY": `{"ratePerSecond":0.001,"burst":1}`}, observe)
+	active := configured(t, section{"ADMISSION_LOGIN_POLICY": `{"ratePerSecond":0.001,"burst":1,"mode":"enforce"}`}, nil)
+	r := httptest.NewRequest("POST", "/", nil)
+	attempt := func(p *Policy) bool {
+		release, ok := p.Begin(p.Context(r), admission.Login, admission.Subject{})
+		release()
+		return ok
+	}
+	if !attempt(shadow) || !attempt(shadow) || observe.seen[1].Outcome != "would_rate" {
+		t.Fatal("shadow traffic was not observed without rejecting it")
+	}
+	if !attempt(active) || attempt(active) {
+		t.Fatal("two assembled instances shared source quota state")
+	}
+}
+
+func TestInvalidConfigReportsOnlyTheOwnerField(t *testing.T) {
+	for _, tc := range []struct{ k, v string }{
+		{"ADMISSION_LOGIN_POLICY", "secret"}, {"ADMISSION_REGISTER_POLICY", `{"unknown":"secret"}`},
+		{"ADMISSION_SIGNING_POLICY", `{"ratePerSecond":1}`}, {"ADMISSION_MAIL_POLICY", `{"maxKeys":100000000}`},
+		{"ADMISSION_ENFORCE_ORIGIN", "untrusted-secret"}, {"ADMISSION_TRUSTED_PROXIES", "10.0.0.0/90"},
+		{"ADMISSION_ALLOWED_ORIGINS", "https://host.test?"}, {"ADMISSION_ALLOWED_ORIGINS", "https://name:secret@host.test"},
+		{"ADMISSION_ALLOWED_ORIGINS", "https://*.host.test"}, {"ADMISSION_ALLOWED_ORIGINS", "https://host.test:65536"},
+	} {
+		_, err := Load(t.Context(), section{tc.k: tc.v})
+		var field *config.FieldError
+		if !errors.As(err, &field) || field.Field != tc.k || strings.Contains(err.Error(), "secret") {
+			t.Fatal("unsafe or missing configuration diagnostic", tc.k)
+		}
+	}
+}
+
+type discardSamples struct{ telemetry.Observer }
+
+func (discardSamples) Record(context.Context, telemetry.Sample) {}
+
+func BenchmarkIngressObservedOrigin(b *testing.B) {
+	p := New(Settings{}, discardSamples{})
+	r := httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr = netip.MustParseAddrPort("127.0.0.1:12345").String()
+	b.ReportAllocs()
+	for b.Loop() {
+		p.AllowOrigin(p.Context(r), admission.Credentials)
+	}
+}

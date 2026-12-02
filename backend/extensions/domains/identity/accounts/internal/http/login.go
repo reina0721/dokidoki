@@ -56,14 +56,14 @@ func (e endpoints) login() stdhttp.HandlerFunc {
 
 func (e endpoints) exists() stdhttp.HandlerFunc {
 	return func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
-		e.web.Write(w, e.actions.EmailExists(r.Context(), r.URL.Query().Get("email")))
+		writeReply(r.Context(), e.web, w, e.actions.EmailExists(r.Context(), r.URL.Query().Get("email")))
 	}
 }
 
 func (e endpoints) check() stdhttp.HandlerFunc {
 	return func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		c := e.cookies.Read(r)
-		e.web.Write(w, e.actions.Check(r.Context(), accountCookieUID(e.cookies, c), c.Token))
+		writeReply(r.Context(), e.web, w, e.actions.Check(r.Context(), accountCookieUID(e.cookies, c), c.Token))
 	}
 }
 
@@ -74,6 +74,6 @@ func (e endpoints) logout() stdhttp.HandlerFunc {
 		if reply.Success {
 			e.cookies.Clear(w)
 		}
-		e.web.Write(w, reply)
+		writeReply(r.Context(), e.web, w, reply)
 	}
 }

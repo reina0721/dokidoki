@@ -26,7 +26,7 @@ func accountBody[T any](webbody JSON, action func(stdhttp.ResponseWriter, *stdht
 		if !webbody.Read(w, r, &input) {
 			return
 		}
-		webbody.Write(w, action(w, r, input))
+		writeReply(r.Context(), webbody, w, action(w, r, input))
 	}
 }
 

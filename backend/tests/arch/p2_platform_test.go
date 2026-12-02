@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -13,8 +14,11 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
+
+	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
 )
 
 // Both experiments use a private copy of the product and its generator. Only
@@ -34,24 +38,21 @@ func productCheckout(t *testing.T, scenario string, withoutDomains bool) *archiv
 		parts = append(parts, "tests/compat", "tests/support")
 	}
 	for _, rel := range parts {
-		tree := os.DirFS(filepath.Join(root, rel))
+		source := filepath.Join(root, rel)
 		if !withoutDomains {
-			if err := os.CopyFS(filepath.Join(dir, rel), tree); err != nil {
+			if err := testcheckout.Copy(filepath.Join(dir, rel), source); err != nil {
 				t.Fatal(err)
 			}
 			continue
 		}
-		err := fs.WalkDir(tree, ".", func(name string, entry fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
+		err := testcheckout.Walk(source, func(name string, entry fs.DirEntry) error {
 			if entry.IsDir() && (entry.Name() == "testdata" || rel == "extensions" && name == "domains") {
 				return filepath.SkipDir
 			}
 			if entry.IsDir() || strings.HasSuffix(name, "_test.go") || emittedFixtureFile.MatchString(entry.Name()) {
 				return nil
 			}
-			data, err := fs.ReadFile(tree, name)
+			data, err := os.ReadFile(filepath.Join(source, filepath.FromSlash(name)))
 			if err != nil {
 				return err
 			}
@@ -63,7 +64,7 @@ func productCheckout(t *testing.T, scenario string, withoutDomains bool) *archiv
 		}
 	}
 	for _, rel := range []string{"go.mod", "go.sum"} {
-		b, err := os.ReadFile(filepath.Join(root, rel))
+		b, err := testcheckout.ReadFile(filepath.Join(root, rel))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -97,36 +98,115 @@ func TestProductWithoutDomains(t *testing.T) {
 	f.run("minimal", true, 0)
 	f.platformDependencies("minimal", "extensions/domains", "extensions/system/http", "extensions/system/mongo", "extensions/catalog/serverfull")
 	f.catalog("generate", "serverfull", 0)
-	diagnostic := f.catalog("check", "serverfull", 1)
-	server := f.binary("server")
-	startup := string(f.command("full preflight without domains", server, nil, 1))
-	for _, text := range []string{diagnostic, startup} {
-		if !strings.Contains(text, "serverfull") || !strings.Contains(text, "domains.") {
-			t.Fatal("incomplete missing domain diagnostic", text)
-		}
-	}
+	f.checkFullPreflight("full preflight without domains", f.removedSelectedUnits("extensions/domains"),
+		`missing selected unit "domains.probes.http"`, `missing selected unit "domains.probes.require-primary"`)
 	f.data.SourceAfter = f.sources()
 	f.data.CatalogAfter = f.catalogs()
 	writeMatrixEvidence(t, f.data.Case, f.data)
+}
+
+// extcatalog diagnoses the broken topology. The actual binary emits one bounded
+// terminal event even when assembly fails before an instance logger exists.
+func (f *archiveFixture) checkFullPreflight(step string, missingUnits []string, missing ...string) {
+	f.t.Helper()
+	strict := f.catalog("check", "serverfull", 1)
+	for _, detail := range append([]string{`profile "serverfull"`}, missing...) {
+		if !strings.Contains(strict, detail) {
+			f.t.Fatalf("static preflight missed %q", detail)
+		}
+	}
+	raw := f.command(step, f.binary("server"), nil, 1)
+	assertSafeAssemblyFailure(f.t, raw, missingUnits)
+}
+
+// Derive the expected diagnostic independently from the removed physical leaf
+// declarations and the selection used to generate this fixture's executable.
+func (f *archiveFixture) removedSelectedUnits(directory string) []string {
+	f.t.Helper()
+	if _, err := os.Stat(filepath.Join(f.dir, directory)); !os.IsNotExist(err) {
+		f.t.Fatal("expected a physically removed extension directory", directory)
+	}
+	profileData, err := testcheckout.ReadFile(filepath.Join(f.dir, "extensions/catalog/serverfull/profile.json"))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	var profile spi.Profile
+	if err := json.Unmarshal(profileData, &profile); err != nil {
+		f.t.Fatal(err)
+	}
+	declared := make(map[string]bool)
+	dir := filepath.Join(f.root, directory)
+	err = testcheckout.Walk(dir, func(name string, entry fs.DirEntry) error {
+		if entry.IsDir() || entry.Name() != "extension.json" {
+			return nil
+		}
+		data, err := testcheckout.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
+		if err != nil {
+			return err
+		}
+		var manifest spi.Manifest
+		if err := json.Unmarshal(data, &manifest); err != nil {
+			return err
+		}
+		for _, unit := range manifest.Units {
+			declared[unit.ID] = true
+		}
+		return nil
+	})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	var missing []string
+	for _, id := range profile.Selected {
+		if declared[id] {
+			missing = append(missing, id)
+		}
+	}
+	if len(missing) == 0 {
+		f.t.Fatal("fixture did not remove any selected declarations")
+	}
+	return missing
+}
+
+func assertSafeAssemblyFailure(t *testing.T, raw []byte, missingUnits []string) {
+	t.Helper()
+	var record struct {
+		Time                       time.Time
+		Level, Msg, Profile, Phase string
+		MissingUnits               json.RawMessage `json:"missing_units"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&record); err != nil || record.Time.IsZero() || record.Level != "ERROR" ||
+		record.Msg != "server stopped" || record.Profile != "serverfull" || record.Phase != "assemble" {
+		t.Fatal("server must report a single safe assembly failure")
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		t.Fatal("unexpected output after the terminal event")
+	}
+	if len(missingUnits) == 0 {
+		if record.MissingUnits != nil {
+			t.Fatal("provider resolution incorrectly reported a physically missing declaration")
+		}
+		return
+	}
+	var observed []string
+	if err := json.Unmarshal(record.MissingUnits, &observed); err != nil || !slices.Equal(observed, missingUnits) {
+		t.Fatal("terminal diagnostic does not match the removed selected declarations")
+	}
 }
 
 func stageArchiveTask(t *testing.T, root, dir string) {
 	t.Helper()
 	fixture := filepath.Join(root, "tests/compat/testdata/archive")
 	for _, rel := range []string{"extensions/system/memory", "extensions/platform/memorycheck", "extensions/platform/driver", "extensions/integrations/report", "trace", "runner", "cmd/minimal"} {
-		err := filepath.WalkDir(filepath.Join(fixture, rel), func(path string, entry fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			name, err := filepath.Rel(fixture, path)
-			if err != nil {
-				return err
-			}
+		err := testcheckout.Walk(filepath.Join(fixture, rel), func(file string, entry fs.DirEntry) error {
+			name := filepath.Join(rel, filepath.FromSlash(file))
 			target := filepath.Join(dir, name)
 			if entry.IsDir() {
 				return os.MkdirAll(target, 0755)
 			}
-			b, err := os.ReadFile(path)
+			b, err := os.ReadFile(filepath.Join(fixture, name))
 			if err != nil {
 				return err
 			}
@@ -248,18 +328,9 @@ func TestPlatformRemoveNativeHTTP(t *testing.T) {
 	}
 	slices.Sort(caps)
 	f.catalog("generate", "serverfull", 0)
-	strict := f.catalog("check", "serverfull", 1)
-	site := f.binary("server")
-	// The real site command executes its own preflight under an empty config.
-	cmd := exec.CommandContext(t.Context(), site)
-	cmd.Dir = f.dir
-	cmd.Env = []string{"SystemRoot=" + os.Getenv("SystemRoot")}
-	raw, err := cmd.CombinedOutput()
-	exit, ok := err.(*exec.ExitError)
-	if !ok || exit.ExitCode() != 1 || !strings.Contains(string(raw), "system.http.accept") || !strings.Contains(strict, "system.http.accept") {
-		t.Fatalf("missing startup diagnostic: %v %s / %s", err, raw, strict)
-	}
-	f.data.Commands = append(f.data.Commands, archiveCommand{Step: "site startup without configuration", Exit: exit.ExitCode(), Diagnostic: strings.TrimSpace(string(raw))})
+	f.checkFullPreflight("site startup without configuration", f.removedSelectedUnits("extensions/system/http"),
+		`missing selected unit "system.http.accept"`, `missing selected unit "system.http.metrics"`,
+		"unit domains.probes.http orphan contribution transport.http.routes@1")
 	f.platformDependencies("server", "extensions/system/http")
 	f.data.SourceAfter = f.sources()
 	f.data.CatalogAfter = f.catalogs()
@@ -280,12 +351,38 @@ func TestPlatformRemoveNativeHTTP(t *testing.T) {
 	}{f.data, httpSources, caps, "portable task", task.ObservedEffects["process-listeners"]})
 }
 
+func TestFullPreflightWithoutPrimaryBridge(t *testing.T) {
+	f := platformCheckout(t, "full-without-primary-readiness")
+	path := filepath.Join(f.dir, "extensions/catalog/serverfull/profile.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var profile spi.Profile
+	if err := json.Unmarshal(data, &profile); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(profile.Selected, "domains.probes.require-primary") || !slices.Contains(profile.Selected, "system.mongo.readiness") {
+		t.Fatal("expected full profile to select the primary requirement and provider")
+	}
+	profile.Selected = slices.DeleteFunc(profile.Selected, func(id string) bool { return id == "system.mongo.readiness" })
+	data, err = json.MarshalIndent(profile, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeRemovalFile(t, path, append(data, '\n'))
+	regenerateRemovalProfile(f, "serverfull")
+	f.checkFullPreflight("full preflight without MongoDB readiness", nil, "domains.probes.require-primary requires mongo.primary-probe@1")
+}
+
 func processListeners(t *testing.T, pid int) int {
 	t.Helper()
 	p := strconv.Itoa(pid)
 	switch runtime.GOOS {
 	case "windows":
-		b, err := exec.CommandContext(t.Context(), "netstat", "-ano", "-p", "tcp").Output()
+		cmd := exec.CommandContext(t.Context(), "netstat", "-ano", "-p", "tcp")
+		cmd.Env = testcheckout.RuntimeEnv()
+		b, err := cmd.Output()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -332,7 +429,9 @@ func processListeners(t *testing.T, pid int) int {
 		}
 		return n
 	default:
-		b, err := exec.CommandContext(t.Context(), "lsof", "-nP", "-a", "-p", p, "-iTCP", "-sTCP:LISTEN").CombinedOutput()
+		cmd := exec.CommandContext(t.Context(), "lsof", "-nP", "-a", "-p", p, "-iTCP", "-sTCP:LISTEN")
+		cmd.Env = testcheckout.RuntimeEnv()
+		b, err := cmd.CombinedOutput()
 		if e, ok := err.(*exec.ExitError); ok && e.ExitCode() == 1 && len(b) == 0 {
 			return 0
 		}

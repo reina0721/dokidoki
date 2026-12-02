@@ -1,5 +1,7 @@
 # 旧目录和文件的清退总账
 
+**上一轮迁移前基线。** 文中“当前”、旧目录和 P0–P6 均以当时快照为准，供回查迁移责任与行为。现行实现见 [现行所有者导航](../README.md) · [退役目录守卫](../../../backend/tests/arch/imports_test.go)。
+
 [总览](../README.md) · [身份与权限 46 项](identity-files.md) · [社区 30 项](community-files.md) · [视频 36 项](video-files.md) · [执行顺序](../06-migration-and-acceptance/phased-roadmap.md)
 
 本页 70 项加三张域表，共 **182 个**当前项目文件。含 157 份 Go 源文件（其中 51 份测试）及 25 个资源、工程和文档文件。基线覆盖未跟踪源码、点文件、模板、语言包和 tests，不以父仓库的 git ls-files 判断完整性。行首是原路径；目标路径以 `backend` 为产品根，`system/、platform/、domains/、integrations/` 均位于 `backend/extensions/`。混合旧文件按职责切出后，空文件在最后一项迁走时清退。子目录推导自下表及三份领域表。

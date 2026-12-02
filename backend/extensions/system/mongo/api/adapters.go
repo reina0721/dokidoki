@@ -10,7 +10,10 @@ import (
 )
 
 // Adapters exposes driver helpers without opening a client.
-type Adapters struct{}
+type Adapters struct {
+	Sequences
+	StableKeys
+}
 
 // Documents opens a collection whose nested documents decode as JSON objects.
 func (Adapters) Documents(db *mongo.Database, name string, opts ...options.Lister[options.CollectionOptions]) *mongo.Collection {
@@ -31,4 +34,9 @@ func (Adapters) EnsureUniqueFields(ctx context.Context, c *mongo.Collection, fie
 
 func (Adapters) EnsureIndexes(ctx context.Context, c *mongo.Collection, unique bool, keys ...[]string) error {
 	return indexes.EnsureIndexes(ctx, c, unique, keys...)
+}
+
+// EnsureReadIndex only supplies a performance index. The read path can run without it.
+func (Adapters) EnsureReadIndex(ctx context.Context, c *mongo.Collection, fields ...string) error {
+	return indexes.EnsureReadIndex(ctx, c, fields...)
 }

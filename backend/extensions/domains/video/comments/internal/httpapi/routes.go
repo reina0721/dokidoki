@@ -69,7 +69,7 @@ func Register(out transport.Routes, s discussion.Service, v Validator, auth Guar
 	emit := h.guarded(false, "视频评论发送失败，用户校验未通过", "视频评论发送失败，视频评论数据错误", func(in Input) bool { return ValidComment(v, in) }, func(w http.ResponseWriter, r *http.Request, actor Subject, in Input) {
 		codec.Write(w, Reply(s.EmitComment(r.Context(), actor.UUID, discussion.Input(in))))
 	})
-	if err := h.add(out, "POST", "/video/comment/emit", emit); err != nil {
+	if err := h.add(out, "POST", "/video/comment/emit", transport.CookieMutation(emit).ServeHTTP); err != nil {
 		return err
 	}
 	if err := h.add(out, "GET", "/video/comment", h.list); err != nil {

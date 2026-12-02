@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/visibility"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -9,6 +10,7 @@ import (
 )
 
 type Visibility struct {
+	Observer telemetry.Observer
 	DB       Database
 	Accounts visibility.AccountReader
 }
@@ -18,7 +20,7 @@ func (v Visibility) BlockRelations(ctx context.Context, viewer, target string, u
 	return s.Blocked, s.ByOther, s.Hidden, err
 }
 func (v Visibility) filter(ctx context.Context, src visibility.BlockFilterSource, a visibility.BlockViewer) (mongo.Pipeline, bson.M, error) {
-	f, err := visibility.BuildBlockFilter(ctx, v.DB.Database(), v.Accounts, src, a)
+	f, err := visibility.ObservedBlockFilter(ctx, v.DB.Database(), v.Accounts, src, a, v.Observer)
 	return f.Stages, f.AdditionalFields, err
 }
 func (v Visibility) HomepageFilter(c context.Context, uid int64, h string) (mongo.Pipeline, bson.M, error) {

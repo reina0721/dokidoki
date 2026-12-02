@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "id": "system.auditstore",
+  "version": "1.0.0",
+  "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
+  "units": [
+    {
+      "id": "system.auditstore.sink",
+      "register": "BindClock",
+      "load": "Load",
+      "config": ["AUDIT_DATABASE", "AUDIT_READER_USER", "AUDIT_READER_ROLE", "AUDIT_RETENTION_DAYS", "AUDIT_JOURNAL_PATH", "AUDIT_JOURNAL_CAPACITY"],
+      "requires": [
+        {"name": "mongo.database", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}},
+        {"name": "telemetry.logger", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}},
+        {"name":"telemetry.observe","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
+        {"name":"time.clock","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
+      ],
+      "provides": [{"name":"audit.sink","version":"1.0.0"}]
+    }
+  ]
+}

@@ -14,7 +14,7 @@ type setupCapture struct {
 }
 
 func (s *setupCapture) AddSetup(v Preparation) error { s.item = v; return s.err }
-func TestSetupPreservesCompatibilityOrderAndOriginalIndexScope(t *testing.T) {
+func TestSetupPreservesCompatibilityOrderAndAddsOnlyReadIndexes(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	capture := new(setupCapture)
 	if err := RegisterSetup(capture, mongoadapters.Adapters()); err != nil || capture.item.ID != "video-comment" || capture.item.Order != 90 || capture.item.Suborder != 0 || capture.item.Ensure == nil {
@@ -29,12 +29,16 @@ func TestSetupPreservesCompatibilityOrderAndOriginalIndexScope(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, coll := range []string{"video-comments", "removed-video-comments"} {
+	for coll, want := range map[string]map[string]bool{
+		"video-comments":          {"commentRoute_1": true, "videoId_1_commentIndex_1": false},
+		"removed-video-comments":  {"commentRoute_1": true},
+		"video-comment-upvotes":   {"commentId_1_UUID_1_invalidFlag_1": false},
+		"video-comment-downvotes": {"commentId_1_UUID_1_invalidFlag_1": false},
+	} {
 		indexes, err := db.Collection(coll).Indexes().ListSpecifications(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := map[string]bool{"commentRoute_1": true}
 		for _, idx := range indexes {
 			if idx.Name == "_id_" {
 				continue
@@ -50,7 +54,7 @@ func TestSetupPreservesCompatibilityOrderAndOriginalIndexScope(t *testing.T) {
 		}
 	}
 	after, err := db.ListCollectionNames(ctx, bson.D{})
-	if err != nil || len(after) != 2 {
+	if err != nil || len(after) != 4 {
 		t.Fatal(after, err)
 	}
 	capture.err = errors.New("closed")

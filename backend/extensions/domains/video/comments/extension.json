@@ -9,8 +9,13 @@
   },
   "units": [
     {
+      "id": "domains.comments.retention",
+      "register": "RegisterRetention",
+      "contributes": [{"slot": "mongo.retention-reports", "major": 1, "ids": ["comments"]}]
+    },
+    {
       "id": "domains.comments.read",
-      "register": "RegisterRead",
+      "register": "BindRead",
       "requires": [
         {
           "name": "mongo.database",
@@ -43,7 +48,8 @@
             "minMinor": 0,
             "maxMinor": 0
           }
-        }
+        },
+        {"name":"telemetry.observe","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
       ],
       "provides": [
         {
@@ -77,7 +83,7 @@
     },
     {
       "id": "domains.comments.http",
-      "register": "RegisterHTTP",
+      "register": "BindSourcesHTTP",
       "requires": [
         {
           "name": "mongo.database",
@@ -174,7 +180,10 @@
             "minMinor": 0,
             "maxMinor": 0
           }
-        }
+        },
+        {"name":"admission.policy","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
+        {"name":"mongo.sequence","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
+        {"name":"time.clock","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
       ],
       "contributes": [
         {
@@ -189,6 +198,36 @@
             "DELETE /video/comment/downvote/cancel",
             "DELETE /video/comment/deleteSelfComment",
             "DELETE /video/comment/adminDeleteComment"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.comments.index-inspections",
+      "register": "RegisterIndexInspections",
+      "contributes": [
+        {
+          "slot": "mongo.inspections",
+          "major": 1,
+          "ids": [
+            "comments.route",
+            "comments.archive-route",
+            "comments.list",
+            "comments.up",
+            "comments.down"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.comments.repair",
+      "register": "RegisterRepair",
+      "contributes": [
+        {
+          "slot": "mongo.repairs",
+          "major": 1,
+          "ids": [
+            "comments.floor"
           ]
         }
       ]

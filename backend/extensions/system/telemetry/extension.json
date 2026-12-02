@@ -10,7 +10,7 @@
   "units": [
     {
       "id": "system.telemetry.logger",
-      "register": "Register",
+      "register": "BindManaged",
       "load": "Load",
       "config": [
         "LOG_LEVEL"
@@ -19,9 +19,52 @@
         {
           "name": "telemetry.logger",
           "version": "1.0.0"
+        },
+        {
+          "name": "telemetry.level-binding",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "system.telemetry.control",
+      "register": "RegisterControl",
+      "requires": [
+        {
+          "name": "telemetry.level-binding",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "name": "telemetry.logger",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "audit.recorder",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
+          "optional": true,
+          "fallback": "empty"
+        }
+      ],
+      "provides": [
+        {
+          "name": "telemetry.level-control",
+          "version": "1.0.0"
         }
       ]
     }
   ]
 }
-

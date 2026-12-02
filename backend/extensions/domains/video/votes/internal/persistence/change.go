@@ -3,15 +3,16 @@ package persistence
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/internal/ballot"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"time"
 )
 
 type Ledger struct {
+	Clock clock.Source
 	DB    Database
 	Tx    transaction.Transactor
 	Locks SessionLock
@@ -20,9 +21,9 @@ type Ledger struct {
 func (v Ledger) ChangeVideoVote(ctx context.Context, videoID int64, uuid, token string, down, cancel bool) (int64, error) {
 	var count int64
 	var alreadyActive bool
-	own, opposite, clock := upvotes, downvotes, "upvoteTime"
+	own, opposite, timeField := upvotes, downvotes, "upvoteTime"
 	if down {
-		own, opposite, clock = downvotes, upvotes, "downvoteTime"
+		own, opposite, timeField = downvotes, upvotes, "downvoteTime"
 	}
 	err := v.Tx.Within(ctx, func(tx context.Context) error {
 		alreadyActive = false
@@ -30,7 +31,7 @@ func (v Ledger) ChangeVideoVote(ctx context.Context, videoID int64, uuid, token 
 		if err != nil {
 			return err
 		}
-		now := time.Now().UnixMilli()
+		now := clock.Now(v.Clock).UnixMilli()
 		// UID-only records predate UUID storage. A record carrying an unrelated
 		// populated UUID must never be claimed on the basis of its UID alone.
 		owner := bson.M{"videoId": videoID, "$or": bson.A{bson.M{"UUID": uuid}, bson.M{"uid": uid, "UUID": bson.M{"$in": bson.A{nil, ""}}}}}
@@ -61,7 +62,7 @@ func (v Ledger) ChangeVideoVote(ctx context.Context, videoID int64, uuid, token 
 				Invalid *bool         `bson:"invalidFlag"`
 			}
 			err = coll.FindOne(tx, owner, options.FindOne().SetSort(bson.D{{Key: "UUID", Value: -1}, {Key: "_id", Value: 1}}).SetProjection(bson.M{"_id": 1, "invalidFlag": 1})).Decode(&existing)
-			set := bson.M{"UUID": uuid, "uid": uid, "invalidFlag": false, "editDateTime": now, clock: now}
+			set := bson.M{"UUID": uuid, "uid": uid, "invalidFlag": false, "editDateTime": now, timeField: now}
 			switch {
 			case errors.Is(err, mongo.ErrNoDocuments):
 				set["videoId"] = videoID
@@ -71,7 +72,7 @@ func (v Ledger) ChangeVideoVote(ctx context.Context, videoID int64, uuid, token 
 				if existing.Invalid == nil || !*existing.Invalid {
 					alreadyActive = true
 					// Keep the original vote clock when an active vote is submitted again.
-					delete(set, clock)
+					delete(set, timeField)
 					delete(set, "editDateTime")
 				}
 				if _, err = coll.UpdateOne(tx, bson.M{"_id": existing.ID}, bson.M{"$set": set}); err == nil {

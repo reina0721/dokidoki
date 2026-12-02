@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "id": "httpobserved",
+  "selected": [
+    "domains.accounts.fixture-inputs",
+    "domains.accounts.http",
+    "domains.probes.fixture-routes",
+    "domains.stagingsecrets.fixture-reader",
+    "domains.stagingsecrets.http",
+    "platform.sessionguard",
+    "platform.sessionguard.cookies",
+    "platform.webpolicy",
+    "platform.webpolicy.json",
+    "system.http.fixture-dispatch",
+    "system.http.fixture-instance",
+    "system.http.fixture-json",
+    "system.http.fixture-log",
+    "system.http.fixture-observer"
+  ]
+}

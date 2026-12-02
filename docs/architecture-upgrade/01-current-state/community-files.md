@@ -1,14 +1,16 @@
 # 屏蔽、关注与动态、分组、历史和收藏夹
 
+**上一轮迁移前基线。** 文中“当前”、旧目录和 P0–P6 均以当时快照为准，供回查迁移责任与行为。现行实现见 [社区叶](../../../backend/extensions/domains/community) · [资料库叶](../../../backend/extensions/domains/library)。
+
 本表覆盖 30 个旧源文件。屏蔽模式分类技术能力先在 P2 移交，P4 迁社区与资料库的持久化、路由、筛选、测试和配置。旧文件在表中列出的批次清退，完整站点的协议基线仍由 P6 验证。 [身份与权限文件账本](identity-files.md) · [接口与数据规范](../../distill-spec.md#feed)
 
 ## 关键链路
 
-- **跨域条件写。** 关注时先检查调用者 UUID 的路径许可，再解码 followingUid、检查目标对同一路径的许可、排除自己，之后核验调用者 token。写关注、写屏蔽以及视频投票的事务都需对 user-auths 做条件写，以 _blockWriteLock 保留并恢复原像，借此与其他实例轮换凭据发生真实写冲突。账号扩展通过同步端口接受同一个驱动事务 ctx。把复核提前到事务外、异步发布关注或删除原像恢复都会改变语义。 [关注用例](../../../backend/internal/handler/feed.go) · [条件写](../../../backend/internal/repo/account_lock.go)
+- **跨域条件写。** 关注时先检查调用者 UUID 的路径许可，再解码 followingUid、检查目标对同一路径的许可、排除自己，之后核验调用者 token。写关注、写屏蔽以及视频投票的事务都需对 user-auths 做条件写，以 _blockWriteLock 保留并恢复原像，借此与其他实例轮换凭据发生真实写冲突。账号扩展通过同步端口接受同一个驱动事务 ctx。把复核提前到事务外、异步发布关注或删除原像恢复都会改变语义。 关注用例（旧 `internal/handler/feed.go`） · 条件写（旧 `internal/repo/account_lock.go`）
 - **屏蔽可见性。** 用户与隐藏规则分别以已存在数量大于 500 拒绝，标签大于 100、关键词大于 200、正则大于 3 时拒绝。相等时当前实现还能新增。输入空白和长度按 JS/UTF-16 口径。普通关键词转义与用户正则处理分开，删除和新增安全性分支有别。主页与弹幕用 uid/hint，评论用 UUID/token。匿名或无法识别的查看者在过滤函数中得到空 stages，有效查看者即便无主动规则也得到反向屏蔽标志。数据库读取错误要传到所属业务。列表中过期的用户/标签关联应保留左连接行。消费者负责在原先的计数/分页之前插入过滤片段，并将 AdditionalFields 合入最终投影。 [聚合边界](../../distill-spec.md#屏蔽列表与内容聚合)
 - **关注与动态。** relationships 拥有 followings/unfollowings 及原事务内的归档。保留 follow/fans 隐私侧别与旧 privary/privacy 读法。feed 通过关系或分组成员能力取得作者，通过视频/资料的目标投影组合同一聚合。总数可包含缺作者的文档，分页先于展开作者和页内排序。无关注者或选定分组无人时，isLonely 是带 noFollowing/noUserInFeedGroup 的对象，成功返回空内容。普通结果沿用布尔值及原消息。
-- **分组。** 单次创建初始列表或增减列表超过 50，TooMany 为真。添加后的去重总人数超过 10,000 则 Overload 为真。创建、增员、移除与编辑使用各自输入规则。Approve 与 AdminDelete 的实际数据变更成功后，两条路径都回审核动作的“成功”文案及 success:false，本人删除成功返回 true。封面上游签发失败时保留已有空响应，成功保留 signedUrl、fileName。 [分组用例](../../../backend/internal/service/feed_groups.go)
-- **历史与收藏。** 历史显式 merge 校验 body UUID 与 Cookie，沿用原历史 ID 类型和 anchor 缺省语义。视频详情附带的记录更新保留已有 anchor，仍可在记录失败后返回详情。history 负责 video-watch-records、browsing-histories、按日去重及第 80 顺位的 UUID、uid、videoId、watchDateTime 四个非唯一索引。保留已部署 watchDate 索引时的兼容行为。favorites 负责收藏夹、唯一 favoritesId 与兼容旧文档最高 ID 的事务取号，保留字段验证时的 UTF-16 长度与空集合响应。历史/收藏各自拥有返回投影。 [现有隐式写入](../../../backend/internal/repo/video_read.go) · [观看索引回归](../../../backend/internal/repo/video_watch_test.go)
+- **分组。** 单次创建初始列表或增减列表超过 50，TooMany 为真。添加后的去重总人数超过 10,000 则 Overload 为真。创建、增员、移除与编辑使用各自输入规则。Approve 与 AdminDelete 的实际数据变更成功后，两条路径都回审核动作的“成功”文案及 success:false，本人删除成功返回 true。封面上游签发失败时保留已有空响应，成功保留 signedUrl、fileName。 分组用例（旧 `internal/service/feed_groups.go`）
+- **历史与收藏。** 历史显式 merge 校验 body UUID 与 Cookie，沿用原历史 ID 类型和 anchor 缺省语义。视频详情附带的记录更新保留已有 anchor，仍可在记录失败后返回详情。history 负责 video-watch-records、browsing-histories、按日去重及第 80 顺位的 UUID、uid、videoId、watchDateTime 四个非唯一索引。保留已部署 watchDate 索引时的兼容行为。favorites 负责收藏夹、唯一 favoritesId 与兼容旧文档最高 ID 的事务取号，保留字段验证时的 UTF-16 长度与空集合响应。历史/收藏各自拥有返回投影。 现有隐式写入（旧 `internal/repo/video_read.go`） · 观看索引回归（旧 `internal/repo/video_watch_test.go`）
 - **状态与所有权。** groupActionText、blockActions、正则分词器 blockToken、标签数值前缀 tagPrefix 必须各有唯一归属。两项模式判定 valid/safe 由 platform/patterncheck 提供，标签搜索只取 valid，屏蔽写规则自己判断是否还需 safe。错误值继续区分自我操作、目标不存在、会话失效、配额、重复、归档失败和隐私拒绝。跨域按稳定的错误语义翻译，已有 wire 文案与标志由每个路由所有者维护。
 
 ## 文件级迁移账本

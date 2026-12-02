@@ -1,0 +1,61 @@
+// Package observability owns one release instance's trace exporter and metrics registry.
+package observability
+
+import (
+	"context"
+	"crypto/tls"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
+	"github.com/reina0721/dokidoki/backend/contracts/spi"
+	"github.com/reina0721/dokidoki/backend/extensions/system/observability/internal/metrics"
+	"github.com/reina0721/dokidoki/backend/extensions/system/observability/internal/tracing"
+	"github.com/reina0721/dokidoki/backend/kernel/host"
+)
+
+type observation struct {
+	*tracing.Tracer
+	*metrics.Registry
+}
+
+func Register(out spi.UnitSink, cfg Settings) (telemetry.Observer, http.Handler, error) {
+	registry := metrics.New()
+	// The control plane has its own pool. It never passes through business
+	// instrumentation, inherited proxy settings or credentialed redirects.
+	wire := &http.Transport{
+		DialContext:         (&net.Dialer{Timeout: 2 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		TLSClientConfig:     &tls.Config{MinVersion: tls.VersionTLS12},
+		TLSHandshakeTimeout: 2 * time.Second, MaxConnsPerHost: 1,
+		MaxIdleConns: 1, IdleConnTimeout: 30 * time.Second, MaxResponseHeaderBytes: 16 << 10,
+	}
+	client := &http.Client{Transport: wire, Timeout: 3 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	trace, err := tracing.New(cfg, client, registry.AddExport, func(outcome string, elapsed time.Duration) {
+		registry.Record(context.Background(), telemetry.Sample{Signal: "trace.export", Operation: "batch", Outcome: outcome, Duration: elapsed})
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	unit := host.Unit{ID: "system.observability.runtime"}
+	if cfg.Endpoint != "" {
+		unit.Quiesce = trace.Stop
+		unit.Init = func(_ context.Context, resources host.ResourceScope, _ host.TaskScope) error {
+			return resources.Defer("trace exporter", func(ctx context.Context) error {
+				defer wire.CloseIdleConnections()
+				return trace.Stop(ctx)
+			})
+		}
+		unit.Start = func(ctx context.Context, _ host.ResourceScope, tasks host.TaskScope) error {
+			if err := tasks.Go("trace export", false, trace.Run); err != nil {
+				return err
+			}
+			return trace.WaitRunning(ctx)
+		}
+	}
+	if err = out.Add(unit); err != nil {
+		return nil, nil, err
+	}
+	return &observation{trace, registry}, registry.Handler(), nil
+}

@@ -34,7 +34,7 @@
     },
     {
       "id": "domains.relationships.http",
-      "register": "RegisterHTTP",
+      "register": "BindTimedHTTP",
       "requires": [
         {
           "name": "mongo.database",
@@ -107,7 +107,9 @@
             "minMinor": 0,
             "maxMinor": 0
           }
-        }
+        },
+        {"name":"admission.policy","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
+        {"name":"time.clock","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
       ],
       "contributes": [
         {

@@ -15,6 +15,7 @@ type Documents interface {
 	SimpleCollation() *options.AggregateOptionsBuilder
 }
 type Store struct {
+	Sequence Sequence
 	Database Database
 	Docs     Documents
 	Tx       transaction.Transactor

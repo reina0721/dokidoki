@@ -210,6 +210,27 @@ func TestFailedConstructorDoesNotExposeItsPanicOrRetainScope(t *testing.T) {
 	}
 }
 
+type brokenConfigError struct{}
+
+func (brokenConfigError) Error() string { panic("private diagnostic") }
+func (brokenConfigError) Is(error) bool { panic("private classification") }
+
+func TestOpaqueConfigErrorsOnlyReportOwner(t *testing.T) {
+	d := spi.Declaration{ID: "kit.stage", Load: "Parse", Config: []string{"MODE"}}
+	for _, failure := range []error{brokenConfigError{}, (*configport.FieldError)(nil), &configport.FieldError{Field: "undeclared-secret"}} {
+		c := catalog(d)
+		c.Bindings = nil
+		c.SectionLoaders = map[string]assemble.SectionLoader{
+			d.ID: func(context.Context, configport.Section) (assemble.Register, error) { return nil, failure },
+		}
+		_, err := assemble.Build(t.Context(), c, func(context.Context, []string) (map[string]string, error) { return nil, nil })
+		owner, field, ok := assemble.ConfigurationLocation(err)
+		if !ok || owner != d.ID || field != "" {
+			t.Fatal("configuration failure escaped the owner boundary")
+		}
+	}
+}
+
 func TestSectionsComeFromOneSnapshotBeforeAnyConstructor(t *testing.T) {
 	for _, scenario := range []string{"success", "bad second section", "duplicate source"} {
 		t.Run(scenario, func(t *testing.T) {

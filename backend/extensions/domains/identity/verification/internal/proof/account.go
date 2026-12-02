@@ -2,9 +2,10 @@ package proof
 
 import (
 	"context"
-	"errors"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	settings "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
 )
@@ -22,6 +23,7 @@ type FactorRepository interface {
 }
 
 type Service struct {
+	Audit  audit.Recorder
 	Store  FactorRepository
 	Limits settings.Verification
 	Now    func() time.Time
@@ -31,18 +33,10 @@ func New(store FactorRepository, limits settings.Verification) *Service {
 	return &Service{Store: store, Limits: limits.WithDefaults(), Now: time.Now}
 }
 
-var invalidFactor = errors.New("验证码错误、已过期或已达到尝试上限")
-
-func proofResult(err error) error {
-	if err != nil {
-		return invalidFactor
-	}
-	return nil
-}
 func (s *Service) VerifyAccount(ctx context.Context, uuid, token, proof, purpose string) error {
 	a, err := s.Store.Session(ctx, uuid, token)
 	if err != nil {
-		return invalidFactor
+		return FromStore(err)
 	}
 	switch a.Type {
 	case "totp":
@@ -50,7 +44,7 @@ func (s *Service) VerifyAccount(ctx context.Context, uuid, token, proof, purpose
 		if err != nil {
 			return err
 		}
-		return proofResult(s.Store.ResetTOTP(ctx, p, s.Now().UnixMilli()))
+		return FromStore(s.Store.ResetTOTP(ctx, p, s.Now().UnixMilli()))
 	case "email":
 		return s.emailProof(ctx, true, uuid, proof, purpose)
 	case "none", "":
@@ -68,5 +62,22 @@ func (s *Service) VerifyLoginTOTP(ctx context.Context, uuid, token, proof string
 	if err != nil {
 		return err
 	}
-	return proofResult(s.Store.CompleteTOTPLogin(ctx, uuid, token, p, s.Now))
+	err = FromStore(s.Store.CompleteTOTPLogin(ctx, uuid, token, p, s.Now))
+	if p.Recovery || p.BackupHash != "" {
+		event := audit.Event{Action: audit.Define("verification.totp.recover"), Outcome: audit.Succeeded}
+		if !p.Recovery {
+			event.Action = audit.Define("verification.totp.backup.consume")
+		}
+		if err == nil {
+			event.Actor = audit.UUID(uuid)
+			event.Object = audit.Ref("account", uuid)
+		} else {
+			event.Outcome = audit.WriteFailure(err)
+			if transport.Failure(err) == transport.BusinessFailure {
+				event.Outcome = audit.Denied
+			}
+		}
+		audit.Emit(ctx, s.Audit, event)
+	}
+	return err
 }

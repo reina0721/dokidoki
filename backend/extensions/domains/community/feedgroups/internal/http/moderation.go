@@ -2,6 +2,9 @@ package httpapi
 
 import (
 	"net/http"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 )
 
 func (h Handler) route(action FeedGroupAction, protected bool) http.HandlerFunc {
@@ -25,6 +28,16 @@ func (h Handler) route(action FeedGroupAction, protected bool) http.HandlerFunc 
 		subject := Subject{UUID: c.UUID}
 		ok, err := h.Identity.ValidSession(r.Context(), subject, c.Token)
 		if err != nil || !ok {
+			result := transport.BusinessFailure
+			if err != nil {
+				result = transport.Failure(err)
+			}
+			transport.ReportResult(r.Context(), result)
+			reject(w)
+			return
+		}
+		if (action == GroupRemove || action == GroupDelete) && !admission.AllowOrigin(r.Context(), h.Admission, admission.Guarded) {
+			transport.ReportResult(r.Context(), transport.BusinessFailure)
 			reject(w)
 			return
 		}

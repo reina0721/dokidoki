@@ -6,7 +6,9 @@
 
 ```text
 backend/
-├── cmd/server/main.go                        选择 serverfull 发行，接收信号并返回退出码
+├── cmd/server/main.go                        HTTP 站点入口，选择 serverfull
+├── cmd/{data-maintenance,video-index-worker,video-index-ops,mail-delivery-ops}/
+│                                             每个命令选择独立发行并处理信号
 ├── kernel/                                   独立 Go 模块，只依赖标准库
 │   ├── graph/{graph.go,sort.go,cycle.go}      标识、显式边、拓扑计划与环证据
 │   ├── host/{app.go,state.go,resources.go,supervisor.go,drain.go}
@@ -16,18 +18,26 @@ backend/
 ├── contracts/                                独立 Go 模块，包含公开协议
 │   ├── spi/{manifest.go,extension.go,version.go}
 │   ├── transport/{route.go,middleware.go,probe.go}
-│   ├── infra/{config,transaction,telemetry}/ 基础设施能力的最小接口
+│   ├── infra/                                配置、准入、审计、时钟、依赖、熵、故障、维护、自然键、遥测与事务协议
+│   ├── expression/                           资源与视图协议、文本和 HTML 编译
 │   └── events/{lifecycle,health}/            系统事件声明与载荷
 ├── extensions/
-│   ├── catalog/{serverfull,minimal}/         各有 profile.json、catalog_gen.go，分属不同 Go 包
+│   ├── catalog/                              六个独立 Go 包，各含 profile.json 和 catalog_gen.go
 │   ├── assemble/{plan.go,bind.go,start.go}   声明译为内核计划，诊断归属
 │   ├── system/
 │   │   ├── config/{extension.go,internal/{source,section}/}
+│   │   ├── dependency/{extension.go,internal/channel/}  所选外部集成的逻辑调用预算与故障隔离
+│   │   ├── auditstore/                       审计专库与本地补投
+│   │   ├── primitives/                       业务时钟、等待与安全随机
+│   │   ├── mongomaintenance/                 独立维护发行的检查、修复与保留报告
 │   │   ├── telemetry/{extension.go,internal/logging/}
+│   │   ├── observability/{extension.go,internal/{metrics,tracing}/}
 │   │   ├── http/{extension.go,internal/{listener,router,negotiation,tls}/}
 │   │   ├── mongo/{extension.go,api/,internal/{pool,setup,session}/}
 │   │   └── outboundhttp/{extension.go,internal/pool/}
 │   ├── platform/
+│   │   ├── audit/                            安全事实与记录策略
+│   │   ├── expression/{extension.go,internal/catalog/}  按实例收集、编译和发布资源视图
 │   │   ├── webpolicy/{extension.go,internal/{access,codec,cors,recover}/}
 │   │   ├── sessionguard/{extension.go,api/,internal/{cookie,guard}/}
 │   │   ├── validation/{extension.go,internal/binding/}
@@ -69,9 +79,9 @@ docs/architecture-upgrade/                   架构与验收专题
 .references/{backend,web,console}/            保留固定提交完整工作树，静态核对
 ```
 
-`extensions/domains/<业务大类>/<扩展名>/` 中的大类仅用于查找源码。每个叶目录在产品 Go 模块内独立持有 `extension.json`、`extension.go` 和实现。发行按声明中的稳定 ID 选择单元，启动顺序由能力依赖和显式边决定。
+`extensions/domains/<业务大类>/<扩展名>/` 中的大类仅用于查找源码。每个叶目录在产品 Go 模块内独立持有 `extension.json`、`extension.go` 和实现。完整发行当前选中 40 个叶的 94 个单元，按声明 ID、能力依赖和接收者的贡献顺序装配。[serverfull 选集](../../backend/extensions/catalog/serverfull/profile.json) · [拓扑核对](../../backend/extensions/catalog/serverfull/catalog_test.go)
 
-`videos` 的入口只提交声明。读取、管理、上传传输、检索编排和持久化各有私有实现，索引客户端归 `elasticvideo`。`verification` 将 TOTP、邮件证明、一次性消费和模板资源分开。`greeting` 由薄入口、处理函数与特征测试组成。扩展通过 `api/` 提供公开接口，可导入的私有实现放在本扩展的 `internal/`。
+`videos` 的入口只提交声明。读取、管理、上传传输、检索编排和持久化各有私有实现，索引客户端归 `elasticvideo`。`verification` 持有邮件布局、译文与语言别名，完整发行将其作为 `verification.mail` 资源交给 `platform.expression.renderer`。邮件用例通过 `verification.templates@1` 借用自己的视图。`greeting` 由薄入口、处理函数与特征测试组成。提供者可在本叶 `api/` 发布输出类型；消费叶在本地声明窄接口，由发行生成绑定校验赋值。私有实现放在本叶 `internal/`。
 
 接入任务入口、其他传输、配置热更新、指标与追踪、驱动观察、出站策略或持久事件时，按扩展位矩阵核对接入条件、协议所有者和验收方式。[扩展位矩阵](03-extension-ecosystem/extension-points.md)
 
@@ -90,11 +100,15 @@ docs/architecture-upgrade/                   架构与验收专题
 
 | 顺序 | 专题 | 核对内容 |
 |---|---|---|
-| 1 | [现状诊断](01-current-state/diagnosis.md) → [隐藏行为](01-current-state/hidden-behaviors.md) → [路由与 setup 底账](01-current-state/routes-and-setups.md) → [逐文件总账](01-current-state/file-inventory-map.md) → [身份文件](01-current-state/identity-files.md)、[社区文件](01-current-state/community-files.md)、[视频文件](01-current-state/video-files.md)、[视频一致性](01-current-state/video-consistency.md) | 一条请求今天经过哪些对象，哪些行为需要逐字节对照？ |
+| 1 | [升维前诊断与当前落点](01-current-state/diagnosis.md) → [隐藏行为](01-current-state/hidden-behaviors.md) → [路由与 setup 底账](01-current-state/routes-and-setups.md) → [逐文件总账](01-current-state/file-inventory-map.md) → [身份文件](01-current-state/identity-files.md)、[社区文件](01-current-state/community-files.md)、[视频文件](01-current-state/video-files.md)、[视频一致性](01-current-state/video-consistency.md) | 一条请求今天经过哪些对象，哪些行为需要逐字节对照？ |
 | 2 | [内核原语与状态机](02-kernel-and-contexts/kernel-primitives.md) → [失败与资源](02-kernel-and-contexts/fault-and-resources.md) → [三个上下文](02-kernel-and-contexts/three-contexts.md) | 拔掉 HTTP 和产品后还剩哪些执行责任？ |
 | 3 | [贡献协议](03-extension-ecosystem/contribution-protocol.md) → [所有权与交互](03-extension-ecosystem/contract-ownership.md) → [协议演进](03-extension-ecosystem/protocol-evolution.md) → [全景扩展位](03-extension-ecosystem/extension-points.md) → [两个接入演练](03-extension-ecosystem/onboarding-walkthrough.md) | 谁声明、谁消费、谁有权修改？ |
 | 4 | [发现与构建](04-discovery-and-governance/discovery-and-build.md) → [模块边界](04-discovery-and-governance/module-boundaries.md) → [架构守卫](04-discovery-and-governance/arch-guard-rules.md) | 删除目录之后，哪个发行还能编译，哪个应该在预检失败？ |
 | 5 | [技术选型矩阵](05-tech-stack/evaluation-matrix.md) → [最小自写范围](05-tech-stack/minimal-custom-scope.md) | 哪些实现可以直接复用，哪些取舍需要验证？ |
 | 6 | [逐阶段清退](06-migration-and-acceptance/phased-roadmap.md) → [七项卸除与替换实验](06-migration-and-acceptance/removability-matrix.md) → [验收要求](06-migration-and-acceptance/review-and-gates.md) | 每阶段用什么证明可交付、何时可以回切？ |
+
+## 通用后端底座审阅
+
+上一轮落地后的基础设施审计从当前工作树核对命名、协议和依赖守卫，并按实际消费者排出可回切的实施批次。[底座全景预览与交付状态](foundation-review/panorama.md) · [审阅总览](foundation-review/README.md) · [漂移对账](foundation-review/drift-ledger.md) · [分批实施](foundation-review/implementation.md)
 
 核对接口时，先查接口与数据契约，再对照 Go 实现、网页和控制台的实际调用。[接口与数据契约](../distill-spec.md) · [完整发行路由清单](../../backend/tests/compat/route_inventory_test.go)

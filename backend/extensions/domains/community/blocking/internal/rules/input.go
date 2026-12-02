@@ -20,8 +20,22 @@ func blockWhitespace(c rune) bool {
 		c == '\ufeff' || c == '\u2028' || c == '\u2029' || unicode.Is(unicode.Zs, c)
 }
 
+func FitsBlockText(value string) bool {
+	if len(value) > 120 {
+		return false
+	}
+	units := 0
+	for _, r := range value {
+		units += utf16.RuneLen(r)
+		if units > 30 {
+			return false
+		}
+	}
+	return true
+}
+
 func ValidBlockText(value string, keyword bool) bool {
-	if len(value) > 120 || len(utf16.Encode([]rune(value))) > 30 || strings.TrimFunc(value, blockWhitespace) == "" {
+	if !FitsBlockText(value) || strings.TrimFunc(value, blockWhitespace) == "" {
 		return false
 	}
 	for _, c := range value {

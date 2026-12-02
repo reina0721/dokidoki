@@ -7,17 +7,20 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/extensions/system/mongo/internal/session"
 	"github.com/reina0721/dokidoki/backend/extensions/system/mongo/internal/setup"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
+	"github.com/reina0721/dokidoki/backend/kernel/operation"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 type Pool struct {
-	config Config
-	setups *setup.Collection
-	ready  atomic.Pointer[mongo.Database]
+	config   Config
+	setups   *setup.Collection
+	observer telemetry.Observer
+	ready    atomic.Pointer[mongo.Database]
 }
 
 func New(cfg Config, setups *setup.Collection) *Pool {
@@ -27,29 +30,72 @@ func New(cfg Config, setups *setup.Collection) *Pool {
 	return &Pool{config: cfg, setups: setups}
 }
 
+func NewObserved(cfg Config, setups *setup.Collection, observer telemetry.Observer) *Pool {
+	p := New(cfg, setups)
+	p.observer = observer
+	return p
+}
+
 func (p *Pool) Database() *mongo.Database { return p.ready.Load() }
 
-func (p *Pool) InitBudget() time.Duration { return 3 * p.config.Timeout }
+func (p *Pool) InitBudget() (time.Duration, error) { return p.config.initBudget() }
 
 func (p *Pool) Within(ctx context.Context, fn func(context.Context) error) error {
-	return session.Within(ctx, p.Database(), fn)
+	db := p.Database()
+	if p.observer == nil {
+		return session.Within(ctx, db, fn)
+	}
+	s := mongo.SessionFromContext(ctx)
+	if s != nil && db != nil && s.Client() == db.Client() && s.TransactionRunning() {
+		return session.Within(ctx, db, fn)
+	}
+	traced, end := p.observer.Start(ctx, "mongo.transaction")
+	err := session.Within(traced, db, fn)
+	if err != nil && ctx.Err() != nil {
+		end(ctx.Err())
+	} else if err != nil {
+		end(errObservedTransaction)
+	} else {
+		end(nil)
+	}
+	return err
+}
+
+var errObservedTransaction = errors.New("transaction failed")
+
+func (p *Pool) sourceContext(ctx context.Context, name string) context.Context {
+	if p.observer == nil {
+		return ctx
+	}
+	info, _ := operation.From(ctx)
+	info.Owner, info.Name = "system.mongo.pool", name
+	return operation.With(ctx, info)
 }
 
 func (p *Pool) Probe(ctx context.Context) error {
-	db := p.Database()
+	return CheckPrimary(ctx, p.Database())
+}
+
+func CheckPrimary(ctx context.Context, db *mongo.Database) error {
 	if db == nil {
 		return session.ErrUnavailable
 	}
-	return db.Client().Ping(ctx, readpref.Primary())
+	info, _ := operation.From(ctx)
+	info.Owner, info.Name = "system.mongo.pool", "probe"
+	return db.Client().Ping(operation.With(ctx, info), readpref.Primary())
 }
 
 func (p *Pool) Init(ctx context.Context, resources host.ResourceScope, _ host.TaskScope) (err error) {
-	entries := p.setups.Freeze()
-	startup, cancel := context.WithTimeout(ctx, p.InitBudget())
-	defer cancel()
-	client, err := mongo.Connect(clientOptions(p.config))
+	budget, err := p.InitBudget()
 	if err != nil {
-		return errors.New("MongoDB client configuration is invalid")
+		return err
+	}
+	entries := p.setups.Freeze()
+	startup, cancel := context.WithTimeout(p.sourceContext(ctx, "startup"), budget)
+	defer cancel()
+	client, err := mongo.Connect(p.options())
+	if err != nil {
+		return p.config.endpointError()
 	}
 	transferred := false
 	defer func() {

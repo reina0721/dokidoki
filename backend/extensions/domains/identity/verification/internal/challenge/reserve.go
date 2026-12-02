@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -15,11 +16,33 @@ import (
 // generation and attempt count. A quota rejection returns no restoration.
 func (s *Challenges) ReserveEmail(ctx context.Context, in store.EmailReservationInput, now func() time.Time,
 	counts func(store.EmailChallenge, time.Time) (int, int, bool)) (func(context.Context) error, error) {
+	result, err := s.reserve(ctx, in, now, counts, bson.NilObjectID)
+	if err != nil || result == nil {
+		return nil, err
+	}
+	return func(ctx context.Context) error { _, err := result.Restore(ctx); return err }, nil
+}
+
+// ReserveDelivery can return a sendable receipt only after its transaction
+// commits. Joining an enclosing transaction would allow SMTP before commit.
+func (s *Challenges) ReserveDelivery(ctx context.Context, in store.EmailReservationInput, now func() time.Time,
+	counts func(store.EmailChallenge, time.Time) (int, int, bool)) (*store.DeliveryReservation, error) {
+	if s == nil || s.Statements == nil || s.Tx == nil || s.DB == nil || s.DB.Database() == nil {
+		return nil, errors.New("verification delivery storage unavailable")
+	}
+	if session := mongo.SessionFromContext(ctx); session != nil && session.TransactionRunning() {
+		return nil, errors.New("verification mail requires a committed reservation")
+	}
+	return s.reserve(ctx, in, now, counts, bson.NewObjectID())
+}
+
+func (s *Challenges) reserve(ctx context.Context, in store.EmailReservationInput, now func() time.Time,
+	counts func(store.EmailChallenge, time.Time) (int, int, bool), id bson.ObjectID) (*store.DeliveryReservation, error) {
 	col, key := s.challenges(in.Bound)
 	for range 4 {
-		var restore func(context.Context) error
+		var receipt *store.DeliveryReservation
 		err := s.Tx.Within(ctx, func(tx context.Context) error {
-			restore = nil
+			receipt = nil
 			current := now()
 			var previous store.EmailChallenge
 			raw, err := col.FindOne(tx, bson.M{key: in.Owner}).Raw()
@@ -47,28 +70,51 @@ func (s *Challenges) ReserveEmail(ctx context.Context, in store.EmailReservation
 			if in.Actor != "" {
 				fields["createdBy"], fields["editedBy"] = in.Actor, in.Actor
 			}
+			if !id.IsZero() {
+				fields["deliveryGeneration"] = id
+			}
 			if raw == nil {
 				_, err = col.InsertOne(tx, fields)
 			} else {
-				err = store.Matched(col.UpdateOne(tx, bson.M{"_id": previous.ID}, bson.M{"$set": fields}))
+				update := bson.M{"$set": fields}
+				// A compatibility sender can encounter a row left by the reliable
+				// release. Its new reservation supersedes that earlier receipt.
+				if id.IsZero() && raw.Lookup("deliveryGeneration").Type != 0 {
+					update["$unset"] = bson.M{"deliveryGeneration": ""}
+				}
+				err = store.Matched(col.UpdateOne(tx, bson.M{"_id": previous.ID}, update))
 			}
 			if err != nil {
 				return err
 			}
 			match := bson.M{key: in.Owner, "verificationCreatedDate": generation, "verificationCode": in.Code, "used": false, "totalVerifierTimesToday": attempts}
-			restore = restoreGeneration(col, match, raw)
+			receipt = &store.DeliveryReservation{}
+			if !id.IsZero() {
+				if err := s.Statements.Reserve(tx, col.Database(), id, in.Bound, current); err != nil {
+					return err
+				}
+				match["deliveryGeneration"] = id
+				receipt.ID = id.Hex()
+				receipt.Finish = func(ctx context.Context, outcome string) error { return s.Statements.Accepted(ctx, id, outcome) }
+				receipt.Resolve = func(ctx context.Context, outcome string, matched bool, restoreErr error) error {
+					return s.Statements.Rejected(ctx, id, outcome, matched, restoreErr)
+				}
+			}
+			receipt.Restore = restoreGeneration(col, match, raw)
+			if !id.IsZero() {
+				receipt.Restore = settleOnce(receipt.Restore)
+			}
 			return nil
 		})
 		if err == nil {
-			return restore, nil
+			return receipt, nil
 		}
-		if !mongo.IsDuplicateKeyError(err) {
+		// The transaction provider may wrap the driver error. Keep the driver’s duplicate-key rules.
+		if !store.MatchMongoError(err, mongo.IsDuplicateKeyError) {
 			return nil, err
 		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(time.Millisecond):
+		if err := clock.Wait(ctx, s.Waiter, time.Millisecond); err != nil {
+			return nil, err
 		}
 	}
 	return nil, errors.New("无法保留验证码")

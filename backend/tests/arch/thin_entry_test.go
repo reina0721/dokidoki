@@ -269,7 +269,7 @@ func checkTypedLeaf(t *testing.T, root string, pkg listedPackage, imp types.Impo
 	}
 	rel, _ := filepath.Rel(root, pkg.Dir)
 	owner := leaf(filepath.ToSlash(rel))
-	command := filepath.ToSlash(rel) == "cmd/server"
+	command := strings.HasPrefix(filepath.ToSlash(rel), "cmd/")
 	unitRoot := filepath.ToSlash(rel) == owner
 	aliases := functionAliases(files, info)
 	registers := map[string]bool{}
@@ -343,7 +343,7 @@ func checkTypedLeaf(t *testing.T, root string, pkg listedPackage, imp types.Impo
 
 func TestBindingAndRuntimeTypes(t *testing.T) {
 	root := projectRoot(t)
-	selected := packages(t, root, "-export", "./extensions/...", "./cmd/server")
+	selected := packages(t, root, "-export", "./extensions/...", "./cmd/...")
 	exports := map[string]string{}
 	for _, p := range selected {
 		exports[p.ImportPath] = p.Export
@@ -352,7 +352,7 @@ func TestBindingAndRuntimeTypes(t *testing.T) {
 	graph := map[string]callNode{}
 	var registrations []string
 	for _, pkg := range selected {
-		if leaf(strings.TrimPrefix(pkg.ImportPath, product+"/")) != "" || pkg.ImportPath == product+"/cmd/server" {
+		if leaf(strings.TrimPrefix(pkg.ImportPath, product+"/")) != "" || strings.HasPrefix(pkg.ImportPath, product+"/cmd/") {
 			for _, issue := range checkTypedLeaf(t, root, pkg, imp, graph, &registrations) {
 				t.Error(issue)
 			}

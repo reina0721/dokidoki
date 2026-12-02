@@ -9,42 +9,71 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"sync/atomic"
 
 	"github.com/elastic/elastic-transport-go/v8/elastictransport"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
 )
 
 // Index addresses the same physical index for publishing, searching and removal.
 type Index struct {
+	metadata  *Index
 	index     string
-	resolved  atomic.Pointer[string]
+	lookup    *discovery
 	transport *elastictransport.Client
+	gate      dependency.Gate
 }
 
 func New(name string, client *elastictransport.Client) *Index {
-	return &Index{index: name, transport: client}
+	return NewGated(name, client, nil)
+}
+
+func NewGated(name string, client *elastictransport.Client, gate dependency.Gate) *Index {
+	s := &Index{index: name, transport: client, gate: gate}
+	if name == "" && client != nil {
+		s.lookup = &discovery{stopped: make(chan struct{})}
+	}
+	return s
+}
+
+// WithWriteTransport preserves the reader's authoritative index selection even
+// when the write principal has a different view of cluster metadata.
+func (s *Index) WithWriteTransport(client *elastictransport.Client) *Index {
+	return &Index{metadata: s, transport: client, gate: s.gate}
 }
 
 func (s *Index) Enabled() bool { return s != nil && s.transport != nil }
 
-func (s *Index) request(ctx context.Context, method, path string, payload, out any) error {
+func (s *Index) request(ctx context.Context, method, path string, payload, out any, acknowledge func() error) (err error) {
 	if !s.Enabled() {
 		return errors.New("video search is unconfigured")
 	}
-	name, err := s.indexName(ctx)
+	work, finish, err := dependency.Begin(ctx, s.gate)
 	if err != nil {
 		return err
 	}
-	return s.do(ctx, method, url.PathEscape(name)+"/"+path, payload, out)
+	upstream := true
+	defer func() { finish(upstream && err != nil && ctx.Err() == nil) }()
+	locator := s
+	if s.metadata != nil {
+		locator = s.metadata
+	}
+	name, charge, err := locator.indexName(work)
+	if err != nil {
+		upstream = charge
+		return err
+	}
+	data, err := json.Marshal(payload)
+	if err != nil {
+		upstream = false
+		return err
+	}
+	if err := s.do(work, method, url.PathEscape(name)+"/"+path, data, out); err != nil {
+		return err
+	}
+	return acknowledge()
 }
 
-func (s *Index) indexName(ctx context.Context) (string, error) {
-	if s.index != "" {
-		return s.index, nil
-	}
-	if name := s.resolved.Load(); name != nil {
-		return *name, nil
-	}
+func (s *Index) discover(ctx context.Context) (string, error) {
 	type entry struct{ Name string }
 	var matches struct {
 		Indices []entry
@@ -68,19 +97,10 @@ func (s *Index) indexName(ctx context.Context) (string, error) {
 			return "", errors.New("missing video index name")
 		}
 	}
-	s.resolved.CompareAndSwap(nil, &name)
-	return *s.resolved.Load(), nil
+	return name, nil
 }
 
-func (s *Index) do(ctx context.Context, method, path string, payload, out any) error {
-	var data []byte
-	if payload != nil {
-		var err error
-		data, err = json.Marshal(payload)
-		if err != nil {
-			return err
-		}
-	}
+func (s *Index) do(ctx context.Context, method, path string, data []byte, out any) error {
 	req, err := http.NewRequestWithContext(ctx, method, "/"+path, bytes.NewReader(data))
 	if err != nil {
 		return err

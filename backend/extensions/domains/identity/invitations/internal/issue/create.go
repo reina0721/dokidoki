@@ -3,14 +3,24 @@ package issue
 import (
 	"context"
 	"errors"
+	"sync"
+
 	"github.com/matoous/go-nanoid/v2"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/store"
 	"go.mongodb.org/mongo-driver/v2/mongo"
-	"time"
 )
 
-type Accounts struct{ Store *store.Store }
+type Accounts struct {
+	Clock     clock.Source
+	Random    entropy.Generator
+	Store     *store.Store
+	Admission admission.Policy
+}
 
 func (s *Accounts) CreateInvitation(ctx context.Context, uid int64, token string) http.Reply {
 	cooling := false
@@ -18,15 +28,29 @@ func (s *Accounts) CreateInvitation(ctx context.Context, uid int64, token string
 	if token == "" || uid < 0 || uid > 1<<53-1 {
 		return result
 	}
-	const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	var allowed func() bool
+	if s.Admission != nil {
+		allowed = sync.OnceValue(func() bool { return admission.AllowOrigin(ctx, s.Admission, admission.Guarded) })
+	}
+	random := s.Random
+	if random == nil {
+		random = entropy.GenerateFunc(gonanoid.Generate)
+	}
 	for range 5 {
-		code := "KIRA-" + gonanoid.MustGenerate(alphabet, 4) + "-" + gonanoid.MustGenerate(alphabet, 4)
-		invite, err := s.Store.CreateInvitation(ctx, uid, token, code, time.Now().UnixMilli())
+		code, err := invitationCode(random)
+		if err != nil {
+			result.Message = "生成邀请码失败，生成不重复的新邀请码失败"
+			transport.ReportResult(ctx, transport.Failure(err))
+			return result
+		}
+		invite, err := s.Store.CreateInvitation(ctx, uid, token, code, clock.Now(s.Clock).UnixMilli(), allowed)
 		switch {
 		case err == nil:
 			result.Success = true
 			result.Message = "生成邀请码成功"
 			result.Invitation = invite
+		case errors.Is(err, store.ErrOriginDenied):
+			transport.ReportResult(ctx, transport.BusinessFailure)
 		case mongo.IsDuplicateKeyError(err):
 			continue
 		case errors.Is(err, store.ErrNewAccountCooldown):
@@ -44,4 +68,17 @@ func (s *Accounts) CreateInvitation(ctx context.Context, uid int64, token string
 	}
 	result.Message = "生成邀请码失败，生成不重复的新邀请码失败"
 	return result
+}
+
+func invitationCode(random entropy.Generator) (string, error) {
+	const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	first, err := random.Generate(alphabet, 4)
+	if err != nil {
+		return "", err
+	}
+	second, err := random.Generate(alphabet, 4)
+	if err != nil {
+		return "", err
+	}
+	return "KIRA-" + first + "-" + second, nil
 }

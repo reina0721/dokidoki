@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/stagingsecrets/api"
@@ -32,7 +34,14 @@ type Ports struct {
 }
 
 func RegisterHTTP(cfg Config, routes transport.Routes, deps Ports) error {
+	return BindHTTP(cfg, routes, deps.Reader, deps.Guard, deps.JSON, nil)
+}
+
+func BindHTTP(cfg Config, routes transport.Routes, reader api.Reader, guard Protection, json JSON, recorder audit.Recorder) error {
+	return BindAdmission(cfg, routes, reader, guard, json, recorder, nil)
+}
+func BindAdmission(cfg Config, routes transport.Routes, reader api.Reader, guard Protection, json JSON, recorder audit.Recorder, policy admission.Policy) error {
 	const path = "/secret/getStgEnvBackEndSecret"
 	const id = "GET " + path
-	return routes.AddRoute(transport.Route{ID: id, Method: http.MethodGet, Path: path, OperationOwner: "secrets", OperationName: id, Handle: endpoint.Handler(read.New(cfg.Environment, cfg.Name, deps.Reader), deps.Guard, deps.JSON)})
+	return routes.AddRoute(transport.Route{ID: id, Method: http.MethodGet, Path: path, OperationOwner: "secrets", OperationName: id, Handle: endpoint.AdmittedHandler(read.New(cfg.Environment, cfg.Name, reader), guard, json, recorder, policy)})
 }

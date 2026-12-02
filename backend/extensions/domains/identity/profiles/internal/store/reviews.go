@@ -2,11 +2,12 @@ package store
 
 import (
 	"context"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/profile"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/review"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
-	"time"
 )
 
 func (p *Profiles) Reviews(ctx context.Context, q review.Query) ([]profile.Fields, int64, error) {
@@ -57,7 +58,7 @@ func (p *Profiles) Reviews(ctx context.Context, q review.Query) ([]profile.Field
 }
 
 func (p *Profiles) Approve(ctx context.Context, uuid string) error {
-	res, err := p.Database.Database().Collection("user-infos").UpdateOne(ctx, bson.M{"UUID": uuid}, bson.M{"$set": bson.M{"isUpdatedAfterReview": false, "editDateTime": time.Now().UnixMilli()}})
+	res, err := p.Database.Database().Collection("user-infos").UpdateOne(ctx, bson.M{"UUID": uuid}, bson.M{"$set": bson.M{"isUpdatedAfterReview": false, "editDateTime": clock.Now(p.Clock).UnixMilli()}})
 	if err == nil && res.MatchedCount == 0 {
 		return mongo.ErrNoDocuments
 	}

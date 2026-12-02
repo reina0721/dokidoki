@@ -8,10 +8,6 @@ import (
 )
 
 func (s Store) next(ctx context.Context) (int64, error) {
-	var counter struct {
-		Number int64 `bson:"sequenceValue"`
-	}
-	match := bson.M{"_id": "favorites"}
 	// A restored database can contain folders even when the sequence collection is missing.
 	var last struct {
 		ID int64 `bson:"favoritesId"`
@@ -20,9 +16,9 @@ func (s Store) next(ctx context.Context) (int64, error) {
 		return 0, err
 	}
 	increment := bson.M{"$add": bson.A{bson.M{"$max": bson.A{bson.M{"$ifNull": bson.A{"$sequenceValue", 0}}, last.ID}}, 1}}
-	err := s.Database.Database().Collection("sequence-values").FindOneAndUpdate(ctx, match, bson.A{bson.M{"$set": bson.M{"sequenceValue": increment}}}, options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)).Decode(&counter)
+	value, err := s.Sequence.AdvanceSequence(ctx, s.Database.Database(), "favorites", bson.A{bson.M{"$set": bson.M{"sequenceValue": increment}}}, true)
 	if err != nil {
 		return 0, err
 	}
-	return counter.Number, nil
+	return value, nil
 }

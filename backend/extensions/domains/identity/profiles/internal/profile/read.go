@@ -3,9 +3,10 @@ package profile
 import (
 	"context"
 	"errors"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/identity"
-
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
@@ -17,6 +18,7 @@ type Store interface {
 	SaveProfile(context.Context, string, int64, Fields) (Fields, error)
 }
 type Service struct {
+	Clock    clock.Source
 	Names    api.Names
 	Store    Store
 	Accounts identity.Accounts

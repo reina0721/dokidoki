@@ -3,20 +3,24 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/extensions/assemble"
 	"github.com/reina0721/dokidoki/backend/tools/extcatalog/internal/emit"
 	"github.com/reina0721/dokidoki/backend/tools/extcatalog/internal/scan"
+	"github.com/reina0721/dokidoki/backend/tools/extcatalog/internal/validate"
 )
 
 type catalogFailure struct {
@@ -36,10 +40,10 @@ func printFailure(w io.Writer, err error) {
 
 func run(ctx context.Context, args []string) (result error) {
 	if len(args) == 0 {
-		return errors.New("usage: extcatalog generate|check|template -root module-dir -profile name")
+		return errors.New("usage: extcatalog generate|check|config|template -root module-dir -profile name")
 	}
 	mode := args[0]
-	if mode != "generate" && mode != "check" && mode != "template" {
+	if mode != "generate" && mode != "check" && mode != "config" && mode != "template" {
 		return fmt.Errorf("unknown command %q", mode)
 	}
 	flags := flag.NewFlagSet("extcatalog "+mode, flag.ContinueOnError)
@@ -86,7 +90,7 @@ func run(ctx context.Context, args []string) (result error) {
 		id = ":assemble-template"
 	} else if id == "" {
 		return errors.New("missing -profile")
-	} else {
+	} else if mode != "config" {
 		defer func() {
 			if result == nil {
 				return
@@ -100,18 +104,21 @@ func run(ctx context.Context, args []string) (result error) {
 			result = &catalogFailure{result, fmt.Sprintf("profile: %s; live assembler template: %s (extcatalog template -root %q -extensions %q)\nregenerate: extcatalog generate %s\nverify: extcatalog check %s\nIn the backend checkout run the tool with go run ./tools/extcatalog.", profilePath, template, *rootArg, *extensions, selection, selection)}
 		}()
 	}
-	hash := sha256.Sum256([]byte(filepath.ToSlash(filepath.Clean(*extensions)) + "/" + id))
-	cache, err := scan.DirectPath(root, filepath.Join(".cache", "extcatalog", fmt.Sprintf("%x", hash[:12])))
-	if err != nil {
-		return err
-	}
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
-	unlock, err := emit.Lock(ctx, cache)
-	if err != nil {
-		return err
+	var cache string
+	if mode != "config" {
+		hash := sha256.Sum256([]byte(filepath.ToSlash(filepath.Clean(*extensions)) + "/" + id))
+		cache, err = scan.DirectPath(root, filepath.Join(".cache", "extcatalog", fmt.Sprintf("%x", hash[:12])))
+		if err != nil {
+			return err
+		}
+		unlock, err := emit.Lock(ctx, cache)
+		if err != nil {
+			return err
+		}
+		defer unlock()
 	}
-	defer unlock()
 	if mode == "template" {
 		dir, err := scan.DirectPath(root, filepath.Join(*extensions, "assemble"))
 		if err != nil {
@@ -150,6 +157,9 @@ func run(ctx context.Context, args []string) (result error) {
 			return err
 		}
 	}
+	if mode == "config" {
+		return writeConfigInventory(os.Stdout, input, target)
+	}
 	expected, err := emit.Generate(input, p, target)
 	if err != nil {
 		return err
@@ -162,6 +172,45 @@ func run(ctx context.Context, args []string) (result error) {
 		return errors.New(expected.Diagnostic)
 	}
 	return nil
+}
+
+// Inspect the same selected declarations and signatures used to generate the
+// target. Never start a profile or load its environment to describe its keys.
+func writeConfigInventory(w io.Writer, input scan.Inputs, target scan.Target) error {
+	region := scan.Region{Active: map[string]bool{"": true}}
+	for _, condition := range input.Conditions {
+		region.Active[condition] = target.Allows(condition)
+	}
+	plan, err := validate.PlanFor(input, region)
+	if err != nil {
+		return err
+	}
+	if plan.Diagnostic != "" {
+		return fmt.Errorf("profile %q: %s", input.Profile.ID, plan.Diagnostic)
+	}
+	type entry struct {
+		Owner   string   `json:"owner"`
+		Package string   `json:"package"`
+		Reader  string   `json:"reader"`
+		Inputs  []string `json:"inputs"`
+	}
+	entries := []entry{}
+	for _, id := range slices.Sorted(maps.Keys(plan.Units)) {
+		u := plan.Units[id]
+		keys := slices.Clone(u.Declaration.Config)
+		if len(keys) == 0 {
+			continue
+		}
+		slices.Sort(keys)
+		reader := u.Declaration.Load
+		if reader == "" {
+			reader = u.Declaration.Register
+		}
+		entries = append(entries, entry{id, u.Import, reader, keys})
+	}
+	encoder := json.NewEncoder(w)
+	encoder.SetIndent("", "  ")
+	return encoder.Encode(entries)
 }
 
 func main() {

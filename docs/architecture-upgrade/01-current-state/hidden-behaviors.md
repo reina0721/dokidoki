@@ -1,5 +1,7 @@
 # 隐式初始化与行为底线
 
+**上一轮迁移前基线。** 文中“当前”、旧目录和 P0–P6 均以当时快照为准，供回查迁移责任与行为。现行实现见 [绑定阶段](../../../backend/extensions/assemble/start.go) · [HTTP 管线](../../../backend/extensions/platform/webpolicy/extension.go) · [准备顺序测试](../../../backend/tests/compat/setup_order_test.go)。
+
 [总览](../README.md) · [路由清单](routes-and-setups.md) · [身份](identity-files.md) · [社区](community-files.md) · [视频](video-consistency.md)
 
 ## 绑定前后各发生什么

@@ -2,6 +2,9 @@ package blocking
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
@@ -41,7 +44,10 @@ func RegisterSetup(out SetupSink, indexes Indexes) error {
 	return out.AddSetup(Setup{ID: "block", Order: 40, Ensure: func(ctx context.Context, db *mongo.Database) error { return store.EnsureBlockIndexes(ctx, db, indexes) }})
 }
 func RegisterVisibility(db Database, accounts Identity) (api.Visibility, error) {
-	return store.Visibility{DB: db, Accounts: accounts}, nil
+	return BindVisibility(db, accounts, nil)
+}
+func BindVisibility(db Database, accounts Identity, observer telemetry.Observer) (api.Visibility, error) {
+	return store.Visibility{DB: db, Accounts: accounts, Observer: observer}, nil
 }
 
 type Dependencies struct {
@@ -58,7 +64,17 @@ type Dependencies struct {
 }
 
 func RegisterHTTP(routes transport.Routes, d Dependencies) error {
-	s := &store.Blocks{DB: d.DB, Tx: d.Tx, Accounts: d.Accounts, Locks: d.Locks, Profiles: d.Profiles, Tags: d.Tags, Adapters: d.Adapters}
+	return registerHTTP(routes, d, nil, nil, nil)
+}
+func BindHTTP(routes transport.Routes, db Database, tx transaction.Transactor, accounts Accounts, locks SessionLock, profiles Profiles, tags Tags, adapters Adapters, patterns Patterns, cookies Cookies, json JSON, observer telemetry.Observer, policy admission.Policy) error {
+	return BindTimedHTTP(routes, db, tx, accounts, locks, profiles, tags, adapters, patterns, cookies, json, observer, policy, nil)
+}
+
+func BindTimedHTTP(routes transport.Routes, db Database, tx transaction.Transactor, accounts Accounts, locks SessionLock, profiles Profiles, tags Tags, adapters Adapters, patterns Patterns, cookies Cookies, json JSON, observer telemetry.Observer, policy admission.Policy, source clock.Source) error {
+	return registerHTTP(routes, Dependencies{DB: db, Tx: tx, Accounts: accounts, Locks: locks, Profiles: profiles, Tags: tags, Adapters: adapters, Patterns: patterns, Cookies: cookies, JSON: json}, observer, policy, source)
+}
+func registerHTTP(routes transport.Routes, d Dependencies, observer telemetry.Observer, policy admission.Policy, source clock.Source) error {
+	s := &store.Blocks{Clock: source, Admission: policy, Observer: observer, DB: d.DB, Tx: d.Tx, Accounts: d.Accounts, Locks: d.Locks, Profiles: d.Profiles, Tags: d.Tags, Adapters: d.Adapters}
 	if err := wire.RegisterMutations(routes, mutation.Actions{Store: s, Patterns: d.Patterns}, d.Cookies, d.JSON); err != nil {
 		return err
 	}

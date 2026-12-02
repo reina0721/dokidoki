@@ -3,9 +3,11 @@ package store
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"strings"
-	"time"
+	"sync"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -14,6 +16,7 @@ import (
 )
 
 var (
+	ErrOriginDenied  = errors.New("relationship origin denied")
 	ErrFollowTarget  = errors.New("follow target not found")
 	ErrFollowSelf    = errors.New("self follow")
 	ErrFollowExists  = errors.New("already following")
@@ -39,12 +42,14 @@ type Privacy interface {
 	RelationshipPrivacy(context.Context, string) ([]struct{ Key, Visibility string }, error)
 }
 type Feed struct {
-	DB       Database
-	Tx       transaction.Transactor
-	Accounts Accounts
-	Locks    SessionLock
-	Profiles Profiles
-	Privacy  Privacy
+	Clock     clock.Source
+	Admission admission.Policy
+	DB        Database
+	Tx        transaction.Transactor
+	Accounts  Accounts
+	Locks     SessionLock
+	Profiles  Profiles
+	Privacy   Privacy
 }
 
 var ErrInvalidSession = errors.New("invalid relationship session")
@@ -72,6 +77,10 @@ func (f *Feed) Change(ctx context.Context, actor, token string, uid int64, remov
 	if actor == "" {
 		return ErrInvalidSession
 	}
+	var allowRemoval func() bool
+	if remove && f.Admission != nil {
+		allowRemoval = sync.OnceValue(func() bool { return admission.AllowOrigin(ctx, f.Admission, admission.Guarded) })
+	}
 	return f.Tx.Within(ctx, func(tx context.Context) error {
 		target, targetErr := f.Target(tx, uid)
 		if target == actor {
@@ -84,9 +93,12 @@ func (f *Feed) Change(ctx context.Context, actor, token string, uid int64, remov
 		if targetErr != nil {
 			return targetErr
 		}
+		if allowRemoval != nil && !allowRemoval() {
+			return ErrOriginDenied
+		}
 		c := f.DB.Database().Collection("followings")
 		match := bson.M{"followerUuid": actor, "followingUuid": target}
-		now := time.Now().UnixMilli()
+		now := clock.Now(f.Clock).UnixMilli()
 		if remove {
 			cur, err := c.Find(tx, match, options.Find().SetLimit(2).SetProjection(documentFields("followerUuid followingUuid followingType isFavorite followingEditDateTime followingCreateTime")))
 			if err != nil {

@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
 )
 
 const product = "github.com/reina0721/dokidoki/backend"
@@ -22,6 +24,7 @@ func goOutput(t *testing.T, root string, args ...string) []byte {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "go", args...)
 	cmd.Dir = root
+	cmd.Env = testcheckout.BuildEnv()
 	output, err := cmd.Output()
 	if err != nil {
 		if failed, ok := err.(*exec.ExitError); ok {
@@ -97,6 +100,22 @@ func importViolation(file, dep string, standard map[string]bool) string {
 	case under(file, "cmd/server") && !strings.HasSuffix(file, "_test.go"):
 		if !standard[dep] && local != "extensions/catalog/serverfull" {
 			return "select backend/extensions/catalog/serverfull in backend/cmd/server; put resource setup in the owning extension"
+		}
+	case under(file, "cmd/data-maintenance") && !strings.HasSuffix(file, "_test.go"):
+		if !standard[dep] && local != "extensions/catalog/datamaintain" {
+			return "select backend/extensions/catalog/datamaintain in backend/cmd/data-maintenance; keep database operations in the owning extension"
+		}
+	case under(file, "cmd/video-index-worker") && !strings.HasSuffix(file, "_test.go"):
+		if !standard[dep] && local != "extensions/catalog/videoindexworker" {
+			return "select backend/extensions/catalog/videoindexworker in backend/cmd/video-index-worker"
+		}
+	case under(file, "cmd/video-index-ops") && !strings.HasSuffix(file, "_test.go"):
+		if !standard[dep] && local != "extensions/catalog/videoindexops" {
+			return "select backend/extensions/catalog/videoindexops in backend/cmd/video-index-ops"
+		}
+	case under(file, "cmd/mail-delivery-ops") && !strings.HasSuffix(file, "_test.go"):
+		if !standard[dep] && local != "extensions/catalog/maildeliveryops" {
+			return "select backend/extensions/catalog/maildeliveryops in backend/cmd/mail-delivery-ops"
 		}
 	case under(file, "extensions/assemble"):
 		if !standard[dep] && !under(local, "contracts") && !under(local, "kernel") && !under(local, "extensions/assemble") {
@@ -192,6 +211,7 @@ func auditSource(file string, data []byte, standard map[string]bool) ([]string, 
 	if owner == "" || strings.HasSuffix(file, "_test.go") {
 		return diagnostics, nil
 	}
+	auditDeclarations(syntax, note)
 	for _, decl := range syntax.Decls {
 		switch d := decl.(type) {
 		case *ast.FuncDecl:

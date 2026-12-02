@@ -1,0 +1,22 @@
+[
+  {
+    "id": "domains.stagingsecrets.fixture-reader",
+    "register": "FixtureSecret",
+    "requires": [
+      {
+        "name": "test.observation",
+        "range": {
+          "major": 1,
+          "minMinor": 0,
+          "maxMinor": 0
+        }
+      }
+    ],
+    "provides": [
+      {
+        "name": "awssecrets.read",
+        "version": "1.0.0"
+      }
+    ]
+  }
+]

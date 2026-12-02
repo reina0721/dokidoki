@@ -3,6 +3,7 @@ package persistence
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -157,5 +158,12 @@ func TestHomeSelectsFirstHundredBeforeUnwindingMissingAuthorsAndSorting(t *testi
 		if want := int64(99 - i); row["videoId"] != want {
 			t.Fatalf("row %d: want video %d, got %v", i, want, row["videoId"])
 		}
+	}
+	if err := EnsureIndexes(ctx, db, adapters); err != nil {
+		t.Fatal(err)
+	}
+	after, err := r.Home(ctx, 0, "")
+	if err != nil || !reflect.DeepEqual(rows, after) {
+		t.Fatal("pending queue index changed the first hundred public candidates")
 	}
 }

@@ -2,11 +2,13 @@ package settings
 
 import (
 	"context"
+	"strings"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/fields"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/identity"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/profile"
-	"strings"
-	"time"
 )
 
 type Store interface {
@@ -14,6 +16,8 @@ type Store interface {
 	SaveSettings(context.Context, string, int64, profile.Fields) error
 }
 type Service struct {
+	Clock    clock.Source
+	Policy   admission.Policy
 	Store    Store
 	Accounts identity.Accounts
 }
@@ -48,7 +52,10 @@ func (s Service) UpdateSettings(ctx context.Context, uid int64, token string, in
 	if !fields.StringFields(in, patch, settingsStrings) || !fields.BoolFields(in, patch, settingsBools) || !fields.Array(in, patch, "userPrivaryVisibilitiesSetting") || !fields.Array(in, patch, "userLinkedAccountsVisibilitiesSetting") || len(patch) == 0 {
 		return profile.Reply{Message: "更新或创建用户设置失败，必要的数据为空或关联平台信息出错"}
 	}
-	patch["editDateTime"] = time.Now().UnixMilli()
+	if !admission.AllowOrigin(ctx, s.Policy, admission.Guarded) {
+		return profile.Reply{Message: "更新或创建用户设置失败，非法用户！"}
+	}
+	patch["editDateTime"] = clock.Now(s.Clock).UnixMilli()
 	if err = s.Store.SaveSettings(ctx, uuid, uid, fields.WithIDs(patch)); err != nil {
 		return profile.Reply{Message: "更新或创建用户设置失败，没有返回用户设置数据"}
 	}

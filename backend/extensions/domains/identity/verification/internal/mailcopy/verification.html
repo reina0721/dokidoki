@@ -8,7 +8,7 @@
     <p style="margin:0 0 24px;font-weight:bold">DokiDoki</p>
     <p>{{.Instruction}}</p>
     <p style="margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px">{{.Code}}</p>
-    <p style="font-size:14px;line-height:1.6">{{.Notice}}</p>
+    <p style="font-size:14px;line-height:1.6">{{template "notice" .}}</p>
   </main>
 </body>
 </html>

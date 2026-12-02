@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "id": "system.dependency",
+  "version": "1.0.0",
+  "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
+  "units": [
+    {
+      "id": "system.dependency.channels",
+      "register": "Register",
+      "load": "Load",
+      "config": [
+        "DEPENDENCY_CFIMAGES_POLICY", "DEPENDENCY_CFSTREAM_POLICY", "DEPENDENCY_ELASTICVIDEO_POLICY",
+        "DEPENDENCY_AWSSECRETS_POLICY", "DEPENDENCY_SMTP_POLICY"
+      ],
+      "requires": [
+        {"name": "telemetry.observe", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "empty"}
+      ],
+      "provides": [{"name": "dependency.channels", "version": "1.0.0"}]
+    }
+  ]
+}

@@ -21,6 +21,17 @@ func EnsureUniqueFields(ctx context.Context, c *mongo.Collection, fields ...stri
 }
 
 func EnsureIndexes(ctx context.Context, c *mongo.Collection, unique bool, indexes ...[]string) error {
+	return ensureIndexes(ctx, c, unique, false, indexes...)
+}
+
+// EnsureReadIndex adds a non-unique accelerator. Existing readers still work
+// when the server refuses this specific build. Listing and transport failures
+// retain their normal startup semantics.
+func EnsureReadIndex(ctx context.Context, c *mongo.Collection, fields ...string) error {
+	return ensureIndexes(ctx, c, false, true, fields)
+}
+
+func ensureIndexes(ctx context.Context, c *mongo.Collection, unique, optionalRead bool, indexes ...[]string) error {
 	var existing []struct {
 		Name      string   `bson:"name"`
 		Key       bson.D   `bson:"key"`
@@ -67,6 +78,15 @@ func EnsureIndexes(ctx context.Context, c *mongo.Collection, unique bool, indexe
 			index.Options = options.Index().SetUnique(true)
 		}
 		_, err := c.Indexes().CreateOne(ctx, index)
+		if optionalRead && err != nil && ctx.Err() == nil {
+			var rejection mongo.CommandError
+			if errors.As(err, &rejection) {
+				switch rejection.Code {
+				case 13, 85, 86, 171: // no createIndex privilege, legacy definition conflict, or parallel arrays
+					return nil
+				}
+			}
+		}
 		if unique && mongo.IsDuplicateKeyError(err) {
 			return fmt.Errorf("%s %v contains duplicate indexed values", c.Name(), fields)
 		}

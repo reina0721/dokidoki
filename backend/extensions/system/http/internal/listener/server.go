@@ -1,10 +1,13 @@
 package listener
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
+	stdlog "log"
 	"log/slog"
 	"net"
 	"net/http"
@@ -12,18 +15,27 @@ import (
 	"time"
 
 	transporttls "github.com/reina0721/dokidoki/backend/extensions/system/http/internal/tls"
+	"github.com/reina0721/dokidoki/backend/kernel/operation"
 )
 
 type Config = transporttls.Settings
 
 type Server struct {
-	config    Config
-	handler   func() (http.Handler, error)
-	log       *slog.Logger
-	launch    func(func(context.Context) error) error
-	lifecycle sync.Mutex
-	running   *listener
+	config             Config
+	handler            func() (http.Handler, error)
+	log                *slog.Logger
+	launch             func(func(context.Context) error) error
+	lifecycle          sync.Mutex
+	running            *listener
+	metrics            bool
+	controlAuthorities *x509.CertPool
 }
+
+// ForMetrics identifies the optional loopback listener before its first Start.
+func (s *Server) ForMetrics() { s.metrics = true }
+
+// ForLogControl configures the private listener before its first Start.
+func (s *Server) ForLogControl(ca *x509.CertPool) { s.controlAuthorities = ca }
 
 type listener struct {
 	server   *http.Server
@@ -31,6 +43,7 @@ type listener struct {
 	cancel   context.CancelCauseFunc
 	requests *requests
 	done     chan struct{}
+	owner    string
 }
 
 // New defers building the handler until dependencies have started.
@@ -60,6 +73,12 @@ func (s *Server) Start(ctx context.Context) error {
 	if handler == nil {
 		return errors.New("HTTP handler factory returned nil")
 	}
+	owner := "system.http.accept"
+	if s.metrics {
+		owner = "system.http.metrics"
+	} else if s.controlAuthorities != nil {
+		owner = "system.http.log-control"
+	}
 	var tlsConfig *tls.Config
 	if s.config.TLSMode == "direct" {
 		cert := s.config.Certificate
@@ -68,12 +87,17 @@ func (s *Server) Start(ctx context.Context) error {
 			if err != nil {
 				return err
 			}
-			s.log.Info("using a temporary localhost TLS certificate")
+			s.log.InfoContext(listenerOperation(ctx, owner), "using a temporary localhost TLS certificate")
 		}
 		if err := transporttls.Validate(cert); err != nil {
 			return err
 		}
 		tlsConfig = &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{*cert}}
+		if s.controlAuthorities != nil {
+			tlsConfig.ClientCAs = s.controlAuthorities
+			tlsConfig.ClientAuth = tls.RequireAndVerifyClientCert
+			tlsConfig.MinVersion = tls.VersionTLS13
+		}
 	}
 	var lc net.ListenConfig
 	socket, err := lc.Listen(ctx, "tcp", s.config.Address)
@@ -89,11 +113,12 @@ func (s *Server) Start(ctx context.Context) error {
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 25 * time.Second, IdleTimeout: 75 * time.Second,
 		MaxHeaderBytes: 64 << 10,
 	}
-	running := &listener{server: srv, socket: socket, requests: tracker, done: make(chan struct{})}
+	running := &listener{server: srv, socket: socket, requests: tracker, done: make(chan struct{}), owner: owner}
 	s.running = running
 	initialized := make(chan struct{})
 	if err := s.launch(func(runtime context.Context) error {
 		base, cancel := context.WithCancelCause(runtime)
+		srv.ErrorLog = stdlog.New(serverDiagnostic{ctx: listenerOperation(runtime, owner), log: s.log}, "", 0)
 		srv.BaseContext = func(net.Listener) context.Context { return base }
 		running.cancel = cancel
 		close(initialized)
@@ -115,6 +140,33 @@ func (s *Server) Start(ctx context.Context) error {
 		return errors.Join(err, socket.Close())
 	}
 	<-initialized
-	s.log.Info("HTTP listening", "address", socket.Addr().String(), "tls", tlsConfig != nil)
+	if s.metrics {
+		s.log.InfoContext(listenerOperation(ctx, owner), "metrics listening", "address", socket.Addr().String())
+	} else if s.controlAuthorities != nil {
+		s.log.InfoContext(listenerOperation(ctx, owner), "log control listening", "address", socket.Addr().String())
+	} else {
+		s.log.InfoContext(listenerOperation(ctx, owner), "HTTP listening", "address", socket.Addr().String(), "tls", tlsConfig != nil)
+	}
 	return nil
+}
+
+func listenerOperation(ctx context.Context, owner string) context.Context {
+	info, _ := operation.From(ctx)
+	info.Owner, info.Name = owner, "listener"
+	return operation.With(ctx, info)
+}
+
+// net/http diagnostics can contain remote addresses, request input and panic stacks.
+type serverDiagnostic struct {
+	ctx context.Context
+	log *slog.Logger
+}
+
+func (d serverDiagnostic) Write(raw []byte) (int, error) {
+	// Recovery and timeout preserve a committed status. net/http already ignored the
+	// redundant header write; the access record captures the effective status.
+	if !bytes.HasPrefix(raw, []byte("http: superfluous response.WriteHeader call from ")) {
+		d.log.ErrorContext(d.ctx, "HTTP server error")
+	}
+	return len(raw), nil
 }

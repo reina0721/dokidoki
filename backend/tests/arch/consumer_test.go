@@ -12,13 +12,18 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
 )
 
 func isolatedCommand(t *testing.T, dir string, name string, args ...string) *exec.Cmd {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), name, args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GOWORK=off", "GOPROXY=off", "GOSUMDB=off")
+	cmd.Env = testcheckout.RuntimeEnv()
+	if name == "go" {
+		cmd.Env = append(testcheckout.BuildEnv(), "GOWORK=off", "GOPROXY=off", "GOSUMDB=off")
+	}
 	return cmd
 }
 

@@ -1,5 +1,7 @@
 # P0–P6 迁移与回切
 
+**P0–P6 历史验收记录。** 下文描述上一轮迁移的阶段、实验或当时的命令示例。本轮执行以[当前共同门禁](../foundation-review/gates.md)和[分批计划](../foundation-review/implementation.md)为准。现行检查分别覆盖[完整发行](../../../backend/tests/compat)、[卸除与替换](../../../backend/tests/arch)及[三个模块的任务](../../../backend/Taskfile.yml)。
+
 每批都交付可编译、能使用现有配置启动的完整服务。P1 额外交付独立可编译的无 HTTP 验收形态。迁移单位是一个用例或一项资源的**唯一所有权**，包括入口、构造参数、状态、setup、测试和关闭责任。只完成目录搬移的提交不能成为切换点。 [全景与一期范围](../03-extension-ecosystem/extension-points.md) · [构建与形态](../04-discovery-and-governance/discovery-and-build.md)
 
 ## 文件批次如何取数

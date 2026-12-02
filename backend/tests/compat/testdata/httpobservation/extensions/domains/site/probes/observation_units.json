@@ -1,0 +1,16 @@
+[
+  {
+    "id": "domains.probes.fixture-routes",
+    "register": "FixtureRoutes",
+    "requires": [
+      {
+        "name": "test.observation",
+        "range": {
+          "major": 1,
+          "minMinor": 0,
+          "maxMinor": 0
+        }
+      }
+    ]
+  }
+]

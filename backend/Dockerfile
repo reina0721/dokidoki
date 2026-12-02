@@ -1,4 +1,4 @@
-FROM --platform=$BUILDPLATFORM golang:1.27.4-bookworm AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS build
 WORKDIR /src
 ENV DOKI_GO_CACHE=/src/.cache
 COPY tools/ ./tools/
@@ -19,9 +19,9 @@ ARG TARGETARCH
 RUN set -a && . ./tools/go.env \
     && GOWORK=off go run ./tools/workspace/main.go check -goos "$TARGETOS" -goarch "$TARGETARCH" \
     && GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -mod=readonly -trimpath -buildvcs=false \
-    -ldflags='-s -w' -o /src/dist/dokidoki ./cmd/server
+    -ldflags='-w' -o /src/dist/dokidoki ./cmd/server
 
-FROM gcr.io/distroless/static-debian13:nonroot
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 COPY --from=build /src/dist/dokidoki /dokidoki
 EXPOSE 30000
 ENTRYPOINT ["/dokidoki"]

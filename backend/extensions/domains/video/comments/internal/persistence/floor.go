@@ -13,14 +13,11 @@ const maxExactInteger = 1<<53 - 1
 var errSequenceContended = errors.New("comment sequence initialized concurrently")
 
 func (d Discussion) nextCommentIndex(tx context.Context, video string, id float64) (int64, error) {
-	counters := d.DB.Database().Collection("sequence-values")
+	db := d.DB.Database()
 	key := "KVID-" + video
-	var row struct {
-		Value int64 `bson:"sequenceValue"`
-	}
-	err := counters.FindOneAndUpdate(tx, bson.M{"_id": key}, bson.M{"$inc": bson.M{"sequenceValue": 1}}, options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&row)
+	value, err := d.Sequence.AdvanceSequence(tx, db, key, bson.M{"$inc": bson.M{"sequenceValue": 1}}, false)
 	if !errors.Is(err, mongo.ErrNoDocuments) {
-		return row.Value, err
+		return value, err
 	}
 	// A restored video may already have floors in either collection.
 	var greatest int64
@@ -37,7 +34,7 @@ func (d Discussion) nextCommentIndex(tx context.Context, video string, id float6
 	if greatest >= maxExactInteger {
 		return 0, errors.New("comment floor exceeds supported range")
 	}
-	_, err = counters.InsertOne(tx, bson.M{"_id": key, "sequenceValue": greatest + 1})
+	_, err = db.Collection("sequence-values").InsertOne(tx, bson.M{"_id": key, "sequenceValue": greatest + 1})
 	if mongo.IsDuplicateKeyError(err) {
 		return 0, errSequenceContended
 	}

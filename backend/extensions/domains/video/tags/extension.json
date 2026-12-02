@@ -47,7 +47,9 @@
     },
     {
       "id": "domains.tags.http",
-      "register": "RegisterHTTP",
+      "register": "BindSourcesHTTP",
+      "load": "LoadSearch",
+      "config": ["TAG_SEARCH_QUERY_TIMEOUT"],
       "requires": [
         {
           "name": "mongo.database",
@@ -96,7 +98,15 @@
             "minMinor": 0,
             "maxMinor": 0
           }
-        }
+        },
+        {
+          "name": "telemetry.observe",
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "optional": true,
+          "fallback": "empty"
+        },
+        {"name":"mongo.sequence","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
+        {"name":"time.clock","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
       ],
       "contributes": [
         {
@@ -106,6 +116,20 @@
             "POST /video/tag/create",
             "GET /video/tag/search",
             "POST /video/tag/get"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.tags.index-inspections",
+      "register": "RegisterIndexInspections",
+      "contributes": [
+        {
+          "slot": "mongo.inspections",
+          "major": 1,
+          "ids": [
+            "tags.id",
+            "tags.name"
           ]
         }
       ]

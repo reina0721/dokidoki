@@ -2,11 +2,83 @@ package host_test
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 )
+
+func TestReadinessBindsOnlyDuringInitAndObservesDrain(t *testing.T) {
+	if host.Readiness(nil) != nil || host.Readiness(struct{ host.ResourceScope }{}) != nil {
+		t.Fatal("foreign resource scope acquired host readiness")
+	}
+	var ready func() bool
+	var saved host.ResourceScope
+	app := newApp(t, host.Plan{Units: []host.Unit{{
+		ID: "probe",
+		Init: func(_ context.Context, r host.ResourceScope, _ host.TaskScope) error {
+			saved, ready = r, host.Readiness(r)
+			if ready == nil || ready() {
+				return errors.New("incomplete initialization reported ready")
+			}
+			return nil
+		},
+		Start: func(_ context.Context, r host.ResourceScope, _ host.TaskScope) error {
+			if ready() || host.Readiness(saved) != nil || host.Readiness(r) != nil {
+				return errors.New("start admitted traffic or a late readiness binding")
+			}
+			return nil
+		},
+		Quiesce: func(context.Context) error {
+			if ready() {
+				return errors.New("draining host still admits traffic")
+			}
+			return nil
+		},
+	}}}, host.Options{})
+	if err := app.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if !ready() {
+		t.Fatal("started host is unavailable")
+	}
+	if err := app.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if ready() || host.Readiness(saved) != nil {
+		t.Fatal("stopped host exposed readiness")
+	}
+}
+
+func TestLateReadinessBindingDuringStartupCancellation(t *testing.T) {
+	for _, interrupt := range []string{"stop", "cancel"} {
+		t.Run(interrupt, func(t *testing.T) {
+			entered := make(chan struct{})
+			var ready, late func() bool
+			app := newApp(t, host.Plan{Units: []host.Unit{{ID: "probe", Init: func(ctx context.Context, r host.ResourceScope, _ host.TaskScope) error {
+				ready = host.Readiness(r)
+				close(entered)
+				<-ctx.Done()
+				late = host.Readiness(r)
+				return ctx.Err()
+			}}}}, host.Options{})
+			start, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			done := make(chan error, 1)
+			go func() { done <- app.Start(start) }()
+			requireWithin(t, entered)
+			if interrupt == "cancel" {
+				cancel()
+			} else if err := app.Stop(t.Context()); err == nil {
+				t.Fatal("interrupted startup reported success")
+			}
+			if err := requireWithin(t, done); err == nil || ready == nil || ready() || late != nil {
+				t.Fatal("interrupted initializer granted a late or live readiness view")
+			}
+		})
+	}
+}
 
 func TestInstalledInventoryOrderAndOwners(t *testing.T) {
 	plan := host.Plan{Edges: []host.Edge{{From: "storage.open", To: "api.listen", Reason: "requires database"}}}

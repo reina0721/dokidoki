@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 	"errors"
-	"time"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/rules"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -25,7 +25,7 @@ func (s *Blocks) archive(ctx context.Context, live *mongo.Collection, match bson
 	// archive timestamp records removal, independently of the insertion time.
 	record["_operatorUid_"] = uid
 	record["_operatorUUID_"] = uuid
-	record["createDateTime"] = time.Now().UnixMilli()
+	record["createDateTime"] = clock.Now(s.Clock).UnixMilli()
 	record["__v"] = 0
 	if _, err := s.DB.Database().Collection("unblocklists").InsertOne(ctx, record); err != nil {
 		return err

@@ -10,7 +10,7 @@
   "units": [
     {
       "id": "platform.webpolicy",
-      "register": "Register",
+      "register": "BindAdmission",
       "load": "Load",
       "config": [
         "SERVER_ENV",
@@ -25,6 +25,23 @@
             "minMinor": 0,
             "maxMinor": 0
           }
+        },
+        {
+          "name": "telemetry.observe",
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "name": "webpolicy.response-observation",
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "name": "webpolicy.request-source",
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "optional": true, "fallback": "empty"
         }
       ],
       "contributes": [
@@ -42,11 +59,21 @@
       ]
     },
     {
+      "id": "platform.webpolicy.admission", "register": "BindAdmissionClock", "load": "LoadAdmission",
+      "config": ["ADMISSION_LOGIN_POLICY", "ADMISSION_REGISTER_POLICY", "ADMISSION_MAIL_POLICY", "ADMISSION_SIGNING_POLICY", "ADMISSION_TRUSTED_PROXIES", "ADMISSION_ALLOWED_ORIGINS", "ADMISSION_ENFORCE_ORIGIN"],
+      "requires": [{"name":"telemetry.observe","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},{"name":"time.clock","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}],
+      "provides": [{"name":"admission.policy","version":"1.0.0"},{"name":"webpolicy.request-source","version":"1.0.0"}]
+    },
+    {
       "id": "platform.webpolicy.json",
-      "register": "RegisterJSON",
+      "register": "BindJSON",
       "provides": [
         {
           "name": "webpolicy.json",
+          "version": "1.0.0"
+        },
+        {
+          "name": "webpolicy.response-observation",
           "version": "1.0.0"
         }
       ]

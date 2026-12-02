@@ -42,7 +42,7 @@ func readValue(value any, virtualIDs bool) any {
 		// documents and legacy binary subtypes. Preserve their original encoding.
 		data, err := json.Marshal(v)
 		if err != nil {
-			return invalidReadJSON(err.Error())
+			return invalidReadJSON{}
 		}
 		return json.RawMessage(data)
 	default:
@@ -51,6 +51,8 @@ func readValue(value any, virtualIDs bool) any {
 }
 
 // Keep JSON encoding errors at the response boundary as with the stored value.
-type invalidReadJSON string
+type invalidReadJSON struct{}
 
-func (v invalidReadJSON) MarshalJSON() ([]byte, error) { return nil, errors.New(string(v)) }
+func (invalidReadJSON) MarshalJSON() ([]byte, error) {
+	return nil, errors.New("invalid stored video JSON")
+}

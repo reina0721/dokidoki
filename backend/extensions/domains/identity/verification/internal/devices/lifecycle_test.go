@@ -1,14 +1,23 @@
 package devices_test
 
 import (
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
+	"bytes"
+	"encoding/base32"
+	"errors"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/pquerna/otp/totp"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	factorhttp "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/testdata/verificationtest"
+	"github.com/reina0721/dokidoki/backend/kernel/operation"
+	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -70,6 +79,8 @@ func TestFactorAuthenticatorLifecycle(t *testing.T) {
 		}
 		return *r.Result
 	}
+	capture := new(auditCapture)
+	s.Audit = capture
 	credentials := enroll()
 	if denied := s.Mail.SendCode(ctx, in, true); denied.Other == nil || !*denied.Other {
 		t.Fatal("TOTP did not block bound email method")
@@ -101,4 +112,113 @@ func TestFactorAuthenticatorLifecycle(t *testing.T) {
 	if s.VerifyLoginTOTP(ctx, in.UUID, in.Token, credentials.Recovery) == nil {
 		t.Fatal("used recovery verified twice")
 	}
+	confirmed := map[string]int{}
+	for _, event := range capture.events {
+		action := event.Action.String()
+		if action != "verification.totp.recover" && action != "verification.totp.backup.consume" {
+			continue
+		}
+		if event.Outcome == audit.Succeeded {
+			if event.Actor != audit.UUID(in.UUID) || event.Object != audit.Ref("account", in.UUID) {
+				t.Fatal("missing matched account on committed proof")
+			}
+			confirmed[action]++
+		} else if event.Actor != (audit.Reference{}) {
+			t.Fatal("attributed a recovery rejected by the session check")
+		}
+	}
+	if confirmed["verification.totp.recover"] != 1 || confirmed["verification.totp.backup.consume"] != 1 {
+		t.Fatal("unexpected committed proofs", confirmed)
+	}
+}
+
+func TestDeviceConfirmationDistinguishesStaleProofFromInvalidStorage(t *testing.T) {
+	f, db := verificationtest.New(t, mongoadapters.ForDatabase)
+	in := factorhttp.FactorInput{UUID: "owner", Token: "session", OTPAuth: "otpauth://pending", OTP: "123456"}
+	f.Account.UUID, f.Account.Token, f.Account.Method = in.UUID, in.Token, "none"
+	for _, tc := range []struct {
+		name string
+		seed bool
+		want transport.Result
+	}{
+		{"no_pending_device", false, transport.BusinessFailure},
+		{"malformed_secret", true, transport.DependencyFailure},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := transport.BeginRequest(t.Context(), operation.Info{})
+			if tc.seed {
+				_, err := db.Collection("user-totp-authenticators").InsertOne(ctx, bson.M{
+					"UUID": in.UUID, "enabled": false, "otpAuth": in.OTPAuth, "secret": "!invalid!",
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			r := f.ConfirmTOTP(ctx, in)
+			result, _ := transport.RequestResult(ctx)
+			if r.Success || r.Result != nil || r.Message != "确认绑定 TOTP 设备失败，验证失败" || result != tc.want {
+				t.Fatalf("device confirmation changed its wire result or lost its disposition: %+v %d", r, result)
+			}
+		})
+	}
+}
+
+func TestInjectedEntropyNeverPersistsPartialEnrollmentOrSendsOTP(t *testing.T) {
+	f, db := verificationtest.New(t, mongoadapters.ForDatabase)
+	ctx := t.Context()
+	at := time.Date(2025, 12, 31, 23, 59, 59, 0, time.FixedZone("fixture", 3*60*60))
+	f.Now = func() time.Time { return at }
+	f.Account.UUID, f.Account.Token, f.Account.Method, f.Account.Email = "subject", "session", "none", "factor@example.test"
+	in := factorhttp.FactorInput{UUID: f.Account.UUID, Token: f.Account.Token, Email: f.Account.Email, Purpose: "registration"}
+	storage := func(collection string, where bson.M, want int64) {
+		t.Helper()
+		count, err := db.Collection(collection).CountDocuments(ctx, where)
+		if err != nil || count != want {
+			t.Fatalf("%s row count=%d, want %d", collection, count, want)
+		}
+	}
+	f.Mail.Random = entropy.GenerateFunc(func(string, int) (string, error) { return "", errors.New("unavailable") })
+	if r := f.Mail.SendCode(ctx, in, false); r.Success || f.Capture.Count != 0 {
+		t.Fatal("failed OTP reached mail delivery")
+	}
+	storage("general-email-verification-codes", bson.M{}, 0)
+	f.Bytes = bytes.NewReader(make([]byte, 19))
+	if r := f.CreateFactor(ctx, in, true); r.Success || r.Result != nil {
+		t.Fatal("short entropy created a device")
+	}
+	storage("user-totp-authenticators", bson.M{}, 0)
+	seed := bytes.Repeat([]byte{0x4d}, 20)
+	f.Bytes = bytes.NewReader(seed)
+	r := f.CreateFactor(ctx, in, true)
+	if !r.Success || r.Result == nil {
+		t.Fatal("valid seed rejected")
+	}
+	u, err := url.Parse(r.Result.OTPAuth)
+	if err != nil || u.Query().Get("secret") != base32.StdEncoding.EncodeToString(seed) {
+		t.Fatal("configured TOTP byte reader not used")
+	}
+	in.OTPAuth = r.Result.OTPAuth
+	in.OTP, err = totp.GenerateCode(u.Query().Get("secret"), at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	draws := 0
+	f.Random = entropy.GenerateFunc(func(alphabet string, n int) (string, error) {
+		draws++
+		if alphabet != "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ" {
+			t.Fatal("changed recovery alphabet")
+		}
+		if draws == 1 && n == 24 {
+			return strings.Repeat("A", n), nil
+		}
+		if draws == 2 && n == 6 {
+			return strings.Repeat("B", n), nil
+		}
+		return "", errors.New("short backup set")
+	})
+	r = f.ConfirmTOTP(ctx, in)
+	if r.Success || r.Result != nil || draws != 3 || f.Account.Method != "none" {
+		t.Fatal("incomplete recovery set enabled factor")
+	}
+	storage("user-totp-authenticators", bson.M{"enabled": true}, 0)
 }

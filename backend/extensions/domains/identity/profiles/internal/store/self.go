@@ -3,13 +3,15 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/identity"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/profile"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
-	"strings"
 )
 
 type Source interface{ Database() *mongo.Database }
@@ -22,6 +24,7 @@ type AccountProjection interface {
 }
 type InvitationProjection interface{ InvitationProfileProjection() mongo.Pipeline }
 type Profiles struct {
+	Clock       clock.Source
 	Adapter     Documents
 	Database    Source
 	Accounts    identity.Accounts

@@ -70,3 +70,49 @@ func TestCookieLifecycle(t *testing.T) {
 		}
 	}
 }
+
+type cookieClock struct {
+	now   time.Time
+	calls int
+}
+
+func (c *cookieClock) Now() time.Time { c.calls++; return c.now }
+
+func TestCookieClockExactExpiryAndClear(t *testing.T) {
+	c := &cookieClock{now: time.Date(2030, 12, 31, 23, 59, 59, 0, time.FixedZone("local", 9*3600))}
+	p := WithClock("prod", "example.test", c)
+	for _, op := range []struct {
+		write func(http.ResponseWriter)
+		count int
+	}{
+		{func(w http.ResponseWriter) { p.Write(w, Cookies{UID: "0"}) }, 5},
+		{func(w http.ResponseWriter) { p.Refresh(w, "0", "hint") }, 2},
+		{func(w http.ResponseWriter) { p.WriteEmail(w, "a@example.test") }, 1},
+	} {
+		c.now = c.now.Add(-31 * 24 * time.Hour)
+		before := c.calls
+		w := httptest.NewRecorder()
+		op.write(w)
+		cookies := w.Result().Cookies()
+		if c.calls != before+1 || len(cookies) != op.count {
+			t.Fatal(c.calls, len(cookies))
+		}
+		for _, k := range cookies {
+			if k.Expires != c.now.UTC().Add(365*24*time.Hour) {
+				t.Fatal(k.Name, k.Expires)
+			}
+		}
+	}
+	w := httptest.NewRecorder()
+	p.Refresh(w, "0", "")
+	p.Clear(w)
+	cookies := w.Result().Cookies()
+	if c.calls != 3 || len(cookies) != 6 {
+		t.Fatal(c.calls, len(cookies))
+	}
+	for _, k := range cookies {
+		if !k.Expires.Equal(time.Unix(0, 0)) || k.MaxAge >= 0 {
+			t.Fatal(k.Name, k.Expires, k.MaxAge)
+		}
+	}
+}

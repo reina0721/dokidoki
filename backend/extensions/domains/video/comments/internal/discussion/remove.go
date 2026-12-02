@@ -3,6 +3,8 @@ package discussion
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 )
 
 func (s Service) Remove(ctx context.Context, uid int64, token string, in Input, admin bool) Result {
@@ -19,6 +21,10 @@ func (s Service) Remove(ctx context.Context, uid int64, token string, in Input, 
 	uuid, _, err := s.Accounts.ProfileAccount(ctx, Subject{UID: &uid}, token)
 	if err != nil {
 		return Result{Message: prefix + "删除视频评论失败，用户校验未通过"}
+	}
+	if !admin && !admission.AllowOrigin(ctx, s.Admission, admission.Guarded) {
+		transport.ReportResult(ctx, transport.BusinessFailure)
+		return Result{Message: "删除视频评论失败，用户校验未通过"}
 	}
 	err = s.Store.RemoveComment(ctx, uuid, uid, *in.VideoID, in.Route, admin)
 	if errors.Is(err, ErrCommentOwner) {

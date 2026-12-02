@@ -2,6 +2,7 @@ package contextfixture
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"time"
@@ -20,7 +21,8 @@ func RegisterHTTP(routes transport.Routes, store Database, transactor transactio
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		info, ok := operation.From(r.Context())
 		deadline, timed := r.Context().Deadline()
-		if !ok || info != (operation.Info{Owner: "test-extension", Name: id}) || !timed || time.Until(deadline) <= 0 || time.Until(deadline) > 20*time.Second {
+		correlation, decodeErr := hex.DecodeString(info.CorrelationID)
+		if !ok || info.Owner != "test-extension" || info.Name != id || decodeErr != nil || len(correlation) != 16 || !timed || time.Until(deadline) <= 0 || time.Until(deadline) > 20*time.Second {
 			http.Error(w, "request metadata or deadline missing", http.StatusInternalServerError)
 			return
 		}

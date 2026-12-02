@@ -2,6 +2,8 @@ package publication
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"log/slog"
 )
 
@@ -21,15 +23,17 @@ type Input struct {
 	Tags           []SubmittedTag `json:"videoTagList" validate:"-"`
 }
 type Reply struct {
-	Success bool   `json:"success"`
-	Message string `json:"message"`
-	VideoID int64  `json:"videoId,omitempty"`
+	Decision audit.Outcome `json:"-"`
+	Success  bool          `json:"success"`
+	Message  string        `json:"message"`
+	VideoID  int64         `json:"videoId,omitempty"`
 }
 type PendingReply struct {
-	Success bool             `json:"success"`
-	Message string           `json:"message"`
-	Count   int              `json:"videosCount"`
-	Videos  []map[string]any `json:"videos"`
+	Decision audit.Outcome    `json:"-"`
+	Success  bool             `json:"success"`
+	Message  string           `json:"message"`
+	Count    int              `json:"videosCount"`
+	Videos   []map[string]any `json:"videos"`
 }
 type Validator interface{ ValidDTO(any, ...string) bool }
 type Index interface {
@@ -40,7 +44,19 @@ type Index interface {
 type Queue interface {
 	PendingVideoList(context.Context) ([]map[string]any, error)
 }
+
+// Intents belongs to the selected durable publication path. Fence uses the
+// video transaction. Intent, Confirm and Recheck use independently committed work.
+type Intents interface {
+	Fence(context.Context, int64) error
+	Intent(context.Context, int64) (int64, error)
+	Confirm(context.Context, int64, int64) (bool, error)
+	Recheck(context.Context, int64) error
+}
+
 type Service struct {
+	Intents    Intents
+	Clock      clock.Source
 	Writes     Store
 	Queue      Queue
 	Index      Index

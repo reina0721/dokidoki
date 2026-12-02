@@ -11,6 +11,14 @@ type Indexes interface {
 
 func EnsureLookup(indexes Indexes) func(context.Context, *mongo.Database) error {
 	return func(ctx context.Context, db *mongo.Database) error {
-		return indexes.EnsureIndexes(ctx, db.Collection("video-watch-records"), false, []string{"UUID"}, []string{"uid"}, []string{"videoId"}, []string{"watchDateTime"})
+		if err := indexes.EnsureIndexes(ctx, db.Collection("video-watch-records"), false, []string{"UUID"}, []string{"uid"}, []string{"videoId"}, []string{"watchDateTime"}); err != nil {
+			return err
+		}
+		if read, ok := indexes.(interface {
+			EnsureReadIndex(context.Context, *mongo.Collection, ...string) error
+		}); ok {
+			return read.EnsureReadIndex(ctx, db.Collection("browsing-histories"), "uid", "category")
+		}
+		return nil
 	}
 }

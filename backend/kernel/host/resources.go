@@ -13,6 +13,7 @@ type resourceScope struct {
 	app    *App
 	node   *node
 	phase  string
+	done   <-chan struct{}
 	sealed bool
 }
 

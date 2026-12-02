@@ -3,6 +3,8 @@ package validationtest
 import (
 	"os/exec"
 	"testing"
+
+	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
 )
 
 func TestGeneratedValidationPorts(t *testing.T) {
@@ -27,6 +29,7 @@ func TestGeneratedValidationPorts(t *testing.T) {
 func TestValidationFixtureGeneration(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), "go", "run", "./tools/extcatalog", "check", "-root", ".", "-extensions", "tests/compat/testdata/validationfixture/extensions", "-profile", "ports", "-reverse")
 	cmd.Dir = "../../.."
+	cmd.Env = testcheckout.BuildEnv()
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("fixture catalog is stale: %v, %s", err, out)
 	}

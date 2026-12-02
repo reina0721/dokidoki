@@ -1,6 +1,7 @@
 package votes
 
 import (
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/internal/ballot"
@@ -22,6 +23,14 @@ type Ports struct {
 }
 
 func RegisterHTTP(out transport.Routes, p Ports) error {
-	service := ballot.Ballot{Store: persistence.Ledger{DB: p.DB, Tx: p.Tx, Locks: p.Locks}}
+	return registerHTTP(out, p, nil)
+}
+
+func BindTimedHTTP(out transport.Routes, db Database, tx transaction.Transactor, locks SessionLock, guard Guard, cookies Cookies, json JSON, source clock.Source) error {
+	return registerHTTP(out, Ports{db, tx, locks, guard, cookies, json}, source)
+}
+
+func registerHTTP(out transport.Routes, p Ports, source clock.Source) error {
+	service := ballot.Ballot{Store: persistence.Ledger{Clock: source, DB: p.DB, Tx: p.Tx, Locks: p.Locks}}
 	return httpapi.Register(out, service, p.Guard, p.Cookies, p.JSON)
 }

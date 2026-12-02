@@ -2,16 +2,22 @@ package store
 
 import (
 	"context"
+	"strings"
+
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
-	"strings"
 )
 
 func (s *Store) Logout(ctx context.Context, uuid, token, newToken, hint string, now int64) error {
-	_, err := s.accounts().UpdateOne(ctx, bson.M{"UUID": uuid, "token": token},
-		bson.M{"$set": bson.M{"token": newToken, "userDataBootstrapHint": hint, "editDateTime": now}})
+	_, err := s.LogoutMatched(ctx, uuid, token, newToken, hint, now)
 	return err
+}
+
+func (s *Store) LogoutMatched(ctx context.Context, uuid, token, newToken, hint string, now int64) (bool, error) {
+	result, err := s.accounts().UpdateOne(ctx, bson.M{"UUID": uuid, "token": token},
+		bson.M{"$set": bson.M{"token": newToken, "userDataBootstrapHint": hint, "editDateTime": now}})
+	return err == nil && result.MatchedCount == 1, err
 }
 
 // A credential or factor rotation between proof validation and update invalidates the write.

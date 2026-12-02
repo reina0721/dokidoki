@@ -33,5 +33,15 @@ func EnsureIndexes(ctx context.Context, db *mongo.Database, indexes Indexes) err
 		}
 	}
 	_, err := db.Collection("sequence-values").UpdateOne(ctx, bson.M{"_id": "video"}, bson.M{"$max": bson.M{"sequenceValue": highest}}, options.UpdateOne().SetUpsert(true))
-	return err
+	if err != nil {
+		return err
+	}
+	if readIndexes, ok := indexes.(interface {
+		EnsureReadIndex(context.Context, *mongo.Collection, ...string) error
+	}); ok {
+		// Equality alone keeps the historical record order within each status,
+		// including the public homepage's limit before its date sort.
+		return readIndexes.EnsureReadIndex(ctx, db.Collection("videos"), "pendingReview")
+	}
+	return nil
 }

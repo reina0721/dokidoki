@@ -3,6 +3,9 @@ package guard
 import (
 	"context"
 	"fmt"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/sessionguard/internal/cookie"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/sessionguard/internal/subject"
 	"io"
@@ -18,10 +21,35 @@ type IdentityStore interface {
 
 type Auth struct {
 	identity IdentityStore
+	recorder audit.Recorder
+	policy   admission.Policy
 }
 
 func NewAuth(identity IdentityStore) *Auth {
-	return &Auth{identity: identity}
+	return NewAuditedAuth(identity, nil)
+}
+
+func NewAuditedAuth(identity IdentityStore, recorder audit.Recorder) *Auth {
+	return NewPolicyAuth(identity, recorder, nil)
+}
+
+func NewPolicyAuth(identity IdentityStore, recorder audit.Recorder, policy admission.Policy) *Auth {
+	return &Auth{identity: identity, recorder: recorder, policy: policy}
+}
+
+var pathDecision = audit.Define("guard.path")
+var sessionDecision = audit.Define("guard.session")
+
+// Denied credentials establish no actor. Only the router may identify the object.
+func (a *Auth) recordRejection(ctx context.Context, action audit.Action, outcome audit.Outcome) {
+	if a.recorder == nil {
+		return
+	}
+	var target audit.Reference
+	if route, ok := transport.DispatchedOperation(ctx); ok && route.Owner != "" && route.Name != "" {
+		target = audit.Ref("operation", route.Owner+"\x00"+route.Name)
+	}
+	audit.Emit(ctx, a.recorder, audit.Event{Action: action, Object: target, Outcome: outcome})
 }
 
 type SubjectSource uint8
@@ -37,17 +65,18 @@ func (a *Auth) permit(w http.ResponseWriter, r *http.Request, by SubjectSource) 
 	case ByUID:
 		uid, ok := subject.DecimalPrefix(cookie.CookieValue(r, "uid"))
 		if !ok {
-			denyPath(w, "UID: NaN", r.URL.Path)
+			a.denyPath(r.Context(), w, "UID: NaN", r.URL.Path)
 			return actor, false
 		}
 		if uid < 0 || uid > subject.MaxUID {
-			denyPath(w, "UID: "+strconv.FormatInt(uid, 10), r.URL.Path)
+			a.denyPath(r.Context(), w, "UID: "+strconv.FormatInt(uid, 10), r.URL.Path)
 			return actor, false
 		}
 		actor.UID = &uid
 	case ByUUID:
 		actor.UUID = cookie.CookieValue(r, "uuid")
 	default:
+		a.recordRejection(r.Context(), pathDecision, audit.Failed)
 		writeRBACError(w, http.StatusInternalServerError, "在 Controller 层执行 RBAC 鉴权时出现错误，未知错误")
 		return actor, false
 	}
@@ -57,11 +86,15 @@ func (a *Auth) permit(w http.ResponseWriter, r *http.Request, by SubjectSource) 
 // AllowTarget checks the request path for a subject without granting it a session.
 func (a *Auth) AllowTarget(w http.ResponseWriter, r *http.Request, subject subject.AccountSubject) bool {
 	if subject.UUID == "" && subject.UID == nil {
+		a.recordRejection(r.Context(), pathDecision, audit.Denied)
+		transport.ReportResult(r.Context(), transport.BusinessFailure)
 		writeRBACError(w, http.StatusInternalServerError, "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID")
 		return false
 	}
 	allowed, err := a.identity.AllowedPath(r.Context(), subject, r.URL.Path)
 	if err != nil {
+		a.recordRejection(r.Context(), pathDecision, audit.Failed)
+		transport.ReportResult(r.Context(), transport.Failure(err))
 		writeRBACError(w, http.StatusInternalServerError, "用户执行 RBAC 鉴权时出现错误，未知错误")
 		return false
 	}
@@ -70,12 +103,14 @@ func (a *Auth) AllowTarget(w http.ResponseWriter, r *http.Request, subject subje
 		if subject.UID != nil {
 			name = "UID: " + strconv.FormatInt(*subject.UID, 10)
 		}
-		denyPath(w, name, r.URL.Path)
+		a.denyPath(r.Context(), w, name, r.URL.Path)
 	}
 	return allowed
 }
 
-func denyPath(w http.ResponseWriter, name, path string) {
+func (a *Auth) denyPath(ctx context.Context, w http.ResponseWriter, name, path string) {
+	a.recordRejection(ctx, pathDecision, audit.Denied)
+	transport.ReportResult(ctx, transport.BusinessFailure)
 	message := fmt.Sprintf("用户 %s 在访问 %s 的权限不足，或者用户不存在", name, path)
 	writeRBACError(w, http.StatusForbidden, message)
 }

@@ -6,6 +6,8 @@ import (
 	"math"
 	"strings"
 	"testing"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 )
 
 type rotation struct{ fail bool }
@@ -35,4 +37,28 @@ func TestReviewRejectsOverflowBeforeReadsAndReportsActualRotationCount(t *testin
 	if r := s.Rotate(t.Context()); r.Success || strings.Contains(r.Message, "unavailable") {
 		t.Fatal(r)
 	}
+}
+
+type legacyBootstrap func(func() string) (int64, error)
+
+func (b legacyBootstrap) RotateHints(_ context.Context, f func() string) (int64, error) { return b(f) }
+func TestLegacyRotateNeverReturnsAnEmptyHintOrSwallowsProviderPanic(t *testing.T) {
+	fail := errors.New("injected generator failure")
+	s := Service{Random: entropy.GenerateFunc(func(string, int) (string, error) { return "", fail })}
+	s.Bootstrap = legacyBootstrap(func(next func() string) (int64, error) {
+		_ = next()
+		t.Fatal("failed generation returned to legacy provider")
+		return 0, nil
+	})
+	n, err := s.rotateHints(t.Context())
+	if n != 0 || !errors.Is(err, fail) {
+		t.Fatal("generation error did not reach caller")
+	}
+	s.Bootstrap = legacyBootstrap(func(func() string) (int64, error) { panic("provider panic") })
+	defer func() {
+		if recover() != "provider panic" {
+			t.Fatal("lost the original panic")
+		}
+	}()
+	_, _ = s.rotateHints(t.Context())
 }

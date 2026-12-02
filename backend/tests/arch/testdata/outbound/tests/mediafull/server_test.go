@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -65,9 +66,21 @@ func TestServerfullMediaRoutes(t *testing.T) {
 	}
 	var mu sync.Mutex
 	var received []string
+	var redirect atomic.Bool
+	var redirected, rejectedRequests atomic.Int32
+	otherOrigin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		rejectedRequests.Add(1)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer otherOrigin.Close()
 	peer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
+		if redirect.Load() && (r.URL.Path == "/images" || r.URL.Path == "/stream") {
+			redirected.Add(1)
+			http.Redirect(w, r, otherOrigin.URL, http.StatusTemporaryRedirect)
+			return
+		}
 		switch r.URL.Path {
 		case "/images":
 			if err := r.ParseMultipartForm(4096); err != nil {
@@ -161,6 +174,44 @@ func TestServerfullMediaRoutes(t *testing.T) {
 		if !strings.HasPrefix(name, action.prefix+"-") || url != "https://upload.example/signed" {
 			t.Fatal("signed response changed for", action.path)
 		}
+	}
+	// A provider redirect is handled at the server. A successful upload URL
+	// for the browser, checked above, can still name a different origin.
+	redirect.Store(true)
+	for _, action := range []struct{ method, path string }{{"GET", "/user/avatar/preUpload"}, {"POST", "/video/tus"}} {
+		req, err := http.NewRequestWithContext(ctx, action.method, server.URL+action.path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Cookie", "uuid=actor; uid=17; token=synthetic")
+		req.Header.Set("Upload-Length", "17")
+		req.Header.Set("Upload-Metadata", "name ZmlsZQ==")
+		response, err := server.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(response.Body)
+		response.Body.Close()
+		if err != nil || response.Header.Get("Location") != "" {
+			t.Fatal("invalid failure response", err)
+		}
+		if action.method == "POST" {
+			if response.StatusCode != 500 || string(body) != "Internal Server Error" {
+				t.Fatal("rejected Stream redirect changed its public failure")
+			}
+		} else {
+			var reply struct {
+				Success *bool
+				Message string
+			}
+			if response.StatusCode != 200 || json.Unmarshal(body, &reply) != nil || reply.Success == nil || *reply.Success ||
+				reply.Message != "上传失败，无法生成图片上传 URL，请重新上传头像" {
+				t.Fatal("rejected Images redirect changed its public failure")
+			}
+		}
+	}
+	if redirected.Load() != 2 || rejectedRequests.Load() != 0 {
+		t.Fatal("unexpected number of initial or redirected creations", redirected.Load(), rejectedRequests.Load())
 	}
 	mu.Lock()
 	defer mu.Unlock()

@@ -14,6 +14,17 @@ type section map[string]string
 
 func (s section) Lookup(k string) (string, bool) { v, ok := s[k]; return v, ok }
 
+func TestExplicitEmptyEnvironmentDisablesSecretClient(t *testing.T) {
+	cfg, err := Load(t.Context(), section{"SERVER_ENV": "", "AWS_SECRET_REGION": "eu-west-1", "AWS_SECRET_ACCESS_KEY": "fixture", "AWS_SECRET_ACCESS_SECRET": "test-only"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := Register(cfg, http.DefaultClient)
+	if err != nil || cfg.Environment != "" || client.Configured() {
+		t.Fatal("explicitly empty environment enabled the secrets client")
+	}
+}
+
 type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

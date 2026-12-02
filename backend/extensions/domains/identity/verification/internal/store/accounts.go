@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"errors"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -71,7 +70,7 @@ func Matched(result *mongo.UpdateResult, err error) error {
 		return err
 	}
 	if result.MatchedCount != 1 {
-		return errors.New("验证状态已更新")
+		return staleFactor{}
 	}
 	return nil
 }
@@ -81,3 +80,9 @@ type Database interface{ Database() *mongo.Database }
 func Primary(db Database, collection string) *mongo.Collection {
 	return db.Database().Collection(collection, options.Collection().SetReadPreference(readpref.Primary()))
 }
+
+// staleFactor marks a conditional write which no longer matched its proof.
+type staleFactor struct{}
+
+func (staleFactor) Error() string { return "验证状态已更新" }
+func (staleFactor) Unwrap() error { return mongo.ErrNoDocuments }

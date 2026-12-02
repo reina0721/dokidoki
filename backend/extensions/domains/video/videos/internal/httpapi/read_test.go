@@ -2,6 +2,9 @@ package httpapi_test
 
 import (
 	"encoding/json"
+	"math"
+	"net"
+	"strings"
 
 	"net/http"
 	"net/http/httptest"
@@ -37,7 +40,15 @@ func TestVideoReadHTTPMongo(t *testing.T) {
 	put("video-downvotes", bson.M{"videoId": 9, "uid": 1, "UUID": "old", "invalidFlag": true})
 	put("blocklists", bson.M{"type": "block", "operatorUUID": "b", "operatorUid": 2, "value": "a"})
 	put("blocklists", bson.M{"type": "keyword", "operatorUUID": "a", "value": "LATER"})
-	server := fixtures.StartWithConfig(t, "dev", db, nil)
+	socket, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	metricsAddress := socket.Addr().String()
+	if err := socket.Close(); err != nil {
+		t.Fatal(err)
+	}
+	server := fixtures.StartWithConfig(t, "dev", db, map[string]string{"TELEMETRY_METRICS_LISTEN": metricsAddress})
 	const auth = "uuid=a; token=a-t; uid=100"
 	call := func(method, path, body, cookie string, success bool) map[string]any {
 		return testsupport.CallSiteJSON(t, server.Client(), server.URL, method, path, body, cookie, success)
@@ -169,4 +180,17 @@ func TestVideoReadHTTPMongo(t *testing.T) {
 	list(call("GET", "/video/user?uid=2", "", auth, false), 0)
 	put("blocklists", bson.M{"operatorUUID": "a", "type": "keyword", "value": bson.M{"unexpected": "value"}})
 	list(call("GET", "/video/home", "", "uid=1; user-data-bootstrap-hint=a-h", false), 0)
+
+	// Legacy CodeWithScope is supported by BSON, but its NaN cannot be JSON.
+	// The v1 encoder commits no body in this case; never send a second envelope.
+	put("videos", bson.M{"videoId": int64(19), "pendingReview": false, "uploaderUUID": "b", "description": bson.CodeWithScope{Code: "private-content", Scope: bson.D{{Key: "legacy", Value: math.NaN()}}}})
+	status, body, err := testsupport.Request(ctx, server.Client(), server.URL, "GET", "/video?videoId=19", "", "")
+	if err != nil || status != http.StatusOK || len(body) != 0 {
+		t.Fatalf("legacy encoding failure: status=%d, bytes=%d, error=%v", status, len(body), err)
+	}
+
+	status, metrics, err := testsupport.Request(ctx, &http.Client{Timeout: 5 * time.Second}, "http://"+metricsAddress, "GET", "/metrics", "", "")
+	if err != nil || status != http.StatusOK || !strings.Contains(string(metrics), `dokidoki_observations_total{operation="GET",outcome="encode_error",signal="http.server"} 1`+"\n") || strings.Contains(string(metrics), "private-content") {
+		t.Fatal("stored value did not produce one bounded encode_error observation")
+	}
 }

@@ -2,12 +2,12 @@ package store
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
-	"time"
 )
 
 type Database interface{ Database() *mongo.Database }
@@ -18,6 +18,8 @@ type Accounts interface {
 	}, error)
 }
 type FeedGroups struct {
+	Keys     StableKeys
+	Clock    clock.Source
 	Database Database
 	Accounts Accounts
 	Tx       transaction.Transactor
@@ -41,7 +43,7 @@ func (g *FeedGroups) Create(ctx context.Context, owner, id, name, cover string, 
 	if err != nil {
 		return err
 	}
-	now := time.Now().UnixMilli()
+	now := clock.Now(g.Clock).UnixMilli()
 	_, err = g.collection().InsertOne(ctx, bson.M{"feedGroupUuid": id, "feedGroupCreatorUuid": owner, "feedGroupName": name, "customCover": cover, "uuidList": members, "isUpdatedAfterReview": true, "editDateTime": now, "createDateTime": now, "__v": 0})
 	return err
 }

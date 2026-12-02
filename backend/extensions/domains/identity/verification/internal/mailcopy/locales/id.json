@@ -1,5 +1,13 @@
 {
   "notice": "Kode ini berlaku selama 30 menit. Jangan bagikan kode ini kepada siapa pun. Jika Anda tidak mengajukan permintaan ini, abaikan email ini.",
+  "expiryV2": {
+    "notice": "Kode ini berlaku selama {duration}. Jangan bagikan kode ini kepada siapa pun. Jika Anda tidak mengajukan permintaan ini, abaikan email ini.",
+    "minute": "menit",
+    "second": "detik",
+    "millisecond": "milidetik",
+    "separator": " ",
+    "pluralSuffix": ""
+  },
   "messages": {
     "SendRegistrationVerificationCode": {
       "subject": "Konfirmasi pendaftaran",

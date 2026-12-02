@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"time"
 )
 
 type Profiles interface {
@@ -10,13 +12,18 @@ type Profiles interface {
 }
 type Videos interface{ HistoryLookup() bson.M }
 type Filter struct {
+	Observer telemetry.Observer
 	Database Database
 	Docs     Documents
 	Profiles Profiles
 	Videos   Videos
 }
 
-func (f Filter) FilterBrowsingHistory(ctx context.Context, uid int64, title string) ([]map[string]any, error) {
+func (f Filter) FilterBrowsingHistory(ctx context.Context, uid int64, title string) (rows []map[string]any, err error) {
+	if f.Observer != nil {
+		start := time.Now()
+		defer func() { telemetry.RecordQueryWork(ctx, f.Observer, start, err) }()
+	}
 	fields := bson.M{"uid": 1, "category": 1, "anchor": 1, "lastUpdateDateTime": 1}
 	fields["id"] = "$id_number"
 	for _, name := range []string{"videoId", "title", "image", "uploadDate", "watchedCount", "duration", "description"} {

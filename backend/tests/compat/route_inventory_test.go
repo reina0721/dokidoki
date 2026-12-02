@@ -24,7 +24,7 @@ func TestProductInventoryBeforeStartup(t *testing.T) {
 			t.Fatalf("product assembly omits its contract owner %s", unit)
 		}
 	}
-	if !inFixture(t) {
+	if !inFixture(t, false) {
 		return
 	}
 	state.Mode = "without-history"
@@ -38,7 +38,7 @@ func TestProductInventoryBeforeStartup(t *testing.T) {
 }
 
 func TestIncompleteRouteOwnerStopsBeforeListening(t *testing.T) {
-	if !inFixture(t) {
+	if !inFixture(t, true) {
 		return
 	}
 	ctx, db := mongotest.MongoDatabase(t, 20*time.Second)

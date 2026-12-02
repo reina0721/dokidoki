@@ -86,7 +86,7 @@ func RegisterFollow(out transport.Routes, s Actions, auth Guard, cookies Cookies
 		}
 		return func() { codec.Write(w, s.Follow(r.Context(), actor.UUID, cookies.Read(r).Token, uid, false)) }, true
 	})
-	if err := addRoute(out, "POST", "/feed/following", following); err != nil {
+	if err := addRoute(out, "POST", "/feed/following", transport.CookieMutation(following)); err != nil {
 		return err
 	}
 	return addRoute(out, "POST", "/feed/unfollowing", func(w http.ResponseWriter, r *http.Request) {

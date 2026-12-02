@@ -2,7 +2,9 @@ package visibility
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +15,12 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
+type meter struct {
+	telemetry.Observer
+	samples []telemetry.Sample
+}
+
+func (m *meter) Record(_ context.Context, s telemetry.Sample) { m.samples = append(m.samples, s) }
 func TestBlockFilterMongo(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
 	insert := func(collection string, docs []bson.M) {
@@ -113,6 +121,18 @@ func TestBlockFilterMongo(t *testing.T) {
 	}
 	if rows := blockFilterRows(t, ctx, db.Collection("videos"), f); len(rows) != 10 || !rows["marked"] || rows["hide"] {
 		t.Errorf("empty outgoing list produced %v", rows)
+	}
+	// Legacy over-bound rows still take part in the original Mongo filter.
+	long := strings.Repeat("x", 31)
+	insert("blocklists", []bson.M{block("other", "regex", long)})
+	m := new(meter)
+	f, err = ObservedBlockFilter(ctx, db, principals.New(t, mongoadapters.Database{DB: db}), BlockHomepage, BlockViewer{UID: 8, BootstrapHint: "hint-8"}, m)
+	if err != nil || !f.Success || len(m.samples) != 1 || m.samples[0].Operation != "stored_regex" || m.samples[0].Outcome != "over" {
+		t.Fatal("legacy envelope", err, m.samples)
+	}
+	insert("videos", []bson.M{{"_id": "historical", "title": long, "uploaderUUID": "neutral"}})
+	if rows := blockFilterRows(t, ctx, db.Collection("videos"), f); len(rows) != 10 {
+		t.Fatal("historical expression changed result", len(rows))
 	}
 	insert("blocklists", []bson.M{{"operatorUUID": "other", "type": "keyword", "value": nil}})
 	f, err = BuildBlockFilter(ctx, db, principals.New(t, mongoadapters.Database{DB: db}), BlockHomepage, BlockViewer{UID: 8, BootstrapHint: "hint-8"})

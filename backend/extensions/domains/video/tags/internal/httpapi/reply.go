@@ -40,7 +40,7 @@ func (h Handler) Register(out transport.Routes) error {
 		method, path string
 		handle       http.HandlerFunc
 	}{
-		{"POST", "/video/tag/create", h.create()}, {"GET", "/video/tag/search", h.search}, {"POST", "/video/tag/get", h.byID},
+		{"POST", "/video/tag/create", transport.CookieMutation(h.create())}, {"GET", "/video/tag/search", h.search}, {"POST", "/video/tag/get", h.byID},
 	} {
 		id := item.method + " " + item.path
 		if err := out.AddRoute(transport.Route{ID: id, Method: item.method, Path: item.path, OperationOwner: "video-tag", OperationName: id, Handle: item.handle}); err != nil {

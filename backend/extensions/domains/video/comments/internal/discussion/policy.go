@@ -2,6 +2,7 @@ package discussion
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 )
 
 type Subject = struct {
@@ -27,6 +28,7 @@ type Reader interface {
 	Comments(context.Context, int64, int64, int64, string, string) ([]map[string]any, int64, error)
 }
 type Service struct {
+	Admission  admission.Policy
 	Store      Store
 	Read       Reader
 	Accounts   Accounts

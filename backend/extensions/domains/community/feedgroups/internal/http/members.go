@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"net/http"
 )
@@ -25,6 +26,7 @@ type JSON interface {
 }
 type Change func(context.Context, FeedGroupAction, string, FeedGroupInput) FeedGroupReply
 type Handler struct {
+	Admission admission.Policy
 	Guard     Guard
 	Identity  Identity
 	Cookies   Cookies
@@ -38,16 +40,19 @@ type Handler struct {
 
 func (h Handler) Register(out transport.Routes) error {
 	for _, r := range []struct {
-		method    string
-		action    FeedGroupAction
-		protected bool
+		method          string
+		action          FeedGroupAction
+		guardedMutation bool
 	}{
 		{"POST", GroupCreate, true}, {"POST", GroupAdd, true}, {"POST", GroupRemove, false}, {"DELETE", GroupDelete, false}, {"GET", GroupCover, false},
 		{"POST", GroupEdit, true}, {"POST", GroupApprove, true}, {"DELETE", GroupAdminDelete, true}, {"GET", GroupList, false},
 	} {
 		path := "/feed/" + string(r.action)
 		name := r.method + " " + path
-		handler := h.route(r.action, r.protected)
+		var handler http.Handler = h.route(r.action, r.guardedMutation)
+		if r.guardedMutation {
+			handler = transport.CookieMutation(handler)
+		}
 		if err := out.AddRoute(transport.Route{ID: name, Method: r.method, Path: path, OperationOwner: "feed-groups", OperationName: name, Handle: handler}); err != nil {
 			return err
 		}
@@ -57,12 +62,12 @@ func (h Handler) Register(out transport.Routes) error {
 func (h Handler) respond(w http.ResponseWriter, r *http.Request, subject Subject, action FeedGroupAction, in FeedGroupInput) {
 	switch action {
 	case GroupCreate, GroupAdd, GroupRemove:
-		h.JSON.Write(w, h.Members(r.Context(), action, subject.UUID, in))
+		h.Members(r.Context(), action, subject.UUID, in).write(r.Context(), w, h.JSON)
 	case GroupList:
-		h.JSON.Write(w, h.List(r.Context(), subject.UUID))
+		h.List(r.Context(), subject.UUID).write(r.Context(), w, h.JSON)
 	case GroupCover:
 		h.writeCover(w, r, subject.UUID)
 	default:
-		h.JSON.Write(w, h.Review(r.Context(), action, subject.UUID, in))
+		h.Review(r.Context(), action, subject.UUID, in).write(r.Context(), w, h.JSON)
 	}
 }

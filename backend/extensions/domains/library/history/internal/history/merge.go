@@ -2,7 +2,8 @@ package history
 
 import (
 	"context"
-	"time"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 )
 
 type Reply struct {
@@ -27,6 +28,8 @@ type Filtering interface {
 	FilterBrowsingHistory(context.Context, int64, string) ([]map[string]any, error)
 }
 type Service struct {
+	Clock      clock.Source
+	Policy     admission.Policy
 	Accounts   Accounts
 	Validation Validator
 	Merges     Merges
@@ -56,7 +59,10 @@ func (s Service) Merge(ctx context.Context, cookieUUID, token string, in History
 	if uid <= 0 {
 		return Reply{Message: "更新或创建用户浏览历史时出错，UID 不存在"}
 	}
-	row, err := s.Merges.MergeBrowsingHistory(ctx, cookieUUID, uid, in.Category, in.ID, in.Anchor, time.Now().UnixMilli())
+	if !admission.AllowOrigin(ctx, s.Policy, admission.Guarded) {
+		return Reply{Message: "更新或创建用户浏览历史时出错，用户校验失败"}
+	}
+	row, err := s.Merges.MergeBrowsingHistory(ctx, cookieUUID, uid, in.Category, in.ID, in.Anchor, clock.Now(s.Clock).UnixMilli())
 	if err != nil {
 		return Reply{Message: "更新或创建用户浏览历史时出错，插入数据时出错"}
 	}

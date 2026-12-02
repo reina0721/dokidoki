@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -17,11 +18,19 @@ func (r *RBAC) CreatePath(ctx context.Context, path RBACPath) (RBACPath, error) 
 }
 
 func (r *RBAC) DeletePath(ctx context.Context, path string) error {
-	return r.Tx.Within(ctx, func(tx context.Context) error {
-		if _, err := r.DB.Database().Collection(rbacPaths).DeleteOne(tx, bson.M{"apiPath": path}); err != nil {
+	_, err := r.DeletePathMatched(ctx, path)
+	return err
+}
+
+func (r *RBAC) DeletePathMatched(ctx context.Context, path string) (bool, error) {
+	var matched bool
+	err := r.Tx.Within(ctx, func(tx context.Context) error {
+		res, err := r.DB.Database().Collection(rbacPaths).DeleteOne(tx, bson.M{"apiPath": path})
+		if err != nil {
 			return err
 		}
-		err := r.DB.Database().Collection(rbacRoles).FindOne(tx, bson.M{"apiPathPermissions": path}, options.FindOne().SetProjection(bson.M{"_id": 1})).Err()
+		matched = res.DeletedCount > 0
+		err = r.DB.Database().Collection(rbacRoles).FindOne(tx, bson.M{"apiPathPermissions": path}, options.FindOne().SetProjection(bson.M{"_id": 1})).Err()
 		if errors.Is(err, mongo.ErrNoDocuments) {
 			return nil
 		}
@@ -30,4 +39,5 @@ func (r *RBAC) DeletePath(ctx context.Context, path string) error {
 		}
 		return ErrRBACAssigned // Roll back the deletion.
 	})
+	return err == nil && matched, err
 }

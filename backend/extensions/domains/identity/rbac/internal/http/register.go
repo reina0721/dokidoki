@@ -2,12 +2,16 @@ package endpoint
 
 import (
 	"context"
+	"io"
+	"net/http"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/internal/grants"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/internal/paths"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/internal/roles"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/internal/store"
-	"net/http"
 )
 
 type Guard interface {
@@ -29,6 +33,9 @@ type Repository interface {
 	Queries
 }
 type Handler struct {
+	Clock   clock.Source
+	Bytes   io.Reader
+	Audit   audit.Recorder
 	Store   Repository
 	Guard   Guard
 	Cookies Decimal
@@ -37,7 +44,7 @@ type Handler struct {
 }
 
 func New(store Repository, guard Guard, cookies Decimal, codec JSON, colors Colors) Handler {
-	return Handler{store, guard, cookies, codec, colors}
+	return Handler{Store: store, Guard: guard, Cookies: cookies, JSON: codec, Colors: colors}
 }
 
 type route struct {

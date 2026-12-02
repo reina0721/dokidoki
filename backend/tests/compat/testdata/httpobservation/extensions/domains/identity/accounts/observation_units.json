@@ -1,0 +1,38 @@
+[
+  {
+    "id": "domains.accounts.fixture-inputs",
+    "register": "FixtureAccounts",
+    "requires": [
+      {
+        "name": "test.observation",
+        "range": {
+          "major": 1,
+          "minMinor": 0,
+          "maxMinor": 0
+        }
+      }
+    ],
+    "provides": [
+      {
+        "name": "accounts.registration",
+        "version": "1.0.0"
+      },
+      {
+        "name": "accounts.credentials",
+        "version": "1.0.0"
+      },
+      {
+        "name": "accounts.subject",
+        "version": "1.0.0"
+      },
+      {
+        "name": "verification.proof",
+        "version": "1.0.0"
+      },
+      {
+        "name": "rbac.path",
+        "version": "1.0.0"
+      }
+    ]
+  }
+]

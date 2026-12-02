@@ -1,6 +1,8 @@
 # 依赖评估与选型矩阵
 
-**版本口径为 2026-12-01。** 以当前 `backend/go.mod` 的直接、间接声明为现状，以 Go 官方发行清单和各模块在官方代理的 `/@latest` 及对应版本的 `.mod` 为可用版本依据。下表 22 个现有直接依赖在**各自模块路径**上均与本次查询的最新版本一致；预发布主线和间接依赖另列。此处的“保留”表示延续当前行为的迁移决定。新增候选均未经本轮编译、负载或协议验证。 [现有依赖](../../../backend/go.mod) · [Go 发行清单](https://go.dev/dl/?mode=json) · [Go 模块版本查询](https://go.dev/ref/mod#version-queries)
+**历史选型快照（2026-12-01）。** 以当时 `backend/go.mod` 的直接、间接声明为基线，以 Go 官方发行清单和各模块在官方代理的 `/@latest` 及对应版本的 `.mod` 为可用版本依据。下表当时的 22 个直接依赖在**各自模块路径**上均与本次查询的最新版本一致；预发布主线和间接依赖另列。此处的“保留”表示延续当前行为的迁移决定。新增候选均未经本轮编译、负载或协议验证。 [现有依赖](../../../backend/go.mod) · [Go 发行清单](https://go.dev/dl/?mode=json) · [Go 模块版本查询](https://go.dev/ref/mod#version-queries)
+
+当前架构以三个模块与产品 go.mod 为准。五个出站通道复用 `github.com/sony/gobreaker/v2 v2.4.0` 的两步准入接口，在完整逻辑操作后确认结果。限并发和总预算使用标准库，未选择供应方的替代发行无断路器编译依赖。[批次 05 实测](../foundation-review/evidence/05-redirect-policy.md)。完整版的观测 owner 选择 Zipkin Go 的实例 tracer 和 Prometheus 私有 Registry，借用 OTel 的 W3C 传播 API。下文的 SDK 和 OTLP exporter 为历史候选。实际选型、两代 SDK 的环境隔离试验及收集端实测见[批次 03 记录](../foundation-review/evidence/03-sdk-isolation.md)。[模块边界](../04-discovery-and-governance/module-boundaries.md) · [实际依赖](../../../backend/go.mod)
 
 ## 采用准则
 
@@ -8,7 +10,7 @@
 
 | 模块样本 | 固定版本记录的 UTC 时间 | 核验解释 |
 |---|---|---|
-| Fx v1.24.0 | 2025-05-13 22:11:49 | 仓库直接依赖，与该模块路径当日代理结果相同。 [固定记录](https://proxy.golang.org/go.uber.org/fx/@v/v1.24.0.info) |
+| Fx v1.24.0 | 2025-05-13 22:11:49 | 当时为直接依赖；现行模块已退役 Fx/dig。 [固定记录](https://proxy.golang.org/go.uber.org/fx/@v/v1.24.0.info) |
 | MongoDB Driver v2.10.1 | 2026-11-19 16:37:57 | 是驱动模块的 v2 标签，与 MongoDB 服务端版本分开。 [固定记录](https://proxy.golang.org/go.mongodb.org/mongo-driver/v2/@v/v2.10.1.info) |
 | OTel metric SDK v1.47.0 | 2026-10-02 08:10:46 | 属于正式评估的独立 SDK 模块。当前项目锁的是间接 API v1.29.0。 [SDK 固定记录](https://proxy.golang.org/go.opentelemetry.io/otel/sdk/metric/@v/v1.47.0.info) |
 | Resty v3.0.0-rc.4 | 2026-09-06 18:23:22 | 新路径的代理结果包含发布候选标记；仍保留原有 v2 稳定路径。 [固定记录](https://proxy.golang.org/resty.dev/v3/@v/v3.0.0-rc.4.info) |
@@ -17,11 +19,11 @@
 
 **执行边界。** Go 1.27.4 是仓库声明的工具链，官方清单列为稳定版。kernel 只使用标准库，contracts 最多依赖标准库和 kernel。候选库可以在构建工具、系统/平台扩展、业务域或第三方集成使用。可观测扩展可以消费内核的有限视角，内核不依赖观测 SDK。 [Go 1.27 发行说明](https://go.dev/doc/go1.27) · [模块边界](../04-discovery-and-governance/module-boundaries.md)
 
-## 当前直接依赖的处置
+## 上一轮直接依赖的处置
 
 表内链接指向相应版本的 API。替代项若使用标准库，基准版本均为 Go 1.27.4。版本已锁与版本升级各有独立的验证成本。
 
-| 现用 module 与版本 | 决定与所属能力 | 主要风险、替代和选择依据 |
+| 当时的 module 与版本 | 决定与所属能力 | 主要风险、替代和选择依据 |
 |---|---|---|
 | [go.uber.org/fx v1.24.0](https://pkg.go.dev/go.uber.org/fx@v1.24.0) | P1–P5 仅用于仍由旧桥拥有的装配。显式构造输出成熟后，P6 清退 Fx 并检查最终依赖图。当前间接的 dig 为 v1.19.0。 | 反射私有图与新 DAG 同时管理同一资源，会造成重复初始化与逆序释放失真。每个资源仅由一条链路管理。目标替代是静态 Go 绑定与一个资源执行计划。 |
 | [go.mongodb.org/mongo-driver/v2 v2.10.1](https://pkg.go.dev/go.mongodb.org/mongo-driver/v2@v2.10.1/mongo) | 系统 Mongo 扩展拥有客户端、连接池和官方事务执行。集合和索引定义归数据所有者。 | 会话上下文、错误标签、读偏好和提交重试都需实测。另一驱动/数据库必须重新验证 BSON 与事务契约，不在切目录时引入。 |
@@ -54,9 +56,9 @@
 | DAG | kernel 基于标准库 `slices`、`container/heap` 等实现所需的稳定拓扑序和环诊断。比较 [github.com/dominikbraun/graph v0.23.0](https://pkg.go.dev/github.com/dominikbraun/graph@v0.23.0#StableTopologicalSort) 及 [gonum.org/v1/gonum v0.17.0](https://pkg.go.dev/gonum.org/v1/gonum@v0.17.0/graph/topo#SortStabilized)。 | 两个库均支持稳定排序，适合复杂图需求。目前部署图只需排序、重复/缺边校验及环路径；为这一步把图论库带入内核违背依赖边界。若日后需要图分析，可在工具中消费导出的只读计划。 |
 | 发现与代码生成 | 生成器复用 Go 1.27.4 的 `io/fs`、`encoding/json`、`go/parser`、`go/format` 和 Go 编译器。必要时工具可用 [golang.org/x/mod v0.43.0](https://pkg.go.dev/golang.org/x/mod@v0.43.0/modfile) 读取 go.mod。 | 不承诺自己实现类型检查、Go 模块解析或插件加载。复杂的构建标签及跨包符号分析可选 [golang.org/x/tools v0.53.0](https://pkg.go.dev/golang.org/x/tools@v0.53.0/go/packages)，引入前测全库分析代价；产品热路径无需这些包。 |
 | 进程内事件 | 使用 Go 1.27.4 标准库，事件键及订阅按实例管理，载荷归域。 | 本地通知没有持久化保证，不能承担权限判断或事务提交证明。未来若有跨进程可靠交付场景，另立集成可评估 [github.com/nats-io/nats.go v1.56.0](https://pkg.go.dev/github.com/nats-io/nats.go@v1.56.0/jetstream) 或 [github.com/ThreeDotsLabs/watermill v1.5.3](https://pkg.go.dev/github.com/ThreeDotsLabs/watermill@v1.5.3)。两者都需要明确提交时机、重复投递和停机行为，目前不安装。 |
-| 观测 | 现状 `go.opentelemetry.io/otel`、`go.opentelemetry.io/otel/trace`、`go.opentelemetry.io/otel/metric` **均为间接 v1.29.0**。拟用的三项 API、[go.opentelemetry.io/otel/sdk v1.47.0](https://pkg.go.dev/go.opentelemetry.io/otel/sdk@v1.47.0/trace) 及 [go.opentelemetry.io/otel/sdk/metric v1.47.0](https://pkg.go.dev/go.opentelemetry.io/otel/sdk/metric@v1.47.0) 的代理最新版本均为 v1.47.0。 | 启用观测时引入平台扩展，分别注入按应用构造的 TracerProvider、MeterProvider、传播器；追踪 SDK 的 `sdk/trace` 是 sdk 模块中的包。控制采样、指标标签基数与资源预算。基础形态可只用 `log/slog` 和本地计数，保持无后端依赖。 [官方仪表化指南](https://opentelemetry.io/docs/languages/go/instrumentation/) |
+| 观测 | 此表评估时 `go.opentelemetry.io/otel`、`go.opentelemetry.io/otel/trace`、`go.opentelemetry.io/otel/metric` **均为间接 v1.29.0**。拟用的三项 API、[go.opentelemetry.io/otel/sdk v1.47.0](https://pkg.go.dev/go.opentelemetry.io/otel/sdk@v1.47.0/trace) 及 [go.opentelemetry.io/otel/sdk/metric v1.47.0](https://pkg.go.dev/go.opentelemetry.io/otel/sdk/metric@v1.47.0) 的代理最新版本均为 v1.47.0。 | 启用观测时引入平台扩展，分别注入按应用构造的 TracerProvider、MeterProvider、传播器；追踪 SDK 的 `sdk/trace` 是 sdk 模块中的包。控制采样、指标标签基数与资源预算。基础形态可只用 `log/slog` 和本地计数，保持无后端依赖。 [官方仪表化指南](https://opentelemetry.io/docs/languages/go/instrumentation/) |
 | 观测输出 | OTLP/HTTP 模块 [go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.47.0](https://pkg.go.dev/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp@v1.47.0)、[go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp v1.47.0](https://pkg.go.dev/go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp@v1.47.0)。可选 HTTP 插桩 [go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.72.0](https://pkg.go.dev/go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp@v0.72.0)。此组最低 Go 版本为 1.26.0。 | 批处理 trace 与周期读 metrics 用独立退出预算，排空发生在 HTTP 停止后。验证 exporter 断连、丢弃计数、trace 跨调用传递，避免 token/URL 参数及高基数 UID 入标签。可替换为内存导出器做测试，输出协议由观测扩展选择。 |
 | 配置 | 保留 env/v11 和 godotenv。对照多来源配置 [github.com/knadh/koanf/v2 v2.4.1](https://pkg.go.dev/github.com/knadh/koanf/v2@v2.4.1)。 | 首期需要每应用一次环境快照、私有解析和所有者校验。动态远端加载、热重载目前没有消费方，新增优先级合并器会扩大验证面。 |
 
-**实施时的证据。** P1 比较静态绑定与现行 Fx 的错误定位、缺能力失败时机及构图耗时。P2 分别测 HTTP 形态和无 HTTP 最小形态的依赖闭包。观测开关应在相同负载下单独比较请求延迟、分配与关停。P3–P5 重跑上游协议与数据库测试。P6 再核对最终 `go.mod`、双架构 `go version -m` 和正常进程行为。不得以版本核验、上游星数或上一轮跑分替代这些实施结果。 [Go 模块代理协议](https://go.dev/ref/mod#module-proxy) · [须自写的边界](minimal-custom-scope.md)
+**上一轮验收口径。** P1 比较静态绑定与当时 Fx 的错误定位、缺能力失败时机及构图耗时。P2 分别测 HTTP 形态和无 HTTP 最小形态的依赖闭包。观测开关应在相同负载下单独比较请求延迟、分配与关停。P3–P5 重跑上游协议与数据库测试。P6 再核对最终 `go.mod`、双架构 `go version -m` 和正常进程行为。不得以版本核验、上游星数或上一轮跑分替代这些实施结果。 [Go 模块代理协议](https://go.dev/ref/mod#module-proxy) · [须自写的边界](minimal-custom-scope.md)
 

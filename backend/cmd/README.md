@@ -1,9 +1,13 @@
 # 新增交付形态
 
-每个独立启动的程序在 `cmd/<形态>/main.go` 持有进程入口。参考 [server 的信号与退出处理](server/main.go)。发行选集在 `extensions/catalog/<形态>/profile.json`，每个 profile 独占一个 Go 包。参考 [完整服务的选集](../extensions/catalog/serverfull/profile.json)和[宿主启动、等待与排空](../extensions/catalog/serverfull/run.go)。
+`server` 启动站点，`data-maintenance` 执行一次索引诊断、序列计划或受控修复，并可用 `retention` 模式读取由数据所有者声明的保留报告。维护发行 `datamaintain` 选择自己的 Mongo 池、检查和修复贡献，运行后即排空；`minimal` 是空选集，`archive` 是独立消费夹具。[维护命令](data-maintenance/main.go) · [维护选集](../extensions/catalog/datamaintain/profile.json) · [底座实施批次](../../docs/architecture-upgrade/foundation-review/implementation.md) 每个独立启动的程序在 `cmd/<形态>/main.go` 持有进程入口。参考 [server 的信号与退出处理](server/main.go)。发行选集在 `extensions/catalog/<形态>/profile.json`，每个 profile 独占一个 Go 包。参考 [完整服务的选集](../extensions/catalog/serverfull/profile.json)和[宿主启动、等待与排空](../extensions/catalog/serverfull/run.go)。
+
+视频索引恢复有两个独立入口。`video-index-worker` 在自己的 Mongo 和 ES 身份下运行，持续核对在库视频、归档与历史修复记录，收到终止信号后停止领取并排空。`video-index-ops` 每次读取状态、登记一页库存或按 ID 重启一条进入人工处理的记录，运行后退出。两个发行复用同一个视频域账本。`status`、`manual` 可使用数据库只读账号。`manual` 按 KVID 分页给出人工项所需的业务键和错误分类。[工作进程](video-index-worker/main.go) · [运维命令](video-index-ops/main.go) · [工作进程选集](../extensions/catalog/videoindexworker/profile.json) · [运维选集](../extensions/catalog/videoindexops/profile.json)
+
+`mail-delivery-ops` 按预留时间和不透明收据 ID 分页核查未决投递。人工确认需要指定刚读到的 ID、版本和同一截止时间。运维 Mongo 角色仅访问投递记录集合；该选集不启动邮件发送器和挑战校验。[运维命令](mail-delivery-ops/main.go) · [发行选集](../extensions/catalog/maildeliveryops/profile.json)
 
 1. 为新发行创建 profile，列出它实际启用的单元 ID。命令只导入所选形态，把上下文传给宿主，按运行结果退出。
-2. 任务型发行可参考[独立归档程序](../tests/compat/testdata/archive/cmd/archive/main.go)及其[任务选集](../tests/compat/testdata/archive/extensions/catalog/archive/profile.json)。只需调度与监督的程序可直接构造 `host.Plan`，参照[独立内核程序](../tests/arch/testdata/kernel-only/main.go)。
+2. 任务型发行可参考[独立归档程序](../tests/compat/testdata/archive/cmd/archive/main.go)及其[任务选集](../tests/compat/testdata/archive/extensions/catalog/archive/profile.json)。只需调度与监督的程序可直接构造 `host.Plan`，参照[独立内核程序](../tests/arch/testdata/kernel-only/main.go)。使用文本与 HTML 的独立发行可选 `platform.expression.renderer` 与自身的资源单元、消费单元。删叶测试中的公告命令按此选集生成并运行。[公告入口](../tests/arch/testdata/expression/cmd/bulletin/main.go) · [选集与冷构建验证](../tests/arch/expression_removal_test.go)
 3. 从仓库根执行下列命令，将 `serverfull` 替换为新 profile 的目录名，将 `server` 替换为自己的命令目录名。生成的绑定由 `extcatalog` 维护。
 
 ```powershell
@@ -12,4 +16,6 @@
 .\backend\tools\go.ps1 build -o .cache/server-check.exe ./cmd/server
 ```
 
-在专用可写 Mongo 副本集上设置 `DOKIDOKI_TEST_MONGODB_URI` 后，运行 `.\backend\tools\go.ps1 --task verify`。完整站点的 Linux 双架构发布入口为 `.\backend\tools\go.ps1 release`。
+在专用可写 Mongo 副本集上设置 `DOKIDOKI_TEST_MONGODB_URI` 后，运行 `.\backend\tools\go.ps1 --task verify`。审计授权夹具还需本机 `mongod`，可通过 `DOKIDOKI_TEST_MONGOD_EXE` 指定。角色演练在新建的带认证副本集进行。五个命令的本地与 Linux 双架构构建入口为 `.\backend\tools\go.ps1 release`。
+
+同批执行组件、来源、许可证和漏洞检查时，运行 `.\backend\tools\go.ps1 --task release-audit`。[本地构建与供应链核验](../tools/localrelease/README.md)

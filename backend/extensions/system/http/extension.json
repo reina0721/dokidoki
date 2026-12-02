@@ -10,7 +10,7 @@
   "units": [
     {
       "id": "system.http.accept",
-      "register": "Register",
+      "register": "Bind",
       "load": "Load",
       "config": [
         "SERVER_ENV",
@@ -28,6 +28,16 @@
             "minMinor": 0,
             "maxMinor": 0
           }
+        },
+        {
+          "name": "telemetry.observe",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
+          "optional": true,
+          "fallback": "empty"
         }
       ],
       "accepts": [
@@ -48,6 +58,61 @@
           "ownedMethod": "AddOwnedLayer",
           "identity": "LayerID",
           "afterContributors": true
+        }
+      ]
+    },
+    {
+      "id": "system.http.metrics",
+      "register": "RegisterMetrics",
+      "load": "LoadMetricsAddress",
+      "config": [
+        "TELEMETRY_METRICS_LISTEN"
+      ],
+      "requires": [
+        {
+          "name": "telemetry.logger",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "telemetry.metrics",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "system.http.log-control",
+      "register": "RegisterLogControl",
+      "load": "LoadLogControl",
+      "config": [
+        "LOG_CONTROL_LISTEN",
+        "LOG_CONTROL_SERVER_CERT",
+        "LOG_CONTROL_SERVER_KEY",
+        "LOG_CONTROL_CLIENT_CA"
+      ],
+      "requires": [
+        {
+          "name": "telemetry.logger",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "telemetry.level-control",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
         }
       ]
     }

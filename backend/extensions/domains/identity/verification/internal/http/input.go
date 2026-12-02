@@ -5,19 +5,21 @@ import (
 	"net/http"
 
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/maillocale"
 )
 
 type FactorInput struct {
-	UUID         string  `json:"-"`
-	Token        string  `json:"-"`
-	Email        string  `json:"email"`
-	Purpose      string  `json:"exclusiveBusinessName"`
-	Locale       string  `json:"clientLanguage"`
-	Template     *string `json:"mailTemplate"`
-	OTP          string  `json:"clientOtp"`
-	OTPAuth      string  `json:"otpAuth"`
-	PasswordHash string  `json:"passwordHash"`
-	Code         string  `json:"verificationCode"`
+	Language     maillocale.Choice `json:"-"`
+	UUID         string            `json:"-"`
+	Token        string            `json:"-"`
+	Email        string            `json:"email"`
+	Purpose      string            `json:"exclusiveBusinessName"`
+	Locale       string            `json:"clientLanguage"`
+	Template     *string           `json:"mailTemplate"`
+	OTP          string            `json:"clientOtp"`
+	OTPAuth      string            `json:"otpAuth"`
+	PasswordHash string            `json:"passwordHash"`
+	Code         string            `json:"verificationCode"`
 }
 type CookieValues = struct{ UID, UUID, Token, Email, BootstrapHint string }
 type Cookies interface {

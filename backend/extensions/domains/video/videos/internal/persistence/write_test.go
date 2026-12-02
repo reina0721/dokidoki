@@ -42,7 +42,7 @@ func (check uploaderCheckFunc) CheckUploader(ctx context.Context, uuid string) e
 }
 func writer(db *mongo.Database) Writer {
 	adapters := mongoadapters.ForDatabase(db)
-	return Writer{DB: adapters, Docs: adapters, Tx: adapters, Accounts: transactionAccount{}, Profiles: transactionAccount{}}
+	return Writer{Sequence: adapters, DB: adapters, Docs: adapters, Tx: adapters, Accounts: transactionAccount{}, Profiles: transactionAccount{}}
 }
 
 func TestSequenceRestoresFromBothCollectionsAndRollsBackFailedUpload(t *testing.T) {
@@ -94,6 +94,8 @@ func TestSequenceRestoresFromBothCollectionsAndRollsBackFailedUpload(t *testing.
 		}
 		seen[got.id] = true
 	}
+	// The old embedding continues from the same stored sequence.
+	w.Sequence = SequenceFor(nil)
 	for _, skip := range []int64{42, 233, 404, 2233, 10388, 10492, 114514} {
 		_, err := db.Collection("sequence-values").UpdateOne(ctx, bson.M{"_id": "video"}, bson.M{"$set": bson.M{"sequenceValue": skip - 1}})
 		if err != nil {

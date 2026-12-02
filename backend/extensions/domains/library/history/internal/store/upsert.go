@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/naturalkey"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -18,6 +19,7 @@ type Documents interface {
 	SimpleCollation() *options.AggregateOptionsBuilder
 }
 type Writer struct {
+	Keys     StableKeys
 	Database Database
 	Docs     CollectionSource
 }
@@ -33,7 +35,7 @@ func (w Writer) save(ctx context.Context, uuid string, uid int64, category, id s
 	if setAnchor {
 		fields["anchor"] = anchor
 	}
-	insert := bson.M{"_id": stableDocumentID(uuid, strconv.FormatInt(uid, 10), category, id), "__v": 0}
+	insert := bson.M{"_id": naturalkey.Resolve(w.Keys, uuid, strconv.FormatInt(uid, 10), category, id), "__v": 0}
 	opts := options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)
 	coll := w.Docs.Documents(w.Database.Database(), "browsing-histories")
 	row, err := singleDocument(coll.FindOneAndUpdate(ctx, match, bson.M{"$set": fields, "$setOnInsert": insert}, opts))

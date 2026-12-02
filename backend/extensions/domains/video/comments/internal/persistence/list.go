@@ -3,8 +3,10 @@ package persistence
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"maps"
 	"math"
+	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -22,6 +24,7 @@ type CommentFilter interface {
 type ProfileLookup interface{ LookupByUUID(string, string) bson.M }
 
 type List struct {
+	Observer telemetry.Observer
 	DB       Database
 	Adapter  Documents
 	Blocking CommentFilter
@@ -40,6 +43,12 @@ func (s List) Comments(ctx context.Context, id, page, size int64, uuid, token st
 	filter, extra, err := s.Blocking.CommentFilter(ctx, uuid, token)
 	if err != nil {
 		return nil, 0, err
+	}
+	if s.Observer != nil {
+		start := time.Now()
+		defer func() {
+			telemetry.RecordWork(ctx, s.Observer, "page", telemetry.PageWindow(page, size, 100), time.Since(start))
+		}()
 	}
 	base := bson.A{bson.M{"$match": bson.M{"videoId": id}}}
 	for _, stage := range filter {

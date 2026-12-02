@@ -1,5 +1,19 @@
 package factorhttp
 
+import (
+	"context"
+
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
+)
+
+// Report records the disposition selected by the completed verification use case.
+func Report(ctx context.Context, success bool, outcome transport.Result) {
+	if success {
+		outcome = transport.Succeeded
+	}
+	transport.ReportResult(ctx, outcome)
+}
+
 type FactorResponse struct {
 	Success      bool          `json:"success"`
 	Message      string        `json:"message"`

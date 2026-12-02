@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "httpbasic",
+  "selected": [
+    "platform.webpolicy",
+    "system.http.fixture-dispatch",
+    "system.http.fixture-instance",
+    "system.http.fixture-log"
+  ]
+}

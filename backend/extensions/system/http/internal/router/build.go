@@ -69,9 +69,30 @@ func (l *Layers) AddOwnedLayer(owner string, v transport.Layer) error {
 	return nil
 }
 
+// Operations returns the startup declarations that can become request log metadata.
+func (routes *Routes) Operations() []operation.Info {
+	ops := make([]operation.Info, 0, len(routes.items)+3)
+	for _, r := range routes.items {
+		ops = append(ops, operation.Info{Owner: r.OperationOwner, Name: r.OperationName})
+	}
+	for _, name := range []string{"unmatched", "method negotiation", "listener"} {
+		ops = append(ops, operation.Info{Owner: "system.http.accept", Name: name})
+	}
+	ops = append(ops, operation.Info{Owner: "system.http.metrics", Name: "listener"})
+	return ops
+}
+
 // Build checks both the submitted declarations and chi's compiled patterns.
 func (routes *Routes) Build(layers *Layers) (*chi.Mux, error) {
 	mux := chi.NewRouter()
+	mux.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			info, _ := operation.From(r.Context())
+			info.Owner, info.Name = "system.http.accept", "unmatched"
+			info.CorrelationID = operation.NewCorrelationID()
+			next.ServeHTTP(w, r.WithContext(transport.BeginRequest(r.Context(), info)))
+		})
+	})
 	ordered := slices.Clone(layers.items)
 	slices.SortFunc(ordered, func(a, b transport.Layer) int { return cmp.Compare(a.Order, b.Order) })
 	for _, l := range ordered {
@@ -80,9 +101,8 @@ func (routes *Routes) Build(layers *Layers) (*chi.Mux, error) {
 	owners := make(map[string]string, len(routes.items))
 	for _, r := range routes.items {
 		key := r.Method + " " + r.Path
-		info := operation.Info{Owner: r.OperationOwner, Name: r.OperationName}
 		bound := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			r.Handle.ServeHTTP(w, req.WithContext(operation.With(req.Context(), info)))
+			r.Handle.ServeHTTP(w, req.WithContext(transport.Dispatch(req.Context(), r.OperationOwner, r.OperationName)))
 		})
 		if err := mountRoute(mux, r.Method, r.Path, bound); err != nil {
 			return nil, fmt.Errorf("route %s owned by %q: %w", key, routes.owners[r.ID], err)

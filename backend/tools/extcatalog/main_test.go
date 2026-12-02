@@ -14,7 +14,45 @@ import (
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
+	"github.com/reina0721/dokidoki/backend/tools/extcatalog/internal/scan"
 )
+
+func TestConfigInventoryUsesSelectedRulesWithoutReadingValues(t *testing.T) {
+	root := t.TempDir()
+	put(t, root, "go.mod", "module example.org/portable\n\ngo 1.27.4\n")
+	profile(t, root, "platform.first", "platform.second")
+	for _, id := range []string{"first", "second", "absent"} {
+		leaf(t, root, "platform/"+id, spi.Declaration{
+			ID: "platform." + id, Register: "Bind", Config: []string{"SHARED", strings.ToUpper(id)},
+		}, "package x\nfunc Bind() error { return nil }\n")
+	}
+	t.Setenv("SHARED", "private-environment-sentinel")
+	put(t, root, ".env", "FIRST=private-file-sentinel\n")
+	platforms, err := scan.ToolPlatforms()
+	if err != nil {
+		t.Fatal(err)
+	}
+	input, err := scan.Discover(root, "components", "jobs", platforms, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var report bytes.Buffer
+	if err := writeConfigInventory(&report, input, scan.Target{OS: "linux", Arch: "amd64"}); err != nil {
+		t.Fatal(err)
+	}
+	var entries []struct {
+		Owner, Package, Reader string
+		Inputs                 []string
+	}
+	if err := json.Unmarshal(report.Bytes(), &entries); err != nil || len(entries) != 2 || strings.Contains(report.String(), "sentinel") {
+		t.Fatal("unexpected inventory contents")
+	}
+	for i, id := range []string{"first", "second"} {
+		if entries[i].Owner != "platform."+id || entries[i].Package != "example.org/portable/components/platform/"+id || entries[i].Reader != "Bind" || !slices.Equal(entries[i].Inputs, []string{strings.ToUpper(id), "SHARED"}) {
+			t.Errorf("unexpected inventory for %s: %+v", id, entries[i])
+		}
+	}
+}
 
 func put(t *testing.T, root, name, text string) {
 	t.Helper()

@@ -51,6 +51,20 @@ type Catalog struct {
 	Diagnostics    []string
 }
 
+type invalidCatalog struct {
+	cause   error
+	missing []string
+}
+
+func (e invalidCatalog) Error() string { return e.cause.Error() }
+
+// MissingSelectedUnits returns only compiled identifiers from a diagnostic
+// catalog. It never inspects errors returned by leaf code or configuration.
+func MissingSelectedUnits(err error) []string {
+	e, _ := err.(invalidCatalog)
+	return slices.Clone(e.missing)
+}
+
 func checkCatalog(c Catalog, r Resolution) (map[string]map[string]bind.Slot, error) {
 	signatures := map[string]map[string]bind.Slot{}
 	for _, ids := range [][]string{slices.Sorted(maps.Keys(c.Bindings)), slices.Sorted(maps.Keys(c.Loaders)), slices.Sorted(maps.Keys(c.SectionLoaders)), slices.Sorted(maps.Keys(c.Signatures))} {
@@ -99,25 +113,70 @@ func checkCatalog(c Catalog, r Resolution) (map[string]map[string]bind.Slot, err
 	return signatures, nil
 }
 
+type configurationError struct{ owner, field string }
+
+type profileFailure struct {
+	profile string
+	cause   error
+}
+
+func (e profileFailure) Error() string { return fmt.Sprintf("profile %q: %v", e.profile, e.cause) }
+func (e profileFailure) Unwrap() error { return e.cause }
+
+func (e configurationError) Error() string {
+	if e.field == "" {
+		return fmt.Sprintf("configuration %s could not be loaded", e.owner)
+	}
+	return fmt.Sprintf("configuration %s: invalid field %s", e.owner, e.field)
+}
+
+// ConfigurationLocation exposes only the selected names checked by Build.
+// It never formats or inspects an extension's original error.
+func ConfigurationLocation(err error) (owner, field string, ok bool) {
+	if failure, scoped := err.(profileFailure); scoped {
+		err = failure.cause
+	}
+	location, ok := err.(configurationError)
+	return location.owner, location.field, ok
+}
+
 // configurationFailure exposes a declared field and owner, never a raw value.
-func configurationFailure(owner string, keys []string, err error) error {
+func configurationFailure(owner string, keys []string, err error) (safe error) {
+	// Is, As and Unwrap may be supplied by the extension that returned err.
+	defer func() {
+		if recover() != nil {
+			safe = configurationError{owner: owner}
+		}
+	}()
 	if errors.Is(err, context.Canceled) {
 		return fmt.Errorf("configuration %s: %w", owner, context.Canceled)
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return fmt.Errorf("configuration %s: %w", owner, context.DeadlineExceeded)
 	}
-	if field, ok := errors.AsType[*configport.FieldError](err); ok && slices.Contains(keys, field.Field) {
-		return fmt.Errorf("configuration %s: invalid field %s", owner, field.Field)
+	if field, ok := errors.AsType[*configport.FieldError](err); ok && field != nil && slices.Contains(keys, field.Field) {
+		return configurationError{owner: owner, field: field.Field}
 	}
-	return fmt.Errorf("configuration %s could not be loaded", owner)
+	return configurationError{owner: owner}
 }
 
 // Build validates all selected declarations and generated signatures, loads
 // configuration, then performs pure bindings. It never starts the host.
 func Build(ctx context.Context, c Catalog, load LoadConfig) (host.Plan, error) {
 	if len(c.Diagnostics) > 0 {
-		return host.Plan{}, fmt.Errorf("profile %q: %s", c.Profile.ID, strings.Join(c.Diagnostics, "; "))
+		declared := make(map[string]bool)
+		for _, m := range c.Manifests {
+			for _, u := range m.Units {
+				declared[u.ID] = true
+			}
+		}
+		var missing []string
+		for _, id := range c.Profile.Selected {
+			if !declared[id] && len(id) > 0 && len(id) <= 128 && strings.Trim(id, "abcdefghijklmnopqrstuvwxyz0123456789-._") == "" {
+				missing = append(missing, id)
+			}
+		}
+		return host.Plan{}, invalidCatalog{fmt.Errorf("profile %q: %s", c.Profile.ID, strings.Join(c.Diagnostics, "; ")), missing}
 	}
 	r, err := Resolve(c.Profile, c.Manifests)
 	if err != nil {
@@ -139,7 +198,7 @@ func Build(ctx context.Context, c Catalog, load LoadConfig) (host.Plan, error) {
 	}
 	plan, err := build(ctx, c, r, load)
 	if err != nil {
-		return host.Plan{}, fmt.Errorf("profile %q: %w", c.Profile.ID, err)
+		return host.Plan{}, profileFailure{c.Profile.ID, err}
 	}
 	return plan, nil
 }

@@ -16,6 +16,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/extensions/catalog/serverfull"
+	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
 )
 
 const fixtureEnv = "DOKIDOKI_PRODUCT_COMPOSITION_CHECKOUT"
@@ -57,7 +58,7 @@ func fixtureBinary() string {
 
 // The parent runs each named test in its own process. All cases use a single
 // regenerated, independently compiled checkout and isolated database names.
-func inFixture(t *testing.T) bool {
+func inFixture(t *testing.T, needsDatabase bool) bool {
 	t.Helper()
 	if dir := os.Getenv(fixtureEnv); dir != "" {
 		actual, err := filepath.Abs("../..")
@@ -71,7 +72,10 @@ func inFixture(t *testing.T) bool {
 	}
 	cmd := exec.CommandContext(t.Context(), filepath.Join(checkout, fixtureBinary()), "-test.run", "^"+t.Name()+"$", "-test.v")
 	cmd.Dir = filepath.Join(checkout, "tests", "compat")
-	cmd.Env = append(os.Environ(), fixtureEnv+"="+checkout)
+	cmd.Env = append(testcheckout.RuntimeEnv(), fixtureEnv+"="+checkout)
+	if needsDatabase {
+		cmd.Env = append(cmd.Env, "DOKIDOKI_TEST_MONGODB_URI="+os.Getenv("DOKIDOKI_TEST_MONGODB_URI"))
+	}
 	output, err := cmd.CombinedOutput()
 	if err != nil || !bytes.Contains(output, []byte("--- PASS: "+t.Name()+" ")) {
 		t.Fatalf("isolated %s: %v\n%s", t.Name(), err, output)
@@ -80,7 +84,7 @@ func inFixture(t *testing.T) bool {
 }
 
 func copyFile(src, dst string) error {
-	data, err := os.ReadFile(src)
+	data, err := testcheckout.ReadFile(src)
 	if err != nil {
 		return err
 	}
@@ -111,31 +115,15 @@ func prepareCheckout(dir string) error {
 	if err != nil {
 		return err
 	}
-	entries, err := os.ReadDir(root)
-	if err != nil {
+	if err = stageCheckout(root, dir); err != nil {
 		return err
-	}
-	for _, entry := range entries {
-		name := entry.Name()
-		if name == ".cache" || name == ".git" || name == "dist" {
-			continue
-		}
-		src, dst := filepath.Join(root, name), filepath.Join(dir, name)
-		if entry.IsDir() {
-			err = os.CopyFS(dst, os.DirFS(src))
-		} else {
-			err = copyFile(src, dst)
-		}
-		if err != nil {
-			return err
-		}
 	}
 	fixture := filepath.Join(dir, "tests", "compat", "testdata", "composition")
 	extensions := filepath.Join(dir, "extensions")
-	if err = os.CopyFS(filepath.Join(extensions, "domains", "site", "contextfixture"), os.DirFS(filepath.Join(fixture, "contextfixture"))); err != nil {
+	if err = testcheckout.Copy(filepath.Join(extensions, "domains", "site", "contextfixture"), filepath.Join(fixture, "contextfixture")); err != nil {
 		return err
 	}
-	if err = os.CopyFS(filepath.Join(extensions, "integrations", "smtpfixture"), os.DirFS(filepath.Join(fixture, "smtpfixture"))); err != nil {
+	if err = testcheckout.Copy(filepath.Join(extensions, "integrations", "smtpfixture"), filepath.Join(fixture, "smtpfixture")); err != nil {
 		return err
 	}
 	for _, item := range []struct{ from, to, id, field, symbol string }{
@@ -208,7 +196,7 @@ func prepareCheckout(dir string) error {
 	goRun := func(work string, args ...string) error {
 		cmd := exec.CommandContext(context.Background(), "go", args...)
 		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "GOWORK="+work)
+		cmd.Env = append(testcheckout.BuildEnv(), "GOWORK="+work)
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			return fmt.Errorf("go %v: %w\n%s", args, err, out)
@@ -226,4 +214,18 @@ func prepareCheckout(dir string) error {
 		return err
 	}
 	return goRun(work, "test", "-c", "-o", filepath.Join(dir, fixtureBinary()), "./tests/compat")
+}
+
+func stageCheckout(root, dir string) error {
+	for _, name := range []string{"go.mod", "go.sum"} {
+		if err := copyFile(filepath.Join(root, name), filepath.Join(dir, name)); err != nil {
+			return err
+		}
+	}
+	for _, name := range []string{"kernel", "contracts", "extensions", "tools/workspace", "tools/extcatalog", "tests/compat", "tests/support"} {
+		if err := testcheckout.Copy(filepath.Join(dir, name), filepath.Join(root, name)); err != nil {
+			return err
+		}
+	}
+	return nil
 }

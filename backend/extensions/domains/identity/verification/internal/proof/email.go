@@ -17,7 +17,10 @@ func (s *Service) CheckEmail(ctx context.Context, bound bool, owner, code, purpo
 		limits = s.Limits.FactorEmail
 	}
 	challenge, err := s.Store.ClaimEmail(ctx, bound, owner, purpose, s.Now(), limits.Attempts, limits.TTL)
-	if err != nil || subtle.ConstantTimeCompare([]byte(challenge.Code), []byte(code)) != 1 {
+	if err != nil {
+		return store.EmailChallenge{}, FromStore(err)
+	}
+	if subtle.ConstantTimeCompare([]byte(challenge.Code), []byte(code)) != 1 {
 		return store.EmailChallenge{}, invalidFactor
 	}
 	return challenge, nil
@@ -28,7 +31,7 @@ func (s *Service) emailProof(ctx context.Context, bound bool, owner, code, purpo
 	if err != nil {
 		return err
 	}
-	return proofResult(s.Store.ConsumeEmail(ctx, bound, challenge))
+	return FromStore(s.Store.ConsumeEmail(ctx, bound, challenge))
 }
 
 func (s *Service) VerifyEmail(ctx context.Context, email, proof, purpose string) error {

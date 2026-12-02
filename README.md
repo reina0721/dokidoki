@@ -1,8 +1,12 @@
 # DokiDoki
 
-HTTP 请求、响应和 BSON 字段见[接口与数据契约](docs/distill-spec.md)。
+当前完整发行由三个 Go 模块和四类扩展组成。查找能力所有者、现有接线、待实施批次及门禁，见[底座审阅总览](docs/architecture-upgrade/foundation-review/README.md)。HTTP 请求、响应和 BSON 字段见[接口与数据契约](docs/distill-spec.md)。
+
+离线索引诊断、序列修复和灾备复核使用独立 `data-maintenance` 命令。该发行读专属 Mongo 凭据，输出只含分类与数量的 JSON。视频索引恢复由 `video-index-worker` 消费持久记录，`video-index-ops` 提供积压查询与人工重放。[数据维护入口](backend/cmd/README.md) · [隔离演练配置](backend/tools/recoverydrill/isolated.example.json)
 
 ## 运行
+
+从仓库根运行 `.\backend\tools\go.ps1 run ./tools/extcatalog config -profile serverfull`，可以按选中单元查看配置键、所属包和读取函数。它静态读取清单与签名，输出可纳入发布差异；`-profile minimal` 的空选集输出 `[]`。各字段的单位、兼容缺省和显式空值规则见[运行配置](docs/distill-spec.md#外部服务与运行配置)。
 
 在 `backend/` 下启动。进程环境变量优先于工作目录中的 `.env`。本地配置可从 [.env.example](backend/.env.example) 开始。
 
@@ -23,13 +27,13 @@ Windows PowerShell 在 `backend` 目录运行 `.\tools\go.ps1 run ./cmd/server`�
 | `SERVER_ENV`、`SERVER_HOST`、`SERVER_PORT`、`LOG_LEVEL` | 默认环境 dev，监听端口 30000，日志级别 info。 |
 | `CORS_ALLOWED_ORIGINS`、`SERVER_ROOT_URL` | 跨域前端和控制台可用逗号分隔列出完整 Origin，含非默认端口。未设清单时允许同源 HTTPS、根域及子域的 HTTPS 请求；开发模式另接受 localhost 和回环地址。 |
 | `AWS_SECRET_REGION`、`AWS_SECRET_ACCESS_KEY`、`AWS_SECRET_ACCESS_SECRET`、`AWS_SECRET_NAME` | 控制台机密读取接口在 dev/prod 使用。缺少 AWS 配置时该接口返回失败，其他模块可运行。 |
-| `SMTP_ENDPOINT`、`SMTP_PORT`、`SMTP_USER_NAME`、`SMTP_PASSWORD`、`DOKIDOKI_EMAIL_SENDER_ADDRESS` | 验证邮件使用 STARTTLS。也可沿用部署中唯一以 `_EMAIL_SENDER_ADDRESS` 结尾的发件地址配置。 |
+| `SMTP_ENDPOINT`、`SMTP_PORT`、`SMTP_USER_NAME`、`SMTP_PASSWORD`、`DOKIDOKI_EMAIL_SENDER_ADDRESS` | 验证邮件使用 STARTTLS。选中 SMTP 后，非空标准发件地址优先；省略或留空时，可沿用所有同后缀非空值一致的旧地址。 |
 | `CF_IMAGES_ENDPOINT_URL`、`CF_IMAGES_TOKEN` | 签发头像、视频封面和动态分组封面的直传地址，有效期 660 秒。 |
 | `CF_STREAM_TUS_ENDPOINT_URL`、`CF_STREAM_TOKEN` | 为视频创建 TUS 上传地址，客户端向返回的 `Location` 分片上传。 |
-| `ELASTICSEARCH_CLUSTER_HOST`、`ELASTICSEARCH_ADMIN_USERNAME`、`ELASTICSEARCH_ADMIN_PASSWORD` | 关键词搜索和审核使用的节点及凭据。节点以逗号分隔，默认 HTTPS。自建 CA 需加入系统信任。|
+| `ELASTICSEARCH_CLUSTER_HOST`、`ELASTICSEARCH_ADMIN_USERNAME`、`ELASTICSEARCH_ADMIN_PASSWORD` | 关键词搜索和审核使用的节点及凭据。节点以逗号分隔，默认 HTTPS。自建 CA 需加入系统信任。分权部署成套配置 `ELASTICSEARCH_READ_USERNAME`、`ELASTICSEARCH_READ_PASSWORD`、`ELASTICSEARCH_WRITE_USERNAME` 和 `ELASTICSEARCH_WRITE_PASSWORD`。[账号作用域与轮换](docs/architecture-upgrade/foundation-review/evidence/10-credential-rotation.md) |
 | `ELASTICSEARCH_VIDEO_INDEX` | 指定单一视频索引或别名。省略时自动查找 `search-*-video-elasticsearch`，有多个匹配时需指定名称。自动查找需要读取索引元数据的权限。 |
 
-启动时核对角色、权限路径、账号、用户资料、设置、邀请码和验证器的唯一索引，并补建缺少的索引。发现已有索引定义或数据冲突时返回集合与字段信息。连接已有 MongoDB 时可沿用现存账号、会话、验证器和角色分配。注册、凭据更新和角色管理需要支持事务的 MongoDB 部署。
+完整发行在开始监听前完成 12 项 Mongo 准备，覆盖身份、社区、视频和个人资料库等数据所有者。唯一索引及序列修复由各叶提交；实际执行的顺序及同级子序见[准备顺序验收](backend/tests/compat/setup_order_test.go)。发现已有索引定义或数据冲突时返回集合与字段信息。连接已有 MongoDB 时可沿用现存账号、会话、验证器和角色分配。注册、凭据更新和角色管理需要支持事务的 MongoDB 部署。
 
 ## 接入后端扩展
 
@@ -48,9 +52,11 @@ Windows PowerShell 在 `backend` 目录运行 `.\tools\go.ps1 run ./cmd/server`�
 | 三模块静态检查 | `make vet` | `.\tools\go.ps1 --task vet` |
 | 三模块测试 | `make test` | `.\tools\go.ps1 --task test` |
 | 全量验收（含零跳过检查） | `make verify` | `.\tools\go.ps1 --task verify` |
-| Linux 双架构发布 | `make release` | `.\tools\go.ps1 release` |
+| 本机与 Linux 双架构二进制 | `make release` | `.\tools\go.ps1 release` |
+| 本地供应链核查 | `make release-audit` | `.\tools\go.ps1 --task release-audit` |
+| 文档路径与锚点 | `make doccheck` | `.\tools\go.ps1 --task doccheck` |
 
-产物为 `dist/dokidoki-linux-amd64` 和 `dist/dokidoki-linux-arm64`。两种架构都以 `CGO_ENABLED=0` 编译，已内嵌九种语言的验证邮件和 HTML 模板，构建缓存位于 `.cache/`。设置 `DOKIDOKI_TEST_MONGODB_URI` 指向测试用 MongoDB 副本集后，测试会创建并清理独立命名的临时数据库，覆盖 HTTP 鉴权、MongoDB 事务和旧数据投影。
+`dist/` 收录五个命令在所选平台的二进制及 `release-<os>-<arch>.json` 清单。站点 Linux 产物为 `dokidoki-linux-amd64` 和 `dokidoki-linux-arm64`。两种架构都以 `CGO_ENABLED=0` 编译，已内嵌九种语言的验证邮件和 HTML 模板，构建缓存位于 `.cache/`。设置 `DOKIDOKI_TEST_MONGODB_URI` 指向测试用 MongoDB 副本集后，测试会创建并清理独立命名的临时数据库，覆盖 HTTP 鉴权、MongoDB 事务和旧数据投影。审计权限、过期和补投测试使用单独的带认证副本集；测试从 PATH 查找 `mongod`，也可用 `DOKIDOKI_TEST_MONGOD_EXE` 指定本机程序。角色和用户仅在该夹具内创建。[审计启用与回切](docs/architecture-upgrade/foundation-review/evidence/09-audit-policy.md)
 
 Docker 构建上下文使用 `backend/`。可在该目录运行 `docker build -t dokidoki-backend .`，或用 `docker buildx build --platform linux/amd64,linux/arm64 --output type=oci,dest=dist/dokidoki.oci.tar .` 导出双架构镜像（先创建 `dist/`）。最终镜像使用非 root 用户并含系统 CA。
 
@@ -69,4 +75,4 @@ Docker 构建上下文使用 `backend/`。可在该目录运行 `docker build -t
 | 浏览历史与收藏夹 | [2 个浏览历史接口](docs/distill-spec.md#browsinghistory)、[2 个收藏夹接口](docs/distill-spec.md#favorites) |
 | 探针 | `GET /healthz` 检查进程，`GET /readyz` 检查 MongoDB 主节点，失败返回 503 |
 
-契约覆盖 **107 个业务接口**，其中 GET 38、POST 51、DELETE 18。两个运维探针另计。各接口的输入、输出、鉴权和验收用例见[接口与数据契约](docs/distill-spec.md)。
+契约覆盖 **107 个业务接口**，其中 GET 38、POST 51、DELETE 18。另有两个显式 HEAD 和两个运维探针，共 111 个已登记的方法与路径。各接口的输入、输出、鉴权和验收用例见[接口与数据契约](docs/distill-spec.md)。

@@ -48,3 +48,43 @@ func TestStagingEnvelopesAndProviderErrors(t *testing.T) {
 		}
 	}
 }
+
+type badMatcher struct{}
+
+func (badMatcher) Error() string { panic("private error text") }
+func (badMatcher) Is(error) bool { panic("external matcher") }
+func (badMatcher) As(any) bool   { panic("external matcher") }
+
+func TestSDKFailuresPreserveOnlyCancellationAndSafeOwnerText(t *testing.T) {
+	for _, cause := range []error{badMatcher{}, context.Canceled, context.DeadlineExceeded} {
+		s := New("prod", "test-name", reader(func(context.Context, string) (string, bool, error) {
+			return "private-value", true, cause
+		}))
+		values, err := s.Staging(t.Context())
+		if values != nil || err == nil || err.Error() != string(fetchFailed) || Message(err) != string(fetchFailed) {
+			t.Fatal("failure did not preserve safe staging envelope")
+		}
+		for _, stop := range []error{context.Canceled, context.DeadlineExceeded} {
+			if errors.Is(err, stop) != (cause == stop) {
+				t.Fatal("unexpected cancellation cause")
+			}
+		}
+	}
+}
+
+type absentClient struct{}
+
+func (*absentClient) Configured() bool { panic("called a typed-nil client") }
+func (*absentClient) GetString(context.Context, string) (string, bool, error) {
+	panic("read from a typed-nil client")
+}
+
+func TestTypedNilReaderUsesOwnerAvailabilityFailure(t *testing.T) {
+	s := New("dev", "staging", (*absentClient)(nil))
+	if s.Availability() != unavailable {
+		t.Fatal("typed-nil dependency advertised availability")
+	}
+	if values, err := s.Staging(t.Context()); values != nil || Message(err) != string(unavailable) {
+		t.Fatal("unexpected missing reader envelope")
+	}
+}

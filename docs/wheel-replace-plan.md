@@ -1,5 +1,7 @@
 # DokiDoki 自研轮子清退清单
 
+**历史选型与测量记录。** 以下版本判断、代码行数、路径及验收结果属于当时的 Go 实现。核对当前依赖、文件和新一轮变更范围时，请从[产品模块](../backend/go.mod)、[架构总览](architecture-upgrade/README.md)与[底座审阅](architecture-upgrade/foundation-review/README.md)进入。
+
 [查看实施结果、构建产物与前后实测](#实施结果与验收)
 
 选型核验于 2026-12-01。建议沿用 chi 和 MongoDB 官方驱动，优先替换 SMTP/MIME、重复的请求绑定与 BSON 解码、自写 TOTP 和随机标识生成。常规项目合计预计净删 **315–550 行生产 Go 代码**。屏蔽正则解析器若通过兼容性和体积验证，另计 30–48 行。
@@ -53,14 +55,14 @@
 
 ## 选型与删除边界
 
-- **HTTP 继续用 chi。** 现有业务已按 chi 注册，响应由 `net/http` 写出。更换整套路由框架还要重新适配 107 条路由的状态码、正文和请求 Context。保留注册函数，在绑定与响应层消除重复最直接。会话读写、权限路径匹配、双主体授权和每个接口的失败优先级仍由业务定义。[路由注册与方法协商](../backend/internal/handler/server.go) · [路由覆盖测试](../backend/internal/handler/server_test.go)
-- **Cloudflare 先验证请求语义，再决定 SDK。** 两个创建入口都必须支持完整配置 URL 和独立凭据。先用现有测试服务观察实际请求次数、multipart 字段与响应头，再记录完整 SDK 的链接体积。若接入后仍需重写协议或明显拖大产物，备选 `github.com/go-resty/resty/v2 v2.17.2` 同时服务这两个入口，使用 multipart 表单、响应读取上限及 TUS 原始响应模式。最终只引入一套客户端。[上传契约测试](../backend/internal/handler/video_transfer_test.go) · [Resty 请求 API](https://github.com/go-resty/resty/blob/v2.17.2/request.go)
-- **删除以最后一个调用者迁走为界。** `factorToken`、`factorRandomCode`、`accountRandom`、`newUUID`、`writeVerificationEmail` 及重复的游标和请求解码循环可按域删除。SMTP 文件可收敛为业务 mailer 的薄适配，HTTP 中间件文件在各职责迁完后检查能否整文件删除。屏蔽表达式的字符扫描需先通过差分测试。Mongo 聚合、索引兼容判断、一次性验证码消费和搜索事务补偿均有可观察的业务效果，保留在各自域中。[因子校验](../backend/internal/service/user_factor_proof.go) · [屏蔽表达式测试](../backend/internal/service/block_pattern_test.go)
+- **HTTP 继续用 chi。** 现有业务已按 chi 注册，响应由 `net/http` 写出。更换整套路由框架还要重新适配 107 条路由的状态码、正文和请求 Context。保留注册函数，在绑定与响应层消除重复最直接。会话读写、权限路径匹配、双主体授权和每个接口的失败优先级仍由业务定义。路由注册与方法协商（旧 `internal/handler/server.go`） · 路由覆盖测试（旧 `internal/handler/server_test.go`）
+- **Cloudflare 先验证请求语义，再决定 SDK。** 两个创建入口都必须支持完整配置 URL 和独立凭据。先用现有测试服务观察实际请求次数、multipart 字段与响应头，再记录完整 SDK 的链接体积。若接入后仍需重写协议或明显拖大产物，备选 `github.com/go-resty/resty/v2 v2.17.2` 同时服务这两个入口，使用 multipart 表单、响应读取上限及 TUS 原始响应模式。最终只引入一套客户端。上传契约测试（旧 `internal/handler/video_transfer_test.go`） · [Resty 请求 API](https://github.com/go-resty/resty/blob/v2.17.2/request.go)
+- **删除以最后一个调用者迁走为界。** `factorToken`、`factorRandomCode`、`accountRandom`、`newUUID`、`writeVerificationEmail` 及重复的游标和请求解码循环可按域删除。SMTP 文件可收敛为业务 mailer 的薄适配，HTTP 中间件文件在各职责迁完后检查能否整文件删除。屏蔽表达式的字符扫描需先通过差分测试。Mongo 聚合、索引兼容判断、一次性验证码消费和搜索事务补偿均有可观察的业务效果，保留在各自域中。因子校验（旧 `internal/service/user_factor_proof.go`） · 屏蔽表达式测试（旧 `internal/service/block_pattern_test.go`）
 
 ## 实施顺序与验收
 
-1. **底座。** 对齐 Go 版本，接入访问日志、恢复、跨域和配置绑定，再收敛 Mongo 游标、索引和事务样板。项目内编译一次，核对 107 组路由、HEAD/OPTIONS/405/501、代理与直连 TLS、Cookie 属性和拒绝顺序。[HTTP 测试](../backend/internal/handler/server_test.go) · [鉴权测试](../backend/internal/middleware/auth_test.go)
-2. **能力件。** 按域替换 DTO、随机数、UUID、TOTP、SMTP、上传、搜索和屏蔽表达式处理，每迁完一组就移除旧实现。编译后核对旧密码与 2FA 数据、九语种邮件、失败与取消、两种上传签发以及 Mongo 回滚。管理员只交审核标志时，继续返回已约定的失败响应。[因子测试](../backend/internal/service/user_factor_test.go) · [邮件协议测试](../backend/internal/service/smtp_test.go) · [搜索测试](../backend/internal/service/video_search_test.go)
+1. **底座。** 对齐 Go 版本，接入访问日志、恢复、跨域和配置绑定，再收敛 Mongo 游标、索引和事务样板。项目内编译一次，核对 107 组路由、HEAD/OPTIONS/405/501、代理与直连 TLS、Cookie 属性和拒绝顺序。HTTP 测试（旧 `internal/handler/server_test.go`） · 鉴权测试（旧 `internal/middleware/auth_test.go`）
+2. **能力件。** 按域替换 DTO、随机数、UUID、TOTP、SMTP、上传、搜索和屏蔽表达式处理，每迁完一组就移除旧实现。编译后核对旧密码与 2FA 数据、九语种邮件、失败与取消、两种上传签发以及 Mongo 回滚。管理员只交审核标志时，继续返回已约定的失败响应。因子测试（旧 `internal/service/user_factor_test.go`） · 邮件协议测试（旧 `internal/service/smtp_test.go`） · 搜索测试（旧 `internal/service/video_search_test.go`）
 3. **清理与构建。** 去除无调用代码，使用项目内缓存执行 `go mod tidy` 并复查依赖差异。保留 `make release` 和 Windows 构建入口，检查缓存、临时文件和产物路径。用 `CGO_ENABLED=0` 分别设置 `GOOS=linux`、`GOARCH=amd64` 或 `arm64` 构建 `./cmd/server`。检查产物架构、动态依赖和运行镜像证书。[现有构建入口](../backend/Makefile) · [容器构建](../backend/Dockerfile)
 4. **最终验收。** 从 Go 模块根目录运行 `go vet ./...`、`go test -count=1 ./...`，集成测试使用隔离的 MongoDB 副本集，并核对跳过数。按契约比较注册路由集合、响应、Cookie 和数据库副作用，独立启动 Go 二进制检查两个探针。现有 Linux 产物分别为 AMD64 **17,883,296 字节**、ARM64 **16,580,768 字节**。实施前后使用相同工具链、裁剪参数、数据库和请求样本，分别记录体积、冷启动到就绪时间、并发请求下的吞吐与常驻内存，热点绑定与解码记录每次分配。当前行数估算不代表性能测试结果。[既有验收记录](distill-spec.md) · [构建参数](../backend/Makefile)
 
@@ -77,7 +79,7 @@
 | 数据与屏蔽 | mongo-driver/v2 v2.10.1 的 `Cursor.All`、集合级 BSON registry、索引和事务 API，regexp2/v2 v2.14.0 和标准库 `regexp` | 删除逐行 BSON 转换、重复索引/事务样板和手写正则逐字节扫描。14 个测试文件复用隔离数据库 fixture | 30 个物理集合、嵌套对象、空数组、索引选项和事务补偿均保留。驱动聚合游标采用 client 的 BSONOptions，集合 registry 可正确把嵌套文档解为 `bson.M`。屏蔽规则保留计数和嵌套限制。 |
 | 构建 | Task v3.54.0、Go 1.27.4、`crypto/x509`、多阶段 distroless nonroot 镜像定义 | Make 和 PowerShell 共用 Task 的双架构任务，Go 缓存设置集中在 `tools/go.env`。删除手动证书序列号生成 | 原生 Go 参数可透传，工具和可写状态位于 `backend/.cache/`，发布文件位于 `backend/dist/`。 |
 
-**契约与测试。** 固定服务端路由、契约表和 chi 注册测试的清单逐项一致，107/107，无重复，另有两个探针。`go mod tidy`、逐批编译、`go vet ./...` 和 `go test -count=1 ./...` 已通过。真实 MongoDB 单节点副本集参与全量测试，160 个测试及子测试通过，零跳过。SMTP、Images、TUS、搜索和 Secrets Manager 的协议验证使用测试服务或 SDK 替身。屏蔽表达式的 43,324 条差分样本全部一致，候选 gojs AST 的分类有 287 条差异，最终依赖中已排除它。[路由覆盖](../backend/internal/handler/server_test.go) · [DTO 边界](../backend/internal/handler/json_test.go) · [上传协议](../backend/internal/service/upload_test.go) · [模块版本](../backend/go.mod)
+**契约与测试。** 固定服务端路由、契约表和 chi 注册测试的清单逐项一致，107/107，无重复，另有两个探针。`go mod tidy`、逐批编译、`go vet ./...` 和 `go test -count=1 ./...` 已通过。真实 MongoDB 单节点副本集参与全量测试，160 个测试及子测试通过，零跳过。SMTP、Images、TUS、搜索和 Secrets Manager 的协议验证使用测试服务或 SDK 替身。屏蔽表达式的 43,324 条差分样本全部一致，候选 gojs AST 的分类有 287 条差异，最终依赖中已排除它。路由覆盖（旧 `internal/handler/server_test.go`） · DTO 边界（旧 `internal/handler/json_test.go`） · 上传协议（旧 `internal/service/upload_test.go`） · [模块版本](../backend/go.mod)
 
 **发布。** Windows 上从空工具目录验证了 Task 的下载安装和 SHA-256 校验。PowerShell 发布入口和 `make release` 均已执行成功。两个 Linux 产物的 Go 构建信息均为 `CGO_ENABLED=0`，ELF 架构匹配且均无解释器和动态链接段。下表的性能数据取自 Windows AMD64 本机，两个 Linux 架构的镜像启动结果见[容器运行验收](#容器运行验收)。[构建入口](../backend/Taskfile.yml) · [镜像定义](../backend/Dockerfile)
 

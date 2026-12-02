@@ -31,7 +31,7 @@ func (s sender) CommentSender(ctx context.Context, uid int64) (map[string]any, e
 func TestFloorRecoveryAndArchiveRollbackUseTheCallerTransaction(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	a := mongoadapters.ForDatabase(db)
-	s := Discussion{DB: a, Tx: a, Adapter: a, Profiles: sender{db: db}}
+	s := Discussion{Sequence: a, DB: a, Tx: a, Adapter: a, Profiles: sender{db: db}}
 	if err := Ensure(ctx, db, a); err != nil {
 		t.Fatal(err)
 	}
@@ -42,6 +42,7 @@ func TestFloorRecoveryAndArchiveRollbackUseTheCallerTransaction(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	s.Sequence = SequenceFor(nil)
 	s.Profiles = sender{db: db, err: mongo.ErrNoDocuments}
 	if _, err := s.CreateComment(ctx, "author", 4, 11, "undo"); !errors.Is(err, discussion.ErrCommentSender) {
 		t.Fatal(err)
@@ -49,6 +50,7 @@ func TestFloorRecoveryAndArchiveRollbackUseTheCallerTransaction(t *testing.T) {
 	if err := db.Collection("sequence-values").FindOne(ctx, bson.M{"_id": "KVID-11"}).Err(); !errors.Is(err, mongo.ErrNoDocuments) {
 		t.Fatal(err)
 	}
+	s.Sequence = a
 	s.Profiles = sender{db: db}
 	type result struct {
 		floor int64

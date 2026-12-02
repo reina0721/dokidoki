@@ -1,8 +1,10 @@
 package store
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"sync"
 	"testing"
 	"time"
@@ -15,6 +17,18 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
+type rejectOrigin struct {
+	admission.Policy
+	calls int
+}
+
+func (p *rejectOrigin) AllowOrigin(_ context.Context, c admission.Class) bool {
+	if c != admission.Guarded {
+		panic("unexpected origin class")
+	}
+	p.calls++
+	return false
+}
 func TestBlockMutationsMongo(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
 	accounts, live, archive := db.Collection("user-auths"), db.Collection("blocklists"), db.Collection("unblocklists")
@@ -39,6 +53,22 @@ func TestBlockMutationsMongo(t *testing.T) {
 	mutate("owner", "", user, rules.ErrBlockSession)
 	mutate("owner", "stale", user, rules.ErrBlockSession)
 	mutate("target", "stale", user, rules.ErrBlockSelf)
+	policy := new(rejectOrigin)
+	store.Admission = policy
+	mutate("owner", "stale", user, rules.ErrBlockSession)
+	mutate("owner", "valid", user, rules.ErrBlockSession)
+	if policy.calls != 1 {
+		t.Fatal("origin check before session proof", policy.calls)
+	}
+	if err := accounts.FindOne(ctx, bson.M{"UUID": "owner", "_blockWriteLock": "old"}).Err(); err != nil {
+		t.Fatal("session lock preimage lost", err)
+	}
+	for _, c := range []*mongo.Collection{live, archive} {
+		if n, err := c.CountDocuments(ctx, bson.M{}); err != nil || n != 0 {
+			t.Fatal("origin rejection persisted a mutation", n, err)
+		}
+	}
+	store.Admission = nil
 	mutate("owner", "valid", user, nil)
 	mutate("owner", "valid", user, rules.ErrBlockExists)
 	var saved struct {

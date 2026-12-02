@@ -2,10 +2,12 @@ package session
 
 import (
 	"context"
+	"testing"
+
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/credentials"
 	wire "github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/http"
 	"golang.org/x/crypto/bcrypt"
-	"testing"
 )
 
 type recordedAccount struct {
@@ -33,5 +35,23 @@ func TestLoginRequiresPromisedFactorBeforeIssuingCredentials(t *testing.T) {
 		if challenged.Success || challenged.Factor != factor || challenged.Token != "" || challenged.Hint != "" {
 			t.Fatal(challenged)
 		}
+	}
+}
+
+func TestLoginWithOldCostIsReadOnly(t *testing.T) {
+	view, err := credentials.NewPasswords(credentials.PasswordSettings{Cost: 9}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := bcrypt.GenerateFromPassword([]byte("proof"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	uid := int64(1)
+	// Only ByEmail is implemented. Rehashing or updating credentials here would fail.
+	s := Accounts{Passwords: view, Store: recordedAccount{credential: api.Credentials{UUID: "known", UID: &uid, Email: "known@example.test", Password: string(legacy), Token: "session", Hint: "hint"}}}
+	r := s.Login(t.Context(), wire.Login{Email: "known@example.test", PasswordHash: "proof"})
+	if !r.Success || r.Token != "session" || r.Hint != "hint" {
+		t.Fatal("legacy login changed")
 	}
 }

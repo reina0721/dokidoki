@@ -1,6 +1,8 @@
 # 文档评审、后续代码门禁与验收证据
 
-当前交付是待确认的设计与静态盘点。本节中的构建、故障注入、数据库写入和产品启动都是**批准实施后的操作**。规格中记载的历史测试结果随对应版本保留，新结构须由实际制品重新产生证据。 [现行接口与历史验收](../../distill-spec.md) · [P0–P6](phased-roadmap.md)
+**P0–P6 历史验收记录。** 下文描述上一轮迁移的阶段、实验或当时的命令示例。本轮执行以[当前共同门禁](../foundation-review/gates.md)和[分批计划](../foundation-review/implementation.md)为准。现行检查分别覆盖[完整发行](../../../backend/tests/compat)、[卸除与替换](../../../backend/tests/arch)及[三个模块的任务](../../../backend/Taskfile.yml)。
+
+当时的文档审阅先于 P0–P6 代码落地。以下保留该次设计评审使用的检查项。规格中记载的历史测试结果随对应版本保留，新结构须由实际制品重新产生证据。 [现行接口与历史验收](../../distill-spec.md) · [P0–P6](phased-roadmap.md)
 
 ## 本轮文档可判定的事项
 
@@ -20,7 +22,7 @@
 
 以下 PowerShell 示例以 `backend/` 为当前目录。Go 缓存、下载、测试临时文件保留于 `.cache/`，发布二进制在 `dist/`。P0 能使用现有包装器；P1 以后要求包装器准备正确的多模块工作区，不能让当前的 `GOWORK=off` 掩盖遗漏。测试 URI 由该次测试环境注入，不打印其值。将独立证据保存在 `.cache/architecture-evidence/<批次>/<运行号>/`，版本标识使用实际 Git 提交和制品摘要；正式验收时将脱敏证据附在发布记录。 [现有命令](../../../backend/tools/go.ps1) · [缓存设置](../../../backend/tools/go.env) · [多模块工作区](../04-discovery-and-governance/module-boundaries.md)
 
-**P0 现有入口。** 在专用测试 MongoDB 副本集上执行。现有夹具会创建并清理自己生成名称的数据库。通过 `test -json` 中的包/测试结束项识别跳过，不能从退出 0 推断没有跳过。管道写文件的命令运行后仍检查原生程序退出码。独立提取的 pass/fail/skip 数与相同提交、Go 版本对应。 [实际副本集夹具](../../../backend/internal/testutil/mongo.go)
+**P0 现有入口。** 在专用测试 MongoDB 副本集上执行。现有夹具会创建并清理自己生成名称的数据库。通过 `test -json` 中的包/测试结束项识别跳过，不能从退出 0 推断没有跳过。管道写文件的命令运行后仍检查原生程序退出码。独立提取的 pass/fail/skip 数与相同提交、Go 版本对应。 [实际副本集夹具](../../../backend/tests/support/mongotest/database.go)
 
 ```powershell
 if (-not $env:DOKIDOKI_TEST_MONGODB_URI) { throw '验收需要专用 MongoDB 副本集' }
@@ -64,7 +66,7 @@ Get-FileHash -Algorithm SHA256 dist/dokidoki-linux-amd64,dist/dokidoki-linux-arm
 |---|---|---|
 | 文件/依赖、P1–P6 | 三个模块分别检查生产、测试、构建标签和形态选集。kernel 的 Go 依赖仅含标准库及自身；contracts 只加 kernel；叶间不导入他人私有实现。核查改动原因，薄入口中的 DTO、查询管线、多分支领域逻辑均须下沉。P6 检查生产闭包和模块清单中 Fx/dig 以及旧横向包的去向。 | `go list -deps -test -json`、各模块 go.mod/依赖闭包、源码 AST 检查结果、失败的反面 fixture、目录 diff 和逐文件注销记录。区分 Go 包的实际链接闭包与 workspace 下的全部 module 清单。 [架构守卫](../04-discovery-and-governance/arch-guard-rules.md) |
 | 发现/装配、P1 开始 | 重复生成对比字节、不同目录枚举顺序、增删叶、同键冲突、主版本不兼容、环、过期 binding 和并发生成。故障诊断需含 owner/原因/环路径。缺必需项先于任何应用 I/O，形态生成可在不存在完整源码的部署机之外完成。 | 每个形态的声明摘要、受管源 diff、错误样例、构造与 I/O 次数、所有权和稳定运行顺序。[删换矩阵](removability-matrix.md) |
-| 资源/上下文、P1–P6 | 用同时运行的两个宿主验证隔离；在 Init/Start 每个获得资源的边界注入错误、panic、取消，检查单一关闭者/逆序。HTTP 隔离客户端取消、20 秒请求预算、SIGTERM 和强制关闭中的在途修复；同一事务的每次操作用驱动回调的 ctx，异步任务不继承事务。 | 操作关联 ID、已脱敏的请求与任务事件、资源回收账本、进程退出码、峰值在途/待排空数和 deadline。已有 TestGracefulStopPreservesRequestContext、TestForcedCloseWaitsForInFlightRepair 等样本继续覆盖。 [现有 HTTP 退出测试](../../../backend/internal/platform/httpserver/server_test.go) |
+| 资源/上下文、P1–P6 | 用同时运行的两个宿主验证隔离；在 Init/Start 每个获得资源的边界注入错误、panic、取消，检查单一关闭者/逆序。HTTP 隔离客户端取消、20 秒请求预算、SIGTERM 和强制关闭中的在途修复；同一事务的每次操作用驱动回调的 ctx，异步任务不继承事务。 | 操作关联 ID、已脱敏的请求与任务事件、资源回收账本、进程退出码、峰值在途/待排空数和 deadline。已有 TestGracefulStopPreservesRequestContext、TestForcedCloseWaitsForInFlightRepair 等样本继续覆盖。 [现有 HTTP 退出测试](../../../backend/extensions/system/http/internal/listener/server_test.go) |
 | 全站契约、P0–P6 每批 | 同一夹具分别请求上一验收制品和新制品。按完整方法/路径集合复核 38 GET、51 POST、18 DELETE，另计两个探针 GET、两个显式 HEAD。重放未知路径/方法、HEAD/OPTIONS/CORS、DELETE JSON、查询容错、未授权路径文本 403 与 500、200 业务失败、204 空体。检查 Cookie 原始层级/过期/域/SameSite、TUS Location/暴露头、序列化字段及 JSON 空值。 | 以独立产品基线记录期望，采集 HTTP 状态、相关头、正文、外部调用次数和文档变化。JSON 按字段/类型/缺省比较，纯文本及明确要求原字节的响应逐字节比较。随机 ID/时间采用带类型和不变量的匹配规则。各 owner 运行真实 router 注册枚举，再与外部黑盒比对。 [接口规格](../../distill-spec.md) |
 | 副本集和外部协议、P2–P6 | 对比全部十项准备及展开集合/索引定义、唯一/非唯一、顺序、序列修复；兼容同义老索引及冲突启动。独立副本集执行全部事务/并发断言，零跳过；测试 SMTP 首次投递/失败补偿、CF Images 与 TUS、ES 审核/删除和失败后两侧终态、AWS 空对象与异常。对每例记录同步/异步边界和重试次数。 | 脱敏的索引清单、前后 BSON 投影和计数、伪 SMTP/HTTP 记录、AWS SDK 替身调用；数据库和假上游按运行隔离。真实权限、索引映射、证书与邮件接受情况另需部署环境证据。 |
 | 构建、部署和回切、P0/P6 与各批切换 | 对 Linux amd64/arm64 用现有发布入口交叉编译；检查 ELF 目标架构与无动态依赖，在对应目标机或明确标注的虚拟执行环境各启动一个进程。验证 direct TLS 和 proxy、生产非 root 容器、stdout 与退出、SIGTERM 排空，实际代理后的网页登录/SSR、控制台鉴权及上传。切上一版读取同一批合法数据验证反向兼容。 | 两个制品 SHA-256、`file` / `readelf -h -l -d`、`go version -m`、容器镜像声明与启动探测、真实代理浏览器记录与回切时间线。保留哪种架构实际运行、哪类仅完成静态检查。 [构建入口](../../../backend/Taskfile.yml) · [当前镜像](../../../backend/Dockerfile) |

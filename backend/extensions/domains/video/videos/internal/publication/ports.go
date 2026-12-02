@@ -35,7 +35,7 @@ type ApplyIndex func(context.Context, IndexSource, bool) error
 
 type Store interface {
 	SaveVideoUpload(context.Context, int64, string, Submission) (int64, error)
-	ChangeIndex(context.Context, int64, int64, string, Change, ApplyIndex) error
+	ChangeIndex(context.Context, int64, int64, string, Change, ApplyIndex) (changed bool, err error)
 }
 
 var (

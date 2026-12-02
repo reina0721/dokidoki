@@ -57,7 +57,7 @@
     },
     {
       "id": "domains.invitations.http",
-      "register": "RegisterHTTP",
+      "register": "BindSources",
       "requires": [
         {
           "name": "mongo.database",
@@ -114,7 +114,10 @@
             "minMinor": 0,
             "maxMinor": 0
           }
-        }
+        },
+        {"name":"admission.policy","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
+        { "name": "time.clock", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" },
+        { "name": "random.strings", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" }
       ],
       "contributes": [
         {
@@ -125,6 +128,19 @@
             "GET /user/myInvitationCode",
             "POST /user/checkInvitationCode",
             "GET /user/getUserByInvitationCode"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.invitations.index-inspections",
+      "register": "RegisterIndexInspections",
+      "contributes": [
+        {
+          "slot": "mongo.inspections",
+          "major": 1,
+          "ids": [
+            "invitations.code"
           ]
         }
       ]

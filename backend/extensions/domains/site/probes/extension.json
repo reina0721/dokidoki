@@ -10,7 +10,17 @@
   "units": [
     {
       "id": "domains.probes.http",
-      "register": "RegisterHTTP",
+      "register": "Bind",
+      "load": "Load",
+      "config": ["PROBES_REQUIRE_HOST_READY"],
+      "requires": [
+        {
+          "name": "telemetry.observe",
+          "range": { "major": 1, "minMinor": 0, "maxMinor": 0 },
+          "optional": true,
+          "fallback": "empty"
+        }
+      ],
       "contributes": [
         {
           "slot": "transport.http.routes",
@@ -31,6 +41,16 @@
           "identity": "ProbeID",
           "afterContributors": true
         }
+      ]
+    },
+    {
+      "id": "domains.probes.require-primary",
+      "register": "RequirePrimary",
+      "requires": [
+        { "name": "mongo.primary-probe", "range": { "major": 1, "minMinor": 0, "maxMinor": 0 } }
+      ],
+      "contributes": [
+        { "slot": "transport.http.probes", "major": 1, "ids": ["mongo.primary"] }
       ]
     }
   ]

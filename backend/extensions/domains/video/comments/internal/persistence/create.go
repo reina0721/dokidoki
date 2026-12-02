@@ -3,18 +3,20 @@ package persistence
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/discussion"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"strconv"
-	"time"
 )
 
 type Sender interface {
 	CommentSender(context.Context, int64) (map[string]any, error)
 }
 type Discussion struct {
+	Sequence Sequence
+	Clock    clock.Source
 	DB       Database
 	Tx       transaction.Transactor
 	Profiles Sender
@@ -29,7 +31,7 @@ func (d Discussion) CreateComment(ctx context.Context, uuid string, uid int64, i
 		if err != nil {
 			return err
 		}
-		now := time.Now().UnixMilli()
+		now := clock.Now(d.Clock).UnixMilli()
 		doc := bson.M{"_id": bson.NewObjectID(), "commentRoute": video + "." + strconv.FormatInt(floor, 10), "videoId": id, "uid": uid, "UUID": uuid, "text": text, "commentIndex": floor, "emitTime": now, "upvoteCount": 0, "downvoteCount": 0, "subComments": bson.A{}, "subCommentsCount": 0, "editDateTime": now, "__v": 0}
 		if _, err = d.DB.Database().Collection("video-comments").InsertOne(tx, doc); err != nil {
 			return err

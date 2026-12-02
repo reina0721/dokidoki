@@ -45,7 +45,7 @@ func Register(out transport.Routes, service ballot.Ballot, auth Guard, cookies C
 			}, true
 		})
 		name := r.method + " " + r.path
-		if err := out.AddRoute(transport.Route{ID: name, Method: r.method, Path: r.path, OperationOwner: "video-vote", OperationName: name, Handle: handler}); err != nil {
+		if err := out.AddRoute(transport.Route{ID: name, Method: r.method, Path: r.path, OperationOwner: "video-vote", OperationName: name, Handle: transport.CookieMutation(handler)}); err != nil {
 			return err
 		}
 	}

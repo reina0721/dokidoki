@@ -3,9 +3,9 @@ package store
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"time"
 )
 
 var ErrGroupMembers = errors.New("unresolved feed group member")
@@ -73,7 +73,7 @@ func (g *FeedGroups) Members(ctx context.Context, owner, id string, uids []float
 		if !remove && len(updated) > 10000 {
 			return ErrGroupCapacity
 		}
-		return g.collection().FindOneAndUpdate(tx, where, bson.M{"$set": bson.M{"uuidList": updated, "editDateTime": time.Now().UnixMilli()}}, options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&result)
+		return g.collection().FindOneAndUpdate(tx, where, bson.M{"$set": bson.M{"uuidList": updated, "editDateTime": clock.Now(g.Clock).UnixMilli()}}, options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&result)
 	})
 	return result, err
 }

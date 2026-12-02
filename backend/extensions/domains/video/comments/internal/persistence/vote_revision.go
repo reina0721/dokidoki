@@ -26,7 +26,7 @@ func (d Discussion) Vote(ctx context.Context, video, uid int64, uuid string, com
 		if gate.MatchedCount != 1 {
 			return discussion.ErrCommentNotFound
 		}
-		modified, err := updateVoteDocuments(tx, db, own, canonical, video, uid, uuid, down, active)
+		modified, err := d.updateVoteDocuments(tx, db, own, canonical, video, uid, uuid, down, active)
 		if err != nil {
 			return err
 		}

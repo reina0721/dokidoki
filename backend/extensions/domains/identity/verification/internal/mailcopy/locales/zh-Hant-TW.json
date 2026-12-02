@@ -1,5 +1,13 @@
 {
   "notice": "驗證碼在 30 分鐘內有效，請勿告訴他人。如果你沒有提出這項要求，可以忽略這封郵件。",
+  "expiryV2": {
+    "notice": "驗證碼在 {duration}內有效，請勿告訴他人。如果你沒有提出這項要求，可以忽略這封郵件。",
+    "minute": "分鐘",
+    "second": "秒",
+    "millisecond": "毫秒",
+    "separator": " ",
+    "pluralSuffix": ""
+  },
   "messages": {
     "SendRegistrationVerificationCode": {
       "subject": "確認註冊",

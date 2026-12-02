@@ -62,7 +62,7 @@ func captureLog(t *testing.T) func() []byte {
 	}
 }
 func TestReverseProductOverHTTP(t *testing.T) {
-	if !inFixture(t) {
+	if !inFixture(t, true) {
 		return
 	}
 	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)

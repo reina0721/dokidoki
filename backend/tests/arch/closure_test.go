@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
 )
 
 // Read ownership from the actual unit declarations. The guard must also work
@@ -69,7 +71,7 @@ func TestFinalProductBuildClosures(t *testing.T) {
 	for _, target := range targets {
 		t.Run(target, func(t *testing.T) {
 			osName, arch, _ := strings.Cut(target, "/")
-			env := append(os.Environ(), "GOOS="+osName, "GOARCH="+arch, "CGO_ENABLED=0")
+			env := append(testcheckout.BuildEnv(), "GOOS="+osName, "GOARCH="+arch, "CGO_ENABLED=0")
 			for _, module := range []string{"kernel", "contracts"} {
 				cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", "-test", "-json=ImportPath,Standard", "./...")
 				cmd.Dir, cmd.Env = filepath.Join(root, module), env
@@ -102,11 +104,15 @@ func TestFinalProductBuildClosures(t *testing.T) {
 				}
 				writeMatrixEvidence(t, "closure-"+osName+"-"+arch+"-"+module, closure)
 			}
-			for _, profile := range []string{"minimal", "serverfull"} {
-				entry := "./extensions/catalog/minimal"
-				if profile == "serverfull" {
-					entry = "./cmd/server"
-				}
+			for _, release := range []struct{ profile, entry string }{
+				{"minimal", "./extensions/catalog/minimal"},
+				{"serverfull", "./cmd/server"},
+				{"datamaintain", "./cmd/data-maintenance"},
+				{"videoindexworker", "./cmd/video-index-worker"},
+				{"videoindexops", "./cmd/video-index-ops"},
+				{"maildeliveryops", "./cmd/mail-delivery-ops"},
+			} {
+				profile, entry := release.profile, release.entry
 				cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}", entry)
 				cmd.Dir = root
 				cmd.Env = env

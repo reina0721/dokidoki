@@ -1,0 +1,96 @@
+[
+  {
+    "id": "system.http.fixture-instance",
+    "register": "FixtureInstance",
+    "provides": [
+      {
+        "name": "test.observation",
+        "version": "1.0.0"
+      }
+    ]
+  },
+  {
+    "id": "system.http.fixture-log",
+    "register": "FixtureLogger",
+    "requires": [
+      {
+        "name": "test.observation",
+        "range": {
+          "major": 1,
+          "minMinor": 0,
+          "maxMinor": 0
+        }
+      }
+    ],
+    "provides": [
+      {
+        "name": "telemetry.logger",
+        "version": "1.0.0"
+      }
+    ]
+  },
+  {
+    "id": "system.http.fixture-observer",
+    "register": "FixtureObserver",
+    "requires": [
+      {
+        "name": "test.observation",
+        "range": {
+          "major": 1,
+          "minMinor": 0,
+          "maxMinor": 0
+        }
+      }
+    ],
+    "provides": [
+      {
+        "name": "telemetry.observe",
+        "version": "1.0.0"
+      }
+    ]
+  },
+  {
+    "id": "system.http.fixture-dispatch",
+    "register": "FixtureHTTP",
+    "requires": [
+      {
+        "name": "test.observation",
+        "range": {
+          "major": 1,
+          "minMinor": 0,
+          "maxMinor": 0
+        }
+      },
+      {
+        "name": "telemetry.logger",
+        "range": {
+          "major": 1,
+          "minMinor": 0,
+          "maxMinor": 0
+        }
+      }
+    ]
+  },
+  {
+    "id": "system.http.fixture-json",
+    "register": "FixtureJSON",
+    "requires": [
+      {
+        "name": "test.observation",
+        "range": {
+          "major": 1,
+          "minMinor": 0,
+          "maxMinor": 0
+        }
+      },
+      {
+        "name": "webpolicy.json",
+        "range": {
+          "major": 1,
+          "minMinor": 0,
+          "maxMinor": 0
+        }
+      }
+    ]
+  }
+]

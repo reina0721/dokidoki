@@ -53,6 +53,7 @@ func DirectPath(root, rel string) (string, error) {
 	if !filepath.IsLocal(rel) {
 		return "", fmt.Errorf("path escapes module: %s", rel)
 	}
+	root = filepath.Clean(root)
 	target := filepath.Join(root, rel)
 	for p := target; p != root; p = filepath.Dir(p) {
 		info, err := os.Lstat(p)

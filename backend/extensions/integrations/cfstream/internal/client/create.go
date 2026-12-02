@@ -6,44 +6,67 @@ import (
 	"net/http"
 
 	"github.com/go-resty/resty/v2"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 )
+
+var errUploadUnavailable = errors.New("stream upload location unavailable")
 
 type Stream struct {
 	Settings
-	http *resty.Client
+	http      *resty.Client
+	gate      dependency.Gate
+	configErr error
 }
 
-func New(s Settings, transport *http.Client) *Stream {
-	adapter := &Stream{Settings: s}
-	if transport == nil {
+func New(s Settings, borrowed *http.Client) *Stream {
+	return NewWithGate(s, borrowed, nil)
+}
+
+func NewWithGate(s Settings, borrowed *http.Client, gate dependency.Gate) *Stream {
+	adapter := &Stream{Settings: s, gate: gate}
+	if borrowed == nil || s.Endpoint == "" {
 		return adapter
 	}
-	// Resty otherwise installs a new pool into a client with a nil Transport.
-	if transport.Transport == nil {
-		transport = &http.Client{Transport: http.DefaultTransport, Jar: transport.Jar, Timeout: transport.Timeout, CheckRedirect: transport.CheckRedirect}
+	bound, err := transport.SameOriginClient(borrowed, s.Endpoint)
+	if err != nil {
+		adapter.configErr = &config.FieldError{Field: "CF_STREAM_TUS_ENDPOINT_URL"}
+		return adapter
 	}
-	adapter.http = resty.NewWithClient(transport)
+	adapter.http = resty.NewWithClient(bound)
 	return adapter
 }
 
-func (s *Stream) Create(ctx context.Context, length, metadata string) (string, error) {
+func (s *Stream) Create(ctx context.Context, length, metadata string) (location string, operationErr error) {
 	if s.Endpoint == "" || s.Token == "" {
 		return "", errors.New("stream configuration is incomplete")
+	}
+	if s.configErr != nil {
+		return "", s.configErr
 	}
 	if s.http == nil {
 		return "", errors.New("upload HTTP client is not configured")
 	}
+	parent := ctx
+	ctx, finish, err := dependency.Begin(ctx, s.gate)
+	if err != nil {
+		return "", err
+	}
+	defer func() {
+		finish(operationErr != nil && parent.Err() == nil && !errors.Is(operationErr, context.Canceled))
+	}()
 	req := s.http.R().SetContext(ctx).SetAuthToken(s.Token).SetDoNotParseResponse(true)
 	resp, err := req.SetContentLength(true).SetHeaders(map[string]string{
 		"Tus-Resumable": "1.0.0", "Upload-Length": length, "Upload-Metadata": metadata,
 	}).Post(s.Endpoint)
 	if err != nil {
-		return "", err
+		return "", transport.HTTPFailure(err, errUploadUnavailable)
 	}
 	defer resp.RawBody().Close()
-	location := resp.Header().Get("Location")
+	location = resp.Header().Get("Location")
 	if !resp.IsSuccess() || location == "" {
-		return "", errors.New("stream upload location unavailable")
+		return "", errUploadUnavailable
 	}
 	return location, nil
 }

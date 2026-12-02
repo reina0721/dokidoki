@@ -11,7 +11,7 @@ import (
 func TestCounterAndFolderRollbackTogether(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	d := mongoadapters.ForDatabase(db)
-	s := Store{Database: d, Docs: d, Tx: d}
+	s := Store{Sequence: d, Database: d, Docs: d, Tx: d}
 	if err := EnsureIndex(d)(ctx, db); err != nil {
 		t.Fatal(err)
 	}
@@ -28,5 +28,10 @@ func TestCounterAndFolderRollbackTogether(t *testing.T) {
 	result, err := s.CreateFavorites(ctx, bson.M{"_id": bson.NewObjectID(), "creator": 7})
 	if err != nil || result["favoritesId"] != int64(23) {
 		t.Fatal(result, err)
+	}
+	s.Sequence = SequenceFor(nil)
+	result, err = s.CreateFavorites(ctx, bson.M{"_id": bson.NewObjectID(), "creator": 7})
+	if err != nil || result["favoritesId"] != int64(24) {
+		t.Fatal("embedded binding lost stored sequence", result, err)
 	}
 }

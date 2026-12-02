@@ -1,0 +1,41 @@
+{
+  "format": 1,
+  "id": "platform.audit",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "platform.audit.recorder",
+      "register": "BindClock",
+      "requires": [
+        {
+          "name": "audit.sink",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "telemetry.logger",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {"name":"time.clock","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
+      ],
+      "provides": [
+        {
+          "name": "audit.recorder",
+          "version": "1.0.0"
+        }
+      ]
+    }
+  ]
+}

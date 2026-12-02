@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/identifier"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -58,7 +59,13 @@ func (s *Store) updateFactor(ctx context.Context, where, change bson.M) error {
 		return err
 	}
 	if res.MatchedCount != 1 {
-		return errors.New("验证状态已更新")
+		return staleFactor{}
 	}
 	return nil
 }
+
+// staleFactor marks a conditional write which no longer matched its proof.
+type staleFactor struct{}
+
+func (staleFactor) Error() string { return "验证状态已更新" }
+func (staleFactor) Unwrap() error { return mongo.ErrNoDocuments }

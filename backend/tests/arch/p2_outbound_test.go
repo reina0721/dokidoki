@@ -29,6 +29,8 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
+
+	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
 )
 
 type outboundObservation struct {
@@ -210,7 +212,15 @@ func runProtocol(t *testing.T, f *archiveFixture, owner string) outboundSide {
 		if caller["images.avatar@1"] != "integrations.cfimages.sign" || caller["cfstream.create@1"] != "integrations.cfstream.create" || caller["elasticvideo.search@1"] != "integrations.elasticvideo.index" || caller["elasticvideo.write@1"] != "integrations.elasticvideo.index" {
 			t.Fatal("missing actual media owners", caller)
 		}
-		if len(run.Resources) != 1 || run.Resources[0].Owner != owner || run.Resources[0].Status != "released" {
+		transportResource := "idle HTTP connections"
+		if owner == "system.recorder.client" {
+			transportResource = "recording transport"
+		}
+		wantResources := []host.ResourceRecord{
+			{Owner: owner, Node: owner, Phase: "Init", Name: transportResource, Status: "released", Sequence: 1},
+			{Owner: "integrations.elasticvideo.index", Node: "integrations.elasticvideo.index", Phase: "Init", Name: "video index discovery", Status: "released", Sequence: 2},
+		}
+		if !slices.Equal(run.Resources, wantResources) {
 			t.Fatal("incorrect release ledger", run.Resources)
 		}
 		expected := 2
@@ -288,7 +298,7 @@ func exerciseServerfullMedia(t *testing.T, f *archiveFixture, original []byte, s
 	catalogDir := filepath.Dir(file)
 	side.ServerfullCatalogSHA256 = archiveHashes(t, catalogDir, func(name string) bool { return name == "catalog_gen.go" })["catalog_gen.go"]
 	f.command("build server with "+side.Owner, "go", []string{"build", "-p=3", "-mod=readonly", "-o", filepath.Join(f.binDir, exeName("server")), "./cmd/server"}, 0)
-	out := f.command("serverfull media routes with "+side.Owner, "go", []string{"test", "-mod=readonly", "-p=3", "-count=1", "-v", "./tests/mediafull"}, 0)
+	out := f.databaseTest("serverfull media routes with "+side.Owner, "mediafull")
 	if !bytes.Contains(out, []byte("--- PASS: TestServerfullMediaRoutes ")) || bytes.Contains(out, []byte("--- SKIP:")) {
 		t.Fatal("serverfull route assertions did not execute")
 	}
@@ -315,7 +325,7 @@ func exerciseServerfullMedia(t *testing.T, f *archiveFixture, original []byte, s
 func TestPlatformSubstituteOutbound(t *testing.T) {
 	f := platformCheckout(t, "matrix5-native-outbound")
 	fixture := filepath.Join(f.root, "tests/arch/testdata/outbound")
-	if err := os.CopyFS(f.dir, os.DirFS(fixture)); err != nil {
+	if err := testcheckout.Copy(f.dir, fixture); err != nil {
 		t.Fatal(err)
 	}
 	profileDir := filepath.Join(f.dir, "extensions/catalog/probe")
@@ -350,8 +360,16 @@ func TestPlatformSubstituteOutbound(t *testing.T) {
 	var sides []outboundSide
 	for _, owner := range []string{"system.outboundhttp.client", "system.recorder.client"} {
 		profile(owner)
+		// This independent client profile selects only the adapters and its
+		// transport. Their optional circuit breaker must leave its closure.
 		f.catalog("generate", "probe", 0)
 		f.catalog("check", "probe", 0)
+		deps := f.command("compiled protocol probe dependencies", "go", []string{"list", "-deps", "./cmd/protocolprobe"}, 0)
+		for _, dep := range strings.Fields(string(deps)) {
+			if under(dep, "github.com/sony/gobreaker/v2") || under(dep, product+"/extensions/system/dependency") {
+				t.Fatal("unselected dependency controls entered the client profile", dep)
+			}
+		}
 		side := runProtocol(t, f, owner)
 		var probeProfile spi.Profile
 		data, err := os.ReadFile(filepath.Join(profileDir, "profile.json"))

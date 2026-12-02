@@ -2,6 +2,11 @@ package profiles
 
 import (
 	"context"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/http"
@@ -55,11 +60,24 @@ type Cookies = httpapi.Cookies
 type JSON = httpapi.JSON
 
 func RegisterHTTP(out transport.Routes, database Database, documents Documents, subjects Accounts, hints Bootstrap, blocking Blocking, following Following, accounts AccountProjection, invitations InvitationProjection, decisions Decisions, cookies Cookies, codec JSON, names api.Names) error {
-	records := &store.Profiles{Database: database, Adapter: documents, Accounts: subjects, Blocking: blocking, Following: following, AuthFields: accounts, Invitations: invitations}
-	profiles := profile.Service{Store: records, Accounts: subjects, Names: names}
+	return BindHTTP(out, database, documents, subjects, hints, blocking, following, accounts, invitations, decisions, cookies, codec, names, nil)
+}
+
+func BindHTTP(out transport.Routes, database Database, documents Documents, subjects Accounts, hints Bootstrap, blocking Blocking, following Following, accounts AccountProjection, invitations InvitationProjection, decisions Decisions, cookies Cookies, codec JSON, names api.Names, recorder audit.Recorder) error {
+	return BindPolicyHTTP(out, database, documents, subjects, hints, blocking, following, accounts, invitations, decisions, cookies, codec, names, recorder, nil)
+}
+
+func BindPolicyHTTP(out transport.Routes, database Database, documents Documents, subjects Accounts, hints Bootstrap, blocking Blocking, following Following, accounts AccountProjection, invitations InvitationProjection, decisions Decisions, cookies Cookies, codec JSON, names api.Names, recorder audit.Recorder, policy admission.Policy) error {
+	return BindSources(out, database, documents, subjects, hints, blocking, following, accounts, invitations, decisions, cookies, codec, names, recorder, policy, nil, nil)
+}
+
+func BindSources(out transport.Routes, database Database, documents Documents, subjects Accounts, hints Bootstrap, blocking Blocking, following Following, accounts AccountProjection, invitations InvitationProjection, decisions Decisions, cookies Cookies, codec JSON, names api.Names, recorder audit.Recorder, policy admission.Policy, wall clock.Source, random entropy.Generator) error {
+	records := &store.Profiles{Clock: wall, Database: database, Adapter: documents, Accounts: subjects, Blocking: blocking, Following: following, AuthFields: accounts, Invitations: invitations}
+	profiles := profile.Service{Clock: wall, Store: records, Accounts: subjects, Names: names}
 	h := httpapi.Handlers{
-		Profile: profiles, Settings: settings.Service{Store: records, Accounts: subjects},
-		Review:    review.Service{Store: records, Accounts: subjects, Names: profiles, Bootstrap: hints},
+		Audit: recorder, Policy: policy,
+		Profile: profiles, Settings: settings.Service{Clock: wall, Policy: policy, Store: records, Accounts: subjects},
+		Review:    review.Service{Clock: wall, Random: random, Store: records, Accounts: subjects, Names: profiles, Bootstrap: hints},
 		Decisions: decisions, Cookies: cookies, JSON: codec,
 	}
 	return h.Register(out)

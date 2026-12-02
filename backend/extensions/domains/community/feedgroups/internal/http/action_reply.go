@@ -1,5 +1,12 @@
 package httpapi
 
+import (
+	"context"
+	"net/http"
+
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
+)
+
 type FeedGroupAction string
 
 const (
@@ -39,6 +46,7 @@ func (a FeedGroupAction) text() string {
 }
 
 type FeedGroupReply struct {
+	outcome  transport.Result
 	Success  bool           `json:"success"`
 	Message  string         `json:"message"`
 	TooMany  *bool          `json:"tooManyUidInOnce,omitempty"`
@@ -48,7 +56,10 @@ type FeedGroupReply struct {
 }
 
 func (a FeedGroupAction) Reply(suffix string, ok bool) FeedGroupReply {
-	r := FeedGroupReply{Success: ok, Message: a.text() + suffix}
+	r := FeedGroupReply{Success: ok, Message: a.text() + suffix, outcome: transport.BusinessFailure}
+	if ok {
+		r.outcome = transport.Succeeded
+	}
 	if a == GroupCreate || a == GroupAdd || a == GroupRemove {
 		r.TooMany = new(bool)
 	}
@@ -56,6 +67,21 @@ func (a FeedGroupAction) Reply(suffix string, ok bool) FeedGroupReply {
 		r.Overload = new(bool)
 	}
 	return r
+}
+
+func (r FeedGroupReply) Completed() FeedGroupReply {
+	r.outcome = transport.Succeeded
+	return r
+}
+
+func (r FeedGroupReply) Failed(err error) FeedGroupReply {
+	r.outcome = transport.Failure(err)
+	return r
+}
+
+func (r FeedGroupReply) write(ctx context.Context, w http.ResponseWriter, codec JSON) {
+	transport.ReportResult(ctx, r.outcome)
+	codec.Write(w, r)
 }
 func (a FeedGroupAction) InvalidSession() FeedGroupReply {
 	if a == GroupCover {

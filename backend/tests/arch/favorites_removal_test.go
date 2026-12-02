@@ -24,6 +24,8 @@ import (
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/optionalhttp"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/mongo"
+
+	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
 )
 
 const favoritesLeaf = "extensions/domains/library/favorites"
@@ -291,7 +293,7 @@ func TestFavoritesPhysicalRemoval(t *testing.T) {
 	t.Run("RemoveNewOptionalLeaf", func(t *testing.T) {
 		cold := *f
 		cold.t = t
-		if err := os.CopyFS(filepath.Join(f.dir, extraLeaf), os.DirFS(filepath.Join(testdata, "leaf"))); err != nil {
+		if err := testcheckout.Copy(filepath.Join(f.dir, extraLeaf), filepath.Join(testdata, "leaf")); err != nil {
 			t.Fatal(err)
 		}
 		withExtra := append(slices.Clone(without), "domains.matrixextra.http")

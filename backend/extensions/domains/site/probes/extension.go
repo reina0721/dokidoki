@@ -6,10 +6,15 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
+	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/probes/internal"
+	"github.com/reina0721/dokidoki/backend/kernel/host"
 )
 
 type check struct {
@@ -42,13 +47,65 @@ func (c *Checks) check(ctx context.Context) error {
 	}
 	return nil
 }
+
+type Settings struct{ RequireHostReady bool }
+
+func Load(ctx context.Context, section config.Section) (Settings, error) {
+	if err := ctx.Err(); err != nil {
+		return Settings{}, err
+	}
+	raw, ok := section.Lookup("PROBES_REQUIRE_HOST_READY")
+	if !ok {
+		return Settings{}, nil
+	}
+	strict, err := strconv.ParseBool(raw)
+	if err != nil {
+		return Settings{}, &config.FieldError{Field: "PROBES_REQUIRE_HOST_READY"}
+	}
+	return Settings{RequireHostReady: strict}, nil
+}
+
+// RequirePrimary is selected by releases whose availability depends on a writable primary.
+func RequirePrimary(out transport.Probes, p transport.Probe) error {
+	if p.ID != "mongo.primary" || p.Check == nil {
+		return errors.New("invalid MongoDB primary readiness capability")
+	}
+	return out.AddProbe(p)
+}
+
+func Bind(units spi.UnitSink, cfg Settings, out transport.Routes, checks *Checks, observer telemetry.Observer) error {
+	state := internal.NewReadiness(checks.check, cfg.RequireHostReady, observer)
+	if err := units.Add(host.Unit{ID: "domains.probes.http", Init: func(_ context.Context, scope host.ResourceScope, _ host.TaskScope) error {
+		ready := host.Readiness(scope)
+		if ready == nil {
+			return errors.New("host readiness unavailable during initialization")
+		}
+		state.Attach(ready)
+		return nil
+	}, Start: func(_ context.Context, _ host.ResourceScope, tasks host.TaskScope) error {
+		return tasks.Go("readiness checks", false, state.Run)
+	}}); err != nil {
+		return err
+	}
+	return registerRoutes(out, state.Check)
+}
+
+// RegisterHTTP preserves dependency-only semantics for callers that supply their own lifecycle.
 func RegisterHTTP(out transport.Routes, checks *Checks) error {
+	return registerRoutes(out, checks.check)
+}
+
+func registerRoutes(out transport.Routes, check func(context.Context) error) error {
 	for _, r := range []struct {
 		path   string
 		handle http.HandlerFunc
-	}{{"/healthz", internal.Live}, {"/readyz", internal.Ready(checks.check)}} {
+	}{{"/healthz", internal.Live}, {"/readyz", internal.Ready(check)}} {
 		name := "GET " + r.path
-		if err := out.AddRoute(transport.Route{ID: name, Method: "GET", Path: r.path, OperationOwner: "probes", OperationName: name, Handle: r.handle}); err != nil {
+		handler := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			transport.MarkProbe(req.Context())
+			r.handle(w, req)
+		})
+		if err := out.AddRoute(transport.Route{ID: name, Method: "GET", Path: r.path, OperationOwner: "probes", OperationName: name, Handle: handler}); err != nil {
 			return err
 		}
 	}

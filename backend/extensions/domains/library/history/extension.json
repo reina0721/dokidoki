@@ -33,7 +33,7 @@
     },
     {
       "id": "domains.history.watch",
-      "register": "RegisterWatch",
+      "register":"BindWatch",
       "provides": [
         {
           "name": "history.watch",
@@ -56,12 +56,13 @@
             "minMinor": 0,
             "maxMinor": 0
           }
-        }
+        },
+        {"name":"mongo.stable-key","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
       ]
     },
     {
       "id": "domains.history.http",
-      "register": "RegisterHTTP",
+      "register": "BindSourcesHTTP",
       "contributes": [
         {
           "slot": "transport.http.routes",
@@ -136,6 +137,33 @@
             "minMinor": 0,
             "maxMinor": 0
           }
+        },
+        {
+          "name": "telemetry.observe",
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "optional": true,
+          "fallback": "empty"
+        },
+        {"name":"admission.policy","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
+        {"name":"mongo.stable-key","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
+        {"name":"time.clock","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
+      ]
+    },
+    {
+      "id": "domains.history.index-inspections",
+      "register": "RegisterIndexInspections",
+      "contributes": [
+        {
+          "slot": "mongo.inspections",
+          "major": 1,
+          "ids": [
+            "history.watch-uuid",
+            "history.watch-uid",
+            "history.watch-video",
+            "history.watch-time",
+            "history.historical-day",
+            "history.filter"
+          ]
         }
       ]
     }

@@ -3,7 +3,9 @@ package persistence
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
@@ -11,6 +13,18 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
+
+type pageMeter struct {
+	telemetry.Observer
+	outcomes []string
+}
+
+func (m *pageMeter) Record(_ context.Context, s telemetry.Sample) {
+	if s.Signal != "input.work" || s.Operation != "page" {
+		panic("unexpected dimension")
+	}
+	m.outcomes = append(m.outcomes, s.Outcome)
+}
 
 type filter struct{ err error }
 
@@ -47,7 +61,8 @@ func TestListCountsAfterFilteringAndPreservesAbsentAuthorAndHistoricVoteLookup(t
 		t.Fatal(err)
 	}
 	adapter := mongoadapters.ForDatabase(db)
-	s := List{DB: adapter, Adapter: adapter, Blocking: filter{}, Profiles: profiles{}}
+	meter := new(pageMeter)
+	s := List{Observer: meter, DB: adapter, Adapter: adapter, Blocking: filter{}, Profiles: profiles{}}
 	page, count, err := s.Comments(ctx, 5, 2, 1, "viewer", "token")
 	if err != nil || count != 2 || len(page) != 1 || page[0]["UUID"] != "absent" || page[0]["content"] != "stored" ||
 		page[0]["isBlockedByOther"] != true || page[0]["isUpvote"] != true || page[0]["isDownvote"] != false {
@@ -75,5 +90,8 @@ func TestListCountsAfterFilteringAndPreservesAbsentAuthorAndHistoricVoteLookup(t
 	s.Blocking = filter{failure}
 	if _, _, err = s.Comments(ctx, 5, 1, 10, "viewer", "token"); !errors.Is(err, failure) {
 		t.Fatal(err)
+	}
+	if !slices.Equal(meter.outcomes, []string{"within", "unknown", "within", "over"}) {
+		t.Fatal("observed page windows", meter.outcomes)
 	}
 }

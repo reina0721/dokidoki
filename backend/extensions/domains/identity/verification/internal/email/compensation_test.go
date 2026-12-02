@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
+	"strings"
 	"testing"
 	"time"
 
@@ -43,8 +44,19 @@ func TestCancelledDeliveryRestoresOnlyItsOwnGeneration(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			delivered := 0
-			fixture.Mail.Mailer = deliveryFunc(func(_ context.Context, _, _, _ string) error {
+			fixture.Mail.Mailer = deliveryFunc(func(_ context.Context, to, _, html string) error {
 				delivered++
+				// An independent read must see the reserved generation before delivery begins.
+				var reserved struct {
+					Code string `bson:"verificationCode"`
+				}
+				match := bson.M{"_id": old.InsertedID, "verificationCreatedDate": now.UnixMilli(), "exclusive": input.Purpose, "totalCreateTimesToday": 2, "used": false}
+				if err := col.FindOne(t.Context(), match).Decode(&reserved); err != nil {
+					t.Fatal("current reservation was not committed before delivery", err)
+				}
+				if to != input.Email || len(reserved.Code) != 6 || !strings.Contains(html, ">"+reserved.Code+"<") {
+					t.Fatal("delivered message does not match the committed reservation")
+				}
 				if newer {
 					result, err := col.UpdateOne(t.Context(), filter, bson.M{"$set": bson.M{"verificationCode": "002222", "verificationCreatedDate": now.Add(time.Millisecond).UnixMilli()}})
 					if err != nil || result.MatchedCount != 1 {

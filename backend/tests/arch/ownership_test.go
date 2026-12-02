@@ -10,12 +10,85 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 )
 
 type ownershipUse struct{ Owner, File string }
+
+// An exact key explicitly names the input it reads. Suffixes also match
+// undeclared deployment keys, so each legacy exception needs an owner.
+func unexpectedConfigSelector(owner, unit string, keys []string) string {
+	for _, key := range keys {
+		if !strings.Contains(key, "*") {
+			continue
+		}
+		if key == "*_EMAIL_SENDER_ADDRESS" && owner == "extensions/integrations/smtp" &&
+			unit == "integrations.smtp.delivery" && slices.Contains(keys, "DOKIDOKI_EMAIL_SENDER_ADDRESS") {
+			continue
+		}
+		return key
+	}
+	return ""
+}
+
+func TestLegacyConfigSelectorOwnership(t *testing.T) {
+	tree := os.DirFS(projectRoot(t))
+	for _, pattern := range []string{"extensions/*/*/extension.json", "extensions/domains/*/*/extension.json"} {
+		files, err := fs.Glob(tree, pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range files {
+			data, err := fs.ReadFile(tree, file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var manifest struct {
+				Units []struct {
+					ID     string
+					Config []string
+				}
+			}
+			if err = json.Unmarshal(data, &manifest); err != nil {
+				t.Fatal(err)
+			}
+			for _, u := range manifest.Units {
+				if key := unexpectedConfigSelector(path.Dir(file), u.ID, u.Config); key != "" {
+					t.Error(architectureDiagnostic(file, u.ID+" "+key, "use an exact owner-scoped configuration key; a legacy suffix requires a reviewed owner and canonical field"))
+				}
+			}
+		}
+	}
+}
+
+func TestLegacyConfigSelectorExamples(t *testing.T) {
+	const owner = "extensions/integrations/smtp"
+	const unit = "integrations.smtp.delivery"
+	const key = "DOKIDOKI_EMAIL_SENDER_ADDRESS"
+	const alias = "*_EMAIL_SENDER_ADDRESS"
+	for _, tc := range []struct {
+		name, owner, unit string
+		keys              []string
+		want              string
+	}{
+		{"declared legacy sender", owner, unit, []string{key, alias}, ""},
+		{"exact keys need no exception", "extensions/system/http", "system.http", []string{"PRIVATE_KEY"}, ""},
+		{"missing canonical", owner, unit, []string{alias}, alias},
+		{"wrong leaf", "extensions/system/http", unit, []string{key, alias}, alias},
+		{"wrong unit in same leaf", owner, "integrations.smtp.other", []string{key, alias}, alias},
+		{"arbitrary secrets", owner, unit, []string{key, alias, "*_PASSWORD"}, "*_PASSWORD"},
+		{"wide wildcard", owner, unit, []string{"*"}, "*"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := unexpectedConfigSelector(tc.owner, tc.unit, tc.keys); got != tc.want {
+				t.Fatalf("rejected %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
 
 func TestSelectedResourceOwnership(t *testing.T) {
 	root := projectRoot(t)
@@ -82,7 +155,7 @@ func TestSelectedResourceOwnership(t *testing.T) {
 				}
 				pos := set.Position(lit.Pos()).String()
 				if fn.Sel.Name == "Lookup" {
-					if configKey.MatchString(name) && !keys[name] {
+					if (configKey.MatchString(name) || strings.Contains(name, "*")) && !keys[name] {
 						t.Error(architectureDiagnostic(pos, name, "declare the configuration input in backend/"+owner+"/extension.json"))
 					}
 					return true

@@ -6,8 +6,12 @@ import (
 )
 
 func (s Service) History(ctx context.Context, uid int64, token, title string) Reply {
-	if len(utf16.Encode([]rune(title))) > 200 {
-		return Reply{Message: "获取用户浏览历史时出错，请求参数不合法"}
+	units := 0
+	for _, r := range title {
+		units += utf16.RuneLen(r)
+		if units > 200 {
+			return Reply{Message: "获取用户浏览历史时出错，请求参数不合法"}
+		}
 	}
 	ok, err := s.Accounts.ValidSession(ctx, Subject{UID: &uid}, token)
 	if err != nil || !ok {

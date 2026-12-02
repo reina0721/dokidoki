@@ -23,8 +23,12 @@ func Load(ctx context.Context, section configport.Section) (Settings, error) {
 	s.User, _ = section.Lookup("ELASTICSEARCH_ADMIN_USERNAME")
 	s.Password, _ = section.Lookup("ELASTICSEARCH_ADMIN_PASSWORD")
 	s.Index, _ = section.Lookup("ELASTICSEARCH_VIDEO_INDEX")
-	if strings.ContainsAny(s.Index, `*,/?#\ `) || strings.HasPrefix(s.Index, "_") || s.Index == "." || s.Index == ".." {
-		return s, &configport.FieldError{Field: "ELASTICSEARCH_VIDEO_INDEX"}
+	return s, ValidateIndex(s.Index)
+}
+
+func ValidateIndex(name string) error {
+	if strings.ContainsAny(name, `*,/?#\ `) || strings.HasPrefix(name, "_") || name == "." || name == ".." {
+		return &configport.FieldError{Field: "ELASTICSEARCH_VIDEO_INDEX"}
 	}
-	return s, nil
+	return nil
 }

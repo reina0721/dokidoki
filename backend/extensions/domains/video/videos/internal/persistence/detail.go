@@ -10,8 +10,15 @@ import (
 )
 
 func (v Reader) Exists(ctx context.Context, id int64) bool {
+	exists, _ := v.ExistsResult(ctx, id)
+	return exists
+}
+
+// ExistsResult preserves the distinction between an unsuccessful count and a
+// missing video for the HTTP owner. Existing reader clients keep the bool port.
+func (v Reader) ExistsResult(ctx context.Context, id int64) (bool, error) {
 	count, err := v.DB.Database().Collection("videos").CountDocuments(ctx, bson.M{"videoId": id, "pendingReview": false}, options.Count().SetLimit(2))
-	return err == nil && count == 1
+	return err == nil && count == 1, err
 }
 
 func (v Reader) Detail(ctx context.Context, id int64) (map[string]any, error) {

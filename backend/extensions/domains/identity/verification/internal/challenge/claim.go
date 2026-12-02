@@ -4,7 +4,9 @@ import (
 	"context"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/statement"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -12,16 +14,26 @@ import (
 )
 
 type Challenges struct {
-	DB store.Database
-	Tx transaction.Transactor
+	Statements *statement.Ledger
+	Waiter     clock.Waiter
+	DB         store.Database
+	Tx         transaction.Transactor
 }
 
 // claim increments the counter and returns the same document used to authorize the attempt.
 func Claim(ctx context.Context, c *mongo.Collection, where bson.M, countField, timeField string, reset bson.M, now int64, max int, out any) error {
+	return claimProjected(ctx, c, where, countField, timeField, reset, now, max, out, nil)
+}
+
+func claimProjected(ctx context.Context, c *mongo.Collection, where bson.M, countField, timeField string, reset bson.M, now int64, max int, out any, projection bson.M) error {
 	count := bson.M{"$cond": bson.A{reset, 0, bson.M{"$ifNull": bson.A{"$" + countField, 0}}}}
 	where["$expr"] = bson.M{"$lt": bson.A{count, max}}
 	updates := mongo.Pipeline{bson.D{{Key: "$set", Value: bson.M{countField: bson.M{"$add": bson.A{count, 1}}, timeField: now}}}}
-	return c.FindOneAndUpdate(ctx, where, updates, options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(out)
+	opts := options.FindOneAndUpdate().SetReturnDocument(options.After)
+	if projection != nil {
+		opts.SetProjection(projection)
+	}
+	return c.FindOneAndUpdate(ctx, where, updates, opts).Decode(out)
 }
 
 func (s *Challenges) challenges(bound bool) (*mongo.Collection, string) {
@@ -41,6 +53,9 @@ func (s *Challenges) ClaimEmail(ctx context.Context, bound bool, owner, purpose 
 	where := bson.M{key: owner, "exclusive": purpose, "used": false, "verificationCreatedDate": bson.M{"$gte": now.Add(-ttl).UnixMilli()}}
 	reset := bson.M{"$lt": bson.A{bson.M{"$ifNull": bson.A{"$lastVerifierAttemptDate", "$verificationCreatedDate"}}, localDayStart(now)}}
 	var challenge store.EmailChallenge
-	err := Claim(ctx, col, where, "totalVerifierTimesToday", "lastVerifierAttemptDate", reset, now.UnixMilli(), max, &challenge)
+	// Return only the existing proof DTO. The match excludes used or expired
+	// material before the driver receives any code or legacy document fields.
+	fields := bson.M{"_id": 1, "verificationCode": 1, "verificationCreatedDate": 1, "lastVerifierAttemptDate": 1, "totalCreateTimesToday": 1, "totalVerifierTimesToday": 1, "used": 1}
+	err := claimProjected(ctx, col, where, "totalVerifierTimesToday", "lastVerifierAttemptDate", reset, now.UnixMilli(), max, &challenge, fields)
 	return challenge, err
 }

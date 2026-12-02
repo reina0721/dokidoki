@@ -7,9 +7,9 @@
 | 所有者 | 公开内容 | 留在内部 |
 |---|---|---|
 | kernel | 操作值、执行节点、依赖边、资源账本协议、任务、类型化主题和绑定键原语 | 状态锁、排空队列、类型擦除槽、故障计时器 |
-| contracts | `spi` 声明；`transport` 的路由/管线/探针；`infra` 的配置、日志、事务回调等通用端口；系统级状态事件 | 协议层只含接口、数据类型、常量。版本判定算法、路由执行与配置加载各有实现 owner。 |
-| system/*、platform/* | 具体设施专属公开面放各自 `api/`，例 Mongo 的原生 setup/adapter、平台会话 guard 插槽 | 驱动、数据库连接、chi、TLS socket、HTTP header 处理、校验引擎只在对应实现和使用其专属协议的 adapter |
-| `domains/<业务大类>/<扩展名>` | 叶目录的 `api/` 声明能力版本、显式输入输出、稳定错误和事件载荷。request DTO 只有确属跨域公开边界才提升 | Mongo 文档、字段掩码、RBAC 规则、私有配置、回包形状、领域状态机和 fixture |
+| contracts | `spi` 声明；`transport` 的路由/管线/探针；`infra` 的配置、Tracer/Counter、事务回调等通用端口；当前日志绑定使用标准库 `*slog.Logger`；系统级状态事件 | 协议层还持有版本文本编解码和字段错误等紧邻协议的行为。发行选择、路由执行与配置加载各归对应实现。 |
+| system/*、platform/* | 专属类型可在本叶 `api/` 定义，如 Mongo 的 `Setup`、sessionguard 的 `Auth`。已有类型可直接返回，如 telemetry 提供的 `*slog.Logger` | 驱动、数据库连接、chi、TLS socket、HTTP header 处理、校验引擎只在对应实现和使用其专属协议的 adapter |
+| `domains/<业务大类>/<扩展名>` | 叶目录的 `api/` 可声明显式输入输出与稳定错误，能力版本见叶清单。request DTO 只有确属跨域公开边界才提升 | Mongo 文档、字段掩码、RBAC 规则、私有配置、回包形状、领域状态机和 fixture |
 | integrations/* | 向所选消费者的公开契约提供实现，必要时仅暴露代表供应商的独立 API | token、SDK、HTTP payload、错误类型、重试和连接适配 |
 | catalog / assemble | 发布选集、生成绑定和可操作的缺依赖诊断 | 不解释业务动作，不写 Mongo 过滤器或补偿逻辑 |
 
@@ -19,9 +19,10 @@
 
 | 协作与端口归属 | 同步的具体原因及约束 |
 |---|---|
-| accounts 公开窄 SessionVerifier、主体读面；RBAC 提供路径判定；sessionguard 只组合所选 verifier 与 permission | 先许可 actor，再准备/目标判定，再会话验证。调用者需要立即返回正确状态、头与文案。accounts 中纯身份读单元独立于带 guard 的 HTTP 单元，消除互依。 |
+| accounts 的 Subjects 提供 ValidSession 与主体读面；RBAC 提供路径判定；sessionguard 只组合所选 verifier 与 permission | 先许可 actor，再准备/目标判定，再会话验证。调用者需要立即返回正确状态、头与文案。accounts 中纯身份读单元独立于带 guard 的 HTTP 单元，消除互依。 |
 | accounts 注册用例 → invitations 认领、verification 消费 proof、profiles 创建初始资料 | 依原语义区分 proof 消费的实际时点和 Mongo 注册事务；认领邀请码、序列号、user-auths、user-infos、user-settings 在一个驱动事务内。拆写者后传同一 tx，任何一步失败全部撤销。反向需要验证会话时依赖 accounts 身份读单元，避免依赖注册用例。 |
-| verification → SMTP 投递；avatars/feedgroups/videos → 图片签名；videos → Stream 上传 | 响应需要供应商 URL/位置/失败或投递结果。模板归 verification，SMTP 网络实现归集成。不把验证码、令牌、上传凭证或原始地址放入事件。 |
+| verification → 资源视图与 SMTP 投递 | `contracts/expression` 定义资源、视图和编译操作。`platform.expression.renderer` 按实例持有已选资源。`verification` 持有邮件场景、语言别名、品牌与布局，邮件端口只接收收件人和已渲染的主题、HTML。旧发行可选 `domains.verification.templates` 并省去平台与资源贡献单元，由域兼容视图调用同一编译实现。[域清单与回退声明](../../../backend/extensions/domains/identity/verification/extension.json) |
+| avatars/feedgroups/videos → 图片签名；videos → Stream 上传 | 响应需要供应商返回上传地址或失败。上传凭证归适配器，调用方同步消费签发结果。 |
 | stagingsecrets → awssecrets；rbac → 账户主体查询 | 前者受环境与现有权限检查，回复需等待上游结果。后者需按原主节点语义查身份与角色，不在后台订阅中滞后判定。 |
 | relationships、feedgroups → profiles/身份；feed → 关系与分组作者及视频读投影 | 返回值参与同一响应或资格判断；批量读端口限制页大小，保证顺序、筛选、空数组与总数。不要按行新增远程调用。 |
 | blocking → patterncheck；videos/danmaku → blocking 可见性规则；history、favorites、comments → 身份或资料读面 | 用户个性化读取与权限需在本次响应体现；完整发行中实有依赖按必需项声明。未启用时不可默许公开本应过滤的数据。 |
@@ -31,10 +32,10 @@
 
 ### 异步事件何时合适
 
-当前 permission、验证码发送、标签/投票计数、视频审核/索引、资料更新的响应和事务保持原先同步或受控补偿。可作为一期 bus 真实生产者的是宿主状态与健康变化。未来领域事实（例 `domains/video/videos/api.VideoApprovedV1`）由数据 owner 定义，含不可变 event ID、aggregate ID、已提交版本和发生时间；订阅只能做无需影响本次回复的独立观察，如异步审计副本或派生统计。订阅者收到事件后独立查询公开读面，不能拿到领域 repo。生产入口在提交成功之后；若审计不可丢，事务中写 outbox，单独投递和去重，明确积压和恢复语义，避免误用内存总线担任可靠队列。
+当前 permission、验证码发送、标签/投票计数、视频审核/索引、资料更新的响应和事务保持原先同步或受控补偿。宿主当前提供状态和健康快照。contracts 已定义状态/健康事件，full 尚未发布这些类型到 bus。未来领域事实（例 `domains/video/videos/api.VideoApprovedV1`）由数据 owner 定义，含不可变 event ID、aggregate ID、已提交版本和发生时间；订阅只能做无需影响本次回复的独立观察，如异步审计副本或派生统计。订阅者收到事件后独立查询公开读面，不能拿到领域 repo。生产入口在提交成功之后；若审计不可丢，事务中写 outbox，单独投递和去重，明确积压和恢复语义，避免误用内存总线担任可靠队列。
 
 ### 保证“移除目录”有工程意义
 
-对可卸除边，长期保留的消费者不手写 import 可删提供者的实现或它的命名 DTO。消费者在自身定义所需窄接口/值类型，提供者拥有正式的版本化公开协议；二者使用相同基础类型时在生成绑定处用 Go 接口静态赋值。若两边都有自定义命名 DTO，方法参数的类型身份必须一致。此时使用在双方均选中时才编译的桥（由供契者或消费方提供明确字段映射，生成器只连接该桥），桥位于可与双方一起撤下的 profile 绑定组件；禁止靠泛型强转、反射字段猜测或 JSON 中转“自动适配”。兼容检查和转码要有双方 golden。对必需跨域公开 API 的显式 import，物理删除不应阻断无关发行：将导入隔离在含依赖的可选适配单元/子包，生成器仅链接完整闭包。若缺供应者，原发行生成诊断入口，预检报告缺项，其他发行仍能编译。CI 在临时副本实际删除目录并构建最小发行，检查手写剩余单元依赖闭包。
+不同叶之间的手写 import（含对方的 api）由 importViolation 拒绝。消费者声明本叶所需端口，提供者持有实现，由生成的 profile 同时引用两端，在编译期完成类型赋值。例：integrations.awssecrets.read 提供的 Client 满足 domains.stagingsecrets.http 所需的 Reader，绑定写入 Ports.Reader。两个不同包的具名 DTO 即使字段相同也不能直接作为方法参数互换；按协议采用共同的基础类型、类型别名，或在各自边界显式转换。生成器不会推断字段。按能力选择和物理移除仍需通过独立构建、行为测试。[导入守卫](../../../backend/tests/arch/imports_test.go) · [完整绑定](../../../backend/extensions/catalog/serverfull/catalog_gen.go) · [机密读取入口](../../../backend/extensions/domains/site/stagingsecrets/extension.go)
 
 例：把外部签名服务替换为测试实现，只改发行绑定，avatar、视频、分组三个消费者的源码哈希必须不变。删除 greeting 时，测试 profile 不含其 import；保留它的 full 仍报告缺失 owner。删除产品所有域后，kernel 的状态消息及任务执行仍自足。

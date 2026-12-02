@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/publication"
 	"io"
 	"log/slog"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence"
+	"github.com/reina0721/dokidoki/backend/kernel/operation"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -57,14 +59,15 @@ func (u *unknownCommit) Within(ctx context.Context, fn func(context.Context) err
 }
 
 type upstream struct {
-	server    *httptest.Server
-	client    *http.Client
-	mu        sync.Mutex
-	actions   []string
-	published bool
-	deadlines []time.Duration
-	applied   func(*http.Request)
-	requests  int
+	server     *httptest.Server
+	client     *http.Client
+	mu         sync.Mutex
+	actions    []string
+	published  bool
+	deadlines  []time.Duration
+	operations []operation.Info
+	applied    func(*http.Request)
+	requests   int
 }
 
 func (u *upstream) Enabled() bool { return true }
@@ -88,6 +91,8 @@ func (u *upstream) send(ctx context.Context, method string) error {
 	}
 	u.mu.Lock()
 	u.deadlines = append(u.deadlines, remaining)
+	info, _ := operation.From(ctx)
+	u.operations = append(u.operations, info)
 	u.mu.Unlock()
 	req, err := http.NewRequestWithContext(ctx, method, u.server.URL, nil)
 	if err != nil {
@@ -132,7 +137,11 @@ func TestIndexReconciliationUsesRealPrimaryAfterAppliedOrUnknownOperations(t *te
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			parent, db := mongotest.MongoDatabase(t, 30*time.Second)
-			ctx, cancel := context.WithCancel(parent)
+			cause := operation.Info{Owner: "video-management", Name: "POST /video/pending/approved", CorrelationID: operation.NewCorrelationID(), TraceLink: "test-link"}
+			if tc.remove {
+				cause.Name = "DELETE /video/delete"
+			}
+			ctx, cancel := context.WithCancel(operation.With(parent, cause))
 			defer cancel()
 			adapters := mongoadapters.ForDatabase(db)
 			if err := persistence.EnsureIndexes(ctx, db, adapters); err != nil {
@@ -192,6 +201,16 @@ func TestIndexReconciliationUsesRealPrimaryAfterAppliedOrUnknownOperations(t *te
 			if reply.Success != (tc.fault == "drain") {
 				t.Fatalf("response %+v", reply)
 			}
+			wantDecision := audit.Failed
+			switch tc.fault {
+			case "commit":
+				wantDecision = audit.Unconfirmed
+			case "drain":
+				wantDecision = audit.Succeeded
+			}
+			if reply.Decision != wantDecision {
+				t.Fatalf("got %s, want %s after transaction and compensation", reply.Decision, wantDecision)
+			}
 			live := db.Collection("videos")
 			archive := db.Collection("removed-videos")
 			liveN, err := live.CountDocuments(parent, bson.M{"_id": oid, "pendingReview": !tc.published, "_reviewIndexLock": bson.M{"$exists": false}})
@@ -215,6 +234,11 @@ func TestIndexReconciliationUsesRealPrimaryAfterAppliedOrUnknownOperations(t *te
 			defer u.mu.Unlock()
 			if u.published != tc.published || !slices.Equal(u.actions, tc.want) {
 				t.Fatal(u.actions, u.published)
+			}
+			for _, info := range u.operations {
+				if info != cause {
+					t.Fatal("upstream operation lost the originating route or causal link")
+				}
 			}
 			if len(u.actions) == 2 {
 				remaining := u.deadlines[1]

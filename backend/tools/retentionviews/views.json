@@ -1,0 +1,75 @@
+[
+  {
+    "create": "retention-accounts-auth", "viewOn": "user-auths",
+    "pipeline": [{"$project": {
+      "_id": 0,
+      "tokenPresent": {"$and":[{"$eq":[{"$type":"$token"},"string"]},{"$ne":["$token",""]}]},
+      "passwordDigestPresent": {"$and":[{"$eq":[{"$type":"$passwordHashHash"},"string"]},{"$ne":["$passwordHashHash",""]}]},
+      "bootstrapHintPresent": {"$and":[{"$eq":[{"$type":"$userDataBootstrapHint"},"string"]},{"$ne":["$userDataBootstrapHint",""]}]},
+      "passwordHintPresent": {"$and":[{"$eq":[{"$type":"$passwordHint"},"string"]},{"$ne":["$passwordHint",""]}]},
+      "factorConfigured": {"$and":[{"$eq":[{"$type":"$authenticatorType"},"string"]},{"$ne":["$authenticatorType",""]}]}
+    }}]
+  },
+  {
+    "create": "retention-verification-general", "viewOn": "general-email-verification-codes",
+    "pipeline": [{"$project": {
+      "_id": 0,
+      "used": {"$cond":[{"$eq":[{"$type":"$used"},"bool"]},"$used",null]},
+      "issuedMs": {"$cond":[{"$in":[{"$type":"$verificationCreatedDate"},["long","int"]]},"$verificationCreatedDate",null]},
+      "attemptMs": {"$cond":[{"$in":[{"$type":{"$ifNull":["$lastVerifierAttemptDate","$verificationCreatedDate"]}},["long","int"]]},{"$ifNull":["$lastVerifierAttemptDate","$verificationCreatedDate"]},null]},
+      "usesIssueTime": {"$in":[{"$type":"$lastVerifierAttemptDate"},["missing","null"]]},
+      "codePresent": {"$and":[{"$eq":[{"$type":"$verificationCode"},"string"]},{"$ne":["$verificationCode",""]}]},
+      "sendsPositive": {"$and":[{"$isNumber":"$totalCreateTimesToday"},{"$gt":["$totalCreateTimesToday",0]}]},
+      "attemptsPositive": {"$and":[{"$isNumber":"$totalVerifierTimesToday"},{"$gt":["$totalVerifierTimesToday",0]}]}
+    }}]
+  },
+  {
+    "create": "retention-verification-factor", "viewOn": "general-2fa-email-verification-codes",
+    "pipeline": [{"$project": {
+      "_id": 0,
+      "used": {"$cond":[{"$eq":[{"$type":"$used"},"bool"]},"$used",null]},
+      "issuedMs": {"$cond":[{"$in":[{"$type":"$verificationCreatedDate"},["long","int"]]},"$verificationCreatedDate",null]},
+      "attemptMs": {"$cond":[{"$in":[{"$type":{"$ifNull":["$lastVerifierAttemptDate","$verificationCreatedDate"]}},["long","int"]]},{"$ifNull":["$lastVerifierAttemptDate","$verificationCreatedDate"]},null]},
+      "usesIssueTime": {"$in":[{"$type":"$lastVerifierAttemptDate"},["missing","null"]]},
+      "codePresent": {"$and":[{"$eq":[{"$type":"$verificationCode"},"string"]},{"$ne":["$verificationCode",""]}]},
+      "sendsPositive": {"$and":[{"$isNumber":"$totalCreateTimesToday"},{"$gt":["$totalCreateTimesToday",0]}]},
+      "attemptsPositive": {"$and":[{"$isNumber":"$totalVerifierTimesToday"},{"$gt":["$totalVerifierTimesToday",0]}]}
+    }}]
+  },
+  {
+    "create": "retention-verification-totp", "viewOn": "user-totp-authenticators",
+    "pipeline": [{"$project": {
+      "_id": 0,
+      "enabled": {"$eq":["$enabled",true]},
+      "pending": {"$eq":["$enabled",false]},
+      "stateUnknown": {"$ne":[{"$type":"$enabled"},"bool"]},
+      "secretPresent": {"$and":[{"$eq":[{"$type":"$secret"},"string"]},{"$ne":["$secret",""]}]},
+      "uriPresent": {"$and":[{"$eq":[{"$type":"$otpAuth"},"string"]},{"$ne":["$otpAuth",""]}]},
+      "backupMaterialPresent": {"$cond":[{"$isArray":"$backupCodeHash"},{"$gt":[{"$size":"$backupCodeHash"},0]},false]},
+      "recoveryMaterialPresent": {"$and":[{"$eq":[{"$type":"$recoveryCodeHash"},"string"]},{"$ne":["$recoveryCodeHash",""]}]}
+    }}]
+  },
+  {
+    "create": "retention-videos-archive", "viewOn": "removed-videos",
+    "pipeline": [{"$project": {
+      "_id": 0,
+      "numericId": {"$isNumber":"$videoId"},
+      "operatorPresent": {"$and":[{"$eq":[{"$type":"$_operatorUUID_"},"string"]},{"$ne":["$_operatorUUID_",""]}]},
+      "operatorUidNumeric": {"$isNumber":"$_operatorUid_"},
+      "editTimeNumeric": {"$isNumber":"$editDateTime"},
+      "contentPresent": {"$and":[{"$eq":[{"$type":"$title"},"string"]},{"$ne":["$title",""]}]}
+    }}]
+  },
+  {
+    "create": "retention-comments-archive", "viewOn": "removed-video-comments",
+    "pipeline": [{"$project": {
+      "_id": 0,
+      "numericVideoId": {"$isNumber":"$videoId"},
+      "numericFloor": {"$isNumber":"$commentIndex"},
+      "operatorPresent": {"$and":[{"$eq":[{"$type":"$_operatorUUID_"},"string"]},{"$ne":["$_operatorUUID_",""]}]},
+      "operatorUidNumeric": {"$isNumber":"$_operatorUid_"},
+      "routePresent": {"$and":[{"$eq":[{"$type":"$commentRoute"},"string"]},{"$ne":["$commentRoute",""]}]},
+      "contentPresent": {"$and":[{"$eq":[{"$type":"$text"},"string"]},{"$ne":["$text",""]}]}
+    }}]
+  }
+]

@@ -1,0 +1,308 @@
+{
+  "en": {
+    "SendRegistrationVerificationCode": {
+      "subject": "DokiDoki · Confirm your registration",
+      "html": "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Enter this code to finish creating your DokiDoki account.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">This code expires in 30 minutes. Keep it private. If you did not request it, you can ignore this email.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendChangeEmailVerificationCode": {
+      "subject": "DokiDoki · Confirm your email change",
+      "html": "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Enter this code to confirm the change of email address for your account.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">This code expires in 30 minutes. Keep it private. If you did not request it, you can ignore this email.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendChangePasswordVerificationCode": {
+      "subject": "DokiDoki · Confirm your password change",
+      "html": "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Enter this code to confirm your password change.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">This code expires in 30 minutes. Keep it private. If you did not request it, you can ignore this email.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendResetPasswordVerificationCode": {
+      "subject": "DokiDoki · Reset your password",
+      "html": "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Enter this code to set a new password for your account.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">This code expires in 30 minutes. Keep it private. If you did not request it, you can ignore this email.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendLoginVerificationCode": {
+      "subject": "DokiDoki · Confirm your sign-in",
+      "html": "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Enter this code to sign in to DokiDoki.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">This code expires in 30 minutes. Keep it private. If you did not request it, you can ignore this email.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendDisableUserEmail2FAVerificationCode": {
+      "subject": "DokiDoki · Turn off email two-factor authentication",
+      "html": "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Enter this code to confirm that you want to turn off email two-factor authentication.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">This code expires in 30 minutes. Keep it private. If you did not request it, you can ignore this email.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendGeneral2FAEmailVerificationCode": {
+      "subject": "DokiDoki · Two-factor authentication code",
+      "html": "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Enter this code to complete the additional verification for your account.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">This code expires in 30 minutes. Keep it private. If you did not request it, you can ignore this email.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendGeneralEmailVerificationCode": {
+      "subject": "DokiDoki · Verify your email address",
+      "html": "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Enter this code to verify this email address.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">This code expires in 30 minutes. Keep it private. If you did not request it, you can ignore this email.</p>\n  </main>\n</body>\n</html>\n"
+    }
+  },
+  "fr": {
+    "SendRegistrationVerificationCode": {
+      "subject": "DokiDoki · Confirmez votre inscription",
+      "html": "<!doctype html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Saisissez ce code pour terminer la création de votre compte DokiDoki.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">Ce code est valable 30 minutes. Gardez-le pour vous. Si vous n’avez pas fait cette demande, vous pouvez ignorer ce message.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendChangeEmailVerificationCode": {
+      "subject": "DokiDoki · Confirmez votre changement d’adresse e-mail",
+      "html": "<!doctype html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Saisissez ce code pour confirmer la modification de l’adresse e-mail de votre compte.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">Ce code est valable 30 minutes. Gardez-le pour vous. Si vous n’avez pas fait cette demande, vous pouvez ignorer ce message.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendChangePasswordVerificationCode": {
+      "subject": "DokiDoki · Confirmez votre changement de mot de passe",
+      "html": "<!doctype html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Saisissez ce code pour confirmer la modification de votre mot de passe.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">Ce code est valable 30 minutes. Gardez-le pour vous. Si vous n’avez pas fait cette demande, vous pouvez ignorer ce message.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendResetPasswordVerificationCode": {
+      "subject": "DokiDoki · Réinitialisez votre mot de passe",
+      "html": "<!doctype html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Saisissez ce code pour définir un nouveau mot de passe pour votre compte.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">Ce code est valable 30 minutes. Gardez-le pour vous. Si vous n’avez pas fait cette demande, vous pouvez ignorer ce message.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendLoginVerificationCode": {
+      "subject": "DokiDoki · Confirmez votre connexion",
+      "html": "<!doctype html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Saisissez ce code pour vous connecter à DokiDoki.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">Ce code est valable 30 minutes. Gardez-le pour vous. Si vous n’avez pas fait cette demande, vous pouvez ignorer ce message.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendDisableUserEmail2FAVerificationCode": {
+      "subject": "DokiDoki · Désactivez l’authentification à deux facteurs par e-mail",
+      "html": "<!doctype html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Saisissez ce code pour confirmer la désactivation de l’authentification à deux facteurs par e-mail.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">Ce code est valable 30 minutes. Gardez-le pour vous. Si vous n’avez pas fait cette demande, vous pouvez ignorer ce message.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendGeneral2FAEmailVerificationCode": {
+      "subject": "DokiDoki · Code d’authentification à deux facteurs",
+      "html": "<!doctype html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Saisissez ce code pour terminer la vérification supplémentaire de votre compte.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">Ce code est valable 30 minutes. Gardez-le pour vous. Si vous n’avez pas fait cette demande, vous pouvez ignorer ce message.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendGeneralEmailVerificationCode": {
+      "subject": "DokiDoki · Vérifiez votre adresse e-mail",
+      "html": "<!doctype html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Saisissez ce code pour vérifier cette adresse e-mail.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">Ce code est valable 30 minutes. Gardez-le pour vous. Si vous n’avez pas fait cette demande, vous pouvez ignorer ce message.</p>\n  </main>\n</body>\n</html>\n"
+    }
+  },
+  "id": {
+    "SendRegistrationVerificationCode": {
+      "subject": "DokiDoki · Konfirmasi pendaftaran",
+      "html": "<!doctype html>\n<html lang=\"id\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Masukkan kode berikut untuk menyelesaikan pendaftaran akun DokiDoki Anda.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">Kode ini berlaku selama 30 menit. Jangan bagikan kode ini kepada siapa pun. Jika Anda tidak mengajukan permintaan ini, abaikan email ini.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendChangeEmailVerificationCode": {
+      "subject": "DokiDoki · Konfirmasi perubahan alamat email",
+      "html": "<!doctype html>\n<html lang=\"id\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Masukkan kode berikut untuk mengonfirmasi perubahan alamat email akun Anda.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">Kode ini berlaku selama 30 menit. Jangan bagikan kode ini kepada siapa pun. Jika Anda tidak mengajukan permintaan ini, abaikan email ini.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendChangePasswordVerificationCode": {
+      "subject": "DokiDoki · Konfirmasi perubahan kata sandi",
+      "html": "<!doctype html>\n<html lang=\"id\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Masukkan kode berikut untuk mengonfirmasi perubahan kata sandi Anda.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">Kode ini berlaku selama 30 menit. Jangan bagikan kode ini kepada siapa pun. Jika Anda tidak mengajukan permintaan ini, abaikan email ini.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendResetPasswordVerificationCode": {
+      "subject": "DokiDoki · Atur ulang kata sandi",
+      "html": "<!doctype html>\n<html lang=\"id\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Masukkan kode berikut untuk menetapkan kata sandi baru bagi akun Anda.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">Kode ini berlaku selama 30 menit. Jangan bagikan kode ini kepada siapa pun. Jika Anda tidak mengajukan permintaan ini, abaikan email ini.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendLoginVerificationCode": {
+      "subject": "DokiDoki · Konfirmasi masuk",
+      "html": "<!doctype html>\n<html lang=\"id\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Masukkan kode berikut untuk masuk ke DokiDoki.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">Kode ini berlaku selama 30 menit. Jangan bagikan kode ini kepada siapa pun. Jika Anda tidak mengajukan permintaan ini, abaikan email ini.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendDisableUserEmail2FAVerificationCode": {
+      "subject": "DokiDoki · Nonaktifkan autentikasi dua faktor melalui email",
+      "html": "<!doctype html>\n<html lang=\"id\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Masukkan kode berikut untuk mengonfirmasi bahwa Anda ingin menonaktifkan autentikasi dua faktor melalui email.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">Kode ini berlaku selama 30 menit. Jangan bagikan kode ini kepada siapa pun. Jika Anda tidak mengajukan permintaan ini, abaikan email ini.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendGeneral2FAEmailVerificationCode": {
+      "subject": "DokiDoki · Kode autentikasi dua faktor",
+      "html": "<!doctype html>\n<html lang=\"id\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Masukkan kode berikut untuk menyelesaikan langkah verifikasi tambahan bagi akun Anda.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">Kode ini berlaku selama 30 menit. Jangan bagikan kode ini kepada siapa pun. Jika Anda tidak mengajukan permintaan ini, abaikan email ini.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendGeneralEmailVerificationCode": {
+      "subject": "DokiDoki · Verifikasi alamat email",
+      "html": "<!doctype html>\n<html lang=\"id\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Masukkan kode berikut untuk memverifikasi alamat email ini.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">Kode ini berlaku selama 30 menit. Jangan bagikan kode ini kepada siapa pun. Jika Anda tidak mengajukan permintaan ini, abaikan email ini.</p>\n  </main>\n</body>\n</html>\n"
+    }
+  },
+  "ja": {
+    "SendRegistrationVerificationCode": {
+      "subject": "DokiDoki · アカウント登録の確認",
+      "html": "<!doctype html>\n<html lang=\"ja\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>次のコードを入力して、DokiDoki のアカウント登録を完了してください。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">このコードの有効期限は30分です。他の人に教えないでください。心当たりがない場合は、このメールを無視してください。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendChangeEmailVerificationCode": {
+      "subject": "DokiDoki · メールアドレス変更の確認",
+      "html": "<!doctype html>\n<html lang=\"ja\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>次のコードを入力して、アカウントのメールアドレスの変更を確定してください。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">このコードの有効期限は30分です。他の人に教えないでください。心当たりがない場合は、このメールを無視してください。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendChangePasswordVerificationCode": {
+      "subject": "DokiDoki · パスワード変更の確認",
+      "html": "<!doctype html>\n<html lang=\"ja\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>次のコードを入力して、パスワードの変更を確定してください。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">このコードの有効期限は30分です。他の人に教えないでください。心当たりがない場合は、このメールを無視してください。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendResetPasswordVerificationCode": {
+      "subject": "DokiDoki · パスワードの再設定",
+      "html": "<!doctype html>\n<html lang=\"ja\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>次のコードを入力して、アカウントの新しいパスワードを設定してください。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">このコードの有効期限は30分です。他の人に教えないでください。心当たりがない場合は、このメールを無視してください。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendLoginVerificationCode": {
+      "subject": "DokiDoki · ログインの確認",
+      "html": "<!doctype html>\n<html lang=\"ja\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>次のコードを入力して、DokiDoki にログインしてください。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">このコードの有効期限は30分です。他の人に教えないでください。心当たりがない場合は、このメールを無視してください。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendDisableUserEmail2FAVerificationCode": {
+      "subject": "DokiDoki · メールによる二要素認証の解除",
+      "html": "<!doctype html>\n<html lang=\"ja\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>次のコードを入力して、メールによる二要素認証を解除してください。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">このコードの有効期限は30分です。他の人に教えないでください。心当たりがない場合は、このメールを無視してください。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendGeneral2FAEmailVerificationCode": {
+      "subject": "DokiDoki · 二要素認証コード",
+      "html": "<!doctype html>\n<html lang=\"ja\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>次のコードを入力して、アカウントの二要素認証を完了してください。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">このコードの有効期限は30分です。他の人に教えないでください。心当たりがない場合は、このメールを無視してください。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendGeneralEmailVerificationCode": {
+      "subject": "DokiDoki · メールアドレスの確認",
+      "html": "<!doctype html>\n<html lang=\"ja\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>次のコードを入力して、このメールアドレスを確認してください。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">このコードの有効期限は30分です。他の人に教えないでください。心当たりがない場合は、このメールを無視してください。</p>\n  </main>\n</body>\n</html>\n"
+    }
+  },
+  "ko": {
+    "SendRegistrationVerificationCode": {
+      "subject": "DokiDoki · 회원 가입 확인",
+      "html": "<!doctype html>\n<html lang=\"ko\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>아래 코드를 입력해 DokiDoki 회원 가입을 완료하세요.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">이 코드는 30분 동안 유효합니다. 다른 사람에게 알려 주지 마세요. 직접 요청하지 않았다면 이 메일을 무시하셔도 됩니다.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendChangeEmailVerificationCode": {
+      "subject": "DokiDoki · 이메일 주소 변경 확인",
+      "html": "<!doctype html>\n<html lang=\"ko\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>아래 코드를 입력해 계정의 이메일 주소 변경을 확인하세요.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">이 코드는 30분 동안 유효합니다. 다른 사람에게 알려 주지 마세요. 직접 요청하지 않았다면 이 메일을 무시하셔도 됩니다.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendChangePasswordVerificationCode": {
+      "subject": "DokiDoki · 비밀번호 변경 확인",
+      "html": "<!doctype html>\n<html lang=\"ko\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>아래 코드를 입력해 비밀번호 변경을 확인하세요.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">이 코드는 30분 동안 유효합니다. 다른 사람에게 알려 주지 마세요. 직접 요청하지 않았다면 이 메일을 무시하셔도 됩니다.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendResetPasswordVerificationCode": {
+      "subject": "DokiDoki · 비밀번호 재설정",
+      "html": "<!doctype html>\n<html lang=\"ko\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>아래 코드를 입력해 계정에 새 비밀번호를 설정하세요.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">이 코드는 30분 동안 유효합니다. 다른 사람에게 알려 주지 마세요. 직접 요청하지 않았다면 이 메일을 무시하셔도 됩니다.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendLoginVerificationCode": {
+      "subject": "DokiDoki · 로그인 확인",
+      "html": "<!doctype html>\n<html lang=\"ko\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>아래 코드를 입력해 DokiDoki에 로그인하세요.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">이 코드는 30분 동안 유효합니다. 다른 사람에게 알려 주지 마세요. 직접 요청하지 않았다면 이 메일을 무시하셔도 됩니다.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendDisableUserEmail2FAVerificationCode": {
+      "subject": "DokiDoki · 이메일 2단계 인증 해제",
+      "html": "<!doctype html>\n<html lang=\"ko\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>이메일 2단계 인증을 해제하려면 아래 코드를 입력하세요.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">이 코드는 30분 동안 유효합니다. 다른 사람에게 알려 주지 마세요. 직접 요청하지 않았다면 이 메일을 무시하셔도 됩니다.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendGeneral2FAEmailVerificationCode": {
+      "subject": "DokiDoki · 2단계 인증 코드",
+      "html": "<!doctype html>\n<html lang=\"ko\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>아래 코드를 입력해 계정의 2단계 인증을 완료하세요.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">이 코드는 30분 동안 유효합니다. 다른 사람에게 알려 주지 마세요. 직접 요청하지 않았다면 이 메일을 무시하셔도 됩니다.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendGeneralEmailVerificationCode": {
+      "subject": "DokiDoki · 이메일 주소 인증",
+      "html": "<!doctype html>\n<html lang=\"ko\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>아래 코드를 입력해 이 이메일 주소를 인증하세요.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">이 코드는 30분 동안 유효합니다. 다른 사람에게 알려 주지 마세요. 직접 요청하지 않았다면 이 메일을 무시하셔도 됩니다.</p>\n  </main>\n</body>\n</html>\n"
+    }
+  },
+  "vi": {
+    "SendRegistrationVerificationCode": {
+      "subject": "DokiDoki · Xác nhận đăng ký",
+      "html": "<!doctype html>\n<html lang=\"vi\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Nhập mã sau để hoàn tất đăng ký tài khoản DokiDoki.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">Mã có hiệu lực trong 30 phút. Đừng chia sẻ mã với bất kỳ ai. Nếu bạn không gửi yêu cầu này, hãy bỏ qua email.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendChangeEmailVerificationCode": {
+      "subject": "DokiDoki · Xác nhận thay đổi địa chỉ email",
+      "html": "<!doctype html>\n<html lang=\"vi\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Nhập mã sau để xác nhận thay đổi địa chỉ email của tài khoản.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">Mã có hiệu lực trong 30 phút. Đừng chia sẻ mã với bất kỳ ai. Nếu bạn không gửi yêu cầu này, hãy bỏ qua email.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendChangePasswordVerificationCode": {
+      "subject": "DokiDoki · Xác nhận thay đổi mật khẩu",
+      "html": "<!doctype html>\n<html lang=\"vi\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Nhập mã sau để xác nhận thay đổi mật khẩu của bạn.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">Mã có hiệu lực trong 30 phút. Đừng chia sẻ mã với bất kỳ ai. Nếu bạn không gửi yêu cầu này, hãy bỏ qua email.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendResetPasswordVerificationCode": {
+      "subject": "DokiDoki · Đặt lại mật khẩu",
+      "html": "<!doctype html>\n<html lang=\"vi\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Nhập mã sau để đặt mật khẩu mới cho tài khoản.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">Mã có hiệu lực trong 30 phút. Đừng chia sẻ mã với bất kỳ ai. Nếu bạn không gửi yêu cầu này, hãy bỏ qua email.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendLoginVerificationCode": {
+      "subject": "DokiDoki · Xác nhận đăng nhập",
+      "html": "<!doctype html>\n<html lang=\"vi\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Nhập mã sau để đăng nhập vào DokiDoki.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">Mã có hiệu lực trong 30 phút. Đừng chia sẻ mã với bất kỳ ai. Nếu bạn không gửi yêu cầu này, hãy bỏ qua email.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendDisableUserEmail2FAVerificationCode": {
+      "subject": "DokiDoki · Tắt xác thực hai yếu tố qua email",
+      "html": "<!doctype html>\n<html lang=\"vi\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Nhập mã sau để xác nhận bạn muốn tắt xác thực hai yếu tố qua email.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">Mã có hiệu lực trong 30 phút. Đừng chia sẻ mã với bất kỳ ai. Nếu bạn không gửi yêu cầu này, hãy bỏ qua email.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendGeneral2FAEmailVerificationCode": {
+      "subject": "DokiDoki · Mã xác thực hai yếu tố",
+      "html": "<!doctype html>\n<html lang=\"vi\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Nhập mã sau để hoàn tất bước xác thực bổ sung cho tài khoản.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">Mã có hiệu lực trong 30 phút. Đừng chia sẻ mã với bất kỳ ai. Nếu bạn không gửi yêu cầu này, hãy bỏ qua email.</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendGeneralEmailVerificationCode": {
+      "subject": "DokiDoki · Xác minh địa chỉ email",
+      "html": "<!doctype html>\n<html lang=\"vi\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>Nhập mã sau để xác minh địa chỉ email này.</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">Mã có hiệu lực trong 30 phút. Đừng chia sẻ mã với bất kỳ ai. Nếu bạn không gửi yêu cầu này, hãy bỏ qua email.</p>\n  </main>\n</body>\n</html>\n"
+    }
+  },
+  "yue": {
+    "SendRegistrationVerificationCode": {
+      "subject": "DokiDoki · 確認註冊",
+      "html": "<!doctype html>\n<html lang=\"yue\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>請輸入下面嘅驗證碼，完成 DokiDoki 帳戶註冊。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">呢個驗證碼喺 30 分鐘內有效，唔好話畀其他人知。如果唔係你提出呢個要求，可以唔使理呢封電郵。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendChangeEmailVerificationCode": {
+      "subject": "DokiDoki · 確認更改電郵地址",
+      "html": "<!doctype html>\n<html lang=\"yue\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>請輸入下面嘅驗證碼，確認更改帳戶嘅電郵地址。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">呢個驗證碼喺 30 分鐘內有效，唔好話畀其他人知。如果唔係你提出呢個要求，可以唔使理呢封電郵。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendChangePasswordVerificationCode": {
+      "subject": "DokiDoki · 確認更改密碼",
+      "html": "<!doctype html>\n<html lang=\"yue\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>請輸入下面嘅驗證碼，確認更改帳戶密碼。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">呢個驗證碼喺 30 分鐘內有效，唔好話畀其他人知。如果唔係你提出呢個要求，可以唔使理呢封電郵。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendResetPasswordVerificationCode": {
+      "subject": "DokiDoki · 重設密碼",
+      "html": "<!doctype html>\n<html lang=\"yue\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>請輸入下面嘅驗證碼，幫帳戶設定新密碼。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">呢個驗證碼喺 30 分鐘內有效，唔好話畀其他人知。如果唔係你提出呢個要求，可以唔使理呢封電郵。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendLoginVerificationCode": {
+      "subject": "DokiDoki · 確認登入",
+      "html": "<!doctype html>\n<html lang=\"yue\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>請輸入下面嘅驗證碼，登入 DokiDoki。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">呢個驗證碼喺 30 分鐘內有效，唔好話畀其他人知。如果唔係你提出呢個要求，可以唔使理呢封電郵。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendDisableUserEmail2FAVerificationCode": {
+      "subject": "DokiDoki · 關閉電郵雙重認證",
+      "html": "<!doctype html>\n<html lang=\"yue\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>請輸入下面嘅驗證碼，確認關閉電郵雙重認證。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">呢個驗證碼喺 30 分鐘內有效，唔好話畀其他人知。如果唔係你提出呢個要求，可以唔使理呢封電郵。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendGeneral2FAEmailVerificationCode": {
+      "subject": "DokiDoki · 雙重認證驗證碼",
+      "html": "<!doctype html>\n<html lang=\"yue\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>請輸入下面嘅驗證碼，完成帳戶嘅雙重認證。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">呢個驗證碼喺 30 分鐘內有效，唔好話畀其他人知。如果唔係你提出呢個要求，可以唔使理呢封電郵。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendGeneralEmailVerificationCode": {
+      "subject": "DokiDoki · 驗證電郵地址",
+      "html": "<!doctype html>\n<html lang=\"yue\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>請輸入下面嘅驗證碼，驗證呢個電郵地址。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">呢個驗證碼喺 30 分鐘內有效，唔好話畀其他人知。如果唔係你提出呢個要求，可以唔使理呢封電郵。</p>\n  </main>\n</body>\n</html>\n"
+    }
+  },
+  "zh-Hans-CN": {
+    "SendRegistrationVerificationCode": {
+      "subject": "DokiDoki · 确认注册",
+      "html": "<!doctype html>\n<html lang=\"zh-Hans-CN\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>请输入以下验证码，完成 DokiDoki 账户注册。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">验证码 30 分钟内有效，请勿转告他人。如果你没有发起此操作，可以忽略这封邮件。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendChangeEmailVerificationCode": {
+      "subject": "DokiDoki · 确认更改邮箱",
+      "html": "<!doctype html>\n<html lang=\"zh-Hans-CN\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>请输入以下验证码，确认更改账户的邮箱地址。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">验证码 30 分钟内有效，请勿转告他人。如果你没有发起此操作，可以忽略这封邮件。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendChangePasswordVerificationCode": {
+      "subject": "DokiDoki · 确认修改密码",
+      "html": "<!doctype html>\n<html lang=\"zh-Hans-CN\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>请输入以下验证码，确认修改账户密码。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">验证码 30 分钟内有效，请勿转告他人。如果你没有发起此操作，可以忽略这封邮件。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendResetPasswordVerificationCode": {
+      "subject": "DokiDoki · 重置密码",
+      "html": "<!doctype html>\n<html lang=\"zh-Hans-CN\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>请输入以下验证码，为账户设置新密码。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">验证码 30 分钟内有效，请勿转告他人。如果你没有发起此操作，可以忽略这封邮件。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendLoginVerificationCode": {
+      "subject": "DokiDoki · 确认登录",
+      "html": "<!doctype html>\n<html lang=\"zh-Hans-CN\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>请输入以下验证码，登录 DokiDoki。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">验证码 30 分钟内有效，请勿转告他人。如果你没有发起此操作，可以忽略这封邮件。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendDisableUserEmail2FAVerificationCode": {
+      "subject": "DokiDoki · 关闭邮箱双重验证",
+      "html": "<!doctype html>\n<html lang=\"zh-Hans-CN\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>请输入以下验证码，确认关闭邮箱双重验证。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">验证码 30 分钟内有效，请勿转告他人。如果你没有发起此操作，可以忽略这封邮件。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendGeneral2FAEmailVerificationCode": {
+      "subject": "DokiDoki · 双重验证码",
+      "html": "<!doctype html>\n<html lang=\"zh-Hans-CN\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>请输入以下验证码，完成账户的双重验证。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">验证码 30 分钟内有效，请勿转告他人。如果你没有发起此操作，可以忽略这封邮件。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendGeneralEmailVerificationCode": {
+      "subject": "DokiDoki · 验证邮箱地址",
+      "html": "<!doctype html>\n<html lang=\"zh-Hans-CN\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>请输入以下验证码，验证此邮箱地址。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">验证码 30 分钟内有效，请勿转告他人。如果你没有发起此操作，可以忽略这封邮件。</p>\n  </main>\n</body>\n</html>\n"
+    }
+  },
+  "zh-Hant-TW": {
+    "SendRegistrationVerificationCode": {
+      "subject": "DokiDoki · 確認註冊",
+      "html": "<!doctype html>\n<html lang=\"zh-Hant-TW\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>請輸入以下驗證碼，完成 DokiDoki 帳號註冊。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">驗證碼在 30 分鐘內有效，請勿告訴他人。如果你沒有提出這項要求，可以忽略這封郵件。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendChangeEmailVerificationCode": {
+      "subject": "DokiDoki · 確認變更電子郵件地址",
+      "html": "<!doctype html>\n<html lang=\"zh-Hant-TW\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>請輸入以下驗證碼，確認變更帳號的電子郵件地址。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">驗證碼在 30 分鐘內有效，請勿告訴他人。如果你沒有提出這項要求，可以忽略這封郵件。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendChangePasswordVerificationCode": {
+      "subject": "DokiDoki · 確認變更密碼",
+      "html": "<!doctype html>\n<html lang=\"zh-Hant-TW\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>請輸入以下驗證碼，確認變更帳號密碼。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">驗證碼在 30 分鐘內有效，請勿告訴他人。如果你沒有提出這項要求，可以忽略這封郵件。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendResetPasswordVerificationCode": {
+      "subject": "DokiDoki · 重設密碼",
+      "html": "<!doctype html>\n<html lang=\"zh-Hant-TW\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>請輸入以下驗證碼，為帳號設定新密碼。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">驗證碼在 30 分鐘內有效，請勿告訴他人。如果你沒有提出這項要求，可以忽略這封郵件。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendLoginVerificationCode": {
+      "subject": "DokiDoki · 確認登入",
+      "html": "<!doctype html>\n<html lang=\"zh-Hant-TW\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>請輸入以下驗證碼，登入 DokiDoki。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">驗證碼在 30 分鐘內有效，請勿告訴他人。如果你沒有提出這項要求，可以忽略這封郵件。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendDisableUserEmail2FAVerificationCode": {
+      "subject": "DokiDoki · 關閉電子郵件雙重驗證",
+      "html": "<!doctype html>\n<html lang=\"zh-Hant-TW\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>請輸入以下驗證碼，確認關閉電子郵件雙重驗證。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">驗證碼在 30 分鐘內有效，請勿告訴他人。如果你沒有提出這項要求，可以忽略這封郵件。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendGeneral2FAEmailVerificationCode": {
+      "subject": "DokiDoki · 雙重驗證碼",
+      "html": "<!doctype html>\n<html lang=\"zh-Hant-TW\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>請輸入以下驗證碼，完成帳號的雙重驗證。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">驗證碼在 30 分鐘內有效，請勿告訴他人。如果你沒有提出這項要求，可以忽略這封郵件。</p>\n  </main>\n</body>\n</html>\n"
+    },
+    "SendGeneralEmailVerificationCode": {
+      "subject": "DokiDoki · 驗證電子郵件地址",
+      "html": "<!doctype html>\n<html lang=\"zh-Hant-TW\">\n<head>\n  <meta charset=\"utf-8\">\n</head>\n<body style=\"margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif\">\n  <main style=\"max-width:560px;margin:32px auto;padding:32px;background:#fff\">\n    <p style=\"margin:0 0 24px;font-weight:bold\">DokiDoki</p>\n    <p>請輸入以下驗證碼，驗證這個電子郵件地址。</p>\n    <p style=\"margin:24px 0;font:700 28px/1.4 monospace;letter-spacing:4px\">001239</p>\n    <p style=\"font-size:14px;line-height:1.6\">驗證碼在 30 分鐘內有效，請勿告訴他人。如果你沒有提出這項要求，可以忽略這封郵件。</p>\n  </main>\n</body>\n</html>\n"
+    }
+  }
+}

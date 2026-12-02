@@ -1,10 +1,12 @@
-// Package mongo registers the system-owned MongoDB pool and its readiness contribution.
+// Package mongo registers the system-owned MongoDB pool and optional readiness check.
 package mongo
 
 import (
 	"context"
+	"errors"
 
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
@@ -27,12 +29,48 @@ func Load(ctx context.Context, section configport.Section) (api.Config, error) {
 }
 
 func Register(out spi.UnitSink, cfg api.Config, probes transport.Probes, setups *Setups) (api.Database, transaction.Transactor, error) {
-	p := pool.New(pool.Config(cfg), &setups.collection)
-	if err := probes.AddProbe(transport.Probe{ID: "mongo.primary", Check: p.Probe}); err != nil {
+	return Bind(out, cfg, probes, setups, nil)
+}
+
+func Bind(out spi.UnitSink, cfg api.Config, probes transport.Probes, setups *Setups, observer telemetry.Observer) (api.Database, transaction.Transactor, error) {
+	// Existing embedded bindings submit their probe before acquiring the host unit.
+	return bindPool(out, cfg, setups, observer, func(db api.Database) error {
+		check, err := RegisterReadiness(db)
+		if err != nil {
+			return err
+		}
+		return probes.AddProbe(check)
+	})
+}
+
+func RegisterPool(out spi.UnitSink, cfg api.Config, setups *Setups, observer telemetry.Observer) (api.Database, transaction.Transactor, error) {
+	return bindPool(out, cfg, setups, observer, nil)
+}
+
+func bindPool(out spi.UnitSink, cfg api.Config, setups *Setups, observer telemetry.Observer, before func(api.Database) error) (api.Database, transaction.Transactor, error) {
+	p := pool.NewObserved(pool.Config(cfg), &setups.collection, observer)
+	budget, err := p.InitBudget()
+	if err != nil {
 		return nil, nil, err
 	}
-	if err := out.Add(host.Unit{ID: "system.mongo.pool", InitBudget: p.InitBudget(), Init: p.Init}); err != nil {
+	if before != nil {
+		if err := before(p); err != nil {
+			return nil, nil, err
+		}
+	}
+	if err := out.Add(host.Unit{ID: "system.mongo.pool", InitBudget: budget, Init: p.Init}); err != nil {
 		return nil, nil, err
 	}
 	return p, p, nil
+}
+
+// RegisterReadiness keeps the pool source lazy. A bound check never holds a
+// database handle beyond the selected pool's lifetime.
+func RegisterReadiness(db api.Database) (transport.Probe, error) {
+	if db == nil {
+		return transport.Probe{}, errors.New("missing MongoDB database provider")
+	}
+	return transport.Probe{ID: "mongo.primary", Check: func(ctx context.Context) error {
+		return pool.CheckPrimary(ctx, db.Database())
+	}}, nil
 }

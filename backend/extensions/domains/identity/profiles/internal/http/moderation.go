@@ -2,38 +2,58 @@ package httpapi
 
 import (
 	"context"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/fields"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/identity"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/profile"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/review"
 	"math"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/fields"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/identity"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/profile"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/review"
 )
 
 // For guarded mutations, decode and validate only once between path and session checks.
-func (h Handlers) profileWrite(invalidSession string, prepare func(context.Context, profile.Fields) (profileRequest, string), action func(context.Context, string, profileRequest) profile.Reply) http.HandlerFunc {
+func (h Handlers) profileWrite(op audit.Action, invalidSession string, prepare func(context.Context, profile.Fields) (profileRequest, string), action func(context.Context, string, profileRequest) profile.Reply) http.HandlerFunc {
 	pre := func(w http.ResponseWriter, r *http.Request) (profileRequest, bool) {
 		body, ok := h.body(w, r)
 		if !ok {
+			if op != (audit.Action{}) {
+				audit.Emit(r.Context(), h.Audit, audit.Event{Action: op, Outcome: audit.Denied})
+			}
 			return profileRequest{}, false
 		}
 		input, msg := prepare(r.Context(), body)
 		if msg != "" {
+			if op != (audit.Action{}) {
+				outcome := input.disposition
+				if outcome == "" {
+					outcome = audit.Denied
+				}
+				audit.Emit(r.Context(), h.Audit, audit.Event{Action: op, Outcome: outcome})
+			}
 			h.write(w, profile.Reply{Message: msg})
 			return input, false
 		}
 		return input, true
 	}
 	return guard(h, h.rejectSession(invalidSession), pre, func(w http.ResponseWriter, r *http.Request, subject identity.Subject, input profileRequest) {
-		h.write(w, action(r.Context(), subject.UUID, input))
+		reply := action(r.Context(), subject.UUID, input)
+		if op != (audit.Action{}) && h.Audit != nil {
+			object := audit.Ref("account", input.target)
+			if input.target == "" && input.uid > 0 {
+				object = audit.Ref("account-uid", strconv.FormatInt(input.uid, 10))
+			}
+			audit.Emit(r.Context(), h.Audit, audit.Event{Action: op, Actor: audit.UUID(subject.UUID), Object: object, Outcome: reply.Disposition})
+		}
+		h.write(w, reply)
 	})
 }
 
 func (h Handlers) moderation(r *routeList) {
-	r.Post("/user/update/info", h.profileWrite("更新用户数据时失败，非法用户！", func(_ context.Context, body profile.Fields) (profileRequest, string) {
+	r.mutation("/user/update/info", h.profileWrite(audit.Action{}, "更新用户数据时失败，非法用户！", func(_ context.Context, body profile.Fields) (profileRequest, string) {
 		patch, ok := fields.PrepareProfile(body, false)
 		if !ok {
 			return profileRequest{}, "更新用户数据时失败，参数校验未通过"
@@ -42,7 +62,7 @@ func (h Handlers) moderation(r *routeList) {
 	}, func(ctx context.Context, actor string, input profileRequest) profile.Reply {
 		return h.Profile.Update(ctx, actor, input.fields)
 	}))
-	r.Post("/user/adminEditUserInfo", h.profileWrite("管理员编辑用户信息失败，用户校验未通过", func(ctx context.Context, body profile.Fields) (profileRequest, string) {
+	r.mutation("/user/adminEditUserInfo", h.profileWrite(audit.Define("profiles.admin.edit"), "管理员编辑用户信息失败，用户校验未通过", func(ctx context.Context, body profile.Fields) (profileRequest, string) {
 		n, ok := profileNumber(body["uid"])
 		info, isObj := body["userInfo"].(map[string]any)
 		if !ok || !isObj {
@@ -53,11 +73,11 @@ func (h Handlers) moderation(r *routeList) {
 			return profileRequest{}, "管理员编辑用户信息失败，参数不合法"
 		}
 		uuid, out := h.Review.PrepareEdit(ctx, n, patch)
-		return profileRequest{target: uuid, uid: n, fields: patch}, out.Message
+		return profileRequest{target: uuid, uid: n, fields: patch, disposition: out.Disposition}, out.Message
 	}, func(ctx context.Context, actor string, input profileRequest) profile.Reply {
 		return h.Review.Edit(ctx, actor, input.target, input.uid, input.fields)
 	}))
-	r.Post("/user/adminClearUserInfo", h.profileWrite("管理员清空某个用户的信息失败，用户校验未通过", func(_ context.Context, body profile.Fields) (profileRequest, string) {
+	r.mutation("/user/adminClearUserInfo", h.profileWrite(audit.Define("profiles.admin.clear"), "管理员清空某个用户的信息失败，用户校验未通过", func(_ context.Context, body profile.Fields) (profileRequest, string) {
 		uid, ok := profileNumber(body["uid"])
 		if !ok || uid <= 0 {
 			return profileRequest{}, "管理员清空某个用户的信息失败，参数不合法"
@@ -66,7 +86,7 @@ func (h Handlers) moderation(r *routeList) {
 	}, func(ctx context.Context, actor string, input profileRequest) profile.Reply {
 		return h.Review.Clear(ctx, actor, input.uid)
 	}))
-	r.Post("/user/approveUserInfo", h.profileWrite("管理员通过用户信息审核失败，用户校验未通过", func(_ context.Context, body profile.Fields) (profileRequest, string) {
+	r.mutation("/user/approveUserInfo", h.profileWrite(audit.Define("profiles.admin.approve"), "管理员通过用户信息审核失败，用户校验未通过", func(_ context.Context, body profile.Fields) (profileRequest, string) {
 		uuid, _ := body["UUID"].(string)
 		if uuid == "" {
 			return profileRequest{}, "管理员通过用户信息审核失败，参数不合法"
@@ -75,14 +95,13 @@ func (h Handlers) moderation(r *routeList) {
 	}, func(ctx context.Context, _ string, input profileRequest) profile.Reply {
 		return h.Review.Approve(ctx, input.target)
 	}))
-	r.Post("/user/adminRotationAllUserDataBootstrapHintController", h.simpleGuard(
-		h.rejectSession("管理员重置所有用户的 userDataBootstrapHint 时失败，非法用户"), func(w http.ResponseWriter, r *http.Request, _ identity.Subject) {
-			h.write(w, h.Review.Rotate(r.Context()))
-		}))
+	r.Post("/user/adminRotationAllUserDataBootstrapHintController", h.rotation())
 	blockedDenied := profile.Reply{Message: "获取所有被封禁用户的信息失败，用户校验未通过", TotalCount: new(int64)}
-	r.Get("/user/blocked/info", h.simpleGuard(h.rejectReply(blockedDenied), func(w http.ResponseWriter, r *http.Request, _ identity.Subject) {
+	r.Get("/user/blocked/info", h.simpleGuard(h.rejectReply(blockedDenied), func(w http.ResponseWriter, r *http.Request, actor identity.Subject) {
 		q, order := h.reviewQuery(r, true)
-		h.write(w, h.Review.Reviews(r.Context(), q, order))
+		reply := h.Review.Reviews(r.Context(), q, order)
+		audit.Emit(r.Context(), h.Audit, audit.Event{Action: audit.Define("profiles.admin.blocked.list"), Actor: audit.UUID(actor.UUID), Outcome: reply.Disposition})
+		h.write(w, reply)
 	}))
 	type reviewInput struct {
 		query review.Query
@@ -91,6 +110,7 @@ func (h Handlers) moderation(r *routeList) {
 	validatePage := func(w http.ResponseWriter, r *http.Request) (reviewInput, bool) {
 		q, order := h.reviewQuery(r, false)
 		if q.Page < 1 {
+			audit.Emit(r.Context(), h.Audit, audit.Event{Action: audit.Define("profiles.admin.review.list"), Outcome: audit.Denied})
 			h.write(w, profile.Reply{Message: "管理员获取用户信息失败，请求参数不合法", TotalCount: new(int64)})
 			return reviewInput{}, false
 		}
@@ -98,8 +118,10 @@ func (h Handlers) moderation(r *routeList) {
 	}
 	reviewDenied := profile.Reply{Message: "管理员获取用户信息失败，用户校验未通过", TotalCount: new(int64)}
 	r.Get("/user/adminGetUserInfo", guard(h, h.rejectReply(reviewDenied), validatePage,
-		func(w http.ResponseWriter, r *http.Request, _ identity.Subject, input reviewInput) {
-			h.write(w, h.Review.Reviews(r.Context(), input.query, input.order))
+		func(w http.ResponseWriter, r *http.Request, actor identity.Subject, input reviewInput) {
+			reply := h.Review.Reviews(r.Context(), input.query, input.order)
+			audit.Emit(r.Context(), h.Audit, audit.Event{Action: audit.Define("profiles.admin.review.list"), Actor: audit.UUID(actor.UUID), Outcome: reply.Disposition})
+			h.write(w, reply)
 		}))
 }
 func (h Handlers) reviewQuery(r *http.Request, blocked bool) (review.Query, string) {

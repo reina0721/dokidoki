@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/sessionguard/internal/subject"
+	"github.com/reina0721/dokidoki/backend/kernel/operation"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +19,50 @@ type authStoreStub struct {
 	permissionErr, sessionErr error
 	path, token               string
 	subject                   subject.AccountSubject
+}
+
+type guardAudit func(context.Context, audit.Event) error
+
+func (f guardAudit) Record(ctx context.Context, e audit.Event) error { return f(ctx, e) }
+
+func TestGuardAuditsOnlyFinalDenialsWithUnknownActor(t *testing.T) {
+	for _, tc := range []struct {
+		name, creds, action string
+		identity            authStoreStub
+		byUID               bool
+		outcome             audit.Outcome
+	}{
+		{"absent", "", "guard.path", authStoreStub{}, false, audit.Denied},
+		{"unparsed UID", "uid=private", "guard.path", authStoreStub{}, true, audit.Denied},
+		{"untrusted UUID", "uuid=private; token=stale", "guard.path", authStoreStub{}, false, audit.Denied},
+		{"path provider failure", "uuid=private", "guard.path", authStoreStub{permissionErr: context.DeadlineExceeded}, false, audit.Failed},
+		{"missing token", "uuid=private", "guard.session", authStoreStub{allowed: true}, false, audit.Denied},
+		{"invalid token", "uuid=private; token=stale", "guard.session", authStoreStub{allowed: true}, false, audit.Denied},
+		{"session provider failure", "uuid=private; token=stale", "guard.session", authStoreStub{allowed: true, sessionErr: context.Canceled}, false, audit.Failed},
+		{"proof succeeded", "uuid=real; token=valid", "", authStoreStub{allowed: true, valid: true}, false, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			id := operation.Info{Owner: "unmatched-entry", Name: "private-header", CorrelationID: operation.NewCorrelationID()}
+			r := httptest.NewRequestWithContext(transport.BeginRequest(t.Context(), id), "GET", "/private/path", nil)
+			r.Header.Set("Cookie", tc.creds)
+			n := 0
+			a := NewAuditedAuth(&tc.identity, guardAudit(func(ctx context.Context, e audit.Event) error {
+				n++
+				got, _ := operation.From(ctx)
+				if got != id || e.Action.String() != tc.action || e.Outcome != tc.outcome || e.Actor.String() != "" || e.Object.String() != "" {
+					t.Fatal("retained an unverified identity or misattributed an authorization decision")
+				}
+				return audit.ErrUnconfirmed
+			}))
+			action := false
+			a.Protect(tc.byUID, func(http.ResponseWriter) {}, func(http.ResponseWriter, *http.Request, subject.AccountSubject) (func(), bool) {
+				return func() { action = true }, true
+			}).ServeHTTP(httptest.NewRecorder(), r)
+			if tc.action == "" && (!action || n != 0) || tc.action != "" && (action || n != 1) {
+				t.Fatal("guard changed execution or repeated a denial")
+			}
+		})
+	}
 }
 
 func (s *authStoreStub) AllowedPath(_ context.Context, subject subject.AccountSubject, path string) (bool, error) {
@@ -179,6 +226,34 @@ func TestProtectAfter(t *testing.T) {
 			Guard(NewAuth(store), ByUUID, func(w http.ResponseWriter) { w.WriteHeader(200) }, preflight, next).ServeHTTP(w, req)
 			if w.Code != tt.wantStatus || preflightCalled != tt.wantPreflight || (store.token != "") != tt.wantSessionLookup {
 				t.Fatalf("status = %d, preflight = %v, session lookup = %v", w.Code, preflightCalled, store.token != "")
+			}
+		})
+	}
+}
+
+func TestProviderFailureKeepsRejectionWireAndCause(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		store   authStoreStub
+		status  int
+		message string
+		result  transport.Result
+	}{
+		{"path deadline", authStoreStub{permissionErr: context.DeadlineExceeded}, 500, "用户执行 RBAC 鉴权时出现错误，未知错误", transport.TimedOut},
+		{"path dependency", authStoreStub{permissionErr: errors.New("synthetic private failure")}, 500, "用户执行 RBAC 鉴权时出现错误，未知错误", transport.DependencyFailure},
+		{"token canceled", authStoreStub{allowed: true, sessionErr: context.Canceled}, 200, "rejected", transport.Canceled},
+		{"token stale", authStoreStub{allowed: true}, 200, "rejected", transport.BusinessFailure},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := transport.BeginRequest(t.Context(), operation.Info{})
+			r := httptest.NewRequestWithContext(ctx, http.MethodGet, "/protected", nil)
+			r.Header.Set("Cookie", "uuid=actor; token=present")
+			w := httptest.NewRecorder()
+			NewAuth(&tc.store).Guard(ByUUID, func(w http.ResponseWriter) { _, _ = io.WriteString(w, "rejected") },
+				func(http.ResponseWriter, *http.Request, subject.AccountSubject) { t.Fatal("unexpected action") }).ServeHTTP(w, r)
+			result, _ := transport.RequestResult(ctx)
+			if w.Code != tc.status || w.Body.String() != tc.message || result != tc.result {
+				t.Fatalf("unexpected rejection status %d, result %d", w.Code, result)
 			}
 		})
 	}

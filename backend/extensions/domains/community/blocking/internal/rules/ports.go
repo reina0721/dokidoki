@@ -26,7 +26,14 @@ var (
 	ErrBlockSession     = errors.New("invalid account session")
 )
 
-func AccountLockError(err error) error {
+func AccountLockError(err error) (result error) {
+	// Alternate lock providers own both As and AccountLockReason. Keep their
+	// original error for transaction processing if either method fails.
+	defer func() {
+		if recover() != nil {
+			result = err
+		}
+	}()
 	var reason interface{ AccountLockReason() string }
 	if errors.As(err, &reason) {
 		switch reason.AccountLockReason() {

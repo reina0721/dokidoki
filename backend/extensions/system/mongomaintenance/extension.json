@@ -1,0 +1,66 @@
+{
+  "format": 1,
+  "id": "system.mongomaintenance",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "system.mongomaintenance.run",
+      "register": "BindMaintenance",
+      "load": "Load",
+      "config": [
+        "MONGO_MAINTENANCE_MODE",
+        "MONGO_MAINTENANCE_REPAIR",
+        "MONGO_MAINTENANCE_REPORT"
+      ],
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        },
+        {
+          "name": "transaction.within",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          }
+        }
+      ],
+      "accepts": [
+        {
+          "slot": "mongo.inspections",
+          "major": 1,
+          "factory": "NewInspections",
+          "method": "AddIndex",
+          "identity": "Identity",
+          "afterContributors": true
+        },
+        {
+          "slot": "mongo.repairs",
+          "major": 1,
+          "factory": "NewRepairs",
+          "method": "AddRepair",
+          "identity": "Identity",
+          "afterContributors": true
+        },
+        {
+          "slot": "mongo.retention-reports",
+          "major": 1,
+          "factory": "NewReports",
+          "method": "AddReport",
+          "identity": "Identity",
+          "afterContributors": true
+        }
+      ]
+    }
+  ]
+}

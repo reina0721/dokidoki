@@ -40,7 +40,7 @@ func Register(out transport.Routes, s playback.Service, v Validator, auth Guard,
 		}
 		return func() { codec.Write(w, Render(s.EmitDanmaku(r.Context(), actor.UUID, playback.Input(in)))) }, true
 	})
-	if err := out.AddRoute(transport.Route{ID: "POST " + emit, Method: "POST", Path: emit, OperationOwner: "danmaku", OperationName: "POST " + emit, Handle: handler}); err != nil {
+	if err := out.AddRoute(transport.Route{ID: "POST " + emit, Method: "POST", Path: emit, OperationOwner: "danmaku", OperationName: "POST " + emit, Handle: transport.CookieMutation(handler)}); err != nil {
 		return err
 	}
 	const list = "/video/danmaku"

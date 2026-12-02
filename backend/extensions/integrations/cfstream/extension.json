@@ -10,7 +10,7 @@
   "units": [
     {
       "id": "integrations.cfstream.create",
-      "register": "Register",
+      "register": "Bind",
       "load": "Load",
       "config": [
         "CF_STREAM_TUS_ENDPOINT_URL",
@@ -30,6 +30,12 @@
             "minMinor": 0,
             "maxMinor": 0
           }
+        },
+        {
+          "name": "dependency.channels",
+          "range": { "major": 1, "minMinor": 0, "maxMinor": 0 },
+          "optional": true,
+          "fallback": "empty"
         }
       ]
     }

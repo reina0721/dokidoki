@@ -2,23 +2,16 @@ package store
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/json"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/naturalkey"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"time"
 )
 
-func stableDocumentID(parts ...string) bson.ObjectID {
-	key, _ := json.Marshal(parts)
-	sum := sha256.Sum256(key)
-	return bson.ObjectID(sum[:12])
-}
-
 func (g *FeedGroups) Edit(ctx context.Context, owner, id, name, cover string) (bson.M, error) {
-	now := time.Now().UnixMilli()
+	now := clock.Now(g.Clock).UnixMilli()
 	where := bson.M{"feedGroupUuid": id, "feedGroupCreatorUuid": owner}
 	set := bson.M{"feedGroupName": name, "customCover": cover, "isUpdatedAfterReview": true, "editDateTime": now}
 	after := options.FindOneAndUpdate().SetReturnDocument(options.After)
@@ -36,20 +29,26 @@ func (g *FeedGroups) Edit(ctx context.Context, owner, id, name, cover string) (b
 	}
 	// Only seed an unclaimed ID. The primary key serializes simultaneous claims
 	// without imposing a unique index on already populated collections.
-	where["_id"] = stableDocumentID("feed-group", id)
+	where["_id"] = naturalkey.Resolve(g.Keys, "feed-group", id)
 	insert := bson.M{"uuidList": []string{}, "createDateTime": now, "__v": 0}
 	err = g.collection().FindOneAndUpdate(ctx, where, bson.M{"$set": set, "$setOnInsert": insert}, after.SetUpsert(true)).Decode(&row)
 	return row, err
 }
-func (g *FeedGroups) Approve(ctx context.Context, id string) error {
-	_, err := g.collection().UpdateOne(ctx, bson.M{"feedGroupUuid": id}, bson.M{"$set": bson.M{"isUpdatedAfterReview": false, "editDateTime": time.Now().UnixMilli()}})
-	return err
+func (g *FeedGroups) Approve(ctx context.Context, id string) (acknowledged, changed bool, err error) {
+	r, err := g.collection().UpdateOne(ctx, bson.M{"feedGroupUuid": id}, bson.M{"$set": bson.M{"isUpdatedAfterReview": false, "editDateTime": clock.Now(g.Clock).UnixMilli()}})
+	if err != nil || r == nil {
+		return false, false, err
+	}
+	return r.Acknowledged, r.ModifiedCount > 0, nil
 }
 func (g *FeedGroups) DeleteOwned(ctx context.Context, id, owner string) error {
 	_, err := g.collection().DeleteOne(ctx, bson.M{"feedGroupUuid": id, "feedGroupCreatorUuid": owner})
 	return err
 }
-func (g *FeedGroups) AdminDelete(ctx context.Context, id string) error {
-	_, err := g.collection().DeleteOne(ctx, bson.M{"feedGroupUuid": id})
-	return err
+func (g *FeedGroups) AdminDelete(ctx context.Context, id string) (acknowledged, changed bool, err error) {
+	r, err := g.collection().DeleteOne(ctx, bson.M{"feedGroupUuid": id})
+	if err != nil || r == nil {
+		return false, false, err
+	}
+	return r.Acknowledged, r.DeletedCount > 0, nil
 }

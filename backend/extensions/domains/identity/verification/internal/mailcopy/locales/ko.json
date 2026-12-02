@@ -1,5 +1,13 @@
 {
   "notice": "이 코드는 30분 동안 유효합니다. 다른 사람에게 알려 주지 마세요. 직접 요청하지 않았다면 이 메일을 무시하셔도 됩니다.",
+  "expiryV2": {
+    "notice": "이 코드는 {duration} 동안 유효합니다. 다른 사람에게 알려 주지 마세요. 직접 요청하지 않았다면 이 메일을 무시하셔도 됩니다.",
+    "minute": "분",
+    "second": "초",
+    "millisecond": "밀리초",
+    "separator": "",
+    "pluralSuffix": ""
+  },
   "messages": {
     "SendRegistrationVerificationCode": {
       "subject": "회원 가입 확인",

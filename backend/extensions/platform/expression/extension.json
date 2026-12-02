@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "id": "platform.expression",
+  "version": "1.0.0",
+  "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
+  "units": [
+    {
+      "id": "platform.expression.renderer",
+      "register": "Register",
+      "accepts": [
+        {
+          "slot": "expression.resources", "major": 1,
+          "factory": "NewResources", "method": "AddResource", "ownedMethod": "AddOwnedResource",
+          "identity": "ResourceID", "afterContributors": true
+        }
+      ],
+      "provides": [{"name": "expression.renderer", "version": "1.0.0"}]
+    }
+  ]
+}

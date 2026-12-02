@@ -1,15 +1,20 @@
 package httpapi
 
 import (
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"net/http"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/identity"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/profile"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/review"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/settings"
-	"net/http"
 )
 
 type Handlers struct {
+	Policy    admission.Policy
+	Audit     audit.Recorder
 	Profile   profile.Service
 	Settings  settings.Service
 	Review    review.Service
@@ -26,6 +31,9 @@ func (l *routeList) add(method, path string, handler http.HandlerFunc) {
 func (l *routeList) Get(path string, handler http.HandlerFunc) { l.add(http.MethodGet, path, handler) }
 func (l *routeList) Post(path string, handler http.HandlerFunc) {
 	l.add(http.MethodPost, path, handler)
+}
+func (l *routeList) mutation(path string, handler http.HandlerFunc) {
+	l.Post(path, transport.CookieMutation(handler).ServeHTTP)
 }
 func (h Handlers) Register(out transport.Routes) error {
 	var routes routeList

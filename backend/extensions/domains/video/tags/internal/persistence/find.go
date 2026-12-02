@@ -2,6 +2,9 @@ package persistence
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
+	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/api"
@@ -15,8 +18,12 @@ type Database interface {
 }
 
 type Store struct {
-	DB Database
-	Tx transaction.Transactor
+	Sequence      Sequence
+	Clock         clock.Source
+	Observer      telemetry.Observer
+	SearchTimeout time.Duration
+	DB            Database
+	Tx            transaction.Transactor
 }
 
 type BlockProjection struct{}
@@ -25,8 +32,37 @@ func (BlockProjection) BlockTagLookup() bson.M {
 	return bson.M{"$lookup": bson.M{"from": "video-tags", "localField": "tagIdInt", "foreignField": "tagId", "as": "item"}}
 }
 
-func (s Store) Search(ctx context.Context, pattern string) ([]api.TagSnapshot, error) {
-	return s.find(ctx, bson.M{"tagNameList.tagName.name": bson.M{"$regex": pattern, "$options": "i"}})
+func (s Store) Search(ctx context.Context, pattern string) (rows []api.TagSnapshot, err error) {
+	if s.SearchTimeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, s.SearchTimeout)
+		defer cancel()
+	}
+	if s.Observer != nil {
+		start := time.Now()
+		defer func() { telemetry.RecordQueryWork(ctx, s.Observer, start, err) }()
+	}
+	filter := bson.M{"tagNameList.tagName.name": bson.M{"$regex": pattern, "$options": "i"}}
+	if s.SearchTimeout <= 0 {
+		return s.find(ctx, filter)
+	}
+	// A completed cursor can race the context timer callback. The explicitly
+	// configured budget uses the same monotonic deadline at both boundaries.
+	deadline, _ := ctx.Deadline()
+	if err = ctx.Err(); err != nil {
+		return nil, err
+	}
+	if !time.Now().Before(deadline) {
+		return nil, context.DeadlineExceeded
+	}
+	rows, err = s.find(ctx, filter)
+	if err == nil && ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if err == nil && !time.Now().Before(deadline) {
+		return nil, context.DeadlineExceeded
+	}
+	return rows, err
 }
 
 func (s Store) ByIDs(ctx context.Context, ids []float64) ([]api.TagSnapshot, error) {

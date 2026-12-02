@@ -38,7 +38,7 @@ func groupPreflight(codec JSON, action FeedGroupAction, validation DTOValidator)
 			if action == GroupCreate || action == GroupAdd || action == GroupRemove {
 				message += "。"
 			}
-			codec.Write(w, action.Reply(message, false))
+			action.Reply(message, false).write(r.Context(), w, codec)
 			return input, false
 		}
 		return input, true

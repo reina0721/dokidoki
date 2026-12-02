@@ -17,6 +17,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
 )
 
 // This committed P2 profile is a separately recomputed validation/UID fixture.
@@ -161,7 +163,7 @@ func TestPositiveFixtureBoundaries(t *testing.T) {
 		}
 		cmd := exec.CommandContext(t.Context(), "go", args...)
 		cmd.Dir = root
-		cmd.Env = append(os.Environ(), "GOOS=linux", "GOARCH="+arch, "CGO_ENABLED=0")
+		cmd.Env = append(testcheckout.BuildEnv(), "GOOS=linux", "GOARCH="+arch, "CGO_ENABLED=0")
 		extra, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("list positive linux/%s fixtures: %v\n%s", arch, err, extra)

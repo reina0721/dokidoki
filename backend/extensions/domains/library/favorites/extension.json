@@ -33,7 +33,7 @@
     },
     {
       "id": "domains.favorites.http",
-      "register": "RegisterHTTP",
+      "register": "BindSourcesHTTP",
       "contributes": [
         {
           "slot": "transport.http.routes",
@@ -92,6 +92,23 @@
             "minMinor": 0,
             "maxMinor": 0
           }
+        },
+        {"name":"admission.policy","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
+        {"name":"mongo.sequence","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
+        {"name":"time.clock","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
+      ]
+    },
+    {
+      "id": "domains.favorites.index-inspections",
+      "register": "RegisterIndexInspections",
+      "contributes": [
+        {
+          "slot": "mongo.inspections",
+          "major": 1,
+          "ids": [
+            "favorites.id",
+            "favorites.owner"
+          ]
         }
       ]
     }

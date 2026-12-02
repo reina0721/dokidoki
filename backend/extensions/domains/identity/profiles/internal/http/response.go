@@ -1,10 +1,12 @@
 package httpapi
 
 import (
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/identity"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/profile"
 	"math"
 	"net/http"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/identity"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/profile"
 )
 
 type JSON interface {
@@ -59,12 +61,14 @@ func profileNumber(v any) (int64, bool) {
 }
 
 type profileRequest struct {
-	fields profile.Fields
-	target string
-	uid    int64
+	disposition audit.Outcome
+	fields      profile.Fields
+	target      string
+	uid         int64
 }
 
 type response struct {
+	Disposition         audit.Outcome  `json:"-"`
 	Success             bool           `json:"success"`
 	Message             string         `json:"message"`
 	Result              any            `json:"result,omitempty"`

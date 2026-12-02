@@ -36,6 +36,8 @@ func Install(r chi.Router, routes []transport.Route) {
 			http.NotFound(w, req)
 			return
 		}
+		// A resolved path with an unsupported method terminates here, outside any route handler.
+		transport.Dispatch(req.Context(), "system.http.accept", "method negotiation")
 		w.Header().Set("Allow", strings.Join(allowed, ", "))
 		switch req.Method {
 		case http.MethodOptions:

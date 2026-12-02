@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/publication"
 	"net/http"
 )
@@ -23,6 +24,7 @@ func prepared[T any](w http.ResponseWriter, r *http.Request, codec VideoCodec, i
 			return f, true
 		}
 	}
+	transport.ReportResult(r.Context(), transport.BusinessFailure)
 	codec.Write(w, publication.Reply{Message: invalid})
 	return nil, false
 }

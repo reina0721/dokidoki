@@ -1,7 +1,7 @@
 package read
 
 import (
-	"errors"
+	"reflect"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/stagingsecrets/api"
 )
@@ -13,6 +13,9 @@ type Secrets struct {
 }
 
 func New(env, name string, c api.Reader) *Secrets {
+	if value := reflect.ValueOf(c); value.Kind() == reflect.Pointer && value.IsNil() {
+		c = nil
+	}
 	return &Secrets{enabled: env == "dev" || env == "prod", name: name, client: c}
 }
 
@@ -20,9 +23,9 @@ func New(env, name string, c api.Reader) *Secrets {
 func (s *Secrets) Availability() error {
 	switch {
 	case s == nil || !s.enabled:
-		return errors.New("获取预生产环境后端环境变量机密失败，连接的后端并非生产或本地环境")
+		return Environment
 	case s.client == nil || !s.client.Configured():
-		return errors.New("获取预生产环境后端环境变量机密失败，未连接 AWS Secret Manage")
+		return unavailable
 	}
 	return nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	wire "github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/internal/store"
 )
@@ -37,6 +38,9 @@ func (s *Feed) Follow(ctx context.Context, uuid, token string, uid int64, remove
 			return wire.FeedReply{Message: "取消关注用户失败：不能取消关注自己。"}
 		}
 		return wire.FeedReply{Message: "关注用户失败：不能自己关注自己。"}
+	case errors.Is(err, store.ErrOriginDenied):
+		transport.ReportResult(ctx, transport.BusinessFailure)
+		return wire.FeedReply{Message: op + "失败，非法用户"}
 	case errors.Is(err, store.ErrInvalidSession):
 		return wire.FeedReply{Message: op + "失败，非法用户"}
 	case errors.Is(err, store.ErrFollowTarget):

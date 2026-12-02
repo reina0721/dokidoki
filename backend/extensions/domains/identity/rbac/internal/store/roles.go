@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
@@ -15,8 +16,13 @@ func (r *RBAC) CreateRole(ctx context.Context, role RBACRole) (RBACRole, error) 
 }
 
 func (r *RBAC) DeleteRole(ctx context.Context, name string) error {
-	_, err := r.DB.Database().Collection(rbacRoles).DeleteOne(ctx, bson.M{"roleName": name})
+	_, err := r.DeleteRoleMatched(ctx, name)
 	return err
+}
+
+func (r *RBAC) DeleteRoleMatched(ctx context.Context, name string) (bool, error) {
+	res, err := r.DB.Database().Collection(rbacRoles).DeleteOne(ctx, bson.M{"roleName": name})
+	return err == nil && res.DeletedCount > 0, err
 }
 
 func (r *RBAC) SetPermissions(ctx context.Context, name, actor string, paths []string, now int64) (RBACRole, error) {

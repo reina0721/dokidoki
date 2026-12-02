@@ -54,13 +54,18 @@ func (n *Names) NameAvailable(_ context.Context, name, exclude string) (bool, er
 }
 
 func (*Proofs) VerifyEmail(context.Context, string, string, string) error {
-	return errors.New("unexpected email proof consumption")
+	return errors.New("private-proof-provider-fixture")
 }
 func (*Proofs) VerifyAccount(context.Context, string, string, string, string) error {
 	return errors.New("unexpected session proof consumption")
 }
+
+type opaqueProofFailure struct{}
+
+func (opaqueProofFailure) Error() string { panic("private-proof-provider-fixture") }
+
 func (*Proofs) VerifyLoginTOTP(context.Context, string, string, string) error {
-	return errors.New("unexpected TOTP consumption")
+	return opaqueProofFailure{}
 }
 func (p *Proofs) FactorState(_ context.Context, uuid, token, email string, byEmail bool) (bool, string, *bool, string, *int64) {
 	p.get().observed.checked.Store(byEmail && email == "user@example.test")

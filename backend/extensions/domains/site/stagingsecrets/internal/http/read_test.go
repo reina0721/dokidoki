@@ -3,9 +3,13 @@ package endpoint
 import (
 	"context"
 	"encoding/json"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/stagingsecrets/internal/read"
+	"github.com/reina0721/dokidoki/backend/kernel/operation"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -16,13 +20,14 @@ type secretIdentity struct {
 }
 
 type consoleSecretFixture struct {
-	status error
-	values map[string]json.RawMessage
+	status  error
+	failure error
+	values  map[string]json.RawMessage
 }
 
 func (s *consoleSecretFixture) Availability() error { return s.status }
 func (s *consoleSecretFixture) Staging(context.Context) (map[string]json.RawMessage, error) {
-	return s.values, nil
+	return s.values, s.failure
 }
 
 func TestSecretProviderPort(t *testing.T) {
@@ -138,6 +143,56 @@ func TestWriteEmptyStagingSecret(t *testing.T) {
 
 type testReader bool
 
+type readAudit func(context.Context, audit.Event) error
+
+func (f readAudit) Record(ctx context.Context, e audit.Event) error { return f(ctx, e) }
+
+type sequencedRead struct {
+	consoleSecretFixture
+	step func()
+}
+
+func (s sequencedRead) Staging(ctx context.Context) (map[string]json.RawMessage, error) {
+	s.step()
+	return s.consoleSecretFixture.Staging(ctx)
+}
+
+func TestSecretReadAuditFollowsBothAuthorizationAndRead(t *testing.T) {
+	for _, tc := range []struct {
+		name, token     string
+		allowed         bool
+		status, failure error
+		want            []string
+	}{
+		{"path unavailable", "current", false, nil, nil, nil},
+		{"environment before proof", "current", true, read.Environment, nil, nil},
+		{"stale credential", "private-token", true, nil, nil, nil},
+		{"authorized retrieval", "current", true, nil, nil, []string{"allowed", "fetch", "succeeded"}},
+		{"provider failure", "current", true, nil, foreignFailure{}, []string{"allowed", "fetch", "failed"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var steps []string
+			svc := sequencedRead{consoleSecretFixture{status: tc.status, failure: tc.failure, values: map[string]json.RawMessage{"private-key": json.RawMessage(`"private-value"`)}}, func() { steps = append(steps, "fetch") }}
+			id := operation.Info{CorrelationID: operation.NewCorrelationID()}
+			rec := readAudit(func(ctx context.Context, e audit.Event) error {
+				got, _ := operation.From(ctx)
+				if got != id || e.Action != readAction || e.Actor != audit.UUID("console-user") || e.Object.String() != "" {
+					t.Fatal("untrusted actor, secret identifier or lost request context")
+				}
+				steps = append(steps, string(e.Outcome))
+				return audit.ErrUnconfirmed
+			})
+			req := httptest.NewRequestWithContext(operation.With(t.Context(), id), "GET", "/secret/getStgEnvBackEndSecret", nil)
+			req.Header.Set("Cookie", "uuid=console-user; token="+tc.token)
+			w := httptest.NewRecorder()
+			AuditedHandler(&svc, &secretIdentity{allowed: tc.allowed}, wire{}, rec).ServeHTTP(w, req)
+			if !slices.Equal(steps, tc.want) || strings.Contains(w.Body.String(), "private-value") != (tc.name == "authorized retrieval") {
+				t.Fatalf("unexpected read sequence %v or response projection", steps)
+			}
+		})
+	}
+}
+
 func (r testReader) Configured() bool                                      { return bool(r) }
 func (testReader) GetString(context.Context, string) (string, bool, error) { panic("unexpected read") }
 
@@ -168,5 +223,43 @@ func (s *secretIdentity) Protect(byUID bool, reject func(http.ResponseWriter), p
 			return
 		}
 		action()
+	}
+}
+
+type foreignFailure struct{}
+
+func (foreignFailure) Error() string { panic("formatted a private error") }
+func (foreignFailure) Is(error) bool { panic("private matcher") }
+func (foreignFailure) As(any) bool   { panic("private matcher") }
+
+func TestReplacementFailureNeverExposesErrorOrPartialValues(t *testing.T) {
+	const path = "/secret/getStgEnvBackEndSecret"
+	const safe = "获取预生产环境后端环境变量机密时出错，获取数据失败"
+	for _, tc := range []struct {
+		name            string
+		status, failure error
+		outcome         transport.Result
+		checks          int
+	}{
+		{"availability", foreignFailure{}, nil, transport.DependencyFailure, 0},
+		{"read", nil, foreignFailure{}, transport.DependencyFailure, 1},
+		{"cancel", nil, context.Canceled, transport.Canceled, 1},
+		{"timeout", nil, context.DeadlineExceeded, transport.TimedOut, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := &consoleSecretFixture{status: tc.status, failure: tc.failure, values: map[string]json.RawMessage{"private-key": json.RawMessage(`"private-value"`)}}
+			id := &secretIdentity{allowed: true}
+			ctx := transport.BeginRequest(t.Context(), operation.Info{})
+			req := httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil)
+			req.AddCookie(&http.Cookie{Name: "uuid", Value: "console-user"})
+			req.AddCookie(&http.Cookie{Name: "token", Value: "current"})
+			w := httptest.NewRecorder()
+			Handler(svc, id, wire{}).ServeHTTP(w, req)
+			want := `{"success":false,"message":"` + safe + `","result":{}}`
+			got, _ := transport.RequestResult(ctx)
+			if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != want || w.Header().Get("Cache-Control") != "no-store" || got != tc.outcome || id.sessionChecks != tc.checks {
+				t.Fatalf("status=%d result=%d checks=%d; safe owner response mismatch", w.Code, got, id.sessionChecks)
+			}
+		})
 	}
 }

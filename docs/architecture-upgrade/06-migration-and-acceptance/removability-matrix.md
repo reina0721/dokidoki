@@ -1,5 +1,7 @@
 # 七项卸除、替换与回滚实验
 
+**P0–P6 历史验收记录。** 下文描述上一轮迁移的阶段、实验或当时的命令示例。本轮执行以[当前共同门禁](../foundation-review/gates.md)和[分批计划](../foundation-review/implementation.md)为准。现行检查分别覆盖[完整发行](../../../backend/tests/compat)、[卸除与替换](../../../backend/tests/arch)及[三个模块的任务](../../../backend/Taskfile.yml)。
+
 每项实验从同一个已知可工作的提交另建一次性源码副本，或在 CI 的临时 checkout 中准备所需目录集合。新 profile、故障替身、样例数据只存在于实验环境。P1 先用最小实现检验机制，P2–P5 增加真实适配器与消费方，P6 用最终发行再做一遍。Go 编译期会链接静态 import；每次移除后先由独立工具重生成指定形态，检查受管源差异，再从空构建缓存编译。只关闭运行时开关无法证明目录能删除。 [发现与形态](../04-discovery-and-governance/discovery-and-build.md) · [独立模块消费](../04-discovery-and-governance/module-boundaries.md)
 
 | # | 输入与操作 | 必须观察到的结果 | 反例、失败时定位与证据 |

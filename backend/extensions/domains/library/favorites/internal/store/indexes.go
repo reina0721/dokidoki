@@ -11,6 +11,15 @@ type Indexes interface {
 
 func EnsureIndex(indexes Indexes) func(context.Context, *mongo.Database) error {
 	return func(ctx context.Context, db *mongo.Database) error {
-		return indexes.EnsureUniqueFields(ctx, db.Collection("favorites"), "favoritesId")
+		folders := db.Collection("favorites")
+		if err := indexes.EnsureUniqueFields(ctx, folders, "favoritesId"); err != nil {
+			return err
+		}
+		if readIndexes, ok := indexes.(interface {
+			EnsureReadIndex(context.Context, *mongo.Collection, ...string) error
+		}); ok {
+			return readIndexes.EnsureReadIndex(ctx, folders, "creator")
+		}
+		return nil
 	}
 }

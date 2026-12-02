@@ -1,13 +1,14 @@
 {
   "format":1,"id":"domains.avatars","version":"1.0.0","spi":{"major":1,"minMinor":0,"maxMinor":0},
   "units":[{
-    "id":"domains.avatars.http","register":"RegisterHTTP",
+    "id":"domains.avatars.http","register":"BindHTTP",
     "contributes":[{"slot":"transport.http.routes","major":1,"ids":["GET /user/avatar/preUpload"]}],
     "requires":[
       {"name":"accounts.subject","range":{"major":1,"minMinor":0,"maxMinor":0}},
       {"name":"images.avatar","range":{"major":1,"minMinor":0,"maxMinor":0}},
       {"name":"sessionguard.cookies","range":{"major":1,"minMinor":0,"maxMinor":0}},
-      {"name":"webpolicy.json","range":{"major":1,"minMinor":0,"maxMinor":0}}
+      {"name":"webpolicy.json","range":{"major":1,"minMinor":0,"maxMinor":0}},
+      {"name":"admission.policy","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
     ]
   }]
 }

@@ -21,5 +21,5 @@ func (h handlers) removals(out transport.Routes) error {
 	admin := h.guarded(true, "管理员删除视频评论失败，用户校验未通过", "管理员删除视频评论失败，参数不合法", func(in Input) bool { return h.validation.ValidDTO(in, "VideoID", "Route") }, func(w http.ResponseWriter, r *http.Request, actor Subject, in Input) {
 		h.json.Write(w, Reply(h.service.Remove(r.Context(), *actor.UID, h.cookies.Read(r).Token, discussion.Input(in), true)))
 	})
-	return h.add(out, "DELETE", "/video/comment/adminDeleteComment", admin)
+	return h.add(out, "DELETE", "/video/comment/adminDeleteComment", transport.CookieMutation(admin).ServeHTTP)
 }
