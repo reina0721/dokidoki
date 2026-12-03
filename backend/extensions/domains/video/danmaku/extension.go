@@ -1,27 +1,29 @@
 package danmaku
 
 import (
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/api"
-
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/internal/persistence"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/internal/httpapi"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/internal/playback"
 )
 
-type Database = persistence.Database
-type Documents = persistence.Documents
-type Visibility = persistence.Visibility
-
-type Reader = api.Reader
-
-type ReadInputs struct {
-	Database  Database
-	Documents Documents
-	Blocking  Visibility
+type Input = playback.Input
+type PageReader = api.PageReader
+type WriteStore = playback.Store
+type RouteInputs struct {
+	Routes        transport.Routes
+	Store         WriteStore
+	Page          PageReader
+	Accounts      playback.Accounts
+	PostingAuthor playback.Videos
+	Blocking      playback.Blocking
+	Validation    httpapi.Validator
+	Guard         httpapi.Guard
+	Cookies       httpapi.Cookies
+	JSON          httpapi.JSON
 }
 
-func BindRead(in ReadInputs) (result api.Reader, bindErr error) {
-	return persistence.List{DB: in.Database, Adapter: in.Documents, Blocking: in.Blocking}, nil
-}
-
-func RegisterRead(db Database, adapter Documents, blocking Visibility) (api.Reader, error) {
-	return BindRead(ReadInputs{Database: db, Documents: adapter, Blocking: blocking})
+func RegisterStoreHTTP(in RouteInputs) error {
+	svc := playback.Service{Store: in.Store, Read: in.Page, Accounts: in.Accounts, Videos: in.PostingAuthor, Blocking: in.Blocking}
+	return httpapi.Register(in.Routes, svc, in.Validation, in.Guard, in.Cookies, in.JSON)
 }

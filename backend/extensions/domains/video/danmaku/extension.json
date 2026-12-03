@@ -10,7 +10,7 @@
   "units": [
     {
       "id": "domains.danmaku.read",
-      "register": "BindRead",
+      "register": "BindPage",
       "requires": [
         {
           "name": "mongo.database",
@@ -23,7 +23,7 @@
           "to": "in.Documents"
         },
         {
-          "name": "blocking.visibility",
+          "name": "blocking.content-policy",
           "range": "1.0",
           "to": "in.Blocking"
         }
@@ -38,17 +38,17 @@
     },
     {
       "id": "domains.danmaku.http",
-      "register": "BindTimedHTTP",
+      "register": "RegisterStoreHTTP",
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "danmaku.write-store",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Store"
         },
         {
           "name": "danmaku.list",
           "range": "1.0",
-          "to": "in.Danmaku"
+          "to": "in.Page"
         },
         {
           "name": "accounts.subject",
@@ -61,7 +61,7 @@
           "to": "in.PostingAuthor"
         },
         {
-          "name": "blocking.visibility",
+          "name": "blocking.relations",
           "range": "1.0",
           "to": "in.Blocking"
         },
@@ -84,13 +84,6 @@
           "name": "webpolicy.json",
           "range": "1.0",
           "to": "in.JSON"
-        },
-        {
-          "name": "time.clock",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Clock"
         }
       ],
       "contributes": [
@@ -102,6 +95,31 @@
             "GET /video/danmaku"
           ],
           "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.danmaku.write-store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Clock"
+        }
+      ],
+      "provides": [
+        {
+          "name": "danmaku.write-store",
+          "version": "1.0.0",
+          "from": "store"
         }
       ]
     }

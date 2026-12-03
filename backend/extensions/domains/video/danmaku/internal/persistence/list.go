@@ -19,13 +19,23 @@ type Visibility interface {
 }
 
 type List struct {
+	Policy   Policy
 	DB       Database
 	Adapter  Documents
 	Blocking Visibility
 }
 
 func (s List) Danmaku(ctx context.Context, videoID, uid int64, hint string) ([]map[string]any, error) {
-	filter, fields, err := s.Blocking.DanmakuFilter(ctx, uid, hint)
+	var filter mongo.Pipeline
+	var fields bson.M
+	var err error
+	if s.Policy != nil {
+		var rules RuleSet
+		rules, err = s.Policy.ForHint(ctx, uid, hint)
+		filter, fields = contentStages(rules)
+	} else {
+		filter, fields, err = s.Blocking.DanmakuFilter(ctx, uid, hint)
+	}
 	if err != nil {
 		return nil, err
 	}

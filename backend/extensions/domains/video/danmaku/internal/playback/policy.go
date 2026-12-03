@@ -2,6 +2,7 @@ package playback
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/api"
 )
 
 type Subject = struct {
@@ -20,9 +21,7 @@ type Accounts interface {
 type Store interface {
 	InsertDanmaku(context.Context, string, int64, Input) error
 }
-type Reader interface {
-	Danmaku(context.Context, int64, int64, string) ([]map[string]any, error)
-}
+type Reader = api.PageReader
 type Service struct {
 	Store    Store
 	Read     Reader
@@ -84,6 +83,6 @@ type Emission struct {
 	Input Input
 }
 type Listing struct {
-	Rows []map[string]any
+	Rows []api.Message
 	Err  error
 }

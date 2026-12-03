@@ -36,5 +36,5 @@ func renderListing(list playback.Listing) Reply {
 	if len(list.Rows) == 0 {
 		message = "弹幕列表为空"
 	}
-	return Reply{Success: true, Message: message, Danmaku: list.Rows}
+	return Reply{Success: true, Message: message, Danmaku: presentPage(list.Rows)}
 }

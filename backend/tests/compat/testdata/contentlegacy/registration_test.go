@@ -21,6 +21,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments"
 	commentapi "github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku"
+	danmakuapi "github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos"
 	videoapi "github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
@@ -45,6 +46,7 @@ var (
 		comments.Blocking, comments.Validator, comments.Guard, comments.Cookies,
 		comments.JSON, admission.Policy,
 	) error = comments.BindHTTP
+	_ func(danmaku.Database, danmaku.Documents, danmaku.Visibility) (danmakuapi.Reader, error) = danmaku.RegisterRead
 	_ func(transport.Routes, danmaku.Ports) error = danmaku.RegisterHTTP
 	_ func(
 		transport.Routes, favorites.Database, favorites.Documents, transaction.Transactor,

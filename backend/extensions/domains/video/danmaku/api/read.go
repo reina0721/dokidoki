@@ -1,3 +1,5 @@
+//go:build !dokidoki_independent_store
+
 // Package api defines the selected danmaku list capability.
 package api
 
