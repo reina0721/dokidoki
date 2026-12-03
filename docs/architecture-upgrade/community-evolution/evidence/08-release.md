@@ -1,15 +1,19 @@
 # 批 8 的发行实物与同库回切
 
-冻结源码 `85e0c8db98c16bf7d3d33049cbf0ff081be453e5` 来自独立干净 checkout。六个选集逐个 generate、check 完成且源码没有生成差异。五个发行命令分别为 Linux amd64、Linux arm64、Windows amd64 构建。每件验证真实 ELF／PE 架构、文件字节数、SHA-256 和目标构建选中的 profile 与绑定源。实物及三张收据归档在 `backend/dist/community-evolution/08/`。[批次全景](../panorama.md) · [发布与指纹](../../../../backend/tools/localrelease/README.md)
+冻结源码 `e7c5bc7d6c6f62755f0e841096fd63a2183a5f03` 来自独立干净 checkout。六个选集逐个 generate、check 完成且源码没有生成差异。五个发行命令分别为 Linux amd64、Linux arm64、Windows amd64 构建。每件验证真实 ELF／PE 架构、文件字节数、SHA-256 和目标构建选中的 profile 与绑定源。实物及三张收据归档在 `backend/dist/community-evolution/08/`。[批次全景](../panorama.md) · [发布与指纹](../../../../backend/tools/localrelease/README.md)
 
 | 平台 | 命令数 | 二进制总字节 | 归档收据 SHA-256 |
 | --- | ---: | ---: | --- |
-| linux-amd64 | 5 | 81,143,892 | `6f33d9bb03e8c2768dd6a9727d48fc7db051a0bd634b5caf5be1dd91f4338d36` |
-| linux-arm64 | 5 | 75,367,362 | `160242155cdec8eca78e545adc84fdb5892f24bcca076c466311834929e90ac6` |
-| windows-amd64 | 5 | 82,632,704 | `7b46cbae1b2e59b638ab165a86a4f2901e65e639bb8f1c33a4fed04c65449fd9` |
+| linux-amd64 | 5 | 81,143,892 | `628e4491e93e777739ad9b5f0bfdc58851246c556900fea383cefd595932df6f` |
+| linux-arm64 | 5 | 75,367,362 | `119308b35fa0dbc56388e524c32ce2540c3aada9232bd64d10bd0cc55cbeb38e` |
+| windows-amd64 | 5 | 82,632,704 | `11ad7aca1d41a2e2bc0525a164e36c2ce05839f9f35e96c93e1c972a19df415d` |
 
-上批冻结源码 `a81e1ad399b9f5a5e62cbd07c48d27b6411c36b0` 与本批 Windows 归档在同一随机专用 Mongo 数据库按 07 → 08 → 07 → 08 启动。四轮站点、索引 worker 和三条运维命令共 20 个进程，全部退出 0。问候、存活、就绪和登录视频详情的原始响应联合摘要四轮相同，为 `2bead529817b56943839e129e2ab919e9e3baa0f5013b4e69f63e0f00059a626`。四轮依次观察到 27, 27, 27, 27 个集合，均保留一条观看、一条历史、一次索引写和历史进度 `00:45`。完整进程回切用时 16.45 秒，并再次连库验证随机库已清除。[五种进程](../../../../backend/cmd/README.md)
+上批冻结源码 `f8571398177f2463089221878ba0811ef6b64635` 与本批 Windows 归档在同一随机专用 Mongo 数据库按 07 → 08 → 07 → 08 启动。四轮站点、索引 worker 和三条运维命令共 20 个进程，全部退出 0。问候、存活、就绪和登录视频详情的原始响应联合摘要四轮相同，为 `2bead529817b56943839e129e2ab919e9e3baa0f5013b4e69f63e0f00059a626`。四轮依次观察到 27, 27, 27, 27 个集合，均保留一条观看、一条历史、一次索引写和历史进度 `00:45`。完整进程回切用时 15.56 秒，并再次连库验证随机库已清除。[五种进程](../../../../backend/cmd/README.md)
 
-在上批同步、本批合并、本批同步、上批同步四次启动中，测试依次提交显式进度 18 → 4 → 2 → 1，每次经 HTTP 确认后强杀服务，再直接检查原始观看文档、时间和历史 anchor。重启后同一自然日只留原观看。通用进程回切另核对详情的 watchedCount 仍是 9。冻结源码中的实物用例为 `TestConfirmedWatchAcrossServerArtifacts`，可用 `git show 85e0c8d:backend/tests/arch/testdata/watch-rollback/watch_test.go` 查看。
+在上批同步、本批合并、本批同步、上批同步四次启动中，测试依次提交显式进度 18 → 4 → 2 → 1，每次经 HTTP 确认后强杀服务，再直接检查原始观看文档、时间和历史 anchor。重启后同一自然日只留原观看。通用进程回切另核对详情的 watchedCount 仍是 9。[真实强杀与进度回退测试](../../../../backend/tests/arch/testdata/watch-rollback/watch_test.go)
 
-归档前后独立重读上批的 15 个二进制和 3 个收据，文件长度及 SHA-256 均一致。逐件哈希、门禁退出和专项记录在[原始实物记录](08-release.txt)。Linux verify 和 race 由整批统一门禁记录。
+前次冻结 `85e0c8db98c16bf7d3d33049cbf0ff081be453e5` 的 15 件及三张原收据已独立原样保全。新冻结重新构建及回切后，15 件同 SHA-256 载荷经核验共享 NTFS 文件标识，三张新收据分别记录新提交。
+
+前次冻结的 16 个定向守卫中，资源所有权误计 feedmongo 的只读聚合，列表兼容测试直接导入两个领域，分别触发对应守卫。正式冻结 16 项全部通过，覆盖资源及配置归属、源码导入、命名绑定、签名、存储中立边界和依赖图。原始失败输出的 SHA-256 为 `dca17af5bc1ec67f2b47958a2181e3d488172a3c3cf6748a7363620dee226c72`。
+
+归档前后独立重读上批的 15 个二进制和 3 张收据，文件长度及 SHA-256 均一致。逐件哈希、门禁退出和专项记录在[原始实物记录](08-release.txt)。Linux verify 和 race 由整批统一门禁记录。
