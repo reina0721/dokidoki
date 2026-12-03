@@ -5,14 +5,14 @@ import (
 	"encoding/json"
 )
 
-// Staging reads the configured JSON object. Returned errors are suitable for the
-// console and never contain SDK errors, credentials, or contents of the secret.
+// Staging returns a configured object or a classified failure. Provider
+// errors, credentials and object contents stay out of failures.
 func (s *Secrets) Staging(ctx context.Context) (map[string]json.RawMessage, error) {
 	if err := s.Availability(); err != nil {
 		return nil, err
 	}
 	if s.name == "" {
-		return nil, missingName
+		return nil, MissingName
 	}
 	raw, present, err := s.client.GetString(ctx, s.name)
 	if err != nil {
@@ -20,7 +20,7 @@ func (s *Secrets) Staging(ctx context.Context) (map[string]json.RawMessage, erro
 	}
 	var values map[string]json.RawMessage
 	if !present || json.Unmarshal([]byte(raw), &values) != nil || values == nil {
-		return nil, invalidJSON
+		return nil, InvalidJSON
 	}
 	return values, nil
 }

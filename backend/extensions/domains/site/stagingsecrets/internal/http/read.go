@@ -1,8 +1,6 @@
 package endpoint
 
 import (
-	"context"
-	"encoding/json"
 	"net/http"
 	"reflect"
 
@@ -15,7 +13,7 @@ import (
 // StagingSecrets supplies the deployment status and reads the staging configuration.
 type StagingSecrets interface {
 	Availability() error
-	Staging(context.Context) (map[string]json.RawMessage, error)
+	read.Source
 }
 
 type Subject = struct {
@@ -47,7 +45,7 @@ func AdmittedHandler(svc StagingSecrets, auth Guard, jsonBody JSON, recorder aud
 	}
 
 	reject := func(w http.ResponseWriter) {
-		writeSecret(jsonBody, w, nil, read.Token)
+		writeSecret(jsonBody, w, nil, read.Denied)
 	}
 	return auth.Protect(false, reject, func(w http.ResponseWriter, r *http.Request, actor Subject) (func(), bool) {
 		if available != nil {
@@ -56,38 +54,16 @@ func AdmittedHandler(svc StagingSecrets, auth Guard, jsonBody JSON, recorder aud
 			return nil, false
 		}
 		return func() {
-			if !admission.AllowOrigin(r.Context(), policy, admission.Secrets) {
+			result := read.Authorized(r.Context(), svc, recorder, policy, actor.UUID)
+			switch {
+			case !result.Admitted:
 				transport.ReportResult(r.Context(), transport.BusinessFailure)
-				audit.Emit(r.Context(), recorder, audit.Event{Action: readAction, Actor: audit.UUID(actor.UUID), Outcome: audit.Denied})
-				reject(w)
-				return
-			}
-			values, err := verifiedRead(r.Context(), svc, recorder, actor)
-			if err != nil {
-				transport.ReportResult(r.Context(), transport.Failure(err))
-			} else {
+			case result.Err != nil:
+				transport.ReportResult(r.Context(), transport.Failure(result.Err))
+			default:
 				transport.ReportResult(r.Context(), transport.Succeeded)
 			}
-			writeSecret(jsonBody, w, values, err)
+			writeSecret(jsonBody, w, result.Values, result.Err)
 		}, true
 	})
-}
-
-var readAction = audit.Define("stagingsecrets.read")
-
-// Protect invokes this action only after the path and session decisions. The
-// deployment name and the contents of the secret never enter either event.
-func verifiedRead(ctx context.Context, svc StagingSecrets, recorder audit.Recorder, actor Subject) (map[string]json.RawMessage, error) {
-	if recorder == nil {
-		return svc.Staging(ctx)
-	}
-	event := audit.Event{Action: readAction, Actor: audit.UUID(actor.UUID), Outcome: audit.Allowed}
-	audit.Emit(ctx, recorder, event)
-	event.Outcome = audit.Failed
-	defer func() { audit.Emit(ctx, recorder, event) }()
-	values, err := svc.Staging(ctx)
-	if err == nil {
-		event.Outcome = audit.Succeeded
-	}
-	return values, err
 }

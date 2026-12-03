@@ -25,7 +25,7 @@ func (s *Secrets) Availability() error {
 	case s == nil || !s.enabled:
 		return Environment
 	case s.client == nil || !s.client.Configured():
-		return unavailable
+		return Unavailable
 	}
 	return nil
 }

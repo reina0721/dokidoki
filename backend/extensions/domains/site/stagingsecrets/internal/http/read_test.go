@@ -3,15 +3,16 @@ package endpoint
 import (
 	"context"
 	"encoding/json"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
-	"github.com/reina0721/dokidoki/backend/contracts/transport"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/site/stagingsecrets/internal/read"
-	"github.com/reina0721/dokidoki/backend/kernel/operation"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/site/stagingsecrets/internal/read"
+	"github.com/reina0721/dokidoki/backend/kernel/operation"
 )
 
 type secretIdentity struct {
@@ -176,7 +177,7 @@ func TestSecretReadAuditFollowsBothAuthorizationAndRead(t *testing.T) {
 			id := operation.Info{CorrelationID: operation.NewCorrelationID()}
 			rec := readAudit(func(ctx context.Context, e audit.Event) error {
 				got, _ := operation.From(ctx)
-				if got != id || e.Action != readAction || e.Actor != audit.UUID("console-user") || e.Object.String() != "" {
+				if got != id || e.Action != audit.Define("stagingsecrets.read") || e.Actor != audit.UUID("console-user") || e.Object.String() != "" {
 					t.Fatal("untrusted actor, secret identifier or lost request context")
 				}
 				steps = append(steps, string(e.Outcome))

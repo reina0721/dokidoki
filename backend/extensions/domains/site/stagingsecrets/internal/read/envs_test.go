@@ -61,7 +61,7 @@ func TestSDKFailuresPreserveOnlyCancellationAndSafeOwnerText(t *testing.T) {
 			return "private-value", true, cause
 		}))
 		values, err := s.Staging(t.Context())
-		if values != nil || err == nil || err.Error() != string(fetchFailed) || Message(err) != string(fetchFailed) {
+		if values != nil || err == nil || err.Error() != FetchFailed.Error() {
 			t.Fatal("failure did not preserve safe staging envelope")
 		}
 		for _, stop := range []error{context.Canceled, context.DeadlineExceeded} {
@@ -81,10 +81,10 @@ func (*absentClient) GetString(context.Context, string) (string, bool, error) {
 
 func TestTypedNilReaderUsesOwnerAvailabilityFailure(t *testing.T) {
 	s := New("dev", "staging", (*absentClient)(nil))
-	if s.Availability() != unavailable {
+	if s.Availability() != Unavailable {
 		t.Fatal("typed-nil dependency advertised availability")
 	}
-	if values, err := s.Staging(t.Context()); values != nil || Message(err) != string(unavailable) {
+	if values, err := s.Staging(t.Context()); values != nil || err != Unavailable {
 		t.Fatal("unexpected missing reader envelope")
 	}
 }
