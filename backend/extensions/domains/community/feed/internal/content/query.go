@@ -2,7 +2,6 @@ package content
 
 import (
 	"context"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feed/internal/http"
 )
 
 type Subject = struct {
@@ -21,38 +20,43 @@ type Feed struct {
 	Identity Identity
 }
 
-func (s *Feed) Content(ctx context.Context, actor, token, group string, page, size int64) httpapi.FeedReply {
-	reply := httpapi.FeedReply{IsLonely: false, Message: "获取动态内容失败，参数不合法"}
+type Outcome uint8
+
+const (
+	InvalidPage Outcome = iota
+	SessionRejected
+	AuthorReadFailed
+	NoAuthors
+	ContentReadFailed
+	PageLoaded
+)
+
+type Page struct {
+	Outcome Outcome
+	Grouped bool
+	Count   int64
+	Rows    []map[string]any
+	Cause   error
+}
+
+func (s *Feed) Content(ctx context.Context, actor, token, group string, page, size int64) Page {
 	if page < 0 || size < 1 || size > 200 {
-		return reply
+		return Page{Outcome: InvalidPage}
 	}
 	ok, err := s.Identity.ValidSession(ctx, Subject{UUID: actor}, token)
 	if !ok || err != nil {
-		reply.Message = "获取动态内容失败，非法用户"
-		return reply
+		return Page{Outcome: SessionRejected, Cause: err}
 	}
 	authors, err := s.Store.Authors(ctx, actor, group)
-	if err != nil || len(authors) == 0 {
-		reason, empty, failed := "noFollowing", "你没有关注任何用户", "获取动态内容失败，查询用户关注的用户失败"
-		if group != "" {
-			reason, empty, failed = "noUserInFeedGroup", "你选择动态分组中没有用户", "获取动态内容失败，查询动态分组中的用户失败"
-		}
-		reply.IsLonely = map[string]bool{reason: true}
-		if err != nil {
-			reply.Message = failed
-			return reply
-		}
-		reply.Success, reply.Message, reply.Result = true, empty, httpapi.FeedContent{Content: []map[string]any{}}
-		return reply
+	if err != nil {
+		return Page{Outcome: AuthorReadFailed, Grouped: group != "", Cause: err}
+	}
+	if len(authors) == 0 {
+		return Page{Outcome: NoAuthors, Grouped: group != ""}
 	}
 	count, rows, err := s.Store.Content(ctx, authors, page, size)
 	if err != nil {
-		reply.Message = "获取动态内容失败，查询视频数据失败"
-		return reply
+		return Page{Outcome: ContentReadFailed, Cause: err}
 	}
-	reply.Success, reply.Message, reply.Result = true, "获取动态内容成功", httpapi.FeedContent{Count: count, Content: rows}
-	if count == 0 {
-		reply.Message = "获取动态内容成功，长度为零"
-	}
-	return reply
+	return Page{Outcome: PageLoaded, Count: count, Rows: rows}
 }

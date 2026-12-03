@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feed/internal/content"
 	"math"
 	"net/http"
 	"net/url"
@@ -17,7 +18,7 @@ type JSON interface {
 	Write(http.ResponseWriter, any)
 }
 type Content interface {
-	Content(context.Context, string, string, string, int64, int64) FeedReply
+	Content(context.Context, string, string, string, int64, int64) content.Page
 }
 
 func Handler(s Content, cookie Cookies, codec JSON) http.HandlerFunc {
@@ -32,7 +33,7 @@ func Handler(s Content, cookie Cookies, codec JSON) http.HandlerFunc {
 			}
 		}
 		c := cookie.Read(r)
-		codec.Write(w, s.Content(r.Context(), c.UUID, c.Token, q.Get("feedGroupUuid"), page, communityPageSize(q, cookie)))
+		codec.Write(w, renderContent(s.Content(r.Context(), c.UUID, c.Token, q.Get("feedGroupUuid"), page, communityPageSize(q, cookie))))
 	}
 }
 func communityPageSize(q url.Values, cookie Cookies) int64 {
