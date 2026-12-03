@@ -1,6 +1,6 @@
 # 发行依赖底账
 
-从全部 41 个 `extension.json`、六份 `profile.json` 与叶内生产 Go 文件复核。四象限在目录上已经隔离，问题出在能力边和传递的数据。判定及改造见[边界审计](boundaries.md)，迁移与替换实验证据见[存储迁移](storage-migration.md)。[回专题总览](README.md)
+批次 0 基线从全部 41 个 `extension.json`、六份 `profile.json` 与叶内生产 Go 文件复核。四象限在目录上已经隔离，问题出在能力边和传递的数据。判定及改造见[边界审计](boundaries.md)，迁移与替换实验证据见[存储迁移](storage-migration.md)。[批次 10 六发行完整对账](evidence/10-retirements.md) · [回专题总览](README.md)
 
 ## 导入图
 

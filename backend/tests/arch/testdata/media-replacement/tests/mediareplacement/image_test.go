@@ -20,7 +20,7 @@ import (
 // This peer accepts a JSON grant request. Its wire format and filenames differ from Cloudflare's multipart interface.
 func TestSiteReplacesImageGrantProviderAndCancels(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
-	type request struct{ Kind, Subject string }
+	type request struct{ Kind, Subject, Planned string }
 	var mu sync.Mutex
 	var attempts []request
 	var mode string
@@ -36,7 +36,7 @@ func TestSiteReplacesImageGrantProviderAndCancels(t *testing.T) {
 			t.Error(err)
 			return
 		}
-		q := request{message.Kind, message.Subject}
+		q := request{message.Kind, message.Subject, message.Name}
 		mu.Lock()
 		attempts = append(attempts, q)
 		current := mode
@@ -53,8 +53,8 @@ func TestSiteReplacesImageGrantProviderAndCancels(t *testing.T) {
 		case "reject":
 			w.WriteHeader(http.StatusServiceUnavailable)
 		default:
-			if message.Name == "" {
-				message.Name = q.Kind + "-" + q.Subject
+			if current == "mismatch" {
+				message.Name = "unrelated-name"
 			}
 			if err := json.NewEncoder(w).Encode(struct{ URL, Filename string }{"https://images.invalid/" + q.Kind, message.Name}); err != nil {
 				t.Error(err)
@@ -96,6 +96,10 @@ func TestSiteReplacesImageGrantProviderAndCancels(t *testing.T) {
 	mu.Unlock()
 	assertBytes(avatar, "local", `{"success":false,"message":"上传失败，无法生成图片上传 URL，请重新上传头像"}`)
 	mu.Lock()
+	mode = "mismatch"
+	mu.Unlock()
+	assertBytes(avatar, "local", `{"success":false,"message":"上传失败，无法生成图片上传 URL，请重新上传头像"}`)
+	mu.Lock()
 	mode = "cancel"
 	mu.Unlock()
 	reqCtx, cancel := context.WithCancel(ctx)
@@ -129,7 +133,7 @@ func TestSiteReplacesImageGrantProviderAndCancels(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	want := []request{{"avatar", "17"}, {"video", "17"}, {"group", "actor"}, {"avatar", "17"}, {"avatar", "17"}}
+	want := []request{{"avatar", "17", "avatar-17"}, {"video", "17", "video-17"}, {"group", "actor", "group-actor"}, {"avatar", "17", "avatar-17~2"}, {"avatar", "17", "avatar-17~3"}, {"avatar", "17", "avatar-17~4"}}
 	if !slices.Equal(attempts, want) {
 		t.Fatalf("requests %v, want %v", attempts, want)
 	}

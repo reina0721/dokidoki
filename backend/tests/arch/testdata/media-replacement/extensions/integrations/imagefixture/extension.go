@@ -15,25 +15,9 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 )
 
-type Avatar interface {
-	AvatarUpload(context.Context, int64) (string, string, error)
-}
-type VideoCover interface {
-	VideoCover(context.Context, int64) (string, string, error)
-}
-type GroupCover interface {
-	GroupCover(context.Context, string) (string, string, error)
-}
-
 type Planned interface {
 	PlanImage(context.Context, string, string) (string, time.Time, time.Time, error)
 	SignImage(context.Context, string, time.Time) (string, error)
-}
-type Ports struct {
-	Planned    Planned
-	Avatar     Avatar
-	VideoCover VideoCover
-	GroupCover GroupCover
 }
 type Inputs struct {
 	Endpoint string
@@ -44,27 +28,10 @@ func Load(ctx context.Context, s config.Section) (string, error) {
 	endpoint, _ := s.Lookup("IMAGE_FIXTURE_ENDPOINT")
 	return endpoint, ctx.Err()
 }
-func Bind(in Inputs) (ports Ports, err error) {
-	return Ports{Planned: &planner{Inputs: in}, Avatar: avatar{in}, VideoCover: video{in}, GroupCover: group{in}}, nil
+func Bind(in Inputs) (planned Planned, err error) {
+	return &planner{Inputs: in}, nil
 }
 
-type avatar struct{ Inputs }
-type video struct{ Inputs }
-type group struct{ Inputs }
-
-func (s avatar) AvatarUpload(ctx context.Context, id int64) (string, string, error) {
-	return s.grant(ctx, "avatar", strconv.FormatInt(id, 10))
-}
-func (s video) VideoCover(ctx context.Context, id int64) (string, string, error) {
-	return s.grant(ctx, "video", strconv.FormatInt(id, 10))
-}
-func (s group) GroupCover(ctx context.Context, owner string) (string, string, error) {
-	return s.grant(ctx, "group", owner)
-}
-
-func (s Inputs) grant(ctx context.Context, kind, subject string) (string, string, error) {
-	return s.sign(ctx, kind, subject, "")
-}
 func (s Inputs) sign(ctx context.Context, kind, subject, name string) (string, string, error) {
 	body, err := json.Marshal(struct{ Kind, Subject, Name string }{kind, subject, name})
 	if err != nil {

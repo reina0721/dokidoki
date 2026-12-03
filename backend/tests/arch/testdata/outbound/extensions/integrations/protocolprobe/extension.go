@@ -15,8 +15,9 @@ import (
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 )
 
-type Avatar interface {
-	AvatarUpload(context.Context, int64) (string, string, error)
+type PlannedImages interface {
+	PlanImage(context.Context, string, string) (string, time.Time, time.Time, error)
+	SignImage(context.Context, string, time.Time) (string, error)
 }
 type Request = struct{ Length, Metadata string }
 type Grant = struct{ Location string }
@@ -70,7 +71,7 @@ func checkIndex(ctx context.Context, reader Search, writer Index) error {
 	return search()
 }
 
-func Register(out spi.UnitSink, c *http.Client, images Avatar, stream Stream, reader Search, writer Index) error {
+func Register(out spi.UnitSink, c *http.Client, images PlannedImages, stream Stream, reader Search, writer Index) error {
 	return out.Add(host.Unit{ID: "integrations.protocolprobe.run", Start: func(ctx context.Context, _ host.ResourceScope, _ host.TaskScope) error {
 		if c.Timeout != 0 {
 			return errors.New("provider changed the client timeout")
@@ -85,7 +86,12 @@ func Register(out spi.UnitSink, c *http.Client, images Avatar, stream Stream, re
 			return nil
 		}
 		imageCtx, cancel := context.WithTimeout(ctx, timeout(mode))
-		url, id, imageErr := images.AvatarUpload(imageCtx, 17)
+		id, issued, expires, err := images.PlanImage(imageCtx, "avatar", "17")
+		if err != nil || !strings.HasPrefix(id, "avatar-17-") || expires.Sub(issued) != 660*time.Second {
+			cancel()
+			return errors.New("unexpected planned avatar name or expiry")
+		}
+		url, imageErr := images.SignImage(imageCtx, id, expires)
 		cancel()
 		streamCtx, cancel := context.WithTimeout(ctx, timeout(mode))
 		grant, streamErr := stream.Reserve(streamCtx, Request{Length: "8", Metadata: "name ZmlsZQ=="})
@@ -96,7 +102,7 @@ func Register(out spi.UnitSink, c *http.Client, images Avatar, stream Stream, re
 			if err := checkIndex(ctx, reader, writer); err != nil {
 				return err
 			}
-			if imageErr != nil || url != base+"/direct" || !strings.HasPrefix(id, "avatar-17-") || streamErr != nil || loc != base+"/upload" {
+			if imageErr != nil || url != base+"/direct" || streamErr != nil || loc != base+"/upload" {
 				return fmt.Errorf("success results: %v %v", imageErr, streamErr)
 			}
 		case "refused":

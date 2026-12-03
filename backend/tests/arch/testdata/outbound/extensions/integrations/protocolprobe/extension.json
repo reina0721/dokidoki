@@ -21,7 +21,7 @@
           }
         },
         {
-          "name": "images.avatar",
+          "name": "images.planned",
           "range": {
             "major": 1,
             "minMinor": 0,

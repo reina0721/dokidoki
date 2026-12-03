@@ -75,7 +75,7 @@
         {
           "name": "assets.group-cover",
           "version": "1.0.0",
-          "from": "ports.Images"
+          "from": "ports.CoverIssuer"
         }
       ]
     }

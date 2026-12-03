@@ -10,7 +10,7 @@
   "units": [
     {
       "id": "integrations.cfimages.sign",
-      "register": "BindSources",
+      "register": "BindPlanned",
       "load": "Load",
       "config": [
         "IMAGE_SIGNING_DEPENDENCY_POLICY",
@@ -20,22 +20,7 @@
       ],
       "provides": [
         {
-          "name": "images.avatar",
-          "version": "1.0.0",
-          "from": "result.Avatar"
-        },
-        {
-          "name": "images.video-cover",
-          "version": "1.0.0",
-          "from": "result.VideoCover"
-        },
-        {
-          "name": "images.group-cover",
-          "version": "1.0.0",
-          "from": "result.GroupCover"
-        },
-        {
-          "from": "result.Planned",
+          "from": "planned",
           "name": "images.planned",
           "version": "1.0.0"
         }

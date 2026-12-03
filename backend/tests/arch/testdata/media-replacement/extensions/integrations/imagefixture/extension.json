@@ -26,24 +26,9 @@
       ],
       "provides": [
         {
-          "name": "images.avatar",
-          "version": "1.0.0",
-          "from": "ports.Avatar"
-        },
-        {
-          "name": "images.video-cover",
-          "version": "1.0.0",
-          "from": "ports.VideoCover"
-        },
-        {
-          "name": "images.group-cover",
-          "version": "1.0.0",
-          "from": "ports.GroupCover"
-        },
-        {
           "name": "images.planned",
           "version": "1.0.0",
-          "from": "ports.Planned"
+          "from": "planned"
         }
       ]
     }

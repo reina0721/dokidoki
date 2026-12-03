@@ -23,7 +23,7 @@ func TestVideoAcceptsIndependentUploadAndSearchProviders(t *testing.T) {
 	}
 	hashConsumers := func() map[string]string {
 		hashes := map[string]string{}
-		for _, leaf := range []string{"video/videos", "identity/avatars", "community/feedgroups"} {
+		for _, leaf := range []string{"video/videos", "identity/avatars", "library/assets", "community/feedgroups"} {
 			for name, digest := range archiveHashes(t, filepath.Join(f.dir, "extensions/domains", leaf), func(string) bool { return true }) {
 				hashes[leaf+"/"+name] = digest
 			}

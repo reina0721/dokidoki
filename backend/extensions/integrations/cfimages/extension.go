@@ -59,3 +59,9 @@ func BindSources(in Inputs) (result Outputs, err error) {
 	signer := client.NewWithSources(in.Settings, in.Client, gate, in.Clock, in.Random)
 	return Outputs{Planned: signer, Avatar: signer, VideoCover: signer, GroupCover: signer}, nil
 }
+
+// BindPlanned publishes the reservation-first signer used by the asset ledger.
+func BindPlanned(in Inputs) (planned api.Planned, err error) {
+	ports, err := BindSources(in)
+	return ports.Planned, err
+}
