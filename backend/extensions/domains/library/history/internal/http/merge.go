@@ -15,7 +15,11 @@ type Cookies interface {
 	Read(*http.Request) struct{ UID, UUID, Token, Email, BootstrapHint string }
 	DecimalPrefix(string) (int64, bool)
 }
+type ListWriter interface {
+	WriteList(http.ResponseWriter, *http.Request, func() any, any)
+}
 type Handlers struct {
+	Lists   ListWriter
 	Service history.Service
 	Cookies Cookies
 	JSON    JSON

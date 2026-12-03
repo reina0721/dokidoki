@@ -1,6 +1,9 @@
 package httpapi
 
-import "net/http"
+import (
+	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/history"
+	"net/http"
+)
 
 func (h Handlers) uid(raw string) int64 {
 	uid, ok := h.Cookies.DecimalPrefix(raw)
@@ -11,5 +14,12 @@ func (h Handlers) uid(raw string) int64 {
 }
 func (h Handlers) Filter(w http.ResponseWriter, r *http.Request) {
 	c := h.Cookies.Read(r)
-	h.JSON.Write(w, renderList(h.Service.History(r.Context(), h.uid(c.UID), c.Token, r.URL.Query().Get("videoTitle"))))
+	build := func() any {
+		return renderList(h.Service.History(r.Context(), h.uid(c.UID), c.Token, r.URL.Query().Get("videoTitle")))
+	}
+	if h.Lists != nil {
+		h.Lists.WriteList(w, r, build, renderList(history.Listing{Outcome: history.ReadFailed}))
+		return
+	}
+	h.JSON.Write(w, build())
 }

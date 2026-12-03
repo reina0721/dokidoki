@@ -17,6 +17,7 @@ type Registry struct {
 	labelsMu         sync.RWMutex
 	dependencyLabels map[string]string
 	events           *prometheus.CounterVec
+	retired          *prometheus.CounterVec
 	latency          *prometheus.HistogramVec
 	inflight         *prometheus.GaugeVec
 	spans            *prometheus.CounterVec
@@ -30,6 +31,9 @@ func New() *Registry {
 		events: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "dokidoki_observations_total", Help: "Completed observations by signal, operation and outcome.",
 		}, []string{"signal", "operation", "outcome"}),
+		retired: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "dokidoki_read_cache_evicted_bytes_total", Help: "Backing bytes discarded from a bounded read cache.",
+		}, []string{"read_model"}),
 		latency: prometheus.NewHistogramVec(prometheus.HistogramOpts{
 			Name: "dokidoki_operation_duration_seconds", Help: "Elapsed time of completed operations.",
 			Buckets: []float64{.001, .005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5, 10, 20, 30},
@@ -41,7 +45,7 @@ func New() *Registry {
 			Name: "dokidoki_trace_export_spans_total", Help: "Spans by final export outcome.",
 		}, []string{"outcome"}),
 	}
-	local.MustRegister(m.events, m.latency, m.inflight, m.spans)
+	local.MustRegister(m.events, m.retired, m.latency, m.inflight, m.spans)
 	m.handler = promhttp.HandlerFor(local, promhttp.HandlerOpts{DisableCompression: true, MaxRequestsInFlight: 2})
 	return m
 }
@@ -67,6 +71,15 @@ func (m *Registry) Record(_ context.Context, s telemetry.Sample) {
 	}
 	m.events.WithLabelValues(s.Signal, s.Operation, s.Outcome).Inc()
 	m.latency.WithLabelValues(s.Signal, s.Operation).Observe(s.Duration.Seconds())
+}
+
+// Add implements the optional language-level counter facet. Only the declared
+// measurement may create a series; no caller-controlled label is exported.
+func (m *Registry) Add(_ context.Context, n int64, attrs ...telemetry.Attr) {
+	if n <= 0 || len(attrs) != 1 || attrs[0] != (telemetry.Attr{Name: "counter", Value: "video.detail.evicted_bytes"}) {
+		return
+	}
+	m.retired.WithLabelValues("video.detail").Add(float64(n))
 }
 
 func (m *Registry) Active(_ context.Context, signal string, delta int64) {

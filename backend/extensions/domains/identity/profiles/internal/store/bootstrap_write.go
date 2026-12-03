@@ -21,7 +21,7 @@ func (s Registration) Seed(tx context.Context, uuid string, uid int64, username 
 		return errors.New("profile initialization requires the registration transaction")
 	}
 	info := bson.M{"UUID": uuid, "uid": uid, "username": username, "label": bson.A{}, "userLinkedAccounts": bson.A{},
-		"isUpdatedAfterReview": true, "editDateTime": created, "createDateTime": created, "__v": 0}
+		"_publicDetailRevision": int64(1), "isUpdatedAfterReview": true, "editDateTime": created, "createDateTime": created, "__v": 0}
 	if nickname != nil {
 		info["userNickname"] = *nickname
 	}

@@ -193,7 +193,7 @@ func TestReviewLockAndArchiveAreAtomicAcrossTransactions(t *testing.T) {
 	if err := w.Tx.Within(ctx, approve); err != nil {
 		t.Fatal(err)
 	}
-	if err := live.FindOne(ctx, bson.M{"_id": original, "pendingReview": false, "_reviewIndexLock": bson.M{"$type": 10}}).Err(); err != nil {
+	if err := live.FindOne(ctx, bson.M{"_id": original, "pendingReview": false, "_publicDetailRevision": int64(1), "_reviewIndexLock": bson.M{"$type": 10}}).Err(); err != nil {
 		t.Fatal("original null lock lost", err)
 	}
 	if _, err := archives.InsertOne(ctx, bson.M{"videoId": 10}); err != nil {
@@ -202,7 +202,7 @@ func TestReviewLockAndArchiveAreAtomicAcrossTransactions(t *testing.T) {
 	if err := w.Tx.Within(ctx, remove); !errors.Is(err, publication.ErrArchive) {
 		t.Fatal(err)
 	}
-	if err := live.FindOne(ctx, bson.M{"_id": original, "pendingReview": false, "_reviewIndexLock": bson.M{"$type": 10}}).Err(); err != nil {
+	if err := live.FindOne(ctx, bson.M{"_id": original, "pendingReview": false, "_publicDetailRevision": int64(1), "_reviewIndexLock": bson.M{"$type": 10}}).Err(); err != nil {
 		t.Fatal("duplicate archive changed live row", err)
 	}
 	if _, err := archives.DeleteOne(ctx, bson.M{"videoId": 10}); err != nil {

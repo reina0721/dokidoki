@@ -34,7 +34,7 @@ func (w Writer) LockVideo(tx context.Context, id int64, publicOnly bool) (Locked
 }
 
 func (v LockedVideo) Approve(tx context.Context) error {
-	_, err := v.collection.UpdateOne(tx, v.selector, bson.M{"$set": bson.M{"pendingReview": false}})
+	_, err := v.collection.UpdateOne(tx, v.selector, bson.M{"$set": bson.M{"pendingReview": false}, "$inc": bson.M{"_publicDetailRevision": int64(1)}})
 	return err
 }
 

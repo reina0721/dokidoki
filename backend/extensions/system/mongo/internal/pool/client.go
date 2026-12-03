@@ -14,6 +14,11 @@ func clientOptions(cfg Config) *options.ClientOptions {
 		SetMaxPoolSize(cfg.MaxPoolSize).SetMinPoolSize(0).SetMaxConnIdleTime(90 * time.Second).
 		SetTimeout(cfg.Timeout).SetServerSelectionTimeout(cfg.Timeout).SetConnectTimeout(cfg.Timeout).
 		SetReadPreference(readpref.SecondaryPreferred())
+	// Bound concurrent handshakes as well as checked-out connections. An explicit
+	// positive URI setting remains a deployment choice.
+	if opts.MaxConnecting == nil || *opts.MaxConnecting == 0 {
+		opts.SetMaxConnecting(2)
+	}
 	if cfg.AppName != "" {
 		opts.SetAppName(cfg.AppName)
 	}
