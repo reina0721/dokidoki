@@ -41,7 +41,7 @@
           "to": "in.Accounts"
         },
         {
-          "name": "images.group-cover",
+          "name": "assets.group-cover",
           "range": "1.0",
           "to": "in.Images"
         },
@@ -131,6 +131,11 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Clock"
+        },
+        {
+          "name": "assets.references",
+          "range": "1.0",
+          "to": "in.References"
         }
       ],
       "provides": [

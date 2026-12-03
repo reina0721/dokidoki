@@ -17,3 +17,17 @@ type Avatar interface {
 func BindAvatar(in ImageInputs) (avatar Avatar, err error) {
 	return issue.Images{Adapter: in.Adapter, Journal: in.Journal}, nil
 }
+
+type Covers struct {
+	Group interface {
+		GroupCover(context.Context, string) (string, string, error)
+	}
+	Video interface {
+		VideoCover(context.Context, int64) (string, string, error)
+	}
+}
+
+func BindCovers(in ImageInputs) (out Covers, err error) {
+	svc := issue.Images{Adapter: in.Adapter, Journal: in.Journal}
+	return Covers{Group: svc, Video: svc}, nil
+}

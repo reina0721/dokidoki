@@ -11,6 +11,7 @@
     "domains.accounts.store",
     "domains.accounts.subject",
     "domains.assets.avatars",
+    "domains.assets.covers",
     "domains.assets.store",
     "domains.avatars.http",
     "domains.blocking.content-policy",

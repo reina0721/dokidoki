@@ -18,6 +18,12 @@ type Images struct {
 func (s Images) AvatarUpload(ctx context.Context, uid int64) (string, string, error) {
 	return s.sign(ctx, "avatar", strconv.FormatInt(uid, 10))
 }
+func (s Images) VideoCover(ctx context.Context, uid int64) (string, string, error) {
+	return s.sign(ctx, "video-cover", strconv.FormatInt(uid, 10))
+}
+func (s Images) GroupCover(ctx context.Context, id string) (string, string, error) {
+	return s.sign(ctx, "group-cover", id)
+}
 func (s Images) sign(ctx context.Context, purpose, owner string) (string, string, error) {
 	name, now, expiry, err := s.Adapter.PlanImage(ctx, purpose, owner)
 	if err != nil {

@@ -73,7 +73,7 @@
           "from": "ports.Blocking"
         },
         {
-          "name": "images.group-cover",
+          "name": "assets.group-cover",
           "version": "1.0.0",
           "from": "ports.Images"
         }

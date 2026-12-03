@@ -89,6 +89,34 @@
           ]
         }
       ]
+    },
+    {
+      "id": "domains.assets.covers",
+      "register": "BindCovers",
+      "requires": [
+        {
+          "to": "in.Adapter",
+          "name": "images.planned",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Journal",
+          "name": "assets.journal",
+          "range": "1.0"
+        }
+      ],
+      "provides": [
+        {
+          "from": "out.Group",
+          "name": "assets.group-cover",
+          "version": "1.0.0"
+        },
+        {
+          "from": "out.Video",
+          "name": "assets.video-cover",
+          "version": "1.0.0"
+        }
+      ]
     }
   ]
 }

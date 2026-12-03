@@ -5,6 +5,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/publication"
+	"strconv"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -33,8 +34,13 @@ type UploaderProfiles interface {
 	CheckUploader(context.Context, string) error
 }
 
+type AssetReferences interface {
+	Attach(context.Context, string, string, string, string, string) error
+	Mark(context.Context, string, string) error
+}
 type Writer struct {
-	IDs interface {
+	References AssetReferences
+	IDs        interface {
 		AllocateVideoID(context.Context) (int64, error)
 	}
 	Clock    clock.Source
@@ -77,7 +83,10 @@ func (w Writer) SaveVideoUpload(ctx context.Context, uid int64, token string, su
 
 		document["videoId"], document["uploaderId"], document["uploaderUUID"] = id, uid, uuid
 		_, err = w.DB.Database().Collection("videos").InsertOne(tx, document)
-		return err
+		if err != nil || w.References == nil {
+			return err
+		}
+		return w.References.Attach(tx, strconv.FormatInt(uid, 10), "video-cover", "video/"+strconv.FormatInt(id, 10), "cover", submission.Image)
 	})
 	return id, err
 }

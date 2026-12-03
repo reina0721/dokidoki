@@ -11,6 +11,14 @@ import (
 )
 
 func (g *FeedGroups) Edit(ctx context.Context, owner, id, name, cover string) (bson.M, error) {
+	var row bson.M
+	err := g.withCover(ctx, owner, id, cover, func(tx context.Context) error { var e error; row, e = g.edit(tx, owner, id, name, cover); return e })
+	if err != nil {
+		return nil, err
+	}
+	return row, nil
+}
+func (g *FeedGroups) edit(ctx context.Context, owner, id, name, cover string) (bson.M, error) {
 	now := clock.Now(g.Clock).UnixMilli()
 	where := bson.M{"feedGroupUuid": id, "feedGroupCreatorUuid": owner}
 	set := bson.M{"feedGroupName": name, "customCover": cover, "isUpdatedAfterReview": true, "editDateTime": now}
@@ -42,11 +50,35 @@ func (g *FeedGroups) Approve(ctx context.Context, id string) (acknowledged, chan
 	return r.Acknowledged, r.ModifiedCount > 0, nil
 }
 func (g *FeedGroups) DeleteOwned(ctx context.Context, id, owner string) error {
-	_, err := g.collection().DeleteOne(ctx, bson.M{"feedGroupUuid": id, "feedGroupCreatorUuid": owner})
+	_, _, err := g.delete(ctx, bson.M{"feedGroupUuid": id, "feedGroupCreatorUuid": owner}, id)
 	return err
 }
 func (g *FeedGroups) AdminDelete(ctx context.Context, id string) (acknowledged, changed bool, err error) {
-	r, err := g.collection().DeleteOne(ctx, bson.M{"feedGroupUuid": id})
+	return g.delete(ctx, bson.M{"feedGroupUuid": id}, id)
+}
+func (g *FeedGroups) delete(ctx context.Context, filter bson.M, id string) (ack, changed bool, err error) {
+	if g.References != nil {
+		err = g.Tx.Within(ctx, func(tx context.Context) error {
+			var deleted struct {
+				Owner string `bson:"feedGroupCreatorUuid"`
+			}
+			e := g.collection().FindOneAndDelete(tx, filter, options.FindOneAndDelete().SetProjection(bson.M{"feedGroupCreatorUuid": 1})).Decode(&deleted)
+			if errors.Is(e, mongo.ErrNoDocuments) {
+				changed = false
+				return nil
+			}
+			if e != nil {
+				return e
+			}
+			changed = true
+			if deleted.Owner == "" {
+				return nil
+			}
+			return g.References.Detach(tx, deleted.Owner, "group-cover", "group/"+id, "cover")
+		})
+		return err == nil, err == nil && changed, err
+	}
+	r, err := g.collection().DeleteOne(ctx, filter)
 	if err != nil || r == nil {
 		return false, false, err
 	}

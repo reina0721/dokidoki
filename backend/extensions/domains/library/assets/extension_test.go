@@ -38,11 +38,17 @@ func TestImageBindingsNamespaceOwnerAndPurpose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	covers, err := assets.BindCovers(in)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		purpose, owner string
 		call           func() (string, string, error)
 	}{
 		{"avatar", "17", func() (string, string, error) { return avatar.AvatarUpload(t.Context(), 17) }},
+		{"video-cover", "17", func() (string, string, error) { return covers.Video.VideoCover(t.Context(), 17) }},
+		{"group-cover", "actor", func() (string, string, error) { return covers.Group.GroupCover(t.Context(), "actor") }},
 	} {
 		b.issued = false
 		dest, name, err := tc.call()

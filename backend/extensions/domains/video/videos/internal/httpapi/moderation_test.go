@@ -10,6 +10,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -35,6 +36,10 @@ func TestVideoManagementMongo(t *testing.T) {
 	es := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
+		if r.URL.Path == "/media-sign" {
+			fmt.Fprint(w, `{"success":true,"result":{"uploadURL":"https://fixture.test/send"}}`)
+			return
+		}
 		if r.URL.Query().Get("refresh") != "true" {
 			t.Error("missing refresh")
 		}
@@ -64,13 +69,15 @@ func TestVideoManagementMongo(t *testing.T) {
 		http.NotFound(w, r)
 	}))
 	defer es.Close()
-	server := fixtures.StartWithConfig(t, "dev", db, map[string]string{"ELASTICSEARCH_CLUSTER_HOST": es.URL, "ELASTICSEARCH_ADMIN_USERNAME": "user", "ELASTICSEARCH_ADMIN_PASSWORD": "pass", "ELASTICSEARCH_VIDEO_INDEX": "videos"})
+	server := fixtures.StartWithConfig(t, "dev", db, map[string]string{"CF_IMAGES_ENDPOINT_URL": es.URL + "/media-sign", "CF_IMAGES_TOKEN": "test", "ELASTICSEARCH_CLUSTER_HOST": es.URL, "ELASTICSEARCH_ADMIN_USERNAME": "user", "ELASTICSEARCH_ADMIN_PASSWORD": "pass", "ELASTICSEARCH_VIDEO_INDEX": "videos"})
 	const cookies = "uid=6; token=session; uuid=forged"
 	call := func(method, path, body, cookie string, success bool) map[string]any {
 		t.Helper()
 		return testsupport.CallSiteJSON(t, server.Client(), server.URL, method, path, body, cookie, success)
 	}
 	request := `{"title":"Song","videoPart":[{"id":0,"videoPartTitle":"Part","link":"test-link"}],"image":"cover","uploaderId":6,"duration":3.5,"videoCategory":"music","copyright":"original","originalAuthor":"Author","originalLink":"source","pushToFeed":false,"ensureOriginal":true,"videoTagList":[{"tagId":7,"tagNameList":[{"lang":"ja","tagName":[{"name":"歌","isDefault":true}]}]}]}`
+	cover := call("GET", "/video/cover/preUpload", "", cookies, true)["result"].(map[string]any)["fileName"].(string)
+	request = strings.Replace(request, `"image":"cover"`, `"image":`+strconv.Quote(cover), 1)
 	bad := call("POST", "/video/upload", "{}", "uid=6; token=stale", false)
 	if bad["message"] != "上传时携带的参数不正确或搜索引擎客户端未连接" {
 		t.Fatal(bad)
@@ -79,6 +86,9 @@ func TestVideoManagementMongo(t *testing.T) {
 	call("POST", "/video/upload", strings.Replace(request, `"uploaderId":6`, `"uploaderId":5`, 1), cookies, false)
 	call("POST", "/video/upload", strings.Replace(request, `"isDefault":true`, `"other":true`, 1), cookies, false)
 	got := call("POST", "/video/upload", request, cookies, true)
+	if e := db.Collection("media-asset-references").FindOne(ctx, bson.M{"purpose": "video-cover", "owner": "6", "source": "pending"}).Err(); e != nil {
+		t.Fatal("submitted controlled cover missing", e)
+	}
 	if got["videoId"] != float64(10) {
 		t.Fatal("reserved/recovered sequence", got)
 	}

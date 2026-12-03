@@ -303,7 +303,7 @@
           "to": "in.JSON"
         },
         {
-          "name": "images.video-cover",
+          "name": "assets.video-cover",
           "range": "1.0",
           "to": "in.CoverImages"
         },
@@ -547,6 +547,11 @@
           "name": "profiles.uploader-check",
           "range": "1.0",
           "to": "in.Profiles"
+        },
+        {
+          "name": "assets.references",
+          "range": "1.0",
+          "to": "in.References"
         }
       ]
     },

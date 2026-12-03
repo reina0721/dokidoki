@@ -17,7 +17,13 @@ type Accounts interface {
 		UUID string
 	}, error)
 }
+type AssetReferences interface {
+	Attach(context.Context, string, string, string, string, string) error
+	Detach(context.Context, string, string, string, string) error
+}
 type FeedGroups struct {
+	References AssetReferences
+
 	Clock    clock.Source
 	Database Database
 	Accounts Accounts
@@ -43,8 +49,10 @@ func (g *FeedGroups) Create(ctx context.Context, owner, id, name, cover string, 
 		return err
 	}
 	now := clock.Now(g.Clock).UnixMilli()
-	_, err = g.collection().InsertOne(ctx, bson.M{"feedGroupUuid": id, "feedGroupCreatorUuid": owner, "feedGroupName": name, "customCover": cover, "uuidList": members, "isUpdatedAfterReview": true, "editDateTime": now, "createDateTime": now, "__v": 0})
-	return err
+	return g.withCover(ctx, owner, id, cover, func(ctx context.Context) error {
+		_, err := g.collection().InsertOne(ctx, bson.M{"feedGroupUuid": id, "feedGroupCreatorUuid": owner, "feedGroupName": name, "customCover": cover, "uuidList": members, "isUpdatedAfterReview": true, "editDateTime": now, "createDateTime": now, "__v": 0})
+		return err
+	})
 }
 func (g *FeedGroups) List(ctx context.Context, owner string) ([]bson.M, error) {
 	fields := bson.M{"feedGroupUuid": 1, "feedGroupName": 1, "feedGroupCreatorUuid": 1, "uuidList": 1, "customCover": 1, "editDateTime": 1, "createDateTime": 1}
@@ -60,4 +68,16 @@ func (g *FeedGroups) List(ctx context.Context, owner string) ([]bson.M, error) {
 		}
 	}
 	return rows, err
+}
+
+func (g *FeedGroups) withCover(ctx context.Context, owner, id, cover string, write func(context.Context) error) error {
+	if g.References == nil {
+		return write(ctx)
+	}
+	return g.Tx.Within(ctx, func(tx context.Context) error {
+		if err := write(tx); err != nil {
+			return err
+		}
+		return g.References.Attach(tx, owner, "group-cover", "group/"+id, "cover", cover)
+	})
 }
