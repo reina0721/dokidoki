@@ -43,14 +43,21 @@ func TestManualCommentWritesCheckOriginAfterProof(t *testing.T) {
 	id := float64(2)
 	in := Input{ID: "000000000000000000000002", VideoID: &id, Route: "1"}
 	for _, token := range []string{"", "expired", "valid"} {
+		vote, removal := VoteNoSession, RemoveNoSession
+		if token == "expired" {
+			vote, removal = VoteUnverified, RemoveUnverified
+		}
+		if token == "valid" {
+			vote, removal = VoteOriginRejected, RemoveOriginRejected
+		}
 		for _, down := range []bool{false, true} {
 			for _, active := range []bool{false, true} {
-				if r := s.Vote(t.Context(), 4, token, in, down, active); r.Success || r.Message != "评论投票失败，用户校验未通过" {
+				if r := s.Vote(t.Context(), 4, token, in, down, active); r != vote {
 					t.Fatal(r)
 				}
 			}
 		}
-		if r := s.Remove(t.Context(), 4, token, in, false); r.Success || r.Message != "删除视频评论失败，用户校验未通过" {
+		if r := s.Remove(t.Context(), 4, token, in, false); r.State != removal {
 			t.Fatal(r)
 		}
 	}

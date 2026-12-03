@@ -13,13 +13,13 @@ func (h handlers) removals(out transport.Routes) error {
 			return
 		}
 		c := h.cookies.Read(r)
-		h.json.Write(w, Reply(h.service.Remove(r.Context(), h.integer(c.UID), c.Token, discussion.Input(in), false)))
+		h.json.Write(w, renderRemoval(r.Context(), h.service.Remove(r.Context(), h.integer(c.UID), c.Token, discussion.Input(in), false)))
 	}
 	if err := h.add(out, "DELETE", "/video/comment/deleteSelfComment", self); err != nil {
 		return err
 	}
 	admin := h.guarded(true, "管理员删除视频评论失败，用户校验未通过", "管理员删除视频评论失败，参数不合法", func(in Input) bool { return h.validation.ValidDTO(in, "VideoID", "Route") }, func(w http.ResponseWriter, r *http.Request, actor Subject, in Input) {
-		h.json.Write(w, Reply(h.service.Remove(r.Context(), *actor.UID, h.cookies.Read(r).Token, discussion.Input(in), true)))
+		h.json.Write(w, renderRemoval(r.Context(), h.service.Remove(r.Context(), *actor.UID, h.cookies.Read(r).Token, discussion.Input(in), true)))
 	})
 	return h.add(out, "DELETE", "/video/comment/adminDeleteComment", transport.CookieMutation(admin).ServeHTTP)
 }

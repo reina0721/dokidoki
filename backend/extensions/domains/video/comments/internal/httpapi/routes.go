@@ -67,7 +67,7 @@ func (h handlers) guarded(byUID bool, rejection, bad string, valid func(Input) b
 func Register(out transport.Routes, s discussion.Service, v Validator, auth Guard, cookies Cookies, codec JSON) error {
 	h := handlers{service: s, validation: v, auth: auth, cookies: cookies, json: codec}
 	emit := h.guarded(false, "视频评论发送失败，用户校验未通过", "视频评论发送失败，视频评论数据错误", func(in Input) bool { return ValidComment(v, in) }, func(w http.ResponseWriter, r *http.Request, actor Subject, in Input) {
-		codec.Write(w, Reply(s.EmitComment(r.Context(), actor.UUID, discussion.Input(in))))
+		codec.Write(w, renderEmission(s.EmitComment(r.Context(), actor.UUID, discussion.Input(in))))
 	})
 	if err := h.add(out, "POST", "/video/comment/emit", transport.CookieMutation(emit).ServeHTTP); err != nil {
 		return err
@@ -88,5 +88,5 @@ func (h handlers) list(w http.ResponseWriter, r *http.Request) {
 	}
 	size, _ := h.cookies.DecimalPrefix(q.Get("pageSize"))
 	c := h.cookies.Read(r)
-	h.json.Write(w, Reply(h.service.Comments(r.Context(), h.integer(q.Get("videoId")), page, size, c.UUID, c.Token)))
+	h.json.Write(w, renderList(h.service.Comments(r.Context(), h.integer(q.Get("videoId")), page, size, c.UUID, c.Token)))
 }

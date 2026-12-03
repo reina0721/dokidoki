@@ -4,40 +4,53 @@ import (
 	"context"
 	"errors"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
-	"github.com/reina0721/dokidoki/backend/contracts/transport"
 )
 
-func (s Service) Remove(ctx context.Context, uid int64, token string, in Input, admin bool) Result {
-	prefix := ""
-	if admin {
-		prefix = "管理员"
-	}
+func (s Service) Remove(ctx context.Context, uid int64, token string, in Input, admin bool) Removal {
+
 	if !s.Validation.ValidDTO(in, "VideoID", "Route") {
-		return Result{Message: prefix + "删除视频评论失败，参数不合法"}
+		return Removal{State: RemoveInvalid, AsAdmin: admin}
 	}
 	if token == "" {
-		return Result{Message: prefix + "删除视频评论失败，用户校验未通过"}
+		return Removal{State: RemoveNoSession, AsAdmin: admin}
 	}
 	uuid, _, err := s.Accounts.ProfileAccount(ctx, Subject{UID: &uid}, token)
 	if err != nil {
-		return Result{Message: prefix + "删除视频评论失败，用户校验未通过"}
+		return Removal{State: RemoveUnverified, AsAdmin: admin}
 	}
 	if !admin && !admission.AllowOrigin(ctx, s.Admission, admission.Guarded) {
-		transport.ReportResult(ctx, transport.BusinessFailure)
-		return Result{Message: "删除视频评论失败，用户校验未通过"}
+		return Removal{State: RemoveOriginRejected, AsAdmin: admin}
 	}
 	err = s.Store.RemoveComment(ctx, uuid, uid, *in.VideoID, in.Route, admin)
 	if errors.Is(err, ErrCommentOwner) {
-		return Result{Message: "删除视频评论失败，只能删除自己的评论"}
+		return Removal{State: NotOwner, AsAdmin: admin}
 	}
 	if errors.Is(err, ErrCommentNotFound) {
-		return Result{Message: prefix + "删除视频评论失败，检索视频评论结果为空或长度超过限制"}
+		return Removal{State: MissingComment, AsAdmin: admin}
 	}
 	if err != nil {
-		return Result{Message: prefix + "删除视频评论时出错：无法存储记录"}
+		return Removal{State: ArchiveFailed, AsAdmin: admin}
 	}
-	return Result{Success: true, Message: prefix + "删除视频评论成功"}
+	return Removal{State: Removed, AsAdmin: admin}
 }
 
 var ErrCommentOwner = errors.New("comment belongs to another user")
 var ErrCommentNotFound = errors.New("comment not found")
+
+type RemovalState uint8
+
+const (
+	RemoveInvalid RemovalState = iota
+	RemoveNoSession
+	RemoveUnverified
+	RemoveOriginRejected
+	NotOwner
+	MissingComment
+	ArchiveFailed
+	Removed
+)
+
+type Removal struct {
+	State   RemovalState
+	AsAdmin bool
+}

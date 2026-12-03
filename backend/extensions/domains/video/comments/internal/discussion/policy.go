@@ -37,29 +37,29 @@ type Service struct {
 	Validation Validator
 }
 
-func (s Service) mayPost(ctx context.Context, id float64, actor string) (int64, string) {
+func (s Service) mayPost(ctx context.Context, id float64, actor string) (int64, PostState) {
 	_, uid, err := s.Accounts.ProfileAccount(ctx, Subject{UUID: actor}, "")
 	if err != nil || uid <= 0 {
-		return 0, "评论发送失败，获取发送者 UID 失败。"
+		return 0, ActorUnavailable
 	}
 	author, err := s.Videos.PostingAuthor(ctx, id)
 	if err != nil {
-		return 0, "评论发送失败，检查视频是否被屏蔽失败"
+		return 0, VideoUnavailable
 	}
 	_, authorUID, err := s.Accounts.ProfileAccount(ctx, Subject{UUID: author}, "")
 	if err != nil || authorUID <= 0 {
-		return 0, "评论发送失败，检查视频是否被屏蔽失败"
+		return 0, AuthorUnavailable
 	}
 	blocked, byOther, _, err := s.Blocking.BlockRelations(ctx, actor, author, authorUID)
 	switch {
 	case err != nil:
-		return 0, "评论发送失败，检查视频是否被屏蔽失败"
+		return 0, RelationUnavailable
 	case byOther:
-		return 0, "评论发送失败，用户被其他用户屏蔽"
+		return 0, BlockedByAuthor
 	case blocked:
-		return 0, "评论发送失败，用户已屏蔽上传者"
+		return 0, AuthorBlocked
 	}
-	return uid, ""
+	return uid, MayPost
 }
 
 type Validator interface{ ValidDTO(any, ...string) bool }
@@ -69,10 +69,22 @@ type Input struct {
 	ID      string
 	Route   string `validate:"required"`
 }
-type Result struct {
-	Success           bool
-	Message           string
-	VideoComment      map[string]any
-	VideoCommentList  *[]map[string]any
-	VideoCommentCount *int64
+type PostState uint8
+
+const (
+	MayPost PostState = iota
+	ActorUnavailable
+	VideoUnavailable
+	AuthorUnavailable
+	RelationUnavailable
+	BlockedByAuthor
+	AuthorBlocked
+	InsertFailed
+	Sent
+	SenderUnresolved
+)
+
+type Emission struct {
+	State   PostState
+	Comment map[string]any
 }

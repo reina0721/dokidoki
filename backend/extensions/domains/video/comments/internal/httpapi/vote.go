@@ -19,7 +19,7 @@ func (h handlers) votes(out transport.Routes) error {
 				return
 			}
 			c := h.cookies.Read(req)
-			h.json.Write(w, Reply(h.service.Vote(req.Context(), h.integer(c.UID), c.Token, discussion.Input(in), r.down, r.active)))
+			h.json.Write(w, renderVote(req.Context(), h.service.Vote(req.Context(), h.integer(c.UID), c.Token, discussion.Input(in), r.down, r.active)))
 		}); err != nil {
 			return err
 		}

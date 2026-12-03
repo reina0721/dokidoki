@@ -3,7 +3,6 @@ package discussion
 import (
 	"context"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
-	"github.com/reina0721/dokidoki/backend/contracts/transport"
 
 	"encoding/hex"
 	"math"
@@ -11,29 +10,28 @@ import (
 
 const maxExactInteger = 1<<53 - 1
 
-func (s Service) Vote(ctx context.Context, uid int64, token string, in Input, down, active bool) Result {
+func (s Service) Vote(ctx context.Context, uid int64, token string, in Input, down, active bool) VoteState {
 	if !validCommentID(in.ID) || in.VideoID == nil || *in.VideoID < 1 || *in.VideoID > float64(maxExactInteger) || math.Trunc(*in.VideoID) != *in.VideoID {
-		return Result{Message: "评论投票失败，参数异常"}
+		return VoteInvalid
 	}
 	if token == "" {
-		return Result{Message: "评论投票失败，用户校验未通过"}
+		return VoteNoSession
 	}
 	uuid, _, err := s.Accounts.ProfileAccount(ctx, Subject{UID: &uid}, token)
 	if err != nil {
-		return Result{Message: "评论投票失败，用户校验未通过"}
+		return VoteUnverified
 	}
 	if !admission.AllowOrigin(ctx, s.Admission, admission.Guarded) {
-		transport.ReportResult(ctx, transport.BusinessFailure)
-		return Result{Message: "评论投票失败，用户校验未通过"}
+		return VoteOriginRejected
 	}
 	changed, err := s.Store.Vote(ctx, int64(*in.VideoID), uid, uuid, in.ID, down, active)
 	if err != nil {
-		return Result{Message: "评论投票失败，请重试"}
+		return VoteFailed
 	}
 	if !changed {
-		return Result{Message: "评论投票状态未改变"}
+		return VoteUnchanged
 	}
-	return Result{Success: true, Message: "评论投票更新成功"}
+	return VoteChanged
 }
 
 func validCommentID(id string) bool {
@@ -44,3 +42,15 @@ func validCommentID(id string) bool {
 	_, err := hex.Decode(decoded[:], []byte(id))
 	return err == nil
 }
+
+type VoteState uint8
+
+const (
+	VoteInvalid VoteState = iota
+	VoteNoSession
+	VoteUnverified
+	VoteOriginRejected
+	VoteFailed
+	VoteUnchanged
+	VoteChanged
+)
