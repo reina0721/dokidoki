@@ -1,6 +1,6 @@
 # 批次 11　Mongo 序列和稳定插入键
 
-`system.mongo.adapters` 继续提供 `mongo.adapters@1`，并从同一单元提供 `mongo.sequence@1` 和 `mongo.stable-key@1`。完整发行把窄端口注入实际写入者。Mongo 适配器负责在调用方给出的数据库和上下文中更新一条序列并读回新值，或将稳定摘要转换为 BSON ObjectID。业务域继续决定更新键、初始值、恢复来源、可表示范围和冲突处置。[能力清单](../../../../backend/extensions/system/mongo/extension.json) · [注册入口](../../../../backend/extensions/system/mongo/adapters.go) · [驱动实现](../../../../backend/extensions/system/mongo/api/sequence.go)
+`system.mongo.adapters` 继续提供 `mongo.adapters@1`，并从同一单元提供 `mongo.sequence@1` 和 `mongo.stable-key@1`。完整发行把窄端口注入实际写入者。Mongo 适配器负责在调用方给出的数据库和上下文中更新一条序列并读回新值，或将稳定摘要转换为 BSON ObjectID。业务域继续决定更新键、初始值、恢复来源、可表示范围和冲突处置。[能力清单](../../../../backend/extensions/system/mongo/extension.json) · [注册入口](../../../../backend/extensions/system/mongo/adapters.go) · [驱动实现](https://github.com/reina0721/dokidoki/blob/142908c623abd573bf72ae14a5c212aea559058c/backend/extensions/system/mongo/api/sequence.go)
 
 ## 五种取号契约
 
@@ -30,4 +30,4 @@
 
 历史和分组的旧手工构造可以省略 `Keys` 字段。三个生成点均通过零值安全的 `naturalkey.Resolve` 选择已注入提供者或原算法。Mongo 只在首次插入时使用推导的主键，读取已有主键不要求重新推导。回切无需重写集合、字段、历史时间或索引，也无需配置环境变量。[手工构造实测](../../../../backend/extensions/domains/library/history/internal/store/watch_index_test.go) · [可选提供者调用次数](../../../../backend/contracts/infra/naturalkey/digest_test.go) · [分批计划](../implementation.md)
 
-2026-12-02 在测试专用副本集的独立临时库运行 9 个包。每个测试执行两轮，66 次顶层测试通过，无失败或跳过。驱动专项另外验证：未开启 upsert 时缺行返回原 `mongo.ErrNoDocuments`，事务中已读回的新值可随事务回滚，已取消上下文不会推进序列。serverfull 与 minimal 的生成一致性检查均通过。这些结果属于批次开发验证。[驱动专项](../../../../backend/extensions/system/mongo/api/sequence_test.go) · [去值测试索引](../../../../backend/.cache/architecture-evidence/foundation-review/11/mongo-tests.txt)
+2026-12-02 在测试专用副本集的独立临时库运行 9 个包。每个测试执行两轮，66 次顶层测试通过，无失败或跳过。驱动专项另外验证：未开启 upsert 时缺行返回原 `mongo.ErrNoDocuments`，事务中已读回的新值可随事务回滚，已取消上下文不会推进序列。serverfull 与 minimal 的生成一致性检查均通过。这些结果属于批次开发验证。[驱动专项](https://github.com/reina0721/dokidoki/blob/142908c623abd573bf72ae14a5c212aea559058c/backend/extensions/system/mongo/api/sequence_test.go) · [去值测试索引](../../../../backend/.cache/architecture-evidence/foundation-review/11/mongo-tests.txt)

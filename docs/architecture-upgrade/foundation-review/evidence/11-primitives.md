@@ -1,6 +1,6 @@
 # 批次 11 · 时间、随机与持久键
 
-本批新增 `system.primitives.clock`、`system.primitives.random` 两个可独立选择的单元。五类取号与两种自然键写入复用已有 `system.mongo.adapters`。系统提供取值能力，消费叶持有业务日、字段、输入顺序、重试和事务边界。所有调用均在实例装配时注入。[提供者清单](../../../../backend/extensions/system/primitives/extension.json) · [Mongo 窄适配](../../../../backend/extensions/system/mongo/api/sequence.go) · [生成图的消费断言](../../../../backend/extensions/catalog/serverfull/catalog_test.go)
+本批新增 `system.primitives.clock`、`system.primitives.random` 两个可独立选择的单元。五类取号与两种自然键写入复用已有 `system.mongo.adapters`。系统提供取值能力，消费叶持有业务日、字段、输入顺序、重试和事务边界。所有调用均在实例装配时注入。[提供者清单](../../../../backend/extensions/system/primitives/extension.json) · [Mongo 窄适配](https://github.com/reina0721/dokidoki/blob/142908c623abd573bf72ae14a5c212aea559058c/backend/extensions/system/mongo/api/sequence.go) · [生成图的消费断言](../../../../backend/extensions/catalog/serverfull/catalog_test.go)
 
 | 消费方 | 可核对的行为 |
 |---|---|

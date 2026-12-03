@@ -52,7 +52,7 @@ dokidoki/
 | 2 | 全部生产叶具名输入/输出/槽，六发行瘦身与编译 | **已签收**。41 叶、117 单元逐叶落地，六发行解析图与原版一致。94 单元站点 161,742 B，20 域逐域物理移除；三个目标 15 件实物、同库四轮新旧回切通过。[首迁](evidence/02-binding.md) · [身份与平台](evidence/02-identity-platform.md) · [社区、视频与个人库](evidence/02-community-video-library.md) · [系统与集成](evidence/02-system-integrations.md) · [瘦身](evidence/02-compaction.md) · [物理移除](evidence/02-domain-removal.md) · [发行与回切](evidence/02-release.md) |
 | 3 | 20 域语义用例、旧字节呈现与删叶表达净退 | **已签收**。20 域、392 个生产 Go 文件通过表达守卫；逐叶物理移除、冷编译、检查词条及请求幸存路由，20/20 通过。完整兼容套件 318 条测试事件全部通过，五个命令完成同库四轮回切。[身份](evidence/03-identity.md) · [社区、视频与个人库](evidence/03-content.md) · [站点](evidence/03-site.md) · [源码与实物守卫](evidence/03-guards.md) · [回切](evidence/03-release.md) |
 | 4 | 消除三条主动折返，供应商端口与预算中立 | **已签收**。三条实际折返清零，包含未选单元的声明图及六发行解析图通过。被动证明、审计日志命令、按适配器归属的预算、逻辑机密及图片、上传、搜索、索引替换均经实际消费者验证。完整兼容套件 319 条测试通过，五个原生命令同库四轮回切通过。[证明与日志](evidence/04-controls.md) · [预算与机密](evidence/04-vendor.md) · [媒体协议](evidence/04-media-ports.md) · [图与类型守卫](evidence/04-guards.md) · [发行回切](evidence/04-release.md) |
-| 5 | 存储维护动作、就绪、取号与原生适配边界 | 进行中。写库就绪检查已接入 serverfull，缺提供者在配置前拒绝，物理删除原生 Mongo 后替代实现的 200/503 已实测。六发行检查通过。[就绪检查](evidence/05-readiness.md) |
+| 5 | 存储维护动作、就绪、取号与原生适配边界 | **已签收**。写库探针、保留与索引报告、可恢复修复和七个域内取号或历史键消费者完成迁移。六发行通过，五个命令同库四轮回切；两个方向强杀后均从第一组续作并实查全部 90 组楼层。批次 5 限期条目归零。[就绪](evidence/05-readiness.md) · [报告](evidence/05-maintenance-actions.md) · [修复与权限](evidence/05-repair.md) · [取号与摘要](evidence/05-native-storage.md) · [实物及中断恢复](evidence/05-release.md) |
 | 6 | 私有仓储、跨域组合查询及物理替换 | 待实施 |
 | 7 | 视频公共读模型、回源合并及有界 L1 | 待实施 |
 | 8 | 观看记录的有界合并与持久确认 | 待实施 |
