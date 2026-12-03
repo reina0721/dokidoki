@@ -104,19 +104,19 @@ func (r Reader) FilterBrowsingHistory(ctx context.Context, uid int64, title stri
 }
 
 type Card = struct {
-	ObjectID    json.RawMessage `json:"_id,omitempty"`
-	Anchor      json.RawMessage `json:"anchor,omitempty"`
-	Category    json.RawMessage `json:"category,omitempty"`
-	Description json.RawMessage `json:"description,omitempty"`
-	Duration    json.RawMessage `json:"duration,omitempty"`
-	ID          json.RawMessage `json:"id,omitempty"`
-	Image       json.RawMessage `json:"image,omitempty"`
-	LastUpdated json.RawMessage `json:"lastUpdateDateTime,omitempty"`
-	Title       json.RawMessage `json:"title,omitempty"`
-	UID         json.RawMessage `json:"uid,omitempty"`
-	UploadDate  json.RawMessage `json:"uploadDate,omitempty"`
-	Uploader    json.RawMessage `json:"uploader,omitempty"`
-	UploaderID  json.RawMessage `json:"uploaderId,omitempty"`
-	VideoID     json.RawMessage `json:"videoId,omitempty"`
-	Watched     json.RawMessage `json:"watchedCount,omitempty"`
+	ObjectID    json.RawMessage
+	Anchor      json.RawMessage
+	Category    json.RawMessage
+	Description json.RawMessage
+	Duration    json.RawMessage
+	ID          json.RawMessage
+	Image       json.RawMessage
+	LastUpdated json.RawMessage
+	Title       json.RawMessage
+	UID         json.RawMessage
+	UploadDate  json.RawMessage
+	Uploader    json.RawMessage
+	UploaderID  json.RawMessage
+	VideoID     json.RawMessage
+	Watched     json.RawMessage
 }

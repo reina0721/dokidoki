@@ -43,12 +43,12 @@ type Identities struct{ Accounts, Privacy Identity }
 func Subjects() (ports Identities, err error) { return Identities{}, nil }
 
 type PageRow = struct {
-	ID       json.RawMessage `json:"_id,omitempty"`
-	Avatar   json.RawMessage `json:"avatar,omitempty"`
-	Created  json.RawMessage `json:"followingCreateTime,omitempty"`
-	UID      json.RawMessage `json:"uid,omitempty"`
-	Nickname json.RawMessage `json:"userNickname,omitempty"`
-	Username json.RawMessage `json:"username,omitempty"`
+	ID       json.RawMessage
+	Avatar   json.RawMessage
+	Created  json.RawMessage
+	UID      json.RawMessage
+	Nickname json.RawMessage
+	Username json.RawMessage
 }
 type fact string
 

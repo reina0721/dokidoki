@@ -2,24 +2,28 @@ package relations
 
 import (
 	"encoding/json"
+	"errors"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
 )
 
-type failure struct{ code, message string }
+type failure struct {
+	code  string
+	cause error
+}
 
-func (f failure) Error() string               { return f.message }
+func (f failure) Error() string               { return f.cause.Error() }
 func (f failure) RelationshipFailure() string { return f.code }
 
 var (
-	ErrOriginDenied   = failure{"origin", "relationship origin denied"}
-	ErrFollowTarget   = failure{"target", "follow target not found"}
-	ErrFollowSelf     = failure{"self", "self follow"}
-	ErrFollowExists   = failure{"exists", "already following"}
-	ErrFollowMissing  = failure{"missing", "missing or ambiguous relationship"}
-	ErrFollowArchive  = failure{"archive", "could not archive relationship"}
-	ErrFollowPrivate  = failure{"private", "relationship list is private"}
-	ErrInvalidSession = failure{"session", "invalid relationship session"}
+	ErrOriginDenied   = failure{"origin", errors.New("relationship origin denied")}
+	ErrFollowTarget   = failure{"target", errors.New("follow target not found")}
+	ErrFollowSelf     = failure{"self", errors.New("self follow")}
+	ErrFollowExists   = failure{"exists", errors.New("already following")}
+	ErrFollowMissing  = failure{"missing", errors.New("missing or ambiguous relationship")}
+	ErrFollowArchive  = failure{"archive", errors.New("could not archive relationship")}
+	ErrFollowPrivate  = failure{"private", errors.New("relationship list is private")}
+	ErrInvalidSession = failure{"session", errors.New("invalid relationship session")}
 )
 
 func failed(err error, cause failure) bool {
@@ -34,10 +38,10 @@ func failed(err error, cause failure) bool {
 // fields stay absent and an explicit JSON null is retained, including for
 // left-joined followings that have no matching profile.
 type Row = struct {
-	ID       json.RawMessage `json:"_id,omitempty"`
-	Avatar   json.RawMessage `json:"avatar,omitempty"`
-	Created  json.RawMessage `json:"followingCreateTime,omitempty"`
-	UID      json.RawMessage `json:"uid,omitempty"`
-	Nickname json.RawMessage `json:"userNickname,omitempty"`
-	Username json.RawMessage `json:"username,omitempty"`
+	ID       json.RawMessage
+	Avatar   json.RawMessage
+	Created  json.RawMessage
+	UID      json.RawMessage
+	Nickname json.RawMessage
+	Username json.RawMessage
 }

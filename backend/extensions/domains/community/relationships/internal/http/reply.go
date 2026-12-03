@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"encoding/json"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/internal/relations"
 )
@@ -66,7 +67,7 @@ func renderPage(r relations.Page) FeedReply {
 	}
 	switch r.State {
 	case relations.Read:
-		return FeedReply{Success: true, Message: "获取" + kind + "成功", TotalCount: &r.Count, Result: r.Rows}
+		return FeedReply{Success: true, Message: "获取" + kind + "成功", TotalCount: &r.Count, Result: listRows(r.Rows)}
 	case relations.InvalidPage:
 		return FeedReply{Message: "获取" + kind + "失败：参数不合法"}
 	case relations.MissingTarget:
@@ -76,4 +77,24 @@ func renderPage(r relations.Page) FeedReply {
 	default:
 		return FeedReply{Message: "获取" + kind + "失败：查询数据失败"}
 	}
+}
+
+type listRow struct {
+	ID       json.RawMessage `json:"_id,omitempty"`
+	Avatar   json.RawMessage `json:"avatar,omitempty"`
+	Created  json.RawMessage `json:"followingCreateTime,omitempty"`
+	UID      json.RawMessage `json:"uid,omitempty"`
+	Nickname json.RawMessage `json:"userNickname,omitempty"`
+	Username json.RawMessage `json:"username,omitempty"`
+}
+
+func listRows(rows []relations.Row) []listRow {
+	if rows == nil {
+		return nil
+	}
+	out := make([]listRow, len(rows))
+	for i, row := range rows {
+		out[i] = listRow(row)
+	}
+	return out
 }

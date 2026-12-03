@@ -48,7 +48,7 @@ func TestHistoryReadCapacity(t *testing.T) {
 		t.Fatal(err)
 	}
 	current := f.Measure(t, "history.current", read)
-	if len(current.Rows) != 32 || current.Rows[0]["id"] != float64(993) {
+	if len(current.Rows) != 32 || current.Rows[0]["ID"] != float64(993) {
 		t.Fatal("history order or number")
 	}
 	f.Compare(t, old, current, 1, 96, 100)
