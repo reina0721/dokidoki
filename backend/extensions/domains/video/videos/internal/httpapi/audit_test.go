@@ -66,7 +66,7 @@ func (s *moderationStore) ChangeIndex(ctx context.Context, _, _ int64, _ string,
 	return s.changed, s.writeErr
 }
 func (*moderationStore) Enabled() bool { return true }
-func (s *moderationStore) Put(context.Context, int64, map[string]any) error {
+func (s *moderationStore) Publish(context.Context, publication.Projection) error {
 	s.indexCalls++
 	return nil
 }

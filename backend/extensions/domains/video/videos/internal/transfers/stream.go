@@ -5,8 +5,10 @@ import (
 	"strconv"
 )
 
+type UploadRequest = struct{ Length, Metadata string }
+type UploadGrant = struct{ Location string }
 type Creator interface {
-	Create(context.Context, string, string) (string, error)
+	Reserve(context.Context, UploadRequest) (UploadGrant, error)
 }
 
 type DecimalReader interface {
@@ -25,5 +27,6 @@ func (s Stream) Reserve(ctx context.Context, rawLength, metadata string) (string
 	if n, ok := s.Numbers.DecimalPrefix(rawLength); ok {
 		length = strconv.FormatInt(n, 10)
 	}
-	return s.Creator.Create(ctx, length, metadata)
+	grant, err := s.Creator.Reserve(ctx, UploadRequest{Length: length, Metadata: metadata})
+	return grant.Location, err
 }

@@ -12,14 +12,10 @@ func (s Service) syncIndex(ctx context.Context, id int64, doc IndexSource, publi
 	if doc.EncodingError != nil {
 		return doc.EncodingError
 	}
-	fields := map[string]any{"kvid": id}
-	for _, f := range []struct {
-		name  string
-		value json.RawMessage
-	}{{"title", doc.Title}, {"description", doc.Description}, {"videoCategory", doc.Category}, {"videoTagList", doc.Tags}} {
-		if f.value != nil {
-			fields[f.name] = f.value
-		}
-	}
-	return s.Index.Put(ctx, id, fields)
+	return s.Index.Publish(ctx, Projection{VideoID: id, Title: doc.Title, Description: doc.Description, Category: doc.Category, Tags: doc.Tags})
+}
+
+type Projection = struct {
+	VideoID                            int64
+	Title, Description, Category, Tags json.RawMessage
 }

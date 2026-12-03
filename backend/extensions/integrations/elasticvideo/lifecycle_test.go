@@ -69,7 +69,7 @@ func TestHostJoinsMetadataOnShutdownAndInitRollback(t *testing.T) {
 					}
 					return fail
 				}})
-				plan.Edges = []host.Edge{{From: sink.unit.ID, To: "consumer", Reason: "elasticvideo.search"}}
+				plan.Edges = []host.Edge{{From: sink.unit.ID, To: "consumer", Reason: "video-search.candidates"}}
 			}
 			app, err := host.New(plan, host.Options{ShutdownTimeout: 2 * time.Second})
 			if err != nil {

@@ -39,9 +39,11 @@ type Ballot = struct {
 type Votes interface {
 	Votes(context.Context, int64, string) (Ballot, error)
 }
+type KeywordQuery = struct{ Keyword string }
+type Candidates = struct{ IDs []int64 }
 type SearchIndex interface {
 	Enabled() bool
-	Search(context.Context, string) ([]int64, error)
+	Candidates(context.Context, KeywordQuery) (Candidates, error)
 }
 type Service struct {
 	Clock       clock.Source

@@ -64,8 +64,8 @@ type recordedIndex struct {
 }
 
 func (i recordedIndex) Enabled() bool { return true }
-func (i recordedIndex) Put(ctx context.Context, id int64, _ map[string]any) error {
-	return i.write(ctx, id, true)
+func (i recordedIndex) Publish(ctx context.Context, p publication.Projection) error {
+	return i.write(ctx, p.VideoID, true)
 }
 func (i recordedIndex) Delete(ctx context.Context, id int64) error { return i.write(ctx, id, false) }
 

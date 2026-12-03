@@ -24,7 +24,7 @@
 
 验证码邮件的可靠发送和运维核查通过 `verification.delivery-statements@1` 接同一数据所有者。`domains.verification.mail` 的可靠绑定在原预留事务中记账，SMTP 适配按一次实际投递提供结果分类。只读运维发行选择投递记录、时钟与独立 Mongo 池。[邮件域绑定](domains/identity/verification/mail_binding.go) · [运维选集](catalog/maildeliveryops/profile.json)
 
-在线审核与删除、视频索引修复任务和运维发行都依赖 `videos.index-intents@1`。视频域拥有业务键、索引语义和按代确认，Mongo 提供事务与连接，ES 集成提供原有写协议。自定义发行若选择 `domains.videos.management-http`，须一并选择 `domains.videos.index-intents` 和 `domains.videos.index-preparation`，以便在启用 ES 时确认证据存储。旧 Go 构造函数仍可使用原签名；生成的站点绑定显式接入账本。长期任务及人工入口在各自发行内运行。[在线绑定](domains/video/videos/extension.json) · [工作进程](catalog/videoindexworker/profile.json) · [运维选集](catalog/videoindexops/profile.json)
+在线审核与删除、视频索引修复任务和运维发行都依赖 `videos.index-intents@1`。视频域拥有业务键、索引语义和按代确认，Mongo 提供事务与连接。索引提供方通过 `video-search.projection@1` 确认具名投影或撤回操作，通过 `video-search.candidates@1` 为搜索返回候选视频 ID。公开可见性仍由视频主库判定。自定义发行若选择 `domains.videos.management-http`，须一并选择 `domains.videos.index-intents` 和 `domains.videos.index-preparation`，以便在启用索引时确认证据存储。旧 Go 构造函数仍可使用原签名；生成的站点绑定显式接入账本。长期任务及人工入口在各自发行内运行。[在线绑定](domains/video/videos/extension.json) · [工作进程](catalog/videoindexworker/profile.json) · [运维选集](catalog/videoindexops/profile.json)
 
 `datamaintain` 选入域提供的 `mongo.inspections@1` 和 `mongo.repairs@1` 声明。`system/mongomaintenance` 接收并执行，域拥有字段、集合和序列规则。HTTP 与 minimal 的构建闭包独立于维护执行器。[维护发行](catalog/datamaintain/profile.json) · [命令与权限](../../docs/architecture-upgrade/foundation-review/evidence/13-maintenance.md)
 
@@ -33,3 +33,5 @@
 高风险用例在业务裁决处显式消费可选 `audit.recorder@1`，普通扩展无需接线。动作和引用种类在 owner 代码中声明为字面量。只在身份已经证明时填写操作者，持久适配器通过生成选集注入平台。部署的保留天数、检索角色、补投文件及运维调级入口见[审计策略与启用](../../docs/architecture-upgrade/foundation-review/evidence/09-audit-policy.md)。
 
 同一视图以语言、词条和模板名选择输出。各资源 ID 的词条可以同名。将每次调用的参数传入 `View.Render`，静态译文字段与参数分别声明。平台在每个实例的 Init 中加载所选资源，编译并校验所有布局和词条。邮件主题可预先计算，HTML 在使用验证码时按上下文转义。[平台接收者](platform/expression/extension.json) · [编译与渲染](../contracts/expression/compile.go)
+
+上传站点选择 `media.resumable-upload@1` 申请视频直传地址。头像、视频封面和动态分组封面分别使用 `images.avatar@1`、`images.video-cover@1` 和 `images.group-cover@1`。选择自有提供方时，可用独立测试中的三种图片签发、TUS、搜索、审核和修复任务验证完整消费链。[视频注册](domains/video/videos/transfer.go) · [可替换适配验收](../tests/arch/media_replacement_test.go)

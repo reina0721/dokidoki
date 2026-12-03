@@ -145,7 +145,7 @@
           "to": "in.Votes"
         },
         {
-          "name": "elasticvideo.search",
+          "name": "video-search.candidates",
           "range": "1.0",
           "to": "in.Search"
         },
@@ -233,7 +233,7 @@
           "to": "in.Tags"
         },
         {
-          "name": "elasticvideo.write",
+          "name": "video-search.projection",
           "range": "1.0",
           "to": "in.Index"
         },
@@ -333,7 +333,7 @@
           "to": "in.CoverImages"
         },
         {
-          "name": "cfstream.create",
+          "name": "media.resumable-upload",
           "range": "1.0",
           "to": "in.Stream"
         },
@@ -425,7 +425,7 @@
           "to": "in.IndexIntents"
         },
         {
-          "name": "elasticvideo.write",
+          "name": "video-search.projection",
           "range": "1.0",
           "to": "in.Index"
         }
@@ -463,7 +463,7 @@
           "to": "in.Transactions"
         },
         {
-          "name": "elasticvideo.write",
+          "name": "video-search.projection",
           "range": "1.0",
           "to": "in.Index"
         },

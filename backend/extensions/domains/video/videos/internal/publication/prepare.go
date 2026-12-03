@@ -65,7 +65,7 @@ type QueuePage struct {
 type Validator interface{ ValidDTO(any, ...string) bool }
 type Index interface {
 	Enabled() bool
-	Put(context.Context, int64, map[string]any) error
+	Publish(context.Context, Projection) error
 	Delete(context.Context, int64) error
 }
 type Queue interface {

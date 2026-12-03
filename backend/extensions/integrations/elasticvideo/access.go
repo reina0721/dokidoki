@@ -100,3 +100,46 @@ func bindAccess(out spi.UnitSink, cfg AccessSettings, client *http.Client, gate 
 	}
 	return readView{r}, writeView{w}, nil
 }
+
+type SearchPorts struct {
+	Candidates  api.CandidateReader
+	Projections api.ProjectionWriter
+}
+
+// BindSearch shares the same credential separation and discovery lifetime as BindManaged.
+func BindSearch(in Inputs) (ports SearchPorts, err error) {
+	bound, err := BindManaged(in)
+	if err != nil {
+		return SearchPorts{}, err
+	}
+	return SearchPorts{Candidates: candidateView{reader: bound.Reader}, Projections: projectionView{writer: bound.Writer}}, nil
+}
+
+type candidateView struct{ reader api.Reader }
+
+func (v candidateView) Enabled() bool { return v.reader.Enabled() }
+func (v candidateView) Candidates(ctx context.Context, in api.Query) (api.Candidates, error) {
+	ids, err := v.reader.Search(ctx, in.Keyword)
+	return api.Candidates{IDs: ids}, err
+}
+
+type projectionView struct{ writer api.Writer }
+
+func (v projectionView) Enabled() bool                              { return v.writer.Enabled() }
+func (v projectionView) Delete(ctx context.Context, id int64) error { return v.writer.Delete(ctx, id) }
+func (v projectionView) Publish(ctx context.Context, p api.Projection) error {
+	doc := map[string]any{"kvid": p.VideoID}
+	if p.Title != nil {
+		doc["title"] = p.Title
+	}
+	if p.Description != nil {
+		doc["description"] = p.Description
+	}
+	if p.Category != nil {
+		doc["videoCategory"] = p.Category
+	}
+	if p.Tags != nil {
+		doc["videoTagList"] = p.Tags
+	}
+	return v.writer.Put(ctx, p.VideoID, doc)
+}

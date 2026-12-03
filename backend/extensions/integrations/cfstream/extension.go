@@ -33,3 +33,19 @@ func Bind(in Inputs) (creator api.Creator, err error) {
 	}
 	return client.NewWithGate(in.Settings, in.Client, gate), nil
 }
+
+// BindReservations supplies the provider-neutral capability used by the site.
+func BindReservations(in Inputs) (reservations api.Reservations, err error) {
+	source, err := Bind(in)
+	if err != nil {
+		return nil, err
+	}
+	return reservationsView{source}, nil
+}
+
+type reservationsView struct{ source api.Creator }
+
+func (v reservationsView) Reserve(ctx context.Context, request api.UploadRequest) (api.UploadGrant, error) {
+	location, err := v.source.Create(ctx, request.Length, request.Metadata)
+	return api.UploadGrant{Location: location}, err
+}

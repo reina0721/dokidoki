@@ -17,7 +17,7 @@ func TestVideoRepairReleaseBoundaries(t *testing.T) {
 		required map[string]string
 	}{
 		{videoindexworker.Catalog(), "domains.videos.index-worker", map[string]string{
-			"videos.index-intents@1": "domains.videos.index-intents", "elasticvideo.write@1": "integrations.elasticvideo.index",
+			"videos.index-intents@1": "domains.videos.index-intents", "video-search.projection@1": "integrations.elasticvideo.index",
 			"mongo.database@1": "system.mongo.pool", "transaction.within@1": "system.mongo.pool", "mongo.adapters@1": "system.mongo.adapters",
 			"time.wait@1": "system.primitives.clock",
 		}},

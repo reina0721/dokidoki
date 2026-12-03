@@ -6,7 +6,7 @@
   "units": [
     {
       "id": "integrations.cfstream.create",
-      "register": "Bind",
+      "register": "BindReservations",
       "load": "Load",
       "config": [
         "VIDEO_UPLOAD_DEPENDENCY_POLICY",
@@ -16,9 +16,9 @@
       ],
       "provides": [
         {
-          "name": "cfstream.create",
+          "name": "media.resumable-upload",
           "version": "1.0.0",
-          "from": "creator"
+          "from": "reservations"
         }
       ],
       "requires": [

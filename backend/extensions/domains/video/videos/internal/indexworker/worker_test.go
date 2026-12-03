@@ -35,8 +35,10 @@ func (s *index) change(id int64, publish bool) error {
 	s.published[id] = publish
 	return nil
 }
-func (s *index) Put(_ context.Context, id int64, _ map[string]any) error { return s.change(id, true) }
-func (s *index) Delete(_ context.Context, id int64) error                { return s.change(id, false) }
+func (s *index) Publish(_ context.Context, p publication.Projection) error {
+	return s.change(p.VideoID, true)
+}
+func (s *index) Delete(_ context.Context, id int64) error { return s.change(id, false) }
 
 func waitStats(t *testing.T, ctx context.Context, l *indexrepair.Ledger, want func(indexrepair.Stats) bool) {
 	t.Helper()

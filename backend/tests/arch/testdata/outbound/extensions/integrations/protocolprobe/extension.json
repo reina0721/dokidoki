@@ -29,7 +29,7 @@
           }
         },
         {
-          "name": "cfstream.create",
+          "name": "media.resumable-upload",
           "range": {
             "major": 1,
             "minMinor": 0,
@@ -37,7 +37,7 @@
           }
         },
         {
-          "name": "elasticvideo.search",
+          "name": "video-search.candidates",
           "range": {
             "major": 1,
             "minMinor": 0,
@@ -45,7 +45,7 @@
           }
         },
         {
-          "name": "elasticvideo.write",
+          "name": "video-search.projection",
           "range": {
             "major": 1,
             "minMinor": 0,

@@ -2,6 +2,7 @@ package protocolprobe
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -17,17 +18,25 @@ import (
 type Avatar interface {
 	AvatarUpload(context.Context, int64) (string, string, error)
 }
+type Request = struct{ Length, Metadata string }
+type Grant = struct{ Location string }
 type Stream interface {
-	Create(context.Context, string, string) (string, error)
+	Reserve(context.Context, Request) (Grant, error)
 }
 
+type Query = struct{ Keyword string }
+type Candidates = struct{ IDs []int64 }
+type Projection = struct {
+	VideoID                            int64
+	Title, Description, Category, Tags json.RawMessage
+}
 type Search interface {
 	Enabled() bool
-	Search(context.Context, string) ([]int64, error)
+	Candidates(context.Context, Query) (Candidates, error)
 }
 type Index interface {
 	Enabled() bool
-	Put(context.Context, int64, map[string]any) error
+	Publish(context.Context, Projection) error
 	Delete(context.Context, int64) error
 }
 
@@ -36,7 +45,8 @@ func checkIndex(ctx context.Context, reader Search, writer Index) error {
 		return errors.New("index disabled")
 	}
 	search := func(want ...int64) error {
-		got, err := reader.Search(ctx, "matrix")
+		result, err := reader.Candidates(ctx, Query{Keyword: "matrix"})
+		got := result.IDs
 		if err != nil {
 			return err
 		}
@@ -48,7 +58,7 @@ func checkIndex(ctx context.Context, reader Search, writer Index) error {
 	if err := search(); err != nil {
 		return err
 	}
-	if err := writer.Put(ctx, 17, map[string]any{"kvid": 17, "title": "matrix"}); err != nil {
+	if err := writer.Publish(ctx, Projection{VideoID: 17, Title: json.RawMessage(`"matrix"`)}); err != nil {
 		return err
 	}
 	if err := search(17); err != nil {
@@ -68,7 +78,7 @@ func Register(out spi.UnitSink, c *http.Client, images Avatar, stream Stream, re
 		base := os.Getenv("LOCAL_UPSTREAM")
 		mode := os.Getenv("MEDIA_SCENARIO")
 		if mode == "untrusted-tls" {
-			if _, err := stream.Create(ctx, "8", "name ZmlsZQ=="); err == nil || !strings.Contains(err.Error(), "certificate") {
+			if _, err := stream.Reserve(ctx, Request{Length: "8", Metadata: "name ZmlsZQ=="}); err == nil || !strings.Contains(err.Error(), "certificate") {
 				return fmt.Errorf("untrusted TLS: %w", err)
 			}
 			fmt.Println("observed", mode)
@@ -78,7 +88,8 @@ func Register(out spi.UnitSink, c *http.Client, images Avatar, stream Stream, re
 		url, id, imageErr := images.AvatarUpload(imageCtx, 17)
 		cancel()
 		streamCtx, cancel := context.WithTimeout(ctx, timeout(mode))
-		loc, streamErr := stream.Create(streamCtx, "8", "name ZmlsZQ==")
+		grant, streamErr := stream.Reserve(streamCtx, Request{Length: "8", Metadata: "name ZmlsZQ=="})
+		loc := grant.Location
 		cancel()
 		switch mode {
 		case "success":

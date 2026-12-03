@@ -79,12 +79,10 @@ type Following = read.Following
 type BlockRelations = read.BlockRelations
 type History = read.History
 type Votes = read.Votes
-type SearchIndex = read.SearchIndex
 type Cookies = httpapi.VideoCookies
 type Codec = httpapi.VideoCodec
 type Queue = publication.Queue
 type TagSnapshots = publication.Snapshots
-type IndexWriter = publication.Index
 type IndexIntents = publication.Intents
 type Validator = publication.Validator
 type ManagementGuard = httpapi.ManagementGuard
@@ -97,7 +95,7 @@ type ReadHTTPInputs struct {
 	Blocking  BlockRelations
 	History   History
 	Votes     Votes
-	Search    SearchIndex
+	Search    read.SearchIndex
 	Cookies   Cookies
 	JSON      Codec
 	Admission admission.Policy
@@ -120,7 +118,7 @@ type ManagementHTTPInputs struct {
 	Profiles     UploaderProfiles
 	ReviewQueue  Queue
 	Tags         TagSnapshots
-	Index        IndexWriter
+	Index        publication.Index
 	Validation   Validator
 	Logger       *slog.Logger
 	Guard        ManagementGuard
@@ -161,7 +159,7 @@ func RegisterReadHTTP(routes transport.Routes, d QueryDeps) error {
 		Blocking:  d.Blocking,
 		History:   d.History,
 		Votes:     d.Votes,
-		Search:    d.Search,
+		Search:    legacySearch(d.Search),
 		Cookies:   d.Cookies,
 		JSON:      d.Codec,
 	})
@@ -176,7 +174,7 @@ func BindReadHTTP(routes transport.Routes, rows api.Reader, accounts Subjects, f
 		Blocking:  blocking,
 		History:   history,
 		Votes:     votes,
-		Search:    search,
+		Search:    legacySearch(search),
 		Cookies:   cookies,
 		JSON:      codec,
 		Admission: policy,
@@ -209,7 +207,7 @@ func RegisterManagementHTTP(routes transport.Routes, d ManagementDeps) error {
 		Profiles:     d.Profiles,
 		ReviewQueue:  d.Queue,
 		Tags:         d.Tags,
-		Index:        d.Index,
+		Index:        legacyProjection(d.Index),
 		Validation:   d.Validator,
 		Logger:       d.Log,
 		Guard:        d.Guard,
@@ -236,7 +234,7 @@ func BindManagementSources(routes transport.Routes, db Database, docs Documents,
 		Profiles:     profiles,
 		ReviewQueue:  queue,
 		Tags:         tags,
-		Index:        index,
+		Index:        legacyProjection(index),
 		Validation:   validator,
 		Logger:       log,
 		Guard:        guard,

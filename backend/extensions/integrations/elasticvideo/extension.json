@@ -6,7 +6,7 @@
   "units": [
     {
       "id": "integrations.elasticvideo.index",
-      "register": "BindManaged",
+      "register": "BindSearch",
       "load": "LoadAccess",
       "config": [
         "VIDEO_INDEX_DEPENDENCY_POLICY",
@@ -22,14 +22,14 @@
       ],
       "provides": [
         {
-          "name": "elasticvideo.search",
+          "name": "video-search.candidates",
           "version": "1.0.0",
-          "from": "result.Reader"
+          "from": "ports.Candidates"
         },
         {
-          "name": "elasticvideo.write",
+          "name": "video-search.projection",
           "version": "1.0.0",
-          "from": "result.Writer"
+          "from": "ports.Projections"
         }
       ],
       "requires": [

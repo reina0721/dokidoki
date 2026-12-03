@@ -34,9 +34,9 @@ func TestServerfullMediaRoutes(t *testing.T) {
 		{"domains.avatars.http", "images.avatar@1", "integrations.cfimages.sign"},
 		{"domains.feedgroups.http", "images.group-cover@1", "integrations.cfimages.sign"},
 		{"domains.videos.transfers", "images.video-cover@1", "integrations.cfimages.sign"},
-		{"domains.videos.transfers", "cfstream.create@1", "integrations.cfstream.create"},
-		{"domains.videos.read-http", "elasticvideo.search@1", "integrations.elasticvideo.index"},
-		{"domains.videos.management-http", "elasticvideo.write@1", "integrations.elasticvideo.index"},
+		{"domains.videos.transfers", "media.resumable-upload@1", "integrations.cfstream.create"},
+		{"domains.videos.read-http", "video-search.candidates@1", "integrations.elasticvideo.index"},
+		{"domains.videos.management-http", "video-search.projection@1", "integrations.elasticvideo.index"},
 	}
 	observed := map[string]map[string]string{}
 	for _, edge := range required {

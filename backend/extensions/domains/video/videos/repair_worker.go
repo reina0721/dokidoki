@@ -28,7 +28,7 @@ type IndexWorkerInputs struct {
 	Database     Database
 	Documents    Documents
 	Transactions transaction.Transactor
-	Index        IndexWriter
+	Index        publication.Index
 	Wait         clock.Waiter
 }
 

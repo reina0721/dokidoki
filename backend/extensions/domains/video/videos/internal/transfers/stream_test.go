@@ -12,8 +12,9 @@ func (lengthParser) DecimalPrefix(s string) (int64, bool) { return 123, s == "12
 
 type reservation func(context.Context, string, string) (string, error)
 
-func (f reservation) Create(ctx context.Context, length, metadata string) (string, error) {
-	return f(ctx, length, metadata)
+func (f reservation) Reserve(ctx context.Context, in UploadRequest) (UploadGrant, error) {
+	loc, err := f(ctx, in.Length, in.Metadata)
+	return UploadGrant{Location: loc}, err
 }
 
 func TestReserveMakesOneRequestWithTheOriginalContextAndMetadata(t *testing.T) {

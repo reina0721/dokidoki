@@ -71,8 +71,8 @@ type upstream struct {
 }
 
 func (u *upstream) Enabled() bool { return true }
-func (u *upstream) Put(ctx context.Context, id int64, doc map[string]any) error {
-	if id != 7 || doc["kvid"] != int64(7) || string(doc["title"].(json.RawMessage)) != `"song"` || len(doc) != 2 {
+func (u *upstream) Publish(ctx context.Context, doc publication.Projection) error {
+	if doc.VideoID != 7 || string(doc.Title) != `"song"` || doc.Description != nil || doc.Category != nil || doc.Tags != nil {
 		return errors.New("unexpected index document")
 	}
 	return u.send(ctx, http.MethodPut)

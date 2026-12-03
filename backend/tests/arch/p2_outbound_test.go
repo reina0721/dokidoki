@@ -209,7 +209,7 @@ func runProtocol(t *testing.T, f *archiveFixture, owner string) outboundSide {
 			}
 		}
 		caller := run.Binding["integrations.protocolprobe.run"]
-		if caller["images.avatar@1"] != "integrations.cfimages.sign" || caller["cfstream.create@1"] != "integrations.cfstream.create" || caller["elasticvideo.search@1"] != "integrations.elasticvideo.index" || caller["elasticvideo.write@1"] != "integrations.elasticvideo.index" {
+		if caller["images.avatar@1"] != "integrations.cfimages.sign" || caller["media.resumable-upload@1"] != "integrations.cfstream.create" || caller["video-search.candidates@1"] != "integrations.elasticvideo.index" || caller["video-search.projection@1"] != "integrations.elasticvideo.index" {
 			t.Fatal("missing actual media owners", caller)
 		}
 		transportResource := "idle HTTP connections"

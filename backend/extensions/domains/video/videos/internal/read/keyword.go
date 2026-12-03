@@ -11,14 +11,14 @@ func (v Service) Search(ctx context.Context, keyword string) Page {
 	if v.SearchIndex == nil || !v.SearchIndex.Enabled() {
 		return Page{State: IndexUnavailable}
 	}
-	ids, err := v.SearchIndex.Search(ctx, keyword)
+	candidates, err := v.SearchIndex.Candidates(ctx, KeywordQuery{Keyword: keyword})
 	if err != nil {
 		return Page{State: IndexFailed, Err: err}
 	}
-	if len(ids) == 0 {
+	if len(candidates.IDs) == 0 {
 		return Page{State: NoMatches}
 	}
-	rows, err := v.Store.ByKeywords(ctx, ids)
+	rows, err := v.Store.ByKeywords(ctx, candidates.IDs)
 	if err != nil {
 		return Page{State: MatchingVideosFailed, Err: err}
 	}

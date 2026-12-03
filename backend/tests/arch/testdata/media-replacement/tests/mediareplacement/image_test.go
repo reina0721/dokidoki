@@ -1,0 +1,132 @@
+package mediareplacement_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/reina0721/dokidoki/backend/tests/compat/fixtures"
+	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+	"go.mongodb.org/mongo-driver/v2/bson"
+)
+
+// This peer accepts a JSON grant request. Its wire format and filenames differ from Cloudflare's multipart interface.
+func TestSiteReplacesImageGrantProviderAndCancels(t *testing.T) {
+	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
+	type request struct{ Kind, Subject string }
+	var mu sync.Mutex
+	var attempts []request
+	var mode string
+	entered, cancelled := make(chan struct{}), make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var q request
+		if r.Method != "POST" || r.URL.Path != "/grant-image" {
+			t.Errorf("unexpected image protocol %s %s", r.Method, r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		if err := json.NewDecoder(r.Body).Decode(&q); err != nil {
+			t.Error(err)
+			return
+		}
+		mu.Lock()
+		attempts = append(attempts, q)
+		current := mode
+		mu.Unlock()
+		switch current {
+		case "cancel":
+			close(entered)
+			select {
+			case <-r.Context().Done():
+				close(cancelled)
+			case <-time.After(5 * time.Second):
+				t.Error("client cancellation did not reach image service")
+			}
+		case "reject":
+			w.WriteHeader(http.StatusServiceUnavailable)
+		default:
+			if err := json.NewEncoder(w).Encode(struct{ URL, Filename string }{"https://images.invalid/" + q.Kind, q.Kind + "-" + q.Subject}); err != nil {
+				t.Error(err)
+			}
+		}
+	}))
+	defer upstream.Close()
+	if _, err := db.Collection("user-auths").InsertOne(ctx, bson.M{"uid": int64(17), "UUID": "actor", "token": "local"}); err != nil {
+		t.Fatal(err)
+	}
+	site := fixtures.StartWithConfig(t, "dev", db, map[string]string{"IMAGE_FIXTURE_ENDPOINT": upstream.URL})
+	call := func(ctx context.Context, route, token string) (*http.Response, error) {
+		rq, err := http.NewRequestWithContext(ctx, "GET", site.URL+route, nil)
+		if err != nil {
+			return nil, err
+		}
+		rq.Header.Set("Cookie", "uuid=actor; uid=17; token="+token)
+		return site.Client().Do(rq)
+	}
+	avatar := "/user/avatar/preUpload"
+	assertBytes := func(route, token, want string) {
+		t.Helper()
+		rs, err := call(ctx, route, token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rs.Body.Close()
+		b, err := io.ReadAll(rs.Body)
+		if err != nil || rs.StatusCode != 200 || rs.Header.Get("Content-Type") != "application/json; charset=utf-8" || string(b) != want+"\n" {
+			t.Fatalf("%s: status=%d type=%q bytes=%q, want %q: %v", route, rs.StatusCode, rs.Header.Get("Content-Type"), b, want, err)
+		}
+	}
+	assertBytes(avatar, "expired", `{"success":false,"message":"上传失败，无法获取上传权限"}`)
+	assertBytes(avatar, "local", `{"success":true,"message":"准备开始上传头像","userAvatarUploadSignedUrl":"https://images.invalid/avatar","userAvatarFilename":"avatar-17"}`)
+	assertBytes("/video/cover/preUpload", "local", `{"message":"获取视频封面图上传预签名 URL 成功","result":{"fileName":"video-17","signedUrl":"https://images.invalid/video"},"success":true}`)
+	assertBytes("/feed/getFeedGroupCoverUploadSignedUrl", "local", `{"success":true,"message":"获取用于上传动态分组封面图的预签名 URL 成功","result":{"fileName":"group-actor","signedUrl":"https://images.invalid/group"}}`)
+	mu.Lock()
+	mode = "reject"
+	mu.Unlock()
+	assertBytes(avatar, "local", `{"success":false,"message":"上传失败，无法生成图片上传 URL，请重新上传头像"}`)
+	mu.Lock()
+	mode = "cancel"
+	mu.Unlock()
+	reqCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	returned := make(chan error, 1)
+	go func() {
+		rs, err := call(reqCtx, avatar, "local")
+		if rs != nil {
+			rs.Body.Close()
+		}
+		returned <- err
+	}()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("image grant never reached the peer")
+	}
+	cancel()
+	select {
+	case err := <-returned:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatal("caller cancellation", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("caller remained blocked")
+	}
+	select {
+	case <-cancelled:
+	case <-time.After(5 * time.Second):
+		t.Fatal("image peer remained blocked")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	want := []request{{"avatar", "17"}, {"video", "17"}, {"group", "actor"}, {"avatar", "17"}, {"avatar", "17"}}
+	if !slices.Equal(attempts, want) {
+		t.Fatalf("requests %v, want %v", attempts, want)
+	}
+}
