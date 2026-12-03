@@ -1,0 +1,69 @@
+# 社区演进全景与交付状态
+
+2026-12-03 已选定四项默认方案。旧 HTTP 短句归叶，独立富邮件发行继续受支持；生产叶统一采用具名 v2，外部 v1 保留严格读者。公开基础行有可靠修订后才启用 L1，权威鉴权和互动写确认点保持原语义。换库先验证社区组合读，强事务组保持单写主。媒体先串通签发、引用与盘点，旧网页 TUS/MPD 和历史外链继续可用。[设计索引](README.md) · [实施顺序](rollout.md) · [签收规程](gates.md)
+
+## 终态仓库树
+
+下图表示批次 10 的交付目标。每项当前是否已接通，以后面的状态表与实测记录为准。
+
+```text
+dokidoki/
+├── backend/
+│   ├── cmd/
+│   │   ├── server/                    HTTP API、上传控制面
+│   │   ├── data-maintenance/          存储维护、资产只读盘点
+│   │   ├── mail-delivery-ops/         邮件未决收据
+│   │   ├── video-index-ops/           积压检查与恢复
+│   │   └── video-index-worker/        持久索引修复
+│   ├── kernel/{bind,graph,host,operation,bus}/   具名槽、任务监督、逆序释放
+│   ├── contracts/{spi,transport,infra,events,expression}/
+│   ├── extensions/
+│   │   ├── assemble/                  装配期类型赋值、冻结与预检
+│   │   ├── catalog/                   serverfull、minimal、datamaintain、
+│   │   │                              maildeliveryops、videoindexops、videoindexworker
+│   │   ├── system/                    原生池、HTTP 宿主、出站预算、观测
+│   │   ├── integrations/              云图片、视频直传、搜索、邮件及机密适配
+│   │   ├── platform/                  准入、审计、表达、校验等跨业务策略
+│   │   └── domains/
+│   │       ├── identity/              账号、头像、邀请、资料、RBAC、验证
+│   │       ├── community/             屏蔽、动态、分组与社交关系
+│   │       ├── library/
+│   │       │   ├── favorites/
+│   │       │   ├── history/           确认落库后返回的观看写合并
+│   │       │   └── assets/            签发、未决、引用和盘点事实
+│   │       ├── video/                 视频公共投影有界缓存，标签、票、评论、弹幕
+│   │       └── site/                  站点问候、探针、控制台机密入口
+│   ├── tools/{extcatalog,workspace,testgate,doccheck,localrelease}/
+│   ├── tests/{arch,compat,support}/
+│   ├── .cache/                        本地构建与隔离验收数据
+│   └── dist/                          已核验的分目标实物
+├── docs/architecture-upgrade/community-evolution/evidence/   分批实测记录
+└── .references/{backend,web,console}/                       固定参考树
+```
+
+业务叶的根入口只接线；按实际协议需要公开语义 API。HTTP 适配、词条、用例、持久化以及热点读写的状态留在本叶 internal。单纯计算、静态呈现不增加 worker 或通用资源注册表。[归位判断](boundaries.md) · [领域表](domain-storage.md)
+
+## 批次签收
+
+| 批次 | 交付点 | 状态与证据 |
+|---|---|---|
+| 0 | 111 条路由及分支、真实值流向、容量与回归反例 | **已签收**。六发行检查和完整 compat 在原版生产代码上通过，后续变更逐分支补候选对照。[路由](evidence/00-route-branches.md) · [身份](evidence/00-identity.md) · [内容](evidence/00-content.md) · [接线](evidence/00-binding.md) · [发行与容量](evidence/00-baseline.md) · [视频并发](evidence/00-video-capacity.md) · [原生回切](evidence/00-rollback.md) |
+| 1 | 严格 v1/v2 读者、具名角色预检及旧发行重生成 | 待实施 |
+| 2 | 全部生产叶具名输入/输出/槽，六发行瘦身与编译 | 待实施 |
+| 3 | 20 域语义用例、旧字节呈现与删叶表达净退 | 待实施 |
+| 4 | 消除三条主动折返，供应商端口与预算中立 | 待实施 |
+| 5 | 存储维护动作、就绪、取号与原生适配边界 | 待实施 |
+| 6 | 私有仓储、跨域组合查询及物理替换 | 待实施 |
+| 7 | 视频公共读模型、回源合并及有界 L1 | 待实施 |
+| 8 | 观看记录的有界合并与持久确认 | 待实施 |
+| 9 | library/assets 接通头像、两类封面、TUS、引用及维护盘点 | 待实施 |
+| 10 | 旧入口清退，六发行、verify、race、release、doccheck 集中验收 | 待实施 |
+
+## 预留能力何时启动
+
+| 能力 | 进入条件 |
+|---|---|
+| Redis L2 / 共享配额 | 至少两个 API 副本；经两段 15 分钟窗口验证源库压力和额外收益，或有明确的跨实例总配额。[热读门槛](hot-reads.md) |
+| PostgreSQL / MySQL 宿主 | 已有迁移事务组、真实隔离目标、两次水位一致的全量对账及反向回放能力，先影子读。[切换与回退](storage-migration.md) |
+| 实时网关 / 背板 | 一个持久生产者和实际版本化客户端；两个活动网关后接背板并验证断线补读。[实时交付](realtime.md) |
+| 第二对象存储 / 独立媒体 worker / 远端销毁 | 有真实协议验证或持续积压；清理需覆盖全部写者、两轮无误判且宽限期确认。当前批次负责账本和只读盘点。[媒体状态机](media.md) |

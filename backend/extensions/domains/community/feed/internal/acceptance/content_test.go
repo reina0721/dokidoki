@@ -69,6 +69,7 @@ func TestFeedContentAndAuthorProjection(t *testing.T) {
 	insert("followings", bson.M{"followerUuid": "one", "followingUuid": "two"})
 	insert("feed-groups", bson.M{"feedGroupUuid": "empty", "feedGroupCreatorUuid": "one", "uuidList": bson.A{}})
 	insert("feed-groups", bson.M{"feedGroupUuid": "group", "feedGroupCreatorUuid": "one", "uuidList": bson.A{"two", "missing-profile"}})
+	insert("feed-groups", bson.M{"feedGroupUuid": "group-only", "feedGroupCreatorUuid": "one", "uuidList": bson.A{"three"}})
 	if d := call("GET", content+"?feedGroupUuid=empty", "", me, 200, true); d["isLonely"].(map[string]any)["noUserInFeedGroup"] != true {
 		t.Fatal(d)
 	}
@@ -78,15 +79,20 @@ func TestFeedContentAndAuthorProjection(t *testing.T) {
 	for i, author := range []string{"two", "two", "two", "missing-profile", "two"} {
 		insert("videos", bson.M{"videoId": i + 1, "uploaderUUID": author, "pendingReview": i == 4, "pushToFeed": false, "uploadDate": i + 1, "title": "V"})
 	}
+	// Three is in a group but is never followed. The original feed bindings
+	// must keep the two author sources distinct even when both find videos.
+	insert("videos", bson.M{"videoId": 6, "uploaderUUID": "three", "pendingReview": false, "pushToFeed": false, "uploadDate": 6, "title": "Group-only video"})
 	insert("blocklists", bson.M{"operatorUUID": "one", "value": "two", "type": "block"})
 	for _, tc := range []struct {
 		path  string
 		count float64
 		ids   []float64
+		nick  string
 	}{
-		{content + "?page=1&pageSize=2", 3, []float64{2, 1}},
-		{content + "?page=2&pageSize=2", 3, []float64{3}},
-		{content + "?feedGroupUuid=group", 4, []float64{3, 2, 1}},
+		{content + "?page=1&pageSize=2", 3, []float64{2, 1}, "Ntwo"},
+		{content + "?page=2&pageSize=2", 3, []float64{3}, "Ntwo"},
+		{content + "?feedGroupUuid=group", 4, []float64{3, 2, 1}, "Ntwo"},
+		{content + "?feedGroupUuid=group-only", 1, []float64{6}, "Nthree"},
 	} {
 		d := call("GET", tc.path, "", me, 200, true)
 		v := d["result"].(map[string]any)
@@ -96,7 +102,7 @@ func TestFeedContentAndAuthorProjection(t *testing.T) {
 		}
 		for i, id := range tc.ids {
 			row := rows[i].(map[string]any)
-			if row["videoId"] != id || row["uploaderNickname"] != "Ntwo" || row["uploaderUUID"] != nil {
+			if row["videoId"] != id || row["uploaderNickname"] != tc.nick || row["uploaderUUID"] != nil {
 				t.Fatal(row)
 			}
 		}

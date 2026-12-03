@@ -109,6 +109,8 @@ docs/architecture-upgrade/                   架构与验收专题
 
 ## 通用后端底座审阅
 
+本轮多人社区与文件传输的终态树、交付进度和逐批证据入口见[社区演进全景](community-evolution/panorama.md)。各专项设计见[社区演进索引](community-evolution/README.md)。
+
 上一轮落地后的基础设施审计从当前工作树核对命名、协议和依赖守卫，并按实际消费者排出可回切的实施批次。[底座全景预览与交付状态](foundation-review/panorama.md) · [审阅总览](foundation-review/README.md) · [漂移对账](foundation-review/drift-ledger.md) · [分批实施](foundation-review/implementation.md)
 
 核对接口时，先查接口与数据契约，再对照 Go 实现、网页和控制台的实际调用。[接口与数据契约](../distill-spec.md) · [完整发行路由清单](../../backend/tests/compat/route_inventory_test.go)

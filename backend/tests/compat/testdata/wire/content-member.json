@@ -1,0 +1,1391 @@
+{
+  "DELETE /block/delete/hideuser": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "DELETE /block/delete/keyword": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "DELETE /block/delete/regex": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "DELETE /block/delete/tag": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "DELETE /block/delete/user": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "DELETE /feed/administratorDeleteFeedGroup": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "DELETE /feed/deleteFeedGroup": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "DELETE /video/comment/adminDeleteComment": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "DELETE /video/comment/deleteSelfComment": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "DELETE /video/comment/downvote/cancel": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "DELETE /video/comment/upvote/cancel": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "DELETE /video/delete": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "DELETE /video/downvote/cancel": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "DELETE /video/upvote/cancel": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "GET /block/list": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "79"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"获取黑名单失败，黑名单类型不合法\"}\n"
+  },
+  "GET /favorites": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "63"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":true,\"message\":\"收藏夹列表为空\",\"result\":[]}\n"
+  },
+  "GET /feed/follower/list": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "73"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"获取粉丝列表失败：参数不合法\"}\n"
+  },
+  "GET /feed/following/list": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "73"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"获取关注列表失败：参数不合法\"}\n"
+  },
+  "GET /feed/getFeedContent": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "123"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":true,\"message\":\"你没有关注任何用户\",\"isLonely\":{\"noFollowing\":true},\"result\":{\"count\":0,\"content\":[]}}\n"
+  },
+  "GET /feed/getFeedGroupCoverUploadSignedUrl": {
+    "status": 204,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": ""
+  },
+  "GET /feed/getFeedGroupList": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "66"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":true,\"message\":\"获取动态分组成功\",\"result\":[]}\n"
+  },
+  "GET /feed/stats": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "73"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"获取关注统计失败：参数不合法\"}\n"
+  },
+  "GET /history/filter": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "69"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":true,\"message\":\"用户的浏览历史为空\",\"result\":[]}\n"
+  },
+  "GET /video": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "121"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"视频页 - 未获取到视频\",\"isBlocked\":false,\"isBlockedByOther\":false,\"isHidden\":false}\n"
+  },
+  "GET /video/comment": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "97"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":true,\"message\":\"获取视频评论列表成功，长度为零\",\"videoCommentList\":[]}\n"
+  },
+  "GET /video/cover/preUpload": {
+    "status": 204,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": ""
+  },
+  "GET /video/danmaku": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "61"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":true,\"message\":\"弹幕列表为空\",\"danmaku\":[]}\n"
+  },
+  "GET /video/exists": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "87"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"获取视频信息错误，视频不存在\",\"exist\":false}\n"
+  },
+  "GET /video/home": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "82"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":true,\"message\":\"获取首页视频成功\",\"videosCount\":0,\"videos\":[]}\n"
+  },
+  "GET /video/pending": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "112"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"获取待审核视频列表失败，视频数量为 0\",\"videosCount\":0,\"videos\":[]}\n"
+  },
+  "GET /video/search": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "113"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"使用关键字搜索视频失败，必要参数为空\",\"videosCount\":0,\"videos\":[]}\n"
+  },
+  "GET /video/tag/search": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "72"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"搜索视频 TAG 时出错，参数错误\"}\n"
+  },
+  "GET /video/user": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "151"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":true,\"message\":\"该用户似乎未上传过视频\",\"videosCount\":0,\"videos\":[],\"isBlocked\":false,\"isBlockedByOther\":false,\"isHidden\":false}\n"
+  },
+  "POST /block/hideuser": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "POST /block/keyword": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "POST /block/regex": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "POST /block/tag": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "POST /block/user": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "POST /favorites/create": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "POST /feed/addNewUid2FeedGroup": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "POST /feed/administratorApproveFeedGroupInfoChange": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "POST /feed/createFeedGroup": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "POST /feed/createOrEditFeedGroupInfo": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "POST /feed/following": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "POST /feed/removeUidFromFeedGroup": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "POST /feed/unfollowing": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "POST /history/merge": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "POST /video/comment/downvote": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "POST /video/comment/emit": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "POST /video/comment/upvote": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "POST /video/danmaku/emit": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "POST /video/downvote": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "POST /video/pending/approved": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "POST /video/search/tag": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "POST /video/tag/create": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "POST /video/tag/get": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "POST /video/tus": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "21"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "Internal Server Error"
+  },
+  "POST /video/upload": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  },
+  "POST /video/upvote": {
+    "status": 400,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Content-Length": [
+        "12"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "body": "Bad Request\n"
+  }
+}

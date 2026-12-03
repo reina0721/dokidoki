@@ -1,0 +1,1887 @@
+{
+  "DELETE /block/delete/hideuser": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "67"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"显示用户失败，用户不存在\"}\n"
+  },
+  "DELETE /block/delete/keyword": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "103"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"取消屏蔽关键词失败，取消屏蔽关键词请求载荷不合法\"}\n"
+  },
+  "DELETE /block/delete/regex": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "103"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"删除正则表达式失败，删除正则表达式请求载荷不合法\"}\n"
+  },
+  "DELETE /block/delete/tag": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "73"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"取消屏蔽标签失败，用户不存在\"}\n"
+  },
+  "DELETE /block/delete/user": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "73"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"取消屏蔽用户失败，用户不存在\"}\n"
+  },
+  "DELETE /feed/administratorDeleteFeedGroup": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "DELETE /feed/deleteFeedGroup": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "73"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"删除动态分组失败，参数不合法\"}\n"
+  },
+  "DELETE /rbac/deleteRbacApiPath": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "DELETE /rbac/deleteRbacRole": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "DELETE /user/deleteTotpAuthenticatorByTotpVerificationCodeController": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "121"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"已登录用户通过密码和 TOTP 验证码删除身份验证器失败，参数不合法\"}\n"
+  },
+  "DELETE /user/deleteUserEmailAuthenticator": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "77"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"用户删除 Email 2FA失败，参数不合法\"}\n"
+  },
+  "DELETE /video/comment/adminDeleteComment": {
+    "status": 403,
+    "header": {
+      "Content-Length": [
+        "99"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户 UID: NaN 在访问 /video/comment/adminDeleteComment 的权限不足，或者用户不存在"
+  },
+  "DELETE /video/comment/deleteSelfComment": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "73"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"删除视频评论失败，参数不合法\"}\n"
+  },
+  "DELETE /video/comment/downvote/cancel": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "64"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"评论投票失败，参数异常\"}\n"
+  },
+  "DELETE /video/comment/upvote/cancel": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "64"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"评论投票失败，参数异常\"}\n"
+  },
+  "DELETE /video/delete": {
+    "status": 403,
+    "header": {
+      "Content-Length": [
+        "79"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户 UID: NaN 在访问 /video/delete 的权限不足，或者用户不存在"
+  },
+  "DELETE /video/downvote/cancel": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "DELETE /video/upvote/cancel": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "GET /": {
+    "status": 200,
+    "header": {
+      "Content-Length": [
+        "11"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "Hello World"
+  },
+  "GET /02/koa/hello": {
+    "status": 200,
+    "header": {
+      "Content-Length": [
+        "11"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "Hello World"
+  },
+  "GET /block/list": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "90"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"获取黑名单失败，用户未登录\",\"blocklistCount\":-1}\n"
+  },
+  "GET /favorites": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "73"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"获取收藏夹失败，用户校验失败\"}\n"
+  },
+  "GET /feed/follower/list": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "73"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"获取粉丝列表失败：参数不合法\"}\n"
+  },
+  "GET /feed/following/list": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "73"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"获取关注列表失败：参数不合法\"}\n"
+  },
+  "GET /feed/getFeedContent": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "87"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"获取动态内容失败，非法用户\",\"isLonely\":false}\n"
+  },
+  "GET /feed/getFeedGroupCoverUploadSignedUrl": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "117"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"获取用于上传动态分组封面图的预签名 URL 失败，用户校验未通过\"}\n"
+  },
+  "GET /feed/getFeedGroupList": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "70"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"获取动态分组失败，非法用户\"}\n"
+  },
+  "GET /feed/stats": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "73"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"获取关注统计失败：参数不合法\"}\n"
+  },
+  "GET /healthz": {
+    "status": 200,
+    "header": {
+      "Content-Length": [
+        "15"
+      ],
+      "Content-Type": [
+        "application/json"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"status\":\"ok\"}"
+  },
+  "GET /history/filter": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "85"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"获取用户浏览历史时出错，用户校验失败\"}\n"
+  },
+  "GET /rbac/adminGetUserRolesByUid": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "GET /rbac/getRbacApiPath": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "GET /rbac/getRbacRole": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "GET /readyz": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "18"
+      ],
+      "Content-Type": [
+        "application/json"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"status\":\"ready\"}"
+  },
+  "GET /secret/getStgEnvBackEndSecret": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "GET /user/adminGetUserInfo": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "GET /user/avatar/preUpload": {
+    "status": 200,
+    "header": {
+      "Content-Length": [
+        "70"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"上传失败，无法获取上传权限\"}\n"
+  },
+  "GET /user/blocked/info": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "GET /user/check": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "72"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"用户校验失败！\",\"userTokenOk\":false}\n"
+  },
+  "GET /user/checkUserHave2FAByEmail": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "128"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"通过 Email 检查用户是否已开启 2FA 身份验证器失败，邮箱为空\",\"have2FA\":false}\n"
+  },
+  "GET /user/checkUserHave2FAByUUID": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "127"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"通过 UUID 检查用户是否已开启 2FA 身份验证器失败，非法用户\",\"have2FA\":false}\n"
+  },
+  "GET /user/checkUsername": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "98"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"检查用户名失败，参数不合法\",\"isAvailableUsername\":false}\n"
+  },
+  "GET /user/exists": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "60"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":true,\"message\":\"用户不存在\",\"exists\":false}\n"
+  },
+  "GET /user/existsCheck": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "103"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"查询用户邮箱是否存在时失败：参数不合法\",\"exists\":false}\n"
+  },
+  "GET /user/getUserByInvitationCode": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "GET /user/info": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "133"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"获取用户信息时失败，结果异常\",\"isBlocked\":false,\"isBlockedByOther\":false,\"isHidden\":false}\n"
+  },
+  "GET /user/logout": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "42"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Set-Cookie": [
+        "token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; Secure; SameSite=Strict",
+        "email=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; Secure; SameSite=Strict",
+        "uid=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; Secure; SameSite=Lax",
+        "uid=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; Secure; SameSite=Strict",
+        "uuid=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; Secure; SameSite=Strict",
+        "user-data-bootstrap-hint=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; Secure; SameSite=Lax"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":true,\"message\":\"登出成功\"}\n"
+  },
+  "GET /user/myInvitationCode": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "105"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"获取自己的邀请码失败，非法用户！\",\"invitationCodeResult\":[]}\n"
+  },
+  "GET /video": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "121"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"视频页 - 未获取到视频\",\"isBlocked\":false,\"isBlockedByOther\":false,\"isHidden\":false}\n"
+  },
+  "GET /video/comment": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "97"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":true,\"message\":\"获取视频评论列表成功，长度为零\",\"videoCommentList\":[]}\n"
+  },
+  "GET /video/cover/preUpload": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "102"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"message\":\"获取视频封面图上传预签名 URL 失败，用户校验未通过\",\"success\":false}\n"
+  },
+  "GET /video/danmaku": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "61"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":true,\"message\":\"弹幕列表为空\",\"danmaku\":[]}\n"
+  },
+  "GET /video/exists": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "87"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"获取视频信息错误，视频不存在\",\"exist\":false}\n"
+  },
+  "GET /video/home": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "82"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":true,\"message\":\"获取首页视频成功\",\"videosCount\":0,\"videos\":[]}\n"
+  },
+  "GET /video/pending": {
+    "status": 403,
+    "header": {
+      "Content-Length": [
+        "80"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户 UID: NaN 在访问 /video/pending 的权限不足，或者用户不存在"
+  },
+  "GET /video/search": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "113"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"使用关键字搜索视频失败，必要参数为空\",\"videosCount\":0,\"videos\":[]}\n"
+  },
+  "GET /video/tag/search": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "72"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"搜索视频 TAG 时出错，参数错误\"}\n"
+  },
+  "GET /video/user": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "151"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":true,\"message\":\"该用户似乎未上传过视频\",\"videosCount\":0,\"videos\":[],\"isBlocked\":false,\"isBlockedByOther\":false,\"isHidden\":false}\n"
+  },
+  "HEAD /": {
+    "status": 200,
+    "header": {
+      "Content-Length": [
+        "11"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": ""
+  },
+  "HEAD /02/koa/hello": {
+    "status": 200,
+    "header": {
+      "Content-Length": [
+        "11"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": ""
+  },
+  "POST /block/hideuser": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "67"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"隐藏用户失败，用户不存在\"}\n"
+  },
+  "POST /block/keyword": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "91"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"屏蔽关键词失败，屏蔽关键词请求载荷不合法\"}\n"
+  },
+  "POST /block/regex": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "93"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"添加正则表达式请求载荷不合法\",\"unsafeRegex\":false}\n"
+  },
+  "POST /block/tag": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "64"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"屏蔽标签请求载荷不合法\"}\n"
+  },
+  "POST /block/user": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "67"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"屏蔽用户失败，用户不存在\"}\n"
+  },
+  "POST /favorites/create": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "73"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"创建收藏夹失败，数据校验失败\"}\n"
+  },
+  "POST /feed/addNewUid2FeedGroup": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "POST /feed/administratorApproveFeedGroupInfoChange": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "POST /feed/createFeedGroup": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "POST /feed/createOrEditFeedGroupInfo": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "POST /feed/following": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "POST /feed/removeUidFromFeedGroup": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "117"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"从一个动态分组中移除 UID失败，参数不合法。\",\"tooManyUidInOnce\":false}\n"
+  },
+  "POST /feed/unfollowing": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "76"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"取消关注用户失败：参数不合法。\"}\n"
+  },
+  "POST /history/merge": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "91"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"更新或创建用户浏览历史时出错，参数不合法\"}\n"
+  },
+  "POST /rbac/adminUpdateUserRole": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "POST /rbac/createRbacApiPath": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "POST /rbac/createRbacRole": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "POST /rbac/updateApiPathPermissionsForRole": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "POST /user/adminClearUserInfo": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "POST /user/adminEditUserInfo": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "POST /user/adminRotationAllUserDataBootstrapHintController": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "POST /user/approveUserInfo": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "POST /user/checkInvitationCode": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "113"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"检查邀请码可用性失败，参数不合法\",\"isAvailableInvitationCode\":false}\n"
+  },
+  "POST /user/confirmUserTotpAuthenticator": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "76"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"确认绑定 TOTP 设备失败，非法用户\"}\n"
+  },
+  "POST /user/createEmailAuthenticator": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "97"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"创建 Email 身份验证器失败，非法用户\",\"isExists\":false}\n"
+  },
+  "POST /user/createInvitationCode": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "92"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"生成邀请码失败，非法用户！\",\"isCoolingDown\":false}\n"
+  },
+  "POST /user/createTotpAuthenticator": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "96"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"创建 TOTP 身份验证器失败，非法用户\",\"isExists\":false}\n"
+  },
+  "POST /user/forgot/password": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "70"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"找回密码失败，参数不合法！\"}\n"
+  },
+  "POST /user/getUserBootstrapDataByHintController": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "123"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"根据 uid 和标识获取用户初始化数据失败，uid 或 userDataBootstrapHint 为空\"}\n"
+  },
+  "POST /user/login": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "82"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"用户登录失败：提交的用户信息不合法\"}\n"
+  },
+  "POST /user/registering": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "82"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"用户注册失败：提交的用户信息不合法\"}\n"
+  },
+  "POST /user/self": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "91"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Set-Cookie": [
+        "token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; Secure; SameSite=Strict",
+        "email=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; Secure; SameSite=Strict",
+        "uid=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; Secure; SameSite=Lax",
+        "uid=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; Secure; SameSite=Strict",
+        "uuid=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; Secure; SameSite=Strict",
+        "user-data-bootstrap-hint=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; Secure; SameSite=Lax"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"通过 UUID 获取用户信息失败，uuid 或 token 为空\"}\n"
+  },
+  "POST /user/sendGeneral2FAEmailVerificationCode": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "230"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"发送通用 2FA 邮箱验证码失败，参数不合法\",\"isUsingOtherVerificationMethodOtherThanEmail\":false,\"isCoolingDown\":false,\"isMaxDailyCreateAttempts\":false,\"isMaxDailyVerifierAttempts\":false}\n"
+  },
+  "POST /user/sendGeneralEmailVerificationCode": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "172"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"发送通用邮箱验证码失败，参数不合法\",\"isCoolingDown\":false,\"isMaxDailyCreateAttempts\":false,\"isMaxDailyVerifierAttempts\":false}\n"
+  },
+  "POST /user/settings": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "88"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"获取用户个性设置失败，用户验证时未通过\"}\n"
+  },
+  "POST /user/settings/update": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "82"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"更新或创建用户设置失败，非法用户！\"}\n"
+  },
+  "POST /user/update/email": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "79"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"用户邮箱更新失败，请求参数不合法\"}\n"
+  },
+  "POST /user/update/info": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "POST /user/update/password": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "70"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"修改密码失败，参数不合法！\"}\n"
+  },
+  "POST /video/comment/downvote": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "64"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"评论投票失败，参数异常\"}\n"
+  },
+  "POST /video/comment/emit": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "POST /video/comment/upvote": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "64"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"评论投票失败，参数异常\"}\n"
+  },
+  "POST /video/danmaku/emit": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "POST /video/downvote": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  },
+  "POST /video/pending/approved": {
+    "status": 403,
+    "header": {
+      "Content-Length": [
+        "89"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户 UID: NaN 在访问 /video/pending/approved 的权限不足，或者用户不存在"
+  },
+  "POST /video/search/tag": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "115"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"无法通过 TAG ID 获取视频，请求参数不合法\",\"videosCount\":0,\"videos\":[]}\n"
+  },
+  "POST /video/tag/create": {
+    "status": 403,
+    "header": {
+      "Content-Length": [
+        "83"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户 UID: NaN 在访问 /video/tag/create 的权限不足，或者用户不存在"
+  },
+  "POST /video/tag/get": {
+    "status": 200,
+    "header": {
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "72"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"获取视频 TAG 时出错，参数错误\"}\n"
+  },
+  "POST /video/tus": {
+    "status": 403,
+    "header": {
+      "Content-Length": [
+        "76"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户 UID: NaN 在访问 /video/tus 的权限不足，或者用户不存在"
+  },
+  "POST /video/upload": {
+    "status": 403,
+    "header": {
+      "Content-Length": [
+        "79"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户 UID: NaN 在访问 /video/upload 的权限不足，或者用户不存在"
+  },
+  "POST /video/upvote": {
+    "status": 500,
+    "header": {
+      "Content-Length": [
+        "58"
+      ],
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "用户执行 RBAC 鉴权时失败，未提供 UUID 或 UID"
+  }
+}
