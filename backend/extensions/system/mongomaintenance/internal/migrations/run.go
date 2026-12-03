@@ -8,12 +8,14 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 var (
-	ErrBusy       = errors.New("maintenance lease is busy")
-	ErrLost       = errors.New("maintenance lease lost")
-	errDefinition = errors.New("invalid repair declaration or incompatible checkpoint")
+	ErrBusy       = maintenance.ErrBusy
+	ErrLost       = maintenance.ErrLost
+	errDefinition = maintenance.ErrRepairDefinition
 	errRun        = errors.New("maintenance database operation failed")
 	errRace       = errors.New("maintenance sequence changed concurrently")
 )
@@ -31,14 +33,25 @@ func result(r maintenance.Repair, p progress) maintenance.RepairResult {
 	return maintenance.RepairResult{ID: r.ID, Version: r.Version, State: state, Checked: p.Checked, Pending: p.Pending, Changed: p.Changed, Invalid: p.Invalid}
 }
 
-func inspect(ctx context.Context, db *mongo.Database, tx transaction.Transactor, r maintenance.Repair) (progress, error) {
+func (p progress) portable(r maintenance.Repair) maintenance.Checkpoint {
+	return maintenance.Checkpoint{Owner: r.ID, Version: r.Version, Phase: p.Stage, Cursor: p.Cursor, Token: p.PageAfter, Checked: p.Checked, Pending: p.Pending, Changed: p.Changed, Invalid: p.Invalid}
+}
+func page(ctx context.Context, r maintenance.Repair, apply bool, p *progress) (bool, error) {
+	next, done, err := r.Step(ctx, p.portable(r), maintenance.Batch{Apply: apply, Limit: maintenance.MaxRepairBatch})
+	if err == nil {
+		*p = progress{Stage: next.Phase, Cursor: next.Cursor, PageAfter: next.Token, Checked: next.Checked, Pending: next.Pending, Changed: next.Changed, Invalid: next.Invalid}
+	}
+	return done, err
+}
+
+func inspect(ctx context.Context, tx transaction.Transactor, r maintenance.Repair) (progress, error) {
 	var p progress
 	for {
 		var committed progress
 		var done bool
 		err := tx.Within(ctx, func(sc context.Context) error {
 			next := p
-			end, err := step(sc, db, r, false, &next)
+			end, err := page(sc, r, false, &next)
 			if err == nil {
 				committed, done = next, end
 			}
@@ -59,7 +72,7 @@ func apply(ctx context.Context, db *mongo.Database, tx transaction.Transactor, r
 		return progress{}, err
 	}
 	if prior != nil && prior.Status == "complete" && prior.Version == r.Version {
-		p, err := inspect(ctx, db, tx, r)
+		p, err := inspect(ctx, tx, r)
 		if err != nil {
 			return p, err
 		}
@@ -112,7 +125,7 @@ func Run(ctx context.Context, db *mongo.Database, tx transaction.Transactor, mod
 		if mode == "apply" {
 			p, err = apply(ctx, db, tx, r)
 		} else {
-			p, err = inspect(ctx, db, tx, r)
+			p, err = inspect(ctx, tx, r)
 		}
 		if err != nil {
 			if ctx.Err() != nil {
@@ -128,4 +141,18 @@ func Run(ctx context.Context, db *mongo.Database, tx transaction.Transactor, mod
 		results = append(results, result(r, p))
 	}
 	return results, nil
+}
+
+type Runner struct {
+	Handle Database
+	Tx     transaction.Transactor
+}
+
+func (r Runner) RunRepairs(ctx context.Context, mode string, actions []maintenance.Repair) ([]maintenance.RepairResult, error) {
+	active := r.Handle.Database()
+	if active == nil {
+		return nil, errors.New("maintenance database unavailable")
+	}
+	db := active.Client().Database(active.Name(), options.Database().SetReadPreference(readpref.Primary()))
+	return Run(ctx, db, r.Tx, mode, actions)
 }

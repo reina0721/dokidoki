@@ -5,10 +5,12 @@ import (
 	"context"
 	"os"
 
+	"errors"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/extensions/system/mongomaintenance/internal/maintenance"
+	"github.com/reina0721/dokidoki/backend/extensions/system/mongomaintenance/internal/migrations"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
@@ -28,7 +30,10 @@ func Load(ctx context.Context, section config.Section) (MaintenanceSettings, err
 }
 
 func RegisterMaintenance(out spi.UnitSink, cfg MaintenanceSettings, indexes *Inspections, repairs *Repairs, db Database, tx transaction.Transactor) error {
-	return BindMaintenance(Inputs{Units: out, Settings: cfg, Inspections: indexes, Repairs: repairs, Reports: NewReports(), Database: db, Transactor: tx})
+	if db == nil || tx == nil {
+		return errors.New("missing maintenance dependency")
+	}
+	return BindMaintenance(Inputs{Units: out, Settings: cfg, Inspections: indexes, Repairs: repairs, Reports: NewReports(), Runner: migrations.Runner{Handle: db, Tx: tx}})
 }
 
 type Inputs struct {
@@ -37,12 +42,11 @@ type Inputs struct {
 	Inspections *Inspections
 	Repairs     *Repairs
 	Reports     *Reports
-	Database    Database
-	Transactor  transaction.Transactor
+	Runner      RepairRunner
 }
 
 func BindMaintenance(in Inputs) error {
-	unit, err := maintenance.Job(in.Settings, in.Database, in.Transactor, in.Inspections, in.Repairs, in.Reports, os.Stdout)
+	unit, err := maintenance.Job(in.Settings, in.Runner, in.Inspections, in.Repairs, in.Reports, os.Stdout)
 	if err != nil {
 		return err
 	}

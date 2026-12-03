@@ -26,7 +26,7 @@
 
 在线审核与删除、视频索引修复任务和运维发行都依赖 `videos.index-intents@1`。视频域拥有业务键、索引语义和按代确认，Mongo 提供事务与连接。索引提供方通过 `video-search.projection@1` 确认具名投影或撤回操作，通过 `video-search.candidates@1` 为搜索返回候选视频 ID。公开可见性仍由视频主库判定。自定义发行若选择 `domains.videos.management-http`，须一并选择 `domains.videos.index-intents` 和 `domains.videos.index-preparation`，以便在启用索引时确认证据存储。旧 Go 构造函数仍可使用原签名；生成的站点绑定显式接入账本。长期任务及人工入口在各自发行内运行。[在线绑定](domains/video/videos/extension.json) · [工作进程](catalog/videoindexworker/profile.json) · [运维选集](catalog/videoindexops/profile.json)
 
-`datamaintain` 选入域提供的 `mongo.inspections@1` 和 `mongo.repairs@1` 声明。`system/mongomaintenance` 接收并执行，域拥有字段、集合和序列规则。HTTP 与 minimal 的构建闭包独立于维护执行器。[维护发行](catalog/datamaintain/profile.json) · [命令与权限](../../docs/architecture-upgrade/foundation-review/evidence/13-maintenance.md)
+`datamaintain` 接收域提供的 `maintenance.inspect@1`、`maintenance.repair@1` 与 `maintenance.retention@1` 动作。域的私有适配持有检查条件、集合和序列规则。命令通过所选账本运行器按批调用修复动作，保留 owner 的进度。HTTP 与 minimal 的构建闭包独立于维护执行器。[维护发行](catalog/datamaintain/profile.json) · [命令与权限](../../docs/architecture-upgrade/foundation-review/evidence/13-maintenance.md)
 
 业务时间、可取消等待和安全随机分别按实际用途注入。业务域决定何时取样、输出格式和故障后的事务行为。`system.primitives.clock` 提供 `time.clock@1` 与 `time.wait@1`，`system.primitives.random` 提供 `random.strings@1` 与 `random.bytes@1`。Mongo 的取号及稳定 BSON 键由 `system.mongo.adapters` 分别发布窄端口。域持有计数器规则及自然键参数顺序；宿主、HTTP deadline 和 TLS 使用真实的系统截止时间。[系统原语](system/primitives/extension.json) · [Mongo 绑定](system/mongo/extension.json) · [完整发行消费表](catalog/serverfull/catalog_test.go)
 

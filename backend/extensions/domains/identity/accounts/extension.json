@@ -293,10 +293,17 @@
     {
       "id": "domains.accounts.repair",
       "register": "RegisterRepair",
+      "requires": [
+        {
+          "name": "mongo.repair-step",
+          "range": "1.0",
+          "to": "in.Native"
+        }
+      ],
       "contributes": [
         {
-          "to": "out",
-          "slot": "mongo.repairs",
+          "to": "in.Out",
+          "slot": "maintenance.repair",
           "major": 1,
           "ids": [
             "accounts.uid"

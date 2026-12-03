@@ -2,8 +2,40 @@
   "format": 2,
   "id": "system.mongomaintenance",
   "version": "1.0.0",
-  "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
   "units": [
+    {
+      "id": "system.mongomaintenance.repair-step",
+      "register": "BindRepairStep",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactor"
+        }
+      ],
+      "provides": [
+        {
+          "name": "mongo.repair-step",
+          "version": "1.0.0",
+          "from": "result.Builder"
+        },
+        {
+          "name": "maintenance.repair-runner",
+          "version": "1.0.0",
+          "from": "result.Runner"
+        }
+      ]
+    },
     {
       "id": "system.mongomaintenance.run",
       "register": "BindMaintenance",
@@ -15,14 +47,11 @@
       ],
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "maintenance.repair-runner",
           "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "transaction.within",
-          "range": "1.0",
-          "to": "in.Transactor"
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Runner"
         }
       ],
       "accepts": [
@@ -36,7 +65,7 @@
           "to": "in.Inspections"
         },
         {
-          "slot": "mongo.repairs",
+          "slot": "maintenance.repair",
           "major": 1,
           "factory": "NewRepairs",
           "method": "AddRepair",

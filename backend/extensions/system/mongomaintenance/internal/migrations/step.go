@@ -14,18 +14,6 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-// Progress contains only bounded integers. The cursor is the last completed numeric
-// group and each maintenance transaction holds at most one sequence write.
-type progress struct {
-	PageAfter []byte `bson:"pageAfter"`
-	Stage     int    `bson:"stage"`
-	Cursor    int64  `bson:"cursor"`
-	Checked   int64  `bson:"checked"`
-	Pending   int64  `bson:"pending"`
-	Changed   int64  `bson:"changed"`
-	Invalid   int64  `bson:"invalid"`
-}
-
 const maxGroup int64 = 1<<53 - 1
 
 func integer(v bson.RawValue, minimum, maximum int64) (int64, bool) {
@@ -49,10 +37,9 @@ func integer(v bson.RawValue, minimum, maximum int64) (int64, bool) {
 
 // Keep the checkpoint for each collection bounded to the native _id of the last
 // validated row. The cursor is private ledger state. Reports contain counters only.
-const validationPageSize = 128
 
-func checkPage(ctx context.Context, db *mongo.Database, r maintenance.Repair, p *progress) error {
-	counterStage := p.Stage == len(r.Sources)
+func checkPage(ctx context.Context, db *mongo.Database, r SequencePlan, p *maintenance.Checkpoint, limit int) error {
+	counterStage := p.Phase == len(r.Sources)
 	name, field, group := "sequence-values", "sequenceValue", ""
 	filter := bson.M{}
 	if counterStage {
@@ -61,13 +48,13 @@ func checkPage(ctx context.Context, db *mongo.Database, r maintenance.Repair, p 
 			filter["_id"] = bson.M{"$regex": "^" + regexp.QuoteMeta(r.Namespace)}
 		}
 	} else {
-		source := r.Sources[p.Stage]
+		source := r.Sources[p.Phase]
 		name, field, group = source.Collection, source.Value, source.Group
 	}
-	if len(p.PageAfter) > 0 {
+	if len(p.Token) > 0 {
 		// Ordinary query $gt uses type bracketing and would skip a different
 		// BSON type after this page. $expr compares in full BSON sort order.
-		key, err := bson.Raw(p.PageAfter).LookupErr("_id")
+		key, err := bson.Raw(p.Token).LookupErr("_id")
 		if err != nil {
 			return errDefinition
 		}
@@ -77,7 +64,7 @@ func checkPage(ctx context.Context, db *mongo.Database, r maintenance.Repair, p 
 	if group != "" {
 		projection[group] = 1
 	}
-	cursor, err := db.Collection(name).Find(ctx, filter, options.Find().SetProjection(projection).SetSort(bson.D{{Key: "_id", Value: 1}}).SetLimit(validationPageSize).SetCollation(&options.Collation{Locale: "simple"}))
+	cursor, err := db.Collection(name).Find(ctx, filter, options.Find().SetProjection(projection).SetSort(bson.D{{Key: "_id", Value: 1}}).SetLimit(int64(limit)).SetCollation(&options.Collation{Locale: "simple"}))
 	if err != nil {
 		return err
 	}
@@ -104,12 +91,12 @@ func checkPage(ctx context.Context, db *mongo.Database, r maintenance.Repair, p 
 			p.Invalid++
 		}
 		n++
-		if n == validationPageSize {
+		if n == limit {
 			id, e := raw.LookupErr("_id")
 			if e != nil {
 				return e
 			}
-			p.PageAfter, e = bson.Marshal(bson.D{{Key: "_id", Value: id}})
+			p.Token, e = bson.Marshal(bson.D{{Key: "_id", Value: id}})
 			if e != nil {
 				return e
 			}
@@ -118,9 +105,9 @@ func checkPage(ctx context.Context, db *mongo.Database, r maintenance.Repair, p 
 	if err := cursor.Err(); err != nil {
 		return err
 	}
-	if n < validationPageSize {
-		p.Stage++
-		p.PageAfter = nil
+	if n < limit {
+		p.Phase++
+		p.Token = nil
 	}
 	return nil
 }
@@ -137,7 +124,7 @@ func extreme(ctx context.Context, c *mongo.Collection, filter bson.M, field stri
 	return row.Lookup(field), true, nil
 }
 
-func nextGroup(ctx context.Context, db *mongo.Database, r maintenance.Repair, after int64) (int64, bool, error) {
+func nextGroup(ctx context.Context, db *mongo.Database, r SequencePlan, after int64) (int64, bool, error) {
 	var next int64
 	for _, s := range r.Sources {
 		value, found, err := extreme(ctx, db.Collection(s.Collection), bson.M{s.Group: bson.M{"$gt": after}}, s.Group, 1)
@@ -160,7 +147,7 @@ func nextGroup(ctx context.Context, db *mongo.Database, r maintenance.Repair, af
 
 var errInvalidRow = errors.New("invalid legacy numeric data")
 
-func repairKey(ctx context.Context, db *mongo.Database, r maintenance.Repair, group int64, apply bool, p *progress) error {
+func repairKey(ctx context.Context, db *mongo.Database, r SequencePlan, group int64, apply bool, p *maintenance.Checkpoint) error {
 	var highest int64
 	for _, s := range r.Sources {
 		filter := bson.M{}
@@ -223,12 +210,12 @@ func repairKey(ctx context.Context, db *mongo.Database, r maintenance.Repair, gr
 	return err
 }
 
-func step(ctx context.Context, db *mongo.Database, r maintenance.Repair, apply bool, p *progress) (bool, error) {
-	if p.Stage <= len(r.Sources) {
-		if err := checkPage(ctx, db, r, p); err != nil {
+func sequenceStep(ctx context.Context, db *mongo.Database, r SequencePlan, batch maintenance.Batch, p *maintenance.Checkpoint) (bool, error) {
+	if p.Phase <= len(r.Sources) {
+		if err := checkPage(ctx, db, r, p, batch.Limit); err != nil {
 			return false, err
 		}
-		return p.Stage > len(r.Sources) && p.Invalid > 0, nil
+		return p.Phase > len(r.Sources) && p.Invalid > 0, nil
 	}
 	grouped := r.Sources[0].Group != ""
 	var group int64
@@ -243,7 +230,7 @@ func step(ctx context.Context, db *mongo.Database, r maintenance.Repair, apply b
 		}
 		group = next
 	}
-	if err := repairKey(ctx, db, r, group, apply, p); err != nil {
+	if err := repairKey(ctx, db, r, group, batch.Apply, p); err != nil {
 		if errors.Is(err, errInvalidRow) {
 			p.Invalid++
 			return true, nil

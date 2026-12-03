@@ -10,13 +10,8 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 
-	"github.com/reina0721/dokidoki/backend/extensions/system/mongomaintenance/internal/migrations"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 type Settings struct{ Mode, Repair, Report string }
@@ -43,7 +38,9 @@ func Load(ctx context.Context, s config.Section) (Settings, error) {
 	return Settings{Mode: mode, Repair: repair, Report: selection}, ctx.Err()
 }
 
-type database interface{ Database() *mongo.Database }
+type RepairRunner interface {
+	RunRepairs(context.Context, string, []port.Repair) ([]port.RepairResult, error)
+}
 
 type report struct {
 	Failure     string               `json:"failure,omitempty"`
@@ -54,8 +51,8 @@ type report struct {
 	Repairs     *[]port.RepairResult `json:"repairs,omitempty"`
 }
 
-func Job(cfg Settings, handle database, tx transaction.Transactor, inspections *Inspections, repairs *Repairs, reports *Reports, out io.Writer) (host.Unit, error) {
-	if handle == nil || tx == nil || inspections == nil || repairs == nil || reports == nil || out == nil {
+func Job(cfg Settings, runner RepairRunner, inspections *Inspections, repairs *Repairs, reports *Reports, out io.Writer) (host.Unit, error) {
+	if inspections == nil || repairs == nil || reports == nil || out == nil {
 		return host.Unit{}, errors.New("missing maintenance dependency")
 	}
 	indexList, repairList := inspections.seal(), repairs.seal()
@@ -81,6 +78,9 @@ func Job(cfg Settings, handle database, tx transaction.Transactor, inspections *
 			return host.Unit{}, &config.FieldError{Field: "MONGO_MAINTENANCE_REPAIR"}
 		}
 	}
+	if cfg.Mode != "inspect" && cfg.Mode != "retention" && runner == nil {
+		return host.Unit{}, errors.New("missing maintenance repair runner")
+	}
 	if cfg.Mode == "inspect" && len(indexList) == 0 || cfg.Mode == "retention" && len(reportList) == 0 || cfg.Mode != "inspect" && cfg.Mode != "retention" && len(repairList) == 0 {
 		return host.Unit{}, errors.New("maintenance release has no selected checks")
 	}
@@ -100,20 +100,15 @@ func Job(cfg Settings, handle database, tx transaction.Transactor, inspections *
 				r.Retention = &counts
 			}
 		} else {
-			active := handle.Database()
-			if active == nil {
-				return errors.New("maintenance database unavailable")
-			}
-			db := active.Client().Database(active.Name(), options.Database().SetReadPreference(readpref.Primary()))
 			var results []port.RepairResult
-			results, err = migrations.Run(ctx, db, tx, cfg.Mode, repairList)
+			results, err = runner.RunRepairs(ctx, cfg.Mode, repairList)
 			r.Repairs = &results
 		}
 		if err != nil {
 			switch {
-			case errors.Is(err, migrations.ErrBusy):
+			case errors.Is(err, port.ErrBusy):
 				r.Failure = "lease_busy"
-			case errors.Is(err, migrations.ErrLost):
+			case errors.Is(err, port.ErrLost):
 				r.Failure = "lease_lost"
 			case errors.Is(err, context.Canceled):
 				r.Failure = "canceled"

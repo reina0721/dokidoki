@@ -218,14 +218,21 @@
     {
       "id": "domains.comments.repair",
       "register": "RegisterRepair",
+      "requires": [
+        {
+          "name": "mongo.repair-step",
+          "range": "1.0",
+          "to": "in.Native"
+        }
+      ],
       "contributes": [
         {
-          "slot": "mongo.repairs",
+          "slot": "maintenance.repair",
           "major": 1,
           "ids": [
             "comments.floor"
           ],
-          "to": "out"
+          "to": "in.Out"
         }
       ]
     }

@@ -1,7 +1,5 @@
 # Until batch	Owner source file	Declaration or unit	Rule	Exact permitted symbols, keys or operators
 # Remove fixed rows or individual resolved symbols. No wildcard, vendor, SQL statement or quadrant exception is accepted.
-5	contracts/infra/maintenance/repair.go	Repair	public storage layout	Sources
-5	contracts/infra/maintenance/repair.go	Source	public storage layout	Collection
 5	contracts/infra/naturalkey/digest.go	Provider	driver-shaped identity	StableDocumentID
 5	contracts/infra/naturalkey/digest.go	Resolve	driver-shaped identity	StableDocumentID
 5	extensions/domains/community/feedgroups/extension.json	domains.feedgroups.http	storage transition consumer	mongo.stable-key

@@ -63,6 +63,5 @@ func (s *Repairs) AddRepair(r port.Repair) error {
 	if !r.Valid() {
 		return errors.New("invalid maintenance repair declaration")
 	}
-	r.Sources = slices.Clone(r.Sources)
 	return s.add(r.ID, r)
 }

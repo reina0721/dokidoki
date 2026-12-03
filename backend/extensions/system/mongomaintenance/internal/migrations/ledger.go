@@ -3,9 +3,7 @@ package migrations
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
+
 	"errors"
 	"math"
 	"time"
@@ -34,17 +32,18 @@ type checkpoint struct {
 	Progress   progress  `bson:",inline"`
 }
 
-func digest(r maintenance.Repair) string {
-	d, _ := json.Marshal(struct {
-		ID, Namespace string
-		Version       int
-		Maximum       int64
-		Seed          bool
-		Sources       []maintenance.Source
-	}{r.ID, r.Namespace, r.Version, r.Maximum, r.SeedEmpty, r.Sources})
-	sum := sha256.Sum256(d)
-	return hex.EncodeToString(sum[:])
+// Progress contains only bounded integers. The cursor is the last completed numeric
+// group and each maintenance transaction holds at most one sequence write.
+type progress struct {
+	PageAfter []byte `bson:"pageAfter"`
+	Stage     int    `bson:"stage"`
+	Cursor    int64  `bson:"cursor"`
+	Checked   int64  `bson:"checked"`
+	Pending   int64  `bson:"pending"`
+	Changed   int64  `bson:"changed"`
+	Invalid   int64  `bson:"invalid"`
 }
+
 func ledger(db *mongo.Database) *mongo.Collection {
 	return db.Collection(ledgerName, options.Collection().SetReadPreference(readpref.Primary()))
 }
@@ -61,7 +60,7 @@ func current(ctx context.Context, db *mongo.Database, r maintenance.Repair) (*ch
 	if c.Version < 1 || c.Version > r.Version || c.Fence < 1 || c.Fence == math.MaxInt64 || c.Owner == "" || c.LeaseUntil.IsZero() || c.Status != "complete" && c.Status != "running" {
 		return nil, errDefinition
 	}
-	if c.Version == r.Version && (c.Digest != digest(r) || c.Progress.Stage < 0 || c.Progress.Stage > len(r.Sources)+1 || c.Progress.Cursor < 0 || c.Progress.Checked < 0 || c.Progress.Pending < 0 || c.Progress.Changed < 0 || c.Progress.Invalid < 0 || c.Progress.Changed > c.Progress.Pending) {
+	if c.Version == r.Version && (c.Digest != r.Definition || !r.Accepts(c.Progress.portable(r))) {
 		return nil, errDefinition
 	}
 	return &c, nil
@@ -82,7 +81,7 @@ func claim(ctx context.Context, db *mongo.Database, tx transaction.Transactor, r
 		if err != nil {
 			return err
 		}
-		c := checkpoint{ID: r.ID, Version: r.Version, Digest: digest(r), Fence: 1, Owner: owner, Status: "running", LeaseUntil: time.UnixMilli(1)}
+		c := checkpoint{ID: r.ID, Version: r.Version, Digest: r.Definition, Fence: 1, Owner: owner, Status: "running", LeaseUntil: time.UnixMilli(1)}
 		col := ledger(db)
 		filter := bson.M{"_id": r.ID}
 		if prev == nil {
@@ -130,7 +129,7 @@ func advance(ctx context.Context, db *mongo.Database, tx transaction.Transactor,
 	var done bool
 	err := tx.Within(ctx, func(sc context.Context) error {
 		p := c.Progress
-		end, err := step(sc, db, r, true, &p)
+		end, err := page(sc, r, true, &p)
 		if err != nil {
 			return err
 		}

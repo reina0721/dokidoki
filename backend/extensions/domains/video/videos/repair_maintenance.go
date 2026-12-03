@@ -1,19 +1,20 @@
 package videos
 
 import (
-	"context"
-
-	"github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
+	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
+	native "github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/mongo/maintenance"
 )
 
-type RepairSink interface {
-	AddRepair(maintenance.Repair) error
+type RepairSink interface{ AddRepair(port.Repair) error }
+type RepairInputs struct {
+	Native native.RepairBuilder
+	Out    RepairSink
 }
 
-func RegisterRepair(out RepairSink) error {
-	return out.AddRepair(maintenance.Repair{
-		ID: "videos.id", Version: 1, Namespace: "video", Maximum: 1<<53 - 1, SeedEmpty: true,
-		Sources: []maintenance.Source{{Collection: "videos", Value: "videoId", Group: ""}, {Collection: "removed-videos", Value: "videoId", Group: ""}},
-		Counter: func(_ context.Context, group int64) string { return "video" },
-	})
+func RegisterRepair(in RepairInputs) error {
+	action, err := native.Repair(in.Native)
+	if err != nil {
+		return err
+	}
+	return in.Out.AddRepair(action)
 }

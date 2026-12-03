@@ -21,11 +21,19 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
-func singleton() maintenance.Repair {
-	return maintenance.Repair{ID: "accounts.uid", Version: 1, Sources: []maintenance.Source{{Collection: "user-auths", Value: "uid"}}, Namespace: "user", Maximum: math.MaxInt64, Counter: func(context.Context, int64) string { return "user" }}
+func singletonPlan() SequencePlan {
+	return SequencePlan{ID: "accounts.uid", Version: 1, Sources: []Source{{Collection: "user-auths", Value: "uid"}}, Namespace: "user", Maximum: math.MaxInt64, Counter: func(context.Context, int64) string { return "user" }}
 }
-func floors() maintenance.Repair {
-	return maintenance.Repair{ID: "comments.floor", Version: 1, Sources: []maintenance.Source{{Collection: "video-comments", Value: "commentIndex", Group: "videoId"}, {Collection: "removed-video-comments", Value: "commentIndex", Group: "videoId"}}, Namespace: "KVID-", Maximum: maxGroup, Counter: func(_ context.Context, id int64) string { return "KVID-" + strconv.FormatInt(id, 10) }}
+func floorPlan() SequencePlan {
+	return SequencePlan{ID: "comments.floor", Version: 1, Sources: []Source{{Collection: "video-comments", Value: "commentIndex", Group: "videoId"}, {Collection: "removed-video-comments", Value: "commentIndex", Group: "videoId"}}, Namespace: "KVID-", Maximum: maxGroup, Counter: func(_ context.Context, id int64) string { return "KVID-" + strconv.FormatInt(id, 10) }}
+}
+func boundRepair(t *testing.T, db *mongo.Database, definition SequencePlan) maintenance.Repair {
+	t.Helper()
+	r, err := (SequenceBuilder{Handle: mongoadapters.ForDatabase(db)}).SequenceRepair(definition)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
 }
 func dispatch(t *testing.T, ctx context.Context, db *mongo.Database, mode string, r maintenance.Repair) maintenance.RepairResult {
 	t.Helper()
@@ -66,8 +74,8 @@ func TestLegacySourcesReadOnlyPlanAndMonotonicRepairs(t *testing.T) {
 		}
 	}})
 	dry := context.WithValue(ctx, watching{}, true)
-	f := floors()
-	u := singleton()
+	f := boundRepair(t, db, floorPlan())
+	u := boundRepair(t, db, singletonPlan())
 	if got := dispatch(t, dry, db, "plan", u); got.State != "clean" {
 		t.Fatal("empty account collection needs native upsert only")
 	}
@@ -111,7 +119,7 @@ func TestLegacySourcesReadOnlyPlanAndMonotonicRepairs(t *testing.T) {
 
 func TestInvalidLegacyTypesAreReportedWithoutRepairOrSensitiveValues(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
-	f := floors()
+	f := boundRepair(t, db, floorPlan())
 	private := "secret-marker-token"
 	seed(t, ctx, db, "video-comments", bson.M{"videoId": 1, "commentIndex": 5}, bson.M{"videoId": 1, "commentIndex": private}, bson.M{"videoId": 1.25, "commentIndex": 4}, bson.M{"videoId": 2, "commentIndex": math.NaN()}, bson.M{"videoId": 3})
 	seed(t, ctx, db, "sequence-values", bson.M{"_id": "KVID-2", "sequenceValue": private}, bson.M{"_id": "KVID-01", "sequenceValue": 3}, bson.M{"_id": "KVID-" + private, "sequenceValue": 3}, bson.M{"_id": "KVID-9007199254740992", "sequenceValue": 3}, bson.M{"_id": "KVID-17", "sequenceValue": bson.M{"nested": private}})
@@ -127,7 +135,7 @@ func TestInvalidLegacyTypesAreReportedWithoutRepairOrSensitiveValues(t *testing.
 func TestFencesRejectLateWritesAndResumeNumericCursor(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
 	a := mongoadapters.ForDatabase(db)
-	r := floors()
+	r := boundRepair(t, db, floorPlan())
 	seed(t, ctx, db, "video-comments", bson.M{"videoId": 1, "commentIndex": 8}, bson.M{"videoId": 2, "commentIndex": 9})
 	var wg sync.WaitGroup
 	wg.Add(2)
@@ -199,12 +207,14 @@ func TestFencesRejectLateWritesAndResumeNumericCursor(t *testing.T) {
 	if now.Progress.Changed != 2 || value(t, ctx, db, "KVID-2").Int64() != 9 {
 		t.Fatal("replay changed final receipt")
 	}
-	changed := r
-	changed.Maximum--
+	updated := floorPlan()
+	updated.Maximum--
+	changed := boundRepair(t, db, updated)
 	if _, err := Run(ctx, db, a, "apply", []maintenance.Repair{changed}); !errors.Is(err, errDefinition) {
 		t.Fatal("same-version declaration drift accepted")
 	}
-	changed.Version++
+	updated.Version++
+	changed = boundRepair(t, db, updated)
 	if out := dispatch(t, ctx, db, "apply", changed); out.State != "clean" {
 		t.Fatal("new version failed to revalidate")
 	}
@@ -226,25 +236,51 @@ func TestRepairReaderNeedsOnlyReadPrivileges(t *testing.T) {
 	}
 	db := rs.Client(t, name, "reader", pwd).Database(name)
 	for _, m := range []string{"plan", "verify"} {
-		if got := dispatch(t, ctx, db, m, floors()); got.State != "pending" || got.Changed != 0 {
+		if got := dispatch(t, ctx, db, m, boundRepair(t, db, floorPlan())); got.State != "pending" || got.Changed != 0 {
 			t.Fatal("read-only assessment failed")
 		}
 	}
-	if _, err := Run(ctx, db, mongoadapters.ForDatabase(db), "apply", []maintenance.Repair{floors()}); !errors.Is(err, errRun) {
+	if _, err := Run(ctx, db, mongoadapters.ForDatabase(db), "apply", []maintenance.Repair{boundRepair(t, db, floorPlan())}); !errors.Is(err, errRun) {
 		t.Fatal("read-only apply should fail safely")
 	}
 	n, e := ledger(admin).CountDocuments(ctx, bson.D{})
 	if e != nil || n != 0 || value(t, ctx, admin, "KVID-7").Type != 0 {
 		t.Fatal("read-only run mutated state")
 	}
+	privileges := bson.A{}
+	for _, collection := range []string{"video-comments", "removed-video-comments", "maintenance-checkpoints", "sequence-values"} {
+		actions := bson.A{"find"}
+		if collection == "maintenance-checkpoints" || collection == "sequence-values" {
+			actions = append(actions, "insert", "update")
+		}
+		privileges = append(privileges, bson.M{"resource": bson.M{"db": name, "collection": collection}, "actions": actions})
+	}
+	if err := admin.RunCommand(ctx, bson.D{{Key: "createRole", Value: "floorRepair"}, {Key: "privileges", Value: privileges}, {Key: "roles", Value: bson.A{}}}).Err(); err != nil {
+		t.Fatal(err)
+	}
+	writerPassword := rand.Text()
+	if err := admin.RunCommand(ctx, bson.D{{Key: "createUser", Value: "writer"}, {Key: "pwd", Value: writerPassword}, {Key: "roles", Value: bson.A{"floorRepair"}}}).Err(); err != nil {
+		t.Fatal(err)
+	}
+	writer := rs.Client(t, name, "writer", writerPassword).Database(name)
+	wrote := dispatch(t, ctx, writer, "apply", boundRepair(t, writer, floorPlan()))
+	if wrote.Changed != 1 || value(t, ctx, admin, "KVID-7").Int64() != 9 {
+		t.Fatal("narrow role failed to repair sequence", wrote)
+	}
+	if _, err := writer.Collection("removed-video-comments").UpdateOne(ctx, bson.M{"videoId": 7}, bson.M{"$set": bson.M{"commentIndex": 1}}); err == nil {
+		t.Fatal("repair role could alter archived source")
+	}
+	if _, err := writer.Collection("maintenance-checkpoints").DeleteOne(ctx, bson.M{"_id": "comments.floor"}); err == nil {
+		t.Fatal("repair role could erase its fence")
+	}
 }
 
 func TestValidationResumesWithinMixedBSONPrimaryKeys(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
-	r := singleton()
+	r := boundRepair(t, db, singletonPlan())
 	a := mongoadapters.ForDatabase(db)
-	rows := make([]bson.M, 0, validationPageSize+4)
-	for i := 0; i < validationPageSize-2; i++ {
+	rows := make([]bson.M, 0, maintenance.MaxRepairBatch+4)
+	for i := 0; i < maintenance.MaxRepairBatch-2; i++ {
 		rows = append(rows, bson.M{"_id": int64(i), "uid": int64(i + 1)})
 	}
 	rows = append(rows, bson.M{"_id": "first", "uid": 4}, bson.M{"_id": "second", "uid": 5}, bson.M{"_id": bson.D{{Key: "some", Value: 1}}, "uid": "private-bad-value"}, bson.M{"_id": bson.NewObjectID(), "uid": 7})

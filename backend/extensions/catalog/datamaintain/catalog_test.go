@@ -16,11 +16,11 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(g.Units) != 23 {
+	if len(g.Units) != 24 {
 		t.Fatalf("unexpected maintenance selection %d", len(g.Units))
 	}
 	run := "system.mongomaintenance.run"
-	if g.Providers[run]["mongo.database@1"] != "system.mongo.pool" || g.Providers[run]["transaction.within@1"] != "system.mongo.pool" {
+	if g.Providers[run]["maintenance.repair-runner@1"] != "system.mongomaintenance.repair-step" || g.Providers["system.mongomaintenance.repair-step"]["transaction.within@1"] != "system.mongo.pool" {
 		t.Fatal("maintenance command did not select its own pool")
 	}
 	var indexes, repairs, reports []string
@@ -32,7 +32,7 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 			switch entry.Slot {
 			case "maintenance.inspect":
 				indexes = append(indexes, entry.IDs...)
-			case "mongo.repairs":
+			case "maintenance.repair":
 				repairs = append(repairs, entry.IDs...)
 			case "maintenance.retention":
 				reports = append(reports, entry.IDs...)

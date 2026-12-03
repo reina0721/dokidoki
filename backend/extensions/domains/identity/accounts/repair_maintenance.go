@@ -1,19 +1,20 @@
 package accounts
 
 import (
-	"context"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
-	"math"
+	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
+	native "github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/mongo/maintenance"
 )
 
-type RepairSink interface {
-	AddRepair(maintenance.Repair) error
+type RepairSink interface{ AddRepair(port.Repair) error }
+type RepairInputs struct {
+	Native native.RepairBuilder
+	Out    RepairSink
 }
 
-func RegisterRepair(out RepairSink) error {
-	return out.AddRepair(maintenance.Repair{
-		ID: "accounts.uid", Version: 1, Namespace: "user", Maximum: math.MaxInt64, SeedEmpty: false,
-		Sources: []maintenance.Source{{Collection: "user-auths", Value: "uid", Group: ""}},
-		Counter: func(_ context.Context, group int64) string { return "user" },
-	})
+func RegisterRepair(in RepairInputs) error {
+	action, err := native.Repair(in.Native)
+	if err != nil {
+		return err
+	}
+	return in.Out.AddRepair(action)
 }

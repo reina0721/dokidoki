@@ -388,14 +388,21 @@
     {
       "id": "domains.videos.repair",
       "register": "RegisterRepair",
+      "requires": [
+        {
+          "name": "mongo.repair-step",
+          "range": "1.0",
+          "to": "in.Native"
+        }
+      ],
       "contributes": [
         {
-          "slot": "mongo.repairs",
+          "slot": "maintenance.repair",
           "major": 1,
           "ids": [
             "videos.id"
           ],
-          "to": "out"
+          "to": "in.Out"
         }
       ]
     },

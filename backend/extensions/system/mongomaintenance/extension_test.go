@@ -36,7 +36,7 @@ func TestRegistrationSealsOnlySelectedOwnersBeforeStart(t *testing.T) {
 		t.Fatal("per-release registry leaked", err)
 	}
 	out := &capture{err: errors.New("test sink refused unit")}
-	err := BindMaintenance(Inputs{Units: out, Settings: MaintenanceSettings{Mode: "retention", Report: "owner"}, Inspections: NewInspections(), Repairs: NewRepairs(), Reports: scope, Database: unstarted{}, Transactor: unstarted{}})
+	err := BindMaintenance(Inputs{Units: out, Settings: MaintenanceSettings{Mode: "retention", Report: "owner"}, Inspections: NewInspections(), Repairs: NewRepairs(), Reports: scope})
 	if err != out.err || out.unit.ID != "system.mongomaintenance.run" || out.unit.Start == nil {
 		t.Fatal("owner or sink result changed", err)
 	}

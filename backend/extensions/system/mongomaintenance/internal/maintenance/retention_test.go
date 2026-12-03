@@ -5,14 +5,12 @@ import (
 	"context"
 	"errors"
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"testing"
 	"time"
 )
 
 func TestRetentionPublishesNoPartialResults(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 0)
+	ctx := t.Context()
 	reports := new(Reports)
 	for _, id := range []string{"one", "two"} {
 		if err := reports.AddReport(port.Retention{ID: id, Version: 1, Count: func(context.Context, time.Time) ([]port.Tally, error) {
@@ -25,8 +23,7 @@ func TestRetentionPublishesNoPartialResults(t *testing.T) {
 		}
 	}
 	var buf bytes.Buffer
-	adapter := mongoadapters.ForDatabase(db)
-	unit, err := Job(Settings{Mode: "retention"}, adapter, adapter, new(Inspections), new(Repairs), reports, &buf)
+	unit, err := Job(Settings{Mode: "retention"}, nil, new(Inspections), new(Repairs), reports, &buf)
 	if err != nil {
 		t.Fatal(err)
 	}
