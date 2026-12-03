@@ -196,6 +196,13 @@
           "name": "webpolicy.json",
           "range": "1.0",
           "to": "in.JSON"
+        },
+        {
+          "name": "webpolicy.complete-list",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Lists"
         }
       ]
     }

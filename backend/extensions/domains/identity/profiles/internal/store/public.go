@@ -29,7 +29,8 @@ func (p *Profiles) saveProfile(ctx context.Context, uuid string, uid int64, patc
 	if err != nil {
 		return nil, err
 	}
-	row, err := oneProfile(p.Adapter.Documents(p.Database.Database(), "user-infos").FindOneAndUpdate(ctx, bson.M{"UUID": uuid, "uid": uid}, bson.M{"$set": patch, "$setOnInsert": bson.M{"createDateTime": clock.Now(p.Clock).UnixMilli()}}, options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)))
+	row, err := oneProfile(p.Adapter.Documents(p.Database.Database(), "user-infos").FindOneAndUpdate(ctx, bson.M{"UUID": uuid, "uid": uid}, bson.M{"$set": patch, "$inc": bson.M{"_publicDetailRevision": int64(1)}, "$setOnInsert": bson.M{"createDateTime": clock.Now(p.Clock).UnixMilli()}}, options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)))
+	delete(row, "_publicDetailRevision")
 	if mongo.IsDuplicateKeyError(err) {
 		return nil, nameConflict{err}
 	}

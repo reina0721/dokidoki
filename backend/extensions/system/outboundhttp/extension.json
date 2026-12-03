@@ -2,7 +2,11 @@
   "format": 2,
   "id": "system.outboundhttp",
   "version": "1.0.0",
-  "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
   "units": [
     {
       "id": "system.outboundhttp.client",
@@ -23,7 +27,17 @@
           "from": "borrowed"
         }
       ],
-      "unitSink": "in.Units"
+      "unitSink": "in.Units",
+      "load": "Load",
+      "loadMode": "section",
+      "settings": "in.Settings",
+      "config": [
+        "OUTBOUND_HTTP_IDLE_CONNECTIONS",
+        "OUTBOUND_HTTP_IDLE_PER_HOST",
+        "OUTBOUND_HTTP_CONNECTIONS_PER_HOST",
+        "OUTBOUND_HTTP_DIAL_TIMEOUT",
+        "OUTBOUND_HTTP_HEADER_TIMEOUT"
+      ]
     }
   ]
 }

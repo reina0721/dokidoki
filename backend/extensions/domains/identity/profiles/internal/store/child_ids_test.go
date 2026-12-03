@@ -37,7 +37,7 @@ func TestStoredChildIDsPreserveProvidedGenerateAndAdminOmission(t *testing.T) {
 			t.Fatal("storage mutated caller input")
 		}
 	}
-	if _, err := p.SaveUpdatedProfile(ctx, "r", 7, patch); err != nil {
+	if row, err := p.SaveUpdatedProfile(ctx, "r", 7, patch); err != nil || row["_publicDetailRevision"] != nil {
 		t.Fatal(err)
 	}
 	check("user-infos", true)
@@ -45,6 +45,14 @@ func TestStoredChildIDsPreserveProvidedGenerateAndAdminOmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("user-infos", false)
+	raw, err := db.Collection("user-infos").FindOne(ctx, bson.M{"uid": 7}).Raw()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, ok := raw.Lookup("_publicDetailRevision").Int64OK(); !ok || n != 2 {
+		t.Fatalf("profile revision = %d, %v", n, ok)
+	}
+
 	if err := p.SaveSettings(ctx, "r", 7, patch); err != nil {
 		t.Fatal(err)
 	}

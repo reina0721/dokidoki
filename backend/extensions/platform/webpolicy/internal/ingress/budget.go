@@ -26,7 +26,7 @@ type Policy struct {
 // occupy separate namespaces even when both are derived from one request.
 type key struct {
 	peer    netip.Addr
-	subject admission.Subject
+	subject [32]byte
 }
 type entry struct {
 	key     key
@@ -122,8 +122,8 @@ func (p *Policy) Begin(ctx context.Context, c admission.Class, subject admission
 		now := p.now()
 		from := s.limit(key{peer: p.source(ctx).Peer}, now)
 		allowed := from.AllowN(now, 1)
-		if subject != (admission.Subject{}) {
-			actor := s.limit(key{subject: subject}, now)
+		if digest, verified := subject.Key(); verified {
+			actor := s.limit(key{subject: digest}, now)
 			if actor != from && !actor.AllowN(now, 1) {
 				allowed = false
 			}

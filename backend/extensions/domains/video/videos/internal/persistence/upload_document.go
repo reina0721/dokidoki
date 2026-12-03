@@ -78,7 +78,7 @@ func uploadDocument(v publication.Submission) (bson.M, error) {
 		}
 		tags = append(tags, doc)
 	}
-	doc := bson.M{"title": v.Title, "videoPart": parts, "image": v.Image, "duration": v.Duration, "description": v.Description, "videoCategory": v.Category, "copyright": v.Copyright, "pushToFeed": v.PushToFeed, "ensureOriginal": v.EnsureOriginal, "videoTagList": tags, "watchedCount": 0, "pendingReview": true, "editDateTime": v.Now, "uploadDate": v.Now, "__v": 0}
+	doc := bson.M{"title": v.Title, "videoPart": parts, "image": v.Image, "duration": v.Duration, "description": v.Description, "videoCategory": v.Category, "copyright": v.Copyright, "pushToFeed": v.PushToFeed, "ensureOriginal": v.EnsureOriginal, "videoTagList": tags, "watchedCount": 0, "_publicDetailRevision": int64(1), "pendingReview": true, "editDateTime": v.Now, "uploadDate": v.Now, "__v": 0}
 	if v.OriginalAuthor != nil {
 		doc["originalAuthor"] = *v.OriginalAuthor
 	}

@@ -4,7 +4,12 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
+	"maps"
+	"net"
 	"net/http"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -19,16 +24,34 @@ import (
 // BenchmarkVideoDetailCapacity runs a closed-loop load against the full HTTPS
 // release. Each worker has one prewarmed client and issues one request at a time.
 func BenchmarkVideoDetailCapacity(b *testing.B) {
+	benchmarkVideoCapacity(b, nil)
+}
+
+func BenchmarkVersionedVideoDetailCapacity(b *testing.B) {
+	for _, mode := range []string{"direct", "flight", "l1"} {
+		b.Run(mode, func(b *testing.B) {
+			benchmarkVideoCapacity(b, map[string]string{"VIDEO_DETAIL_MODE": mode, "VIDEO_DETAIL_WRITER_EPOCH": "capacity"})
+		})
+	}
+}
+
+func benchmarkVideoCapacity(b *testing.B, settings map[string]string) {
 	ctx, db := mongotest.MongoDatabase(b, 0)
-	site := fixtures.StartWithConfig(b, "dev", db, nil)
+	addr := ""
+	if settings != nil {
+		settings = maps.Clone(settings)
+		addr = detailMetricsAddr(b)
+		settings["TELEMETRY_METRICS_LISTEN"] = addr
+	}
+	site := fixtures.StartWithConfig(b, "dev", db, settings)
 	id, err := bson.ObjectIDFromHex("123456789012345678901234")
 	if err != nil {
 		b.Fatal(err)
 	}
 	for collection, row := range map[string]bson.M{
 		"user-auths": {"UUID": "reader", "uid": int64(7), "token": "active"},
-		"user-infos": {"UUID": "owner", "uid": int64(8), "username": "Owner"},
-		"videos":     {"_id": id, "videoId": int64(41), "title": "Light", "pendingReview": false, "uploaderUUID": "owner", "watchedCount": int64(9)},
+		"user-infos": {"_publicDetailRevision": int64(1), "UUID": "owner", "uid": int64(8), "username": "Owner"},
+		"videos":     {"_id": id, "_publicDetailRevision": int64(1), "videoId": int64(41), "title": "Light", "pendingReview": false, "uploaderUUID": "owner", "watchedCount": int64(9)},
 	} {
 		if _, err := db.Collection(collection).InsertOne(ctx, row); err != nil {
 			b.Fatal(err)
@@ -85,6 +108,7 @@ func BenchmarkVideoDetailCapacity(b *testing.B) {
 					})
 				}
 				ready.Wait()
+				before := detailCounters(b, site, addr)
 				windowStart := time.Now()
 				b.ReportAllocs()
 				b.ResetTimer()
@@ -102,6 +126,12 @@ func BenchmarkVideoDetailCapacity(b *testing.B) {
 				b.ReportMetric(float64(b.N-ok), "failed")
 				capacityResults(b, ok)
 				verifyVideoCapacityVisits(b, ctx, db, mode.cookies != "", windowStart, windowEnd)
+				if addr != "" {
+					after := detailCounters(b, site, addr)
+					for _, key := range []string{"db-read", "db-write", "hit", "load", "join", "bypass"} {
+						b.ReportMetric(float64(after[key]-before[key]), key)
+					}
+				}
 			})
 		}
 	}
@@ -146,4 +176,69 @@ func verifyVideoCapacityVisits(b *testing.B, ctx context.Context, db *mongo.Data
 	}
 	b.ReportMetric(float64(total), "history-rows")
 	b.ReportMetric(float64(watchCount), "watch-rows")
+}
+
+func detailMetricsAddr(t testing.TB) string {
+	t.Helper()
+	socket, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := socket.Addr().String()
+	if err := socket.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return addr
+}
+
+func detailCounters(t testing.TB, site *fixtures.Server, addr string) map[string]int {
+	t.Helper()
+	out := map[string]int{}
+	if addr == "" {
+		return out
+	}
+	req, err := http.NewRequestWithContext(t.Context(), "GET", "http://"+addr+"/metrics", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := site.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	data, err := io.ReadAll(res.Body)
+	if err != nil || res.StatusCode != 200 {
+		t.Fatal("metrics unavailable", err)
+	}
+	for line := range strings.SplitSeq(string(data), "\n") {
+		if !strings.HasPrefix(line, "dokidoki_observations_total{") {
+			continue
+		}
+		labels, num, ok := strings.Cut(line, "} ")
+		if !ok {
+			continue
+		}
+		_, labels, _ = strings.Cut(labels, "{")
+		fields := map[string]string{}
+		for entry := range strings.SplitSeq(labels, ",") {
+			k, v, _ := strings.Cut(entry, "=")
+			fields[k] = strings.Trim(v, "\\\"")
+		}
+		n, err := strconv.Atoi(num)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch fields["signal"] {
+		case "video.detail":
+			out[fields["outcome"]] += n
+		case "mongo.command":
+			switch fields["operation"] {
+			case "read", "transaction.read":
+				out["db-read"] += n
+			case "write", "transaction.write":
+				out["db-write"] += n
+			}
+		}
+	}
+	return out
 }

@@ -137,18 +137,33 @@ func TestContentFeedMissingProfileWire(t *testing.T) {
 }
 
 func TestContentVideoVisitWireAndPersistence(t *testing.T) {
+	testContentVisit(t, "direct")
+}
+
+func TestSharedVideoVisitsKeepEveryWireAndDurableEffect(t *testing.T) {
+	for _, mode := range []string{"shadow", "flight", "l1"} {
+		t.Run(mode, func(t *testing.T) { testContentVisit(t, mode) })
+	}
+}
+
+func testContentVisit(t *testing.T, mode string) {
 	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
-	site := fixtures.StartWithConfig(t, "dev", db, map[string]string{
+	cfg := map[string]string{
 		"ADMISSION_ALLOWED_ORIGINS": contentOrigin, "ADMISSION_ENFORCE_ORIGIN": "guarded",
 		"CORS_ALLOWED_ORIGINS": contentOrigin,
-	})
+	}
+	if mode != "direct" {
+		cfg["VIDEO_DETAIL_MODE"] = mode
+		cfg["VIDEO_DETAIL_WRITER_EPOCH"] = "test-data-source"
+	}
+	site := fixtures.StartWithConfig(t, "dev", db, cfg)
 	insertContentRow(t, ctx, db, "user-auths", bson.M{"uid": int64(7), "UUID": "reader", "token": "active"})
-	insertContentRow(t, ctx, db, "user-infos", bson.M{"uid": int64(8), "UUID": "owner", "username": "Owner"})
+	insertContentRow(t, ctx, db, "user-infos", bson.M{"uid": int64(8), "UUID": "owner", "username": "Owner", "_publicDetailRevision": int64(1)})
 	id, err := bson.ObjectIDFromHex("123456789012345678901234")
 	if err != nil {
 		t.Fatal(err)
 	}
-	insertContentRow(t, ctx, db, "videos", bson.M{"_id": id, "videoId": int64(41), "title": "Light", "pendingReview": false, "uploaderUUID": "owner", "watchedCount": int64(9)})
+	insertContentRow(t, ctx, db, "videos", bson.M{"_publicDetailRevision": int64(1), "_id": id, "videoId": int64(41), "title": "Light", "pendingReview": false, "uploaderUUID": "owner", "watchedCount": int64(9)})
 	insertContentRow(t, ctx, db, "videos", bson.M{"videoId": int64(42), "pendingReview": true, "uploaderUUID": "owner"})
 	const member = "uuid=reader; token=active"
 	const prefix = `{"success":true,"message":"视频页 - 获取视频成功","video":{"_id":"123456789012345678901234","title":"Light","uploaderInfo":{"isFollowing":false,"isSelf":false,"uid":8,"username":"Owner"},"uploaderUUID":"owner",`

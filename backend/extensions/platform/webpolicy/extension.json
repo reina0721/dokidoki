@@ -71,12 +71,17 @@
     },
     {
       "id": "platform.webpolicy.json",
-      "register": "BindJSON",
+      "register": "BindBoundedJSON",
+      "load":"LoadListSettings", "loadMode":"section","settings":"cfg",
+      "config":["WEBPOLICY_LIST_ACTIVE","WEBPOLICY_LIST_WAITING"],
       "provides": [
         {
           "from": "result.JSON",
           "name": "webpolicy.json",
           "version": "1.0.0"
+        },
+        {
+          "from":"result.Lists", "name":"webpolicy.complete-list","version":"1.0.0"
         },
         {
           "from": "result.Responses",

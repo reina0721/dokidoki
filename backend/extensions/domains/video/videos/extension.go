@@ -4,16 +4,22 @@ package videos
 
 import (
 	"context"
+	"errors"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
+	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/httpapi"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/publication"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/publicdetail"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/read"
+	"github.com/reina0721/dokidoki/backend/kernel/host"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"log/slog"
 )
@@ -47,14 +53,34 @@ func RegisterSubject(database Database) (result api.PostingAuthor, bindErr error
 	return persistence.Authors{DB: database}, nil
 }
 
+type DetailSettings = publicdetail.Settings
+
+func LoadDetail(ctx context.Context, cfg config.Section) (DetailSettings, error) {
+	return publicdetail.Load(ctx, cfg)
+}
+
 type ReadInputs struct {
+	Units     spi.UnitSink
+	Settings  DetailSettings
+	Observer  telemetry.Observer
 	Database  Database
 	Documents Documents
 	Rules     persistence.ContentRules
 }
 
 func RegisterRead(in ReadInputs) (result api.Views, err error) {
-	return persistence.Reader{DB: in.Database, Docs: in.Documents, Profiles: persistence.ProfileJoins{}, Blocking: persistence.HomePolicy{Rules: in.Rules}}, nil
+	strict := persistence.Reader{DB: in.Database, Docs: in.Documents, Profiles: persistence.ProfileJoins{}, Blocking: persistence.HomePolicy{Rules: in.Rules}}
+	if !in.Settings.Enabled() {
+		if in.Units != nil {
+			return strict, in.Units.Add(host.Unit{ID: "domains.videos.read"})
+		}
+		return strict, nil
+	}
+	if in.Units == nil {
+		return nil, errors.New("shared video detail requires a task owner")
+	}
+	shared := publicdetail.New(strict, persistence.PublicDetails{Reader: strict}, in.Settings, in.Observer)
+	return shared, in.Units.Add(shared.Unit())
 }
 
 type Subjects = persistence.Accounts

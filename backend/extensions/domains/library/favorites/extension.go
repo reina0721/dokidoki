@@ -11,6 +11,7 @@ import (
 
 type Repository = api.Repository
 type RouteInputs struct {
+	Lists     httpapi.ListWriter
 	Routes    transport.Routes
 	Store     Repository
 	Accounts  folders.Accounts
@@ -22,5 +23,5 @@ type RouteInputs struct {
 
 func RegisterStoreHTTP(in RouteInputs) error {
 	service := folders.Service{Clock: in.Clock, Policy: in.Admission, Store: in.Store, Accounts: in.Accounts}
-	return (httpapi.Handlers{Service: service, Cookies: in.Cookies, JSON: in.JSON}).Register(in.Routes)
+	return (httpapi.Handlers{Service: service, Cookies: in.Cookies, JSON: in.JSON, Lists: in.Lists}).Register(in.Routes)
 }

@@ -24,6 +24,12 @@ const (
 // no supplied credential or original identifier.
 type Subject struct{ digest [32]byte }
 
+// Key returns the stable domain-separated digest of an already verified subject.
+// Anonymous work has no subject key. Digests are for private quotas only.
+func (s Subject) Key() ([32]byte, bool) {
+	return s.digest, s != (Subject{})
+}
+
 func VerifiedUUID(value string) Subject {
 	if value == "" {
 		return Subject{}

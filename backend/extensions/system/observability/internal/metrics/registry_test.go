@@ -216,6 +216,7 @@ func TestAllDeclaredMetricCombinations(t *testing.T) {
 		{"admission.rate", "login register mail signing", "allowed would_rate rate would_concurrency concurrency canceled"},
 		{"admission.origin", "login register mail signing credentials guarded secrets", "trusted absent would_cross cross"},
 		{"bcrypt.work", "hash compare", "ok mismatch error canceled timeout busy"},
+		{"video.detail", "public_base", "hit join load bypass unversioned shadow_equal shadow_different shadow_dropped superseded wait_canceled oversize"},
 		{"input.work", "regexp dto stored_regex page query_pattern", "within over unknown"},
 		{"audit.delivery", "persist", "confirmed queued capacity unconfirmed staged"},
 		{"audit.replay", "replay", "confirmed error"},
@@ -243,7 +244,7 @@ func TestAllDeclaredMetricCombinations(t *testing.T) {
 	w := httptest.NewRecorder()
 	m.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
 	families := decodeScrape(t, w.Result())
-	for name, count := range map[string]int{"dokidoki_observations_total": 300, "dokidoki_operation_duration_seconds": 52, "dokidoki_operations_in_flight": 4, "dokidoki_trace_export_spans_total": 3} {
+	for name, count := range map[string]int{"dokidoki_observations_total": 311, "dokidoki_operation_duration_seconds": 53, "dokidoki_operations_in_flight": 4, "dokidoki_trace_export_spans_total": 3} {
 		if got := len(families[name].GetMetric()); got != count {
 			t.Fatalf("%s exposed %d combinations; want %d", name, got, count)
 		}
@@ -276,5 +277,22 @@ func TestGateSelectorUsesOnlyRegisteredInstanceOperations(t *testing.T) {
 	first, second := measure(a), measure(b)
 	if !strings.Contains(first, `operation="cfimages"`) || !strings.Contains(first, `operation="cloud.lookup"`) || strings.Contains(first, "private-sample") || strings.Contains(first, "image.sign") || strings.Contains(second, "dependency.gate") {
 		t.Fatal("dependency labels escaped the selected exporter")
+	}
+}
+
+func TestDiscardedBackingBytesHaveOneBoundedSeries(t *testing.T) {
+	m := New()
+	var counter telemetry.Counter = m
+	for _, n := range []int64{64, 1024, 0, -1} {
+		counter.Add(t.Context(), n, telemetry.Attr{Name: "counter", Value: "video.detail.evicted_bytes"})
+	}
+	counter.Add(t.Context(), 1024, telemetry.Attr{Name: "counter", Value: "attacker-controlled"})
+	counter.Add(t.Context(), 1024, telemetry.Attr{Name: "viewer", Value: "private"})
+	w := httptest.NewRecorder()
+	m.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
+	family := decodeScrape(t, w.Result())["dokidoki_read_cache_evicted_bytes_total"]
+	rows := family.GetMetric()
+	if len(rows) != 1 || rows[0].Counter.GetValue() != 1088 || rows[0].Label[0].GetValue() != "video.detail" {
+		t.Fatal(rows)
 	}
 }

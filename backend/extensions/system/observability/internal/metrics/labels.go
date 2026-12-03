@@ -28,6 +28,8 @@ func allowed(s telemetry.Sample) bool {
 		return slices.Contains([]string{"login", "register", "mail", "signing", "credentials", "guarded", "secrets"}, s.Operation) && slices.Contains([]string{"trusted", "absent", "would_cross", "cross"}, s.Outcome)
 	case "bcrypt.work":
 		return slices.Contains([]string{"hash", "compare"}, s.Operation) && slices.Contains([]string{"ok", "mismatch", "error", "canceled", "timeout", "busy"}, s.Outcome)
+	case "video.detail":
+		return s.Operation == "public_base" && slices.Contains([]string{"hit", "join", "load", "bypass", "unversioned", "shadow_equal", "shadow_different", "shadow_dropped", "superseded", "wait_canceled", "oversize"}, s.Outcome)
 	case "input.work":
 		return slices.Contains([]string{"regexp", "dto", "stored_regex", "page", "query_pattern"}, s.Operation) && slices.Contains([]string{"within", "over", "unknown"}, s.Outcome)
 	case "audit.delivery":

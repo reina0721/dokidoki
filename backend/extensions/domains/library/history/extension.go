@@ -31,6 +31,7 @@ func RegisterMerge(in MergeInputs) error {
 }
 
 type ListInputs struct {
+	Lists    httpapi.ListWriter
 	Routes   transport.Routes
 	Accounts Accounts
 	Query    Filtering
@@ -40,5 +41,5 @@ type ListInputs struct {
 
 func RegisterFilter(in ListInputs) error {
 	s := usecase.Service{Accounts: in.Accounts, Filter: in.Query}
-	return (httpapi.Handlers{Service: s, Cookies: in.Cookies, JSON: in.JSON}).RegisterFilter(in.Routes)
+	return (httpapi.Handlers{Service: s, Cookies: in.Cookies, JSON: in.JSON, Lists: in.Lists}).RegisterFilter(in.Routes)
 }
