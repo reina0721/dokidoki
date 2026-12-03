@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/identity"
@@ -13,7 +14,26 @@ import (
 )
 
 func (p *Profiles) SaveProfile(ctx context.Context, uuid string, uid int64, patch profile.Fields) (profile.Fields, error) {
-	return oneProfile(p.Adapter.Documents(p.Database.Database(), "user-infos").FindOneAndUpdate(ctx, bson.M{"UUID": uuid, "uid": uid}, bson.M{"$set": patch, "$setOnInsert": bson.M{"createDateTime": clock.Now(p.Clock).UnixMilli()}}, options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)))
+	return p.saveProfile(ctx, uuid, uid, patch, false)
+}
+func (p *Profiles) SaveUpdatedProfile(ctx context.Context, uuid string, uid int64, patch profile.Fields) (profile.Fields, error) {
+	return p.saveProfile(ctx, uuid, uid, patch, true)
+}
+
+type nameConflict struct{ error }
+
+func (e nameConflict) Unwrap() error           { return e.error }
+func (nameConflict) ProfileNameConflict() bool { return true }
+func (p *Profiles) saveProfile(ctx context.Context, uuid string, uid int64, patch profile.Fields, createIDs bool) (profile.Fields, error) {
+	patch, err := storedPatch(patch, createIDs)
+	if err != nil {
+		return nil, err
+	}
+	row, err := oneProfile(p.Adapter.Documents(p.Database.Database(), "user-infos").FindOneAndUpdate(ctx, bson.M{"UUID": uuid, "uid": uid}, bson.M{"$set": patch, "$setOnInsert": bson.M{"createDateTime": clock.Now(p.Clock).UnixMilli()}}, options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)))
+	if mongo.IsDuplicateKeyError(err) {
+		return nil, nameConflict{err}
+	}
+	return row, err
 }
 
 type Names struct{ Database Source }
@@ -48,7 +68,11 @@ func (p *Profiles) PublicProfile(ctx context.Context, uid int64, viewer, token s
 	trusted := false
 	if viewer != "" && token != "" {
 		_, _, err := p.Accounts.ProfileAccount(ctx, identity.Subject{UUID: viewer}, token)
-		if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+		reason, absent := fault.As[interface {
+			error
+			AccountAbsent() bool
+		}](err)
+		if err != nil && !(absent && reason.AccountAbsent()) && !errors.Is(err, mongo.ErrNoDocuments) {
 			return nil, state, err
 		}
 		trusted = err == nil

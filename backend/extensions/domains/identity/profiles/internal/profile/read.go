@@ -2,22 +2,19 @@ package profile
 
 import (
 	"context"
-	"errors"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/identity"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 type Store interface {
-	Self(context.Context, string, string) (Fields, error)
-	Bootstrap(context.Context, int64, string) (Fields, error)
 	PublicProfile(context.Context, int64, string, string) (Fields, Visibility, error)
 	Exists(context.Context, int64) (bool, error)
-	SaveProfile(context.Context, string, int64, Fields) (Fields, error)
+	SaveUpdatedProfile(context.Context, string, int64, Fields) (Fields, error)
 }
 type Service struct {
+	Views    api.Composite
 	Clock    clock.Source
 	Names    api.Names
 	Store    Store
@@ -28,28 +25,28 @@ func (s Service) Self(ctx context.Context, uuid, token string) Outcome {
 	if uuid == "" || token == "" {
 		return Outcome{Code: SelfCredentialsMissing}
 	}
-	row, err := s.Store.Self(ctx, uuid, token)
-	if errors.Is(err, mongo.ErrNoDocuments) {
-		return Outcome{Cause: err, Code: SelfSessionDenied}
-	}
+	row, uid, hint, found, err := s.Views.SelfProfile(ctx, uuid, token)
 	if err != nil {
 		return Outcome{Cause: err, Code: SelfReadFailed}
 	}
-	return Outcome{Code: SelfRead, Document: row}
+	if !found {
+		return Outcome{Code: SelfSessionDenied}
+	}
+	return Outcome{Code: SelfRead, Document: RowFields(row), RefreshUID: uid, RefreshHint: hint}
 }
 
 func (s Service) Bootstrap(ctx context.Context, uid int64, hint string) Outcome {
 	if hint == "" {
 		return Outcome{Code: BootstrapHintMissing}
 	}
-	row, err := s.Store.Bootstrap(ctx, uid, hint)
-	if errors.Is(err, mongo.ErrNoDocuments) {
-		return Outcome{Cause: err, Code: BootstrapHintDenied}
-	}
+	row, found, err := s.Views.BootstrapProfile(ctx, uid, hint)
 	if err != nil {
 		return Outcome{Cause: err, Code: BootstrapReadFailed}
 	}
-	return Outcome{Code: BootstrapRead, Document: row}
+	if !found {
+		return Outcome{Code: BootstrapHintDenied}
+	}
+	return Outcome{Code: BootstrapRead, Document: RowFields(row)}
 }
 
 func (s Service) Public(ctx context.Context, uid int64, viewer, token string) Outcome {

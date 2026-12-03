@@ -62,6 +62,74 @@
           "from": "reader"
         }
       ]
+    },
+    {
+      "id": "domains.feedfixture.view-support",
+      "register": "BindHelpers",
+      "provides": [
+        {
+          "name": "accounts.subject",
+          "version": "1.0.0",
+          "from": "ports.Accounts"
+        },
+        {
+          "name": "relationships.following",
+          "version": "1.0.0",
+          "from": "ports.Following"
+        },
+        {
+          "name": "blocking.relations",
+          "version": "1.0.0",
+          "from": "ports.Blocking"
+        },
+        {
+          "name": "history.watch",
+          "version": "1.0.0",
+          "from": "ports.History"
+        },
+        {
+          "name": "votes.summary",
+          "version": "1.0.0",
+          "from": "ports.Votes"
+        },
+        {
+          "name": "video-search.candidates",
+          "version": "1.0.0",
+          "from": "ports.Search"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "version": "1.0.0",
+          "from": "ports.Guard"
+        },
+        {
+          "name": "time.clock",
+          "version": "1.0.0",
+          "from": "ports.Clock"
+        }
+      ]
+    },
+    {
+      "id": "domains.feedfixture.views",
+      "register": "BindViewData",
+      "load": "Load",
+      "loadMode": "section",
+      "settings": "in.Path",
+      "config": [
+        "FEED_SNAPSHOT_FILE"
+      ],
+      "provides": [
+        {
+          "name": "profiles.composite-views",
+          "version": "1.0.0",
+          "from": "ports.Profiles"
+        },
+        {
+          "name": "videos.card-views",
+          "version": "1.0.0",
+          "from": "ports.Videos"
+        }
+      ]
     }
   ]
 }

@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/fields"
+
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/identity"
 )
 
@@ -37,7 +37,7 @@ func (s Service) Update(ctx context.Context, actor string, patch Fields) Outcome
 	patch["isUpdatedAfterReview"] = true
 	patch["editOperatorUUID"] = actor
 	patch["editDateTime"] = clock.Now(s.Clock).UnixMilli()
-	row, err := s.Store.SaveProfile(ctx, actor, uid, fields.WithIDs(patch))
+	row, err := s.Store.SaveUpdatedProfile(ctx, actor, uid, patch)
 	if err != nil {
 		return Outcome{Cause: err, Code: UpdateFailed}
 	}

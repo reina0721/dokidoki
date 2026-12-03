@@ -56,7 +56,7 @@ func (s Service) UpdateSettings(ctx context.Context, uid int64, token string, in
 		return profile.Outcome{Code: profile.SettingsOriginDenied}
 	}
 	patch["editDateTime"] = clock.Now(s.Clock).UnixMilli()
-	if err = s.Store.SaveSettings(ctx, uuid, uid, fields.WithIDs(patch)); err != nil {
+	if err = s.Store.SaveSettings(ctx, uuid, uid, patch); err != nil {
 		return profile.Outcome{Cause: err, Code: profile.SettingsWriteFailed}
 	}
 	return profile.Outcome{Code: profile.SettingsUpdated, Document: patch}

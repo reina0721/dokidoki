@@ -7,7 +7,7 @@ import (
 	"strconv"
 )
 
-func (h Handlers) self(r *routeList) {
+func (h Handlers) private(r *routeList) {
 	r.Post("/user/self", func(w http.ResponseWriter, r *http.Request) {
 		body, ok := h.body(w, r)
 		if !ok {
@@ -15,11 +15,9 @@ func (h Handlers) self(r *routeList) {
 		}
 		c := h.Cookies.Read(r)
 		reply := h.Profile.Self(r.Context(), profileFallback(c.UUID, body, "uuid"), profileFallback(c.Token, body, "token"))
-		if row := reply.Document; reply.Code == profile.SelfRead {
-			uid, ok := profileNumber(row["uid"])
-			hint, _ := row["userDataBootstrapHint"].(string)
-			if ok && admission.AllowOrigin(r.Context(), h.Policy, admission.Guarded) {
-				h.Cookies.Refresh(w, strconv.FormatInt(uid, 10), hint)
+		if reply.Code == profile.SelfRead {
+			if reply.RefreshUID != nil && admission.AllowOrigin(r.Context(), h.Policy, admission.Guarded) {
+				h.Cookies.Refresh(w, strconv.FormatInt(*reply.RefreshUID, 10), reply.RefreshHint)
 			}
 		} else if admission.AllowOrigin(r.Context(), h.Policy, admission.Guarded) {
 			h.Cookies.Clear(w)
@@ -43,6 +41,8 @@ func (h Handlers) self(r *routeList) {
 		}
 		h.write(w, h.Profile.Bootstrap(r.Context(), uid, profileFallback(c.BootstrapHint, body, "userDataBootstrapHint")))
 	})
+}
+func (h Handlers) public(r *routeList) {
 	r.Get("/user/info", func(w http.ResponseWriter, r *http.Request) {
 		uid, ok := h.Cookies.DecimalPrefix(r.URL.Query().Get("uid"))
 		if !ok {

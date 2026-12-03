@@ -37,9 +37,27 @@ func (l *routeList) mutation(path string, handler http.HandlerFunc) {
 }
 func (h Handlers) Register(out transport.Routes) error {
 	var routes routeList
-	h.self(&routes)
+	h.private(&routes)
+	h.public(&routes)
 	h.settings(&routes)
 	h.moderation(&routes)
+	h.reviews(&routes)
+	return routes.publish(out)
+}
+func (h Handlers) RegisterViews(out transport.Routes) error {
+	var routes routeList
+	h.private(&routes)
+	h.reviews(&routes)
+	return routes.publish(out)
+}
+func (h Handlers) RegisterOperations(out transport.Routes) error {
+	var routes routeList
+	h.public(&routes)
+	h.settings(&routes)
+	h.moderation(&routes)
+	return routes.publish(out)
+}
+func (routes *routeList) publish(out transport.Routes) error {
 	for _, r := range routes.routes {
 		if err := out.AddRoute(r); err != nil {
 			return err

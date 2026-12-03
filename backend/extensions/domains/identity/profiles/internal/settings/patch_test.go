@@ -30,7 +30,7 @@ func TestSettingsPatchKeepsHistoricalSpellingAndOmitsStorageIDsFromReply(t *test
 		t.Fatal(out)
 	}
 	item := out.Document["userPrivaryVisibilitiesSetting"].([]map[string]any)[0]
-	if item["_id"] != nil || db.saved["userPrivaryVisibilitiesSetting"].([]map[string]any)[0]["_id"] == nil {
+	if item["_id"] != nil || db.saved["userPrivaryVisibilitiesSetting"].([]map[string]any)[0]["_id"] != nil {
 		t.Fatal(item, db.saved)
 	}
 	db.saved = nil

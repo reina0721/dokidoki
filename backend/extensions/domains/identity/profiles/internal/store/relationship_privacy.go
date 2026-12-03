@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"errors"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -19,6 +21,9 @@ func (p RelationshipPrivacy) RelationshipPrivacy(ctx context.Context, uuid strin
 	}
 	collection := p.Database.Database().Collection("user-settings", options.Collection().SetReadPreference(readpref.Primary()))
 	err := collection.FindOne(ctx, bson.M{"UUID": uuid}, options.FindOne().SetProjection(bson.M{"userPrivaryVisibilitiesSetting": 1})).Decode(&settings)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, missingPrivacy{err}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -28,3 +33,8 @@ func (p RelationshipPrivacy) RelationshipPrivacy(ctx context.Context, uuid strin
 	}
 	return entries, nil
 }
+
+type missingPrivacy struct{ error }
+
+func (m missingPrivacy) Unwrap() error             { return m.error }
+func (missingPrivacy) PrivacySettingsAbsent() bool { return true }

@@ -4,6 +4,7 @@
 
 | 所有者 | 存储边界 | 实测 |
 | --- | --- | --- |
+| 自助／初始化、审核资料 | `profiles.composite-views@1` 提供固定字段、查得状态、Cookie 刷新事实及审核总数 | 10 个真实资料分支及同库回切，23.95 秒 |
 | 屏蔽列表 | `blocking.list-page@1` 提供分页计数和带标签或资料的结果；`blocking.content-policy@1` 和 `blocking.relations@1` 提供查看者的业务事实 | 7 个真实边界分支及同库回切，24.40 秒 |
 | 动态时间线 | `domains.feed.http` 从 `feed.content-page@1` 取计数与页面。默认的 `domains.feedmongo.read` 在同一条聚合中完成匹配与关联 | 见下方 |
 
@@ -20,3 +21,11 @@
 `domains.blocking.list-http` 接受 `blocking.list-page@1`。默认 Mongo 提供方与原生 Go 嵌入调用同一个私有列表实现。资料和标签在同一次计数／页面查询中关联。标签键以老数据的 `tagIdInt` 对 `video-tags.tagId`。私有投影的独立测试还检查修改前一请求的对象不会影响下一请求。
 
 `TestBlockPageSharesNativeEmbeddingAndBuildsIndependent` 对过期会话、非法类型、缺资料、带资料、深页、嵌套标签和空结果核对完整报文。持久文件提供方在物理移除本叶原生存储与系统 Mongo 后，以 `dokidoki_independent_store` 重新生成、冷编译和执行；默认嵌入在缺源码时编译失败。恢复旧程序连接同一数据库，七条报文保持一致。六发行的 generate/check、屏蔽叶所有包与全选集测试、旧 Go 嵌入、111 条匿名路由及社区用例回归全部通过。生产物理替换 24.40 秒，真实消费者组 4.90 秒。架构守卫核销包括真实历史 Go 签名在内的 66 项详细引用，仍有 418 个具名位置，未覆盖项为零。`blocking.content-policy@1` 与 `blocking.relations@1` 已有默认注册，其实际消费伴随后续叶切入记录。
+
+## 自助、初始化和审核资料
+
+账户、邀请码、资料和设置的投影由查询所有者生成。自助及初始化各执行一次聚合；审核保留旧实现的两次读取，先取计数再取页面。UID 限定对页数据仍在窗口之后生效，因此独立替换也必须复现「有一条总数，当前页为空」。会话有效时，Cookie 使用原始 UID 类型及 bootstrap hint 两项事实。资料不存在、重复关联、错误会话与数据库取消走不同分支。
+
+`TestProfileReaderSurvivesPhysicalRemoval` 实际删除 `profiles/internal/store` 和系统 Mongo，未指定独立标签的旧原生嵌入失去源码后编译失败。独立按文件读取的提供方用 `dokidoki_independent_store` 冷编译，运行自助、初始化及审核权限等 10 个场景，比较完整响应、Content-Type 与固定时钟下全部 Set-Cookie。原生程序重新连回该库后仍逐项相同。另以实际数据库核对普通修改补嵌入 ID、管理员修改保留缺省 ID、设置补 ID，以及已提交的十六进制子项按 ObjectID 保留。发送者缺行给出空结果，上传者缺行给出 false；取消均保留原错误。
+
+原账户及邀请的关联字段测试随所有权迁入私有存储。六发行检查、资料全部包、既有资料审查与 Cookie 金样、111 匿名路由通过。物理回切 23.95 秒，真实消费组 4.96 秒。守卫核销 21 项详细引用，404 个暂留位置具名，未覆盖项为零。

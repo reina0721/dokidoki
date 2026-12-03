@@ -1,11 +1,16 @@
 package profile
 
-import "github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+import (
+	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+)
+
+var ErrMissing = errors.New("profile does not exist")
 
 // Fields preserves the difference between an omitted field, null and a zero value.
 type Fields = map[string]any
 
-type Visibility struct{ Blocked, ByOther, Hidden bool }
+type Visibility = struct{ Blocked, ByOther, Hidden bool }
 
 type Code uint8
 
@@ -73,6 +78,8 @@ const (
 
 // Outcome carries a document, a review page, a visibility decision or a rotation count.
 type Outcome struct {
+	RefreshUID  *int64
+	RefreshHint string
 	Code        Code
 	Disposition audit.Outcome
 	Cause       error `json:"-"`

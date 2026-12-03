@@ -1,3 +1,5 @@
+//go:build !dokidoki_independent_store
+
 package profiles
 
 import (
@@ -11,9 +13,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/identity"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/profile"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/review"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/settings"
+
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/store"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
@@ -102,12 +102,5 @@ type HTTPInputs struct {
 
 func BindSources(in HTTPInputs) error {
 	records := &store.Profiles{Clock: in.Clock, Database: in.Database, Adapter: in.Documents, Accounts: in.Subjects, Blocking: in.Blocking, Following: in.Following, AuthFields: in.AccountProjection, Invitations: in.InvitationProjection}
-	profiles := profile.Service{Clock: in.Clock, Store: records, Accounts: in.Subjects, Names: in.Names}
-	h := httpapi.Handlers{
-		Audit: in.Audit, Policy: in.Admission,
-		Profile: profiles, Settings: settings.Service{Clock: in.Clock, Policy: in.Admission, Store: records, Accounts: in.Subjects},
-		Review:    review.Service{Clock: in.Clock, Random: in.Random, Store: records, Accounts: in.Subjects, Names: profiles, Bootstrap: in.Bootstrap},
-		Decisions: in.Decisions, Cookies: in.Cookies, JSON: in.JSON,
-	}
-	return h.Register(in.Routes)
+	return handlers(RouteInputs{Routes: in.Routes, Operations: records, Subjects: in.Subjects, Bootstrap: in.Bootstrap, Decisions: in.Decisions, Cookies: in.Cookies, JSON: in.JSON, Names: in.Names, Audit: in.Audit, Admission: in.Admission, Clock: in.Clock, Random: in.Random}, store.Composite{Records: records}).Register(in.Routes)
 }

@@ -2,8 +2,6 @@ package fields
 
 import (
 	"testing"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 func TestProfilePatchWhitelistsNestedValuesAndAssignsIDsOnlyForStorage(t *testing.T) {
@@ -22,9 +20,8 @@ func TestProfilePatchWhitelistsNestedValuesAndAssignsIDsOnlyForStorage(t *testin
 	if len(item) != 2 || item["id"] != float64(1.5) || item["labelName"] != "one" {
 		t.Fatal(item)
 	}
-	stored := WithIDs(patch)["label"].([]map[string]any)[0]
-	if _, ok := stored["_id"].(bson.ObjectID); !ok || item["_id"] != nil || label["_id"] != nil {
-		t.Fatal(stored, item, label)
+	if item["_id"] != nil || label["_id"] != nil {
+		t.Fatal(item, label)
 	}
 	if _, ok := PrepareProfile(map[string]any{"label": []any{map[string]any{"id": "NaN"}}}, false); ok {
 		t.Fatal("NaN label id accepted")

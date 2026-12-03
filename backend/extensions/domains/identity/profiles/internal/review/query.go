@@ -1,10 +1,5 @@
 package review
 
-type Query struct {
-	Sort        string
-	Descending  bool
-	Page, Size  int64
-	UID         *int64
-	PendingOnly bool
-	BlockedOnly bool
-}
+import "github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
+
+type Query = api.ReviewQuery

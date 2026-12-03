@@ -100,6 +100,8 @@ func (h Handlers) moderation(r *routeList) {
 		return h.Review.Approve(ctx, input.target)
 	}))
 	r.Post("/user/adminRotationAllUserDataBootstrapHintController", h.rotation())
+}
+func (h Handlers) reviews(r *routeList) {
 	blockedDenied := response{Message: "获取所有被封禁用户的信息失败，用户校验未通过", TotalCount: new(int64)}
 	r.Get("/user/blocked/info", h.simpleGuard(h.rejectReply(blockedDenied), func(w http.ResponseWriter, r *http.Request, actor identity.Subject) {
 		q, order := h.reviewQuery(r, true)

@@ -96,7 +96,7 @@ func (p *Profiles) privateProfile(ctx context.Context, source mongo.Pipeline, pr
 		return nil, err
 	}
 	if len(rows) == 0 {
-		return nil, mongo.ErrNoDocuments
+		return nil, errors.Join(profile.ErrMissing, mongo.ErrNoDocuments)
 	}
 	if len(rows) > 1 {
 		return nil, errors.New("multiple records joined to a private user profile")
@@ -106,7 +106,7 @@ func (p *Profiles) privateProfile(ctx context.Context, source mongo.Pipeline, pr
 
 func (p *Profiles) Self(ctx context.Context, uuid, token string) (profile.Fields, error) {
 	if uuid == "" || token == "" {
-		return nil, mongo.ErrNoDocuments
+		return nil, errors.Join(profile.ErrMissing, mongo.ErrNoDocuments)
 	}
 	stages, fields := p.AuthFields.SelfProfileSource(uuid, token)
 	return p.privateProfile(ctx, stages, fields, false)
@@ -114,7 +114,7 @@ func (p *Profiles) Self(ctx context.Context, uuid, token string) (profile.Fields
 
 func (p *Profiles) Bootstrap(ctx context.Context, uid int64, hint string) (profile.Fields, error) {
 	if uid < 0 || uid > (1<<53-1) || hint == "" {
-		return nil, mongo.ErrNoDocuments
+		return nil, errors.Join(profile.ErrMissing, mongo.ErrNoDocuments)
 	}
 	stages, fields := p.AuthFields.BootstrapProfileSource(uid, hint)
 	return p.privateProfile(ctx, stages, fields, true)

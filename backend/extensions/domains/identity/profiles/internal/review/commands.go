@@ -12,17 +12,19 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/identity"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/profile"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 const accountAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 
-type Store interface {
-	Reviews(context.Context, Query) ([]profile.Fields, int64, error)
+type Mutations interface {
 	Approve(context.Context, string) error
 	SaveProfile(context.Context, string, int64, profile.Fields) (profile.Fields, error)
 }
+type Store interface {
+	Mutations
+	Reviews(context.Context, Query) ([]profile.Fields, int64, error)
+}
+
 type Service struct {
 	Clock     clock.Source
 	Random    entropy.Generator
@@ -60,7 +62,7 @@ func (s Service) Reviews(ctx context.Context, q Query, order string) profile.Out
 func (s Service) Approve(ctx context.Context, uuid string) profile.Outcome {
 	if err := s.Store.Approve(ctx, uuid); err != nil {
 		outcome := audit.WriteFailure(err)
-		if fault.Is(err, mongo.ErrNoDocuments) {
+		if fault.Is(err, profile.ErrMissing) {
 			outcome = audit.Denied
 		}
 		return profile.Outcome{Disposition: outcome, Cause: err, Code: profile.ApprovalFailed}
@@ -73,7 +75,7 @@ func (s Service) Clear(ctx context.Context, actor string, uid int64) profile.Out
 	if err != nil || uuid == "" {
 		return profile.Outcome{Disposition: lookupOutcome(err), Cause: err, Code: profile.ClearSubjectMissing}
 	}
-	patch := profile.Fields{"userNickname": "[cleaned]", "avatar": "", "userBannerImage": "", "signature": "", "gender": "", "label": bson.A{}, "userBirthday": "", "userProfileMarkdown": "", "userLinkedAccounts": bson.A{}, "userWebsite": bson.M{"websiteName": "", "websiteUrl": ""}, "isUpdatedAfterReview": false, "editOperatorUUID": actor, "editDateTime": clock.Now(s.Clock).UnixMilli()}
+	patch := profile.Fields{"userNickname": "[cleaned]", "avatar": "", "userBannerImage": "", "signature": "", "gender": "", "label": []any{}, "userBirthday": "", "userProfileMarkdown": "", "userLinkedAccounts": []any{}, "userWebsite": map[string]any{"websiteName": "", "websiteUrl": ""}, "isUpdatedAfterReview": false, "editOperatorUUID": actor, "editDateTime": clock.Now(s.Clock).UnixMilli()}
 	for attempt := 0; attempt < 5; attempt++ {
 		suffix, generateErr := s.generate(6)
 		if generateErr != nil {
@@ -81,7 +83,10 @@ func (s Service) Clear(ctx context.Context, actor string, uid int64) profile.Out
 		}
 		patch["username"] = uuid + "_" + suffix
 		_, err = s.Store.SaveProfile(ctx, uuid, uid, patch)
-		if !mongo.IsDuplicateKeyError(err) {
+		if reason, ok := fault.As[interface {
+			error
+			ProfileNameConflict() bool
+		}](err); !ok || !reason.ProfileNameConflict() {
 			break
 		}
 	}
@@ -139,7 +144,11 @@ func (s Service) Rotate(ctx context.Context) profile.Outcome {
 }
 
 func lookupOutcome(err error) audit.Outcome {
-	if err == nil || fault.Is(err, mongo.ErrNoDocuments) {
+	reason, absent := fault.As[interface {
+		error
+		AccountAbsent() bool
+	}](err)
+	if err == nil || (absent && reason.AccountAbsent()) {
 		return audit.Denied
 	}
 	return audit.Failed

@@ -108,7 +108,7 @@
     },
     {
       "id": "domains.profiles.http",
-      "register": "BindSources",
+      "register": "BindRoutes",
       "contributes": [
         {
           "to": "in.Routes",
@@ -116,15 +116,11 @@
           "major": 1,
           "ids": [
             "POST /user/update/info",
-            "POST /user/self",
-            "POST /user/getUserBootstrapDataByHintController",
             "GET /user/info",
             "GET /user/exists",
             "POST /user/settings",
             "POST /user/settings/update",
             "GET /user/checkUsername",
-            "GET /user/blocked/info",
-            "GET /user/adminGetUserInfo",
             "POST /user/adminEditUserInfo",
             "POST /user/approveUserInfo",
             "POST /user/adminClearUserInfo",
@@ -134,16 +130,6 @@
       ],
       "requires": [
         {
-          "to": "in.Database",
-          "name": "mongo.database",
-          "range": "1.0"
-        },
-        {
-          "to": "in.Documents",
-          "name": "mongo.adapters",
-          "range": "1.0"
-        },
-        {
           "to": "in.Subjects",
           "name": "accounts.subject",
           "range": "1.0"
@@ -151,26 +137,6 @@
         {
           "to": "in.Bootstrap",
           "name": "accounts.bootstrap",
-          "range": "1.0"
-        },
-        {
-          "to": "in.Blocking",
-          "name": "blocking.visibility",
-          "range": "1.0"
-        },
-        {
-          "to": "in.Following",
-          "name": "relationships.following",
-          "range": "1.0"
-        },
-        {
-          "to": "in.AccountProjection",
-          "name": "accounts.profile-projection",
-          "range": "1.0"
-        },
-        {
-          "to": "in.InvitationProjection",
-          "name": "invitations.read",
           "range": "1.0"
         },
         {
@@ -200,9 +166,32 @@
           "optional": true,
           "fallback": "empty"
         },
-        {"to": "in.Admission", "name":"admission.policy","range":"1.0","optional":true,"fallback":"empty"},
-        { "to": "in.Clock", "name": "time.clock", "range": "1.0", "optional": true, "fallback": "local" },
-        { "to": "in.Random", "name": "random.strings", "range": "1.0", "optional": true, "fallback": "local" }
+        {
+          "to": "in.Admission",
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Clock",
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local"
+        },
+        {
+          "to": "in.Random",
+          "name": "random.strings",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local"
+        },
+        {
+          "name": "profiles.operations",
+          "range": "1.0",
+          "to": "in.Operations"
+        }
       ]
     },
     {
@@ -223,6 +212,153 @@
           "name": "mongo.maintenance-reader",
           "range": "1.0",
           "to": "in.Reader"
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.composite",
+      "register": "BindComposite",
+      "provides": [
+        {
+          "name": "profiles.composite-views",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Documents"
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.operations",
+      "register": "BindOperations",
+      "provides": [
+        {
+          "name": "profiles.operations",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Documents"
+        },
+        {
+          "name": "accounts.subject",
+          "range": "1.0",
+          "to": "in.Subjects"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "to": "in.Blocking"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "to": "in.Following"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "to": "in.Clock"
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.public",
+      "register": "BindPublic",
+      "provides": [
+        {
+          "name": "profiles.comment-sender",
+          "version": "1.0.0",
+          "from": "out.Sender"
+        },
+        {
+          "name": "profiles.uploader-check",
+          "version": "1.0.0",
+          "from": "out.Uploader"
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Documents"
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.view-http",
+      "register": "BindViewRoutes",
+      "requires": [
+        {
+          "to": "in.Decisions",
+          "name": "sessionguard.decisions",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Cookies",
+          "name": "sessionguard.cookies",
+          "range": "1.0"
+        },
+        {
+          "to": "in.JSON",
+          "name": "webpolicy.json",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Audit",
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Admission",
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "name": "profiles.composite-views",
+          "range": "1.0",
+          "to": "in.Views"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Routes",
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "POST /user/self",
+            "POST /user/getUserBootstrapDataByHintController",
+            "GET /user/blocked/info",
+            "GET /user/adminGetUserInfo"
+          ]
         }
       ]
     }

@@ -1,7 +1,7 @@
 package fields
 
 import (
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"encoding/hex"
 	"math"
 	"slices"
 	"strconv"
@@ -140,38 +140,14 @@ func Array(input, output map[string]any, name string) bool {
 			}
 		}
 		if id, ok := item["_id"].(string); ok {
-			obj, err := bson.ObjectIDFromHex(id)
-			if err != nil {
+			bytes, err := hex.DecodeString(id)
+			if err != nil || len(bytes) != 12 {
 				return false
 			}
-			dst["_id"] = obj
+			dst["_id"] = hex.EncodeToString(bytes)
 		}
 		picked = append(picked, dst)
 	}
 	output[name] = picked
 	return true
-}
-
-func WithIDs(patch map[string]any) map[string]any {
-	stored := map[string]any{}
-	for k, v := range patch {
-		list, ok := v.([]map[string]any)
-		if !ok {
-			stored[k] = v
-			continue
-		}
-		children := make([]map[string]any, 0, len(list))
-		for _, child := range list {
-			copy := map[string]any{}
-			for k, v := range child {
-				copy[k] = v
-			}
-			if _, ok := copy["_id"]; !ok {
-				copy["_id"] = bson.NewObjectID()
-			}
-			children = append(children, copy)
-		}
-		stored[k] = children
-	}
-	return stored
 }
