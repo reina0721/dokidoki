@@ -2,9 +2,10 @@ package store
 
 import (
 	"context"
-	"errors"
+
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/api"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
@@ -16,8 +17,8 @@ const (
 )
 
 var (
-	ErrRBACAssigned  = errors.New("RBAC path is assigned")
-	ErrRBACReference = errors.New("RBAC reference does not exist")
+	ErrRBACAssigned  = api.ErrRBACAssigned
+	ErrRBACReference = api.ErrRBACReference
 )
 
 type Subject = struct {

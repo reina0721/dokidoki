@@ -2,15 +2,16 @@ package endpoint
 
 import (
 	"context"
-	"github.com/ggicci/httpin/core"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/internal/result"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/internal/store"
 	"maps"
 	"math"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/ggicci/httpin/core"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/api"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/internal/result"
 )
 
 func (h Handler) pageSize(q url.Values) int64 {
@@ -42,7 +43,7 @@ func (h Handler) list(roles bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		page, _ := h.Cookies.DecimalPrefix(q.Get("page"))
-		search := store.RBACSearch{Page: page, PageSize: h.pageSize(q)}
+		search := api.RBACSearch{Page: page, PageSize: h.pageSize(q)}
 		// Bind only the URL query. A GET body must never supply search fields.
 		maps.DeleteFunc(q, func(_ string, v []string) bool { return len(v) == 0 || v[0] == "" })
 		var path pathInput
@@ -60,7 +61,7 @@ func (h Handler) list(roles bool) http.HandlerFunc {
 		h.JSON.Encode(w, h.listResult(r.Context(), search, roles))
 	}
 }
-func (s Handler) listResult(ctx context.Context, q store.RBACSearch, roles bool) Response {
+func (s Handler) listResult(ctx context.Context, q api.RBACSearch, roles bool) Response {
 	if roles {
 		return pageReply(result.Search(ctx, q, s.Store.ListRoles), "RBAC 角色", projectRole)
 	}

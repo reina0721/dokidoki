@@ -63,7 +63,8 @@ func serveReadShapeCookies(t *testing.T, exe string, env []string, path string, 
 
 type readCase struct {
 	method, path, body, cookie, want, fragment string
-	cookieCount                                int
+	cookieCount, status                        int
+	before                                     func()
 }
 
 func serveReadRequests(t *testing.T, exe string, env []string, scenarios []readCase) []string {
@@ -119,6 +120,9 @@ func serveReadRequests(t *testing.T, exe string, env []string, scenarios []readC
 	defer client.CloseIdleConnections()
 	var observed []string
 	for _, scenario := range scenarios {
+		if scenario.before != nil {
+			scenario.before()
+		}
 		req, err := http.NewRequestWithContext(ctx, scenario.method, "http://"+address+scenario.path, strings.NewReader(scenario.body))
 		if err != nil {
 			t.Fatal(err)
@@ -133,7 +137,12 @@ func serveReadRequests(t *testing.T, exe string, env []string, scenarios []readC
 		}
 		data, err := io.ReadAll(resp.Body)
 		resp.Body.Close()
-		if err != nil || resp.StatusCode != 200 || (scenario.want != "" && string(data) != scenario.want+"\n") || (scenario.fragment != "" && !strings.Contains(string(data), scenario.fragment)) || len(resp.Cookies()) != scenario.cookieCount {
+		expected, status := scenario.want, scenario.status
+		if status == 0 {
+			status = 200
+			expected += "\n"
+		}
+		if err != nil || resp.StatusCode != status || (scenario.want != "" && string(data) != expected) || (scenario.fragment != "" && !strings.Contains(string(data), scenario.fragment)) || len(resp.Cookies()) != scenario.cookieCount {
 			t.Fatalf("%s status=%d bytes=%q want=%q err=%v", scenario.path, resp.StatusCode, data, scenario.want, err)
 		}
 		observed = append(observed, fmt.Sprintf("%d|%s|%q|%s", resp.StatusCode, resp.Header.Get("Content-Type"), resp.Header.Values("Set-Cookie"), data))

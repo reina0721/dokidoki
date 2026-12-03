@@ -8,14 +8,14 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/internal/grants"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/internal/paths"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/internal/roles"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/internal/store"
 )
 
 type Guard interface {
-	Protect(bool, func(http.ResponseWriter), func(http.ResponseWriter, *http.Request, store.Subject) (func(), bool)) http.HandlerFunc
+	Protect(bool, func(http.ResponseWriter), func(http.ResponseWriter, *http.Request, api.Subject) (func(), bool)) http.HandlerFunc
 }
 type Decimal interface{ DecimalPrefix(string) (int64, bool) }
 type JSON interface {
@@ -23,8 +23,8 @@ type JSON interface {
 	Decode(http.ResponseWriter, *http.Request, any, bool) (bool, bool)
 }
 type Queries interface {
-	ListPaths(context.Context, store.RBACSearch) ([]store.RBACPath, int64, error)
-	ListRoles(context.Context, store.RBACSearch) ([]store.RBACRole, int64, error)
+	ListPaths(context.Context, api.RBACSearch) ([]api.RBACPath, int64, error)
+	ListRoles(context.Context, api.RBACSearch) ([]api.RBACRole, int64, error)
 }
 type Repository interface {
 	paths.Commands
@@ -70,7 +70,7 @@ func (h Handler) denied(action string) func(http.ResponseWriter) {
 	return h.reject(Response{Message: action + "失败，用户 Token 校验未通过"})
 }
 func (h Handler) read(operation string, next http.HandlerFunc) http.HandlerFunc {
-	return h.Guard.Protect(false, h.denied(operation), func(w http.ResponseWriter, r *http.Request, _ store.Subject) (func(), bool) {
+	return h.Guard.Protect(false, h.denied(operation), func(w http.ResponseWriter, r *http.Request, _ api.Subject) (func(), bool) {
 		return func() { next(w, r) }, true
 	})
 }

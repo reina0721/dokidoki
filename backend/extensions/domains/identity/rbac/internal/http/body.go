@@ -6,7 +6,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/internal/store"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/api"
 )
 
 func rbacBody[T interface{ object() audit.Reference }](h Handler, op audit.Action, reject func(http.ResponseWriter), prepare func(*T) *Response, action func(context.Context, string, T) Response) http.HandlerFunc {
@@ -26,7 +26,7 @@ func rbacBody[T interface{ object() audit.Reference }](h Handler, op audit.Actio
 		}
 		return body, true
 	}
-	return transport.CookieMutation(h.Guard.Protect(false, reject, func(w http.ResponseWriter, r *http.Request, actor store.Subject) (func(), bool) {
+	return transport.CookieMutation(h.Guard.Protect(false, reject, func(w http.ResponseWriter, r *http.Request, actor api.Subject) (func(), bool) {
 		body, ok := parse(w, r)
 		if !ok {
 			audit.Emit(r.Context(), h.Audit, audit.Event{Action: op, Outcome: audit.Denied})

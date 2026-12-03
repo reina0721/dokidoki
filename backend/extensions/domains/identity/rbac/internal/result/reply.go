@@ -2,7 +2,7 @@ package result
 
 import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/internal/store"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/api"
 )
 
 type Code uint8
@@ -38,7 +38,7 @@ type Decision struct {
 	Code        Code
 	Disposition audit.Outcome
 	Cause       error
-	Role        *store.RBACRole
-	Path        *store.RBACPath
-	User        *store.RBACUserRoles
+	Role        *api.RBACRole
+	Path        *api.RBACPath
+	User        *api.RBACUserRoles
 }

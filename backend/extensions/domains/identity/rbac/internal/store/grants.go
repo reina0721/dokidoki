@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
@@ -41,12 +42,23 @@ func (r *RBAC) SetUserRoles(ctx context.Context, user Subject, roles []string, n
 
 func (r *RBAC) UserRoles(ctx context.Context, uid int64) (RBACUserRoles, error) {
 	var user RBACUserRoles
-	collection, stages, ok := r.Accounts.RoleDetailsSource(uid)
+	var collection string
+	var stages mongo.Pipeline
+	var ok bool
+	if r.Accounts != nil {
+		collection, stages, ok = r.Accounts.RoleDetailsSource(uid)
+	} else {
+		collection, stages, ok = roleSource(Subject{UID: &uid}, bson.D{{Key: "UUID", Value: 1}, {Key: "uid", Value: 1}, {Key: "roles", Value: 1}})
+	}
 	if !ok {
 		return user, mongo.ErrNoDocuments
 	}
 	stages = append(stages, bson.D{{Key: "$lookup", Value: bson.M{"from": rbacRoles, "localField": "roles", "foreignField": "roleName", "as": "userRole"}}})
-	stages = append(stages, r.Profiles.RBACInfoProjection()...)
+	if r.Profiles != nil {
+		stages = append(stages, r.Profiles.RBACInfoProjection()...)
+	} else {
+		stages = append(stages, bson.D{{Key: "$lookup", Value: bson.D{{Key: "from", Value: "user-infos"}, {Key: "localField", Value: "UUID"}, {Key: "foreignField", Value: "UUID"}, {Key: "as", Value: "userInfo"}}}}, bson.D{{Key: "$unwind", Value: "$userInfo"}})
+	}
 	stages = append(stages, bson.D{{Key: "$project", Value: bson.M{"uid": 1, "uuid": "$UUID", "roles": "$userRole", "username": "$userInfo.username", "userNickname": "$userInfo.userNickname", "avatar": "$userInfo.avatar"}}}, bson.D{{Key: "$limit", Value: 1}})
 	cursor, err := readRoles(ctx, r.DB, collection, stages)
 	if err != nil {

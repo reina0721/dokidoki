@@ -2,8 +2,9 @@ package result
 
 import (
 	"context"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/internal/store"
 	"math"
+
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/api"
 )
 
 type PageState uint8
@@ -22,7 +23,7 @@ type Page[T any] struct {
 	Cause error
 }
 
-func Search[T any](ctx context.Context, q store.RBACSearch, fetch func(context.Context, store.RBACSearch) ([]T, int64, error)) Page[T] {
+func Search[T any](ctx context.Context, q api.RBACSearch, fetch func(context.Context, api.RBACSearch) ([]T, int64, error)) Page[T] {
 	if q.Page < 1 || q.PageSize < 1 || q.PageSize > 100 || q.Page-1 > math.MaxInt64/q.PageSize {
 		return Page[T]{State: InvalidPage}
 	}

@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"testing"
+
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/principals"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -9,7 +11,6 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/x/mongo/driver/drivertest"
-	"testing"
 )
 
 type monitoredDB struct{ database *mongo.Database }
@@ -33,7 +34,7 @@ func TestIdentityQueries(t *testing.T) {
 	}
 	defer client.Disconnect(context.Background())
 	account := principals.New(t, mongoadapters.Database{DB: client.Database("dokidoki")})
-	store := Roles{DB: monitoredDB{client.Database("dokidoki")}, Accounts: account.RoleSource}
+	store := Roles{DB: monitoredDB{client.Database("dokidoki")}}
 	addBatch := func(batch bson.A) {
 		deployment.AddResponses(bson.D{
 			{Key: "ok", Value: 1},

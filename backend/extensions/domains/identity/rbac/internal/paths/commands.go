@@ -8,12 +8,12 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/internal/result"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/internal/store"
 )
 
 type Commands interface {
-	CreatePath(context.Context, store.RBACPath) (store.RBACPath, error)
+	CreatePath(context.Context, api.RBACPath) (api.RBACPath, error)
 	DeletePath(context.Context, string) error
 }
 
@@ -31,7 +31,7 @@ func CreatePath(s Commands, ctx context.Context, actor string, in Input, wall cl
 	if err != nil {
 		return result.Decision{Disposition: audit.Failed, Cause: err, Code: result.PathIDUnavailable}
 	}
-	path := store.RBACPath{UUID: id, Path: in.Path, Type: in.Type, Color: in.Color, Description: in.Description, Created: now, Edited: now, Creator: actor, Editor: actor}
+	path := api.RBACPath{UUID: id, Path: in.Path, Type: in.Type, Color: in.Color, Description: in.Description, Created: now, Edited: now, Creator: actor, Editor: actor}
 	created, err := s.CreatePath(ctx, path)
 	if err != nil {
 		return result.Decision{Disposition: audit.WriteFailure(err), Cause: err, Code: result.PathWriteFailed}
@@ -58,7 +58,7 @@ func DeletePath(s Commands, ctx context.Context, _ string, in Input) result.Deci
 		err = s.DeletePath(ctx, in.Path)
 	}
 	switch {
-	case fault.Is(err, store.ErrRBACAssigned):
+	case fault.Is(err, api.ErrRBACAssigned):
 		resp.Disposition = audit.Denied
 		resp.Code = result.PathAssigned
 	case err != nil:

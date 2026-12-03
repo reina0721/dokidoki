@@ -8,15 +8,14 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/internal/result"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/internal/store"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 type Commands interface {
-	CreateRole(context.Context, store.RBACRole) (store.RBACRole, error)
+	CreateRole(context.Context, api.RBACRole) (api.RBACRole, error)
 	DeleteRole(context.Context, string) error
-	SetPermissions(context.Context, string, string, []string, int64) (store.RBACRole, error)
+	SetPermissions(context.Context, string, string, []string, int64) (api.RBACRole, error)
 }
 
 type Input struct {
@@ -34,7 +33,7 @@ func CreateRole(s Commands, ctx context.Context, actor string, in Input, wall cl
 	if err != nil {
 		return result.Decision{Disposition: audit.Failed, Cause: err, Code: result.RoleIDUnavailable}
 	}
-	role := store.RBACRole{UUID: id, Name: in.Name, Type: in.Type, Color: in.Color, Description: in.Description, Permissions: []string{}, Version: &version, Created: now, Edited: now, Creator: actor, Editor: actor}
+	role := api.RBACRole{UUID: id, Name: in.Name, Type: in.Type, Color: in.Color, Description: in.Description, Permissions: []string{}, Version: &version, Created: now, Edited: now, Creator: actor, Editor: actor}
 	created, err := s.CreateRole(ctx, role)
 	if err != nil {
 		return result.Decision{Disposition: audit.WriteFailure(err), Cause: err, Code: result.RoleWriteFailed}
@@ -65,12 +64,12 @@ func DeleteRole(s Commands, ctx context.Context, _ string, in Input) result.Deci
 
 func SetPermissions(s Commands, ctx context.Context, actor string, in Input, wall clock.Source) result.Decision {
 	role, err := s.SetPermissions(ctx, in.Name, actor, in.Permissions, clock.Now(wall).UnixMilli())
-	if fault.Is(err, store.ErrRBACReference) {
+	if fault.Is(err, api.ErrRBACReference) {
 		return result.Decision{Disposition: audit.Denied, Code: result.PermissionPathUnknown}
 	}
 	if err != nil {
 		outcome := audit.WriteFailure(err)
-		if fault.Is(err, mongo.ErrNoDocuments) {
+		if fault.Is(err, api.ErrAbsent) {
 			outcome = audit.Denied
 		}
 		return result.Decision{Disposition: outcome, Cause: err, Code: result.PermissionWriteFailed}

@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 type Roles struct {
@@ -11,7 +13,14 @@ type Roles struct {
 }
 
 func (p Roles) LookupPath(ctx context.Context, actor Subject, path string) (bool, error) {
-	collection, stages, ok := p.Accounts.RolePathSource(actor)
+	var collection string
+	var stages mongo.Pipeline
+	var ok bool
+	if p.Accounts != nil {
+		collection, stages, ok = p.Accounts.RolePathSource(actor)
+	} else {
+		collection, stages, ok = roleSource(actor, bson.D{{Key: "roles", Value: 1}})
+	}
 	if !ok {
 		return false, nil
 	}

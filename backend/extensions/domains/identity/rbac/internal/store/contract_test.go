@@ -3,15 +3,15 @@ package store
 import (
 	"context"
 	"errors"
+	"testing"
+	"time"
+
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/principals"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/profileprojection"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"testing"
-	"time"
 )
 
 func rbacTestDB(t *testing.T) (context.Context, *mongo.Database) {
@@ -23,7 +23,7 @@ func repository(t *testing.T, db *mongo.Database) *RBAC {
 	t.Helper()
 	src := mongoadapters.Database{DB: db}
 	acct := principals.New(t, mongoadapters.Database{DB: db})
-	return &RBAC{DB: src, Tx: src, Accounts: acct.RoleSource, Grants: acct.Roles, Profiles: profileprojection.New(t, mongoadapters.Database{DB: db})}
+	return &RBAC{DB: src, Tx: src, Grants: acct.Roles}
 }
 func TestRBACMongoContract(t *testing.T) {
 	ctx, db := rbacTestDB(t)

@@ -13,34 +13,34 @@ import (
 
 	chi "github.com/go-chi/chi/v5"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/internal/store"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/api"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/guardtest"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/wiretest"
 	"github.com/reina0721/dokidoki/backend/tests/support/validationtest"
 )
 
 type rbacHTTPStore struct {
-	query       store.RBACSearch
-	path        store.RBACPath
-	role        store.RBACRole
+	query       api.RBACSearch
+	path        api.RBACPath
+	role        api.RBACRole
 	user        userInput
 	uid         int64
 	deleted     string
 	permissions []string
 }
 
-func (s *rbacHTTPStore) CreatePath(_ context.Context, in store.RBACPath) (store.RBACPath, error) {
+func (s *rbacHTTPStore) CreatePath(_ context.Context, in api.RBACPath) (api.RBACPath, error) {
 	s.path = in
 	return in, nil
 }
-func (s *rbacHTTPStore) CreateRole(_ context.Context, in store.RBACRole) (store.RBACRole, error) {
+func (s *rbacHTTPStore) CreateRole(_ context.Context, in api.RBACRole) (api.RBACRole, error) {
 	s.role = in
 	return in, nil
 }
 func (s *rbacHTTPStore) DeletePath(_ context.Context, path string) error {
 	s.deleted = path
 	if path == "/assigned" {
-		return store.ErrRBACAssigned
+		return api.ErrRBACAssigned
 	}
 	return nil
 }
@@ -48,33 +48,33 @@ func (s *rbacHTTPStore) DeleteRole(_ context.Context, role string) error {
 	s.deleted = role
 	return nil
 }
-func (s *rbacHTTPStore) ListPaths(_ context.Context, search store.RBACSearch) ([]store.RBACPath, int64, error) {
+func (s *rbacHTTPStore) ListPaths(_ context.Context, search api.RBACSearch) ([]api.RBACPath, int64, error) {
 	s.query = search
-	return []store.RBACPath{}, 7, nil
+	return []api.RBACPath{}, 7, nil
 }
-func (s *rbacHTTPStore) ListRoles(_ context.Context, search store.RBACSearch) ([]store.RBACRole, int64, error) {
+func (s *rbacHTTPStore) ListRoles(_ context.Context, search api.RBACSearch) ([]api.RBACRole, int64, error) {
 	s.query = search
-	return []store.RBACRole{}, 7, nil
+	return []api.RBACRole{}, 7, nil
 }
-func (s *rbacHTTPStore) SetPermissions(_ context.Context, role, actor string, paths []string, _ int64) (store.RBACRole, error) {
+func (s *rbacHTTPStore) SetPermissions(_ context.Context, role, actor string, paths []string, _ int64) (api.RBACRole, error) {
 	s.permissions = paths
-	return store.RBACRole{Name: role, Editor: actor, Permissions: paths}, nil
+	return api.RBACRole{Name: role, Editor: actor, Permissions: paths}, nil
 }
-func (s *rbacHTTPStore) SetUserRoles(_ context.Context, in store.Subject, roles []string, _ int64) error {
+func (s *rbacHTTPStore) SetUserRoles(_ context.Context, in api.Subject, roles []string, _ int64) error {
 	s.user = userInput{UUID: in.UUID, UID: in.UID, Roles: roles}
 	return nil
 }
-func (s *rbacHTTPStore) UserRoles(_ context.Context, uid int64) (store.RBACUserRoles, error) {
+func (s *rbacHTTPStore) UserRoles(_ context.Context, uid int64) (api.RBACUserRoles, error) {
 	s.uid = uid
-	return store.RBACUserRoles{UID: uid, Roles: []store.RBACRole{}}, nil
+	return api.RBACUserRoles{UID: uid, Roles: []api.RBACRole{}}, nil
 }
 
 type rbacIdentity struct{}
 
-func (rbacIdentity) AllowedPath(context.Context, store.Subject, string) (bool, error) {
+func (rbacIdentity) AllowedPath(context.Context, api.Subject, string) (bool, error) {
 	return true, nil
 }
-func (rbacIdentity) ValidSession(context.Context, store.Subject, string) (bool, error) {
+func (rbacIdentity) ValidSession(context.Context, api.Subject, string) (bool, error) {
 	return true, nil
 }
 

@@ -3,12 +3,13 @@ package endpoint
 import (
 	"context"
 	"encoding/json"
-	chi "github.com/go-chi/chi/v5"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/internal/store"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	chi "github.com/go-chi/chi/v5"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/api"
 )
 
 type rbacTokenSpy struct {
@@ -16,10 +17,10 @@ type rbacTokenSpy struct {
 	sessionChecks int
 }
 
-func (s *rbacTokenSpy) AllowedPath(context.Context, store.Subject, string) (bool, error) {
+func (s *rbacTokenSpy) AllowedPath(context.Context, api.Subject, string) (bool, error) {
 	return s.allowed, nil
 }
-func (s *rbacTokenSpy) ValidSession(_ context.Context, _ store.Subject, token string) (bool, error) {
+func (s *rbacTokenSpy) ValidSession(_ context.Context, _ api.Subject, token string) (bool, error) {
 	s.sessionChecks++
 	return token == "valid", nil
 }
