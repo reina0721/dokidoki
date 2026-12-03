@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 
-	"github.com/google/uuid"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
@@ -31,11 +30,11 @@ func CreateRole(s Commands, ctx context.Context, actor string, in Input, wall cl
 		return result.Decision{Disposition: audit.Denied, Code: result.RoleNameMissing}
 	}
 	now, version := clock.Now(wall).UnixMilli(), 0
-	id, err := uuid.NewRandomFromReader(entropy.Reader(bytes))
+	id, err := entropy.UUIDv4(bytes)
 	if err != nil {
 		return result.Decision{Disposition: audit.Failed, Cause: err, Code: result.RoleIDUnavailable}
 	}
-	role := store.RBACRole{UUID: id.String(), Name: in.Name, Type: in.Type, Color: in.Color, Description: in.Description, Permissions: []string{}, Version: &version, Created: now, Edited: now, Creator: actor, Editor: actor}
+	role := store.RBACRole{UUID: id, Name: in.Name, Type: in.Type, Color: in.Color, Description: in.Description, Permissions: []string{}, Version: &version, Created: now, Edited: now, Creator: actor, Editor: actor}
 	created, err := s.CreateRole(ctx, role)
 	if err != nil {
 		return result.Decision{Disposition: audit.WriteFailure(err), Cause: err, Code: result.RoleWriteFailed}

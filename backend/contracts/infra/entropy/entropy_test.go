@@ -1,6 +1,7 @@
 package entropy_test
 
 import (
+	"bytes"
 	"crypto/rand"
 	"errors"
 	"io"
@@ -8,6 +9,22 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 )
+
+func TestUUIDv4UsesExactlyTheOriginalBytes(t *testing.T) {
+	source := bytes.NewReader([]byte{0, 1, 2, 3, 4, 5, 246, 7, 200, 9, 10, 11, 12, 13, 14, 15, 16})
+	id, err := entropy.UUIDv4(source)
+	if err != nil || id != "00010203-0405-4607-8809-0a0b0c0d0e0f" || source.Len() != 1 {
+		t.Fatalf("UUID %q, remaining %d, error %v", id, source.Len(), err)
+	}
+	if id, err := entropy.UUIDv4(source); id != "" || err != io.ErrUnexpectedEOF {
+		t.Fatalf("short read: %q, %v", id, err)
+	}
+	marker := errors.New("source unavailable")
+	failure := &failedReader{err: marker}
+	if id, err := entropy.UUIDv4(failure); id != "" || err != marker || failure.calls != 1 {
+		t.Fatalf("failed read: %q, %v, calls %d", id, err, failure.calls)
+	}
+}
 
 type failedReader struct {
 	err   error

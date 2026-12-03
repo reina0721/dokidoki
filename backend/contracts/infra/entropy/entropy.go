@@ -6,6 +6,7 @@ package entropy
 
 import (
 	"crypto/rand"
+	"fmt"
 	"io"
 )
 
@@ -25,4 +26,15 @@ func Reader(source io.Reader) io.Reader {
 		return source
 	}
 	return rand.Reader
+}
+
+// UUIDv4 encodes 16 bytes from the bound reader as an RFC 9562 version 4 UUID.
+func UUIDv4(source io.Reader) (string, error) {
+	var id [16]byte
+	if _, err := io.ReadFull(Reader(source), id[:]); err != nil {
+		return "", err
+	}
+	id[6] = id[6]&0x0f | 0x40
+	id[8] = id[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:]), nil
 }

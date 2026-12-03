@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 
-	"github.com/google/uuid"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
@@ -28,11 +27,11 @@ func CreatePath(s Commands, ctx context.Context, actor string, in Input, wall cl
 		return result.Decision{Disposition: audit.Denied, Code: result.PathMissing}
 	}
 	now := clock.Now(wall).UnixMilli()
-	id, err := uuid.NewRandomFromReader(entropy.Reader(bytes))
+	id, err := entropy.UUIDv4(bytes)
 	if err != nil {
 		return result.Decision{Disposition: audit.Failed, Cause: err, Code: result.PathIDUnavailable}
 	}
-	path := store.RBACPath{UUID: id.String(), Path: in.Path, Type: in.Type, Color: in.Color, Description: in.Description, Created: now, Edited: now, Creator: actor, Editor: actor}
+	path := store.RBACPath{UUID: id, Path: in.Path, Type: in.Type, Color: in.Color, Description: in.Description, Created: now, Edited: now, Creator: actor, Editor: actor}
 	created, err := s.CreatePath(ctx, path)
 	if err != nil {
 		return result.Decision{Disposition: audit.WriteFailure(err), Cause: err, Code: result.PathWriteFailed}
