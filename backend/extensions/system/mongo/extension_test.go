@@ -38,7 +38,13 @@ func TestLoadUsesOnlyDeclaredFieldsAndPreservesConfig(t *testing.T) {
 	if err := manifestfile.Read("extension.json", &manifest); err != nil {
 		t.Fatal(err)
 	}
-	fields := slices.Clone(manifest.Units[0].Config)
+	pool := slices.IndexFunc(manifest.Units, func(unit spi.Declaration) bool {
+		return unit.ID == "system.mongo.pool"
+	})
+	if pool < 0 {
+		t.Fatal("missing system.mongo.pool in extension manifest")
+	}
+	fields := slices.Clone(manifest.Units[pool].Config)
 	supplied := &section{values: map[string]string{"MONGODB_NAME": "media", "MONGODB_USERNAME": "reader", "MONGODB_PASSWORD": "fixture-secret", "MONGODB_CLUSTER_HOST": "first.invalid:27017,second.invalid:27017"}}
 	cfg, err := extension.Load(t.Context(), supplied)
 	if err != nil {
