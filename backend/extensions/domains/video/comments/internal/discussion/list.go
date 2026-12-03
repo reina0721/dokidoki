@@ -2,6 +2,7 @@ package discussion
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/api"
 )
 
 type ListState uint8
@@ -14,7 +15,7 @@ const (
 
 type Listing struct {
 	State ListState
-	Rows  []map[string]any
+	Rows  []api.Comment
 	Count int64
 }
 
@@ -27,7 +28,7 @@ func (s Service) Comments(ctx context.Context, id, page, size int64, uuid, token
 	} else {
 		uuid, token = "", ""
 	}
-	rows, count, err := s.Read.Comments(ctx, id, page, size, uuid, token)
+	rows, count, err := s.Read.Page(ctx, id, page, size, uuid, token)
 	if err != nil {
 		return Listing{State: ReadFailed}
 	}

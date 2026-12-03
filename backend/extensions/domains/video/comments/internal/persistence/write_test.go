@@ -3,7 +3,8 @@ package persistence
 import (
 	"context"
 	"errors"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/discussion"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/api"
+
 	"sort"
 	"strings"
 	"sync"
@@ -16,14 +17,18 @@ import (
 )
 
 type sender struct {
-	db  *mongo.Database
-	err error
+	missing bool
+	db      *mongo.Database
+	err     error
 }
 
 func (s sender) CommentSender(ctx context.Context, uid int64) (map[string]any, error) {
 	session := mongo.SessionFromContext(ctx)
 	if session == nil || !session.TransactionRunning() || session.Client() != s.db.Client() {
 		return nil, errors.New("sender escaped the caller transaction")
+	}
+	if s.missing {
+		return nil, nil
 	}
 	return map[string]any{"_id": uid, "username": "author"}, s.err
 }
@@ -42,12 +47,17 @@ func TestFloorRecoveryAndArchiveRollbackUseTheCallerTransaction(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s.Profiles = sender{db: db, err: mongo.ErrNoDocuments}
-	if _, err := s.CreateComment(ctx, "author", 4, 11, "undo"); !errors.Is(err, discussion.ErrCommentSender) {
-		t.Fatal(err)
-	}
-	if err := db.Collection("sequence-values").FindOne(ctx, bson.M{"_id": "KVID-11"}).Err(); !errors.Is(err, mongo.ErrNoDocuments) {
-		t.Fatal(err)
+	for _, absent := range []sender{{db: db, err: mongo.ErrNoDocuments}, {db: db, missing: true}} {
+		s.Profiles = absent
+		if _, err := s.CreateComment(ctx, "author", 4, 11, "undo"); !errors.Is(err, api.ErrCommentSender) {
+			t.Fatal(err)
+		}
+		if err := db.Collection("sequence-values").FindOne(ctx, bson.M{"_id": "KVID-11"}).Err(); !errors.Is(err, mongo.ErrNoDocuments) {
+			t.Fatal(err)
+		}
+		if count, err := db.Collection("video-comments").CountDocuments(ctx, bson.M{"text": "undo"}); err != nil || count != 0 {
+			t.Fatal("unresolved profile committed comment", count, err)
+		}
 	}
 	s.Profiles = sender{db: db}
 	type result struct {
@@ -79,7 +89,7 @@ func TestFloorRecoveryAndArchiveRollbackUseTheCallerTransaction(t *testing.T) {
 			t.Fatal("unexpected floors", floors)
 		}
 	}
-	if err := s.RemoveComment(ctx, "foreign", 8, 11, "11.8", false); !errors.Is(err, discussion.ErrCommentOwner) {
+	if err := s.RemoveComment(ctx, "foreign", 8, 11, "11.8", false); !errors.Is(err, api.ErrCommentOwner) {
 		t.Fatal(err)
 	}
 	if _, err := db.Collection("removed-video-comments").InsertOne(ctx, bson.M{"videoId": 11, "commentRoute": "11.8"}); err != nil {
@@ -159,7 +169,7 @@ func TestCommentVotesReviseLegacyRowsAndReconcileBothDirections(t *testing.T) {
 	if err := db.Collection("video-comments").FindOne(ctx, bson.M{"_id": id, "voteRevision": 9, "upvoteCount": up, "downvoteCount": down}).Err(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Vote(ctx, 6, 7, "viewer", id.Hex(), false, true); !errors.Is(err, discussion.ErrCommentNotFound) {
+	if _, err := s.Vote(ctx, 6, 7, "viewer", id.Hex(), false, true); !errors.Is(err, api.ErrCommentNotFound) {
 		t.Fatal(err)
 	}
 }

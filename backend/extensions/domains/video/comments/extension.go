@@ -1,37 +1,30 @@
 package comments
 
 import (
-	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/api"
-
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/persistence"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/discussion"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/httpapi"
 )
 
-type Database = persistence.Database
-type Documents = persistence.Documents
-type CommentFilter = persistence.CommentFilter
-type ProfileLookup = persistence.ProfileLookup
-
-type Reader = api.Reader
-
-func RegisterRead(db Database, adapter Documents, blocking CommentFilter, profiles ProfileLookup) (api.Reader, error) {
-	return BindRead(ReadInputs{
-		Database:  db,
-		Documents: adapter,
-		Blocking:  blocking,
-		Profiles:  profiles,
-		Observer:  nil,
-	})
+type PageReader = api.PageReader
+type WriteStore = discussion.Store
+type RouteInputs struct {
+	Routes        transport.Routes
+	Store         WriteStore
+	Page          PageReader
+	Accounts      discussion.Accounts
+	PostingAuthor discussion.Videos
+	Blocking      discussion.Blocking
+	Validation    httpapi.Validator
+	Guard         httpapi.Guard
+	Cookies       httpapi.Cookies
+	JSON          httpapi.JSON
+	Admission     admission.Policy
 }
 
-type ReadInputs struct {
-	Database  Database
-	Documents Documents
-	Blocking  CommentFilter
-	Profiles  ProfileLookup
-	Observer  telemetry.Observer
-}
-
-func BindRead(in ReadInputs) (result api.Reader, bindErr error) {
-	return persistence.List{DB: in.Database, Adapter: in.Documents, Blocking: in.Blocking, Profiles: in.Profiles, Observer: in.Observer}, nil
+func RegisterStoreHTTP(in RouteInputs) error {
+	svc := discussion.Service{Store: in.Store, Read: in.Page, Accounts: in.Accounts, Videos: in.PostingAuthor, Blocking: in.Blocking, Admission: in.Admission, Validation: in.Validation}
+	return httpapi.Register(in.Routes, svc, in.Validation, in.Guard, in.Cookies, in.JSON)
 }

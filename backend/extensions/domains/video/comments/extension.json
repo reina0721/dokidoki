@@ -31,7 +31,7 @@
     },
     {
       "id": "domains.comments.read",
-      "register": "BindRead",
+      "register": "BindPage",
       "requires": [
         {
           "name": "mongo.database",
@@ -44,14 +44,9 @@
           "to": "in.Documents"
         },
         {
-          "name": "blocking.visibility",
+          "name": "blocking.content-policy",
           "range": "1.0",
           "to": "in.Blocking"
-        },
-        {
-          "name": "profiles.read",
-          "range": "1.0",
-          "to": "in.Profiles"
         },
         {
           "name": "telemetry.observe",
@@ -92,32 +87,17 @@
     },
     {
       "id": "domains.comments.http",
-      "register": "BindSourcesHTTP",
+      "register": "RegisterStoreHTTP",
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "comments.write-store",
           "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "mongo.adapters",
-          "range": "1.0",
-          "to": "in.Documents"
-        },
-        {
-          "name": "transaction.within",
-          "range": "1.0",
-          "to": "in.Transactions"
-        },
-        {
-          "name": "profiles.read",
-          "range": "1.0",
-          "to": "in.Profiles"
+          "to": "in.Store"
         },
         {
           "name": "comments.list",
           "range": "1.0",
-          "to": "in.Comments"
+          "to": "in.Page"
         },
         {
           "name": "accounts.subject",
@@ -130,7 +110,7 @@
           "to": "in.PostingAuthor"
         },
         {
-          "name": "blocking.visibility",
+          "name": "blocking.relations",
           "range": "1.0",
           "to": "in.Blocking"
         },
@@ -160,13 +140,6 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Admission"
-        },
-        {
-          "name": "time.clock",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Clock"
         }
       ],
       "contributes": [
@@ -226,6 +199,46 @@
             "comments.floor"
           ],
           "to": "in.Out"
+        }
+      ]
+    },
+    {
+      "id": "domains.comments.write-store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Documents"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "profiles.comment-sender",
+          "range": "1.0",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Clock"
+        }
+      ],
+      "provides": [
+        {
+          "name": "comments.write-store",
+          "version": "1.0.0",
+          "from": "store"
         }
       ]
     }

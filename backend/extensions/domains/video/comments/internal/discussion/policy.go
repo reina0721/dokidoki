@@ -3,6 +3,7 @@ package discussion
 import (
 	"context"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/api"
 )
 
 type Subject = struct {
@@ -20,13 +21,11 @@ type Accounts interface {
 	ValidSession(context.Context, Subject, string) (bool, error)
 }
 type Store interface {
-	CreateComment(context.Context, string, int64, float64, string) (map[string]any, error)
+	Publish(context.Context, string, int64, float64, string) (api.Comment, error)
 	RemoveComment(context.Context, string, int64, float64, string, bool) error
 	Vote(context.Context, int64, int64, string, string, bool, bool) (bool, error)
 }
-type Reader interface {
-	Comments(context.Context, int64, int64, int64, string, string) ([]map[string]any, int64, error)
-}
+type Reader = api.PageReader
 type Service struct {
 	Admission  admission.Policy
 	Store      Store
@@ -86,5 +85,5 @@ const (
 
 type Emission struct {
 	State   PostState
-	Comment map[string]any
+	Comment api.Comment
 }

@@ -5,7 +5,8 @@ import (
 	"errors"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/discussion"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/api"
+
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"strconv"
@@ -36,8 +37,8 @@ func (d Discussion) CreateComment(ctx context.Context, uuid string, uid int64, i
 			return err
 		}
 		sender, err := d.Profiles.CommentSender(tx, uid)
-		if errors.Is(err, mongo.ErrNoDocuments) {
-			return discussion.ErrCommentSender
+		if errors.Is(err, mongo.ErrNoDocuments) || (sender == nil && err == nil) {
+			return api.ErrCommentSender
 		}
 		if err != nil {
 			return err

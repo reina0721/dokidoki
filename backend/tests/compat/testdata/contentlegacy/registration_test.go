@@ -19,6 +19,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/favorites"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments"
+	commentapi "github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos"
@@ -36,6 +37,7 @@ var (
 		blocking.Patterns, blocking.Cookies, blocking.JSON, telemetry.Observer,
 		admission.Policy,
 	) error = blocking.BindHTTP
+	_ func(comments.Database, comments.Documents, comments.CommentFilter, comments.ProfileLookup) (commentapi.Reader, error) = comments.RegisterRead
 	_ func(transport.Routes, comments.Ports) error = comments.RegisterHTTP
 	_ func(
 		transport.Routes, comments.Database, comments.Documents, transaction.Transactor,

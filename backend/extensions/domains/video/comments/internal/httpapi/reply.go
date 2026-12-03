@@ -29,7 +29,7 @@ func renderEmission(r discussion.Emission) Reply {
 	case discussion.AuthorBlocked:
 		return Reply{Message: "评论发送失败，用户已屏蔽上传者"}
 	case discussion.Sent:
-		return Reply{Success: true, Message: "视频评论发送成功！", VideoComment: r.Comment}
+		return Reply{Success: true, Message: "视频评论发送成功！", VideoComment: present(r.Comment)}
 	case discussion.SenderUnresolved:
 		return Reply{Message: "视频评论发送成功，请尝试刷新页面"}
 	default:
@@ -38,7 +38,8 @@ func renderEmission(r discussion.Emission) Reply {
 }
 func renderList(r discussion.Listing) Reply {
 	if r.State == discussion.Listed {
-		out := Reply{Success: true, Message: "获取视频评论列表成功，长度为零", VideoCommentList: &r.Rows}
+		rows := presentPage(r.Rows)
+		out := Reply{Success: true, Message: "获取视频评论列表成功，长度为零", VideoCommentList: &rows}
 		if r.Count > 0 {
 			out.VideoCommentCount = &r.Count
 			out.Message = "获取视频评论列表成功"

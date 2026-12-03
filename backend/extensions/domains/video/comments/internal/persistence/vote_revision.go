@@ -2,7 +2,8 @@ package persistence
 
 import (
 	"context"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/discussion"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/api"
+
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
@@ -24,7 +25,7 @@ func (d Discussion) Vote(ctx context.Context, video, uid int64, uuid string, com
 			return err
 		}
 		if gate.MatchedCount != 1 {
-			return discussion.ErrCommentNotFound
+			return api.ErrCommentNotFound
 		}
 		modified, err := d.updateVoteDocuments(tx, db, own, canonical, video, uid, uuid, down, active)
 		if err != nil {

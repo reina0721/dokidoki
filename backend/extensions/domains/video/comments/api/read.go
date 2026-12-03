@@ -1,3 +1,5 @@
+//go:build !dokidoki_independent_store
+
 // Package api defines the selected comments list capability.
 package api
 

@@ -24,6 +24,7 @@ type CommentFilter interface {
 type ProfileLookup interface{ LookupByUUID(string, string) bson.M }
 
 type List struct {
+	Policy   Policy
 	Observer telemetry.Observer
 	DB       Database
 	Adapter  Documents
@@ -40,7 +41,16 @@ func commentVoteLookup(collection, alias, uuid string) bson.M {
 }
 
 func (s List) Comments(ctx context.Context, id, page, size int64, uuid, token string) ([]map[string]any, int64, error) {
-	filter, extra, err := s.Blocking.CommentFilter(ctx, uuid, token)
+	var filter mongo.Pipeline
+	var extra bson.M
+	var err error
+	if s.Policy != nil {
+		var rules RuleSet
+		rules, err = s.Policy.ForSession(ctx, uuid, token)
+		filter, extra = contentStages(rules)
+	} else {
+		filter, extra, err = s.Blocking.CommentFilter(ctx, uuid, token)
+	}
 	if err != nil {
 		return nil, 0, err
 	}
@@ -68,7 +78,11 @@ func (s List) Comments(ctx context.Context, id, page, size int64, uuid, token st
 			count = n
 		}
 	}
-	stages := append(base, s.Profiles.LookupByUUID("UUID", "author"),
+	join := bson.M{"$lookup": bson.M{"from": "user-infos", "localField": "UUID", "foreignField": "UUID", "as": "author"}}
+	if s.Profiles != nil {
+		join = s.Profiles.LookupByUUID("UUID", "author")
+	}
+	stages := append(base, join,
 		bson.M{"$unwind": bson.M{"path": "$author", "preserveNullAndEmptyArrays": true}},
 		bson.M{"$sort": bson.M{"commentIndex": 1}})
 	if page > 0 && size > 0 {

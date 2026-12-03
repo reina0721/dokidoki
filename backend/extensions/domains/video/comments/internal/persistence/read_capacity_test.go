@@ -1,13 +1,14 @@
-package persistence
+package persistence_test
 
 import (
 	"context"
 	"strconv"
 	"testing"
 
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/blockvisibility"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/persistence"
+	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/contentpolicy"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/profileprojection"
 	"github.com/reina0721/dokidoki/backend/tests/support/readplan"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
@@ -43,7 +44,7 @@ func TestCommentPageReadCapacity(t *testing.T) {
 			return bson.M{"commentId": bson.NewObjectID().Hex(), "UUID": "other", "invalidFlag": false}
 		})
 	}
-	if err := Ensure(f.Context, f.DB, struct{ Indexes }{a}); err != nil {
+	if err := persistence.Ensure(f.Context, f.DB, struct{ persistence.Indexes }{a}); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.EnsureUniqueFields(f.Context, f.DB.Collection("user-infos"), "UUID"); err != nil {
@@ -52,16 +53,31 @@ func TestCommentPageReadCapacity(t *testing.T) {
 	if err := a.EnsureIndexes(f.Context, f.DB.Collection("blocklists"), false, []string{"operatorUUID", "type", "value"}); err != nil {
 		t.Fatal(err)
 	}
-	reader := List{DB: a, Adapter: a, Profiles: profileprojection.New(t, a), Blocking: blockvisibility.New(t, a, verifiedReader{})}
+	reader, err := comments.BindPage(comments.PageInputs{Database: a, Documents: a, Blocking: contentpolicy.New(t, a, verifiedReader{})})
+	if err != nil {
+		t.Fatal(err)
+	}
 	page := func(n int64, actor, token string) readplan.Read {
 		return func(ctx context.Context) (readplan.Result, error) {
-			rows, total, err := reader.Comments(ctx, 1, n, 8, actor, token)
-			return readplan.Result{Rows: rows, Total: total}, err
+			rows, total, err := reader.Page(ctx, 1, n, 8, actor, token)
+			if err != nil {
+				return readplan.Result{}, err
+			}
+			// Keep the complete typed projection in the old/new equality oracle.
+			// Named raw values retain omitted fields, explicit nulls and historical integers.
+			facts := make([]map[string]any, len(rows))
+			for i, row := range rows {
+				facts[i] = map[string]any{"row": row}
+				if row.Blocked != nil {
+					facts[i]["isBlockedByOther"] = *row.Blocked
+				}
+			}
+			return readplan.Result{Rows: facts, Total: total}, nil
 		}
 	}
 	old := f.Measure(t, "comment.auth-deep.old", page(20, "viewer", "token"))
 	anon := f.Measure(t, "comment.anon-first.old", page(1, "", ""))
-	if err := Ensure(f.Context, f.DB, a); err != nil {
+	if err := persistence.Ensure(f.Context, f.DB, a); err != nil {
 		t.Fatal(err)
 	}
 	current := f.Measure(t, "comment.auth-deep.current", page(20, "viewer", "token"))

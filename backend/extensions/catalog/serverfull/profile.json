@@ -22,6 +22,7 @@
     "domains.comments.http",
     "domains.comments.read",
     "domains.comments.setup",
+    "domains.comments.write-store",
     "domains.danmaku.http",
     "domains.danmaku.read",
     "domains.favorites.http",

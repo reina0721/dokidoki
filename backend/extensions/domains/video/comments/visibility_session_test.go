@@ -12,10 +12,9 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/blockvisibility"
+	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/contentpolicy"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/guardtest"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/profileprojection"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/wiretest"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -105,13 +104,13 @@ func TestCommentListHandlesVisibilityProofErrorsBeforeReading(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			checks := &sessionSequence{steps: tc.steps}
-			view := blockvisibility.New(t, source, checks)
-			reader, err := RegisterRead(source, source, view, profileprojection.New(t, source))
+			view := contentpolicy.New(t, source, checks)
+			reader, err := BindPage(PageInputs{Database: source, Documents: source, Blocking: view})
 			if err != nil {
 				t.Fatal(err)
 			}
 			routes := new(listRoute)
-			err = RegisterHTTP(routes, Ports{Accounts: checks, Read: reader, Guard: guardtest.Auth(t, checks), Cookies: guardtest.Cookies(t), JSON: wiretest.JSON(t)})
+			err = RegisterStoreHTTP(RouteInputs{Routes: routes, Accounts: checks, Page: reader, Guard: guardtest.Auth(t, checks), Cookies: guardtest.Cookies(t), JSON: wiretest.JSON(t)})
 			if err != nil || routes.Handler == nil {
 				t.Fatal("missing comment route", err)
 			}

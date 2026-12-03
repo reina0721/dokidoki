@@ -3,6 +3,7 @@ package discussion
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/api"
 )
 
 func (s Service) EmitComment(ctx context.Context, uuid string, in Input) Emission {
@@ -10,8 +11,8 @@ func (s Service) EmitComment(ctx context.Context, uuid string, in Input) Emissio
 	if state != MayPost {
 		return Emission{State: state}
 	}
-	row, err := s.Store.CreateComment(ctx, uuid, uid, *in.VideoID, in.Text)
-	if errors.Is(err, ErrCommentSender) {
+	row, err := s.Store.Publish(ctx, uuid, uid, *in.VideoID, in.Text)
+	if errors.Is(err, api.ErrCommentSender) {
 		return Emission{State: SenderUnresolved}
 	}
 	if err != nil {
@@ -19,5 +20,3 @@ func (s Service) EmitComment(ctx context.Context, uuid string, in Input) Emissio
 	}
 	return Emission{State: Sent, Comment: row}
 }
-
-var ErrCommentSender = errors.New("comment sender profile unavailable")

@@ -4,7 +4,8 @@ import (
 	"context"
 	"errors"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/discussion"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/api"
+
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -18,7 +19,7 @@ func (d Discussion) RemoveComment(ctx context.Context, uuid string, uid int64, i
 		var row map[string]any
 		err := coll.FindOne(tx, match, options.FindOne().SetProjection(fields)).Decode(&row)
 		if errors.Is(err, mongo.ErrNoDocuments) {
-			return discussion.ErrCommentNotFound
+			return api.ErrCommentNotFound
 		}
 		if err != nil {
 			return err
@@ -29,7 +30,7 @@ func (d Discussion) RemoveComment(ctx context.Context, uuid string, uid int64, i
 				return err
 			}
 			if own != 1 {
-				return discussion.ErrCommentOwner
+				return api.ErrCommentOwner
 			}
 		}
 		row["_operatorUUID_"], row["_operatorUid_"], row["editDateTime"], row["__v"] = uuid, uid, clock.Now(d.Clock).UnixMilli(), 0
@@ -38,7 +39,7 @@ func (d Discussion) RemoveComment(ctx context.Context, uuid string, uid int64, i
 		}
 		deleted, err := coll.DeleteOne(tx, bson.M{"_id": row["_id"]})
 		if err == nil && deleted.DeletedCount != 1 {
-			return discussion.ErrCommentNotFound
+			return api.ErrCommentNotFound
 		}
 		return err
 	})

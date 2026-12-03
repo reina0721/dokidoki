@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/api"
 )
 
 func (s Service) Remove(ctx context.Context, uid int64, token string, in Input, admin bool) Removal {
@@ -22,10 +23,10 @@ func (s Service) Remove(ctx context.Context, uid int64, token string, in Input, 
 		return Removal{State: RemoveOriginRejected, AsAdmin: admin}
 	}
 	err = s.Store.RemoveComment(ctx, uuid, uid, *in.VideoID, in.Route, admin)
-	if errors.Is(err, ErrCommentOwner) {
+	if errors.Is(err, api.ErrCommentOwner) {
 		return Removal{State: NotOwner, AsAdmin: admin}
 	}
-	if errors.Is(err, ErrCommentNotFound) {
+	if errors.Is(err, api.ErrCommentNotFound) {
 		return Removal{State: MissingComment, AsAdmin: admin}
 	}
 	if err != nil {
@@ -33,9 +34,6 @@ func (s Service) Remove(ctx context.Context, uid int64, token string, in Input, 
 	}
 	return Removal{State: Removed, AsAdmin: admin}
 }
-
-var ErrCommentOwner = errors.New("comment belongs to another user")
-var ErrCommentNotFound = errors.New("comment not found")
 
 type RemovalState uint8
 
