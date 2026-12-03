@@ -3,7 +3,6 @@ package diagnostics
 import (
 	"testing"
 
-	"github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -24,8 +23,8 @@ func TestLegacyTagNameCollisionCountsDocumentsAcrossNestedArrays(t *testing.T) {
 	if _, err := c.InsertMany(ctx, []bson.M{tags("same", "same"), tags("same"), tags("unique", "unique"), tags()}); err != nil {
 		t.Fatal(err)
 	}
-	idx := maintenance.Index{ID: "tags.name", Collection: c.Name(), Keys: maintenance.Equal(path), Unique: true}
-	out, err := Inspect(ctx, db, []maintenance.Index{idx})
+	idx := Index{ID: "tags.name", Collection: c.Name(), Keys: Equal(path), Unique: true}
+	out, err := Inspect(ctx, db, []Index{idx})
 	if err != nil {
 		t.Fatal(err)
 	}

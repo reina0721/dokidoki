@@ -142,15 +142,19 @@
       "register": "RegisterIndexInspections",
       "contributes": [
         {
-          "to": "out",
-          "slot": "mongo.inspections",
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
           "major": 1,
           "ids": [
-            "rbac.api-path",
-            "rbac.api-id",
-            "rbac.role-name",
-            "rbac.role-id"
+            "rbac"
           ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.maintenance-reader",
+          "range": "1.0",
+          "to": "in.Reader"
         }
       ]
     },

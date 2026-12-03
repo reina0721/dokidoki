@@ -256,18 +256,19 @@
       "register": "RegisterIndexInspections",
       "contributes": [
         {
-          "to": "out",
-          "slot": "mongo.inspections",
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
           "major": 1,
           "ids": [
-            "verification.email",
-            "verification.email-lower",
-            "verification.email-created",
-            "verification.factor-uuid",
-            "verification.factor-created",
-            "verification.authenticator-uri",
-            "verification.authenticator-owner"
+            "verification"
           ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.maintenance-reader",
+          "range": "1.0",
+          "to": "in.Reader"
         }
       ]
     },

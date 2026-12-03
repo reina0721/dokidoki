@@ -11,7 +11,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
-	"github.com/reina0721/dokidoki/backend/extensions/system/mongomaintenance/internal/diagnostics"
+
 	"github.com/reina0721/dokidoki/backend/extensions/system/mongomaintenance/internal/migrations"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -48,7 +48,7 @@ type database interface{ Database() *mongo.Database }
 type report struct {
 	Failure     string               `json:"failure,omitempty"`
 	Mode        string               `json:"mode"`
-	Inspections *[]port.Finding      `json:"inspections,omitempty"`
+	Inspections *[]finding           `json:"inspections,omitempty"`
 	AsOf        *time.Time           `json:"asOf,omitempty"`
 	Retention   *[]count             `json:"retention,omitempty"`
 	Repairs     *[]port.RepairResult `json:"repairs,omitempty"`
@@ -85,16 +85,11 @@ func Job(cfg Settings, handle database, tx transaction.Transactor, inspections *
 		return host.Unit{}, errors.New("maintenance release has no selected checks")
 	}
 	run := func(ctx context.Context, _ host.ResourceScope, _ host.TaskScope) error {
-		active := handle.Database()
-		if active == nil {
-			return errors.New("maintenance database unavailable")
-		}
-		db := active.Client().Database(active.Name(), options.Database().SetReadPreference(readpref.Primary()))
 		r := report{Mode: cfg.Mode}
 		var err error
 		if cfg.Mode == "inspect" {
-			var found []port.Finding
-			found, err = diagnostics.Inspect(ctx, db, indexList)
+			var found []finding
+			found, err = inspect(ctx, indexList)
 			r.Inspections = &found
 		} else if cfg.Mode == "retention" {
 			asOf := time.Now()
@@ -105,6 +100,11 @@ func Job(cfg Settings, handle database, tx transaction.Transactor, inspections *
 				r.Retention = &counts
 			}
 		} else {
+			active := handle.Database()
+			if active == nil {
+				return errors.New("maintenance database unavailable")
+			}
+			db := active.Client().Database(active.Name(), options.Database().SetReadPreference(readpref.Primary()))
 			var results []port.RepairResult
 			results, err = migrations.Run(ctx, db, tx, cfg.Mode, repairList)
 			r.Repairs = &results

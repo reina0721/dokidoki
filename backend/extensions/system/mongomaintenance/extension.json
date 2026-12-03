@@ -27,10 +27,10 @@
       ],
       "accepts": [
         {
-          "slot": "mongo.inspections",
+          "slot": "maintenance.inspect",
           "major": 1,
           "factory": "NewInspections",
-          "method": "AddIndex",
+          "method": "AddInspection",
           "identity": "Identity",
           "afterContributors": true,
           "to": "in.Inspections"

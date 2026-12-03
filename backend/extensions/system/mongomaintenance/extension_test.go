@@ -48,7 +48,7 @@ func TestRegistrationSealsOnlySelectedOwnersBeforeStart(t *testing.T) {
 		t.Fatal("unrelated release sealed early")
 	}
 	indexes := NewInspections()
-	if err := indexes.AddIndex(port.Index{ID: "original.check", Collection: "items", Keys: port.Equal("id")}); err != nil {
+	if err := indexes.AddInspection(port.Inspection{ID: "original", Version: 1, Inspect: func(context.Context) ([]port.Finding, error) { return nil, nil }}); err != nil {
 		t.Fatal(err)
 	}
 	out.err = nil

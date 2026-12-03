@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
@@ -56,7 +55,7 @@ func direction(v any) int {
 
 // A complete unique constraint can remain enforced by a hidden index. A read
 // candidate must also be visible and place its sort keys after equality keys.
-func classify(s maintenance.Index, defs []definition) (map[string]int64, bool) {
+func classify(s Index, defs []definition) (map[string]int64, bool) {
 	counts := map[string]int64{}
 	full, readable, declared := false, false, false
 	names := make([]string, len(s.Keys))

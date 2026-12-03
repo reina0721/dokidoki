@@ -114,12 +114,19 @@
       "register": "RegisterIndexInspections",
       "contributes": [
         {
-          "to": "out",
-          "slot": "mongo.inspections",
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
           "major": 1,
           "ids": [
-            "invitations.code"
+            "invitations"
           ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.maintenance-reader",
+          "range": "1.0",
+          "to": "in.Reader"
         }
       ]
     }

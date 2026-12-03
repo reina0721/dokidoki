@@ -369,14 +369,19 @@
       "register": "RegisterIndexInspections",
       "contributes": [
         {
-          "slot": "mongo.inspections",
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
           "major": 1,
           "ids": [
-            "videos.active-id",
-            "videos.archive-id",
-            "videos.pending"
-          ],
-          "to": "out"
+            "videos"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.maintenance-reader",
+          "range": "1.0",
+          "to": "in.Reader"
         }
       ]
     },

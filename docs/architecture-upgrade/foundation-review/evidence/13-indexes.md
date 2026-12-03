@@ -1,6 +1,6 @@
 # 批次 13 · 只读索引和存量数据检查
 
-独立命令 `data-maintenance` 的 `inspect` 模式读取数据库主节点，输出一份 JSON 报告。12 个域在 `mongo.inspections@1` 声明 49 项，覆盖现行 setup 的唯一约束与读取索引，以及旧观看日期复合唯一键。服务进程与维护进程各用自己的选集。维护发行没有选入 12 个启动 setup，检查期间不会补建索引、修序列、建立账本或修改业务文档。[维护选集](../../../../backend/extensions/catalog/datamaintain/profile.json) · [发行断言](../../../../backend/extensions/catalog/datamaintain/catalog_test.go) · [只读执行入口](../../../../backend/extensions/system/mongomaintenance/internal/diagnostics/inspect.go)
+独立命令 `data-maintenance` 的 `inspect` 模式读取数据库主节点，输出一份 JSON 报告。12 个域在 `mongo.inspections@1` 声明 49 项，覆盖现行 setup 的唯一约束与读取索引，以及旧观看日期复合唯一键。服务进程与维护进程各用自己的选集。维护发行没有选入 12 个启动 setup，检查期间不会补建索引、修序列、建立账本或修改业务文档。[维护选集](../../../../backend/extensions/catalog/datamaintain/profile.json) · [发行断言](../../../../backend/extensions/catalog/datamaintain/catalog_test.go) · [只读执行入口](../../../../backend/extensions/system/mongo/internal/diagnostics/inspect.go)
 
 ## 每项检查归谁
 
@@ -37,13 +37,13 @@
 | `data.unique-enforced / scalar-duplicate-groups / scalar-excess-documents` | 有完整唯一约束时直接报告数据库的保证。否则按简单排序规则在服务端对完整标量键分组；缺省和 null 在普通唯一键比较中合并。两项计数为重复组数，以及各组超过第一行的文档数。数值类型沿 Mongo 的比较语义。 |
 | `data.non-scalar-documents / array-duplicate-groups / array-excess-documents / multikey-unchecked` | 遇单字段多键时逐层展开路径，对同一文档的相同键先去重，再统计含数组来源的跨文档重复。支持 string、int、long、decimal、double、bool、date、objectId。含数组的组也可能含已按标量统计的重复文档，两种统计不能直接相加。复合键含数组、空数组/残余嵌套、BSON undefined 等未能证明的形状给出涉及的文档数。 |
 
-索引元数据按集合读取一次，分布聚合一次。只有缺少完整唯一约束才执行重复检查。检测到单字段数组时另做实际多键比较。所有分组都在服务端完成，游标只取固定汇总；禁用磁盘溢写并继承调用方取消。高基数旧库可能触及数据库内存上限，届时命令返回固定错误并放弃整份报告。单次检查跨集合依次读取，并发业务写入可能改变两个读命令之间的分布；修复决策应以稳定窗口内的复核结果为依据。[元数据判定](../../../../backend/extensions/system/mongomaintenance/internal/diagnostics/metadata.go) · [重复与类型分布](../../../../backend/extensions/system/mongomaintenance/internal/diagnostics/data.go) · [真实查询容量对照](12-read-capacity.md)
+索引元数据按集合读取一次，分布聚合一次。只有缺少完整唯一约束才执行重复检查。检测到单字段数组时另做实际多键比较。所有分组都在服务端完成，游标只取固定汇总；禁用磁盘溢写并继承调用方取消。高基数旧库可能触及数据库内存上限，届时命令返回固定错误并放弃整份报告。单次检查跨集合依次读取，并发业务写入可能改变两个读命令之间的分布；修复决策应以稳定窗口内的复核结果为依据。[元数据判定](../../../../backend/extensions/system/mongo/internal/diagnostics/metadata.go) · [重复与类型分布](../../../../backend/extensions/system/mongo/internal/diagnostics/data.go) · [真实查询容量对照](12-read-capacity.md)
 
 ## 实测与复现
 
-- 专用 MongoDB 8.0.38 副本集的 10 个集合状态覆盖完整唯一、混合方向自定义名、hidden、sparse、partial、特殊 collation、较短前缀、反向排序、排序符号不匹配、重排及哈希键。含同名私密哨兵的元数据与业务值均未出现在报告。驱动监视器记录每个集合一次 `listIndexes`，扫描只允许 `aggregate/getMore/killCursors`。连续两次检查报告相同。[实库分类测试](../../../../backend/extensions/system/mongomaintenance/internal/diagnostics/inspect_test.go)
-- 放入两个文档共享同一标签名，一个文档内另有重复名，一个旧文档的嵌套数组为空。只读扫描报告跨文档重复一组、多余文档一份、未能证明的文档一份。再由有写权限的对照端建唯一索引，Mongo 确认重复键冲突。[合法多键与历史空数组](../../../../backend/extensions/system/mongomaintenance/internal/diagnostics/multikey_test.go)
-- 另建带认证的临时单节点副本集，以仅有该库 `read` 的用户运行真实 history 域贡献。旧自定义复合唯一键原样保留，报告区分 `watchDate` 缺失、`watchDateTime` 为 long，以及浏览 id 混有 int/string。同一身份执行 insert、createIndex 均由 Mongo 以 13 拒绝。访问无权读取的另一库得到固定拒绝错误，没有半份报告。[读角色与历史库](../../../../backend/extensions/system/mongomaintenance/internal/diagnostics/access_test.go)
+- 专用 MongoDB 8.0.38 副本集的 10 个集合状态覆盖完整唯一、混合方向自定义名、hidden、sparse、partial、特殊 collation、较短前缀、反向排序、排序符号不匹配、重排及哈希键。含同名私密哨兵的元数据与业务值均未出现在报告。驱动监视器记录每个集合一次 `listIndexes`，扫描只允许 `aggregate/getMore/killCursors`。连续两次检查报告相同。[实库分类测试](../../../../backend/extensions/system/mongo/internal/diagnostics/inspect_test.go)
+- 放入两个文档共享同一标签名，一个文档内另有重复名，一个旧文档的嵌套数组为空。只读扫描报告跨文档重复一组、多余文档一份、未能证明的文档一份。再由有写权限的对照端建唯一索引，Mongo 确认重复键冲突。[合法多键与历史空数组](../../../../backend/extensions/system/mongo/internal/diagnostics/multikey_test.go)
+- 另建带认证的临时单节点副本集，以仅有该库 `read` 的用户运行真实 history 域贡献。旧自定义复合唯一键原样保留，报告区分 `watchDate` 缺失、`watchDateTime` 为 long，以及浏览 id 混有 int/string。同一身份执行 insert、createIndex 均由 Mongo 以 13 拒绝。访问无权读取的另一库得到固定拒绝错误，没有半份报告。[读角色与历史库](../../../../backend/extensions/system/mongo/internal/diagnostics/access_test.go)
 
 从仓库根使用专用可写副本集作为 `DOKIDOKI_TEST_MONGODB_URI`，如本机 `mongod` 不在 PATH，则把 `DOKIDOKI_TEST_MONGOD_EXE` 指向可执行文件。认证测试自行创建与回收临时实例。此套专项各运行两轮。
 

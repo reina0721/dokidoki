@@ -46,15 +46,13 @@ func (c *catalog[T]) seal() []T {
 	return items
 }
 
-type Inspections struct{ catalog[port.Index] }
+type Inspections struct{ catalog[port.Inspection] }
 
-func (*Inspections) Identity(i port.Index) string { return i.ID }
-func (s *Inspections) AddIndex(i port.Index) error {
+func (*Inspections) Identity(i port.Inspection) string { return i.ID }
+func (s *Inspections) AddInspection(i port.Inspection) error {
 	if !i.Valid() {
 		return errors.New("invalid maintenance index declaration")
 	}
-	i.Keys = slices.Clone(i.Keys)
-	i.Fields = slices.Clone(i.Fields)
 	return s.add(i.ID, i)
 }
 

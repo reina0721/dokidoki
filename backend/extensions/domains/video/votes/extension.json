@@ -113,17 +113,19 @@
       "register": "RegisterIndexInspections",
       "contributes": [
         {
-          "slot": "mongo.inspections",
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
           "major": 1,
           "ids": [
-            "votes.up-identity",
-            "votes.up-actor",
-            "votes.up-video",
-            "votes.down-identity",
-            "votes.down-actor",
-            "votes.down-video"
-          ],
-          "to": "out"
+            "votes"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.maintenance-reader",
+          "range": "1.0",
+          "to": "in.Reader"
         }
       ]
     }

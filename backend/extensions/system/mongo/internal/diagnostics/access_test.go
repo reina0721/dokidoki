@@ -34,12 +34,12 @@ func TestRealHistoryOwnerInspectsLegacyWatchDayWithReadRole(t *testing.T) {
 		t.Fatal("could not provision fixture reader")
 	}
 	reader := rs.Client(t, db.Name(), "inspector", password).Database(db.Name())
-	selected := historyinspections.Owner(t)
+	selected := historyinspections.Owner(t, historyinspections.Inputs{Reader: Reader{Handle: fixedDB{reader}}})
 	before, err := watch.Indexes().ListSpecifications(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := Inspect(ctx, reader, selected)
+	out, err := selected.Inspect(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,8 @@ func TestRealHistoryOwnerInspectsLegacyWatchDayWithReadRole(t *testing.T) {
 	directDenied(err)
 	_, err = reader.Collection(history.Name()).Indexes().CreateOne(ctx, mongo.IndexModel{Keys: bson.D{{Key: "x", Value: 1}}})
 	directDenied(err)
-	out, err = Inspect(ctx, reader.Client().Database("outside_reader_grant"), selected)
+	outside := historyinspections.Owner(t, historyinspections.Inputs{Reader: Reader{Handle: fixedDB{reader.Client().Database("outside_reader_grant")}}})
+	out, err = outside.Inspect(ctx)
 	if !errors.Is(err, errDenied) || out != nil {
 		t.Fatal("partial report or unsanitized authorization failure")
 	}

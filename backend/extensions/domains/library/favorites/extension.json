@@ -102,13 +102,19 @@
       "register": "RegisterIndexInspections",
       "contributes": [
         {
-          "slot": "mongo.inspections",
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
           "major": 1,
           "ids": [
-            "favorites.id",
-            "favorites.owner"
-          ],
-          "to": "out"
+            "favorites"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.maintenance-reader",
+          "range": "1.0",
+          "to": "in.Reader"
         }
       ]
     }

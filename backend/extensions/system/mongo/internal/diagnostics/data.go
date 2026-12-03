@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -17,7 +16,7 @@ func scanOptions() *options.AggregateOptionsBuilder {
 
 // One distribution query per collection. Neither stored field values nor the
 // client's document IDs are projected into the output cursor.
-func distribution(ctx context.Context, c *mongo.Collection, specs []maintenance.Index) (map[string]map[string]int64, error) {
+func distribution(ctx context.Context, c *mongo.Collection, specs []Index) (map[string]map[string]int64, error) {
 	var names []string
 	for _, s := range specs {
 		names = append(names, s.Fields...)
@@ -60,7 +59,7 @@ func distribution(ctx context.Context, c *mongo.Collection, specs []maintenance.
 // Mongo's ordinary unique keys collapse missing scalar fields and null. Array
 // expansion and deprecated BSON undefined have different index semantics;
 // report their document count separately instead of certifying uniqueness.
-func duplicates(ctx context.Context, c *mongo.Collection, s maintenance.Index) (groups, extra, unchecked int64, err error) {
+func duplicates(ctx context.Context, c *mongo.Collection, s Index) (groups, extra, unchecked int64, err error) {
 	key := make(bson.A, 0, len(s.Keys))
 	tests := make(bson.A, 0, len(s.Keys))
 	for _, k := range s.Keys {

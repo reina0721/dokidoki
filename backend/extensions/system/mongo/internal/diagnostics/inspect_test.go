@@ -21,7 +21,7 @@ type observedRead struct{}
 
 func finding(result []maintenance.Finding, id, class, field, typ string) (int64, bool) {
 	for _, f := range result {
-		if f.ID == id && f.Class == class && f.Field == field && f.Type == typ {
+		if f.ID == id && f.Class == class && f.Dimension == field && f.Representation == typ {
 			return f.Count, true
 		}
 	}
@@ -67,19 +67,19 @@ func TestInspectIndexDefinitionsAndHistoricCountsWithoutWriting(t *testing.T) {
 	index("short", bson.D{add("owner", 1)}, options.Index())
 	index("reordered", bson.D{add("second", -1), add("first", 1)}, options.Index().SetUnique(true))
 	index("typed", bson.D{{Key: "value", Value: "hashed"}}, options.Index())
-	numKeys := maintenance.Equal("viewer", "day")
-	sortSpec := []maintenance.Key{{Name: "owner"}, {Name: "changed", Sort: -1}, {Name: "sequence", Sort: 1}}
-	all := []maintenance.Index{
+	numKeys := Equal("viewer", "day")
+	sortSpec := []Key{{Name: "owner"}, {Name: "changed", Sort: -1}, {Name: "sequence", Sort: 1}}
+	all := []Index{
 		{ID: "test.unique", Collection: "unique", Keys: numKeys, Unique: true, Legacy: true, Fields: []string{"watchDateTime"}},
 		{ID: "test.reverse", Collection: "ordering", Keys: sortSpec},
-		{ID: "test.wrong", Collection: "ordering", Keys: []maintenance.Key{{Name: "owner"}, {Name: "changed", Sort: 1}, {Name: "sequence", Sort: 1}}},
-		{ID: "test.prefix", Collection: "ordering", Keys: maintenance.Equal("owner")},
+		{ID: "test.wrong", Collection: "ordering", Keys: []Key{{Name: "owner"}, {Name: "changed", Sort: 1}, {Name: "sequence", Sort: 1}}},
+		{ID: "test.prefix", Collection: "ordering", Keys: Equal("owner")},
 		{ID: "test.short", Collection: "short", Keys: sortSpec},
 		{ID: "test.absent", Collection: "absent", Keys: numKeys, Unique: true, Legacy: true},
-		{ID: "test.reordered", Collection: "reordered", Keys: maintenance.Equal("first", "second"), Unique: true},
+		{ID: "test.reordered", Collection: "reordered", Keys: Equal("first", "second"), Unique: true},
 	}
 	for _, c := range []string{"hidden", "sparse", "partial", "locale", "typed"} {
-		all = append(all, maintenance.Index{ID: "test." + c, Collection: c, Keys: maintenance.Equal("value"), Unique: true})
+		all = append(all, Index{ID: "test." + c, Collection: c, Keys: Equal("value"), Unique: true})
 	}
 	active := context.WithValue(ctx, observedRead{}, true)
 	got, err := Inspect(active, db, all)

@@ -1,11 +1,15 @@
 package tags
 
-import "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
+import (
+	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
+	native "github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/internal/mongo/maintenance"
+)
 
-// RegisterIndexInspections describes this owner's read-only checks for maintenance releases.
-func RegisterIndexInspections(out maintenance.IndexSink) error {
-	return maintenance.AddIndexes(out,
-		maintenance.Index{ID: "tags.id", Collection: "video-tags", Keys: maintenance.Equal("tagId"), Unique: true},
-		maintenance.Index{ID: "tags.name", Collection: "video-tags", Keys: maintenance.Equal("tagNameList.tagName.name"), Unique: true},
-	)
+type InspectionInputs struct {
+	Reader native.Inspector
+	Out    port.InspectionSink
+}
+
+func RegisterIndexInspections(in InspectionInputs) error {
+	return in.Out.AddInspection(native.Inspection(in.Reader))
 }

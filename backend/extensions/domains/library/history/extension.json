@@ -149,17 +149,19 @@
       "register": "RegisterIndexInspections",
       "contributes": [
         {
-          "slot": "mongo.inspections",
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
           "major": 1,
           "ids": [
-            "history.watch-uuid",
-            "history.watch-uid",
-            "history.watch-video",
-            "history.watch-time",
-            "history.historical-day",
-            "history.filter"
-          ],
-          "to": "out"
+            "history"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.maintenance-reader",
+          "range": "1.0",
+          "to": "in.Reader"
         }
       ]
     }

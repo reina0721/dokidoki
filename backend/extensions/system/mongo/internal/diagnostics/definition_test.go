@@ -1,4 +1,4 @@
-package maintenance
+package diagnostics
 
 import "testing"
 

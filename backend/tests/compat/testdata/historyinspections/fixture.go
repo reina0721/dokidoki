@@ -8,14 +8,21 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history"
 )
 
-type capture []maintenance.Index
+type capture []maintenance.Inspection
 
-func (c *capture) AddIndex(s maintenance.Index) error { *c = append(*c, s); return nil }
-func Owner(t *testing.T) []maintenance.Index {
+func (c *capture) AddInspection(s maintenance.Inspection) error { *c = append(*c, s); return nil }
+
+type Inputs = history.InspectionInputs
+
+func Owner(t *testing.T, in Inputs) maintenance.Inspection {
 	t.Helper()
 	var selected capture
-	if err := history.RegisterIndexInspections(&selected); err != nil {
+	in.Out = &selected
+	if err := history.RegisterIndexInspections(in); err != nil {
 		t.Fatal(err)
 	}
-	return selected
+	if len(selected) != 1 {
+		t.Fatal("unexpected number of owner actions")
+	}
+	return selected[0]
 }

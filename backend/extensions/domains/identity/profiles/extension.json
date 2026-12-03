@@ -210,16 +210,19 @@
       "register": "RegisterIndexInspections",
       "contributes": [
         {
-          "to": "out",
-          "slot": "mongo.inspections",
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
           "major": 1,
           "ids": [
-            "profiles.profile-uuid",
-            "profiles.profile-uid",
-            "profiles.profile-username",
-            "profiles.settings-uuid",
-            "profiles.settings-uid"
+            "profiles"
           ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.maintenance-reader",
+          "range": "1.0",
+          "to": "in.Reader"
         }
       ]
     }

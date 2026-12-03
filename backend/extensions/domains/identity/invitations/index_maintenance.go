@@ -1,10 +1,15 @@
 package invitations
 
-import "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
+import (
+	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
+	native "github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/mongo/maintenance"
+)
 
-// RegisterIndexInspections describes this owner's read-only checks for maintenance releases.
-func RegisterIndexInspections(out maintenance.IndexSink) error {
-	return maintenance.AddIndexes(out,
-		maintenance.Index{ID: "invitations.code", Collection: "user-invitation-codes", Keys: maintenance.Equal("invitationCode"), Unique: true},
-	)
+type InspectionInputs struct {
+	Reader native.Inspector
+	Out    port.InspectionSink
+}
+
+func RegisterIndexInspections(in InspectionInputs) error {
+	return in.Out.AddInspection(native.Inspection(in.Reader))
 }

@@ -18,3 +18,9 @@
 | videos | 577 | `de35ebb204202cf248bc37585b8562b86e277b6450b4392b1f98d367c291e0e8` |
 
 运维读者仅获 DBA 预装视图的 `find`。真实角色试验涵盖旧、新身份并行、旧授权撤回、只授权 verification 的身份越界查询 accounts、六个原表拒绝读取和写操作被拒。复验后原验证码记录仍在，报告与日志均无测试秘密。生产首刀的实际命令与轮转合计 5.547 秒，宿主、配置、命令与原生诊断包全部通过。六发行均完成 generate/check。原生债务表从 472 降至 469，未登记项为零。命令、宿主及守卫日志保存在本机批次证据目录的 `retention-production-wire.log`、`retention-production-owners.log`、`retention-neutral.log` 下。重新运行旧二进制即可恢复旧执行路径，两个版本使用同一套视图与授权，无数据迁移。[真实权限与轮转测试](../../../../backend/tools/retentionviews/roles_test.go)
+
+## 十二个索引检查动作
+
+在保留期提交 `ed5945a` 上，真实 `datamaintain` 发布选择十二个 `maintenance.inspect@1` 动作。原 49 个检查 ID 分属 accounts 5、blocking 3、comments 5、favorites 2、history 6、invitations 1、profiles 5、rbac 4、tags 2、verification 7、videos 3、votes 6。每个动作在本所有者内按集合合并元数据读取与字段类型统计。只有各自的私有原生代码与 Mongo 读取器交换有序键、唯一性、历史定义和字段清单。命令接收带数量、分类、维度和表示类型的事实，按旧四字段顺序排序并写出旧 JSON。任一动作失败时丢弃前面已收集的行。[版本化检查契约](../../../../backend/contracts/infra/maintenance/index.go) · [命令投影](../../../../backend/extensions/system/mongomaintenance/internal/maintenance/inspection.go) · [history 的私有计划](../../../../backend/extensions/domains/library/history/internal/mongo/maintenance/inspect.go)
+
+带认证的真实副本集用 `read` 角色运行 history 动作，核对历史稀有索引、缺失与混合 BSON 类型、完整唯一约束、缺失定义和数据数量。插入行和建索引都得到 Mongo 权限码 13。撤离授权库后，动作返回固定拒绝原因与空结果。前后比对原索引和行数一致。另测嵌套数组重复、缺视图、视图同名普通集合、旧 CLI inspect/plan/apply/verify 的数据库工作边界。生产二进制输出上述六个独立固定实体，轮转与字节检查共 6.245 秒，真实 CLI 独立验收共 3.844 秒。六发行 generate/check 全部通过。跨源导入、资源所有权与原生债务守卫通过，原生债务从 469 降至 468，未登记项为零。[授权角色与历史数据](../../../../backend/extensions/system/mongo/internal/diagnostics/access_test.go) · [多值字段](../../../../backend/extensions/system/mongo/internal/diagnostics/multikey_test.go) · [独立命令验收](../../../../backend/tests/compat/maintenance_command_test.go)

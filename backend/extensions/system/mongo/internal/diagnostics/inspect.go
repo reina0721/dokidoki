@@ -20,14 +20,14 @@ var (
 
 // Inspect returns no partial report on failure. Server messages may contain
 // stored values and index names, so only fixed categories cross this boundary.
-func Inspect(ctx context.Context, db *mongo.Database, specs []maintenance.Index) ([]maintenance.Finding, error) {
+func Inspect(ctx context.Context, db *mongo.Database, specs []Index) ([]maintenance.Finding, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	if db == nil {
 		return nil, errMetadata
 	}
-	groups := map[string][]maintenance.Index{}
+	groups := map[string][]Index{}
 	seen := map[string]bool{}
 	for _, s := range specs {
 		if !s.Valid() || seen[s.ID] {
@@ -98,7 +98,7 @@ func Inspect(ctx context.Context, db *mongo.Database, specs []maintenance.Index)
 			}
 			for _, f := range fields {
 				for typ, n := range types[f] {
-					out = append(out, maintenance.Finding{ID: s.ID, Class: "data.bson-type", Field: f, Type: typ, Count: n})
+					out = append(out, maintenance.Finding{ID: s.ID, Class: "data.bson-type", Dimension: f, Representation: typ, Count: n})
 				}
 			}
 		}
@@ -111,10 +111,10 @@ func Inspect(ctx context.Context, db *mongo.Database, specs []maintenance.Index)
 		if a.Class != b.Class {
 			return a.Class < b.Class
 		}
-		if a.Field != b.Field {
-			return a.Field < b.Field
+		if a.Dimension != b.Dimension {
+			return a.Dimension < b.Dimension
 		}
-		return a.Type < b.Type
+		return a.Representation < b.Representation
 	})
 	return out, nil
 }

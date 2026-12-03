@@ -161,14 +161,19 @@
       "register": "RegisterIndexInspections",
       "contributes": [
         {
-          "slot": "mongo.inspections",
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
           "major": 1,
           "ids": [
-            "blocking.created",
-            "blocking.rule",
-            "blocking.list"
-          ],
-          "to": "out"
+            "blocking"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.maintenance-reader",
+          "range": "1.0",
+          "to": "in.Reader"
         }
       ]
     }

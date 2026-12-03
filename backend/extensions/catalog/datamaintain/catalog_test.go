@@ -30,7 +30,7 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 		}
 		for _, entry := range u.Contributes {
 			switch entry.Slot {
-			case "mongo.inspections":
+			case "maintenance.inspect":
 				indexes = append(indexes, entry.IDs...)
 			case "mongo.repairs":
 				repairs = append(repairs, entry.IDs...)
@@ -44,7 +44,7 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 	slices.Sort(indexes)
 	slices.Sort(repairs)
 	slices.Sort(reports)
-	if len(indexes) != 49 || len(slices.Compact(indexes)) != 49 || !slices.Equal(repairs, []string{"accounts.uid", "comments.floor", "videos.id"}) || !slices.Equal(reports, []string{"accounts", "comments", "verification", "videos"}) {
+	if len(indexes) != 12 || len(slices.Compact(indexes)) != 12 || !slices.Equal(repairs, []string{"accounts.uid", "comments.floor", "videos.id"}) || !slices.Equal(reports, []string{"accounts", "comments", "verification", "videos"}) {
 		t.Fatal("maintenance coverage changed")
 	}
 	full := serverfull.Catalog().Profile
