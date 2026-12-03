@@ -128,20 +128,20 @@ func TestIndexWriteRequiresActorVideoAndDurableAcknowledgement(t *testing.T) {
 		token  string
 		id     float64
 		remove bool
-		want   string
+		want   publication.ReviewState
 	}{
-		{"expired", 7, false, "通过一个待审核视频时出错，请求更新时出错"},
-		{"current", 8, false, "通过待审核视频失败，视频不存在"},
-		{"current", 7, true, "删除一个视频失败，查询视频数据失败"},
+		{"expired", 7, false, publication.ActorMissing},
+		{"current", 8, false, publication.VideoMissing},
+		{"current", 7, true, publication.VideoMissing},
 	} {
 		r := s.Review(f.ctx, 6, tc.token, tc.id, tc.remove)
-		if r.Success || r.Message != tc.want {
+		if r.State != tc.want {
 			t.Fatal("original rejection changed", r)
 		}
 	}
 	f.journal.beforeIntent = func() error { return errors.New("private fixture marker") }
 	r := s.Review(f.ctx, 6, "current", 7, false)
-	if r.Success || r.Message != "通过一个待审核视频时出错，请求更新时出错" || calls != 0 || len(f.journal.marked) != 0 || !f.pending(t) {
+	if r.State != publication.ReviewFailed || calls != 0 || len(f.journal.marked) != 0 || !f.pending(t) {
 		t.Fatal("failed intent allowed an index/transaction write", r)
 	}
 	if state, _ := f.state(t); state != "" {
@@ -213,7 +213,7 @@ func TestTransactionRetryUsesFreshIntentAndConfirmsCommittedGeneration(t *testin
 	}
 	r := s.Review(f.ctx, 6, "current", 7, false)
 	state, g := f.state(t)
-	if !r.Success || r.Message != "通过待审核视频成功" || calls != 2 || len(f.journal.confirmed) != 1 || f.journal.confirmed[0] != 2 || state != "clean" || g != 2 {
+	if r.State != publication.Reviewed || calls != 2 || len(f.journal.confirmed) != 1 || f.journal.confirmed[0] != 2 || state != "clean" || g != 2 {
 		t.Fatal("retry/commit projection", r, calls, state, g)
 	}
 }
@@ -226,7 +226,7 @@ func TestEmbeddingOuterTransactionCannotConfirmBeforeCallerCommits(t *testing.T)
 	err := f.writes.Tx.Within(f.ctx, func(tx context.Context) error {
 		r := s.Review(tx, 6, "current", 7, false)
 		state, g := f.state(t)
-		if !r.Success || !remote || !f.pending(t) || state != "waiting" || g != 1 || len(f.journal.confirmed) != 0 {
+		if r.State != publication.Reviewed || !remote || !f.pending(t) || state != "waiting" || g != 1 || len(f.journal.confirmed) != 0 {
 			t.Fatal("premature acknowledgement in caller transaction")
 		}
 		return rollback
@@ -250,7 +250,7 @@ func TestLostCommitAcknowledgementKeepsReceiptAfterImmediateTruthRead(t *testing
 		r := s.Review(req, 6, "current", 7, remove)
 		cancel()
 		state, g := f.state(t)
-		if r.Success || r.Decision != audit.Unconfirmed || remote == remove || calls != 2 || state != "waiting" || g != 1 || len(f.journal.confirmed) != 0 {
+		if r.State == publication.Reviewed || r.Decision != audit.Unconfirmed || remote == remove || calls != 2 || state != "waiting" || g != 1 || len(f.journal.confirmed) != 0 {
 			t.Fatal("unknown commit should reread truth and preserve recovery", r, calls, state, g)
 		}
 	}
@@ -304,7 +304,7 @@ func TestLateRemoteWriteIsCorrectedAfterNewerDeletionAndTombstoneRecheck(t *test
 		return nil
 	}})
 	old := s.Review(f.ctx, 6, "current", 7, false)
-	if old.Success || !f.pending(t) || remote.Load() || calls.Load() != 2 {
+	if old.State == publication.Reviewed || !f.pending(t) || remote.Load() || calls.Load() != 2 {
 		t.Fatal("first unknown write or immediate compensation changed")
 	}
 	claim := func() indexrepair.Claim {
@@ -325,10 +325,10 @@ func TestLateRemoteWriteIsCorrectedAfterNewerDeletionAndTombstoneRecheck(t *test
 		}
 	}
 	first := claim()
-	if r := s.Review(f.ctx, 6, "current", 7, false); !r.Success || !remote.Load() {
+	if r := s.Review(f.ctx, 6, "current", 7, false); r.State != publication.Reviewed || !remote.Load() {
 		t.Fatal("new approval failed")
 	}
-	if r := s.Review(f.ctx, 6, "current", 7, true); !r.Success || remote.Load() {
+	if r := s.Review(f.ctx, 6, "current", 7, true); r.State != publication.Reviewed || remote.Load() {
 		t.Fatal("new deletion failed")
 	}
 	stale := errors.New("fixture claim lost")

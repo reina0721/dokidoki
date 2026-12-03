@@ -5,22 +5,12 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
-	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
 	"time"
 )
 
 type Row = map[string]any
 
-type Reply struct {
-	Success     bool   `json:"success"`
-	Message     string `json:"message"`
-	VideosCount *int   `json:"videosCount,omitempty"`
-	Videos      *[]Row `json:"videos,omitempty"`
-	Video       Row    `json:"video,omitempty"`
-	Exist       *bool  `json:"exist,omitempty"`
-	*Visibility
-}
 type Viewer struct {
 	UID           int64
 	BootstrapHint string
@@ -65,11 +55,29 @@ type Service struct {
 	SearchIndex SearchIndex
 }
 
-func videoList(ctx context.Context, result transport.Result, message string, videos []Row) Reply {
-	transport.ReportResult(ctx, result)
-	if videos == nil {
-		videos = []Row{}
-	}
-	n := len(videos)
-	return Reply{Success: result == transport.Succeeded, Message: message, VideosCount: &n, Videos: &videos}
+type PageState uint8
+
+const (
+	HomeLoaded PageState = iota
+	HomeFailed
+	AuthorLoaded
+	AuthorUnavailable
+	AuthorBlocked
+	TagIDsMissing
+	TagReadFailed
+	TagsLoaded
+	SearchEmpty
+	IndexUnavailable
+	IndexFailed
+	NoMatches
+	MatchingVideosFailed
+	NoPublicMatches
+	MatchesLoaded
+)
+
+type Page struct {
+	State      PageState
+	Rows       []Row
+	Visibility *Visibility
+	Err        error
 }

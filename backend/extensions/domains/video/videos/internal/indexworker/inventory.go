@@ -19,12 +19,12 @@ const checkpointCollection = "video-index-repair-inventory"
 const pageSize = 64
 
 type Page struct {
-	Source        string `json:"source"`
-	Examined      int    `json:"examined"`
-	Submitted     int    `json:"submitted"`
-	Invalid       int    `json:"invalid"`
-	Advanced      bool   `json:"advanced"`
-	CycleComplete bool   `json:"cycleComplete"`
+	Source        string
+	Examined      int
+	Submitted     int
+	Invalid       int
+	Advanced      bool
+	CycleComplete bool
 }
 
 type enroller interface {
@@ -43,9 +43,9 @@ type checkpoint struct {
 }
 
 type Progress struct {
-	Source     string     `json:"source"`
-	Revision   int64      `json:"revision"`
-	AdvancedAt *time.Time `json:"advancedAt,omitempty"`
+	Source     string
+	Revision   int64
+	AdvancedAt *time.Time
 }
 
 func sourceName(source int) string {

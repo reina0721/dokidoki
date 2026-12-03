@@ -18,26 +18,26 @@ type operator interface {
 }
 
 type status struct {
-	Inventory     Progress   `json:"inventory"`
-	Waiting       int64      `json:"waiting"`
-	Running       int64      `json:"running"`
-	Manual        int64      `json:"manual"`
-	Clean         int64      `json:"clean"`
-	OldestWaiting *time.Time `json:"oldestWaiting,omitempty"`
+	Inventory     inventoryProgress `json:"inventory"`
+	Waiting       int64             `json:"waiting"`
+	Running       int64             `json:"running"`
+	Manual        int64             `json:"manual"`
+	Clean         int64             `json:"clean"`
+	OldestWaiting *time.Time        `json:"oldestWaiting,omitempty"`
 }
 
 type report struct {
-	Action   string      `json:"action"`
-	Status   *status     `json:"status,omitempty"`
-	Replayed *bool       `json:"replayed,omitempty"`
-	Page     *Page       `json:"page,omitempty"`
-	Manual   *manualPage `json:"manual,omitempty"`
-	Failure  string      `json:"failure,omitempty"`
+	Action   string         `json:"action"`
+	Status   *status        `json:"status,omitempty"`
+	Replayed *bool          `json:"replayed,omitempty"`
+	Page     *inventoryPage `json:"page,omitempty"`
+	Manual   *manualPage    `json:"manual,omitempty"`
+	Failure  string         `json:"failure,omitempty"`
 }
 
 type manualPage struct {
-	Items     []indexrepair.ManualItem `json:"items"`
-	NextAfter int64                    `json:"nextAfter,omitempty"`
+	Items     []manualItem `json:"items"`
+	NextAfter int64        `json:"nextAfter,omitempty"`
 }
 
 type opsInventory interface {
@@ -65,7 +65,7 @@ func Ops(cfg OpsSettings, l operator, inventory opsInventory, out io.Writer) (ho
 				if err != nil {
 					break
 				}
-				r.Status = &status{Waiting: s.Waiting, Running: s.Running, Manual: s.Manual, Clean: s.Clean, Inventory: progress}
+				r.Status = &status{Waiting: s.Waiting, Running: s.Running, Manual: s.Manual, Clean: s.Clean, Inventory: inventoryProgress(progress)}
 				if !s.OldestWaiting.IsZero() {
 					v := s.OldestWaiting.UTC()
 					r.Status.OldestWaiting = &v
@@ -75,13 +75,13 @@ func Ops(cfg OpsSettings, l operator, inventory opsInventory, out io.Writer) (ho
 			var items []indexrepair.ManualItem
 			items, err = l.Manual(ctx, cfg.ID)
 			if err == nil {
-				if items == nil {
-					items = []indexrepair.ManualItem{}
-				}
-				r.Manual = &manualPage{Items: items}
 				const displayLimit = 32
+				n := min(len(items), displayLimit)
+				r.Manual = &manualPage{Items: make([]manualItem, n)}
+				for i, item := range items[:n] {
+					r.Manual.Items[i] = manualItem(item)
+				}
 				if len(items) > displayLimit {
-					r.Manual.Items = items[:displayLimit]
 					r.Manual.NextAfter = items[displayLimit-1].ID
 				}
 			}
@@ -95,7 +95,8 @@ func Ops(cfg OpsSettings, l operator, inventory opsInventory, out io.Writer) (ho
 			var p Page
 			p, err = inventory.Page(ctx)
 			if err == nil {
-				r.Page = &p
+				page := inventoryPage(p)
+				r.Page = &page
 			}
 		}
 		if err != nil {
@@ -110,4 +111,23 @@ func Ops(cfg OpsSettings, l operator, inventory opsInventory, out io.Writer) (ho
 		return nil
 	}
 	return host.Unit{ID: "domains.videos.index-ops", Start: run}, nil
+}
+
+type inventoryPage struct {
+	Source        string `json:"source"`
+	Examined      int    `json:"examined"`
+	Submitted     int    `json:"submitted"`
+	Invalid       int    `json:"invalid"`
+	Advanced      bool   `json:"advanced"`
+	CycleComplete bool   `json:"cycleComplete"`
+}
+type inventoryProgress struct {
+	Source     string     `json:"source"`
+	Revision   int64      `json:"revision"`
+	AdvancedAt *time.Time `json:"advancedAt,omitempty"`
+}
+type manualItem struct {
+	ID       int64  `json:"id"`
+	Attempts int    `json:"attempts"`
+	Reason   string `json:"reason"`
 }

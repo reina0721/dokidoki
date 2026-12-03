@@ -8,32 +8,59 @@ import (
 )
 
 type Input struct {
-	Title          string         `json:"title" validate:"required"`
-	Parts          []Part         `json:"videoPart" validate:"min=1,dive"`
-	Image          string         `json:"image" validate:"required"`
-	UploaderID     *float64       `json:"uploaderId"`
-	Duration       *float64       `json:"duration" validate:"required,ne=0"`
-	Description    string         `json:"description"`
-	Category       string         `json:"videoCategory" validate:"oneof=anime music otomad tech design game misc"`
-	Copyright      string         `json:"copyright" validate:"required"`
-	OriginalAuthor *string        `json:"originalAuthor"`
-	OriginalLink   *string        `json:"originalLink"`
-	PushToFeed     *bool          `json:"pushToFeed" validate:"required"`
-	EnsureOriginal *bool          `json:"ensureOriginal" validate:"required"`
-	Tags           []SubmittedTag `json:"videoTagList" validate:"-"`
+	Title          string `validate:"required"`
+	Parts          []Part `validate:"min=1,dive"`
+	Image          string `validate:"required"`
+	UploaderID     *float64
+	Duration       *float64 `validate:"required,ne=0"`
+	Description    string
+	Category       string `validate:"oneof=anime music otomad tech design game misc"`
+	Copyright      string `validate:"required"`
+	OriginalAuthor *string
+	OriginalLink   *string
+	PushToFeed     *bool          `validate:"required"`
+	EnsureOriginal *bool          `validate:"required"`
+	Tags           []SubmittedTag `validate:"-"`
 }
-type Reply struct {
-	Decision audit.Outcome `json:"-"`
-	Success  bool          `json:"success"`
-	Message  string        `json:"message"`
-	VideoID  int64         `json:"videoId,omitempty"`
+type UploadState uint8
+
+const (
+	UploadInvalid UploadState = iota
+	UploaderMismatch
+	InvalidTags
+	MissingActor
+	MissingVideoID
+	UploadFailed
+	Uploaded
+)
+
+type UploadResult struct {
+	State   UploadState
+	VideoID int64
+	Err     error
 }
-type PendingReply struct {
-	Decision audit.Outcome    `json:"-"`
-	Success  bool             `json:"success"`
-	Message  string           `json:"message"`
-	Count    int              `json:"videosCount"`
-	Videos   []map[string]any `json:"videos"`
+type ReviewState uint8
+
+const (
+	ReviewInvalid ReviewState = iota
+	IndexUnavailable
+	InvalidVideoID
+	VideoMissing
+	ArchiveFailed
+	ActorMissing
+	ReviewFailed
+	Reviewed
+)
+
+type ReviewResult struct {
+	State    ReviewState
+	Decision audit.Outcome
+	Remove   bool
+	Err      error
+}
+type QueuePage struct {
+	Rows []map[string]any
+	Err  error
 }
 type Validator interface{ ValidDTO(any, ...string) bool }
 type Index interface {
@@ -55,6 +82,7 @@ type Intents interface {
 }
 
 type Service struct {
+	Audit      audit.Recorder
 	Intents    Intents
 	Clock      clock.Source
 	Writes     Store

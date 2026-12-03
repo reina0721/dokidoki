@@ -178,7 +178,7 @@ func TestIndexReconciliationUsesRealPrimaryAfterAppliedOrUnknownOperations(t *te
 				}
 			}
 			svc := publication.Service{Writes: writes, Index: u, Log: slog.New(slog.DiscardHandler)}
-			done := make(chan publication.Reply, 1)
+			done := make(chan publication.ReviewResult, 1)
 			go func() { done <- svc.Review(ctx, 6, "current", 7, tc.remove) }()
 			if tc.fault == "drain" {
 				select {
@@ -192,13 +192,13 @@ func TestIndexReconciliationUsesRealPrimaryAfterAppliedOrUnknownOperations(t *te
 					t.Fatalf("uncommitted review was externally visible: %v", err)
 				}
 			}
-			var reply publication.Reply
+			var reply publication.ReviewResult
 			select {
 			case reply = <-done:
 			case <-parent.Done():
 				t.Fatal(parent.Err())
 			}
-			if reply.Success != (tc.fault == "drain") {
+			if (reply.State == publication.Reviewed) != (tc.fault == "drain") {
 				t.Fatalf("response %+v", reply)
 			}
 			wantDecision := audit.Failed
@@ -246,7 +246,7 @@ func TestIndexReconciliationUsesRealPrimaryAfterAppliedOrUnknownOperations(t *te
 					t.Fatalf("unexpected reconciliation deadline: %s", remaining)
 				}
 			}
-			t.Logf("index evidence: calls=%v public=%t archive=%t responseSuccess=%t", u.actions, u.published, tc.archived, reply.Success)
+			t.Logf("index evidence: calls=%v public=%t archive=%t responseSuccess=%t", u.actions, u.published, tc.archived, (reply.State == publication.Reviewed))
 		})
 	}
 }

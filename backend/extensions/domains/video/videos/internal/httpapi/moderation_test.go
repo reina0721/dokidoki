@@ -4,7 +4,6 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/publication"
 	"github.com/reina0721/dokidoki/backend/tests/compat/fixtures"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testsupport"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
@@ -135,8 +134,13 @@ func TestVideoManagementMongo(t *testing.T) {
 	}
 	// Concurrent reapproval/deletion must leave the same final state in
 	// MongoDB and the index, regardless of which write acquired the lock first.
+	type wireResult struct {
+		VideoID int64 `json:"videoId"`
+		Success bool
+		Message string
+	}
 	type result struct {
-		publication.Reply
+		wireResult
 		err error
 	}
 	send := func(method, path, body string) result {
@@ -149,7 +153,7 @@ func TestVideoManagementMongo(t *testing.T) {
 			out.err = fmt.Errorf("unexpected HTTP status %d", status)
 			return out
 		}
-		out.err = json.Unmarshal(raw, &out.Reply)
+		out.err = json.Unmarshal(raw, &out.wireResult)
 		return out
 	}
 	reviewed := make(chan result, 1)

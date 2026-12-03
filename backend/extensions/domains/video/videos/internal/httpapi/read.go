@@ -28,16 +28,16 @@ func (h ReadHandlers) Register(out transport.Routes) error {
 }
 func (h ReadHandlers) home(w http.ResponseWriter, r *http.Request) {
 	c := h.Cookies.Read(r)
-	writeRead(w, h.JSON, h.Service.Home(r.Context(), read.Viewer{UID: parsedID(h.Cookies, c.UID), BootstrapHint: c.BootstrapHint}))
+	writePage(r.Context(), w, h.JSON, h.Service.Home(r.Context(), read.Viewer{UID: parsedID(h.Cookies, c.UID), BootstrapHint: c.BootstrapHint}))
 }
 func (h ReadHandlers) exists(w http.ResponseWriter, r *http.Request) {
-	writeRead(w, h.JSON, h.Service.Exists(r.Context(), parsedID(h.Cookies, r.URL.Query().Get("videoId"))))
+	writeExistence(r.Context(), w, h.JSON, h.Service.Exists(r.Context(), parsedID(h.Cookies, r.URL.Query().Get("videoId"))))
 }
 func (h ReadHandlers) detail(w http.ResponseWriter, r *http.Request) {
 	c := h.Cookies.Read(r)
-	writeRead(w, h.JSON, h.Service.Detail(r.Context(), parsedID(h.Cookies, r.URL.Query().Get("videoId")), c.UUID, c.Token))
+	writeDetail(r.Context(), w, h.JSON, h.Service.Detail(r.Context(), parsedID(h.Cookies, r.URL.Query().Get("videoId")), c.UUID, c.Token))
 }
 func (h ReadHandlers) byAuthor(w http.ResponseWriter, r *http.Request) {
 	c := h.Cookies.Read(r)
-	writeRead(w, h.JSON, h.Service.ByAuthor(r.Context(), parsedID(h.Cookies, r.URL.Query().Get("uid")), c.UUID, c.Token))
+	writePage(r.Context(), w, h.JSON, h.Service.ByAuthor(r.Context(), parsedID(h.Cookies, r.URL.Query().Get("uid")), c.UUID, c.Token))
 }

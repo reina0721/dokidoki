@@ -20,20 +20,20 @@ type TagSnapshot = struct {
 type Snapshots interface{ Snapshot(TagSnapshot) TagSnapshot }
 
 type SubmittedName struct {
-	ID                string `json:"_id"`
-	Name              string `json:"name"`
-	IsDefault         *bool  `json:"isDefault"`
-	IsOriginalTagName *bool  `json:"isOriginalTagName"`
+	ID                string
+	Name              string
+	IsDefault         *bool
+	IsOriginalTagName *bool
 }
 type SubmittedLanguage struct {
-	ID    string          `json:"_id"`
-	Lang  string          `json:"lang"`
-	Names []SubmittedName `json:"tagName"`
+	ID    string
+	Lang  string
+	Names []SubmittedName
 }
 type SubmittedTag struct {
-	ID    string              `json:"_id"`
-	TagID *int64              `json:"tagId"`
-	Names []SubmittedLanguage `json:"tagNameList"`
+	ID    string
+	TagID *int64
+	Names []SubmittedLanguage
 }
 
 func (tag SubmittedTag) snapshot(now int64) TagSnapshot {

@@ -5,38 +5,36 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
-	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
 	"math"
+	"strconv"
 )
 
 func (s Service) Indexed() bool { return s.Index != nil && s.Index.Enabled() }
-func (s Service) Review(ctx context.Context, uid int64, token string, requested float64, remove bool) Reply {
-	resp := Reply{Decision: audit.Denied}
-	if requested <= 0 || !s.Indexed() {
-		if requested <= 0 {
-			transport.ReportResult(ctx, transport.BusinessFailure)
-		} else {
-			resp.Decision = audit.Failed
-			transport.ReportResult(ctx, transport.DependencyFailure)
-		}
-		if remove {
-			resp.Message = "删除一个视频失败，参数不合法"
-		} else if requested <= 0 {
-			resp.Message = "通过一个待审核视频失败，参数校验失败"
-		} else {
-			resp.Message = "通过待审核视频失败，搜索服务不可用，请重试"
-		}
+func (s Service) Review(ctx context.Context, uid int64, token string, requested float64, remove bool) (resp ReviewResult) {
+	resp = ReviewResult{State: ReviewInvalid, Decision: audit.Denied, Remove: remove}
+	if s.Audit != nil {
+		defer func() {
+			action := approveVideo
+			if remove {
+				action = deleteVideo
+			}
+			event := audit.Event{Action: action, Actor: audit.UID(uid), Outcome: resp.Decision}
+			if math.Trunc(requested) == requested && requested <= float64(1<<53-1) {
+				event.Object = audit.Ref("video", strconv.FormatInt(int64(requested), 10))
+			}
+			audit.Emit(ctx, s.Audit, event)
+		}()
+	}
+	if requested <= 0 {
 		return resp
 	}
-
-	missing := "通过待审核视频失败，视频不存在"
-	if remove {
-		missing = "删除一个视频失败，查询视频数据失败"
+	if !s.Indexed() {
+		resp.State, resp.Decision = IndexUnavailable, audit.Failed
+		return resp
 	}
 	if math.Trunc(requested) != requested || requested > float64(1<<53-1) {
-		transport.ReportResult(ctx, transport.BusinessFailure)
-		resp.Message = missing
+		resp.State = InvalidVideoID
 		return resp
 	}
 	id := int64(requested)
@@ -79,16 +77,10 @@ func (s Service) Review(ctx context.Context, uid int64, token string, requested 
 				_ = s.Intents.Recheck(bookCtx, id)
 			}
 		}
-		transport.ReportResult(ctx, transport.Succeeded)
-		resp.Success = true
+		resp.State = Reviewed
 		resp.Decision = audit.Unchanged
 		if changed {
 			resp.Decision = audit.Succeeded
-		}
-		if remove {
-			resp.Message = "删除视频成功"
-		} else {
-			resp.Message = "通过待审核视频成功"
 		}
 		return resp
 	}
@@ -98,28 +90,19 @@ func (s Service) Review(ctx context.Context, uid int64, token string, requested 
 	resp.Decision = audit.Failed
 	switch {
 	case fault.Is(err, api.ErrNotFound):
-		resp.Decision = audit.Denied
-		transport.ReportResult(ctx, transport.BusinessFailure)
-		resp.Message = missing
+		resp.State, resp.Decision = VideoMissing, audit.Denied
 	case fault.Is(err, ErrArchive):
-		transport.ReportResult(ctx, transport.BusinessFailure)
-		resp.Message = "删除一个视频失败，保存副本失败"
+		resp.State = ArchiveFailed
 	case fault.Is(err, ErrActor):
-		resp.Decision = audit.Denied
-		transport.ReportResult(ctx, transport.BusinessFailure)
-		resp.Message = "通过一个待审核视频时出错，请求更新时出错"
-		if remove {
-			resp.Message = "删除一个视频失败，adminUUID 不存在"
-		}
-	case remove:
-		transport.ReportResult(ctx, transport.Failure(err))
-		resp.Message = "删除一个视频失败，删除视频失败"
+		resp.State, resp.Decision = ActorMissing, audit.Denied
 	default:
-		transport.ReportResult(ctx, transport.Failure(err))
-		resp.Message = "通过一个待审核视频时出错，请求更新时出错"
+		resp.State, resp.Err = ReviewFailed, err
 	}
 	if audit.WriteFailure(err) == audit.Unconfirmed {
 		resp.Decision = audit.Unconfirmed
 	}
 	return resp
 }
+
+var approveVideo = audit.Define("video.approve")
+var deleteVideo = audit.Define("video.delete")

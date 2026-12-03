@@ -1,10 +1,6 @@
 package httpapi
 
 import (
-	"math"
-	"strconv"
-
-	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/publication"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/read"
@@ -19,12 +15,7 @@ type ManagementHandlers struct {
 	Cookies VideoCookies
 	JSON    VideoCodec
 	Guard   ManagementGuard
-	Audit   audit.Recorder
 }
-
-var pendingRead = audit.Define("video.pending.read")
-var approveVideo = audit.Define("video.approve")
-var deleteVideo = audit.Define("video.delete")
 
 func (h ManagementHandlers) Register(out transport.Routes) error {
 	for _, r := range []struct {
@@ -41,18 +32,10 @@ func (h ManagementHandlers) Register(out transport.Routes) error {
 }
 func (h ManagementHandlers) pending() http.HandlerFunc {
 	return h.Guard.Protect(true, func(w http.ResponseWriter) {
-		h.JSON.Encode(w, publication.PendingReply{Message: "获取待审核视频列表失败，用户校验失败！", Videos: []map[string]any{}})
+		h.JSON.Encode(w, pendingReply{Message: "获取待审核视频列表失败，用户校验失败！", Videos: []map[string]any{}})
 	}, func(w http.ResponseWriter, r *http.Request, actor read.Subject) (func(), bool) {
 		return func() {
-			reply := h.Service.Pending(r.Context())
-			if h.Audit != nil {
-				event := audit.Event{Action: pendingRead, Outcome: reply.Decision}
-				if actor.UID != nil {
-					event.Actor = audit.UID(*actor.UID)
-				}
-				audit.Emit(r.Context(), h.Audit, event)
-			}
-			h.JSON.Write(w, reply)
+			h.JSON.Write(w, renderPending(r.Context(), h.Service.Pending(r.Context(), actor.UID)))
 		}, true
 	})
 }
@@ -72,17 +55,7 @@ func (h ManagementHandlers) review(remove bool) http.HandlerFunc {
 			}
 			return func() {
 				reply := h.Service.Review(r.Context(), *actor.UID, h.Cookies.Read(r).Token, in.VideoID, remove)
-				if h.Audit != nil {
-					event := audit.Event{Action: approveVideo, Actor: audit.UID(*actor.UID), Outcome: reply.Decision}
-					if remove {
-						event.Action = deleteVideo
-					}
-					if math.Trunc(in.VideoID) == in.VideoID && in.VideoID <= float64(1<<53-1) {
-						event.Object = audit.Ref("video", strconv.FormatInt(int64(in.VideoID), 10))
-					}
-					audit.Emit(r.Context(), h.Audit, event)
-				}
-				h.JSON.Write(w, reply)
+				h.JSON.Write(w, renderReview(r.Context(), reply))
 			}, true
 		})
 	})

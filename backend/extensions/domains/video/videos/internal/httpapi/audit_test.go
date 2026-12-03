@@ -112,7 +112,7 @@ func TestModerationAuditAfterRetriesAndCompensation(t *testing.T) {
 				events = append(events, e)
 				return audit.ErrUnconfirmed
 			})
-			h := ManagementHandlers{Guard: moderator{!tc.reject}, Cookies: moderationCookies{}, JSON: wiretest.JSON(t), Audit: rec, Service: publication.Service{Writes: s, Index: s, Queue: s}}
+			h := ManagementHandlers{Guard: moderator{!tc.reject}, Cookies: moderationCookies{}, JSON: wiretest.JSON(t), Service: publication.Service{Audit: rec, Writes: s, Index: s, Queue: s}}
 			handle := h.review(tc.remove)
 			name := "video.approve"
 			if tc.remove {

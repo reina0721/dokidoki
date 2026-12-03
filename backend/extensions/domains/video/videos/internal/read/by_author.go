@@ -1,18 +1,10 @@
 package read
 
-import (
-	"context"
+import "context"
 
-	"github.com/reina0721/dokidoki/backend/contracts/transport"
-)
-
-func (v Service) ByAuthor(ctx context.Context, uid int64, uuid, token string) Reply {
+func (v Service) ByAuthor(ctx context.Context, uid int64, uuid, token string) Page {
 	state := Visibility{}
-	fail := func(err error) Reply {
-		out := videoList(ctx, transport.Failure(err), "根据 UID 获取视频失败，检索视频出错", nil)
-		out.Visibility = &state
-		return out
-	}
+	fail := func(err error) Page { return Page{State: AuthorUnavailable, Err: err, Visibility: &state} }
 	_, valid, err := v.session(ctx, uuid, token)
 	if err != nil {
 		return fail(err)
@@ -27,19 +19,12 @@ func (v Service) ByAuthor(ctx context.Context, uid int64, uuid, token string) Re
 			return fail(err)
 		}
 		if state.IsBlocked {
-			out := videoList(ctx, transport.Succeeded, "根据 UID 获取视频失败，"+videoBlockMessage(state), nil)
-			out.Visibility = &state
-			return out
+			return Page{State: AuthorBlocked, Visibility: &state}
 		}
 	}
 	rows, err := v.Store.ByAuthor(ctx, uid)
 	if err != nil {
 		return fail(err)
 	}
-	out := videoList(ctx, transport.Succeeded, "根据 UID 获取视频成功", rows)
-	if len(rows) == 0 {
-		out.Message = "该用户似乎未上传过视频"
-	}
-	out.Visibility = &state
-	return out
+	return Page{State: AuthorLoaded, Rows: rows, Visibility: &state}
 }

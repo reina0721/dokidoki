@@ -135,7 +135,8 @@ type ManagementHTTPInputs struct {
 func BindReliableManagement(in ManagementHTTPInputs) error {
 	writes := persistence.Writer{Clock: in.Clock, Sequence: persistence.SequenceFor(in.Sequence), DB: in.Database, Docs: in.Documents, Tx: in.Transactions, Accounts: in.Accounts, Profiles: in.Profiles}
 	service := publication.Service{Intents: in.IndexIntents, Clock: in.Clock, Writes: writes, Queue: in.ReviewQueue, Index: in.Index, Validation: in.Validation, Tags: in.Tags, NewPartID: persistence.NewPartID, Log: in.Logger}
-	return (httpapi.ManagementHandlers{Service: service, Guard: in.Guard, Cookies: in.Cookies, JSON: in.JSON, Audit: in.Audit}).Register(in.Routes)
+	service.Audit = in.Audit
+	return (httpapi.ManagementHandlers{Service: service, Guard: in.Guard, Cookies: in.Cookies, JSON: in.JSON}).Register(in.Routes)
 }
 
 // These registration signatures are used by applications built before clock and entropy injection.

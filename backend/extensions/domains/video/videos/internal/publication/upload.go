@@ -5,7 +5,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
-	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"slices"
 )
 
@@ -29,38 +28,26 @@ func (s Service) videoUploadData(in Input, now int64) (Submission, bool) {
 	}
 	return Submission{Title: in.Title, Parts: parts, Image: in.Image, Duration: *in.Duration, Description: in.Description, Category: in.Category, Copyright: in.Copyright, PushToFeed: *in.PushToFeed, EnsureOriginal: *in.EnsureOriginal, Tags: tags, OriginalAuthor: in.OriginalAuthor, OriginalLink: in.OriginalLink, Now: now}, true
 }
-func (s Service) Upload(ctx context.Context, uid int64, token string, in Input) Reply {
-	resp := Reply{Message: "上传时携带的参数不正确或搜索引擎客户端未连接"}
+func (s Service) Upload(ctx context.Context, uid int64, token string, in Input) UploadResult {
 	if !s.PrepareVideoUpload(&in) {
-		transport.ReportResult(ctx, transport.BusinessFailure)
-		return resp
+		return UploadResult{State: UploadInvalid}
 	}
 	if *in.UploaderID != float64(uid) {
-		transport.ReportResult(ctx, transport.BusinessFailure)
-		resp.Message = "上传视频失败, 账户未对齐"
-		return resp
+		return UploadResult{State: UploaderMismatch}
 	}
-	resp.Message = "视频上传失败，数据无法导入数据库或搜索引擎"
 	data, ok := s.videoUploadData(in, clock.Now(s.Clock).UnixMilli())
 	if !ok {
-		transport.ReportResult(ctx, transport.BusinessFailure)
-		return resp
+		return UploadResult{State: InvalidTags}
 	}
 	id, err := s.Writes.SaveVideoUpload(ctx, uid, token, data)
 	switch {
 	case err == nil:
-		transport.ReportResult(ctx, transport.Succeeded)
-		resp.Success = true
-		resp.VideoID = id
-		resp.Message = "视频上传成功"
+		return UploadResult{State: Uploaded, VideoID: id}
 	case fault.Is(err, ErrActor):
-		transport.ReportResult(ctx, transport.BusinessFailure)
-		resp.Message = "上传视频失败，UUID 不存在"
+		return UploadResult{State: MissingActor}
 	case fault.Is(err, ErrVideoID):
-		transport.ReportResult(ctx, transport.Failure(err))
-		resp.Message = "视频上传失败，获取视频 ID 失败"
+		return UploadResult{State: MissingVideoID, Err: err}
 	default:
-		transport.ReportResult(ctx, transport.Failure(err))
+		return UploadResult{State: UploadFailed, Err: err}
 	}
-	return resp
 }

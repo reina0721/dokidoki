@@ -5,7 +5,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
-	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
 )
 
@@ -21,69 +20,71 @@ func readVideoUID(value any) int64 {
 	return -1
 }
 
-func (v Service) Detail(ctx context.Context, id int64, uuid, token string) Reply {
-	state := Visibility{}
-	out := Reply{Visibility: &state}
+type DetailState uint8
+
+const (
+	DetailsUnavailable DetailState = iota
+	NoVideo
+	NoUploader
+	NoSessionData
+	VisibilityUnknown
+	Restricted
+	Loaded
+)
+
+type Engagement struct {
+	Self, Following bool
+	Votes           Ballot
+}
+type Visit struct{ Watch, History, Following, Votes error }
+type DetailResult struct {
+	State DetailState
+	Video Row
+	Visibility
+	Viewer *Engagement
+	Visit  Visit
+	Err    error
+}
+
+func (v Service) Detail(ctx context.Context, id int64, uuid, token string) DetailResult {
 	row, err := v.Store.Detail(ctx, id)
 	if err != nil {
-		out.Message = "视频页 - 视频查询失败"
 		if fault.Is(err, api.ErrNotFound) {
-			transport.ReportResult(ctx, transport.BusinessFailure)
-			out.Message = "视频页 - 未获取到视频"
-		} else {
-			transport.ReportResult(ctx, transport.Failure(err))
+			return DetailResult{State: NoVideo}
 		}
-		return out
+		return DetailResult{State: DetailsUnavailable, Err: err}
 	}
 	author, _ := row["uploaderUUID"].(string)
 	info, ok := row["uploaderInfo"].(map[string]any)
 	if !ok {
-		transport.ReportResult(ctx, transport.BusinessFailure)
-		out.Message = "视频页 - 未获取到视频"
-		return out
+		return DetailResult{State: NoUploader}
 	}
-	info["isSelf"], info["isFollowing"] = false, false
 	uid, valid, err := v.session(ctx, uuid, token)
 	if err != nil {
-		transport.ReportResult(ctx, transport.Failure(err))
-		out.Message = "视频页 - 视频查询失败"
-		return out
+		return DetailResult{State: NoSessionData, Err: err}
 	}
-	if valid {
-		state, err = v.visibility(ctx, uuid, author, readVideoUID(info["uid"]))
-		if err != nil {
-			transport.ReportResult(ctx, transport.Failure(err))
-			out.Message = "视频页 - 视频查询失败"
-			return out
-		}
-		if state.IsBlocked {
-			transport.ReportResult(ctx, transport.Succeeded)
-			out.Success = true
-			out.Message = "视频页 - 未获取到视频，" + videoBlockMessage(state)
-			return out
-		}
-		if uid > 0 && admission.AllowOrigin(ctx, v.Admission, admission.Guarded) {
-			now := clock.Now(v.Clock)
-			if id != 0 {
-				if err := v.History.RecordWatch(ctx, uuid, uid, id, now); err != nil {
-					transport.ReportResult(ctx, transport.Degraded)
-				}
-			}
-			if err := v.History.RecordHistory(ctx, uuid, uid, id, now); err != nil {
-				transport.ReportResult(ctx, transport.Degraded)
-			}
-		}
-		info["isSelf"], info["isFollowing"] = uuid == author, v.isFollowing(ctx, uuid, author)
-		votes, err := v.Votes.Votes(ctx, id, uuid)
-		if err != nil {
-			transport.ReportResult(ctx, transport.Degraded)
-		}
-		row["videoUpvoteCount"], row["videoDownvoteCount"] = votes.Upvotes, votes.Downvotes
-		row["userHasUpvoted"], row["userHasDownvoted"] = votes.Upvoted, votes.Downvoted
+	result := DetailResult{State: Loaded, Video: row}
+	if !valid {
+		return result
 	}
-	transport.ReportResult(ctx, transport.Succeeded)
-	out.Success = true
-	out.Message = "视频页 - 获取视频成功"
-	out.Video = row
-	return out
+	result.Visibility, err = v.visibility(ctx, uuid, author, readVideoUID(info["uid"]))
+	if err != nil {
+		return DetailResult{State: VisibilityUnknown, Visibility: result.Visibility, Err: err}
+	}
+	if result.IsBlocked {
+		return DetailResult{State: Restricted, Visibility: result.Visibility}
+	}
+	if uid > 0 && admission.AllowOrigin(ctx, v.Admission, admission.Guarded) {
+		now := clock.Now(v.Clock)
+		if id != 0 {
+			result.Visit.Watch = v.History.RecordWatch(ctx, uuid, uid, id, now)
+		}
+		result.Visit.History = v.History.RecordHistory(ctx, uuid, uid, id, now)
+	}
+	following, err := v.Following.IsFollowing(ctx, uuid, author)
+	result.Visit.Following = err
+	votes, err := v.Votes.Votes(ctx, id, uuid)
+	result.Visit.Votes = err
+	result.Viewer = &Engagement{Self: uuid == author, Following: result.Visit.Following == nil && following, Votes: votes}
+	return result
 }

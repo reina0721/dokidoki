@@ -8,9 +8,9 @@ import (
 )
 
 type ManualItem struct {
-	ID       int64  `bson:"_id" json:"id"`
-	Attempts int    `json:"attempts"`
-	Reason   string `json:"reason"`
+	ID       int64 `bson:"_id"`
+	Attempts int
+	Reason   string
 }
 
 // Manual returns one operator page plus a lookahead row in stable numeric order.

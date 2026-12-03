@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
-	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
-	"github.com/reina0721/dokidoki/backend/kernel/operation"
 	"slices"
 	"testing"
 	"time"
@@ -34,7 +32,7 @@ func TestVisitRecordsOneLocalInstant(t *testing.T) {
 	service := Service{Store: p, Accounts: p, Blocking: p, Following: p, History: p, Votes: p, Clock: clk}
 	for i := 1; i <= 2; i++ {
 		r := service.Detail(t.Context(), 7, "viewer", "current")
-		if !r.Success || clk.reads != i || p.now != clk.now {
+		if r.State != Loaded || clk.reads != i || p.now != clk.now {
 			t.Fatal("visit did not preserve the supplied local timestamp", p.now, clk.reads)
 		}
 		clk.now = clk.now.Add(-time.Hour)
@@ -64,7 +62,7 @@ func TestDetailDeniesOnlyVerifiedWatchSideEffects(t *testing.T) {
 	origin := &deniedWatchOrigin{}
 	s := Service{Store: ports, Accounts: ports, Blocking: ports, Following: ports, History: ports, Votes: ports, Admission: origin}
 	r := s.Detail(t.Context(), 7, "viewer", "current")
-	if !r.Success || r.Video == nil || origin.checks != 1 || !slices.Equal(ports.calls, []string{"detail", "session", "block", "follow", "votes"}) {
+	if r.State != Loaded || r.Video == nil || origin.checks != 1 || !slices.Equal(ports.calls, []string{"detail", "session", "block", "follow", "votes"}) {
 		t.Fatal("rejected history writes must preserve the authorized video read")
 	}
 }
@@ -124,16 +122,13 @@ func TestDetailStopsAtBlockAndKeepsPartialVotesAndHistoryFailure(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			p := &detailPorts{blocked: tc.blocked}
 			s := Service{Store: p, Accounts: p, Blocking: p, Following: p, History: p, Votes: p}
-			ctx := transport.BeginRequest(t.Context(), operation.Info{})
+			ctx := t.Context()
 			result := s.Detail(ctx, tc.id, tc.viewer, tc.token)
-			want := transport.Succeeded
-			if tc.token == "current" && !tc.blocked {
-				want = transport.Degraded
+			degraded := tc.token == "current" && !tc.blocked
+			if (result.Visit.History != nil) != degraded || (result.Visit.Watch != nil) != (degraded && tc.id != 0) || (result.Visit.Following != nil) != degraded || (result.Visit.Votes != nil) != degraded {
+				t.Fatal(result.Visit)
 			}
-			if got, _ := transport.RequestResult(ctx); got != want {
-				t.Fatalf("completion = %v, want %v", got, want)
-			}
-			if !result.Success || !slices.Equal(p.calls, tc.want) {
+			if !slices.Equal(p.calls, tc.want) {
 				t.Fatal(result, p.calls)
 			}
 			if tc.blocked {
@@ -142,15 +137,15 @@ func TestDetailStopsAtBlockAndKeepsPartialVotesAndHistoryFailure(t *testing.T) {
 				}
 				return
 			}
-			if info := result.Video["uploaderInfo"].(map[string]any); info["isSelf"] != false || info["isFollowing"] != false {
-				t.Fatal(info)
+			if result.State != Loaded || result.Video == nil {
+				t.Fatal(result)
 			}
 			if tc.token == "current" {
-				if result.Video["videoDownvoteCount"] != int64(4) || result.Video["userHasDownvoted"] != true || result.Video["videoUpvoteCount"] != int64(0) {
-					t.Fatal(result.Video)
+				if result.Viewer == nil || result.Viewer.Self || result.Viewer.Following || result.Viewer.Votes.Downvotes != 4 || !result.Viewer.Votes.Downvoted || result.Viewer.Votes.Upvotes != 0 {
+					t.Fatal(result.Viewer)
 				}
-			} else if _, exists := result.Video["videoUpvoteCount"]; exists {
-				t.Fatal(result.Video)
+			} else if result.Viewer != nil {
+				t.Fatal(result.Viewer)
 			}
 		})
 	}

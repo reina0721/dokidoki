@@ -7,13 +7,25 @@ import (
 
 // The wire accepts the driver's historical ObjectID JSON spelling, including embedded IDs from prior searches.
 type uploadInput struct {
-	publication.Input
-	Parts []partInput `json:"videoPart"`
-	Tags  []tagInput  `json:"videoTagList"`
+	Title          string      `json:"title"`
+	Parts          []partInput `json:"videoPart"`
+	Image          string      `json:"image"`
+	UploaderID     *float64    `json:"uploaderId"`
+	Duration       *float64    `json:"duration"`
+	Description    string      `json:"description"`
+	Category       string      `json:"videoCategory"`
+	Copyright      string      `json:"copyright"`
+	OriginalAuthor *string     `json:"originalAuthor"`
+	OriginalLink   *string     `json:"originalLink"`
+	PushToFeed     *bool       `json:"pushToFeed"`
+	EnsureOriginal *bool       `json:"ensureOriginal"`
+	Tags           []tagInput  `json:"videoTagList"`
 }
 type partInput struct {
-	publication.Part
 	ObjectID *bson.ObjectID `json:"_id"`
+	ID       *float64       `json:"id"`
+	Title    string         `json:"videoPartTitle"`
+	Link     string         `json:"link"`
 }
 type tagInput struct {
 	ID        *bson.ObjectID  `json:"_id"`
@@ -26,8 +38,10 @@ type languageInput struct {
 	Names []nameInput    `json:"tagName"`
 }
 type nameInput struct {
-	publication.SubmittedName
-	ID *bson.ObjectID `json:"_id"`
+	Name              string         `json:"name"`
+	IsDefault         *bool          `json:"isDefault"`
+	IsOriginalTagName *bool          `json:"isOriginalTagName"`
+	ID                *bson.ObjectID `json:"_id"`
 }
 
 func hexInput(id *bson.ObjectID) string {
@@ -37,10 +51,11 @@ func hexInput(id *bson.ObjectID) string {
 	return id.Hex()
 }
 func (w uploadInput) submission() publication.Input {
-	in := w.Input
+	in := publication.Input{Title: w.Title, Image: w.Image, UploaderID: w.UploaderID, Duration: w.Duration,
+		Description: w.Description, Category: w.Category, Copyright: w.Copyright,
+		OriginalAuthor: w.OriginalAuthor, OriginalLink: w.OriginalLink, PushToFeed: w.PushToFeed, EnsureOriginal: w.EnsureOriginal}
 	for _, p := range w.Parts {
-		part := p.Part
-		part.ObjectID = hexInput(p.ObjectID)
+		part := publication.Part{ObjectID: hexInput(p.ObjectID), ID: p.ID, Title: p.Title, Link: p.Link}
 		in.Parts = append(in.Parts, part)
 	}
 	for _, t := range w.Tags {
@@ -48,8 +63,7 @@ func (w uploadInput) submission() publication.Input {
 		for _, l := range t.Languages {
 			lang := publication.SubmittedLanguage{ID: hexInput(l.ID), Lang: l.Lang}
 			for _, n := range l.Names {
-				name := n.SubmittedName
-				name.ID = hexInput(n.ID)
+				name := publication.SubmittedName{ID: hexInput(n.ID), Name: n.Name, IsDefault: n.IsDefault, IsOriginalTagName: n.IsOriginalTagName}
 				lang.Names = append(lang.Names, name)
 			}
 			tag.Names = append(tag.Names, lang)

@@ -1,7 +1,6 @@
 package publication
 
 import (
-	"encoding/json"
 	"testing"
 )
 
@@ -29,11 +28,12 @@ func (s *snapshotRecorder) Snapshot(value TagSnapshot) TagSnapshot {
 }
 func TestUploadCopiesSubmittedTagAndPartIdentity(t *testing.T) {
 	const known = "00112233445566778899aabb"
-	var in Input
-	body := `{"videoPart":[{"_id":"00112233445566778899aabb","id":0},{"id":1}],"duration":1,"pushToFeed":false,"ensureOriginal":true,"originalAuthor":"source","originalLink":"url","videoTagList":[{"_id":"00112233445566778899aabb","tagId":99,"tagNameList":[{"lang":"ja","tagName":[{"name":"old","isDefault":false,"isOriginalTagName":false,"_id":"00112233445566778899aabb"},{"name":"new","isDefault":true}]}]}]}`
-	if err := json.Unmarshal([]byte(body), &in); err != nil {
-		t.Fatal(err)
-	}
+	zero, one := 0.0, 1.0
+	id := int64(99)
+	yes, no := true, false
+	author, link := "source", "url"
+	in := Input{Parts: []Part{{ObjectID: known, ID: &zero}, {ID: &one}}, Duration: &one, PushToFeed: &no, EnsureOriginal: &yes, OriginalAuthor: &author, OriginalLink: &link,
+		Tags: []SubmittedTag{{ID: known, TagID: &id, Names: []SubmittedLanguage{{Lang: "ja", Names: []SubmittedName{{ID: known, Name: "old", IsDefault: &no, IsOriginalTagName: &no}, {Name: "new", IsDefault: &yes}}}}}}}
 	snap := &snapshotRecorder{assigned: "ffeeddccbbaa009988776655"}
 	const generatedPart = "111122223333444455556666"
 	s := Service{Tags: snap, NewPartID: func() string { return generatedPart }}

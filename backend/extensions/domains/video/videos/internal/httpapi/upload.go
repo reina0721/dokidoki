@@ -12,7 +12,9 @@ func (h ManagementHandlers) upload() http.HandlerFunc {
 			if !h.Service.PrepareVideoUpload(&in) {
 				return nil, false
 			}
-			return func() { h.JSON.Write(w, h.Service.Upload(r.Context(), *actor.UID, h.Cookies.Read(r).Token, in)) }, true
+			return func() {
+				h.JSON.Write(w, renderUpload(r.Context(), h.Service.Upload(r.Context(), *actor.UID, h.Cookies.Read(r).Token, in)))
+			}, true
 		})
 	})
 }
