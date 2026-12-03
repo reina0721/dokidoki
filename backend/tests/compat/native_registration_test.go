@@ -1,6 +1,7 @@
 package compat_test
 
 import (
+	"os"
 	"os/exec"
 	"testing"
 
@@ -9,7 +10,7 @@ import (
 
 func TestNativeRegistrationEntrypoints(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), "go", "test", "-count=1", "./testdata/nativeidentity", "./testdata/filterconsumers")
-	cmd.Env = testcheckout.BuildEnv()
+	cmd.Env = append(testcheckout.BuildEnv(), "DOKIDOKI_TEST_MONGODB_URI="+os.Getenv("DOKIDOKI_TEST_MONGODB_URI"))
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("external native registration: %v\n%s", err, out)
 	}
