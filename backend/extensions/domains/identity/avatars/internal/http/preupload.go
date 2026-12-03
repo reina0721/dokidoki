@@ -1,23 +1,16 @@
 package httpapi
 
 import (
-	"context"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/avatars/internal/upload"
 	"net/http"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 )
 
-type Subject = struct {
-	UUID string
-	UID  *int64
-}
-type Identity interface {
-	ValidSession(context.Context, Subject, string) (bool, error)
-}
-type Signer interface {
-	AvatarUpload(context.Context, int64) (string, string, error)
-}
+type Subject = upload.Subject
+type Identity = upload.Identity
+type Signer = upload.Signer
 type Cookies interface {
 	Read(*http.Request) struct{ UID, UUID, Token, Email, BootstrapHint string }
 	DecimalPrefix(string) (int64, bool)
@@ -34,33 +27,31 @@ func AdmitUpload(identity Identity, images Signer, cookie Cookies, codec JSON, p
 	return func(w http.ResponseWriter, r *http.Request) {
 		cookies := cookie.Read(r)
 		uid, ok := cookie.DecimalPrefix(cookies.UID)
-		var response struct {
-			Success  bool   `json:"success"`
-			Message  string `json:"message"`
-			URL      string `json:"userAvatarUploadSignedUrl,omitempty"`
-			Filename string `json:"userAvatarFilename,omitempty"`
+		var subject *int64
+		if ok {
+			subject = &uid
 		}
-		response.Message = "上传失败，无法获取上传权限"
-		if ok && cookies.Token != "" {
-			if valid, err := identity.ValidSession(r.Context(), Subject{UID: &uid}, cookies.Token); err == nil && valid {
-				release, admitted := admission.BeginSigning(r.Context(), policy, admission.VerifiedUID(uid))
-				if !admitted {
+		upload.Prepare(r.Context(), identity, images, policy, subject, cookies.Token, func(result upload.Result) {
+			var response struct {
+				Success  bool   `json:"success"`
+				Message  string `json:"message"`
+				URL      string `json:"userAvatarUploadSignedUrl,omitempty"`
+				Filename string `json:"userAvatarFilename,omitempty"`
+			}
+			switch result.Decision {
+			case upload.Ready:
+				response.Success = true
+				response.Message = "准备开始上传头像"
+				response.URL, response.Filename = result.URL, result.Filename
+			case upload.SigningFailed:
+				response.Message = "上传失败，无法生成图片上传 URL，请重新上传头像"
+			default:
+				response.Message = "上传失败，无法获取上传权限"
+				if result.Decision == upload.SigningDenied {
 					transport.ReportResult(r.Context(), transport.BusinessFailure)
-					codec.Encode(w, response)
-					return
-				}
-				defer release()
-				signed, name, err := images.AvatarUpload(r.Context(), uid)
-				if err != nil {
-					response.Message = "上传失败，无法生成图片上传 URL，请重新上传头像"
-				} else {
-					response.Success = true
-					response.Message = "准备开始上传头像"
-					response.URL = signed
-					response.Filename = name
 				}
 			}
-		}
-		codec.Encode(w, response)
+			codec.Encode(w, response)
+		})
 	}
 }
