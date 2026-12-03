@@ -10,3 +10,6 @@
 | favorites | 从历史收藏夹最大 ID 和原计数器取大，缺行允许首次创建，沿用同一事务和持久键。 | 29 / 7 | 458 |
 | videos | 同步管理入口、独立时钟嵌入与正式上传共用视频发号。跳过八个历史保留号，拒绝非正数和超出浏览器安全整数的结果。最后一个消费者退出后清退 mongo.sequence。 | 112 / 13 | 456 |
 | feedgroups | 创建和审核直接按既有有序字符串 JSON 计算 SHA-256 前 12 字节，私有适配转换 ObjectID。重复编辑及多个 writer 保持原分组身份。 | 37 / 11 | 454 |
+| history | 保留历史记录和观看日期的输入顺序、时区与夏令时规则，独立 writer 并发仍只占一个确定 ID。最后两个单元退出后清退 mongo.stable-key、泛型 Provider/Resolve 和无人使用的输出包装。 | 37 / 9 | 448 |
+
+原始记录在 `backend/.cache/architecture-evidence/community-evolution/05/prod-native-<owner>-*`。每个 owner 的 six 文件记录前继提交、六选集的 12 个退出结果；consumers.jsonl 保留各真实用例，guard.txt 记录具体位置收缩与未备案计数。历史键还单独运行 contracts 模块的 ordered input、null/空输入与黄金摘要测试。每次能删掉的位置都同步从限期表剔除。

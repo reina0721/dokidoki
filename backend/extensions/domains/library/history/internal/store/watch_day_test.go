@@ -17,7 +17,7 @@ func TestWatchLocalDayIncludesBothMidnightsAcrossDST(t *testing.T) {
 	}
 	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
 	src := mongoadapters.ForDatabase(db)
-	writer := Writer{Keys: src, Database: src, Docs: src}
+	writer := Writer{Database: src, Docs: src}
 	records := db.Collection("video-watch-records")
 	for _, tc := range []struct {
 		day     time.Time

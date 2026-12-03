@@ -20,7 +20,6 @@ type Setup = struct {
 	Ensure   func(context.Context, *mongo.Database) error
 }
 type SetupSink interface{ AddSetup(Setup) error }
-type StableKeys = store.StableKeys
 
 type Database = store.Database
 type Documents = store.Documents
@@ -34,17 +33,16 @@ type Videos = store.Videos
 type Validator = usecase.Validator
 
 func RegisterWatch(database Database, docs CollectionSource) (api.Recorder, error) {
-	return BindWatch(WatchInputs{Database: database, Documents: docs, StableKeys: nil})
+	return BindWatch(WatchInputs{Database: database, Documents: docs})
 }
 
 type WatchInputs struct {
-	Database   Database
-	Documents  CollectionSource
-	StableKeys StableKeys
+	Database  Database
+	Documents CollectionSource
 }
 
 func BindWatch(in WatchInputs) (result api.Recorder, bindErr error) {
-	return store.Writer{Database: in.Database, Docs: in.Documents, Keys: in.StableKeys}, nil
+	return store.Writer{Database: in.Database, Docs: in.Documents}, nil
 }
 
 type SetupInputs struct {
@@ -68,12 +66,12 @@ type HTTPInputs struct {
 	JSON       JSON
 	Observer   telemetry.Observer
 	Admission  admission.Policy
-	StableKeys StableKeys
-	Clock      clock.Source
+
+	Clock clock.Source
 }
 
 func BindSourcesHTTP(in HTTPInputs) error {
-	s := usecase.Service{Clock: in.Clock, Policy: in.Admission, Accounts: in.Accounts, Validation: in.Validation, Merges: store.Writer{Keys: in.StableKeys, Database: in.Database, Docs: in.Documents}, Filter: store.Filter{Observer: in.Observer, Database: in.Database, Docs: in.Documents, Profiles: in.Profiles, Videos: in.Videos}}
+	s := usecase.Service{Clock: in.Clock, Policy: in.Admission, Accounts: in.Accounts, Validation: in.Validation, Merges: store.Writer{Database: in.Database, Docs: in.Documents}, Filter: store.Filter{Observer: in.Observer, Database: in.Database, Docs: in.Documents, Profiles: in.Profiles, Videos: in.Videos}}
 	return (httpapi.Handlers{Service: s, Cookies: in.Cookies, JSON: in.JSON}).Register(in.Routes)
 }
 

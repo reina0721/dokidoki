@@ -94,17 +94,12 @@
     },
     {
       "id": "system.mongo.adapters",
-      "register": "BindAdapters",
+      "register": "RegisterAdapters",
       "provides": [
         {
           "name": "mongo.adapters",
           "version": "1.0.0",
-          "from": "result.Adapters"
-        },
-        {
-          "name": "mongo.stable-key",
-          "version": "1.0.0",
-          "from": "result.StableKeys"
+          "from": "adapters"
         }
       ]
     }

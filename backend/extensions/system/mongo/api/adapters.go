@@ -10,9 +10,7 @@ import (
 )
 
 // Adapters exposes driver helpers without opening a client.
-type Adapters struct {
-	StableKeys
-}
+type Adapters struct{}
 
 // Documents opens a collection whose nested documents decode as JSON objects.
 func (Adapters) Documents(db *mongo.Database, name string, opts ...options.Lister[options.CollectionOptions]) *mongo.Collection {

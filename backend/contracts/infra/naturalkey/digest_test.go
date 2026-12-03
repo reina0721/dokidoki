@@ -2,7 +2,6 @@ package naturalkey
 
 import (
 	"encoding/hex"
-	"slices"
 	"testing"
 )
 
@@ -23,26 +22,5 @@ func TestLegacyOrderedJSONDigests(t *testing.T) {
 		if got := hex.EncodeToString(b[:]); got != tc.want {
 			t.Fatalf("historical BSON prefix = %s, want %s", got, tc.want)
 		}
-	}
-}
-
-type suppliedKey struct {
-	calls int
-	parts []string
-}
-
-func (k *suppliedKey) StableDocumentID(parts ...string) [12]byte {
-	k.calls++
-	k.parts = slices.Clone(parts)
-	return [12]byte{42}
-}
-func TestResolveUsesSelectedProviderOnceAndSupportsNil(t *testing.T) {
-	parts := []string{"domain", "sample"}
-	selected := new(suppliedKey)
-	if key := Resolve(selected, parts...); key != ([12]byte{42}) || selected.calls != 1 || !slices.Equal(selected.parts, parts) {
-		t.Fatal("selected provider lost key inputs")
-	}
-	if Resolve[[12]byte](nil, parts...) != Digest12(parts...) {
-		t.Fatal("nil source changed the historical key")
 	}
 }

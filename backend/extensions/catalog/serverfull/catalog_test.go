@@ -281,11 +281,7 @@ func TestFullPrimitiveConsumers(t *testing.T) {
 		capability, provider string
 		consumers            []string
 	}{
-				{"mongo.stable-key@1", "system.mongo.adapters", []string{
-			"domains.history.http",
-			"domains.history.watch",
-		}},
-		{"random.bytes@1", "system.primitives.random", []string{
+						{"random.bytes@1", "system.primitives.random", []string{
 			"domains.feedgroups.http",
 			"domains.rbac.http",
 			"domains.verification.http",
