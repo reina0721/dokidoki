@@ -1,0 +1,276 @@
+source watch-capacity-five.txt sha256 f4591473953979295f2a3d362a62e1c980883968595ab90ef8969af1d855d97c
+goos: windows
+goarch: amd64
+pkg: github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/store
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkConfirmedDailyWatch/sync/workers-1/keys-1-12         	     256	    423137 ns/op	         0 checks/ack	       520.0 p50-us	       875.0 p95-us	      1089 p99-us	         1.000 writes/ack	   12027 B/op	     169 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-1/keys-1-12         	     256	    413364 ns/op	         0 checks/ack	       515.0 p50-us	       884.0 p95-us	      1116 p99-us	         1.000 writes/ack	   11939 B/op	     170 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-1/keys-1-12         	     256	    447964 ns/op	         0 checks/ack	       512.0 p50-us	      1008 p95-us	      1223 p99-us	         1.000 writes/ack	   11978 B/op	     170 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-1/keys-1-12         	     256	    423016 ns/op	         0 checks/ack	       511.0 p50-us	       967.0 p95-us	      1127 p99-us	         1.000 writes/ack	   11971 B/op	     170 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-1/keys-1-12         	     256	    414029 ns/op	         0 checks/ack	       517.0 p50-us	       801.0 p95-us	      1172 p99-us	         1.000 writes/ack	   11923 B/op	     170 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-1/keys-32-12        	     256	    437607 ns/op	         0 checks/ack	       517.0 p50-us	      1016 p95-us	      1157 p99-us	         1.000 writes/ack	   11905 B/op	     170 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-1/keys-32-12        	     256	    458952 ns/op	         0 checks/ack	       520.0 p50-us	      1020 p95-us	      1167 p99-us	         1.000 writes/ack	   11911 B/op	     170 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-1/keys-32-12        	     256	    450792 ns/op	         0 checks/ack	       514.0 p50-us	      1002 p95-us	      1133 p99-us	         1.000 writes/ack	   11935 B/op	     170 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-1/keys-32-12        	     256	    488238 ns/op	         0 checks/ack	       515.0 p50-us	      1077 p95-us	      1275 p99-us	         1.000 writes/ack	   11996 B/op	     170 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-1/keys-32-12        	     256	    478529 ns/op	         0 checks/ack	       523.0 p50-us	      1054 p95-us	      1201 p99-us	         1.000 writes/ack	   11922 B/op	     170 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-32/keys-1-12        	     256	    115227 ns/op	         0 checks/ack	      3154 p50-us	      5831 p95-us	      7257 p99-us	         1.000 writes/ack	   13803 B/op	     187 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-32/keys-1-12        	     256	     80538 ns/op	         0 checks/ack	      2146 p50-us	      5016 p95-us	      6819 p99-us	         1.000 writes/ack	   12825 B/op	     177 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-32/keys-1-12        	     256	     77795 ns/op	         0 checks/ack	      2025 p50-us	      5365 p95-us	      7700 p99-us	         1.000 writes/ack	   12610 B/op	     175 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-32/keys-1-12        	     256	     80135 ns/op	         0 checks/ack	      1731 p50-us	      6799 p95-us	     10018 p99-us	         1.000 writes/ack	   12490 B/op	     174 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-32/keys-1-12        	     256	     77820 ns/op	         0 checks/ack	      1870 p50-us	      5226 p95-us	      8433 p99-us	         1.000 writes/ack	   12194 B/op	     171 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-32/keys-32-12       	     256	     73739 ns/op	         0 checks/ack	      1707 p50-us	      5442 p95-us	      7244 p99-us	         1.000 writes/ack	   12204 B/op	     171 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-32/keys-32-12       	     256	     82057 ns/op	         0 checks/ack	      1610 p50-us	      7258 p95-us	     12218 p99-us	         1.000 writes/ack	   12243 B/op	     171 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-32/keys-32-12       	     256	     76515 ns/op	         0 checks/ack	      1818 p50-us	      5579 p95-us	      8642 p99-us	         1.000 writes/ack	   12188 B/op	     171 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-32/keys-32-12       	     256	     69950 ns/op	         0 checks/ack	      1758 p50-us	      4321 p95-us	      6571 p99-us	         1.000 writes/ack	   12165 B/op	     171 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-32/keys-32-12       	     256	     72029 ns/op	         0 checks/ack	      1788 p50-us	      6024 p95-us	      8289 p99-us	         1.000 writes/ack	   12266 B/op	     171 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-128/keys-1-12       	     256	     75954 ns/op	         0 checks/ack	      5812 p50-us	     18216 p95-us	     18216 p99-us	         1.000 writes/ack	   12898 B/op	     175 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-128/keys-1-12       	     256	     74621 ns/op	         0 checks/ack	      7549 p50-us	     15718 p95-us	     17785 p99-us	         1.000 writes/ack	   13073 B/op	     176 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-128/keys-1-12       	     256	     78921 ns/op	         0 checks/ack	      7949 p50-us	     18382 p95-us	     18888 p99-us	         1.000 writes/ack	   13049 B/op	     176 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-128/keys-1-12       	     256	     72661 ns/op	         0 checks/ack	      6514 p50-us	     16145 p95-us	     17692 p99-us	         1.000 writes/ack	   12772 B/op	     174 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-128/keys-1-12       	     256	     74530 ns/op	         0 checks/ack	      6905 p50-us	     11734 p95-us	     14269 p99-us	         1.000 writes/ack	   12999 B/op	     176 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-128/keys-32-12      	     256	     69886 ns/op	         0 checks/ack	      5125 p50-us	     15060 p95-us	     15634 p99-us	         1.000 writes/ack	   12570 B/op	     174 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-128/keys-32-12      	     256	     86212 ns/op	         0 checks/ack	      6432 p50-us	     20862 p95-us	     21405 p99-us	         1.000 writes/ack	   12639 B/op	     173 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-128/keys-32-12      	     256	     79304 ns/op	         0 checks/ack	      7372 p50-us	     16264 p95-us	     17304 p99-us	         1.000 writes/ack	   12907 B/op	     176 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-128/keys-32-12      	     256	    111255 ns/op	         0 checks/ack	     10857 p50-us	     24751 p95-us	     26021 p99-us	         1.000 writes/ack	   12873 B/op	     175 allocs/op
+BenchmarkConfirmedDailyWatch/sync/workers-128/keys-32-12      	     256	     75597 ns/op	         0 checks/ack	      7744 p50-us	     15933 p95-us	     17582 p99-us	         1.000 writes/ack	   12839 B/op	     175 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-1/keys-1-12     	     256	    415066 ns/op	         0 checks/ack	       512.0 p50-us	      1019 p95-us	      1175 p99-us	         1.000 writes/ack	   13836 B/op	     198 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-1/keys-1-12     	     256	    408216 ns/op	         0 checks/ack	       510.0 p50-us	       937.0 p95-us	      1117 p99-us	         1.000 writes/ack	   13786 B/op	     198 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-1/keys-1-12     	     256	    414782 ns/op	         0 checks/ack	       515.0 p50-us	       816.0 p95-us	      1151 p99-us	         1.000 writes/ack	   13765 B/op	     198 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-1/keys-1-12     	     256	    510278 ns/op	         0 checks/ack	       511.0 p50-us	       837.0 p95-us	      1321 p99-us	         1.000 writes/ack	   13763 B/op	     198 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-1/keys-1-12     	     256	    411815 ns/op	         0 checks/ack	       511.0 p50-us	       851.0 p95-us	      1091 p99-us	         1.000 writes/ack	   13747 B/op	     198 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-1/keys-32-12    	     256	    427860 ns/op	         0 checks/ack	       516.0 p50-us	      1040 p95-us	      1278 p99-us	         1.000 writes/ack	   13824 B/op	     198 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-1/keys-32-12    	     256	    437998 ns/op	         0 checks/ack	       516.0 p50-us	       992.0 p95-us	      1113 p99-us	         1.000 writes/ack	   13821 B/op	     198 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-1/keys-32-12    	     256	    449441 ns/op	         0 checks/ack	       515.0 p50-us	      1064 p95-us	      1230 p99-us	         1.000 writes/ack	   13818 B/op	     198 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-1/keys-32-12    	     256	    449074 ns/op	         0 checks/ack	       518.0 p50-us	      1003 p95-us	      1136 p99-us	         1.000 writes/ack	   13835 B/op	     198 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-1/keys-32-12    	     256	    580548 ns/op	         0 checks/ack	       521.0 p50-us	      1527 p95-us	      3101 p99-us	         1.000 writes/ack	   13765 B/op	     198 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-32/keys-1-12    	     256	     37722 ns/op	         0.03125 checks/ack	      1136 p50-us	      1595 p95-us	      1595 p99-us	         0.03125 writes/ack	     807 B/op	      10 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-32/keys-1-12    	     256	     40434 ns/op	         0.03125 checks/ack	      1186 p50-us	      1869 p95-us	      1869 p99-us	         0.03125 writes/ack	     816 B/op	      10 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-32/keys-1-12    	     256	     37891 ns/op	         0.03125 checks/ack	      1160 p50-us	      1658 p95-us	      1658 p99-us	         0.03125 writes/ack	     807 B/op	      10 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-32/keys-1-12    	     256	     36327 ns/op	         0.03125 checks/ack	      1150 p50-us	      1263 p95-us	      1263 p99-us	         0.03125 writes/ack	     801 B/op	      10 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-32/keys-1-12    	     256	     38207 ns/op	         0.03125 checks/ack	      1063 p50-us	      1730 p95-us	      1730 p99-us	         0.03125 writes/ack	     805 B/op	      10 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-32/keys-32-12   	     256	     96448 ns/op	         0.1953 checks/ack	      1621 p50-us	      7045 p95-us	      8635 p99-us	         0.7305 writes/ack	   11891 B/op	     167 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-32/keys-32-12   	     256	     99172 ns/op	         0.2070 checks/ack	      1862 p50-us	      7881 p95-us	      9643 p99-us	         0.7227 writes/ack	   11919 B/op	     166 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-32/keys-32-12   	     256	     88586 ns/op	         0.1797 checks/ack	      1514 p50-us	      7038 p95-us	      8046 p99-us	         0.7383 writes/ack	   11954 B/op	     167 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-32/keys-32-12   	     256	    123484 ns/op	         0.1836 checks/ack	      2278 p50-us	      9673 p95-us	     10813 p99-us	         0.7266 writes/ack	   11865 B/op	     165 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-32/keys-32-12   	     256	    118886 ns/op	         0.1992 checks/ack	      2170 p50-us	      9027 p95-us	     10969 p99-us	         0.7109 writes/ack	   11745 B/op	     163 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-128/keys-1-12   	     256	     13124 ns/op	         0.007812 checks/ack	      1541 p50-us	      1772 p95-us	      1772 p99-us	         0.007812 writes/ack	     310 B/op	       3 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-128/keys-1-12   	     256	     15692 ns/op	         0.007812 checks/ack	      1465 p50-us	      2225 p95-us	      2225 p99-us	         0.007812 writes/ack	     318 B/op	       3 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-128/keys-1-12   	     256	     10851 ns/op	         0.007812 checks/ack	       907.0 p50-us	      1358 p95-us	      1358 p99-us	         0.007812 writes/ack	     319 B/op	       3 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-128/keys-1-12   	     256	     11175 ns/op	         0.007812 checks/ack	      1011 p50-us	      1559 p95-us	      1559 p99-us	         0.007812 writes/ack	     307 B/op	       3 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-128/keys-1-12   	     256	     11276 ns/op	         0.007812 checks/ack	      1029 p50-us	      2024 p95-us	      2024 p99-us	         0.007812 writes/ack	     312 B/op	       3 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-128/keys-32-12  	     256	     75010 ns/op	         0.2227 checks/ack	      6520 p50-us	     13093 p95-us	     13624 p99-us	         0.2695 writes/ack	    5823 B/op	      79 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-128/keys-32-12  	     256	     63643 ns/op	         0.2148 checks/ack	      5929 p50-us	     10320 p95-us	     11587 p99-us	         0.2812 writes/ack	    5840 B/op	      80 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-128/keys-32-12  	     256	     55339 ns/op	         0.2305 checks/ack	      4470 p50-us	      8540 p95-us	     10668 p99-us	         0.2617 writes/ack	    5675 B/op	      78 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-128/keys-32-12  	     256	     67554 ns/op	         0.2305 checks/ack	      4650 p50-us	     10817 p95-us	     13214 p99-us	         0.2773 writes/ack	    5823 B/op	      80 allocs/op
+BenchmarkConfirmedDailyWatch/coalesce/workers-128/keys-32-12  	     256	     51400 ns/op	         0.2227 checks/ack	      4037 p50-us	      7379 p95-us	      9093 p99-us	         0.2656 writes/ack	    5694 B/op	      77 allocs/op
+PASS
+
+source watch-https-sync.txt sha256 b3966465fa6f7f6c888281e901ad2efc0591b2a2e1d5c0d87dbde2a94e0b56e3
+goos: windows
+goarch: amd64
+pkg: github.com/reina0721/dokidoki/backend/tests/compat
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkVideoDetailCapacity/member/clients-1-12         	     128	  11787563 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	   9794800 p50-ns/op	  21587500 p95-ns/op	  31146700 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  152542 B/op	    1751 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-1-12         	     128	  10321427 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	   9087600 p50-ns/op	  19513000 p95-ns/op	  23977200 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  149263 B/op	    1748 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-1-12         	     128	  12413272 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	  10507700 p50-ns/op	  25580000 p95-ns/op	  33315200 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  156601 B/op	    1753 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-1-12         	     128	  35284227 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	  30064100 p50-ns/op	  75476300 p95-ns/op	  89742000 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  155043 B/op	    1749 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-1-12         	     128	  39701932 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	  30780100 p50-ns/op	  84977900 p95-ns/op	 142538300 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  153604 B/op	    1762 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-32-12        	     128	   3695193 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	  98427500 p50-ns/op	 163564000 p95-ns/op	 222406300 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  172161 B/op	    1825 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-32-12        	     128	   2067181 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	  54747300 p50-ns/op	 100003100 p95-ns/op	 127422100 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  156037 B/op	    1764 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-32-12        	     128	   1458368 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	  40656400 p50-ns/op	  55245400 p95-ns/op	  72114200 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  154278 B/op	    1762 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-32-12        	     128	   1638532 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	  49563000 p50-ns/op	  67266900 p95-ns/op	  76541100 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  158174 B/op	    1761 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-32-12        	     128	   1275959 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	  36065100 p50-ns/op	  58032600 p95-ns/op	  63674500 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  158144 B/op	    1761 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-128-12       	     128	   1169077 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	 138615200 p50-ns/op	 146136600 p95-ns/op	 148501800 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  154509 B/op	    1798 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-128-12       	     128	    986542 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	 122970000 p50-ns/op	 124707800 p95-ns/op	 125586700 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  149448 B/op	    1792 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-128-12       	     128	   1113251 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	 134544900 p50-ns/op	 140052000 p95-ns/op	 141633400 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  151908 B/op	    1788 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-128-12       	     128	   1138547 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	 128857900 p50-ns/op	 140679800 p95-ns/op	 142715000 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  148642 B/op	    1793 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-128-12       	     128	   1083727 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	 125973100 p50-ns/op	 135498200 p95-ns/op	 137316800 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  149756 B/op	    1782 allocs/op
+PASS
+
+source watch-https-coalesce.txt sha256 dd2091737c5acbee2542a9874f60d5b5d8eeadf9101735c13ef8eb7351606f56
+goos: windows
+goarch: amd64
+pkg: github.com/reina0721/dokidoki/backend/tests/compat
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkVideoDetailCapacity/member/clients-1-12         	     128	  10207108 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	   9639200 p50-ns/op	  14620900 p95-ns/op	  16949800 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  156757 B/op	    1778 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-1-12         	     128	   9117392 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	   8871200 p50-ns/op	  11697200 p95-ns/op	  14777200 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  150252 B/op	    1774 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-1-12         	     128	  10903704 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	   9516300 p50-ns/op	  14334500 p95-ns/op	  23621400 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  153395 B/op	    1775 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-1-12         	     128	  18341073 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	   8986500 p50-ns/op	  51312200 p95-ns/op	  72871500 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  154885 B/op	    1775 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-1-12         	     128	  15256553 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	  11651900 p50-ns/op	  36280100 p95-ns/op	  50391400 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  154742 B/op	    1775 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-32-12        	     128	   1322502 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	  39280500 p50-ns/op	  54995800 p95-ns/op	  55862100 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  151892 B/op	    1664 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-32-12        	     128	   1249993 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	  35767900 p50-ns/op	  49847900 p95-ns/op	  60143900 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  149338 B/op	    1631 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-32-12        	     128	   1652407 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	  47075100 p50-ns/op	  65903100 p95-ns/op	  68648900 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  155702 B/op	    1633 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-32-12        	     128	   1679792 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	  47145200 p50-ns/op	  80807700 p95-ns/op	  97061700 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  146173 B/op	    1621 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-32-12        	     128	   1439221 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	  39173000 p50-ns/op	  61982500 p95-ns/op	  65540600 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  147906 B/op	    1625 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-128-12       	     128	   1766157 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	 200148200 p50-ns/op	 220138600 p95-ns/op	 223977700 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  142403 B/op	    1627 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-128-12       	     128	   2362655 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	 277403800 p50-ns/op	 296314100 p95-ns/op	 298500600 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  139740 B/op	    1617 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-128-12       	     128	   1234598 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	 139580300 p50-ns/op	 152937600 p95-ns/op	 156052200 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  144423 B/op	    1649 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-128-12       	     128	   1716760 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	 175598200 p50-ns/op	 214861800 p95-ns/op	 217272900 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  140551 B/op	    1608 allocs/op
+BenchmarkVideoDetailCapacity/member/clients-128-12       	     128	   3375043 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	 405143000 p50-ns/op	 428550100 p95-ns/op	 431182700 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  136425 B/op	    1594 allocs/op
+PASS
+
+source watch-ab-1-sync.txt sha256 5f90b311a272bc962dbcd85e282cdf5dba6953b34a7d6569c0e2e04d0939e36b
+goos: windows
+goarch: amd64
+pkg: github.com/reina0721/dokidoki/backend/tests/compat
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkVideoDetailCapacity/member/clients-128-12         	     128	   2221519 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	 266367600 p50-ns/op	 279112900 p95-ns/op	 281285700 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  154121 B/op	    1832 allocs/op
+PASS
+
+source watch-ab-1-coalesce.txt sha256 898bd3ea25028131ae4c3c9ee0e53ab1aca626b782655923b05749038231c9c9
+goos: windows
+goarch: amd64
+pkg: github.com/reina0721/dokidoki/backend/tests/compat
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkVideoDetailCapacity/member/clients-128-12         	     128	   1532603 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	 193107300 p50-ns/op	 194840800 p95-ns/op	 194891700 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  143391 B/op	    1670 allocs/op
+PASS
+
+source watch-ab-2-sync.txt sha256 e1b627a7828114008417c5fd0ab3a7ed15b4c3ea7789337d96bd7ec5af3002ea
+goos: windows
+goarch: amd64
+pkg: github.com/reina0721/dokidoki/backend/tests/compat
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkVideoDetailCapacity/member/clients-128-12         	     128	   1596595 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	 195398700 p50-ns/op	 202507600 p95-ns/op	 203264500 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  156016 B/op	    1838 allocs/op
+PASS
+
+source watch-ab-2-coalesce.txt sha256 8424d1ca00a7cf39e5d2214843eff62c94fdd6918e189f6a1448c988650805a2
+goos: windows
+goarch: amd64
+pkg: github.com/reina0721/dokidoki/backend/tests/compat
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkVideoDetailCapacity/member/clients-128-12         	     128	   1628624 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	 190961800 p50-ns/op	 202603600 p95-ns/op	 205561900 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  142782 B/op	    1651 allocs/op
+PASS
+
+source watch-ab-3-sync.txt sha256 74ad929b369a07f9124b69f35903c02701e8bcde96fadeceba512ddafef92e23
+goos: windows
+goarch: amd64
+pkg: github.com/reina0721/dokidoki/backend/tests/compat
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkVideoDetailCapacity/member/clients-128-12         	     128	    988563 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	 118541300 p50-ns/op	 125095800 p95-ns/op	 125608000 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  155467 B/op	    1842 allocs/op
+PASS
+
+source watch-ab-3-coalesce.txt sha256 78531329e893f410be1511bfa3de8e771cedf2a30d8dacb0a764c8b8db1aec4d
+goos: windows
+goarch: amd64
+pkg: github.com/reina0721/dokidoki/backend/tests/compat
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkVideoDetailCapacity/member/clients-128-12         	     128	   1166599 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	 142148500 p50-ns/op	 147344500 p95-ns/op	 148967000 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  144046 B/op	    1656 allocs/op
+PASS
+
+source watch-ab-4-sync.txt sha256 65f921fc9c22c4b0801e86bf8edd0868821a520e2183340005afe319e981adf5
+goos: windows
+goarch: amd64
+pkg: github.com/reina0721/dokidoki/backend/tests/compat
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkVideoDetailCapacity/member/clients-128-12         	     128	   1225835 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	 145457900 p50-ns/op	 154558700 p95-ns/op	 156397400 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  157392 B/op	    1836 allocs/op
+PASS
+
+source watch-ab-4-coalesce.txt sha256 9cb8c2375cd1b46cdda6e5342c392fdecb7929e4b3474bd2fdbd0d7378c28ba7
+goos: windows
+goarch: amd64
+pkg: github.com/reina0721/dokidoki/backend/tests/compat
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkVideoDetailCapacity/member/clients-128-12         	     128	   1206310 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	 141544400 p50-ns/op	 150878100 p95-ns/op	 152505000 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  145616 B/op	    1668 allocs/op
+PASS
+
+source watch-ab-5-sync.txt sha256 af3e770c8b069b796e7f8028a44e21414737f0d76cbaece97fd221ec5ff05e8e
+goos: windows
+goarch: amd64
+pkg: github.com/reina0721/dokidoki/backend/tests/compat
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkVideoDetailCapacity/member/clients-128-12         	     128	   3313144 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	 417208900 p50-ns/op	 421595800 p95-ns/op	 422167900 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  158779 B/op	    1854 allocs/op
+PASS
+
+source watch-ab-5-coalesce.txt sha256 1664f6af2147672d72214a27396997abdb9c14144d95eac247f36eff6703e7e2
+goos: windows
+goarch: amd64
+pkg: github.com/reina0721/dokidoki/backend/tests/compat
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkVideoDetailCapacity/member/clients-128-12         	     128	   1400665 ns/op	       128.0 attempts	         0 failed	         1.000 history-rows	 153731400 p50-ns/op	 173938800 p95-ns/op	 177420000 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  148721 B/op	    1693 allocs/op
+PASS
+
+source watch-ab-rss.json sha256 910f8a8d508250ca1b49b0a7670180ada43488e4689b150128fae42fd44520cd
+[{"round": 1, "mode": "sync", "rss": 65794048}, {"round": 1, "mode": "coalesce", "rss": 66318336}, {"round": 2, "mode": "coalesce", "rss": 63971328}, {"round": 2, "mode": "sync", "rss": 66789376}, {"round": 3, "mode": "sync", "rss": 66486272}, {"round": 3, "mode": "coalesce", "rss": 66224128}, {"round": 4, "mode": "coalesce", "rss": 65712128}, {"round": 4, "mode": "sync", "rss": 65179648}, {"round": 5, "mode": "sync", "rss": 67321856}, {"round": 5, "mode": "coalesce", "rss": 62185472}]
+
+source watch-res-1-sync.txt sha256 03bbba16661ce69c63323879215bc186a90101b156f5db5f91a5e0418f22f171
+goos: windows
+goarch: amd64
+pkg: github.com/reina0721/dokidoki/backend/tests/compat
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkVideoDetailCapacity/member/clients-128-12         	     128	   1232467 ns/op	       128.0 attempts	       403.0 end-goroutines	         0 failed	        78.58 gc-cpu-ms	  16992144 heap-object-bytes	         1.000 history-rows	  13246256 live-heap-bytes	 146457300 p50-ns/op	 155160300 p95-ns/op	 155274100 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  157492 B/op	    1842 allocs/op
+PASS
+
+source watch-res-1-coalesce.txt sha256 45d680a3479ee8a13adba02f8be7e729414eae919f3c278e0aa45712d8660e54
+goos: windows
+goarch: amd64
+pkg: github.com/reina0721/dokidoki/backend/tests/compat
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkVideoDetailCapacity/member/clients-128-12         	     128	   1351916 ns/op	       128.0 attempts	       424.0 end-goroutines	         0 failed	        75.47 gc-cpu-ms	  17569280 heap-object-bytes	         1.000 history-rows	  13481352 live-heap-bytes	 158791500 p50-ns/op	 167830200 p95-ns/op	 170618700 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  148702 B/op	    1686 allocs/op
+PASS
+
+source watch-res-2-sync.txt sha256 e7596769c10c7a5b92324e55e6d51f6f708f6b861f3b7cd52fba2af4bc755d7c
+goos: windows
+goarch: amd64
+pkg: github.com/reina0721/dokidoki/backend/tests/compat
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkVideoDetailCapacity/member/clients-128-12         	     128	   1185016 ns/op	       128.0 attempts	       403.0 end-goroutines	         0 failed	        72.89 gc-cpu-ms	  18942136 heap-object-bytes	         1.000 history-rows	  11364408 live-heap-bytes	 141567200 p50-ns/op	 148590600 p95-ns/op	 149373100 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  156041 B/op	    1847 allocs/op
+PASS
+
+source watch-res-2-coalesce.txt sha256 77ee85bfe2f241711199a690f06c49a6666775cd016a0c660de0481da107b465
+goos: windows
+goarch: amd64
+pkg: github.com/reina0721/dokidoki/backend/tests/compat
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkVideoDetailCapacity/member/clients-128-12         	     128	   1653227 ns/op	       128.0 attempts	       419.0 end-goroutines	         0 failed	        69.41 gc-cpu-ms	  11849176 heap-object-bytes	         1.000 history-rows	  10941752 live-heap-bytes	 195365800 p50-ns/op	 206524800 p95-ns/op	 208410000 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  141954 B/op	    1649 allocs/op
+PASS
+
+source watch-res-3-sync.txt sha256 5d4ce8e6f549ebf6efe1f5f317cce003e095764825af25938a0118a36b101b42
+goos: windows
+goarch: amd64
+pkg: github.com/reina0721/dokidoki/backend/tests/compat
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkVideoDetailCapacity/member/clients-128-12         	     128	   1786625 ns/op	       128.0 attempts	       403.0 end-goroutines	         0 failed	       147.5 gc-cpu-ms	   9122432 heap-object-bytes	         1.000 history-rows	   9197608 live-heap-bytes	 212330000 p50-ns/op	 226467600 p95-ns/op	 227727300 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  155586 B/op	    1834 allocs/op
+PASS
+
+source watch-res-3-coalesce.txt sha256 7922ac009d48e012679123adb77ec11b7a92e45be85b527432eed9c59b31ab7e
+goos: windows
+goarch: amd64
+pkg: github.com/reina0721/dokidoki/backend/tests/compat
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkVideoDetailCapacity/member/clients-128-12         	     128	   1199038 ns/op	       128.0 attempts	       419.0 end-goroutines	         0 failed	        50.93 gc-cpu-ms	  12448544 heap-object-bytes	         1.000 history-rows	  10948304 live-heap-bytes	 136169900 p50-ns/op	 148087000 p95-ns/op	 151425100 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  144439 B/op	    1664 allocs/op
+PASS
+
+source watch-res-4-sync.txt sha256 1f046e43eae84abdb4d333562e85070f5c6e5649a69a92af46783f471beb4838
+goos: windows
+goarch: amd64
+pkg: github.com/reina0721/dokidoki/backend/tests/compat
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkVideoDetailCapacity/member/clients-128-12         	     128	   1464181 ns/op	       128.0 attempts	       403.0 end-goroutines	         0 failed	       105.4 gc-cpu-ms	  19302192 heap-object-bytes	         1.000 history-rows	  14243440 live-heap-bytes	 170740900 p50-ns/op	 183077100 p95-ns/op	 186316300 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  159780 B/op	    1859 allocs/op
+PASS
+
+source watch-res-4-coalesce.txt sha256 dfd41ee2a8751e0814908937e6c64ac34ed9ef591911e6b43a6ca437efcf00f2
+goos: windows
+goarch: amd64
+pkg: github.com/reina0721/dokidoki/backend/tests/compat
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkVideoDetailCapacity/member/clients-128-12         	     128	   1058923 ns/op	       128.0 attempts	       419.0 end-goroutines	         0 failed	        76.18 gc-cpu-ms	  18875536 heap-object-bytes	         1.000 history-rows	  12998272 live-heap-bytes	 119242900 p50-ns/op	 131789300 p95-ns/op	 133771500 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  147491 B/op	    1668 allocs/op
+PASS
+
+source watch-res-5-sync.txt sha256 cd1c1c6cdf0b8247596cbaa73fb9f2ffc2929a588211627ad3230a87b3ce558c
+goos: windows
+goarch: amd64
+pkg: github.com/reina0721/dokidoki/backend/tests/compat
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkVideoDetailCapacity/member/clients-128-12         	     128	   1483463 ns/op	       128.0 attempts	       408.0 end-goroutines	         0 failed	        74.63 gc-cpu-ms	  21659056 heap-object-bytes	         1.000 history-rows	  12277680 live-heap-bytes	 173779700 p50-ns/op	 182260700 p95-ns/op	 186443900 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  158654 B/op	    1846 allocs/op
+PASS
+
+source watch-res-5-coalesce.txt sha256 c2f3fbe2accbc93672992800b115252d63370702371a97682bf805c4ca51aa6c
+goos: windows
+goarch: amd64
+pkg: github.com/reina0721/dokidoki/backend/tests/compat
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+BenchmarkVideoDetailCapacity/member/clients-128-12         	     128	   1647190 ns/op	       128.0 attempts	       419.0 end-goroutines	         0 failed	        63.42 gc-cpu-ms	  10197976 heap-object-bytes	         1.000 history-rows	   9518768 live-heap-bytes	 189355400 p50-ns/op	 208019000 p95-ns/op	 209139700 p99-ns/op	       128.0 succeeded	       100.0 success-%	         1.000 watch-rows	  154631 B/op	    1730 allocs/op
+PASS
+
+source watch-res-rss.json sha256 1c5e1ac9d579cb2ee0cbffdbe6f916c3eb212a57b410166850e988fbb863e058
+[{"round": 1, "mode": "sync", "rss": 65085440}, {"round": 1, "mode": "coalesce", "rss": 64446464}, {"round": 2, "mode": "coalesce", "rss": 64970752}, {"round": 2, "mode": "sync", "rss": 61779968}, {"round": 3, "mode": "sync", "rss": 66703360}, {"round": 3, "mode": "coalesce", "rss": 65409024}, {"round": 4, "mode": "coalesce", "rss": 62906368}, {"round": 4, "mode": "sync", "rss": 64987136}, {"round": 5, "mode": "sync", "rss": 64335872}, {"round": 5, "mode": "coalesce", "rss": 64827392}]

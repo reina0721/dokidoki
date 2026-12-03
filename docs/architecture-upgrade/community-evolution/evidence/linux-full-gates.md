@@ -56,6 +56,26 @@ P6 含 20 个域物理删除记录、16 个平台闭包及所有者、替换、�
 
 ## 批次 8
 
+正式提交 `d67e9336af083cc6aab1d839d5a32fda510e38ac`，Git 树 `066eb81b73000f6a9ebb836569befad8b4d7a5ad`。逐文件核对 1,657 个对象，清单 SHA-256 为 `3feb9f163cbd8e3e1de5cc27fc65141b6703fcab3c7a3968c29499a8e4a76ef8`。
+
+| 门 | kernel 包 / 测试 | contracts 包 / 测试 | product 包 / 测试 | 失败 / 跳过 | P6 JSON | 整包 SHA-256 |
+| --- | --- | --- | --- | --- | --- | --- |
+| verify | 5 / 81 | 18 / 58 | 257 / 1712 | 0 / 0 | 64 | `ba8ce6f3a4032bf6fefdcf5f53d941ea294e34a224e8e21382df62f55a836066` |
+| race | 5 / 81 | 18 / 58 | 235 / 1434 | 0 / 0 | 0 | `42015392de4200ec13b483a27fe21f828ed26094f60f2b7ca51ef4af42a355f3` |
+
+整包位于 `result-d67e9336a-{verify,race}.tgz`。包内四条原始流的 SHA-256 如下。
+
+| 原始文件 | verify | race |
+| --- | --- | --- |
+| `kernel.jsonl` | `7c002fd242d1be7dc572f0f5666ef11c12265690a6b2d2865bede34fa2819786` | `2397028481772e5d0170878efaaa6ffbd6351d3c313ebe8a7f66c5d2d6e4fb7c` |
+| `contracts.jsonl` | `0852c5bda544da4bd65f7f6699e7e781c435a6db7e3c2cf36d6570b99e5e904c` | `4a997a6a79a357bcf31daf7f759afba775d0d14e8159e16a9d1792ef5d830b83` |
+| `product.jsonl` | `b19602da99ec949eddf1a3102557dda8b8d7a3bbd18a0b9ace6e7526872cfefa` | `42bd7d323b694d60197203c2ea73c8696da17bb24895adb92ca93c5b8881c0d4` |
+| `gate.log` | `a684b5d3cf248574e76ea9c12509de291afa89132b7c4664a5af7069e8909501` | `4dd02511eb3aecdddb559508aa5390208a95cb830f9a5a27d6663fb8bac5652a` |
+
+P6 含 20 个域物理删除记录、16 个平台闭包及所有者、替换、回切等专项 JSON。每份原始 JSON 的 SHA-256 均列在 `d67e9336a-verify-verified.json` 中，该索引 SHA-256 为 `f1fd148fc996c18b6bae7035f44d3baa7b2ccc9eb6e64071fa18348bcd7a13f1`。
+
+早期冻结树 `e7c5bc7d6c6f62755f0e841096fd63a2183a5f03` 的完整普通门退出 2。product 的 257 个包通过，1,709 项通过，另有两项跳过。原测试将强杀子进程入口注册为可跳过的测试，命令分布检查则要求额外输入。强杀夹具随后从同一父测试进入受控子进程，原来三个杀进程时点及持久事实断言全部保留。普通命令分布用例已在临时库上用实际 HTTP 请求检查同步、合并及独立历史，操作采样可单独开启。此前的完整原始归档见 `result-e7c5bc7d6-verify.tgz`，SHA-256 为 `15a3c75bd9ec100df53fb6717733e7c2b6005ef83db5ceba9f47acd9c1fbabd8`。
+
 额外定向运行基于 `85e0c8db98c16bf7d3d33049cbf0ff081be453e5`。6 个变更包通过 vet，观看排空与取消、持久化之前不得确认、双实例、三个杀进程窗口、凭据轮换与同步回切均在原生竞态检测下执行。 原始文件 `result-short-b8.tgz` 的 SHA-256 为 `c4fdc0e63def143316ca0923420e105e696542437486cfb197513cccd0e14c9c`。
 
 ## 批次 9

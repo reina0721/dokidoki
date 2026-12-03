@@ -1,15 +1,15 @@
-source e7c5bc7d6c6f62755f0e841096fd63a2183a5f03
+source d67e9336af083cc6aab1d839d5a32fda510e38ac
 
-previous before exit=0 startUTC=2026-12-03T21:01:04.3564651Z endUTC=2026-12-03T21:01:04.6473800Z freeBytes=2879963136
-profiles exit=0 startUTC=2026-12-03T21:01:04.6627900Z endUTC=2026-12-03T21:01:37.9205908Z freeBytes=2705661952
-release exit=0 startUTC=2026-12-03T21:01:37.9251871Z endUTC=2026-12-03T21:06:34.3594440Z freeBytes=2273972224
-rollback exit=0 startUTC=2026-12-03T21:06:34.3659416Z endUTC=2026-12-03T21:07:28.7295465Z freeBytes=2174701568
-16 selected resource, configuration, source, ABI and dependency checks exit=0 startUTC=2026-12-03T21:07:28.7347544Z endUTC=2026-12-03T21:08:31.2174993Z freeBytes=1766719488
-watch kill/restart/explicit progress exit=0 startUTC=2026-12-03T21:08:31.2409020Z endUTC=2026-12-03T21:08:40.0857964Z freeBytes=1757028352
-current after exit=0 startUTC=2026-12-03T21:08:40.1015841Z endUTC=2026-12-03T21:08:40.3895325Z freeBytes=1756958720
-previous after exit=0 startUTC=2026-12-03T21:08:40.3976164Z endUTC=2026-12-03T21:08:40.6684884Z freeBytes=1756958720
+previous before exit=0 startUTC=2026-12-03T21:53:35.5198390Z endUTC=2026-12-03T21:53:35.8034909Z freeBytes=2589794304
+profiles exit=0 startUTC=2026-12-03T21:39:46.3905530Z endUTC=2026-12-03T21:39:59.9537167Z sha256=be7f3b05a2189da2075e062a482a7ba26d4bd1c27a94ce8ad539a6a5999f542b verified-before-release
+release exit=0 startUTC=2026-12-03T21:53:35.8467537Z endUTC=2026-12-03T21:58:47.7296345Z freeBytes=2408222720
+rollback exit=0 startUTC=2026-12-03T21:58:47.7342651Z endUTC=2026-12-03T21:59:32.9719235Z freeBytes=2313326592
+16 selected resource, configuration, source, ABI and dependency checks exit=0 startUTC=2026-12-03T21:44:59.5138239Z endUTC=2026-12-03T21:45:32.3624952Z sha256=9b3b60874dbd9a8e3ffcf49a2ab1a4189106fa93494af8508fb5eaf731972c0c verified-before-release
+watch kill/restart/explicit progress exit=0 startUTC=2026-12-03T21:59:33.0135661Z endUTC=2026-12-03T21:59:41.0770497Z freeBytes=2304663552
+current after exit=0 startUTC=2026-12-03T21:59:41.0917739Z endUTC=2026-12-03T21:59:41.3491322Z freeBytes=2304593920
+previous after exit=0 startUTC=2026-12-03T21:59:41.3558651Z endUTC=2026-12-03T21:59:41.5963390Z freeBytes=2304593920
 
-profiles e7c5bc7d6c6f62755f0e841096fd63a2183a5f03 2026-12-03T16:01:05.5668678-05:00
+profiles d67e9336af083cc6aab1d839d5a32fda510e38ac 2026-12-03T16:39:47.0549030-05:00
 serverfull generate passed
 serverfull check passed
 minimal generate passed
@@ -23,28 +23,28 @@ videoindexops check passed
 videoindexworker generate passed
 videoindexworker check passed
 
-release e7c5bc7d6c6f62755f0e841096fd63a2183a5f03 2026-12-03T16:01:38.7671253-05:00
+release d67e9336af083cc6aab1d839d5a32fda510e38ac 2026-12-03T16:53:36.9091796-05:00
 linux-amd64: 5 local command binaries, dist/release-linux-amd64.json
 linux-arm64: 5 local command binaries, dist/release-linux-arm64.json
 windows-amd64: 5 local command binaries, dist/release-windows-amd64.json
-e7c5bc7d6c6f62755f0e841096fd63a2183a5f03 15 verified executable headers, hashes, lengths and selected profile bindings
+d67e9336af083cc6aab1d839d5a32fda510e38ac 15 verified executable headers, hashes, lengths and selected profile bindings
 
-rollback e7c5bc7d6c6f62755f0e841096fd63a2183a5f03 2026-12-03T16:06:35.5315046-05:00
-e7c5bc7d6c6f62755f0e841096fd63a2183a5f03 15 verified executable headers, hashes, lengths and selected profile bindings
+rollback d67e9336af083cc6aab1d839d5a32fda510e38ac 2026-12-03T16:58:48.5857000-05:00
+d67e9336af083cc6aab1d839d5a32fda510e38ac 15 verified executable headers, hashes, lengths and selected profile bindings
 === RUN   TestProcessRelease
-    release_test.go:123: isolated database dokidoki_test_6b11da0027eee2e81b3ff2c5 cycles 4
-    release_test.go:74: verified test database removed dokidoki_test_6b11da0027eee2e81b3ff2c5
---- PASS: TestProcessRelease (15.56s)
+    release_test.go:123: isolated database dokidoki_test_6b11e634be4c938e795f1eea cycles 4
+    release_test.go:74: verified test database removed dokidoki_test_6b11e634be4c938e795f1eea
+--- PASS: TestProcessRelease (16.26s)
 PASS
-ok  	command-line-arguments	15.727s
+ok  	command-line-arguments	16.486s
 
 {
-  "Database": "dokidoki_test_6b11da0027eee2e81b3ff2c5",
+  "Database": "dokidoki_test_6b11e634be4c938e795f1eea",
   "Cycles": [
     {
       "Version": "07",
       "Revision": "f8571398177f2463089221878ba0811ef6b64635",
-      "Address": "127.0.0.1:53474",
+      "Address": "127.0.0.1:53456",
       "WireSHA": "2bead529817b56943839e129e2ab919e9e3baa0f5013b4e69f63e0f00059a626",
       "Dirty": false,
       "HTTP": {
@@ -57,12 +57,12 @@ ok  	command-line-arguments	15.727s
         "data-maintenance": "exit 0 sha256:6521611d40848d1876702a3190a7ed244cd364dea479535dc68ed41781f45ede",
         "mail-delivery-ops": "exit 0 sha256:b2f9a7ef7b7c2a959ac6ae79fcc2892709760274dc2f5c179ecf811986dfcd62",
         "server": "exit 0",
-        "video-index-ops": "exit 0 sha256:3e0070f364424e66a56c71620e6da66cc498a661a7f85a9e6bd3a1fcf320295f",
+        "video-index-ops": "exit 0 sha256:1e03d7d23efb6ceae8d954d28b372f934df879007425122c379dd855831397e2",
         "video-index-worker": "exit 0"
       },
       "Stops": {
-        "server": 8,
-        "video-index-worker": 7
+        "server": 7,
+        "video-index-worker": 4
       },
       "Collections": 27,
       "WatchRows": 1,
@@ -72,8 +72,8 @@ ok  	command-line-arguments	15.727s
     },
     {
       "Version": "08",
-      "Revision": "e7c5bc7d6c6f62755f0e841096fd63a2183a5f03",
-      "Address": "127.0.0.1:63277",
+      "Revision": "d67e9336af083cc6aab1d839d5a32fda510e38ac",
+      "Address": "127.0.0.1:51037",
       "WireSHA": "2bead529817b56943839e129e2ab919e9e3baa0f5013b4e69f63e0f00059a626",
       "Dirty": false,
       "HTTP": {
@@ -86,12 +86,12 @@ ok  	command-line-arguments	15.727s
         "data-maintenance": "exit 0 sha256:6521611d40848d1876702a3190a7ed244cd364dea479535dc68ed41781f45ede",
         "mail-delivery-ops": "exit 0 sha256:b2f9a7ef7b7c2a959ac6ae79fcc2892709760274dc2f5c179ecf811986dfcd62",
         "server": "exit 0",
-        "video-index-ops": "exit 0 sha256:205264fffdc4679f69527c09ee42d805219762072c25999204e0fe141996a2fe",
+        "video-index-ops": "exit 0 sha256:4cbca9f9d1a29fff90773e39c5a2e8ef5958212f8262c4501f2315b69b236b0a",
         "video-index-worker": "exit 0"
       },
       "Stops": {
-        "server": 9,
-        "video-index-worker": 7
+        "server": 5,
+        "video-index-worker": 4
       },
       "Collections": 27,
       "WatchRows": 1,
@@ -102,7 +102,7 @@ ok  	command-line-arguments	15.727s
     {
       "Version": "07",
       "Revision": "f8571398177f2463089221878ba0811ef6b64635",
-      "Address": "127.0.0.1:54846",
+      "Address": "127.0.0.1:55823",
       "WireSHA": "2bead529817b56943839e129e2ab919e9e3baa0f5013b4e69f63e0f00059a626",
       "Dirty": false,
       "HTTP": {
@@ -115,11 +115,11 @@ ok  	command-line-arguments	15.727s
         "data-maintenance": "exit 0 sha256:6521611d40848d1876702a3190a7ed244cd364dea479535dc68ed41781f45ede",
         "mail-delivery-ops": "exit 0 sha256:b2f9a7ef7b7c2a959ac6ae79fcc2892709760274dc2f5c179ecf811986dfcd62",
         "server": "exit 0",
-        "video-index-ops": "exit 0 sha256:640a7fe6e873764a7faf902db305f4b559f20762affe06182a2bf7b0bcbc1869",
+        "video-index-ops": "exit 0 sha256:8270b89df2bb25d6ea02217550baf4fe75819e9b49f6d5d61b580f1dda0ab640",
         "video-index-worker": "exit 0"
       },
       "Stops": {
-        "server": 6,
+        "server": 5,
         "video-index-worker": 6
       },
       "Collections": 27,
@@ -130,8 +130,8 @@ ok  	command-line-arguments	15.727s
     },
     {
       "Version": "08",
-      "Revision": "e7c5bc7d6c6f62755f0e841096fd63a2183a5f03",
-      "Address": "127.0.0.1:55917",
+      "Revision": "d67e9336af083cc6aab1d839d5a32fda510e38ac",
+      "Address": "127.0.0.1:55077",
       "WireSHA": "2bead529817b56943839e129e2ab919e9e3baa0f5013b4e69f63e0f00059a626",
       "Dirty": false,
       "HTTP": {
@@ -144,7 +144,7 @@ ok  	command-line-arguments	15.727s
         "data-maintenance": "exit 0 sha256:6521611d40848d1876702a3190a7ed244cd364dea479535dc68ed41781f45ede",
         "mail-delivery-ops": "exit 0 sha256:b2f9a7ef7b7c2a959ac6ae79fcc2892709760274dc2f5c179ecf811986dfcd62",
         "server": "exit 0",
-        "video-index-ops": "exit 0 sha256:af7e0d6fd5ca7a61403eaca1d894a37c4a992c92aaef6e65ce75843abb234874",
+        "video-index-ops": "exit 0 sha256:4a505a99db228fb610cd3fd478dd93f4c4d6612bf11a906b38620cb11284d683",
         "video-index-worker": "exit 0"
       },
       "Stops": {
@@ -172,9 +172,9 @@ ok  	command-line-arguments	15.727s
     "mail-delivery-ops-linux-amd64": "7f7067684e2e4008e23bb3e93b6f848a330a3a01b4d687fa58d4a488ea7495d9",
     "mail-delivery-ops-linux-arm64": "828e649745b6d4b6117b3bf4aca934cc089fccbf0000e021d62f263450cd901e",
     "mail-delivery-ops-windows-amd64.exe": "61cb596e3d7c9ba175b743d7f2b542ed2eccee27e3ff37bd0776cf9a840bab8d",
-    "release-linux-amd64.json": "628e4491e93e777739ad9b5f0bfdc58851246c556900fea383cefd595932df6f",
-    "release-linux-arm64.json": "119308b35fa0dbc56388e524c32ce2540c3aada9232bd64d10bd0cc55cbeb38e",
-    "release-windows-amd64.json": "11ad7aca1d41a2e2bc0525a164e36c2ce05839f9f35e96c93e1c972a19df415d",
+    "release-linux-amd64.json": "39e2349b8eb8b675270c71e6b374eb0cbb66d439ca0a34bbbdfccdc08d5e1410",
+    "release-linux-arm64.json": "e8b71e80c38966acdcfafe7e1289eafd156a2aba1346890578cf6afa5bc7f6f0",
+    "release-windows-amd64.json": "471642d8ee13ce2bc2a0bec403afaa3cb8cbd1cf3e67952315a11309a8e72e5d",
     "video-index-ops-linux-amd64": "861e78bbffcb64548c5a85794b37ba4a133eeaec49d1f185db957fa7c5ca7b4e",
     "video-index-ops-linux-arm64": "f5c8822451c4b9b2fa80f04253347bdb9d368d5056cae4c01f22a7263dd22186",
     "video-index-ops-windows-amd64.exe": "69ce248a12438aeb1e087ecc62e6064516969f3f6256c384fb0624a2d1a18000",
@@ -182,184 +182,34 @@ ok  	command-line-arguments	15.727s
     "video-index-worker-linux-arm64": "c849bc89cb2d8435ea1b71d21cdfe30ff5df593388ff5e79b1ca2035c3ebc090",
     "video-index-worker-windows-amd64.exe": "8a89b6c45cf3a8e3fe99029f132c71eb2c0d5b407a3f161ed4b2d57cb875b154"
   },
-  "source": "e7c5bc7d6c6f62755f0e841096fd63a2183a5f03",
+  "source": "d67e9336af083cc6aab1d839d5a32fda510e38ac",
   "targets": {
     "linux-amd64": {
       "bytes": 81143892,
-      "receipt": "628e4491e93e777739ad9b5f0bfdc58851246c556900fea383cefd595932df6f"
+      "receipt": "39e2349b8eb8b675270c71e6b374eb0cbb66d439ca0a34bbbdfccdc08d5e1410"
     },
     "linux-arm64": {
       "bytes": 75367362,
-      "receipt": "119308b35fa0dbc56388e524c32ce2540c3aada9232bd64d10bd0cc55cbeb38e"
+      "receipt": "e8b71e80c38966acdcfafe7e1289eafd156a2aba1346890578cf6afa5bc7f6f0"
     },
     "windows-amd64": {
       "bytes": 82632704,
-      "receipt": "11ad7aca1d41a2e2bc0525a164e36c2ce05839f9f35e96c93e1c972a19df415d"
+      "receipt": "471642d8ee13ce2bc2a0bec403afaa3cb8cbd1cf3e67952315a11309a8e72e5d"
     }
   }
 }
 
 previous retained archive 53e5d61223fa13bbfb32cd85bc2d717325e2009efbe545dca6471d4fd5146f0f
 
-historical negative dca17af5bc1ec67f2b47958a2181e3d488172a3c3cf6748a7363620dee226c72
+accepted Linux verify before physical release
 
-=== RUN   TestSourceBoundaries
-    imports_test.go:292: tests/compat/list_budget_routes_test.go:6:2: github.com/reina0721/dokidoki/backend/extensions/domains/library/favorites: register the leaf in backend/extensions/catalog/<profile>/profile.json and run tools/extcatalog generate -profile <profile>
-          template: backend/extensions/domains/site/greeting/extension.go; from backend: go run ./tools/extcatalog generate -profile serverfull && go run ./tools/extcatalog check -profile serverfull
-    imports_test.go:292: tests/compat/list_budget_routes_test.go:7:2: github.com/reina0721/dokidoki/backend/extensions/domains/library/favorites/api: register the leaf in backend/extensions/catalog/<profile>/profile.json and run tools/extcatalog generate -profile <profile>
-          template: backend/extensions/domains/site/greeting/extension.go; from backend: go run ./tools/extcatalog generate -profile serverfull && go run ./tools/extcatalog check -profile serverfull
-    imports_test.go:292: tests/compat/list_budget_routes_test.go:8:2: github.com/reina0721/dokidoki/backend/extensions/domains/library/history: register the leaf in backend/extensions/catalog/<profile>/profile.json and run tools/extcatalog generate -profile <profile>
-          template: backend/extensions/domains/site/greeting/extension.go; from backend: go run ./tools/extcatalog generate -profile serverfull && go run ./tools/extcatalog check -profile serverfull
-    imports_test.go:292: tests/compat/list_budget_routes_test.go:9:2: github.com/reina0721/dokidoki/backend/extensions/domains/library/history/api: only the generated profile may combine public APIs from extensions/domains/library/favorites and extensions/domains/library/history; declare the narrow consumer port locally and run tools/extcatalog generate -profile <profile> for backend/extensions/catalog/<profile>
-          template: backend/extensions/domains/site/greeting/extension.go; from backend: go run ./tools/extcatalog generate -profile serverfull && go run ./tools/extcatalog check -profile serverfull
-    imports_test.go:292: tests/compat/list_budget_routes_test.go:9:2: github.com/reina0721/dokidoki/backend/extensions/domains/library/history/api: register the leaf in backend/extensions/catalog/<profile>/profile.json and run tools/extcatalog generate -profile <profile>
-          template: backend/extensions/domains/site/greeting/extension.go; from backend: go run ./tools/extcatalog generate -profile serverfull && go run ./tools/extcatalog check -profile serverfull
-    imports_test.go:292: tests/compat/list_budget_routes_test.go:10:2: github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy: register the leaf in backend/extensions/catalog/<profile>/profile.json and run tools/extcatalog generate -profile <profile>
-          template: backend/extensions/domains/site/greeting/extension.go; from backend: go run ./tools/extcatalog generate -profile serverfull && go run ./tools/extcatalog check -profile serverfull
---- FAIL: TestSourceBoundaries (5.16s)
-=== RUN   TestFinalRetirement
---- PASS: TestFinalRetirement (0.04s)
-=== RUN   TestProductionUsesOnlyNamedBindings
---- PASS: TestProductionUsesOnlyNamedBindings (0.01s)
-=== RUN   TestNamedCatalogGuardRejectsPositionalWiring
---- PASS: TestNamedCatalogGuardRejectsPositionalWiring (0.00s)
-=== RUN   TestNativeEmbeddingKeepsOnlyTheHistoricalSignature
---- PASS: TestNativeEmbeddingKeepsOnlyTheHistoricalSignature (0.28s)
-=== RUN   TestNeutralPortsAndProviderNames
-    neutral_debt_test.go:65: 0 disallowed boundary findings
---- PASS: TestNeutralPortsAndProviderNames (3.46s)
-=== RUN   TestNeutralPortExamples
---- PASS: TestNeutralPortExamples (0.35s)
-=== RUN   TestVendorCapabilitiesAndHTTPNativeNeeds
---- PASS: TestVendorCapabilitiesAndHTTPNativeNeeds (0.00s)
-=== RUN   TestLegacyConfigSelectorOwnership
---- PASS: TestLegacyConfigSelectorOwnership (0.01s)
-=== RUN   TestLegacyConfigSelectorExamples
-=== RUN   TestLegacyConfigSelectorExamples/declared_legacy_sender
-=== RUN   TestLegacyConfigSelectorExamples/exact_keys_need_no_exception
-=== RUN   TestLegacyConfigSelectorExamples/missing_canonical
-=== RUN   TestLegacyConfigSelectorExamples/wrong_leaf
-=== RUN   TestLegacyConfigSelectorExamples/wrong_unit_in_same_leaf
-=== RUN   TestLegacyConfigSelectorExamples/arbitrary_secrets
-=== RUN   TestLegacyConfigSelectorExamples/wide_wildcard
---- PASS: TestLegacyConfigSelectorExamples (0.00s)
-    --- PASS: TestLegacyConfigSelectorExamples/declared_legacy_sender (0.00s)
-    --- PASS: TestLegacyConfigSelectorExamples/exact_keys_need_no_exception (0.00s)
-    --- PASS: TestLegacyConfigSelectorExamples/missing_canonical (0.00s)
-    --- PASS: TestLegacyConfigSelectorExamples/wrong_leaf (0.00s)
-    --- PASS: TestLegacyConfigSelectorExamples/wrong_unit_in_same_leaf (0.00s)
-    --- PASS: TestLegacyConfigSelectorExamples/arbitrary_secrets (0.00s)
-    --- PASS: TestLegacyConfigSelectorExamples/wide_wildcard (0.00s)
-=== RUN   TestSelectedResourceOwnership
-    ownership_test.go:168: C:\projects\reina0721\dokidoki\backend\.cache\ce-release-sources\backend\extensions\domains\video\videos\internal\persistence\card.go:52:75: videos: use the collection owner's narrow projection or write port; other owner extensions/domains/community/feedmongo at extensions/domains/community/feedmongo/internal/store/page.go
-          template: backend/extensions/domains/site/greeting/extension.go; from backend: go run ./tools/extcatalog generate -profile serverfull && go run ./tools/extcatalog check -profile serverfull
-    ownership_test.go:168: C:\projects\reina0721\dokidoki\backend\.cache\ce-release-sources\backend\extensions\domains\video\videos\internal\persistence\detail.go:21:43: videos: use the collection owner's narrow projection or write port; other owner extensions/domains/community/feedmongo at extensions/domains/community/feedmongo/internal/store/page.go
-          template: backend/extensions/domains/site/greeting/extension.go; from backend: go run ./tools/extcatalog generate -profile serverfull && go run ./tools/extcatalog check -profile serverfull
-    ownership_test.go:168: C:\projects\reina0721\dokidoki\backend\.cache\ce-release-sources\backend\extensions\domains\video\videos\internal\persistence\detail.go:50:59: videos: use the collection owner's narrow projection or write port; other owner extensions/domains/community/feedmongo at extensions/domains/community/feedmongo/internal/store/page.go
-          template: backend/extensions/domains/site/greeting/extension.go; from backend: go run ./tools/extcatalog generate -profile serverfull && go run ./tools/extcatalog check -profile serverfull
-    ownership_test.go:168: C:\projects\reina0721\dokidoki\backend\.cache\ce-release-sources\backend\extensions\domains\video\videos\internal\persistence\detail_revision.go:26:43: videos: use the collection owner's narrow projection or write port; other owner extensions/domains/community/feedmongo at extensions/domains/community/feedmongo/internal/store/page.go
-          template: backend/extensions/domains/site/greeting/extension.go; from backend: go run ./tools/extcatalog generate -profile serverfull && go run ./tools/extcatalog check -profile serverfull
-    ownership_test.go:168: C:\projects\reina0721\dokidoki\backend\.cache\ce-release-sources\backend\extensions\domains\video\videos\internal\persistence\indexes.go:44:57: videos: use the collection owner's narrow projection or write port; other owner extensions/domains/community/feedmongo at extensions/domains/community/feedmongo/internal/store/page.go
-          template: backend/extensions/domains/site/greeting/extension.go; from backend: go run ./tools/extcatalog generate -profile serverfull && go run ./tools/extcatalog check -profile serverfull
-    ownership_test.go:168: C:\projects\reina0721\dokidoki\backend\.cache\ce-release-sources\backend\extensions\domains\video\videos\internal\persistence\posting_author.go:21:36: videos: use the collection owner's narrow projection or write port; other owner extensions/domains/community/feedmongo at extensions/domains/community/feedmongo/internal/store/page.go
-          template: backend/extensions/domains/site/greeting/extension.go; from backend: go run ./tools/extcatalog generate -profile serverfull && go run ./tools/extcatalog check -profile serverfull
-    ownership_test.go:168: C:\projects\reina0721\dokidoki\backend\.cache\ce-release-sources\backend\extensions\domains\video\videos\internal\persistence\review_lock.go:20:46: videos: use the collection owner's narrow projection or write port; other owner extensions/domains/community/feedmongo at extensions/domains/community/feedmongo/internal/store/page.go
-          template: backend/extensions/domains/site/greeting/extension.go; from backend: go run ./tools/extcatalog generate -profile serverfull && go run ./tools/extcatalog check -profile serverfull
-    ownership_test.go:168: C:\projects\reina0721\dokidoki\backend\.cache\ce-release-sources\backend\extensions\domains\video\videos\internal\persistence\upload.go:79:39: videos: use the collection owner's narrow projection or write port; other owner extensions/domains/community/feedmongo at extensions/domains/community/feedmongo/internal/store/page.go
-          template: backend/extensions/domains/site/greeting/extension.go; from backend: go run ./tools/extcatalog generate -profile serverfull && go run ./tools/extcatalog check -profile serverfull
---- FAIL: TestSelectedResourceOwnership (0.10s)
-=== RUN   TestQuadrantRequirementsAndContributions
-=== RUN   TestQuadrantRequirementsAndContributions/datamaintain
-    quadrant_graph_test.go:280: selected 24 units, edge counts map[contributes:19 optional-empty:1 requires:23]
-=== RUN   TestQuadrantRequirementsAndContributions/maildeliveryops
-    quadrant_graph_test.go:280: selected 5 units, edge counts map[optional-empty:1 requires:3]
-=== RUN   TestQuadrantRequirementsAndContributions/minimal
-    quadrant_graph_test.go:280: selected 0 units, edge counts map[]
-=== RUN   TestQuadrantRequirementsAndContributions/serverfull
-    quadrant_graph_test.go:280: selected 120 units, edge counts map[after:1 contributes:45 requires:360]
-=== RUN   TestQuadrantRequirementsAndContributions/videoindexops
-    quadrant_graph_test.go:280: selected 5 units, edge counts map[optional-empty:1 requires:5]
-=== RUN   TestQuadrantRequirementsAndContributions/videoindexworker
-    quadrant_graph_test.go:280: selected 11 units, edge counts map[optional-empty:3 requires:14]
---- PASS: TestQuadrantRequirementsAndContributions (2.98s)
-    --- PASS: TestQuadrantRequirementsAndContributions/datamaintain (0.78s)
-    --- PASS: TestQuadrantRequirementsAndContributions/maildeliveryops (0.20s)
-    --- PASS: TestQuadrantRequirementsAndContributions/minimal (0.19s)
-    --- PASS: TestQuadrantRequirementsAndContributions/serverfull (0.21s)
-    --- PASS: TestQuadrantRequirementsAndContributions/videoindexops (0.21s)
-    --- PASS: TestQuadrantRequirementsAndContributions/videoindexworker (0.20s)
-=== RUN   TestQuadrantGraphExamples
---- PASS: TestQuadrantGraphExamples (0.00s)
-=== RUN   TestBusinessResultGuardExamples
---- PASS: TestBusinessResultGuardExamples (0.26s)
-=== RUN   TestBusinessResultsStayInsideDomain
-=== RUN   TestBusinessResultsStayInsideDomain/community/blocking
-=== RUN   TestBusinessResultsStayInsideDomain/community/feed
-=== RUN   TestBusinessResultsStayInsideDomain/community/feedgroups
-=== RUN   TestBusinessResultsStayInsideDomain/community/feedmongo
-=== RUN   TestBusinessResultsStayInsideDomain/community/relationships
-=== RUN   TestBusinessResultsStayInsideDomain/identity/accounts
-=== RUN   TestBusinessResultsStayInsideDomain/identity/avatars
-=== RUN   TestBusinessResultsStayInsideDomain/identity/invitations
-=== RUN   TestBusinessResultsStayInsideDomain/identity/profiles
-=== RUN   TestBusinessResultsStayInsideDomain/identity/rbac
-=== RUN   TestBusinessResultsStayInsideDomain/identity/verification
-=== RUN   TestBusinessResultsStayInsideDomain/library/favorites
-=== RUN   TestBusinessResultsStayInsideDomain/library/history
-=== RUN   TestBusinessResultsStayInsideDomain/site/greeting
-=== RUN   TestBusinessResultsStayInsideDomain/site/probes
-=== RUN   TestBusinessResultsStayInsideDomain/site/stagingsecrets
-=== RUN   TestBusinessResultsStayInsideDomain/video/comments
-=== RUN   TestBusinessResultsStayInsideDomain/video/danmaku
-=== RUN   TestBusinessResultsStayInsideDomain/video/tags
-=== RUN   TestBusinessResultsStayInsideDomain/video/videos
-=== RUN   TestBusinessResultsStayInsideDomain/video/votes
-=== NAME  TestBusinessResultsStayInsideDomain
-    semantic_guard_test.go:374: checked 21 production domain leaves and 467 Go files
---- PASS: TestBusinessResultsStayInsideDomain (2.08s)
-    --- PASS: TestBusinessResultsStayInsideDomain/community/blocking (0.00s)
-    --- PASS: TestBusinessResultsStayInsideDomain/community/feed (0.00s)
-    --- PASS: TestBusinessResultsStayInsideDomain/community/feedgroups (0.00s)
-    --- PASS: TestBusinessResultsStayInsideDomain/community/feedmongo (0.00s)
-    --- PASS: TestBusinessResultsStayInsideDomain/community/relationships (0.00s)
-    --- PASS: TestBusinessResultsStayInsideDomain/identity/accounts (0.00s)
-    --- PASS: TestBusinessResultsStayInsideDomain/identity/avatars (0.00s)
-    --- PASS: TestBusinessResultsStayInsideDomain/identity/invitations (0.00s)
-    --- PASS: TestBusinessResultsStayInsideDomain/identity/profiles (0.00s)
-    --- PASS: TestBusinessResultsStayInsideDomain/identity/rbac (0.00s)
-    --- PASS: TestBusinessResultsStayInsideDomain/identity/verification (0.00s)
-    --- PASS: TestBusinessResultsStayInsideDomain/library/favorites (0.00s)
-    --- PASS: TestBusinessResultsStayInsideDomain/library/history (0.00s)
-    --- PASS: TestBusinessResultsStayInsideDomain/site/greeting (0.00s)
-    --- PASS: TestBusinessResultsStayInsideDomain/site/probes (0.00s)
-    --- PASS: TestBusinessResultsStayInsideDomain/site/stagingsecrets (0.00s)
-    --- PASS: TestBusinessResultsStayInsideDomain/video/comments (0.00s)
-    --- PASS: TestBusinessResultsStayInsideDomain/video/danmaku (0.00s)
-    --- PASS: TestBusinessResultsStayInsideDomain/video/tags (0.00s)
-    --- PASS: TestBusinessResultsStayInsideDomain/video/videos (0.00s)
-    --- PASS: TestBusinessResultsStayInsideDomain/video/votes (0.00s)
-=== RUN   TestBindingAndRuntimeTypes
---- PASS: TestBindingAndRuntimeTypes (2.36s)
-FAIL
-FAIL	github.com/reina0721/dokidoki/backend/tests/arch	17.278s
-FAIL
+confirmed by Linux gate operator 2026-12-03T21:53:18.9714546Z
+d67e9336af083cc6aab1d839d5a32fda510e38ac
+make=0 final-majority-write-read=0 shutdown=0 unmount=0 failed=0 skipped=0
+kernel 5/81; contracts 18/58; product 257/1712; 64 P6
+archive sha256 ba8ce6f3a4032bf6fefdcf5f53d941ea294e34a224e8e21382df62f55a836066
 
-=== RUN   TestConfirmedWatchAcrossServerArtifacts
-=== RUN   TestConfirmedWatchAcrossServerArtifacts/dokidoki-windows-amd64.exe-sync-18
-    watch_test.go:54: server SHA256 d6dc16d820f3ec2505875f21582cf8503682503bf25c21b31cb014e5c71217e5
-=== RUN   TestConfirmedWatchAcrossServerArtifacts/dokidoki-windows-amd64.exe-coalesce-4
-    watch_test.go:54: server SHA256 dc7b3313c855e679758a428e4ca8a0fadc45693edc3baf81524491ad38de7a82
-=== RUN   TestConfirmedWatchAcrossServerArtifacts/dokidoki-windows-amd64.exe-sync-2
-    watch_test.go:54: server SHA256 dc7b3313c855e679758a428e4ca8a0fadc45693edc3baf81524491ad38de7a82
-=== RUN   TestConfirmedWatchAcrossServerArtifacts/dokidoki-windows-amd64.exe-sync-1
-    watch_test.go:54: server SHA256 d6dc16d820f3ec2505875f21582cf8503682503bf25c21b31cb014e5c71217e5
---- PASS: TestConfirmedWatchAcrossServerArtifacts (2.33s)
-    --- PASS: TestConfirmedWatchAcrossServerArtifacts/dokidoki-windows-amd64.exe-sync-18 (1.78s)
-    --- PASS: TestConfirmedWatchAcrossServerArtifacts/dokidoki-windows-amd64.exe-coalesce-4 (0.13s)
-    --- PASS: TestConfirmedWatchAcrossServerArtifacts/dokidoki-windows-amd64.exe-sync-2 (0.13s)
-    --- PASS: TestConfirmedWatchAcrossServerArtifacts/dokidoki-windows-amd64.exe-sync-1 (0.15s)
-PASS
-ok  	github.com/reina0721/dokidoki/backend/tests/arch/testdata/watch-rollback	2.602s
+previous static guard 24203b2d4e94fc5383ab90ae239e27b22c7bcac71d7d8d3083ea20ee76d5e44d
 
 === RUN   TestSourceBoundaries
 --- PASS: TestSourceBoundaries (7.57s)
@@ -473,9 +323,204 @@ ok  	github.com/reina0721/dokidoki/backend/tests/arch/testdata/watch-rollback	2.
 PASS
 ok  	github.com/reina0721/dokidoki/backend/tests/arch	51.535s
 
+original-no-opt.txt
+
+=== RUN   TestWatchCommandDistribution
+    watch_confirmation_test.go:176: opt-in per-database server command measurement
+--- SKIP: TestWatchCommandDistribution (0.00s)
+PASS
+ok  	github.com/reina0721/dokidoki/backend/tests/compat	0.318s
+
+dropped-history-red.txt
+
+=== RUN   TestWatchCommandDistribution
+=== RUN   TestWatchCommandDistribution/sync
+    watch_confirmation_test.go:265: unconfirmed independent progress for independent-127: mongo: no documents in result
+{"time":"2026-12-03T16:38:21.3378287-05:00","level":"ERROR","msg":"HTTP server error","category":"fault","owner":"system.http.accept","operation":"listener","correlation_id":"b5b30ce616f74ebb4119f3e5755c0b25"}
+{"time":"2026-12-03T16:38:21.3388598-05:00","level":"ERROR","msg":"HTTP server error","category":"fault","owner":"system.http.accept","operation":"listener","correlation_id":"b5b30ce616f74ebb4119f3e5755c0b25"}
+=== RUN   TestWatchCommandDistribution/coalesce
+    watch_confirmation_test.go:265: unconfirmed independent progress for independent-127: mongo: no documents in result
+{"time":"2026-12-03T16:38:23.2198795-05:00","level":"ERROR","msg":"HTTP server error","category":"fault","owner":"system.http.accept","operation":"listener","correlation_id":"3d684626455a4b3257dddf30770aee1d"}
+{"time":"2026-12-03T16:38:23.2204037-05:00","level":"ERROR","msg":"HTTP server error","category":"fault","owner":"system.http.accept","operation":"listener","correlation_id":"3d684626455a4b3257dddf30770aee1d"}
+--- FAIL: TestWatchCommandDistribution (3.85s)
+    --- FAIL: TestWatchCommandDistribution/sync (1.97s)
+    --- FAIL: TestWatchCommandDistribution/coalesce (1.88s)
+FAIL
+FAIL	github.com/reina0721/dokidoki/backend/tests/compat	4.046s
+FAIL
+
+watch-frozen-d67e9336af08-normal.txt
+
+=== RUN   TestWatchCommandDistribution
+=== RUN   TestWatchCommandDistribution/sync
+    watch_confirmation_test.go:279: 128 shared views and 128 independent views confirmed their durable watch and history
+{"time":"2026-12-03T16:44:39.6016741-05:00","level":"ERROR","msg":"HTTP server error","category":"fault","owner":"system.http.accept","operation":"listener","correlation_id":"3b8a6f17edcfb189be24f49325995f70"}
+=== RUN   TestWatchCommandDistribution/coalesce
+    watch_confirmation_test.go:279: 128 shared views and 128 independent views confirmed their durable watch and history
+{"time":"2026-12-03T16:44:41.6552855-05:00","level":"ERROR","msg":"HTTP server error","category":"fault","owner":"system.http.accept","operation":"listener","correlation_id":"4b205e626c13eb8d5a482e85da9a91ab"}
+{"time":"2026-12-03T16:44:41.6560041-05:00","level":"ERROR","msg":"HTTP server error","category":"fault","owner":"system.http.accept","operation":"listener","correlation_id":"4b205e626c13eb8d5a482e85da9a91ab"}
+--- PASS: TestWatchCommandDistribution (4.30s)
+    --- PASS: TestWatchCommandDistribution/sync (2.24s)
+    --- PASS: TestWatchCommandDistribution/coalesce (2.06s)
+PASS
+ok  	github.com/reina0721/dokidoki/backend/tests/compat	4.528s
+
+watch-frozen-d67e9336af08-profiler.txt
+
+=== RUN   TestWatchCommandDistribution
+=== RUN   TestWatchCommandDistribution/sync
+    watch_confirmation_test.go:309: sync video-watch-records totals=map[commands:0 getmore:0 insert:0 queries:0 readLock:0 remove:0 total:128 update:128 writeLock:128]
+    watch_confirmation_test.go:360: sync video-watch-records ops=map[update:128] n=128 max-completions-per-5ms=14 server-p95-ms=0
+    watch_confirmation_test.go:309: sync browsing-histories totals=map[commands:128 getmore:0 insert:0 queries:0 readLock:0 remove:0 total:128 update:0 writeLock:128]
+    watch_confirmation_test.go:360: sync browsing-histories ops=map[findAndModify:128] n=128 max-completions-per-5ms=24 server-p95-ms=42
+    watch_confirmation_test.go:279: 128 shared views and 128 independent views confirmed their durable watch and history
+{"time":"2026-12-03T16:44:55.943572-05:00","level":"ERROR","msg":"HTTP server error","category":"fault","owner":"system.http.accept","operation":"listener","correlation_id":"7fa86294b436812202dbc4b72386c7a8"}
+{"time":"2026-12-03T16:44:55.9445746-05:00","level":"ERROR","msg":"HTTP server error","category":"fault","owner":"system.http.accept","operation":"listener","correlation_id":"7fa86294b436812202dbc4b72386c7a8"}
+=== RUN   TestWatchCommandDistribution/coalesce
+    watch_confirmation_test.go:309: coalesce video-watch-records totals=map[commands:8 getmore:0 insert:0 queries:0 readLock:8 remove:0 total:17 update:9 writeLock:9]
+    watch_confirmation_test.go:360: coalesce video-watch-records ops=map[aggregate:8 update:9] n=17 max-completions-per-5ms=2 server-p95-ms=1
+    watch_confirmation_test.go:309: coalesce browsing-histories totals=map[commands:128 getmore:0 insert:0 queries:0 readLock:0 remove:0 total:128 update:0 writeLock:128]
+    watch_confirmation_test.go:350: profiler sampled 124 of 128 individual progress writes
+    watch_confirmation_test.go:360: coalesce browsing-histories ops=map[findAndModify:124] n=124 max-completions-per-5ms=26 server-p95-ms=72
+    watch_confirmation_test.go:279: 128 shared views and 128 independent views confirmed their durable watch and history
+--- PASS: TestWatchCommandDistribution (6.53s)
+    --- PASS: TestWatchCommandDistribution/sync (3.29s)
+    --- PASS: TestWatchCommandDistribution/coalesce (3.24s)
+PASS
+ok  	github.com/reina0721/dokidoki/backend/tests/compat	6.798s
+
+=== RUN   TestConfirmedWatchAcrossServerArtifacts
+=== RUN   TestConfirmedWatchAcrossServerArtifacts/dokidoki-windows-amd64.exe-sync-18
+    watch_test.go:54: server SHA256 d6dc16d820f3ec2505875f21582cf8503682503bf25c21b31cb014e5c71217e5
+=== RUN   TestConfirmedWatchAcrossServerArtifacts/dokidoki-windows-amd64.exe-coalesce-4
+    watch_test.go:54: server SHA256 dc7b3313c855e679758a428e4ca8a0fadc45693edc3baf81524491ad38de7a82
+=== RUN   TestConfirmedWatchAcrossServerArtifacts/dokidoki-windows-amd64.exe-sync-2
+    watch_test.go:54: server SHA256 dc7b3313c855e679758a428e4ca8a0fadc45693edc3baf81524491ad38de7a82
+=== RUN   TestConfirmedWatchAcrossServerArtifacts/dokidoki-windows-amd64.exe-sync-1
+    watch_test.go:54: server SHA256 d6dc16d820f3ec2505875f21582cf8503682503bf25c21b31cb014e5c71217e5
+--- PASS: TestConfirmedWatchAcrossServerArtifacts (2.85s)
+    --- PASS: TestConfirmedWatchAcrossServerArtifacts/dokidoki-windows-amd64.exe-sync-18 (2.29s)
+    --- PASS: TestConfirmedWatchAcrossServerArtifacts/dokidoki-windows-amd64.exe-coalesce-4 (0.15s)
+    --- PASS: TestConfirmedWatchAcrossServerArtifacts/dokidoki-windows-amd64.exe-sync-2 (0.12s)
+    --- PASS: TestConfirmedWatchAcrossServerArtifacts/dokidoki-windows-amd64.exe-sync-1 (0.12s)
+PASS
+ok  	github.com/reina0721/dokidoki/backend/tests/arch/testdata/watch-rollback	3.070s
+
+=== RUN   TestSourceBoundaries
+--- PASS: TestSourceBoundaries (7.18s)
+=== RUN   TestFinalRetirement
+--- PASS: TestFinalRetirement (0.05s)
+=== RUN   TestProductionUsesOnlyNamedBindings
+--- PASS: TestProductionUsesOnlyNamedBindings (0.02s)
+=== RUN   TestNamedCatalogGuardRejectsPositionalWiring
+--- PASS: TestNamedCatalogGuardRejectsPositionalWiring (0.00s)
+=== RUN   TestNativeEmbeddingKeepsOnlyTheHistoricalSignature
+--- PASS: TestNativeEmbeddingKeepsOnlyTheHistoricalSignature (0.76s)
+=== RUN   TestNeutralPortsAndProviderNames
+    neutral_debt_test.go:65: 0 disallowed boundary findings
+--- PASS: TestNeutralPortsAndProviderNames (4.18s)
+=== RUN   TestNeutralPortExamples
+--- PASS: TestNeutralPortExamples (0.43s)
+=== RUN   TestVendorCapabilitiesAndHTTPNativeNeeds
+--- PASS: TestVendorCapabilitiesAndHTTPNativeNeeds (0.00s)
+=== RUN   TestLegacyConfigSelectorOwnership
+--- PASS: TestLegacyConfigSelectorOwnership (0.02s)
+=== RUN   TestLegacyConfigSelectorExamples
+=== RUN   TestLegacyConfigSelectorExamples/declared_legacy_sender
+=== RUN   TestLegacyConfigSelectorExamples/exact_keys_need_no_exception
+=== RUN   TestLegacyConfigSelectorExamples/missing_canonical
+=== RUN   TestLegacyConfigSelectorExamples/wrong_leaf
+=== RUN   TestLegacyConfigSelectorExamples/wrong_unit_in_same_leaf
+=== RUN   TestLegacyConfigSelectorExamples/arbitrary_secrets
+=== RUN   TestLegacyConfigSelectorExamples/wide_wildcard
+--- PASS: TestLegacyConfigSelectorExamples (0.00s)
+    --- PASS: TestLegacyConfigSelectorExamples/declared_legacy_sender (0.00s)
+    --- PASS: TestLegacyConfigSelectorExamples/exact_keys_need_no_exception (0.00s)
+    --- PASS: TestLegacyConfigSelectorExamples/missing_canonical (0.00s)
+    --- PASS: TestLegacyConfigSelectorExamples/wrong_leaf (0.00s)
+    --- PASS: TestLegacyConfigSelectorExamples/wrong_unit_in_same_leaf (0.00s)
+    --- PASS: TestLegacyConfigSelectorExamples/arbitrary_secrets (0.00s)
+    --- PASS: TestLegacyConfigSelectorExamples/wide_wildcard (0.00s)
+=== RUN   TestSelectedResourceOwnership
+--- PASS: TestSelectedResourceOwnership (0.56s)
+=== RUN   TestQuadrantRequirementsAndContributions
+=== RUN   TestQuadrantRequirementsAndContributions/datamaintain
+    quadrant_graph_test.go:280: selected 24 units, edge counts map[contributes:19 optional-empty:1 requires:23]
+=== RUN   TestQuadrantRequirementsAndContributions/maildeliveryops
+    quadrant_graph_test.go:280: selected 5 units, edge counts map[optional-empty:1 requires:3]
+=== RUN   TestQuadrantRequirementsAndContributions/minimal
+    quadrant_graph_test.go:280: selected 0 units, edge counts map[]
+=== RUN   TestQuadrantRequirementsAndContributions/serverfull
+    quadrant_graph_test.go:280: selected 120 units, edge counts map[after:1 contributes:45 requires:360]
+=== RUN   TestQuadrantRequirementsAndContributions/videoindexops
+    quadrant_graph_test.go:280: selected 5 units, edge counts map[optional-empty:1 requires:5]
+=== RUN   TestQuadrantRequirementsAndContributions/videoindexworker
+    quadrant_graph_test.go:280: selected 11 units, edge counts map[optional-empty:3 requires:14]
+--- PASS: TestQuadrantRequirementsAndContributions (3.65s)
+    --- PASS: TestQuadrantRequirementsAndContributions/datamaintain (0.88s)
+    --- PASS: TestQuadrantRequirementsAndContributions/maildeliveryops (0.29s)
+    --- PASS: TestQuadrantRequirementsAndContributions/minimal (0.25s)
+    --- PASS: TestQuadrantRequirementsAndContributions/serverfull (0.22s)
+    --- PASS: TestQuadrantRequirementsAndContributions/videoindexops (0.19s)
+    --- PASS: TestQuadrantRequirementsAndContributions/videoindexworker (0.20s)
+=== RUN   TestQuadrantGraphExamples
+--- PASS: TestQuadrantGraphExamples (0.00s)
+=== RUN   TestBusinessResultGuardExamples
+--- PASS: TestBusinessResultGuardExamples (0.21s)
+=== RUN   TestBusinessResultsStayInsideDomain
+=== RUN   TestBusinessResultsStayInsideDomain/community/blocking
+=== RUN   TestBusinessResultsStayInsideDomain/community/feed
+=== RUN   TestBusinessResultsStayInsideDomain/community/feedgroups
+=== RUN   TestBusinessResultsStayInsideDomain/community/feedmongo
+=== RUN   TestBusinessResultsStayInsideDomain/community/relationships
+=== RUN   TestBusinessResultsStayInsideDomain/identity/accounts
+=== RUN   TestBusinessResultsStayInsideDomain/identity/avatars
+=== RUN   TestBusinessResultsStayInsideDomain/identity/invitations
+=== RUN   TestBusinessResultsStayInsideDomain/identity/profiles
+=== RUN   TestBusinessResultsStayInsideDomain/identity/rbac
+=== RUN   TestBusinessResultsStayInsideDomain/identity/verification
+=== RUN   TestBusinessResultsStayInsideDomain/library/favorites
+=== RUN   TestBusinessResultsStayInsideDomain/library/history
+=== RUN   TestBusinessResultsStayInsideDomain/site/greeting
+=== RUN   TestBusinessResultsStayInsideDomain/site/probes
+=== RUN   TestBusinessResultsStayInsideDomain/site/stagingsecrets
+=== RUN   TestBusinessResultsStayInsideDomain/video/comments
+=== RUN   TestBusinessResultsStayInsideDomain/video/danmaku
+=== RUN   TestBusinessResultsStayInsideDomain/video/tags
+=== RUN   TestBusinessResultsStayInsideDomain/video/videos
+=== RUN   TestBusinessResultsStayInsideDomain/video/votes
+=== NAME  TestBusinessResultsStayInsideDomain
+    semantic_guard_test.go:374: checked 21 production domain leaves and 467 Go files
+--- PASS: TestBusinessResultsStayInsideDomain (2.12s)
+    --- PASS: TestBusinessResultsStayInsideDomain/community/blocking (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/community/feed (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/community/feedgroups (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/community/feedmongo (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/community/relationships (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/identity/accounts (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/identity/avatars (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/identity/invitations (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/identity/profiles (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/identity/rbac (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/identity/verification (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/library/favorites (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/library/history (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/site/greeting (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/site/probes (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/site/stagingsecrets (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/video/comments (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/video/danmaku (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/video/tags (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/video/videos (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/video/votes (0.00s)
+=== RUN   TestBindingAndRuntimeTypes
+--- PASS: TestBindingAndRuntimeTypes (3.07s)
+PASS
+ok  	github.com/reina0721/dokidoki/backend/tests/arch	22.439s
+
 {
-  "oldSHA": "85e0c8db98c16bf7d3d33049cbf0ff081be453e5",
-  "newSHA": "e7c5bc7d6c6f62755f0e841096fd63a2183a5f03",
+  "oldSHA": "e7c5bc7d6c6f62755f0e841096fd63a2183a5f03",
+  "newSHA": "d67e9336af083cc6aab1d839d5a32fda510e38ac",
   "identicalBinaryPaths": 15,
   "distinctBinaryPaths": 0,
   "receiptsNewOnly": 3,
