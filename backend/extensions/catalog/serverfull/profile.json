@@ -6,6 +6,7 @@
     "domains.accounts.identifier",
     "domains.accounts.passwords",
     "domains.accounts.registration",
+    "domains.accounts.session-proof",
     "domains.accounts.setup",
     "domains.accounts.store",
     "domains.accounts.subject",
@@ -40,6 +41,7 @@
     "domains.profiles.setup",
     "domains.rbac.http",
     "domains.rbac.path",
+    "domains.rbac.path-proof",
     "domains.rbac.setup",
     "domains.relationships.http",
     "domains.relationships.read",
@@ -72,6 +74,7 @@
     "integrations.cfstream.create",
     "integrations.elasticvideo.index",
     "integrations.smtp.delivery",
+    "platform.audit.log-control",
     "platform.audit.recorder",
     "platform.expression.renderer",
     "platform.patterncheck.classify",
@@ -94,7 +97,6 @@
     "system.outboundhttp.client",
     "system.primitives.clock",
     "system.primitives.random",
-    "system.telemetry.control",
     "system.telemetry.logger"
   ]
 }

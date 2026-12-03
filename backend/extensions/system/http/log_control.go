@@ -110,3 +110,30 @@ func RegisterLogControl(in ControlInputs) error {
 	})
 	return registerHTTPListener(in.Units, Settings{Address: in.Settings.address, TLSMode: "direct", Certificate: in.Settings.cert}, mux, in.Logger, owner, nil, in.Settings.authorities)
 }
+
+type Commands struct{ command audit.LevelCommand }
+
+func NewCommands() *Commands                         { return &Commands{} }
+func (*Commands) Identity(audit.LevelCommand) string { return "level" }
+func (c *Commands) AddCommand(cmd audit.LevelCommand) error {
+	if cmd == nil || c.command != nil {
+		return errors.New("missing or duplicate log command")
+	}
+	c.command = cmd
+	return nil
+}
+
+type ListenerInputs struct {
+	Units    spi.UnitSink
+	Settings PrivateControl
+	Logger   *slog.Logger
+	Commands *Commands
+}
+
+func BindLogListener(in ListenerInputs) error {
+	var control LevelControl
+	if in.Commands != nil {
+		control = in.Commands.command
+	}
+	return RegisterLogControl(ControlInputs{Units: in.Units, Settings: in.Settings, Logger: in.Logger, Control: control})
+}

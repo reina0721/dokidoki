@@ -81,7 +81,7 @@
     },
     {
       "id": "system.http.log-control",
-      "register": "RegisterLogControl",
+      "register": "BindLogListener",
       "load": "LoadLogControl",
       "config": [
         "LOG_CONTROL_LISTEN",
@@ -94,16 +94,23 @@
           "name": "telemetry.logger",
           "range": "1.0",
           "to": "in.Logger"
-        },
-        {
-          "name": "telemetry.level-control",
-          "range": "1.0",
-          "to": "in.Control"
         }
       ],
       "unitSink": "in.Units",
       "settings": "in.Settings",
-      "loadMode": "section"
+      "loadMode": "section",
+      "accepts": [
+        {
+          "slot": "http.private.log-command",
+          "major": 1,
+          "afterContributors": true,
+          "cardinality": "0..1",
+          "factory": "NewCommands",
+          "method": "AddCommand",
+          "identity": "Identity",
+          "to": "in.Commands"
+        }
+      ]
     }
   ]
 }

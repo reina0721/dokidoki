@@ -79,6 +79,9 @@ func validateDeclaration(format int, d spi.Declaration) error {
 	for i, group := range [][]spi.Contribution{d.Contributes, d.Accepts} {
 		var slots []string
 		for _, s := range group {
+			if s.Cardinality != "" && (i != 1 || format != spi.NamedFormat || s.Cardinality != "1" && s.Cardinality != "0..1") {
+				return fmt.Errorf("slot %s: cardinality %q requires a v2 receiver and 1 or 0..1", s.Slot, s.Cardinality)
+			}
 			if s.Factory != "" || s.Method != "" || s.Identity != "" || s.OwnedMethod != "" {
 				if i != 1 || !token.IsIdentifier(s.Factory) || !token.IsExported(s.Factory) || !token.IsIdentifier(s.Method) || !token.IsExported(s.Method) || !token.IsIdentifier(s.Identity) || !token.IsExported(s.Identity) {
 					return fmt.Errorf("slot %s has invalid receiver factory or methods", s.Slot)
@@ -186,6 +189,8 @@ func selectUnits(p spi.Profile, available map[string]sourceUnit) (Resolution, er
 	var selectionErrors []error
 	byKey := map[string][]provider{}
 	waiting := map[string]bool{}
+	single := map[string][]string{}
+	required := map[string]bool{}
 	for _, id := range ids {
 		u, ok := available[id]
 		if !ok {
@@ -209,6 +214,10 @@ func selectUnits(p spi.Profile, available map[string]sourceUnit) (Resolution, er
 			}
 			r.Hosts[k] = id
 			waiting[k] = s.AfterContributors
+			if s.Cardinality != "" {
+				single[k] = nil
+				required[k] = s.Cardinality == "1"
+			}
 		}
 	}
 	for _, k := range slices.Sorted(maps.Keys(p.Providers)) {
@@ -275,6 +284,20 @@ func selectUnits(p spi.Profile, available map[string]sourceUnit) (Resolution, er
 			if waiting[k] {
 				edge(id, to, to+".accepts("+k+")")
 			}
+			if _, one := single[k]; one {
+				if len(c.IDs) != 1 {
+					selectionErrors = append(selectionErrors, fmt.Errorf("unit %s: %s requires one declared item for %s, got %d", id, to, k, len(c.IDs)))
+				}
+				single[k] = append(single[k], id)
+			}
+		}
+	}
+	for _, k := range slices.Sorted(maps.Keys(single)) {
+		owners := single[k]
+		if required[k] && len(owners) != 1 {
+			selectionErrors = append(selectionErrors, fmt.Errorf("unit %s requires exactly one contributor for %s, selected %v", r.Hosts[k], k, owners))
+		} else if len(owners) > 1 {
+			selectionErrors = append(selectionErrors, fmt.Errorf("unit %s accepts at most one contributor for %s, selected %v", r.Hosts[k], k, owners))
 		}
 	}
 	if err := errors.Join(selectionErrors...); err != nil {

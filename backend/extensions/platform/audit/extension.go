@@ -36,6 +36,11 @@ func BindClock(in RecorderInputs) (result port.Recorder, err error) {
 	return &recorder{sink: in.Sink, log: in.Logger, clock: in.Clock}, nil
 }
 
+func (r *recorder) Enabled() bool {
+	state, ok := r.sink.(interface{ Enabled() bool })
+	return !ok || state.Enabled()
+}
+
 func (r *recorder) Record(ctx context.Context, event port.Event) (err error) {
 	defer func() {
 		if recover() != nil {
@@ -43,7 +48,7 @@ func (r *recorder) Record(ctx context.Context, event port.Event) (err error) {
 			err = port.ErrUnconfirmed
 		}
 	}()
-	if state, ok := r.sink.(interface{ Enabled() bool }); ok && !state.Enabled() {
+	if !r.Enabled() {
 		return port.ErrDisabled
 	}
 	info, _ := operation.From(ctx)

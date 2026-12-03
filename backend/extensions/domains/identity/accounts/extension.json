@@ -284,6 +284,27 @@
           ]
         }
       ]
+    },
+    {
+      "id": "domains.accounts.session-proof",
+      "register": "ContributeSession",
+      "requires": [
+        {
+          "name": "accounts.subject",
+          "range": "1.0",
+          "to": "in.Source"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "sessionguard.sessions",
+          "major": 1,
+          "ids": [
+            "session"
+          ],
+          "to": "in.Proofs"
+        }
+      ]
     }
   ]
 }

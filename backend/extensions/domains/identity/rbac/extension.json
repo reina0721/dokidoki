@@ -153,6 +153,27 @@
           ]
         }
       ]
+    },
+    {
+      "id": "domains.rbac.path-proof",
+      "register": "ContributePath",
+      "requires": [
+        {
+          "name": "rbac.path",
+          "range": "1.0",
+          "to": "in.Source"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "sessionguard.paths",
+          "major": 1,
+          "ids": [
+            "path"
+          ],
+          "to": "in.Proofs"
+        }
+      ]
     }
   ]
 }

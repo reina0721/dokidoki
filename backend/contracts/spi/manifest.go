@@ -64,6 +64,9 @@ type Contribution struct {
 	Slot  string   `json:"slot"`
 	Major uint16   `json:"major"`
 	IDs   []string `json:"ids,omitempty"`
+	// Cardinality bounds a named receiver to one declared item ("1" or
+	// "0..1"). An omitted bound accepts multiple contributors.
+	Cardinality string `json:"cardinality,omitempty" manifestMin:"2"`
 	// AfterContributors on the accepting unit delays its lifecycle until all
 	// selected contributors are ready. Passive preparations leave it false.
 	AfterContributors bool `json:"afterContributors,omitempty"`

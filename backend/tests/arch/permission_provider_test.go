@@ -84,7 +84,7 @@ func editPermissionJSON[T any](t *testing.T, path string, edit func(*T)) {
 }
 
 func TestFullProfileRequiresPathPermissionBeforeIO(t *testing.T) {
-	for _, mode := range []string{"matching", "removed", "incompatible"} {
+	for _, mode := range []string{"matching", "removed", "incompatible", "missing contribution", "incompatible contribution"} {
 		t.Run(mode, func(t *testing.T) {
 			f := platformCheckout(t, "matrix4-rbac-"+mode)
 			copyFrom := filepath.Join(f.root, "tests/arch/testdata/permissionprobe")
@@ -122,6 +122,22 @@ func TestFullProfileRequiresPathPermissionBeforeIO(t *testing.T) {
 						}
 					}
 					t.Fatal("missing provider")
+				})
+			}
+			if mode == "missing contribution" {
+				editPermissionJSON(t, filepath.Join(f.dir, "extensions/catalog/serverfull/profile.json"), func(p *spi.Profile) {
+					p.Selected = slices.DeleteFunc(p.Selected, func(id string) bool { return id == "domains.rbac.path-proof" })
+				})
+			}
+			if mode == "incompatible contribution" {
+				editPermissionJSON(t, filepath.Join(f.dir, leaf, "extension.json"), func(m *spi.Manifest) {
+					for i := range m.Units {
+						if m.Units[i].ID == "domains.rbac.path-proof" {
+							m.Units[i].Contributes[0].Major = 2
+							return
+						}
+					}
+					t.Fatal("missing contributed path proof")
 				})
 			}
 			for file := range f.catalogs() {
@@ -169,7 +185,11 @@ func TestFullProfileRequiresPathPermissionBeforeIO(t *testing.T) {
 					}
 				}
 				for _, response := range []string{strict, string(runtime)} {
-					for _, token := range []string{"serverfull", "platform.sessionguard", "rbac.path@1", "candidates"} {
+					evidence := []string{"serverfull", "domains.rbac.path-proof", "rbac.path@1", "candidates"}
+					if strings.Contains(mode, "contribution") {
+						evidence = []string{"serverfull", "platform.sessionguard", "sessionguard.paths@1", "exactly one contributor"}
+					}
+					for _, token := range evidence {
 						if !strings.Contains(response, token) {
 							t.Fatalf("missing %q: %s", token, response)
 						}

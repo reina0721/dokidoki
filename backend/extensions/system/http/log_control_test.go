@@ -27,6 +27,8 @@ func (s controlSection) Lookup(k string) (string, bool) { v, ok := s[k]; return 
 
 type controlFunc func(context.Context, audit.Reference, string, time.Duration) error
 
+func (f controlFunc) Available() bool { return f != nil }
+
 func (f controlFunc) Change(c context.Context, a audit.Reference, v string, d time.Duration) error {
 	return f(c, a, v, d)
 }
@@ -71,7 +73,14 @@ func TestPrivateControlUsesVerifiedTLSIdentity(t *testing.T) {
 		return nil
 	})
 	var out capturedUnit
-	if err := RegisterLogControl(ControlInputs{Units: &out, Settings: cfg, Logger: log, Control: change}); err != nil {
+	commands := NewCommands()
+	if err := commands.AddCommand(change); err != nil {
+		t.Fatal(err)
+	}
+	if err := commands.AddCommand(change); err == nil {
+		t.Fatal("duplicate private command accepted")
+	}
+	if err := BindLogListener(ListenerInputs{Units: &out, Settings: cfg, Logger: log, Commands: commands}); err != nil {
 		t.Fatal(err)
 	}
 	app, err := host.New(host.Plan{Units: []host.Unit{out.unit}}, host.Options{})
@@ -124,6 +133,25 @@ func TestPrivateControlUsesVerifiedTLSIdentity(t *testing.T) {
 	s["LOG_CONTROL_LISTEN"] = "0.0.0.0:3456"
 	if _, err = LoadLogControl(t.Context(), s); err == nil {
 		t.Fatal("public listener accepted")
+	}
+}
+
+func TestPrivateListenerRequiresCommandOnlyWhenEnabled(t *testing.T) {
+	var out capturedUnit
+	input := ListenerInputs{Units: &out, Logger: slog.Default(), Commands: NewCommands()}
+	if err := BindLogListener(input); err != nil || out.unit.ID != "system.http.log-control" {
+		t.Fatal(out.unit.ID, err)
+	}
+	out = capturedUnit{}
+	input.Settings.address = "127.0.0.1:0"
+	if err := BindLogListener(input); err == nil || out.unit.ID != "" {
+		t.Fatal("configured listener accepted a missing command", err)
+	}
+	if err := input.Commands.AddCommand(controlFunc(nil)); err != nil {
+		t.Fatal(err)
+	}
+	if err := BindLogListener(input); err == nil || out.unit.ID != "" {
+		t.Fatal("configured listener accepted unavailable audit", err)
 	}
 }
 

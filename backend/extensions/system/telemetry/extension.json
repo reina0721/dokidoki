@@ -26,39 +26,6 @@
       "unitSink": "in.Units",
       "settings": "in.Level",
       "loadMode": "section"
-    },
-    {
-      "id": "system.telemetry.control",
-      "register": "RegisterControl",
-      "requires": [
-        {
-          "name": "telemetry.level-binding",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.LevelBinding"
-        },
-        {
-          "name": "telemetry.logger",
-          "range": "1.0",
-          "to": "in.Logger"
-        },
-        {
-          "name": "audit.recorder",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Recorder"
-        }
-      ],
-      "provides": [
-        {
-          "name": "telemetry.level-control",
-          "version": "1.0.0",
-          "from": "controller"
-        }
-      ],
-      "unitSink": "in.Units"
     }
   ]
 }

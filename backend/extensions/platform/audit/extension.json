@@ -31,6 +31,42 @@
           "version": "1.0.0"
         }
       ]
+    },
+    {
+      "id": "platform.audit.log-control",
+      "register": "ContributeLogControl",
+      "unitSink": "in.Units",
+      "requires": [
+        {
+          "name": "telemetry.level-binding",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Binding"
+        },
+        {
+          "name": "telemetry.logger",
+          "range": "1.0",
+          "to": "in.Logger"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Recorder"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "http.private.log-command",
+          "major": 1,
+          "ids": [
+            "level"
+          ],
+          "to": "in.Commands"
+        }
+      ]
     }
   ]
 }

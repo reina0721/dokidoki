@@ -4,7 +4,9 @@
   "selected": [
     "domains.accounts.fixture-inputs",
     "domains.accounts.http",
+    "domains.accounts.session-proof",
     "domains.probes.fixture-routes",
+    "domains.rbac.path-proof",
     "domains.stagingsecrets.fixture-reader",
     "domains.stagingsecrets.http",
     "platform.sessionguard",

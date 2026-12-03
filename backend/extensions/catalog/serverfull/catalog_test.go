@@ -83,6 +83,7 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 		"domains.accounts.identifier",
 		"domains.accounts.passwords",
 		"domains.accounts.registration",
+		"domains.accounts.session-proof",
 		"domains.accounts.setup",
 		"domains.accounts.store",
 		"domains.accounts.subject",
@@ -117,6 +118,7 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 		"domains.profiles.setup",
 		"domains.rbac.http",
 		"domains.rbac.path",
+		"domains.rbac.path-proof",
 		"domains.rbac.setup",
 		"domains.relationships.http",
 		"domains.relationships.read",
@@ -149,6 +151,7 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 		"integrations.cfstream.create",
 		"integrations.elasticvideo.index",
 		"integrations.smtp.delivery",
+		"platform.audit.log-control",
 		"platform.audit.recorder",
 		"platform.expression.renderer",
 		"platform.patterncheck.classify",
@@ -171,7 +174,6 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 		"system.outboundhttp.client",
 		"system.primitives.clock",
 		"system.primitives.random",
-		"system.telemetry.control",
 		"system.telemetry.logger",
 	}
 	if got := slices.Sorted(maps.Keys(graph.Units)); !slices.Equal(got, want) {
@@ -180,8 +182,11 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 	for slot, owner := range map[string]string{
 		"transport.http.routes@1": "system.http.accept", "transport.http.layers@1": "system.http.accept",
 		"transport.http.probes@1": "domains.probes.http", "mongo.setup@1": "system.mongo.pool",
-		"validation.rules@1":     "platform.validation.dto",
-		"expression.resources@1": "platform.expression.renderer",
+		"validation.rules@1":         "platform.validation.dto",
+		"expression.resources@1":     "platform.expression.renderer",
+		"sessionguard.sessions@1":    "platform.sessionguard",
+		"sessionguard.paths@1":       "platform.sessionguard",
+		"http.private.log-command@1": "system.http.log-control",
 	} {
 		if got := graph.Hosts[slot]; got != owner {
 			t.Errorf("%s has receiver %s, want %s", slot, got, owner)
@@ -202,8 +207,9 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 		{"platform.webpolicy", "webpolicy.request-source@1", "platform.webpolicy.admission"},
 		{"platform.audit.recorder", "audit.sink@1", "system.auditstore.sink"},
 		{"system.auditstore.sink", "telemetry.observe@1", "system.observability.runtime"},
-		{"system.telemetry.control", "audit.recorder@1", "platform.audit.recorder"},
-		{"system.http.log-control", "telemetry.level-control@1", "system.telemetry.control"},
+		{"platform.audit.log-control", "audit.recorder@1", "platform.audit.recorder"},
+		{"domains.accounts.session-proof", "accounts.subject@1", "domains.accounts.subject"},
+		{"domains.rbac.path-proof", "rbac.path@1", "domains.rbac.path"},
 		{"domains.videos.management-http", "mongo.database@1", "system.mongo.pool"},
 		{"domains.videos.management-http", "videos.index-intents@1", "domains.videos.index-intents"},
 		{"domains.videos.index-preparation", "elasticvideo.write@1", "integrations.elasticvideo.index"},

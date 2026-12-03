@@ -10,7 +10,7 @@
   "units": [
     {
       "id": "platform.sessionguard",
-      "register": "BindAdmission",
+      "register": "BindProofs",
       "provides": [
         {
           "from": "result",
@@ -20,23 +20,41 @@
       ],
       "requires": [
         {
-          "to": "in.Subjects",
-          "name": "accounts.subject",
-          "range": "1.0"
-        },
-        {
-          "to": "in.Permissions",
-          "name": "rbac.path",
-          "range": "1.0"
-        },
-        {
           "to": "in.Audit",
           "name": "audit.recorder",
           "range": "1.0",
           "optional": true,
           "fallback": "empty"
         },
-        {"to": "in.Admission", "name":"admission.policy","range":"1.0","optional":true,"fallback":"empty"}
+        {
+          "to": "in.Admission",
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        }
+      ],
+      "accepts": [
+        {
+          "slot": "sessionguard.sessions",
+          "major": 1,
+          "afterContributors": true,
+          "cardinality": "1",
+          "factory": "NewSessions",
+          "method": "AddSession",
+          "identity": "Identity",
+          "to": "in.Sessions"
+        },
+        {
+          "slot": "sessionguard.paths",
+          "major": 1,
+          "afterContributors": true,
+          "cardinality": "1",
+          "factory": "NewPaths",
+          "method": "AddPath",
+          "identity": "Identity",
+          "to": "in.Paths"
+        }
       ]
     },
     {
