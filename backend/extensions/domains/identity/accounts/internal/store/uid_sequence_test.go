@@ -10,10 +10,10 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func TestUIDSequenceEmbeddingAndSelectedAdapterShareOneCounter(t *testing.T) {
+func TestUIDAllocatorsShareOneCounterInTheirTransactions(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	source := mongoadapters.ForDatabase(db)
-	stores := []*Store{New(source, source), NewWithSequence(source, source, source)}
+	stores := []*Store{New(source, source), New(source, source)}
 	rollback := errors.New("undo")
 	if _, err := db.Collection("user-auths").InsertOne(ctx, bson.M{"uid": int64(900)}); err != nil {
 		t.Fatal(err)
@@ -49,6 +49,14 @@ func TestUIDSequenceEmbeddingAndSelectedAdapterShareOneCounter(t *testing.T) {
 	const last int64 = 1<<53 - 1
 	if _, err := db.Collection("sequence-values").UpdateOne(ctx, bson.M{"_id": "user"}, bson.M{"$set": bson.M{"sequenceValue": last}}); err != nil {
 		t.Fatal(err)
+	}
+	if err := source.Within(ctx, func(tx context.Context) error {
+		canceled, stop := context.WithCancel(tx)
+		stop()
+		_, err := stores[0].NextUID(canceled)
+		return err
+	}); !errors.Is(err, context.Canceled) {
+		t.Fatal("allocation lost the caller's cancellation", err)
 	}
 	if err := source.Within(ctx, func(tx context.Context) error {
 		n, err := stores[1].NextUID(tx)

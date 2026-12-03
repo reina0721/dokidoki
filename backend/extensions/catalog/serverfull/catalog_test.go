@@ -282,7 +282,6 @@ func TestFullPrimitiveConsumers(t *testing.T) {
 		consumers            []string
 	}{
 		{"mongo.sequence@1", "system.mongo.adapters", []string{
-			"domains.accounts.store",
 			"domains.comments.http",
 			"domains.favorites.http",
 			"domains.tags.http",

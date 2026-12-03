@@ -120,8 +120,7 @@
           "to": "in.Transactions",
           "name": "transaction.within",
           "range": "1.0"
-        },
-        {"to": "in.Sequence", "name":"mongo.sequence","range":"1.0","optional":true,"fallback":"empty"}
+        }
       ],
       "provides": [
         {

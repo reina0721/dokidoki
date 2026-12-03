@@ -3,7 +3,6 @@
 5	contracts/infra/naturalkey/digest.go	Provider	driver-shaped identity	StableDocumentID
 5	contracts/infra/naturalkey/digest.go	Resolve	driver-shaped identity	StableDocumentID
 5	extensions/domains/community/feedgroups/extension.json	domains.feedgroups.http	storage transition consumer	mongo.stable-key
-5	extensions/domains/identity/accounts/extension.json	domains.accounts.store	storage transition consumer	mongo.sequence
 5	extensions/domains/library/favorites/extension.json	domains.favorites.http	storage transition consumer	mongo.sequence
 5	extensions/domains/library/history/extension.json	domains.history.http	storage transition consumer	mongo.stable-key
 5	extensions/domains/library/history/extension.json	domains.history.watch	storage transition consumer	mongo.stable-key
@@ -101,7 +100,6 @@
 6	extensions/domains/identity/accounts/persistence.go	Preparation	native use	go.mongodb.org/mongo-driver/v2/mongo.Database
 6	extensions/domains/identity/accounts/persistence.go	RegisterStore	native signature	go.mongodb.org/mongo-driver/v2/mongo.Database
 6	extensions/domains/identity/accounts/persistence.go	RegisterSubject	native signature	go.mongodb.org/mongo-driver/v2/bson.M, go.mongodb.org/mongo-driver/v2/mongo.Collection, go.mongodb.org/mongo-driver/v2/mongo.Database, go.mongodb.org/mongo-driver/v2/mongo.Pipeline, go.mongodb.org/mongo-driver/v2/mongo/options.Lister
-6	extensions/domains/identity/accounts/persistence.go	Sequence	native signature	go.mongodb.org/mongo-driver/v2/mongo.Database
 6	extensions/domains/identity/accounts/persistence.go	SetupSink	native signature	go.mongodb.org/mongo-driver/v2/mongo.Database
 6	extensions/domains/identity/invitations/api/projections.go	ProfileProjection	native signature	go.mongodb.org/mongo-driver/v2/mongo.Pipeline
 6	extensions/domains/identity/invitations/api/projections.go	ProfileProjection	native use	go.mongodb.org/mongo-driver/v2/mongo.Pipeline

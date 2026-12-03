@@ -29,7 +29,6 @@ func RegisterSetups(in SetupInputs) error {
 }
 
 type DocumentReader = store.DocumentReader
-type Sequence = store.Sequence
 
 type SubjectInputs struct {
 	Database  api.Database
@@ -66,7 +65,6 @@ func RegisterStore(db api.Database, tx transaction.Transactor) (api.CredentialSt
 type StoreInputs struct {
 	Database     api.Database
 	Transactions transaction.Transactor
-	Sequence     Sequence
 }
 
 type StoreOutputs struct {
@@ -79,7 +77,7 @@ type StoreOutputs struct {
 }
 
 func BindStore(in StoreInputs) (result StoreOutputs, err error) {
-	s := store.NewWithSequence(in.Database, in.Transactions, in.Sequence)
+	s := store.New(in.Database, in.Transactions)
 	return StoreOutputs{
 		Credentials:      s,
 		Factors:          s,
