@@ -20,9 +20,10 @@ import (
 	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 )
 
-// These are independent fragments of the frozen HTTP/mail output. First prove
-// each is linked into the actual full product; a missing control invalidates the test.
+// The HTTP and mail leaves own frozen wire fragments. Assets has no route or public copy;
+// its transaction diagnostic is an independent positive control for physical removal.
 var domainCopyMarkers = map[string]string{
+	"assets":         "media signing requires its own committed reservation",
 	"blocking":       "获取黑名单失败，查询数据失败",
 	"feed":           "获取动态内容失败，参数不合法",
 	"feedgroups":     "失败，更新的动态列表不存在或者不是由当前用户创建",
@@ -52,9 +53,9 @@ func TestDomainExpressionPhysicalRemoval(t *testing.T) {
 		t.Fatal(err)
 	}
 	fullDeps := strings.Fields(string(f.command("full dependencies", "go", []string{"list", "-deps", "./cmd/server"}, 0)))
-	dirs := expressionManifests(t, f.dir)
+	dirs := domainRemovalManifests(t, f.dir)
 	if len(dirs) != len(domainCopyMarkers) {
-		t.Fatalf("domain markers %d do not cover %d expression owners", len(domainCopyMarkers), len(dirs))
+		t.Fatalf("domain markers %d do not cover %d owners with a wire or asset-journal marker", len(domainCopyMarkers), len(dirs))
 	}
 	mainSource, err := os.ReadFile(filepath.Join(f.root, "tests/arch/testdata/favoritesremoval/plan/main.go"))
 	if err != nil {
@@ -104,7 +105,7 @@ func TestDomainExpressionPhysicalRemoval(t *testing.T) {
 				t.Fatal(err)
 			}
 			if bytes.Contains(data, []byte(marker)) {
-				t.Fatalf("removed %s retained its HTTP resource %q", owner, marker)
+				t.Fatalf("removed %s retained its owned resource %q", owner, marker)
 			}
 			deps := strings.Fields(string(cut.command("cut dependencies", "go", []string{"list", "-deps", "./cmd/copycut"}, 0)))
 			if linkedDomain(deps, owner) {
@@ -125,7 +126,7 @@ func TestDomainExpressionPhysicalRemoval(t *testing.T) {
 		}
 	}
 }
-func expressionManifests(t *testing.T, module string) []string {
+func domainRemovalManifests(t *testing.T, module string) []string {
 	t.Helper()
 	paths, err := filepath.Glob(filepath.Join(module, "extensions/domains/*/*/extension.json"))
 	if err != nil {
@@ -139,6 +140,11 @@ func expressionManifests(t *testing.T, module string) []string {
 		}
 		found := false
 		for _, unit := range manifest.Units {
+			for _, capability := range unit.Provides {
+				if capability.Name == "assets.journal" {
+					found = true
+				}
+			}
 			for _, contribution := range unit.Contributes {
 				if contribution.Slot == "transport.http.routes" {
 					found = true

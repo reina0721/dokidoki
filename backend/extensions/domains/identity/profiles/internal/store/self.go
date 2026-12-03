@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
@@ -23,7 +24,12 @@ type AccountProjection interface {
 	LookupPublicProfile(context.Context, int64) (map[string]any, error)
 }
 type InvitationProjection interface{ InvitationProfileProjection() mongo.Pipeline }
+type AssetReferences interface {
+	Attach(ctx context.Context, owner, purpose, entity, slot, name string) error
+}
 type Profiles struct {
+	References  AssetReferences
+	Tx          transaction.Transactor
 	Clock       clock.Source
 	Adapter     Documents
 	Database    Source

@@ -198,6 +198,15 @@ func TestFeedGroupRoutesMongo(t *testing.T) {
 	if signed["signedUrl"] != "https://upload.example.test/signed" || !strings.HasPrefix(signed["fileName"].(string), "feed-group-cover-alice-") {
 		t.Fatal(signed)
 	}
+	call("POST", "createOrEditFeedGroupInfo", map[string]any{"feedGroupUuid": id, "feedGroupName": "with-cover", "feedGroupCustomCoverUrl": signed["fileName"]}, own, true)
+	assertCover := func(want int64) {
+		t.Helper()
+		n, e := db.Collection("media-asset-references").CountDocuments(ctx, bson.M{"_id.entity": "group/" + id, "owner": "alice", "purpose": "group-cover", "source": "pending"})
+		if e != nil || n != want {
+			t.Fatal("group cover reference", n, want, e)
+		}
+	}
+	assertCover(1)
 	emptySigner := fixtures.Start(t, "dev", db)
 	status, body = request(t, emptySigner, "GET", "/feed/getFeedGroupCoverUploadSignedUrl", "", own)
 	if status != 204 || len(body) != 0 {
@@ -219,6 +228,7 @@ func TestFeedGroupRoutesMongo(t *testing.T) {
 	if out["message"] != "管理员通过动态分组信息更新审核成功" || len(list(own)) != 0 {
 		t.Fatal(out)
 	}
+	assertCover(0)
 	call("DELETE", "deleteFeedGroup", group("seed-on-edit"), other, true)
 	if len(list(other)) != 0 {
 		t.Fatal("owner deletion failed")

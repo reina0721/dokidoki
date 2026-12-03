@@ -14,21 +14,21 @@ type CoverIdentity = httpapi.CoverIdentity
 type TransferCookies = httpapi.TransferCookies
 type CoverJSON = httpapi.CoverJSON
 type CoverSigner = httpapi.CoverSigner
-type StreamCreator = transfers.Creator
 
+type OwnedCreator = transfers.OwnedCreator
 type TransfersInputs struct {
+	Owned       OwnedCreator
 	Routes      transport.Routes
 	Guard       TransferGuard
 	Identity    CoverIdentity
 	Cookies     TransferCookies
 	JSON        CoverJSON
 	CoverImages CoverSigner
-	Stream      StreamCreator
 	Admission   admission.Policy
 }
 
 func BindTransfers(in TransfersInputs) error {
-	stream := transfers.Stream{Creator: in.Stream, Numbers: in.Cookies}
+	stream := transfers.Stream{Owned: in.Owned, Numbers: in.Cookies}
 	for _, item := range []struct {
 		method, path string
 		handle       http.HandlerFunc

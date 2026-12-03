@@ -5,6 +5,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/publication"
+	"strconv"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -33,8 +34,13 @@ type UploaderProfiles interface {
 	CheckUploader(context.Context, string) error
 }
 
+type AssetReferences interface {
+	Attach(context.Context, string, string, string, string, string) error
+	Mark(context.Context, string, string) error
+}
 type Writer struct {
-	IDs interface {
+	References AssetReferences
+	IDs        interface {
 		AllocateVideoID(context.Context) (int64, error)
 	}
 	Clock    clock.Source
@@ -77,7 +83,19 @@ func (w Writer) SaveVideoUpload(ctx context.Context, uid int64, token string, su
 
 		document["videoId"], document["uploaderId"], document["uploaderUUID"] = id, uid, uuid
 		_, err = w.DB.Database().Collection("videos").InsertOne(tx, document)
-		return err
+		if err != nil || w.References == nil {
+			return err
+		}
+		owner, entity := strconv.FormatInt(uid, 10), "video/"+strconv.FormatInt(id, 10)
+		if err = w.References.Attach(tx, owner, "video-cover", entity, "cover", submission.Image); err != nil {
+			return err
+		}
+		for i, part := range submission.Parts {
+			if err = w.References.Attach(tx, owner, "video-stream", entity, "part/"+strconv.Itoa(i), part.Link); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	return id, err
 }

@@ -62,6 +62,8 @@ func Job(cfg Settings, runner RepairRunner, inspections *Inspections, repairs *R
 		if len(reportList) == 0 {
 			return host.Unit{}, &config.FieldError{Field: "MONGO_MAINTENANCE_REPORT"}
 		}
+	} else {
+		reportList = slices.DeleteFunc(reportList, func(r port.Retention) bool { return r.Explicit })
 	}
 	if cfg.Mode == "retention" {
 		for _, r := range reportList {

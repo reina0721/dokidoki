@@ -31,10 +31,13 @@ func TestServerfullMediaRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	required := []struct{ consumer, capability, provider string }{
-		{"domains.avatars.http", "images.avatar@1", "integrations.cfimages.sign"},
-		{"domains.feedgroups.http", "images.group-cover@1", "integrations.cfimages.sign"},
-		{"domains.videos.transfers", "images.video-cover@1", "integrations.cfimages.sign"},
-		{"domains.videos.transfers", "media.resumable-upload@1", "integrations.cfstream.create"},
+		{"domains.assets.avatars", "images.planned@1", "integrations.cfimages.sign"},
+		{"domains.assets.covers", "images.planned@1", "integrations.cfimages.sign"},
+		{"domains.assets.streams", "media.resumable-upload@1", "integrations.cfstream.create"},
+		{"domains.avatars.http", "assets.avatar@1", "domains.assets.avatars"},
+		{"domains.feedgroups.http", "assets.group-cover@1", "domains.assets.covers"},
+		{"domains.videos.transfers", "assets.video-cover@1", "domains.assets.covers"},
+		{"domains.videos.transfers", "assets.video-stream@1", "domains.assets.streams"},
 		{"domains.videos.read-http", "video-search.candidates@1", "integrations.elasticvideo.index"},
 		{"domains.videos.management-http", "video-search.projection@1", "integrations.elasticvideo.index"},
 	}

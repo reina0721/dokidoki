@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"time"
 )
 
 type Avatar interface {
@@ -14,4 +15,9 @@ type VideoCover interface {
 
 type GroupCover interface {
 	GroupCover(context.Context, string) (string, string, error)
+}
+
+type Planned interface {
+	PlanImage(context.Context, string, string) (string, time.Time, time.Time, error)
+	SignImage(context.Context, string, time.Time) (string, error)
 }

@@ -204,6 +204,7 @@ func BindManagementSources(routes transport.Routes, db Database, docs Documents,
 }
 
 type WriterInputs struct {
+	References   persistence.AssetReferences
 	Database     Database
 	Documents    Documents
 	Transactions transaction.Transactor
@@ -215,7 +216,7 @@ type WriterInputs struct {
 }
 
 func BindWriter(in WriterInputs) (result api.Publication, err error) {
-	w := persistence.Writer{Clock: in.Clock, IDs: persistence.VideoIDs{DB: in.Database}, DB: in.Database, Docs: in.Documents, Tx: in.Transactions, Accounts: in.Accounts, Profiles: uploaderPresence{in.Profiles}}
+	w := persistence.Writer{References: in.References, Clock: in.Clock, IDs: persistence.VideoIDs{DB: in.Database}, DB: in.Database, Docs: in.Documents, Tx: in.Transactions, Accounts: in.Accounts, Profiles: uploaderPresence{in.Profiles}}
 	return struct{ api.Publication }{w}, nil
 }
 

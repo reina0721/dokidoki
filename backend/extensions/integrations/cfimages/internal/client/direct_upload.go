@@ -61,15 +61,60 @@ func (images *Images) GroupCover(ctx context.Context, uuid string) (string, stri
 	return images.directUpload(ctx, naming.GroupCover(uuid))
 }
 
-func (images *Images) directUpload(ctx context.Context, prefix string) (uploadURL, filename string, operationErr error) {
+func (images *Images) configured() error {
 	if images.Endpoint == "" || images.Token == "" {
-		return "", "", errors.New("Images configuration is incomplete")
+		return errors.New("Images configuration is incomplete")
 	}
 	if images.configErr != nil {
-		return "", "", images.configErr
+		return images.configErr
 	}
 	if images.http == nil {
-		return "", "", errors.New("upload HTTP client is not configured")
+		return errors.New("upload HTTP client is not configured")
+	}
+	return nil
+}
+
+// PlanImage allocates the stable provider name before a reservation is written.
+func (images *Images) PlanImage(ctx context.Context, purpose, owner string) (string, time.Time, time.Time, error) {
+	if err := ctx.Err(); err != nil {
+		return "", time.Time{}, time.Time{}, err
+	}
+	if err := images.configured(); err != nil {
+		return "", time.Time{}, time.Time{}, err
+	}
+	prefix := ""
+	switch purpose {
+	case "avatar", "video-cover":
+		prefix = purpose + "-" + owner
+	case "group-cover":
+		prefix = naming.GroupCover(owner)
+	default:
+		return "", time.Time{}, time.Time{}, errUploadUnavailable
+	}
+	return images.plan(prefix)
+}
+func (images *Images) plan(prefix string) (string, time.Time, time.Time, error) {
+	now := clock.Now(images.clock).UTC()
+	name, err := naming.Name(prefix, now, images.random)
+	if err != nil {
+		return "", time.Time{}, time.Time{}, errUploadUnavailable
+	}
+	return name, now, now.Add(660 * time.Second), nil
+}
+
+func (images *Images) SignImage(ctx context.Context, name string, expires time.Time) (string, error) {
+	url, _, err := images.issue(ctx, func() (string, time.Time, error) { return name, expires, nil })
+	return url, err
+}
+func (images *Images) directUpload(ctx context.Context, prefix string) (string, string, error) {
+	return images.issue(ctx, func() (string, time.Time, error) {
+		name, _, expires, err := images.plan(prefix)
+		return name, expires, err
+	})
+}
+func (images *Images) issue(ctx context.Context, prepare func() (string, time.Time, error)) (uploadURL, filename string, operationErr error) {
+	if err := images.configured(); err != nil {
+		return "", "", err
 	}
 	parent := ctx
 	ctx, finish, err := dependency.Begin(ctx, images.gate)
@@ -80,18 +125,24 @@ func (images *Images) directUpload(ctx context.Context, prefix string) (uploadUR
 	defer func() {
 		finish(sent && operationErr != nil && parent.Err() == nil && !errors.Is(operationErr, context.Canceled))
 	}()
-	now := clock.Now(images.clock).UTC()
-	name, err := naming.Name(prefix, now, images.random)
+	name, expires, err := prepare()
 	if err != nil {
-		return "", "", errUploadUnavailable
+		return "", "", err
 	}
-	req := images.http.R().SetContext(ctx).SetAuthToken(images.Token).SetDoNotParseResponse(true)
 	sent = true
+	url, err := images.authorize(ctx, name, expires)
+	if err != nil {
+		return "", "", err
+	}
+	return url, name, nil
+}
+func (images *Images) authorize(ctx context.Context, name string, expires time.Time) (string, error) {
+	req := images.http.R().SetContext(ctx).SetAuthToken(images.Token).SetDoNotParseResponse(true)
 	resp, err := req.SetMultipartFormData(map[string]string{
-		"id": name, "expiry": now.Add(660 * time.Second).Format(time.RFC3339),
+		"id": name, "expiry": expires.UTC().Format(time.RFC3339),
 	}).Post(images.Endpoint)
 	if err != nil {
-		return "", "", transport.HTTPFailure(err, errUploadUnavailable)
+		return "", transport.HTTPFailure(err, errUploadUnavailable)
 	}
 	defer resp.RawBody().Close()
 	var payload struct {
@@ -99,7 +150,7 @@ func (images *Images) directUpload(ctx context.Context, prefix string) (uploadUR
 		Result  struct{ UploadURL string }
 	}
 	if !resp.IsSuccess() || json.NewDecoder(io.LimitReader(resp.RawBody(), 1<<20)).Decode(&payload) != nil || !payload.Success || payload.Result.UploadURL == "" {
-		return "", "", errUploadUnavailable
+		return "", errUploadUnavailable
 	}
-	return payload.Result.UploadURL, name, nil
+	return payload.Result.UploadURL, nil
 }

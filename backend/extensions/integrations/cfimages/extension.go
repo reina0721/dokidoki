@@ -31,6 +31,7 @@ type Inputs struct {
 }
 
 type Outputs struct {
+	Planned    api.Planned
 	Avatar     api.Avatar
 	VideoCover api.VideoCover
 	GroupCover api.GroupCover
@@ -56,5 +57,5 @@ func BindSources(in Inputs) (result Outputs, err error) {
 		return Outputs{}, err
 	}
 	signer := client.NewWithSources(in.Settings, in.Client, gate, in.Clock, in.Random)
-	return Outputs{Avatar: signer, VideoCover: signer, GroupCover: signer}, nil
+	return Outputs{Planned: signer, Avatar: signer, VideoCover: signer, GroupCover: signer}, nil
 }

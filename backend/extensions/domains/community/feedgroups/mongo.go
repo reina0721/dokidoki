@@ -61,6 +61,7 @@ func BindAuthors(db Database) (result api.Authors, err error) {
 }
 
 type StoreInputs struct {
+	References   store.AssetReferences
 	Database     Database
 	Transactions transaction.Transactor
 	Accounts     store.Accounts
@@ -68,5 +69,5 @@ type StoreInputs struct {
 }
 
 func BindRepository(in StoreInputs) (result Repository, err error) {
-	return &store.FeedGroups{Database: in.Database, Tx: in.Transactions, Accounts: in.Accounts, Clock: in.Clock}, nil
+	return &store.FeedGroups{References: in.References, Database: in.Database, Tx: in.Transactions, Accounts: in.Accounts, Clock: in.Clock}, nil
 }

@@ -1,0 +1,34 @@
+package store
+
+import (
+	"context"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
+)
+
+type AssetReader struct{ Database Source }
+
+func (s AssetReader) AssetUses(ctx context.Context, limit int, visit media.Visit) error {
+	return media.ReadPages(ctx, limit, visit, func(emit func(media.Use) error) error {
+		cursor, err := s.Database.Database().Collection("user-infos").Find(ctx, bson.M{"avatar": bson.M{"$type": "string", "$ne": ""}}, options.Find().SetProjection(bson.M{"UUID": 1, "avatar": 1}).SetSort(bson.D{{Key: "_id", Value: 1}}).SetBatchSize(int32(limit)))
+		if err != nil {
+			return err
+		}
+		defer cursor.Close(ctx)
+		for cursor.Next(ctx) {
+			var row struct {
+				ID   string `bson:"UUID"`
+				Name string `bson:"avatar"`
+			}
+			if err := cursor.Decode(&row); err != nil {
+				return err
+			}
+			if err := emit(media.Use{Entity: "profile/" + row.ID, Slot: "avatar", Fingerprint: media.Fingerprint(row.Name)}); err != nil {
+				return err
+			}
+		}
+		return cursor.Err()
+	})
+}

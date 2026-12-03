@@ -34,7 +34,7 @@ func AdmitStream(guard TransferGuard, stream transfers.Stream, policy admission.
 				return
 			}
 			defer release()
-			location, err := stream.Reserve(r.Context(), r.Header.Get("Upload-Length"), r.Header.Get("Upload-Metadata"))
+			location, err := stream.ReserveFor(r.Context(), actor.UID, r.Header.Get("Upload-Length"), r.Header.Get("Upload-Metadata"))
 			if err != nil {
 				transport.ReportResult(r.Context(), transport.Failure(err))
 				writeTUSFailure(w)

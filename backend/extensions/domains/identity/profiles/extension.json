@@ -255,6 +255,16 @@
           "name": "time.clock",
           "range": "1.0",
           "to": "in.Clock"
+        },
+        {
+          "name": "assets.references",
+          "range": "1.0",
+          "to": "in.References"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
         }
       ]
     },
@@ -336,6 +346,24 @@
             "GET /user/blocked/info",
             "GET /user/adminGetUserInfo"
           ]
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.asset-uses",
+      "register": "BindAssetInspection",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "assets.uses-profiles",
+          "version": "1.0.0",
+          "from": "reader"
         }
       ]
     }
