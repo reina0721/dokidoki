@@ -36,5 +36,5 @@ func (h Handlers) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := h.Cookies.Read(r)
-	h.JSON.Write(w, h.Service.CreateFolder(r.Context(), h.uid(c.UID), c.Token, in))
+	h.JSON.Write(w, renderCreation(h.Service.CreateFolder(r.Context(), h.uid(c.UID), c.Token, in)))
 }

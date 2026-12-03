@@ -27,18 +27,18 @@ func TestCreateFieldValidationAndDefaults(t *testing.T) {
 	s := Service{Accounts: auth(true), Store: c}
 	for _, fields := range []map[string]any{{"favoritesTitle": "x", "favoritesBio": 17}, {"favoritesTitle": "x", "favoritesCover": false}, {"favoritesTitle": "x", "favoritesVisibility": "1"}} {
 		r := s.CreateFolder(t.Context(), 5, "t", fields)
-		if r.Success || r.Result != nil || r.Message != "创建收藏夹失败，数据存储时出错" || c.doc != nil {
+		if r.Outcome != FieldInvalid || r.Folder != nil || c.doc != nil {
 			t.Fatal(r, c.doc)
 		}
 	}
 	r := s.CreateFolder(t.Context(), 5, "t", map[string]any{"favoritesTitle": strings.Repeat("🌟", 99) + "x", "favoritesBio": nil})
 	bio, exists := c.doc["favoritesBio"]
 	_, cover := c.doc["favoritesCover"]
-	if !r.Success || c.doc["creator"] != int64(5) || c.doc["favoritesVisibility"] != -1 || !exists || bio != nil || cover {
+	if r.Outcome != Created || c.doc["creator"] != int64(5) || c.doc["favoritesVisibility"] != -1 || !exists || bio != nil || cover {
 		t.Fatal(r)
 	}
 	c.err = errors.New("write unavailable")
-	if r = s.CreateFolder(t.Context(), 5, "t", map[string]any{"favoritesTitle": "ok"}); r.Success || r.Result != nil {
+	if r = s.CreateFolder(t.Context(), 5, "t", map[string]any{"favoritesTitle": "ok"}); r.Outcome != StoreFailed || r.Folder != nil {
 		t.Fatal(r)
 	}
 }
