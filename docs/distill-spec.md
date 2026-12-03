@@ -351,7 +351,7 @@ RBAC 拒绝正文为纯文本。HTTP 403 使用 `用户 {身份} 在访问 {路�
 
 ### 屏蔽列表与内容聚合
 
-旧 TS 的 `buildBlockListMongooseFilter` 将条件和投影交给查询方。Go 的 blocking 可见性端口按首页、弹幕或评论选主体来源。评论以 UUID/token 核验，首页/弹幕以 uid/hint 解析 UUID，获取规则后生成阶段和附加投影。无法验证或查询出错时保留各入口原有的匿名/失败响应，不将依赖故障当成空屏蔽表放行。[主体与读取](../backend/extensions/domains/community/blocking/internal/store/visibility/viewer.go) · [实际聚合](../backend/extensions/domains/community/blocking/internal/store/visibility/pipeline.go)
+旧 TS 的 `buildBlockListMongooseFilter` 将条件和投影交给查询方。Go 的 blocking 可见性端口按首页、弹幕或评论选主体来源。评论以 UUID/token 核验，首页/弹幕以 uid/hint 解析 UUID，读取到的规则由各查询仓储编成原生聚合，筛选和附加标记仍在旧分页位置执行。无法验证或查询出错时保留各入口原有的匿名/失败响应，不将依赖故障当成空屏蔽表放行。[主体与读取](../backend/extensions/domains/community/blocking/internal/store/visibility/viewer.go) · [首页聚合](../backend/extensions/domains/video/videos/internal/persistence/joins.go) · [三类消费者](../backend/tests/compat/testdata/filterconsumers/policy_test.go)
 
 | 规则 | 对每个目标字段生成的阶段 |
 |---|---|

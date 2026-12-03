@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/profileprojection"
 	"github.com/reina0721/dokidoki/backend/tests/support/readplan"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
@@ -23,7 +22,7 @@ func TestPendingReadCapacity(t *testing.T) {
 	if err := a.EnsureUniqueFields(f.Context, f.DB.Collection("user-infos"), "uid"); err != nil {
 		t.Fatal(err)
 	}
-	reader := Reader{DB: a, Docs: a, Profiles: profileprojection.New(t, a)}
+	reader := Reader{DB: a, Docs: a, Profiles: ProfileJoins{}}
 	read := func(ctx context.Context) (readplan.Result, error) {
 		rows, err := reader.PendingVideoList(ctx)
 		return readplan.Result{Rows: rows}, err

@@ -51,22 +51,6 @@
       ]
     },
     {
-      "id": "domains.videos.projections",
-      "register": "BindProjections",
-      "provides": [
-        {
-          "name": "videos.feed-projection",
-          "version": "1.0.0",
-          "from": "result.Feed"
-        },
-        {
-          "name": "videos.history-lookup",
-          "version": "1.0.0",
-          "from": "result.History"
-        }
-      ]
-    },
-    {
       "id": "domains.videos.subject",
       "register": "RegisterSubject",
       "provides": [

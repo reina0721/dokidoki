@@ -44,17 +44,6 @@ func fields(names string) bson.M {
 	return projection
 }
 
-type Projections struct{}
-
-func (Projections) VideoFeedSource(authors []string) (string, mongo.Pipeline, bson.M) {
-	match := bson.M{"uploaderUUID": bson.M{"$in": authors}, "pendingReview": false}
-	return "videos", mongo.Pipeline{bson.D{{Key: "$match", Value: match}}}, fields(cardFields + " editDateTime")
-}
-
-func (Projections) HistoryLookup() bson.M {
-	return bson.M{"$lookup": bson.M{"from": "videos", "localField": "id_number", "foreignField": "videoId", "as": "video"}}
-}
-
 func (v Reader) rows(ctx context.Context, pipeline bson.A, opts ...options.Lister[options.AggregateOptions]) ([]map[string]any, error) {
 	return v.projectedRows(ctx, pipeline, false, opts...)
 }

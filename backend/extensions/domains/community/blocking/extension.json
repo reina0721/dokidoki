@@ -30,36 +30,6 @@
       ]
     },
     {
-      "id": "domains.blocking.visibility",
-      "register": "BindVisibility",
-      "requires": [
-        {
-          "name": "mongo.database",
-          "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "accounts.subject",
-          "range": "1.0",
-          "to": "in.Accounts"
-        },
-        {
-          "name": "telemetry.observe",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Observer"
-        }
-      ],
-      "provides": [
-        {
-          "name": "blocking.visibility",
-          "version": "1.0.0",
-          "from": "result"
-        }
-      ]
-    },
-    {
       "id": "domains.blocking.http",
       "register": "RegisterActions",
       "requires": [

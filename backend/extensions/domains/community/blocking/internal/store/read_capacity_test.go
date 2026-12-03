@@ -7,7 +7,6 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/list"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/profileprojection"
 	"github.com/reina0721/dokidoki/backend/tests/support/readplan"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
@@ -25,7 +24,7 @@ func TestBlockPageReadCapacity(t *testing.T) {
 	if err := a.EnsureIndexes(f.Context, f.DB.Collection("blocklists"), false, []string{"createDateTime"}, []string{"operatorUUID", "type", "value"}); err != nil {
 		t.Fatal(err)
 	}
-	reader := Blocks{DB: a, Adapters: a, Profiles: profileprojection.New(t, a)}
+	reader := Blocks{DB: a, Adapters: a, Profiles: ListJoins{}}
 	page := func(n int64) readplan.Read {
 		return func(ctx context.Context) (readplan.Result, error) {
 			rows, total, err := reader.List(ctx, "0", list.BlockListQuery{Type: "block", Page: n, PageSize: 8})

@@ -12,18 +12,18 @@ import (
 func TestSenderAndUploaderReturnFactsWithoutNativeNoRow(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	adapter := mongoadapters.ForDatabase(db)
-	p := SenderFacts{Projection{Database: adapter, Adapter: adapter}}
+	p := SenderFacts{Database: adapter, Adapter: adapter}
 	if row, err := p.CommentSender(ctx, 7); row != nil || err != nil {
 		t.Fatal(row, err)
 	}
 	if ok, err := p.HasUploader(ctx, "u"); ok || err != nil {
 		t.Fatal(ok, err)
 	}
-	if _, err := db.Collection("user-infos").InsertOne(ctx, bson.M{"uid": int64(7), "UUID": "u", "username": nil}); err != nil {
+	if _, err := db.Collection("user-infos").InsertOne(ctx, bson.M{"uid": float64(7), "UUID": "u", "username": nil, "gender": "x", "internalExample": "hidden"}); err != nil {
 		t.Fatal(err)
 	}
 	row, err := p.CommentSender(ctx, 7)
-	if err != nil || row == nil || row["username"] == nil {
+	if err != nil || row == nil || row["username"] == nil || row["gender"] == nil || row["internalExample"] != nil {
 		t.Fatal(row, err)
 	}
 	if ok, err := p.HasUploader(ctx, "u"); !ok || err != nil {

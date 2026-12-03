@@ -32,26 +32,6 @@ type BlockViewer struct {
 	BootstrapHint string
 }
 
-type BlockFilter struct {
-	Success          bool
-	Stages           mongo.Pipeline
-	AdditionalFields bson.M
-}
-
-// BuildBlockFilter prepares the stages to insert before pagination or counting.
-// Merge AdditionalFields into the consumer's final inclusion projection.
-// An anonymous or unrecognized viewer receives empty stages and a nil error.
-func BuildBlockFilter(ctx context.Context, db *mongo.Database, accounts AccountReader, source BlockFilterSource, viewer BlockViewer) (BlockFilter, error) {
-	return ObservedBlockFilter(ctx, db, accounts, source, viewer, nil)
-}
-
-func ObservedBlockFilter(ctx context.Context, db *mongo.Database, accounts AccountReader, source BlockFilterSource, viewer BlockViewer, observer telemetry.Observer) (BlockFilter, error) {
-	uuid, active, err := loadRules(ctx, db, accounts, source, viewer, observer)
-	if uuid == "" || err != nil {
-		return BlockFilter{Stages: mongo.Pipeline{}, AdditionalFields: bson.M{}}, err
-	}
-	return BlockFilter{Success: true, Stages: active.stages(source, uuid), AdditionalFields: bson.M{"isBlockedByOther": 1}}, nil
-}
 func loadRules(ctx context.Context, db *mongo.Database, accounts AccountReader, source BlockFilterSource, viewer BlockViewer, observer telemetry.Observer) (string, contentBlockRules, error) {
 	uuid, err := blockViewerUUID(ctx, accounts, source, viewer)
 	if err != nil || uuid == "" {

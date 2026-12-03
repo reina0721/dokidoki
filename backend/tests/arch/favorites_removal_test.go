@@ -80,8 +80,8 @@ func checkRemovalProfile(f *archiveFixture, id string, selected []string, favori
 	for unit, expected := range map[string]bool{
 		"domains.favorites.http": favorites, "domains.favorites.setup": favorites, "domains.matrixextra.http": extra,
 		"domains.greeting.http": true, "domains.profiles.http": true, "domains.accounts.http": true,
-		"domains.history.http": true, "domains.history.setup": true,
-		"domains.videos.projections": true, "domains.tags.projections": true,
+		"domains.history.http": true, "domains.history.setup": true, "domains.history.filter": true, "domains.history.filter-http": true,
+		"domains.favorites.repository": favorites, "domains.tags.projections": false,
 		"domains.videos.read-http": false, "domains.videos.management-http": false, "domains.videos.transfers": false,
 		"domains.videos.setup": false, "domains.tags.setup": false, "domains.comments.setup": false, "domains.votes.setup": false,
 	} {
@@ -210,13 +210,10 @@ func TestFavoritesPhysicalRemoval(t *testing.T) {
 	if err = json.Unmarshal(data, &full); err != nil {
 		t.Fatal(err)
 	}
-	// The site needs the video projection for history and the tag projection for
-	// the block list. Media routes, write services and their former setup group
-	// are outside this selection on both sides of the favorites experiment.
+	// The history and block-list repositories own their complete queries.
+	// All video and tag factories can be omitted on both sides of this cut.
 	thin := slices.DeleteFunc(slices.Clone(full.Selected), func(id string) bool {
 		switch id {
-		case "domains.videos.projections", "domains.tags.projections":
-			return false
 		case "domains.avatars.http", "domains.feed.http", "domains.feedmongo.read", "domains.feedgroups.http", "domains.stagingsecrets.http":
 			return true
 		}
@@ -228,8 +225,8 @@ func TestFavoritesPhysicalRemoval(t *testing.T) {
 		return false
 	})
 	without := slices.DeleteFunc(slices.Clone(thin), func(id string) bool { return strings.HasPrefix(id, "domains.favorites.") })
-	if len(thin)-len(without) != 2 || len(thin) == len(full.Selected) {
-		t.Fatal("missing positive control with both favorites units")
+	if len(thin)-len(without) != 3 || len(thin) == len(full.Selected) {
+		t.Fatal("missing positive control with favorites routes, repository and setup")
 	}
 	writeRemovalProfile(f, "matrixcut", thin)
 	writeRemovalProfile(f, "matrixnever", without)

@@ -42,23 +42,6 @@ func RegisterSetup(in SetupInputs) error {
 
 type Database = persistence.Database
 type Documents = persistence.Documents
-type Profiles = persistence.Profiles
-type Blocking = persistence.Blocking
-
-type ProjectionOutputs struct {
-	Feed    api.FeedSource
-	History api.HistorySource
-}
-
-func BindProjections() (result ProjectionOutputs, bindErr error) {
-	p := persistence.Projections{}
-	return ProjectionOutputs{Feed: p, History: p}, nil
-}
-
-func RegisterProjections() (api.FeedSource, api.HistorySource, error) {
-	out, err := BindProjections()
-	return out.Feed, out.History, err
-}
 
 func RegisterSubject(database Database) (result api.PostingAuthor, bindErr error) {
 	return persistence.Authors{DB: database}, nil
@@ -111,31 +94,6 @@ func BindTimedRead(in ReadHTTPInputs) error {
 // Sequence allocates a supported KVID in the caller's transaction.
 type Sequence interface {
 	AllocateVideoID(context.Context) (int64, error)
-}
-
-type ManagementHTTPInputs struct {
-	Routes       transport.Routes
-	Database     Database
-	Documents    Documents
-	Transactions transaction.Transactor
-	Accounts     Subjects
-	Profiles     UploaderProfiles
-	ReviewQueue  Queue
-	Tags         TagSnapshots
-	Index        publication.Index
-	Validation   Validator
-	Logger       *slog.Logger
-	Guard        ManagementGuard
-	Cookies      Cookies
-	JSON         Codec
-	Audit        audit.Recorder
-	Clock        clock.Source
-	IndexIntents IndexIntents
-}
-
-func BindReliableManagement(in ManagementHTTPInputs) error {
-	writes := persistence.Writer{Clock: in.Clock, IDs: persistence.VideoIDs{DB: in.Database}, DB: in.Database, Docs: in.Documents, Tx: in.Transactions, Accounts: in.Accounts, Profiles: in.Profiles}
-	return BindManagementRoutes(ManagementInputs{Writes: writes, Routes: in.Routes, ReviewQueue: in.ReviewQueue, Tags: in.Tags, Index: in.Index, Validation: in.Validation, Logger: in.Logger, Guard: in.Guard, Cookies: in.Cookies, JSON: in.JSON, Audit: in.Audit, Clock: in.Clock, IndexIntents: in.IndexIntents})
 }
 
 // These registration signatures are used by applications built before clock and entropy injection.
@@ -199,22 +157,7 @@ type ManagementDeps struct {
 }
 
 func RegisterManagementHTTP(routes transport.Routes, d ManagementDeps) error {
-	return BindReliableManagement(ManagementHTTPInputs{
-		Routes:       routes,
-		Database:     d.DB,
-		Documents:    d.Docs,
-		Transactions: d.Tx,
-		Accounts:     d.Accounts,
-		Profiles:     d.Profiles,
-		ReviewQueue:  d.Queue,
-		Tags:         d.Tags,
-		Index:        legacyProjection(d.Index),
-		Validation:   d.Validator,
-		Logger:       d.Log,
-		Guard:        d.Guard,
-		Cookies:      d.Cookies,
-		JSON:         d.Codec,
-	})
+	return BindManagementSources(routes, d.DB, d.Docs, d.Tx, d.Accounts, d.Profiles, d.Queue, d.Tags, d.Index, d.Validator, d.Log, d.Guard, d.Cookies, d.Codec, nil, nil, nil)
 }
 
 func BindManagementHTTP(routes transport.Routes, db Database, docs Documents, tx transaction.Transactor,

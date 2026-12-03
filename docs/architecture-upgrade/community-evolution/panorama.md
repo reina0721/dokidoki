@@ -53,7 +53,7 @@ dokidoki/
 | 3 | 20 域语义用例、旧字节呈现与删叶表达净退 | **已签收**。20 域、392 个生产 Go 文件通过表达守卫；逐叶物理移除、冷编译、检查词条及请求幸存路由，20/20 通过。完整兼容套件 318 条测试事件全部通过，五个命令完成同库四轮回切。[身份](evidence/03-identity.md) · [社区、视频与个人库](evidence/03-content.md) · [站点](evidence/03-site.md) · [源码与实物守卫](evidence/03-guards.md) · [回切](evidence/03-release.md) |
 | 4 | 消除三条主动折返，供应商端口与预算中立 | **已签收**。三条实际折返清零，包含未选单元的声明图及六发行解析图通过。被动证明、审计日志命令、按适配器归属的预算、逻辑机密及图片、上传、搜索、索引替换均经实际消费者验证。完整兼容套件 319 条测试通过，五个原生命令同库四轮回切通过。[证明与日志](evidence/04-controls.md) · [预算与机密](evidence/04-vendor.md) · [媒体协议](evidence/04-media-ports.md) · [图与类型守卫](evidence/04-guards.md) · [发行回切](evidence/04-release.md) |
 | 5 | 存储维护动作、就绪、取号与原生适配边界 | **已签收**。写库探针、保留与索引报告、可恢复修复和七个域内取号或历史键消费者完成迁移。六发行通过，五个命令同库四轮回切；两个方向强杀后均从第一组续作并实查全部 90 组楼层。批次 5 限期条目归零。[就绪](evidence/05-readiness.md) · [报告](evidence/05-maintenance-actions.md) · [修复与权限](evidence/05-repair.md) · [取号与摘要](evidence/05-native-storage.md) · [实物及中断恢复](evidence/05-release.md) |
-| 6 | 私有仓储、跨域组合查询及物理替换 | 进行中。动态、屏蔽、资料、视频、社交关系、观看历史、角色与路径权限已接通并完成替代读取。[先行四域](evidence/06-read-models.md) · [关系、历史与权限的逐刀记录](evidence/06-joined-ports.md) |
+| 6 | 私有仓储、跨域组合查询及物理替换 | **源码已合流，整批验收中**。20 个原业务叶及独立动态读侧已核对，三个原生投影工厂退场，临时类型豁免清零。[先行四域](evidence/06-read-models.md) · [关系、历史、权限](evidence/06-joined-ports.md) · [六个内容叶](evidence/06-social.md) · [身份与无存储路由](evidence/06-identity.md) · [旧投影退场](evidence/06-projection-retirement.md) |
 | 7 | 视频公共读模型、回源合并及有界 L1 | 待实施 |
 | 8 | 观看记录的有界合并与持久确认 | 待实施 |
 | 9 | library/assets 接通头像、两类封面、TUS、引用及维护盘点 | 待实施 |

@@ -3,13 +3,18 @@ package store
 import (
 	"context"
 	"errors"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-type SenderFacts struct{ Projection }
+type SenderFacts struct {
+	Database Source
+	Adapter  Documents
+}
 
 func (p SenderFacts) CommentSender(ctx context.Context, uid int64) (map[string]any, error) {
-	row, err := p.Projection.CommentSender(ctx, uid)
+	row, err := oneProfile(p.Adapter.Documents(p.Database.Database(), "user-infos").FindOne(ctx, bson.M{"uid": uid}, options.FindOne().SetProjection(profileProjection("username userNickname avatar userBannerImage signature gender"))))
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return nil, nil
 	}
@@ -24,7 +29,7 @@ func (p SenderFacts) CommentSender(ctx context.Context, uid int64) (map[string]a
 }
 
 func (p SenderFacts) HasUploader(ctx context.Context, uuid string) (bool, error) {
-	err := p.Projection.CheckUploader(ctx, uuid)
+	err := p.Database.Database().Collection("user-infos").FindOne(ctx, bson.M{"UUID": uuid}, options.FindOne().SetProjection(bson.M{"_id": 1})).Err()
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return false, nil
 	}

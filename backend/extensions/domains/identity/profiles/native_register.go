@@ -38,6 +38,6 @@ type PublicOutputs struct {
 }
 
 func BindPublic(in ReadInputs) (out PublicOutputs, err error) {
-	p := store.Projection{Database: in.Database, Adapter: in.Documents}
-	return PublicOutputs{struct{ senderView }{store.SenderFacts{Projection: p}}, struct{ api.UploaderCheck }{store.SenderFacts{Projection: p}}}, nil
+	p := store.SenderFacts{Database: in.Database, Adapter: in.Documents}
+	return PublicOutputs{struct{ senderView }{p}, struct{ api.UploaderCheck }{p}}, nil
 }

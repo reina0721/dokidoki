@@ -48,29 +48,6 @@
       ]
     },
     {
-      "id": "domains.profiles.read",
-      "register": "BindRead",
-      "provides": [
-        {
-          "from": "result",
-          "name": "profiles.read",
-          "version": "1.0.0"
-        }
-      ],
-      "requires": [
-        {
-          "to": "in.Database",
-          "name": "mongo.database",
-          "range": "1.0"
-        },
-        {
-          "to": "in.Documents",
-          "name": "mongo.adapters",
-          "range": "1.0"
-        }
-      ]
-    },
-    {
       "id": "domains.profiles.names",
       "register": "RegisterNames",
       "provides": [
