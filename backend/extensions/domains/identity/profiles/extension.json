@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "id": "domains.profiles",
   "version": "1.0.0",
   "spi": {
@@ -13,6 +13,7 @@
       "register": "RegisterSetups",
       "requires": [
         {
+          "to": "in.Indexes",
           "name": "mongo.adapters",
           "range": {
             "major": 1,
@@ -23,6 +24,7 @@
       ],
       "contributes": [
         {
+          "to": "in.Setups",
           "slot": "mongo.setup",
           "major": 1,
           "ids": [
@@ -36,12 +38,14 @@
       "register": "RegisterSeed",
       "provides": [
         {
+          "from": "result",
           "name": "profiles.seed",
           "version": "1.0.0"
         }
       ],
       "requires": [
         {
+          "to": "database",
           "name": "mongo.database",
           "range": {
             "major": 1,
@@ -53,15 +57,17 @@
     },
     {
       "id": "domains.profiles.read",
-      "register": "RegisterRead",
+      "register": "BindRead",
       "provides": [
         {
+          "from": "result",
           "name": "profiles.read",
           "version": "1.0.0"
         }
       ],
       "requires": [
         {
+          "to": "in.Database",
           "name": "mongo.database",
           "range": {
             "major": 1,
@@ -70,6 +76,7 @@
           }
         },
         {
+          "to": "in.Documents",
           "name": "mongo.adapters",
           "range": {
             "major": 1,
@@ -84,12 +91,14 @@
       "register": "RegisterNames",
       "provides": [
         {
+          "from": "result",
           "name": "profiles.names",
           "version": "1.0.0"
         }
       ],
       "requires": [
         {
+          "to": "database",
           "name": "mongo.database",
           "range": {
             "major": 1,
@@ -104,6 +113,7 @@
       "register": "RegisterRelationshipPrivacy",
       "requires": [
         {
+          "to": "database",
           "name": "mongo.database",
           "range": {
             "major": 1,
@@ -114,6 +124,7 @@
       ],
       "provides": [
         {
+          "from": "result",
           "name": "profiles.relationship-privacy",
           "version": "1.0.0"
         }
@@ -124,6 +135,7 @@
       "register": "BindSources",
       "contributes": [
         {
+          "to": "in.Routes",
           "slot": "transport.http.routes",
           "major": 1,
           "ids": [
@@ -146,6 +158,7 @@
       ],
       "requires": [
         {
+          "to": "in.Database",
           "name": "mongo.database",
           "range": {
             "major": 1,
@@ -154,6 +167,7 @@
           }
         },
         {
+          "to": "in.Documents",
           "name": "mongo.adapters",
           "range": {
             "major": 1,
@@ -162,6 +176,7 @@
           }
         },
         {
+          "to": "in.Subjects",
           "name": "accounts.subject",
           "range": {
             "major": 1,
@@ -170,6 +185,7 @@
           }
         },
         {
+          "to": "in.Bootstrap",
           "name": "accounts.bootstrap",
           "range": {
             "major": 1,
@@ -178,6 +194,7 @@
           }
         },
         {
+          "to": "in.Blocking",
           "name": "blocking.visibility",
           "range": {
             "major": 1,
@@ -186,6 +203,7 @@
           }
         },
         {
+          "to": "in.Following",
           "name": "relationships.following",
           "range": {
             "major": 1,
@@ -194,6 +212,7 @@
           }
         },
         {
+          "to": "in.AccountProjection",
           "name": "accounts.profile-projection",
           "range": {
             "major": 1,
@@ -202,6 +221,7 @@
           }
         },
         {
+          "to": "in.InvitationProjection",
           "name": "invitations.read",
           "range": {
             "major": 1,
@@ -210,6 +230,7 @@
           }
         },
         {
+          "to": "in.Decisions",
           "name": "sessionguard.decisions",
           "range": {
             "major": 1,
@@ -218,6 +239,7 @@
           }
         },
         {
+          "to": "in.Cookies",
           "name": "sessionguard.cookies",
           "range": {
             "major": 1,
@@ -226,6 +248,7 @@
           }
         },
         {
+          "to": "in.JSON",
           "name": "webpolicy.json",
           "range": {
             "major": 1,
@@ -234,6 +257,7 @@
           }
         },
         {
+          "to": "in.Names",
           "name": "profiles.names",
           "range": {
             "major": 1,
@@ -242,14 +266,15 @@
           }
         },
         {
+          "to": "in.Audit",
           "name": "audit.recorder",
           "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
           "optional": true,
           "fallback": "empty"
         },
-        {"name":"admission.policy","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
-        { "name": "time.clock", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" },
-        { "name": "random.strings", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" }
+        {"to": "in.Admission", "name":"admission.policy","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
+        { "to": "in.Clock", "name": "time.clock", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" },
+        { "to": "in.Random", "name": "random.strings", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" }
       ]
     },
     {
@@ -257,6 +282,7 @@
       "register": "RegisterIndexInspections",
       "contributes": [
         {
+          "to": "out",
           "slot": "mongo.inspections",
           "major": 1,
           "ids": [

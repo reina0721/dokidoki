@@ -21,29 +21,47 @@ func LoadIndexWorker(ctx context.Context, section config.Section) (IndexWorkerSe
 	return indexworker.Load(ctx, section)
 }
 
-func BindIndexWorker(out spi.UnitSink, cfg IndexWorkerSettings, ledger *RepairLedger, db Database, docs Documents, tx transaction.Transactor, index IndexWriter, waiter clock.Waiter) error {
-	if ledger == nil || db == nil || docs == nil || tx == nil || index == nil || !index.Enabled() {
+type IndexWorkerInputs struct {
+	Units        spi.UnitSink
+	Settings     IndexWorkerSettings
+	IndexIntents *RepairLedger
+	Database     Database
+	Documents    Documents
+	Transactions transaction.Transactor
+	Index        IndexWriter
+	Wait         clock.Waiter
+}
+
+func BindIndexWorker(in IndexWorkerInputs) error {
+	if in.IndexIntents == nil || in.Database == nil || in.Documents == nil || in.Transactions == nil || in.Index == nil || !in.Index.Enabled() {
 		return errors.New("video index worker dependencies unavailable")
 	}
-	restore := publication.Service{Writes: persistence.Writer{DB: db, Docs: docs, Tx: tx}, Index: index}
-	unit, err := indexworker.Unit(cfg, ledger, restore, indexworker.Inventory{DB: db, Work: ledger}, waiter)
+	restore := publication.Service{Writes: persistence.Writer{DB: in.Database, Docs: in.Documents, Tx: in.Transactions}, Index: in.Index}
+	unit, err := indexworker.Unit(in.Settings, in.IndexIntents, restore, indexworker.Inventory{DB: in.Database, Work: in.IndexIntents}, in.Wait)
 	if err != nil {
 		return err
 	}
-	return out.Add(unit)
+	return in.Units.Add(unit)
 }
 
 func LoadIndexOps(ctx context.Context, section config.Section) (IndexOpsSettings, error) {
 	return indexworker.LoadOps(ctx, section)
 }
 
-func BindIndexOps(out spi.UnitSink, cfg IndexOpsSettings, ledger *RepairLedger, db Database) error {
-	if ledger == nil || db == nil {
+type IndexOpsInputs struct {
+	Units        spi.UnitSink
+	Settings     IndexOpsSettings
+	IndexIntents *RepairLedger
+	Database     Database
+}
+
+func BindIndexOps(in IndexOpsInputs) error {
+	if in.IndexIntents == nil || in.Database == nil {
 		return errors.New("video index operator dependencies unavailable")
 	}
-	unit, err := indexworker.Ops(cfg, ledger, indexworker.Inventory{DB: db, Work: ledger}, os.Stdout)
+	unit, err := indexworker.Ops(in.Settings, in.IndexIntents, indexworker.Inventory{DB: in.Database, Work: in.IndexIntents}, os.Stdout)
 	if err != nil {
 		return err
 	}
-	return out.Add(unit)
+	return in.Units.Add(unit)
 }

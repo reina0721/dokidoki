@@ -2,6 +2,7 @@ package invitations
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"testing"
 )
@@ -23,7 +24,7 @@ func (s *indexCapture) EnsureUniqueFields(ctx context.Context, c *mongo.Collecti
 func TestInvitationContributesOnlyItsUniqueKeyInLegacyGroup(t *testing.T) {
 	var out receiver
 	var index indexCapture
-	if err := RegisterSetups(&out, &index); err != nil {
+	if err := RegisterSetups(SetupInputs{Setups: &out, Indexes: &index}); err != nil {
 		t.Fatal(err)
 	}
 	if out.item.ID != "invitations" || out.item.Order != 20 || out.item.Suborder != 2 {
@@ -38,3 +39,6 @@ func TestInvitationContributesOnlyItsUniqueKeyInLegacyGroup(t *testing.T) {
 		t.Fatal(index, err)
 	}
 }
+
+// The original embedding signature remains available to callers with default sources.
+var _ func(transport.Routes, Dependencies) error = RegisterHTTP

@@ -38,15 +38,15 @@ func TestRequiredPrimaryAndPrivateReadinessPolicy(t *testing.T) {
 	calls := 0
 	check := func(context.Context) error { calls++; return nil }
 	for _, p := range []transport.Probe{{ID: "wrong", Check: check}, {ID: "mongo.primary"}} {
-		if err := RequirePrimary(c, p); err == nil {
+		if err := RequirePrimary(PrimaryInputs{Probes: c, Primary: p}); err == nil {
 			t.Fatal("invalid primary accepted")
 		}
 	}
 	p := transport.Probe{ID: "mongo.primary", Check: check}
-	if err := RequirePrimary(c, p); err != nil {
+	if err := RequirePrimary(PrimaryInputs{Probes: c, Primary: p}); err != nil {
 		t.Fatal(err)
 	}
-	if err := RequirePrimary(c, p); err == nil || calls != 0 {
+	if err := RequirePrimary(PrimaryInputs{Probes: c, Primary: p}); err == nil || calls != 0 {
 		t.Fatal("duplicated primary or performed I/O during registration")
 	}
 	if err := c.check(t.Context()); err != nil || calls != 1 {
@@ -99,17 +99,20 @@ func TestHostReadinessAcrossActualPhases(t *testing.T) {
 				checks := NewChecks()
 				var down atomic.Bool
 				var pings atomic.Int64
-				if err := RequirePrimary(checks, transport.Probe{ID: "mongo.primary", Check: func(ctx context.Context) error {
-					pings.Add(1)
-					deadline, ok := ctx.Deadline()
-					if !ok || time.Until(deadline) > 2*time.Second || time.Until(deadline) <= 0 {
-						t.Error("lost dependency deadline")
-					}
-					if down.Load() {
-						return errors.New("private cause")
-					}
-					return nil
-				}}); err != nil {
+				if err := RequirePrimary(PrimaryInputs{
+					Probes: checks,
+					Primary: transport.Probe{ID: "mongo.primary", Check: func(ctx context.Context) error {
+						pings.Add(1)
+						deadline, ok := ctx.Deadline()
+						if !ok || time.Until(deadline) > 2*time.Second || time.Until(deadline) <= 0 {
+							t.Error("lost dependency deadline")
+						}
+						if down.Load() {
+							return errors.New("private cause")
+						}
+						return nil
+					}},
+				}); err != nil {
 					t.Fatal(err)
 				}
 				var us units
@@ -233,14 +236,17 @@ func TestReadinessSharesOnlyLiveWorkAndBoundsEveryCaller(t *testing.T) {
 		var pings atomic.Int64
 		block := make(chan struct{})
 		checks := NewChecks()
-		if err := RequirePrimary(checks, transport.Probe{ID: "mongo.primary", Check: func(context.Context) error {
-			n := pings.Add(1)
-			if n == 1 {
-				<-block
-				return nil
-			} // A non-cooperative adapter returns late success.
-			return errors.New("latest primary unavailable")
-		}}); err != nil {
+		if err := RequirePrimary(PrimaryInputs{
+			Probes: checks,
+			Primary: transport.Probe{ID: "mongo.primary", Check: func(context.Context) error {
+				n := pings.Add(1)
+				if n == 1 {
+					<-block
+					return nil
+				} // A non-cooperative adapter returns late success.
+				return errors.New("latest primary unavailable")
+			}},
+		}); err != nil {
 			t.Fatal(err)
 		}
 		routes, app := runRoutes(t, checks, false)

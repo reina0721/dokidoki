@@ -21,10 +21,15 @@ type channels map[string]port.Gate
 
 func (c channels) Channel(name string) port.Gate { return c[name] }
 
-func Register(cfg Settings, observer telemetry.Observer) (port.Channels, error) {
-	result := make(channels, len(cfg.policies))
+type Inputs struct {
+	Settings Settings
+	Observer telemetry.Observer
+}
+
+func Register(in Inputs) (available port.Channels, err error) {
+	result := make(channels, len(in.Settings.policies))
 	for i, input := range inputs() {
-		result[input.name] = channel.New(input.name, cfg.policies[i], observer)
+		result[input.name] = channel.New(input.name, in.Settings.policies[i], in.Observer)
 	}
 	return result, nil
 }

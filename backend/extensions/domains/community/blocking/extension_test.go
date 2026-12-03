@@ -19,7 +19,7 @@ func (s *setupCapture) AddSetup(v Setup) error { s.setup = v; return s.err }
 func TestBlockPreparationUsesCompatibilityOrderAndReadIndexes(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	sink := new(setupCapture)
-	if err := RegisterSetup(sink, mongoadapters.Adapters()); err != nil || sink.setup.ID != "block" || sink.setup.Order != 40 || sink.setup.Suborder != 0 || sink.setup.Ensure == nil {
+	if err := RegisterSetup(SetupInputs{Setups: sink, Indexes: mongoadapters.Adapters()}); err != nil || sink.setup.ID != "block" || sink.setup.Order != 40 || sink.setup.Suborder != 0 || sink.setup.Ensure == nil {
 		t.Fatalf("setup registration: %+v, %v", sink.setup, err)
 	}
 	names, err := db.ListCollectionNames(ctx, bson.D{})
@@ -48,7 +48,7 @@ func TestBlockPreparationUsesCompatibilityOrderAndReadIndexes(t *testing.T) {
 		}
 	}
 	sink.err = errors.New("closed receiver")
-	if err := RegisterSetup(sink, nil); !errors.Is(err, sink.err) {
+	if err := RegisterSetup(SetupInputs{Setups: sink, Indexes: nil}); !errors.Is(err, sink.err) {
 		t.Fatalf("contribution error %v", err)
 	}
 }

@@ -9,11 +9,13 @@ import (
 	"github.com/reina0721/dokidoki/backend/tests/observationinputs"
 )
 
-func FixtureInstance() (*observationinputs.Instance, error) {
+func FixtureInstance() (instance *observationinputs.Instance, err error) {
 	return nil, errors.New("fixture instance missing")
 }
-func FixtureLogger(in *observationinputs.Instance) (*slog.Logger, error) { return in.Logger, nil }
-func FixtureObserver(in *observationinputs.Instance) (telemetry.Observer, error) {
+func FixtureLogger(in *observationinputs.Instance) (logger *slog.Logger, err error) {
+	return in.Logger, nil
+}
+func FixtureObserver(in *observationinputs.Instance) (observer telemetry.Observer, err error) {
 	return in.Observer, nil
 }
 
@@ -21,27 +23,39 @@ type fixtureListener struct{ unit host.Unit }
 
 func (s *fixtureListener) Add(u host.Unit) error { s.unit = u; return nil }
 
-// Capture the same mux and listener unit as Register. Only test-supplied routes
-// are added here; product route and layer contributions use the generated slots.
-func FixtureHTTP(routes *Routes, layers *Layers, in *observationinputs.Instance, log *slog.Logger) error {
-	for _, r := range in.Extra {
-		if err := routes.AddRoute(r); err != nil {
+type DispatchInputs struct {
+	Routes   *Routes
+	Layers   *Layers
+	Instance *observationinputs.Instance
+	Logger   *slog.Logger
+}
+
+// Capture the product listener after its generated slots collect all routes and layers.
+func FixtureHTTP(in DispatchInputs) error {
+	for _, r := range in.Instance.Extra {
+		if err := in.Routes.AddRoute(r); err != nil {
 			return err
 		}
 	}
 	var sink fixtureListener
-	if err := Register(&sink, Settings{Address: "127.0.0.1:0", TLSMode: "proxy"}, routes, layers, log); err != nil {
+	if err := Bind(Inputs{Units: &sink, Settings: Settings{Address: "127.0.0.1:0", TLSMode: "proxy"}, Routes: in.Routes, Layers: in.Layers, Logger: in.Logger}); err != nil {
 		return err
 	}
-	mux, err := routes.Build(layers)
+	mux, err := in.Routes.Build(in.Layers)
 	if err == nil {
-		in.Handler, in.Listener = mux, sink.unit
+		in.Instance.Handler, in.Instance.Listener = mux, sink.unit
 	}
 	return err
 }
-func FixtureJSON(in *observationinputs.Instance, body observationinputs.JSON) error {
-	if in.UseJSON != nil {
-		in.UseJSON(body)
+
+type JSONInputs struct {
+	Instance *observationinputs.Instance
+	Body     observationinputs.JSON
+}
+
+func FixtureJSON(in JSONInputs) error {
+	if in.Instance.UseJSON != nil {
+		in.Instance.UseJSON(in.Body)
 	}
 	return nil
 }

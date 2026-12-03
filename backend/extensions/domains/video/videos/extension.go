@@ -25,8 +25,15 @@ type Setup = struct {
 }
 type SetupSink interface{ AddSetup(Setup) error }
 
-func RegisterSetup(out SetupSink, indexes Indexes) error {
-	return out.AddSetup(Setup{ID: "video-management", Order: 50, Ensure: func(ctx context.Context, db *mongo.Database) error {
+type SetupInputs struct {
+	Setups  SetupSink
+	Indexes Indexes
+}
+
+func RegisterSetup(in SetupInputs) error {
+	indexes := in.Indexes
+
+	return in.Setups.AddSetup(Setup{ID: "video-management", Order: 50, Ensure: func(ctx context.Context, db *mongo.Database) error {
 		return persistence.EnsureIndexes(ctx, db, indexes)
 	}})
 }
@@ -36,17 +43,34 @@ type Documents = persistence.Documents
 type Profiles = persistence.Profiles
 type Blocking = persistence.Blocking
 
-func RegisterProjections() (api.FeedSource, api.HistorySource, error) {
-	p := persistence.Projections{}
-	return p, p, nil
+type ProjectionOutputs struct {
+	Feed    api.FeedSource
+	History api.HistorySource
 }
 
-func RegisterSubject(database Database) (api.PostingAuthor, error) {
+func BindProjections() (result ProjectionOutputs, bindErr error) {
+	p := persistence.Projections{}
+	return ProjectionOutputs{Feed: p, History: p}, nil
+}
+
+func RegisterProjections() (api.FeedSource, api.HistorySource, error) {
+	out, err := BindProjections()
+	return out.Feed, out.History, err
+}
+
+func RegisterSubject(database Database) (result api.PostingAuthor, bindErr error) {
 	return read.Authors{DB: database}, nil
 }
 
-func RegisterRead(database Database, docs Documents, profiles Profiles, blocking Blocking) (api.Reader, error) {
-	return persistence.Reader{DB: database, Docs: docs, Profiles: profiles, Blocking: blocking}, nil
+type ReadInputs struct {
+	Database  Database
+	Documents Documents
+	Profiles  Profiles
+	Blocking  Blocking
+}
+
+func RegisterRead(in ReadInputs) (result api.Reader, bindErr error) {
+	return persistence.Reader{DB: in.Database, Docs: in.Documents, Profiles: in.Profiles, Blocking: in.Blocking}, nil
 }
 
 type Subjects = persistence.Accounts
@@ -65,6 +89,56 @@ type IndexIntents = publication.Intents
 type Validator = publication.Validator
 type ManagementGuard = httpapi.ManagementGuard
 
+type ReadHTTPInputs struct {
+	Routes    transport.Routes
+	Videos    api.Reader
+	Accounts  Subjects
+	Following Following
+	Blocking  BlockRelations
+	History   History
+	Votes     Votes
+	Search    SearchIndex
+	Cookies   Cookies
+	JSON      Codec
+	Admission admission.Policy
+	Clock     clock.Source
+}
+
+func BindTimedRead(in ReadHTTPInputs) error {
+	service := read.Service{Clock: in.Clock, Store: in.Videos, Accounts: persistence.AccountLookup{Accounts: in.Accounts}, Following: in.Following, Blocking: in.Blocking, History: in.History, Votes: in.Votes, SearchIndex: in.Search, Admission: in.Admission}
+	return (httpapi.ReadHandlers{Service: service, Cookies: in.Cookies, JSON: in.JSON}).Register(in.Routes)
+}
+
+type Sequence = persistence.Sequence
+
+type ManagementHTTPInputs struct {
+	Routes       transport.Routes
+	Database     Database
+	Documents    Documents
+	Transactions transaction.Transactor
+	Accounts     Subjects
+	Profiles     UploaderProfiles
+	ReviewQueue  Queue
+	Tags         TagSnapshots
+	Index        IndexWriter
+	Validation   Validator
+	Logger       *slog.Logger
+	Guard        ManagementGuard
+	Cookies      Cookies
+	JSON         Codec
+	Audit        audit.Recorder
+	Sequence     Sequence
+	Clock        clock.Source
+	IndexIntents IndexIntents
+}
+
+func BindReliableManagement(in ManagementHTTPInputs) error {
+	writes := persistence.Writer{Clock: in.Clock, Sequence: persistence.SequenceFor(in.Sequence), DB: in.Database, Docs: in.Documents, Tx: in.Transactions, Accounts: in.Accounts, Profiles: in.Profiles}
+	service := publication.Service{Intents: in.IndexIntents, Clock: in.Clock, Writes: writes, Queue: in.ReviewQueue, Index: in.Index, Validation: in.Validation, Tags: in.Tags, NewPartID: persistence.NewPartID, Log: in.Logger}
+	return (httpapi.ManagementHandlers{Service: service, Guard: in.Guard, Cookies: in.Cookies, JSON: in.JSON, Audit: in.Audit}).Register(in.Routes)
+}
+
+// These registration signatures are used by applications built before clock and entropy injection.
 type QueryDeps struct {
 	Rows      api.Reader
 	Accounts  Subjects
@@ -78,23 +152,35 @@ type QueryDeps struct {
 }
 
 func RegisterReadHTTP(routes transport.Routes, d QueryDeps) error {
-	return registerReadHTTP(routes, d, nil, nil)
+	return BindTimedRead(ReadHTTPInputs{
+		Routes:    routes,
+		Videos:    d.Rows,
+		Accounts:  d.Accounts,
+		Following: d.Following,
+		Blocking:  d.Blocking,
+		History:   d.History,
+		Votes:     d.Votes,
+		Search:    d.Search,
+		Cookies:   d.Cookies,
+		JSON:      d.Codec,
+	})
 }
 
 func BindReadHTTP(routes transport.Routes, rows api.Reader, accounts Subjects, following Following, blocking BlockRelations, history History, votes Votes, search SearchIndex, cookies Cookies, codec Codec, policy admission.Policy) error {
-	return BindTimedRead(routes, rows, accounts, following, blocking, history, votes, search, cookies, codec, policy, nil)
+	return BindTimedRead(ReadHTTPInputs{
+		Routes:    routes,
+		Videos:    rows,
+		Accounts:  accounts,
+		Following: following,
+		Blocking:  blocking,
+		History:   history,
+		Votes:     votes,
+		Search:    search,
+		Cookies:   cookies,
+		JSON:      codec,
+		Admission: policy,
+	})
 }
-
-func BindTimedRead(routes transport.Routes, rows api.Reader, accounts Subjects, following Following, blocking BlockRelations, history History, votes Votes, search SearchIndex, cookies Cookies, codec Codec, policy admission.Policy, source clock.Source) error {
-	return registerReadHTTP(routes, QueryDeps{rows, accounts, following, blocking, history, votes, search, cookies, codec}, policy, source)
-}
-
-func registerReadHTTP(routes transport.Routes, d QueryDeps, policy admission.Policy, source clock.Source) error {
-	service := read.Service{Clock: source, Store: d.Rows, Accounts: persistence.AccountLookup{Accounts: d.Accounts}, Following: d.Following, Blocking: d.Blocking, History: d.History, Votes: d.Votes, SearchIndex: d.Search, Admission: policy}
-	return (httpapi.ReadHandlers{Service: service, Cookies: d.Cookies, JSON: d.Codec}).Register(routes)
-}
-
-type Sequence = persistence.Sequence
 
 type ManagementDeps struct {
 	DB        Database
@@ -113,7 +199,22 @@ type ManagementDeps struct {
 }
 
 func RegisterManagementHTTP(routes transport.Routes, d ManagementDeps) error {
-	return registerManagement(routes, d, nil, nil, nil, nil)
+	return BindReliableManagement(ManagementHTTPInputs{
+		Routes:       routes,
+		Database:     d.DB,
+		Documents:    d.Docs,
+		Transactions: d.Tx,
+		Accounts:     d.Accounts,
+		Profiles:     d.Profiles,
+		ReviewQueue:  d.Queue,
+		Tags:         d.Tags,
+		Index:        d.Index,
+		Validation:   d.Validator,
+		Logger:       d.Log,
+		Guard:        d.Guard,
+		Cookies:      d.Cookies,
+		JSON:         d.Codec,
+	})
 }
 
 func BindManagementHTTP(routes transport.Routes, db Database, docs Documents, tx transaction.Transactor,
@@ -125,18 +226,23 @@ func BindManagementHTTP(routes transport.Routes, db Database, docs Documents, tx
 func BindManagementSources(routes transport.Routes, db Database, docs Documents, tx transaction.Transactor,
 	accounts Subjects, profiles UploaderProfiles, queue Queue, tags TagSnapshots, index IndexWriter, validator Validator,
 	log *slog.Logger, guard ManagementGuard, cookies Cookies, codec Codec, recorder audit.Recorder, sequence Sequence, source clock.Source) error {
-	return BindReliableManagement(routes, db, docs, tx, accounts, profiles, queue, tags, index, validator, log, guard, cookies, codec, recorder, sequence, source, nil)
-}
-
-func BindReliableManagement(routes transport.Routes, db Database, docs Documents, tx transaction.Transactor,
-	accounts Subjects, profiles UploaderProfiles, queue Queue, tags TagSnapshots, index IndexWriter, validator Validator,
-	log *slog.Logger, guard ManagementGuard, cookies Cookies, codec Codec, recorder audit.Recorder, sequence Sequence, source clock.Source, intents IndexIntents) error {
-	return registerManagement(routes, ManagementDeps{DB: db, Docs: docs, Tx: tx, Accounts: accounts, Profiles: profiles,
-		Queue: queue, Tags: tags, Index: index, Validator: validator, Log: log, Guard: guard, Cookies: cookies, Codec: codec}, recorder, sequence, source, intents)
-}
-
-func registerManagement(routes transport.Routes, d ManagementDeps, recorder audit.Recorder, sequence Sequence, source clock.Source, intents IndexIntents) error {
-	writes := persistence.Writer{Clock: source, Sequence: persistence.SequenceFor(sequence), DB: d.DB, Docs: d.Docs, Tx: d.Tx, Accounts: d.Accounts, Profiles: d.Profiles}
-	service := publication.Service{Intents: intents, Clock: source, Writes: writes, Queue: d.Queue, Index: d.Index, Validation: d.Validator, Tags: d.Tags, NewPartID: persistence.NewPartID, Log: d.Log}
-	return (httpapi.ManagementHandlers{Service: service, Guard: d.Guard, Cookies: d.Cookies, JSON: d.Codec, Audit: recorder}).Register(routes)
+	return BindReliableManagement(ManagementHTTPInputs{
+		Routes:       routes,
+		Database:     db,
+		Documents:    docs,
+		Transactions: tx,
+		Accounts:     accounts,
+		Profiles:     profiles,
+		ReviewQueue:  queue,
+		Tags:         tags,
+		Index:        index,
+		Validation:   validator,
+		Logger:       log,
+		Guard:        guard,
+		Cookies:      cookies,
+		JSON:         codec,
+		Audit:        recorder,
+		Sequence:     sequence,
+		Clock:        source,
+	})
 }

@@ -23,17 +23,27 @@ type LevelBinding struct {
 	logger *slog.Logger
 }
 
-func BindManaged(units spi.UnitSink, level slog.Level) (*slog.Logger, *LevelBinding, error) {
-	output := logging.New(os.Stdout, level)
-	err := units.Add(host.Unit{ID: "system.telemetry.logger", Init: func(context.Context, host.ResourceScope, host.TaskScope) error {
+type LoggerInputs struct {
+	Units spi.UnitSink
+	Level slog.Level
+}
+
+type LoggerOutputs struct {
+	Logger       *slog.Logger
+	LevelBinding *LevelBinding
+}
+
+func BindManaged(in LoggerInputs) (result LoggerOutputs, err error) {
+	output := logging.New(os.Stdout, in.Level)
+	err = in.Units.Add(host.Unit{ID: "system.telemetry.logger", Init: func(context.Context, host.ResourceScope, host.TaskScope) error {
 		output.FreezeOperations()
 		return nil
 	}})
 	if err != nil {
-		return nil, nil, err
+		return LoggerOutputs{}, err
 	}
 	logger := output.Logger()
-	return logger, &LevelBinding{output, level, logger}, nil
+	return LoggerOutputs{Logger: logger, LevelBinding: &LevelBinding{output: output, base: in.Level, logger: logger}}, nil
 }
 
 type LevelControl interface {
@@ -57,13 +67,20 @@ type lease struct {
 	info  operation.Info
 }
 
-func RegisterControl(units spi.UnitSink, target *LevelBinding, selected *slog.Logger, recorder audit.Recorder) (LevelControl, error) {
-	if target != nil && target.logger != selected {
-		target = nil
+type ControlInputs struct {
+	Units        spi.UnitSink
+	LevelBinding *LevelBinding
+	Logger       *slog.Logger
+	Recorder     audit.Recorder
+}
+
+func RegisterControl(in ControlInputs) (controller LevelControl, err error) {
+	if in.LevelBinding != nil && in.LevelBinding.logger != in.Logger {
+		in.LevelBinding = nil
 	}
 
-	c := &control{binding: target, recorder: recorder}
-	err := units.Add(host.Unit{ID: "system.telemetry.control", Init: func(_ context.Context, resources host.ResourceScope, _ host.TaskScope) error {
+	c := &control{binding: in.LevelBinding, recorder: in.Recorder}
+	err = in.Units.Add(host.Unit{ID: "system.telemetry.control", Init: func(_ context.Context, resources host.ResourceScope, _ host.TaskScope) error {
 		return resources.Defer("log level", c.close)
 	}})
 	if err != nil {

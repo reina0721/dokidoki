@@ -20,7 +20,17 @@ type observation struct {
 	*metrics.Registry
 }
 
-func Register(out spi.UnitSink, cfg Settings) (telemetry.Observer, http.Handler, error) {
+type Inputs struct {
+	Units    spi.UnitSink
+	Settings Settings
+}
+
+type Outputs struct {
+	Observer telemetry.Observer
+	Metrics  http.Handler
+}
+
+func Register(in Inputs) (result Outputs, err error) {
 	registry := metrics.New()
 	// The control plane has its own pool. It never passes through business
 	// instrumentation, inherited proxy settings or credentialed redirects.
@@ -32,14 +42,14 @@ func Register(out spi.UnitSink, cfg Settings) (telemetry.Observer, http.Handler,
 	}
 	client := &http.Client{Transport: wire, Timeout: 3 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	trace, err := tracing.New(cfg, client, registry.AddExport, func(outcome string, elapsed time.Duration) {
+	trace, err := tracing.New(in.Settings, client, registry.AddExport, func(outcome string, elapsed time.Duration) {
 		registry.Record(context.Background(), telemetry.Sample{Signal: "trace.export", Operation: "batch", Outcome: outcome, Duration: elapsed})
 	})
 	if err != nil {
-		return nil, nil, err
+		return Outputs{}, err
 	}
 	unit := host.Unit{ID: "system.observability.runtime"}
-	if cfg.Endpoint != "" {
+	if in.Settings.Endpoint != "" {
 		unit.Quiesce = trace.Stop
 		unit.Init = func(_ context.Context, resources host.ResourceScope, _ host.TaskScope) error {
 			return resources.Defer("trace exporter", func(ctx context.Context) error {
@@ -54,8 +64,8 @@ func Register(out spi.UnitSink, cfg Settings) (telemetry.Observer, http.Handler,
 			return trace.WaitRunning(ctx)
 		}
 	}
-	if err = out.Add(unit); err != nil {
-		return nil, nil, err
+	if err = in.Units.Add(unit); err != nil {
+		return Outputs{}, err
 	}
-	return &observation{trace, registry}, registry.Handler(), nil
+	return Outputs{Observer: &observation{trace, registry}, Metrics: registry.Handler()}, nil
 }

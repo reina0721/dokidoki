@@ -1,12 +1,8 @@
 {
-  "format": 1,
+  "format": 2,
   "id": "integrations.smtp",
   "version": "1.0.0",
-  "spi": {
-    "major": 1,
-    "minMinor": 0,
-    "maxMinor": 0
-  },
+  "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
   "units": [
     {
       "id": "integrations.smtp.delivery",
@@ -15,15 +11,17 @@
       "requires": [
         {
           "name": "telemetry.observe",
-          "range": { "major": 1, "minMinor": 0, "maxMinor": 0 },
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
           "optional": true,
-          "fallback": "empty"
+          "fallback": "empty",
+          "to": "in.Observer"
         },
         {
           "name": "dependency.channels",
-          "range": { "major": 1, "minMinor": 0, "maxMinor": 0 },
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
           "optional": true,
-          "fallback": "empty"
+          "fallback": "empty",
+          "to": "in.Channels"
         }
       ],
       "config": [
@@ -37,9 +35,12 @@
       "provides": [
         {
           "name": "mail.delivery",
-          "version": "1.0.0"
+          "version": "1.0.0",
+          "from": "sender"
         }
-      ]
+      ],
+      "settings": "in.Settings",
+      "loadMode": "section"
     }
   ]
 }

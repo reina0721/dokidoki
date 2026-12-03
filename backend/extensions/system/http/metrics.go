@@ -30,17 +30,24 @@ func metricsAddress(address string) (string, error) {
 	return target.String(), nil
 }
 
+type MetricsInputs struct {
+	Units   spi.UnitSink
+	Address string
+	Logger  *slog.Logger
+	Handler http.Handler
+}
+
 // RegisterMetrics starts an explicitly selected control-plane listener. It
 // has no access to business handlers and never observes its own scrapes.
-func RegisterMetrics(units spi.UnitSink, address string, log *slog.Logger, handler http.Handler) error {
+func RegisterMetrics(in MetricsInputs) error {
 	const owner = "system.http.metrics"
-	if address == "" {
-		return units.Add(host.Unit{ID: owner})
+	if in.Address == "" {
+		return in.Units.Add(host.Unit{ID: owner})
 	}
-	if _, err := metricsAddress(address); err != nil {
+	if _, err := metricsAddress(in.Address); err != nil {
 		return err
 	}
 	mux := http.NewServeMux()
-	mux.Handle("GET /metrics", handler)
-	return registerListener(units, Settings{Address: address, TLSMode: "proxy"}, mux, log, owner, nil)
+	mux.Handle("GET /metrics", in.Handler)
+	return registerListener(in.Units, Settings{Address: in.Address, TLSMode: "proxy"}, mux, in.Logger, owner, nil)
 }

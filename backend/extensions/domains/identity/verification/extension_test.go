@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"os"
 	"strings"
 	"testing"
@@ -59,7 +60,7 @@ func TestTemplateCapabilityUsesOnlyItsInitializedScope(t *testing.T) {
 	resources.item.Load = func() (expression.Definition, error) { opened++; return load() }
 	provider := new(scoped)
 	sink := new(unitSink)
-	port, err := BindTemplates(sink, provider)
+	port, err := BindTemplates(TemplateInputs{Units: sink, Renderer: provider})
 	if err != nil || opened != 0 || provider.calls != 0 {
 		t.Fatal("binding opened a resource", err)
 	}
@@ -100,7 +101,7 @@ func TestTemplateCapabilityUsesOnlyItsInitializedScope(t *testing.T) {
 		t.Fatal("hot render reopened the resource", opened, provider.calls)
 	}
 	for _, tc := range []scoped{{fail: errors.New("missing resource")}, {}} {
-		port, err := BindTemplates(sink, &tc)
+		port, err := BindTemplates(TemplateInputs{Units: sink, Renderer: &tc})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -134,3 +135,6 @@ func TestStandaloneTemplateViewIsInitializedOnceAndSafeForConcurrentMail(t *test
 		})
 	}
 }
+
+// The original embedding signature remains available to callers with default sources.
+var _ func(transport.Routes, State, *Runtime, *Sender, JSON, Cookies) error = RegisterHTTP

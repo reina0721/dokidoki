@@ -15,8 +15,23 @@ type ProfileLookup = persistence.ProfileLookup
 type Reader = api.Reader
 
 func RegisterRead(db Database, adapter Documents, blocking CommentFilter, profiles ProfileLookup) (api.Reader, error) {
-	return BindRead(db, adapter, blocking, profiles, nil)
+	return BindRead(ReadInputs{
+		Database:  db,
+		Documents: adapter,
+		Blocking:  blocking,
+		Profiles:  profiles,
+		Observer:  nil,
+	})
 }
-func BindRead(db Database, adapter Documents, blocking CommentFilter, profiles ProfileLookup, observer telemetry.Observer) (api.Reader, error) {
-	return persistence.List{DB: db, Adapter: adapter, Blocking: blocking, Profiles: profiles, Observer: observer}, nil
+
+type ReadInputs struct {
+	Database  Database
+	Documents Documents
+	Blocking  CommentFilter
+	Profiles  ProfileLookup
+	Observer  telemetry.Observer
+}
+
+func BindRead(in ReadInputs) (result api.Reader, bindErr error) {
+	return persistence.List{DB: in.Database, Adapter: in.Documents, Blocking: in.Blocking, Profiles: in.Profiles, Observer: in.Observer}, nil
 }

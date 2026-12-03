@@ -43,14 +43,14 @@ func (g *mailGate) Begin(ctx context.Context) (context.Context, func(bool), erro
 
 func TestUnavailableSMTPIsRejectedBeforeTransport(t *testing.T) {
 	g := &mailGate{deny: errors.New("admission denied")}
-	disabled, err := smtp.BindChannels(smtp.Settings{}, nil, g)
+	disabled, err := smtp.BindChannels(smtp.Inputs{Settings: smtp.Settings{}, Channels: g})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := disabled.SendVerification(t.Context(), "to@example.test", "subject", "body"); err == nil || g.starts != 0 {
 		t.Fatal("missing credentials consumed admission")
 	}
-	sender, err := smtp.BindChannels(smtp.Settings{Host: "127.0.0.1", Port: "1", Username: "test", Password: "synthetic", From: "from@example.test"}, nil, g)
+	sender, err := smtp.BindChannels(smtp.Inputs{Settings: smtp.Settings{Host: "127.0.0.1", Port: "1", Username: "test", Password: "synthetic", From: "from@example.test"}, Channels: g})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,7 +5,8 @@
     "provides": [
       {
         "name": "test.observation",
-        "version": "1.0.0"
+        "version": "1.0.0",
+        "from": "instance"
       }
     ]
   },
@@ -19,13 +20,15 @@
           "major": 1,
           "minMinor": 0,
           "maxMinor": 0
-        }
+        },
+        "to": "in"
       }
     ],
     "provides": [
       {
         "name": "telemetry.logger",
-        "version": "1.0.0"
+        "version": "1.0.0",
+        "from": "logger"
       }
     ]
   },
@@ -39,13 +42,15 @@
           "major": 1,
           "minMinor": 0,
           "maxMinor": 0
-        }
+        },
+        "to": "in"
       }
     ],
     "provides": [
       {
         "name": "telemetry.observe",
-        "version": "1.0.0"
+        "version": "1.0.0",
+        "from": "observer"
       }
     ]
   },
@@ -59,7 +64,8 @@
           "major": 1,
           "minMinor": 0,
           "maxMinor": 0
-        }
+        },
+        "to": "in.Instance"
       },
       {
         "name": "telemetry.logger",
@@ -67,7 +73,8 @@
           "major": 1,
           "minMinor": 0,
           "maxMinor": 0
-        }
+        },
+        "to": "in.Logger"
       }
     ]
   },
@@ -81,7 +88,8 @@
           "major": 1,
           "minMinor": 0,
           "maxMinor": 0
-        }
+        },
+        "to": "in.Instance"
       },
       {
         "name": "webpolicy.json",
@@ -89,7 +97,8 @@
           "major": 1,
           "minMinor": 0,
           "maxMinor": 0
-        }
+        },
+        "to": "in.Body"
       }
     ]
   }

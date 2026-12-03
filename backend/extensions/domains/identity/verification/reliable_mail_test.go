@@ -112,7 +112,14 @@ func newReceiptFixture(t *testing.T, reliable bool, mailer api.Mailer) *receiptF
 	var next atomic.Uint64
 	gen := entropy.GenerateFunc(func(string, int) (string, error) { return fmt.Sprintf("%06d", next.Add(1)), nil })
 	cookies := receiptCookies{factorhttp.CookieValues{UUID: account.UUID, Token: account.Token}}
-	if err := BindHTTPSources(f.routes, nil, runtime, sender, receiptCodec{}, cookies, nil, nil, gen, nil); err != nil {
+	if err := BindHTTPSources(HTTPInputs{
+		Routes:  f.routes,
+		Runtime: runtime,
+		Sender:  sender,
+		JSON:    receiptCodec{},
+		Cookies: cookies,
+		Random:  gen,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	return f

@@ -32,15 +32,21 @@ func Load(ctx context.Context, section config.Section) (Settings, error) {
 	return Settings{ObserveBudget: budget}, nil
 }
 
-func Bind(settings Settings, r *Rules, observer telemetry.Observer) (Validator, error) {
-	v, err := binding.Bind(r)
+type ValidationInputs struct {
+	Settings Settings
+	Rules    *Rules
+	Observer telemetry.Observer
+}
+
+func Bind(in ValidationInputs) (result Validator, err error) {
+	v, err := binding.Bind(in.Rules)
 	if err != nil {
 		return nil, err
 	}
-	if observer == nil {
+	if in.Observer == nil {
 		return v, nil
 	}
-	return observed{Validator: v, observer: observer, budget: settings.ObserveBudget}, nil
+	return observed{Validator: v, observer: in.Observer, budget: in.Settings.ObserveBudget}, nil
 }
 
 type observed struct {

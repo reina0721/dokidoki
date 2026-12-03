@@ -35,13 +35,27 @@ type Dependencies struct {
 }
 
 func RegisterHTTP(out transport.Routes, deps Dependencies) error {
-	return BindHTTP(out, deps.DB, deps.Tx, deps.Identity, deps.Issuer, deps.Guard, deps.Cookies, deps.JSON, nil)
-}
-func BindHTTP(out transport.Routes, db Database, tx transaction.Transactor, identity Identity, issuer Issuer, guard Guard, cookies Cookies, codec JSON, policy admission.Policy) error {
-	return BindSources(out, db, tx, identity, issuer, guard, cookies, codec, policy, nil, nil)
+	return BindSources(HTTPInputs{
+		Routes: out, Database: deps.DB, Transactions: deps.Tx, Subjects: deps.Identity,
+		Issuer: deps.Issuer, Decisions: deps.Guard, Cookies: deps.Cookies, JSON: deps.JSON,
+	})
 }
 
-func BindSources(out transport.Routes, db Database, tx transaction.Transactor, identity Identity, issuer Issuer, guard Guard, cookies Cookies, codec JSON, policy admission.Policy, wall clock.Source, random entropy.Generator) error {
-	s := &store.Store{Database: db, Tx: tx, Issuer: issuer}
-	return endpoint.Register(out, &issue.Accounts{Clock: wall, Random: random, Store: s, Admission: policy}, &query.Accounts{Store: s, Identity: identity}, guard, cookies, codec)
+type HTTPInputs struct {
+	Routes       transport.Routes
+	Database     Database
+	Transactions transaction.Transactor
+	Subjects     Identity
+	Issuer       Issuer
+	Decisions    Guard
+	Cookies      Cookies
+	JSON         JSON
+	Admission    admission.Policy
+	Clock        clock.Source
+	Random       entropy.Generator
+}
+
+func BindSources(in HTTPInputs) error {
+	s := &store.Store{Database: in.Database, Tx: in.Transactions, Issuer: in.Issuer}
+	return endpoint.Register(in.Routes, &issue.Accounts{Clock: in.Clock, Random: in.Random, Store: s, Admission: in.Admission}, &query.Accounts{Store: s, Identity: in.Subjects}, in.Decisions, in.Cookies, in.JSON)
 }

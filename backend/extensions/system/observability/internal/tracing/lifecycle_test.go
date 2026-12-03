@@ -29,7 +29,8 @@ func TestHostDrainsTheLastConsumerSpanBeforeReleasingTheCollector(t *testing.T) 
 	}))
 	defer server.Close()
 	var binding capture
-	observer, _, err := observability.Register(&binding, observability.Settings{Endpoint: server.URL + "/api/v2/spans", SampleRatio: 1})
+	bound, err := observability.Register(observability.Inputs{Units: &binding, Settings: observability.Settings{Endpoint: server.URL + "/api/v2/spans", SampleRatio: 1}})
+	observer := bound.Observer
 	if err != nil {
 		t.Fatal(err)
 	}

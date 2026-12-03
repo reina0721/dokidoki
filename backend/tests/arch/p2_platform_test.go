@@ -144,7 +144,9 @@ func (f *archiveFixture) removedSelectedUnits(directory string) []string {
 		if err != nil {
 			return err
 		}
-		var manifest spi.Manifest
+		var manifest struct {
+			Units []struct{ ID string }
+		}
 		if err := json.Unmarshal(data, &manifest); err != nil {
 			return err
 		}

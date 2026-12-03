@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "id": "domains.tags",
   "version": "1.0.0",
   "spi": {
@@ -10,15 +10,17 @@
   "units": [
     {
       "id": "domains.tags.projections",
-      "register": "RegisterProjections",
+      "register": "BindProjections",
       "provides": [
         {
           "name": "tags.block-list",
-          "version": "1.0.0"
+          "version": "1.0.0",
+          "from": "result.BlockList"
         },
         {
           "name": "tags.snapshot",
-          "version": "1.0.0"
+          "version": "1.0.0",
+          "from": "result.Snapshots"
         }
       ]
     },
@@ -32,7 +34,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Indexes"
         }
       ],
       "contributes": [
@@ -41,7 +44,8 @@
           "major": 1,
           "ids": [
             "video-tag"
-          ]
+          ],
+          "to": "in.Setups"
         }
       ]
     },
@@ -49,7 +53,9 @@
       "id": "domains.tags.http",
       "register": "BindSourcesHTTP",
       "load": "LoadSearch",
-      "config": ["TAG_SEARCH_QUERY_TIMEOUT"],
+      "config": [
+        "TAG_SEARCH_QUERY_TIMEOUT"
+      ],
       "requires": [
         {
           "name": "mongo.database",
@@ -57,7 +63,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Database"
         },
         {
           "name": "transaction.within",
@@ -65,7 +72,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Transactions"
         },
         {
           "name": "sessionguard.decisions",
@@ -73,7 +81,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Guard"
         },
         {
           "name": "validation.dto",
@@ -81,7 +90,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Validation"
         },
         {
           "name": "patterncheck.classifier",
@@ -89,7 +99,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Patterns"
         },
         {
           "name": "webpolicy.json",
@@ -97,16 +108,42 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.JSON"
         },
         {
           "name": "telemetry.observe",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
           "optional": true,
-          "fallback": "empty"
+          "fallback": "empty",
+          "to": "in.Observer"
         },
-        {"name":"mongo.sequence","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
-        {"name":"time.clock","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
+        {
+          "name": "mongo.sequence",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Sequence"
+        },
+        {
+          "name": "time.clock",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Clock"
+        }
       ],
       "contributes": [
         {
@@ -116,9 +153,12 @@
             "POST /video/tag/create",
             "GET /video/tag/search",
             "POST /video/tag/get"
-          ]
+          ],
+          "to": "in.Routes"
         }
-      ]
+      ],
+      "settings": "in.Settings",
+      "loadMode": "section"
     },
     {
       "id": "domains.tags.index-inspections",
@@ -130,7 +170,8 @@
           "ids": [
             "tags.id",
             "tags.name"
-          ]
+          ],
+          "to": "out"
         }
       ]
     }

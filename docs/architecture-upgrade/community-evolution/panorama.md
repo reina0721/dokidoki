@@ -49,7 +49,7 @@ dokidoki/
 |---|---|---|
 | 0 | 111 条路由及分支、真实值流向、容量与回归反例 | **已签收**。六发行检查和完整 compat 在原版生产代码上通过，后续变更逐分支补候选对照。[路由](evidence/00-route-branches.md) · [身份](evidence/00-identity.md) · [内容](evidence/00-content.md) · [接线](evidence/00-binding.md) · [发行与容量](evidence/00-baseline.md) · [视频并发](evidence/00-video-capacity.md) · [原生回切](evidence/00-rollback.md) |
 | 1 | 严格 v1/v2 读者、具名角色预检及旧发行重生成 | **已签收**。六份 v1 生成文件一致，混合代际接通；外部归档的三种错误选集在应用 I/O 前拒绝，成套回切成功。[读者证据](evidence/01-readers.md) |
-| 2 | 全部生产叶具名输入/输出/槽，六发行瘦身与编译 | 进行中，问候、时钟与随机源、动态聚合三个生产叶已逐叶编译并运行。[迁移证据](evidence/02-binding.md) |
+| 2 | 全部生产叶具名输入/输出/槽，六发行瘦身与编译 | 进行中。41 个生产叶、117 个单元均已迁入 v2，逐叶首次验证全部通过。历史嵌入入口正在复验，生成器瘦身独立验收。[首迁](evidence/02-binding.md) · [身份与平台](evidence/02-identity-platform.md) · [社区、视频与个人库](evidence/02-community-video-library.md) · [系统与集成](evidence/02-system-integrations.md) |
 | 3 | 20 域语义用例、旧字节呈现与删叶表达净退 | 待实施 |
 | 4 | 消除三条主动折返，供应商端口与预算中立 | 待实施 |
 | 5 | 存储维护动作、就绪、取号与原生适配边界 | 待实施 |

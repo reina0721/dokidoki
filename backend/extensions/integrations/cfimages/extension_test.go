@@ -37,7 +37,7 @@ func TestSettingsRemainScopedAndUntrimmed(t *testing.T) {
 
 func TestRegistrationLeavesBorrowedClientUnmodified(t *testing.T) {
 	borrowed := &http.Client{}
-	if _, _, _, err := cfimages.Register(cfimages.Settings{}, borrowed); err != nil {
+	if _, err := cfimages.BindSources(cfimages.Inputs{Settings: cfimages.Settings{}, Client: borrowed}); err != nil {
 		t.Fatal(err)
 	}
 	if borrowed.Transport != nil || borrowed.Timeout != 0 || borrowed.Jar != nil || borrowed.CheckRedirect != nil {

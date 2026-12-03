@@ -1,12 +1,8 @@
 {
-  "format": 1,
+  "format": 2,
   "id": "system.telemetry",
   "version": "1.0.0",
-  "spi": {
-    "major": 1,
-    "minMinor": 0,
-    "maxMinor": 0
-  },
+  "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
   "units": [
     {
       "id": "system.telemetry.logger",
@@ -18,13 +14,18 @@
       "provides": [
         {
           "name": "telemetry.logger",
-          "version": "1.0.0"
+          "version": "1.0.0",
+          "from": "result.Logger"
         },
         {
           "name": "telemetry.level-binding",
-          "version": "1.0.0"
+          "version": "1.0.0",
+          "from": "result.LevelBinding"
         }
-      ]
+      ],
+      "unitSink": "in.Units",
+      "settings": "in.Level",
+      "loadMode": "section"
     },
     {
       "id": "system.telemetry.control",
@@ -32,39 +33,32 @@
       "requires": [
         {
           "name": "telemetry.level-binding",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
           "optional": true,
-          "fallback": "empty"
+          "fallback": "empty",
+          "to": "in.LevelBinding"
         },
         {
           "name": "telemetry.logger",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "to": "in.Logger"
         },
         {
           "name": "audit.recorder",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
           "optional": true,
-          "fallback": "empty"
+          "fallback": "empty",
+          "to": "in.Recorder"
         }
       ],
       "provides": [
         {
           "name": "telemetry.level-control",
-          "version": "1.0.0"
+          "version": "1.0.0",
+          "from": "controller"
         }
-      ]
+      ],
+      "unitSink": "in.Units"
     }
   ]
 }

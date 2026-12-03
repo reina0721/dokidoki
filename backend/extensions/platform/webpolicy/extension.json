@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "id": "platform.webpolicy",
   "version": "1.0.0",
   "spi": {
@@ -9,6 +9,8 @@
   },
   "units": [
     {
+      "settings": "in.Settings",
+      "loadMode": "section",
       "id": "platform.webpolicy",
       "register": "BindAdmission",
       "load": "Load",
@@ -19,6 +21,7 @@
       ],
       "requires": [
         {
+          "to": "in.Logger",
           "name": "telemetry.logger",
           "range": {
             "major": 1,
@@ -27,18 +30,21 @@
           }
         },
         {
+          "to": "in.Observer",
           "name": "telemetry.observe",
           "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
           "optional": true,
           "fallback": "empty"
         },
         {
+          "to": "in.Responses",
           "name": "webpolicy.response-observation",
           "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
           "optional": true,
           "fallback": "empty"
         },
         {
+          "to": "in.RequestSource",
           "name": "webpolicy.request-source",
           "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
           "optional": true, "fallback": "empty"
@@ -46,6 +52,7 @@
       ],
       "contributes": [
         {
+          "to": "in.Layers",
           "slot": "transport.http.layers",
           "major": 1,
           "ids": [
@@ -59,20 +66,24 @@
       ]
     },
     {
+      "settings": "in.Settings",
+      "loadMode": "section",
       "id": "platform.webpolicy.admission", "register": "BindAdmissionClock", "load": "LoadAdmission",
       "config": ["ADMISSION_LOGIN_POLICY", "ADMISSION_REGISTER_POLICY", "ADMISSION_MAIL_POLICY", "ADMISSION_SIGNING_POLICY", "ADMISSION_TRUSTED_PROXIES", "ADMISSION_ALLOWED_ORIGINS", "ADMISSION_ENFORCE_ORIGIN"],
-      "requires": [{"name":"telemetry.observe","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},{"name":"time.clock","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}],
-      "provides": [{"name":"admission.policy","version":"1.0.0"},{"name":"webpolicy.request-source","version":"1.0.0"}]
+      "requires": [{"to": "in.Observer", "name":"telemetry.observe","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},{"to": "in.Clock", "name":"time.clock","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}],
+      "provides": [{"from": "result.Policy", "name":"admission.policy","version":"1.0.0"},{"from": "result.RequestSource", "name":"webpolicy.request-source","version":"1.0.0"}]
     },
     {
       "id": "platform.webpolicy.json",
       "register": "BindJSON",
       "provides": [
         {
+          "from": "result.JSON",
           "name": "webpolicy.json",
           "version": "1.0.0"
         },
         {
+          "from": "result.Responses",
           "name": "webpolicy.response-observation",
           "version": "1.0.0"
         }

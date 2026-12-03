@@ -9,13 +9,15 @@
           "major": 1,
           "minMinor": 0,
           "maxMinor": 0
-        }
+        },
+        "to": "in"
       }
     ],
     "provides": [
       {
         "name": "awssecrets.read",
-        "version": "1.0.0"
+        "version": "1.0.0",
+        "from": "result"
       }
     ]
   }

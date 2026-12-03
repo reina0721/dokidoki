@@ -38,14 +38,50 @@ type Ports struct {
 func RegisterHTTP(out transport.Routes, p Ports) error {
 	return registerHTTP(out, p, nil, nil, nil)
 }
-func BindHTTP(out transport.Routes, db Database, adapter Documents, tx transaction.Transactor, profiles Sender, read Reader, accounts Accounts, videos Videos, blocking Blocking, validation Validator, guard Guard, cookies Cookies, json JSON, policy admission.Policy) error {
-	return BindSourcesHTTP(out, db, adapter, tx, profiles, read, accounts, videos, blocking, validation, guard, cookies, json, policy, nil, nil)
+
+type HTTPInputs struct {
+	Routes        transport.Routes
+	Database      Database
+	Documents     Documents
+	Transactions  transaction.Transactor
+	Profiles      Sender
+	Comments      Reader
+	Accounts      Accounts
+	PostingAuthor Videos
+	Blocking      Blocking
+	Validation    Validator
+	Guard         Guard
+	Cookies       Cookies
+	JSON          JSON
+	Admission     admission.Policy
+	Sequence      Sequence
+	Clock         clock.Source
 }
 
-func BindSourcesHTTP(out transport.Routes, db Database, adapter Documents, tx transaction.Transactor, profiles Sender, read Reader, accounts Accounts, videos Videos, blocking Blocking, validation Validator, guard Guard, cookies Cookies, json JSON, policy admission.Policy, sequence Sequence, source clock.Source) error {
-	return registerHTTP(out, Ports{DB: db, Adapter: adapter, Tx: tx, Profiles: profiles, Read: read, Accounts: accounts, Videos: videos, Blocking: blocking, Validation: validation, Guard: guard, Cookies: cookies, JSON: json}, policy, sequence, source)
+func BindSourcesHTTP(in HTTPInputs) error {
+	return registerHTTP(in.Routes, Ports{DB: in.Database, Adapter: in.Documents, Tx: in.Transactions, Profiles: in.Profiles, Read: in.Comments, Accounts: in.Accounts, Videos: in.PostingAuthor, Blocking: in.Blocking, Validation: in.Validation, Guard: in.Guard, Cookies: in.Cookies, JSON: in.JSON}, in.Admission, in.Sequence, in.Clock)
 }
 func registerHTTP(out transport.Routes, p Ports, policy admission.Policy, sequence Sequence, source clock.Source) error {
 	service := discussion.Service{Admission: policy, Store: persistence.Discussion{Clock: source, Sequence: persistence.SequenceFor(sequence), DB: p.DB, Tx: p.Tx, Profiles: p.Profiles, Adapter: p.Adapter}, Read: p.Read, Accounts: p.Accounts, Videos: p.Videos, Blocking: p.Blocking, Validation: p.Validation}
 	return httpapi.Register(out, service, p.Validation, p.Guard, p.Cookies, p.JSON)
+}
+
+// These registration signatures are used by applications built before clock and entropy injection.
+func BindHTTP(out transport.Routes, db Database, adapter Documents, tx transaction.Transactor, profiles Sender, read Reader, accounts Accounts, videos Videos, blocking Blocking, validation Validator, guard Guard, cookies Cookies, json JSON, policy admission.Policy) error {
+	return BindSourcesHTTP(HTTPInputs{
+		Routes:        out,
+		Database:      db,
+		Documents:     adapter,
+		Transactions:  tx,
+		Profiles:      profiles,
+		Comments:      read,
+		Accounts:      accounts,
+		PostingAuthor: videos,
+		Blocking:      blocking,
+		Validation:    validation,
+		Guard:         guard,
+		Cookies:       cookies,
+		JSON:          json,
+		Admission:     policy,
+	})
 }

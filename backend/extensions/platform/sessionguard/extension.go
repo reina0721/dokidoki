@@ -18,10 +18,16 @@ func LoadCookies(ctx context.Context, section configport.Section) (string, error
 	return cookie.Domain(ctx, section)
 }
 func RegisterCookies(domain string) (api.CookiePolicy, error) {
-	return BindCookies(domain, nil)
+	return BindCookies(CookieInputs{Domain: domain})
 }
-func BindCookies(domain string, source clock.Source) (api.CookiePolicy, error) {
-	return cookie.WithClock("", domain, source), nil
+
+type CookieInputs struct {
+	Domain string
+	Clock  clock.Source
+}
+
+func BindCookies(in CookieInputs) (result api.CookiePolicy, err error) {
+	return cookie.WithClock("", in.Domain, in.Clock), nil
 }
 
 type decisions struct {
@@ -30,15 +36,19 @@ type decisions struct {
 }
 
 func Register(sessions api.SessionVerifier, permissions api.PathPermission) (*api.Auth, error) {
-	return Bind(sessions, permissions, nil)
+	return BindAdmission(AuthInputs{Subjects: sessions, Permissions: permissions})
 }
 
-func Bind(sessions api.SessionVerifier, permissions api.PathPermission, recorder audit.Recorder) (*api.Auth, error) {
-	return BindAdmission(sessions, permissions, recorder, nil)
+type AuthInputs struct {
+	Subjects    api.SessionVerifier
+	Permissions api.PathPermission
+	Audit       audit.Recorder
+	Admission   admission.Policy
 }
-func BindAdmission(sessions api.SessionVerifier, permissions api.PathPermission, recorder audit.Recorder, policy admission.Policy) (*api.Auth, error) {
-	if sessions == nil || permissions == nil {
+
+func BindAdmission(in AuthInputs) (result *api.Auth, err error) {
+	if in.Subjects == nil || in.Permissions == nil {
 		return nil, errors.New("sessionguard requires session verification and path permission")
 	}
-	return guard.NewPolicyAuth(decisions{sessions, permissions}, recorder, policy), nil
+	return guard.NewPolicyAuth(decisions{in.Subjects, in.Permissions}, in.Audit, in.Admission), nil
 }

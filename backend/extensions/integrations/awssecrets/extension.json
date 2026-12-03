@@ -1,12 +1,8 @@
 {
-  "format": 1,
+  "format": 2,
   "id": "integrations.awssecrets",
   "version": "1.0.0",
-  "spi": {
-    "major": 1,
-    "minMinor": 0,
-    "maxMinor": 0
-  },
+  "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
   "units": [
     {
       "id": "integrations.awssecrets.read",
@@ -21,25 +17,26 @@
       "requires": [
         {
           "name": "outboundhttp.client",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "to": "in.Client"
         },
         {
           "name": "dependency.channels",
-          "range": { "major": 1, "minMinor": 0, "maxMinor": 0 },
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
           "optional": true,
-          "fallback": "empty"
+          "fallback": "empty",
+          "to": "in.Channels"
         }
       ],
       "provides": [
         {
           "name": "awssecrets.read",
-          "version": "1.0.0"
+          "version": "1.0.0",
+          "from": "secrets"
         }
-      ]
+      ],
+      "settings": "in.Settings",
+      "loadMode": "section"
     }
   ]
 }

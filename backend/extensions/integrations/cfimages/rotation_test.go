@@ -27,7 +27,8 @@ func TestCredentialRotationUsesOnlyAuthorizedAccountEndpoint(t *testing.T) {
 	}))
 	defer srv.Close()
 	bind := func(token string) func() error {
-		_, v, _, err := cfimages.Register(cfimages.Settings{Endpoint: srv.URL + "/images", Token: token}, srv.Client())
+		bound, err := cfimages.BindSources(cfimages.Inputs{Settings: cfimages.Settings{Endpoint: srv.URL + "/images", Token: token}, Client: srv.Client()})
+		v := bound.VideoCover
 		if err != nil {
 			t.Fatal("fixture registration failed")
 		}

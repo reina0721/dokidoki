@@ -16,13 +16,20 @@ func LoadDeliveryOps(ctx context.Context, section config.Section) (DeliveryOpsSe
 	return deliveryops.Load(ctx, section)
 }
 
-func BindDeliveryOps(out spi.UnitSink, cfg DeliveryOpsSettings, ledger *DeliveryStatements, source clock.Source) error {
-	if ledger == nil {
+type DeliveryOpsInputs struct {
+	Units      spi.UnitSink
+	Settings   DeliveryOpsSettings
+	Statements *DeliveryStatements
+	Clock      clock.Source
+}
+
+func BindDeliveryOps(in DeliveryOpsInputs) error {
+	if in.Statements == nil {
 		return os.ErrInvalid
 	}
-	job, err := deliveryops.Job(cfg, ledger, source, os.Stdout)
+	job, err := deliveryops.Job(in.Settings, in.Statements, in.Clock, os.Stdout)
 	if err != nil {
 		return err
 	}
-	return out.Add(job)
+	return in.Units.Add(job)
 }

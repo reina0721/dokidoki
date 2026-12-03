@@ -57,15 +57,22 @@ type LevelControl interface {
 	Change(context.Context, audit.Reference, string, time.Duration) error
 }
 
-func RegisterLogControl(units spi.UnitSink, cfg PrivateControl, log *slog.Logger, control LevelControl) error {
+type ControlInputs struct {
+	Units    spi.UnitSink
+	Settings PrivateControl
+	Logger   *slog.Logger
+	Control  LevelControl
+}
+
+func RegisterLogControl(in ControlInputs) error {
 	const owner = "system.http.log-control"
-	if cfg.address == "" {
-		return units.Add(host.Unit{ID: owner})
+	if in.Settings.address == "" {
+		return in.Units.Add(host.Unit{ID: owner})
 	}
-	if control == nil || log == nil {
+	if in.Control == nil || in.Logger == nil {
 		return errors.New("missing log control capability")
 	}
-	if provider, ok := control.(interface{ Available() bool }); ok && !provider.Available() {
+	if provider, ok := in.Control.(interface{ Available() bool }); ok && !provider.Available() {
 		return errors.New("selected logger has no audited level control")
 	}
 	mux := http.NewServeMux()
@@ -95,11 +102,11 @@ func RegisterLogControl(units spi.UnitSink, cfg PrivateControl, log *slog.Logger
 			return
 		}
 		actor := audit.Ref("operator", string(r.TLS.VerifiedChains[0][0].Raw))
-		if err = control.Change(r.Context(), actor, level, time.Duration(seconds)*time.Second); err != nil {
+		if err = in.Control.Change(r.Context(), actor, level, time.Duration(seconds)*time.Second); err != nil {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
-	return registerHTTPListener(units, Settings{Address: cfg.address, TLSMode: "direct", Certificate: cfg.cert}, mux, log, owner, nil, cfg.authorities)
+	return registerHTTPListener(in.Units, Settings{Address: in.Settings.address, TLSMode: "direct", Certificate: in.Settings.cert}, mux, in.Logger, owner, nil, in.Settings.authorities)
 }

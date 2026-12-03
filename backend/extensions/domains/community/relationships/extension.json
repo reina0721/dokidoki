@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "id": "domains.relationships",
   "version": "1.0.0",
   "spi": {
@@ -10,7 +10,7 @@
   "units": [
     {
       "id": "domains.relationships.read",
-      "register": "RegisterRead",
+      "register": "BindRead",
       "requires": [
         {
           "name": "mongo.database",
@@ -18,17 +18,20 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "db"
         }
       ],
       "provides": [
         {
           "name": "relationships.following",
-          "version": "1.0.0"
+          "version": "1.0.0",
+          "from": "result.Following"
         },
         {
           "name": "relationships.feed-authors",
-          "version": "1.0.0"
+          "version": "1.0.0",
+          "from": "result.FeedAuthors"
         }
       ]
     },
@@ -42,7 +45,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Database"
         },
         {
           "name": "transaction.within",
@@ -50,7 +54,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Transactions"
         },
         {
           "name": "accounts.subject",
@@ -58,7 +63,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Accounts"
         },
         {
           "name": "accounts.session-lock",
@@ -66,7 +72,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.SessionLock"
         },
         {
           "name": "profiles.read",
@@ -74,7 +81,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Profiles"
         },
         {
           "name": "profiles.relationship-privacy",
@@ -82,7 +90,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Privacy"
         },
         {
           "name": "sessionguard.decisions",
@@ -90,7 +99,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Guard"
         },
         {
           "name": "sessionguard.cookies",
@@ -98,7 +108,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Cookies"
         },
         {
           "name": "webpolicy.json",
@@ -106,10 +117,31 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.JSON"
         },
-        {"name":"admission.policy","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
-        {"name":"time.clock","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
+        {
+          "name": "admission.policy",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Clock"
+        }
       ],
       "contributes": [
         {
@@ -121,7 +153,8 @@
             "GET /feed/stats",
             "GET /feed/following/list",
             "GET /feed/follower/list"
-          ]
+          ],
+          "to": "in.Routes"
         }
       ]
     }

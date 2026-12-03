@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 )
@@ -42,7 +43,10 @@ func (o *recordingObserver) Inject(ctx context.Context, origin string) string {
 }
 
 func TestObserveRechecksOriginOnRedirectWithoutSharingHeadersOrRawData(t *testing.T) {
+	// Ensure even a fast loopback response spans a measurable clock tick.
+	const responseDelay = 5 * time.Millisecond
 	destination := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(responseDelay)
 		if r.Header.Get("Traceparent") != "" || r.Header.Get("Baggage") != "" || r.Header.Get("Tracestate") != "" {
 			t.Error("trace fields reached unselected origin")
 		}
@@ -51,6 +55,7 @@ func TestObserveRechecksOriginOnRedirectWithoutSharingHeadersOrRawData(t *testin
 	}))
 	defer destination.Close()
 	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(responseDelay)
 		if r.Header.Get("Traceparent") != "00-11111111111111111111111111111111-2222222222222222-01" || r.Header.Get("Baggage") != "" {
 			t.Error("selected origin received the wrong propagation")
 		}
@@ -83,8 +88,8 @@ func TestObserveRechecksOriginOnRedirectWithoutSharingHeadersOrRawData(t *testin
 		t.Fatal("redirect and dependency failure must be separate observations")
 	}
 	for _, sample := range o.samples {
-		if sample.Signal != "http.client" || sample.Operation != "request" || strings.Contains(sample.Outcome, "private") || sample.Duration <= 0 {
-			t.Fatal("outbound observation contains an invalid dimension")
+		if sample.Signal != "http.client" || sample.Operation != "request" || strings.Contains(sample.Outcome, "private") || sample.Duration < responseDelay {
+			t.Fatalf("outbound observation contains an invalid dimension: %+v", sample)
 		}
 	}
 	if request.Header.Get("Baggage") != "private-baggage" || request.Header["traceparent"][0] != "caller-supplied" {

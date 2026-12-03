@@ -1,12 +1,8 @@
 {
-  "format": 1,
+  "format": 2,
   "id": "system.mongo",
   "version": "1.0.0",
-  "spi": {
-    "major": 1,
-    "minMinor": 0,
-    "maxMinor": 0
-  },
+  "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
   "units": [
     {
       "id": "system.mongo.pool",
@@ -15,19 +11,22 @@
       "requires": [
         {
           "name": "telemetry.observe",
-          "range": { "major": 1, "minMinor": 0, "maxMinor": 0 },
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
           "optional": true,
-          "fallback": "empty"
+          "fallback": "empty",
+          "to": "in.Observer"
         }
       ],
       "provides": [
         {
           "name": "mongo.database",
-          "version": "1.0.0"
+          "version": "1.0.0",
+          "from": "result.Database"
         },
         {
           "name": "transaction.within",
-          "version": "1.0.0"
+          "version": "1.0.0",
+          "from": "result.Transactor"
         }
       ],
       "accepts": [
@@ -36,7 +35,8 @@
           "major": 1,
           "factory": "NewSetups",
           "method": "AddSetup",
-          "identity": "Identity"
+          "identity": "Identity",
+          "to": "in.Setups"
         }
       ],
       "config": [
@@ -51,7 +51,10 @@
         "MONGODB_TLS_KEY_BASE64",
         "MONGODB_URI",
         "MONGODB_USERNAME"
-      ]
+      ],
+      "unitSink": "in.Units",
+      "settings": "in.Settings",
+      "loadMode": "section"
     },
     {
       "id": "system.mongo.readiness",
@@ -59,13 +62,15 @@
       "requires": [
         {
           "name": "mongo.database",
-          "range": { "major": 1, "minMinor": 0, "maxMinor": 0 }
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "to": "database"
         }
       ],
       "provides": [
         {
           "name": "mongo.primary-probe",
-          "version": "1.0.0"
+          "version": "1.0.0",
+          "from": "probe"
         }
       ]
     },
@@ -75,10 +80,19 @@
       "provides": [
         {
           "name": "mongo.adapters",
-          "version": "1.0.0"
+          "version": "1.0.0",
+          "from": "result.Adapters"
         },
-        {"name":"mongo.sequence","version":"1.0.0"},
-        {"name":"mongo.stable-key","version":"1.0.0"}
+        {
+          "name": "mongo.sequence",
+          "version": "1.0.0",
+          "from": "result.Sequences"
+        },
+        {
+          "name": "mongo.stable-key",
+          "version": "1.0.0",
+          "from": "result.StableKeys"
+        }
       ]
     }
   ]

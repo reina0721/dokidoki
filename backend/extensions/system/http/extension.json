@@ -1,12 +1,8 @@
 {
-  "format": 1,
+  "format": 2,
   "id": "system.http",
   "version": "1.0.0",
-  "spi": {
-    "major": 1,
-    "minMinor": 0,
-    "maxMinor": 0
-  },
+  "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
   "units": [
     {
       "id": "system.http.accept",
@@ -23,21 +19,15 @@
       "requires": [
         {
           "name": "telemetry.logger",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "to": "in.Logger"
         },
         {
           "name": "telemetry.observe",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
           "optional": true,
-          "fallback": "empty"
+          "fallback": "empty",
+          "to": "in.Observer"
         }
       ],
       "accepts": [
@@ -48,7 +38,8 @@
           "method": "AddRoute",
           "ownedMethod": "AddOwnedRoute",
           "identity": "RouteID",
-          "afterContributors": true
+          "afterContributors": true,
+          "to": "in.Routes"
         },
         {
           "slot": "transport.http.layers",
@@ -57,9 +48,13 @@
           "method": "AddLayer",
           "ownedMethod": "AddOwnedLayer",
           "identity": "LayerID",
-          "afterContributors": true
+          "afterContributors": true,
+          "to": "in.Layers"
         }
-      ]
+      ],
+      "unitSink": "in.Units",
+      "settings": "in.Settings",
+      "loadMode": "section"
     },
     {
       "id": "system.http.metrics",
@@ -71,21 +66,18 @@
       "requires": [
         {
           "name": "telemetry.logger",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "to": "in.Logger"
         },
         {
           "name": "telemetry.metrics",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "to": "in.Handler"
         }
-      ]
+      ],
+      "unitSink": "in.Units",
+      "settings": "in.Address",
+      "loadMode": "section"
     },
     {
       "id": "system.http.log-control",
@@ -100,21 +92,18 @@
       "requires": [
         {
           "name": "telemetry.logger",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "to": "in.Logger"
         },
         {
           "name": "telemetry.level-control",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "to": "in.Control"
         }
-      ]
+      ],
+      "unitSink": "in.Units",
+      "settings": "in.Settings",
+      "loadMode": "section"
     }
   ]
 }

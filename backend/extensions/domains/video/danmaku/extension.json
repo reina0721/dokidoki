@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "id": "domains.danmaku",
   "version": "1.0.0",
   "spi": {
@@ -10,7 +10,7 @@
   "units": [
     {
       "id": "domains.danmaku.read",
-      "register": "RegisterRead",
+      "register": "BindRead",
       "requires": [
         {
           "name": "mongo.database",
@@ -18,7 +18,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Database"
         },
         {
           "name": "mongo.adapters",
@@ -26,7 +27,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Documents"
         },
         {
           "name": "blocking.visibility",
@@ -34,13 +36,15 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Blocking"
         }
       ],
       "provides": [
         {
           "name": "danmaku.list",
-          "version": "1.0.0"
+          "version": "1.0.0",
+          "from": "result"
         }
       ]
     },
@@ -54,7 +58,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Database"
         },
         {
           "name": "danmaku.list",
@@ -62,7 +67,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Danmaku"
         },
         {
           "name": "accounts.subject",
@@ -70,7 +76,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Accounts"
         },
         {
           "name": "videos.posting-author",
@@ -78,7 +85,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.PostingAuthor"
         },
         {
           "name": "blocking.visibility",
@@ -86,7 +94,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Blocking"
         },
         {
           "name": "validation.dto",
@@ -94,7 +103,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Validation"
         },
         {
           "name": "sessionguard.decisions",
@@ -102,7 +112,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Guard"
         },
         {
           "name": "sessionguard.cookies",
@@ -110,7 +121,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Cookies"
         },
         {
           "name": "webpolicy.json",
@@ -118,9 +130,20 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.JSON"
         },
-        {"name":"time.clock","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
+        {
+          "name": "time.clock",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Clock"
+        }
       ],
       "contributes": [
         {
@@ -129,7 +152,8 @@
           "ids": [
             "POST /video/danmaku/emit",
             "GET /video/danmaku"
-          ]
+          ],
+          "to": "in.Routes"
         }
       ]
     }

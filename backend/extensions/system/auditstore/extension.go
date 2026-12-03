@@ -18,20 +18,25 @@ import (
 
 type Database interface{ Database() *mongo.Database }
 
-func Register(units spi.UnitSink, cfg Settings, db Database, log *slog.Logger, observer telemetry.Observer) (audit.Sink, error) {
-	return BindClock(units, cfg, db, log, observer, nil)
+type Inputs struct {
+	Units    spi.UnitSink
+	Settings Settings
+	Database Database
+	Logger   *slog.Logger
+	Observer telemetry.Observer
+	Clock    clock.Source
 }
 
-func BindClock(units spi.UnitSink, cfg Settings, db Database, log *slog.Logger, observer telemetry.Observer, source clock.Source) (audit.Sink, error) {
-	storage := ledger.NewWithClock(cfg, log, observer, source)
+func BindClock(in Inputs) (sink audit.Sink, err error) {
+	storage := ledger.NewWithClock(in.Settings, in.Logger, in.Observer, in.Clock)
 	unit := host.Unit{ID: "system.auditstore.sink"}
-	if cfg.Database != "" {
+	if in.Settings.Database != "" {
 		unit.InitBudget = 12 * time.Second
 		unit.Init = func(ctx context.Context, resources host.ResourceScope, _ host.TaskScope) error {
-			if db == nil || log == nil {
+			if in.Database == nil || in.Logger == nil {
 				return errors.New("audit storage dependencies unavailable")
 			}
-			if err := storage.Open(ctx, db.Database()); err != nil {
+			if err := storage.Open(ctx, in.Database.Database()); err != nil {
 				return err
 			}
 			if err := resources.Defer("audit journal", func(context.Context) error { return storage.Close() }); err != nil {
@@ -46,7 +51,7 @@ func BindClock(units spi.UnitSink, cfg Settings, db Database, log *slog.Logger, 
 			return tasks.Go("audit replay", false, storage.Run)
 		}
 	}
-	if err := units.Add(unit); err != nil {
+	if err := in.Units.Add(unit); err != nil {
 		return nil, err
 	}
 	return storage, nil

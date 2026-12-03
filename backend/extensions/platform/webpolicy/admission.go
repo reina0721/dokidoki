@@ -17,11 +17,21 @@ func LoadAdmission(ctx context.Context, s config.Section) (AdmissionSettings, er
 	return ingress.Load(ctx, s)
 }
 
-func RegisterAdmission(s AdmissionSettings, obs telemetry.Observer) (admission.Policy, api.RequestSource, error) {
-	return BindAdmissionClock(s, obs, nil)
+type AdmissionInputs struct {
+	Settings AdmissionSettings
+	Observer telemetry.Observer
+	Clock    clock.Source
 }
 
-func BindAdmissionClock(s AdmissionSettings, obs telemetry.Observer, source clock.Source) (admission.Policy, api.RequestSource, error) {
-	p := ingress.NewWithClock(s, obs, source)
-	return p, p, nil
+type AdmissionOutputs struct {
+	Policy        admission.Policy
+	RequestSource api.RequestSource
+}
+
+func BindAdmissionClock(in AdmissionInputs) (result AdmissionOutputs, err error) {
+	p := ingress.NewWithClock(in.Settings, in.Observer, in.Clock)
+	return AdmissionOutputs{
+		Policy:        p,
+		RequestSource: p,
+	}, nil
 }

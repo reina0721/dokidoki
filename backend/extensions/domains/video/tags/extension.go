@@ -15,8 +15,18 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
+type ProjectionOutputs struct {
+	BlockList api.BlockList
+	Snapshots api.Snapshots
+}
+
+func BindProjections() (result ProjectionOutputs, bindErr error) {
+	return ProjectionOutputs{BlockList: persistence.BlockProjection{}, Snapshots: persistence.Snapshots{}}, nil
+}
+
 func RegisterProjections() (api.BlockList, api.Snapshots, error) {
-	return persistence.BlockProjection{}, persistence.Snapshots{}, nil
+	out, err := BindProjections()
+	return out.BlockList, out.Snapshots, err
 }
 
 type Database = persistence.Database
@@ -26,19 +36,6 @@ type Patterns = httpapi.Patterns
 type JSON = httpapi.JSON
 
 type Sequence = persistence.Sequence
-
-type HTTPDeps struct {
-	DB        Database
-	Tx        transaction.Transactor
-	Guard     Guard
-	Validator Validator
-	Patterns  Patterns
-	JSON      JSON
-}
-
-func RegisterHTTP(out transport.Routes, deps HTTPDeps) error {
-	return registerHTTP(SearchSettings{}, out, deps, nil, nil, nil)
-}
 
 type SearchSettings struct{ Timeout time.Duration }
 
@@ -58,16 +55,23 @@ func LoadSearch(ctx context.Context, section config.Section) (SearchSettings, er
 	return SearchSettings{Timeout: limit}, nil
 }
 
-func BindHTTP(cfg SearchSettings, out transport.Routes, db Database, tx transaction.Transactor, guard Guard, validator Validator, patterns Patterns, json JSON, observer telemetry.Observer) error {
-	return BindSourcesHTTP(cfg, out, db, tx, guard, validator, patterns, json, observer, nil, nil)
+type HTTPInputs struct {
+	Settings     SearchSettings
+	Routes       transport.Routes
+	Database     Database
+	Transactions transaction.Transactor
+	Guard        Guard
+	Validation   Validator
+	Patterns     Patterns
+	JSON         JSON
+	Observer     telemetry.Observer
+	Sequence     Sequence
+	Clock        clock.Source
 }
 
-func BindSourcesHTTP(cfg SearchSettings, out transport.Routes, db Database, tx transaction.Transactor, guard Guard, validator Validator, patterns Patterns, json JSON, observer telemetry.Observer, sequence Sequence, source clock.Source) error {
-	return registerHTTP(cfg, out, HTTPDeps{DB: db, Tx: tx, Guard: guard, Validator: validator, Patterns: patterns, JSON: json}, observer, sequence, source)
-}
-func registerHTTP(cfg SearchSettings, out transport.Routes, deps HTTPDeps, observer telemetry.Observer, sequence Sequence, source clock.Source) error {
-	store := persistence.Store{Clock: source, Sequence: persistence.SequenceFor(sequence), DB: deps.DB, Tx: deps.Tx, Observer: observer, SearchTimeout: cfg.Timeout}
-	return (httpapi.Handler{Store: store, JSON: deps.JSON, Guard: deps.Guard, Validator: deps.Validator, Patterns: deps.Patterns}).Register(out)
+func BindSourcesHTTP(in HTTPInputs) error {
+	store := persistence.Store{Clock: in.Clock, Sequence: persistence.SequenceFor(in.Sequence), DB: in.Database, Tx: in.Transactions, Observer: in.Observer, SearchTimeout: in.Settings.Timeout}
+	return (httpapi.Handler{Store: store, JSON: in.JSON, Guard: in.Guard, Validator: in.Validation, Patterns: in.Patterns}).Register(in.Routes)
 }
 
 type Setup = struct {
@@ -80,6 +84,47 @@ type Setup = struct {
 type SetupSink interface{ AddSetup(Setup) error }
 type Indexes = persistence.Indexes
 
-func RegisterSetup(out SetupSink, indexes Indexes) error {
-	return out.AddSetup(Setup{ID: "video-tag", Order: 60, Ensure: persistence.EnsureIndexes(indexes)})
+type SetupInputs struct {
+	Setups  SetupSink
+	Indexes Indexes
+}
+
+func RegisterSetup(in SetupInputs) error {
+	return in.Setups.AddSetup(Setup{ID: "video-tag", Order: 60, Ensure: persistence.EnsureIndexes(in.Indexes)})
+}
+
+// These registration signatures are used by applications built before clock and entropy injection.
+type HTTPDeps struct {
+	DB        Database
+	Tx        transaction.Transactor
+	Guard     Guard
+	Validator Validator
+	Patterns  Patterns
+	JSON      JSON
+}
+
+func RegisterHTTP(out transport.Routes, deps HTTPDeps) error {
+	return BindSourcesHTTP(HTTPInputs{
+		Routes:       out,
+		Database:     deps.DB,
+		Transactions: deps.Tx,
+		Guard:        deps.Guard,
+		Validation:   deps.Validator,
+		Patterns:     deps.Patterns,
+		JSON:         deps.JSON,
+	})
+}
+
+func BindHTTP(cfg SearchSettings, out transport.Routes, db Database, tx transaction.Transactor, guard Guard, validator Validator, patterns Patterns, json JSON, observer telemetry.Observer) error {
+	return BindSourcesHTTP(HTTPInputs{
+		Settings:     cfg,
+		Routes:       out,
+		Database:     db,
+		Transactions: tx,
+		Guard:        guard,
+		Validation:   validator,
+		Patterns:     patterns,
+		JSON:         json,
+		Observer:     observer,
+	})
 }

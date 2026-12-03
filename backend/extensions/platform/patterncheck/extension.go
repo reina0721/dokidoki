@@ -11,6 +11,6 @@ type Classifier interface {
 
 func Register() (Classifier, error) { return Bind(nil) }
 
-func Bind(observer telemetry.Observer) (Classifier, error) {
+func Bind(observer telemetry.Observer) (result Classifier, err error) {
 	return pattern.Classifier{Observer: observer}, nil
 }

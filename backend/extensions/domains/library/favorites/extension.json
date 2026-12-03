@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "id": "domains.favorites",
   "version": "1.0.0",
   "spi": {
@@ -17,7 +17,8 @@
           "major": 1,
           "ids": [
             "favorites"
-          ]
+          ],
+          "to": "in.Setups"
         }
       ],
       "requires": [
@@ -27,7 +28,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Indexes"
         }
       ]
     },
@@ -41,7 +43,8 @@
           "ids": [
             "POST /favorites/create",
             "GET /favorites"
-          ]
+          ],
+          "to": "in.Routes"
         }
       ],
       "requires": [
@@ -51,7 +54,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Database"
         },
         {
           "name": "mongo.adapters",
@@ -59,7 +63,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Documents"
         },
         {
           "name": "transaction.within",
@@ -67,7 +72,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Transactions"
         },
         {
           "name": "accounts.subject",
@@ -75,7 +81,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Accounts"
         },
         {
           "name": "sessionguard.cookies",
@@ -83,7 +90,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Cookies"
         },
         {
           "name": "webpolicy.json",
@@ -91,11 +99,42 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.JSON"
         },
-        {"name":"admission.policy","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
-        {"name":"mongo.sequence","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
-        {"name":"time.clock","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
+        {
+          "name": "admission.policy",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "mongo.sequence",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Sequence"
+        },
+        {
+          "name": "time.clock",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Clock"
+        }
       ]
     },
     {
@@ -108,7 +147,8 @@
           "ids": [
             "favorites.id",
             "favorites.owner"
-          ]
+          ],
+          "to": "out"
         }
       ]
     }

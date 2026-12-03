@@ -49,11 +49,35 @@ func BindMailWait(out spi.UnitSink, cfg MailSettings, p *Runtime, t *Templates, 
 
 // BindReliableMail selects the receipt store only for this mail sender. Proof
 // verification and standalone senders keep their original repositories.
-func BindReliableMail(out spi.UnitSink, cfg MailSettings, p *Runtime, t *Templates, m api.Mailer, log *slog.Logger, waiter clock.Waiter, statements *DeliveryStatements) (*Sender, error) {
-	if statements == nil {
+type MailInputs struct {
+	Units      spi.UnitSink
+	Settings   MailSettings
+	Runtime    *Runtime
+	Templates  *Templates
+	Mailer     api.Mailer
+	Logger     *slog.Logger
+	Waiter     clock.Waiter
+	Statements *DeliveryStatements
+}
+
+func BindMailSender(in MailInputs) (result *Sender, err error) {
+	if in.Statements == nil {
 		return nil, errors.New("verification delivery statements unavailable")
 	}
-	return bindMail(out, cfg, p, t, m, log, waiter, statements)
+	return bindMail(in.Units, in.Settings, in.Runtime, in.Templates, in.Mailer, in.Logger, in.Waiter, in.Statements)
+}
+
+func BindReliableMail(out spi.UnitSink, cfg MailSettings, p *Runtime, t *Templates, m api.Mailer, log *slog.Logger, waiter clock.Waiter, statements *DeliveryStatements) (*Sender, error) {
+	return BindMailSender(MailInputs{
+		Units:      out,
+		Settings:   cfg,
+		Runtime:    p,
+		Templates:  t,
+		Mailer:     m,
+		Logger:     log,
+		Waiter:     waiter,
+		Statements: statements,
+	})
 }
 
 func bindMail(out spi.UnitSink, cfg MailSettings, p *Runtime, t *Templates, m api.Mailer, log *slog.Logger, waiter clock.Waiter, statements *DeliveryStatements) (*Sender, error) {

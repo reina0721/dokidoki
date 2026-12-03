@@ -33,7 +33,7 @@ func (g *reservationGate) Begin(ctx context.Context) (context.Context, func(bool
 
 func reserve(t *testing.T, endpoint string, borrowed *http.Client, channels dependency.Channels) func(context.Context) (string, error) {
 	t.Helper()
-	creator, err := cfstream.Bind(cfstream.Settings{Endpoint: endpoint, Token: "fixture"}, borrowed, channels)
+	creator, err := cfstream.Bind(cfstream.Inputs{Settings: cfstream.Settings{Endpoint: endpoint, Token: "fixture"}, Client: borrowed, Channels: channels})
 	if err != nil {
 		t.Fatal(err)
 	}

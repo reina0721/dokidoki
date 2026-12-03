@@ -15,6 +15,27 @@ type Validator = httpapi.Validator
 type Guard = httpapi.Guard
 type Cookies = httpapi.Cookies
 type JSON = httpapi.JSON
+
+type HTTPInputs struct {
+	Routes        transport.Routes
+	Database      Database
+	Danmaku       Reader
+	Accounts      Accounts
+	PostingAuthor Videos
+	Blocking      Blocking
+	Validation    Validator
+	Guard         Guard
+	Cookies       Cookies
+	JSON          JSON
+	Clock         clock.Source
+}
+
+func BindTimedHTTP(in HTTPInputs) error {
+	service := playback.Service{Store: persistence.Writer{Clock: in.Clock, DB: in.Database}, Read: in.Danmaku, Accounts: in.Accounts, Videos: in.PostingAuthor, Blocking: in.Blocking}
+	return httpapi.Register(in.Routes, service, in.Validation, in.Guard, in.Cookies, in.JSON)
+}
+
+// These registration signatures are used by applications built before clock and entropy injection.
 type Ports struct {
 	DB         Database
 	Read       Reader
@@ -28,14 +49,16 @@ type Ports struct {
 }
 
 func RegisterHTTP(out transport.Routes, p Ports) error {
-	return registerHTTP(out, p, nil)
-}
-
-func BindTimedHTTP(out transport.Routes, db Database, read Reader, accounts Accounts, videos Videos, blocked Blocking, validation Validator, guard Guard, cookies Cookies, json JSON, source clock.Source) error {
-	return registerHTTP(out, Ports{db, read, accounts, videos, blocked, validation, guard, cookies, json}, source)
-}
-
-func registerHTTP(out transport.Routes, p Ports, source clock.Source) error {
-	service := playback.Service{Store: persistence.Writer{Clock: source, DB: p.DB}, Read: p.Read, Accounts: p.Accounts, Videos: p.Videos, Blocking: p.Blocking}
-	return httpapi.Register(out, service, p.Validation, p.Guard, p.Cookies, p.JSON)
+	return BindTimedHTTP(HTTPInputs{
+		Routes:        out,
+		Database:      p.DB,
+		Danmaku:       p.Read,
+		Accounts:      p.Accounts,
+		PostingAuthor: p.Videos,
+		Blocking:      p.Blocking,
+		Validation:    p.Validation,
+		Guard:         p.Guard,
+		Cookies:       p.Cookies,
+		JSON:          p.JSON,
+	})
 }

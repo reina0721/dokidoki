@@ -27,18 +27,18 @@ func TestDisabledIndexDoesNotRequireStorageAndRepairSettingsValidate(t *testing.
 	if err != nil || cfg.MaxAttempts != 8 {
 		t.Fatal(cfg, err)
 	}
-	ledger, err := RegisterIndexIntents(cfg, nil)
+	ledger, err := RegisterIndexIntents(IndexIntentsInputs{Settings: cfg, Database: nil})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var units repairUnit
-	if err := RegisterIndexPreparation(&units, ledger, indexing(false)); err != nil {
+	if err := RegisterIndexPreparation(IndexPreparationInputs{Units: &units, IndexIntents: ledger, Index: indexing(false)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := units.u.Init(ctx, nil, nil); err != nil {
 		t.Fatal("disabled search used storage", err)
 	}
-	if err := RegisterIndexPreparation(&units, ledger, indexing(true)); err != nil {
+	if err := RegisterIndexPreparation(IndexPreparationInputs{Units: &units, IndexIntents: ledger, Index: indexing(true)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := units.u.Init(ctx, nil, nil); err == nil {

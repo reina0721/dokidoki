@@ -28,23 +28,40 @@ type SetupSink interface{ AddSetup(Setup) error }
 type Indexes = store.Indexes
 type Database = store.Source
 
-func RegisterSetups(out SetupSink, indexes Indexes) error {
-	return out.AddSetup(Setup{ID: "profiles", Order: 20, Suborder: 1, Ensure: store.Ensure(indexes)})
+type SetupInputs struct {
+	Setups  SetupSink
+	Indexes Indexes
 }
 
-func RegisterSeed(database Database) (api.Registration, error) {
+func RegisterSetups(in SetupInputs) error {
+	return in.Setups.AddSetup(Setup{ID: "profiles", Order: 20, Suborder: 1, Ensure: store.Ensure(in.Indexes)})
+}
+
+func RegisterSeed(database Database) (result api.Registration, err error) {
 	return store.Registration{Database: database}, nil
 }
 
-func RegisterNames(database Database) (api.Names, error) {
+func RegisterNames(database Database) (result api.Names, err error) {
 	return store.Names{Database: database}, nil
 }
 
-func RegisterRead(database Database, adapter Documents) (api.Projection, error) {
-	return store.Projection{Database: database, Adapter: adapter}, nil
+type ReadInputs struct {
+	Database  Database
+	Documents Documents
 }
 
-func RegisterRelationshipPrivacy(database Database) (api.RelationshipPrivacy, error) {
+func BindRead(in ReadInputs) (result api.Projection, err error) {
+	return store.Projection{Database: in.Database, Adapter: in.Documents}, nil
+}
+
+func RegisterRead(database Database, adapter Documents) (api.Projection, error) {
+	return BindRead(ReadInputs{
+		Database:  database,
+		Documents: adapter,
+	})
+}
+
+func RegisterRelationshipPrivacy(database Database) (result api.RelationshipPrivacy, err error) {
 	return store.RelationshipPrivacy{Database: database}, nil
 }
 
@@ -60,25 +77,37 @@ type Cookies = httpapi.Cookies
 type JSON = httpapi.JSON
 
 func RegisterHTTP(out transport.Routes, database Database, documents Documents, subjects Accounts, hints Bootstrap, blocking Blocking, following Following, accounts AccountProjection, invitations InvitationProjection, decisions Decisions, cookies Cookies, codec JSON, names api.Names) error {
-	return BindHTTP(out, database, documents, subjects, hints, blocking, following, accounts, invitations, decisions, cookies, codec, names, nil)
+	return BindSources(HTTPInputs{Routes: out, Database: database, Documents: documents, Subjects: subjects, Bootstrap: hints, Blocking: blocking, Following: following, AccountProjection: accounts, InvitationProjection: invitations, Decisions: decisions, Cookies: cookies, JSON: codec, Names: names})
 }
 
-func BindHTTP(out transport.Routes, database Database, documents Documents, subjects Accounts, hints Bootstrap, blocking Blocking, following Following, accounts AccountProjection, invitations InvitationProjection, decisions Decisions, cookies Cookies, codec JSON, names api.Names, recorder audit.Recorder) error {
-	return BindPolicyHTTP(out, database, documents, subjects, hints, blocking, following, accounts, invitations, decisions, cookies, codec, names, recorder, nil)
+type HTTPInputs struct {
+	Routes               transport.Routes
+	Database             Database
+	Documents            Documents
+	Subjects             Accounts
+	Bootstrap            Bootstrap
+	Blocking             Blocking
+	Following            Following
+	AccountProjection    AccountProjection
+	InvitationProjection InvitationProjection
+	Decisions            Decisions
+	Cookies              Cookies
+	JSON                 JSON
+	Names                api.Names
+	Audit                audit.Recorder
+	Admission            admission.Policy
+	Clock                clock.Source
+	Random               entropy.Generator
 }
 
-func BindPolicyHTTP(out transport.Routes, database Database, documents Documents, subjects Accounts, hints Bootstrap, blocking Blocking, following Following, accounts AccountProjection, invitations InvitationProjection, decisions Decisions, cookies Cookies, codec JSON, names api.Names, recorder audit.Recorder, policy admission.Policy) error {
-	return BindSources(out, database, documents, subjects, hints, blocking, following, accounts, invitations, decisions, cookies, codec, names, recorder, policy, nil, nil)
-}
-
-func BindSources(out transport.Routes, database Database, documents Documents, subjects Accounts, hints Bootstrap, blocking Blocking, following Following, accounts AccountProjection, invitations InvitationProjection, decisions Decisions, cookies Cookies, codec JSON, names api.Names, recorder audit.Recorder, policy admission.Policy, wall clock.Source, random entropy.Generator) error {
-	records := &store.Profiles{Clock: wall, Database: database, Adapter: documents, Accounts: subjects, Blocking: blocking, Following: following, AuthFields: accounts, Invitations: invitations}
-	profiles := profile.Service{Clock: wall, Store: records, Accounts: subjects, Names: names}
+func BindSources(in HTTPInputs) error {
+	records := &store.Profiles{Clock: in.Clock, Database: in.Database, Adapter: in.Documents, Accounts: in.Subjects, Blocking: in.Blocking, Following: in.Following, AuthFields: in.AccountProjection, Invitations: in.InvitationProjection}
+	profiles := profile.Service{Clock: in.Clock, Store: records, Accounts: in.Subjects, Names: in.Names}
 	h := httpapi.Handlers{
-		Audit: recorder, Policy: policy,
-		Profile: profiles, Settings: settings.Service{Clock: wall, Policy: policy, Store: records, Accounts: subjects},
-		Review:    review.Service{Clock: wall, Random: random, Store: records, Accounts: subjects, Names: profiles, Bootstrap: hints},
-		Decisions: decisions, Cookies: cookies, JSON: codec,
+		Audit: in.Audit, Policy: in.Admission,
+		Profile: profiles, Settings: settings.Service{Clock: in.Clock, Policy: in.Admission, Store: records, Accounts: in.Subjects},
+		Review:    review.Service{Clock: in.Clock, Random: in.Random, Store: records, Accounts: in.Subjects, Names: profiles, Bootstrap: in.Bootstrap},
+		Decisions: in.Decisions, Cookies: in.Cookies, JSON: in.JSON,
 	}
-	return h.Register(out)
+	return h.Register(in.Routes)
 }

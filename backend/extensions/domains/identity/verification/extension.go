@@ -51,26 +51,33 @@ type State = factorhttp.State
 
 func Load(ctx context.Context, s configport.Section) (Settings, error) { return settings.Load(ctx, s) }
 func RegisterRuntime(cfg Settings, db Database, tx transaction.Transactor, accounts AccountState) (*Runtime, error) {
-	return BindRuntime(cfg, db, tx, accounts, nil)
+	return BindRuntimeClock(RuntimeInputs{Settings: cfg, Database: db, Transactions: tx, Factors: accounts})
 }
 
-func BindRuntime(cfg Settings, db Database, tx transaction.Transactor, accounts AccountState, recorder audit.Recorder) (*Runtime, error) {
-	return BindRuntimeClock(cfg, db, tx, accounts, recorder, nil)
+type RuntimeInputs struct {
+	Settings     Settings
+	Database     Database
+	Transactions transaction.Transactor
+	Factors      AccountState
+	Audit        audit.Recorder
+	Clock        clock.Source
 }
 
-func BindRuntimeClock(cfg Settings, db Database, tx transaction.Transactor, accounts AccountState, recorder audit.Recorder, wall clock.Source) (*Runtime, error) {
-	ch := &challenge.Challenges{DB: db, Tx: tx}
-	ds := &devices.Devices{DB: db, Tx: tx, Accounts: accounts, Challenges: ch}
-	repo := &repository{store.AccountReader{Accounts: accounts}, ch, ds}
-	use := proof.New(repo, cfg)
-	if wall != nil {
-		use.Now = wall.Now
+func BindRuntimeClock(in RuntimeInputs) (result *Runtime, err error) {
+	ch := &challenge.Challenges{DB: in.Database, Tx: in.Transactions}
+	ds := &devices.Devices{DB: in.Database, Tx: in.Transactions, Accounts: in.Factors, Challenges: ch}
+	repo := &repository{store.AccountReader{Accounts: in.Factors}, ch, ds}
+	use := proof.New(repo, in.Settings)
+	if in.Clock != nil {
+		use.Now = in.Clock.Now
 	}
-	use.Audit = recorder
+	use.Audit = in.Audit
 	return &Runtime{use: use, repo: repo, devices: &devices.Actions{Service: use, Devices: repo}}, nil
 }
 
-func RegisterProof(r *Runtime) (api.Proofs, error) { return devices.NewProofs(r.devices), nil }
+func RegisterProof(r *Runtime) (result api.Proofs, err error) {
+	return devices.NewProofs(r.devices), nil
+}
 
 type Resources interface {
 	AddResource(expression.Resource) error
@@ -103,19 +110,24 @@ func (m mailTemplates) RenderMail(language maillocale.Choice, scenario, code str
 }
 
 func RegisterTemplates(out spi.UnitSink) (*Templates, error) {
-	return BindTemplates(out, nil)
+	return BindTemplates(TemplateInputs{Units: out})
 }
 
-func BindTemplates(out spi.UnitSink, renderer expression.Renderer) (*Templates, error) {
+type TemplateInputs struct {
+	Units    spi.UnitSink
+	Renderer expression.Renderer
+}
+
+func BindTemplates(in TemplateInputs) (result *Templates, err error) {
 	t := new(Templates)
 	unit := host.Unit{ID: "domains.verification.templates"}
-	if renderer == nil {
+	if in.Renderer == nil {
 		local := mailcopy.New()
 		t.library.Store(local)
 		unit.Init = func(context.Context, host.ResourceScope, host.TaskScope) error { return local.Validate() }
 	} else {
 		unit.Init = func(context.Context, host.ResourceScope, host.TaskScope) error {
-			view, err := renderer.Scope(mailcopy.ResourceID)
+			view, err := in.Renderer.Scope(mailcopy.ResourceID)
 			if err != nil {
 				return err
 			}
@@ -126,7 +138,7 @@ func BindTemplates(out spi.UnitSink, renderer expression.Renderer) (*Templates, 
 			return nil
 		}
 	}
-	return t, out.Add(unit)
+	return t, in.Units.Add(unit)
 }
 
 type Sender struct{ sender *email.Sender }
@@ -134,24 +146,36 @@ type Sender struct{ sender *email.Sender }
 func RegisterMail(p *Runtime, t *Templates, m api.Mailer) (*Sender, error) {
 	return &Sender{&email.Sender{Service: p.use, Challenges: p.repo, Templates: mailTemplates{t}, Mailer: m}}, nil
 }
+
 func RegisterHTTP(out transport.Routes, state State, p *Runtime, s *Sender, j JSON, c Cookies) error {
-	return BindHTTP(out, state, p, s, j, c, nil, nil)
+	return BindHTTPSources(HTTPInputs{
+		Routes: out, Proofs: state, Runtime: p, Sender: s, JSON: j, Cookies: c,
+	})
 }
 
-func BindHTTP(out transport.Routes, state State, p *Runtime, s *Sender, j JSON, c Cookies, passwords AccountPasswords, policy admission.Policy) error {
-	return BindHTTPSources(out, state, p, s, j, c, passwords, policy, nil, nil)
+type HTTPInputs struct {
+	Routes      transport.Routes
+	Proofs      State
+	Runtime     *Runtime
+	Sender      *Sender
+	JSON        JSON
+	Cookies     Cookies
+	Passwords   AccountPasswords
+	Admission   admission.Policy
+	Random      entropy.Generator
+	RandomBytes io.Reader
 }
 
-func BindHTTPSources(out transport.Routes, state State, p *Runtime, s *Sender, j JSON, c Cookies, passwords AccountPasswords, policy admission.Policy, random entropy.Generator, bytes io.Reader) error {
-	deviceActions := *p.devices
-	deviceActions.Random = random
-	deviceActions.Bytes = bytes
-	deviceActions.Passwords = passwords
-	deviceActions.Admission = policy
-	send := *s.sender
-	send.Random = random
-	send.Admission = policy
-	return factorhttp.Add(out, j, c, state, &deviceActions, &send)
+func BindHTTPSources(in HTTPInputs) error {
+	deviceActions := *in.Runtime.devices
+	deviceActions.Random = in.Random
+	deviceActions.Bytes = in.RandomBytes
+	deviceActions.Passwords = in.Passwords
+	deviceActions.Admission = in.Admission
+	send := *in.Sender.sender
+	send.Random = in.Random
+	send.Admission = in.Admission
+	return factorhttp.Add(in.Routes, in.JSON, in.Cookies, in.Proofs, &deviceActions, &send)
 }
 
 type Setup = struct {
@@ -163,8 +187,13 @@ type Setup = struct {
 type Setups interface{ AddSetup(Setup) error }
 type Indexes = store.Indexes
 
-func RegisterSetup(out Setups, indexes Indexes) error {
-	return out.AddSetup(Setup{ID: "factors", Order: 30, Ensure: func(ctx context.Context, db *mongo.Database) error {
-		return store.EnsureUserFactorIndexes(ctx, db, indexes)
+type SetupInputs struct {
+	Setups  Setups
+	Indexes Indexes
+}
+
+func RegisterSetup(in SetupInputs) error {
+	return in.Setups.AddSetup(Setup{ID: "factors", Order: 30, Ensure: func(ctx context.Context, db *mongo.Database) error {
+		return store.EnsureUserFactorIndexes(ctx, db, in.Indexes)
 	}})
 }

@@ -36,7 +36,8 @@ func (s *unitSink) Add(u host.Unit) error { s.unit = u; return nil }
 
 func TestInitSealsLabelsWithoutHTTPAndPreservesLoggerCapability(t *testing.T) {
 	var sink unitSink
-	log, err := Bind(&sink, slog.LevelInfo)
+	ports, err := BindManaged(LoggerInputs{Units: &sink, Level: slog.LevelInfo})
+	log := ports.Logger
 	if err != nil || log == nil || sink.unit.ID != "system.telemetry.logger" || sink.unit.Init == nil {
 		t.Fatal("missing logger binding or lifecycle", err)
 	}

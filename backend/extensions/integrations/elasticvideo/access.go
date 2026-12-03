@@ -55,8 +55,21 @@ func BindAccess(cfg AccessSettings, client *http.Client, channels dependency.Cha
 	return bindAccess(nil, cfg, client, channels)
 }
 
-func BindManaged(out spi.UnitSink, cfg AccessSettings, client *http.Client, channels dependency.Channels) (api.Reader, api.Writer, error) {
-	return bindAccess(out, cfg, client, channels)
+type Inputs struct {
+	Units    spi.UnitSink
+	Settings AccessSettings
+	Client   *http.Client
+	Channels dependency.Channels
+}
+
+type Outputs struct {
+	Reader api.Reader
+	Writer api.Writer
+}
+
+func BindManaged(in Inputs) (result Outputs, err error) {
+	r, w, err := bindAccess(in.Units, in.Settings, in.Client, in.Channels)
+	return Outputs{Reader: r, Writer: w}, err
 }
 
 func bindAccess(out spi.UnitSink, cfg AccessSettings, client *http.Client, channels dependency.Channels) (api.Reader, api.Writer, error) {

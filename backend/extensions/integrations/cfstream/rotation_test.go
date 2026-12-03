@@ -27,7 +27,7 @@ func TestCredentialRotationUsesOnlyAuthorizedAccountEndpoint(t *testing.T) {
 	}))
 	defer srv.Close()
 	bind := func(token string) func() error {
-		v, err := cfstream.Register(cfstream.Settings{Endpoint: srv.URL + "/stream", Token: token}, srv.Client())
+		v, err := cfstream.Bind(cfstream.Inputs{Settings: cfstream.Settings{Endpoint: srv.URL + "/stream", Token: token}, Client: srv.Client()})
 		if err != nil {
 			t.Fatal("fixture registration failed")
 		}

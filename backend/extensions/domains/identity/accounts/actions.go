@@ -33,19 +33,27 @@ type RegistrationDependencies struct {
 }
 
 func RegisterRegistration(deps RegistrationDependencies) (Registration, error) {
-	return BindRegistration(deps.Store, deps.Tx, deps.Proofs, deps.Invitations, deps.Profiles, nil)
+	return BindRegistrationSources(RegistrationInputs{
+		Credentials: deps.Store, Transactions: deps.Tx, Proofs: deps.Proofs,
+		Invitations: deps.Invitations, Profiles: deps.Profiles,
+	})
 }
 
-func BindRegistration(store api.CredentialStore, tx transaction.Transactor, proofs Proofs, invitations Invitations, profiles Profiles, recorder audit.Recorder) (Registration, error) {
-	return RegisterRegistrationPolicy(store, tx, proofs, invitations, profiles, recorder, nil, nil)
+type RegistrationInputs struct {
+	Credentials  api.CredentialStore
+	Transactions transaction.Transactor
+	Proofs       Proofs
+	Invitations  Invitations
+	Profiles     Profiles
+	Audit        audit.Recorder
+	Passwords    *Passwords
+	Admission    admission.Policy
+	Clock        clock.Source
+	Random       entropy.Generator
 }
 
-func RegisterRegistrationPolicy(store api.CredentialStore, tx transaction.Transactor, proofs Proofs, invitations Invitations, profiles Profiles, recorder audit.Recorder, passwords *Passwords, policy admission.Policy) (Registration, error) {
-	return BindRegistrationSources(store, tx, proofs, invitations, profiles, recorder, passwords, policy, nil, nil)
-}
-
-func BindRegistrationSources(store api.CredentialStore, tx transaction.Transactor, proofs Proofs, invitations Invitations, profiles Profiles, recorder audit.Recorder, passwords *Passwords, policy admission.Policy, wall clock.Source, random entropy.Generator) (Registration, error) {
-	return &registration.Accounts{Clock: wall, Random: random, Passwords: passwords.accountWork(), Admission: policy, Audit: recorder, Store: store, Tx: tx, Proofs: proofs, Invitations: invitations, Profiles: profiles}, nil
+func BindRegistrationSources(in RegistrationInputs) (result Registration, err error) {
+	return &registration.Accounts{Clock: in.Clock, Random: in.Random, Passwords: in.Passwords.accountWork(), Admission: in.Admission, Audit: in.Audit, Store: in.Credentials, Tx: in.Transactions, Proofs: in.Proofs, Invitations: in.Invitations, Profiles: in.Profiles}, nil
 }
 
 type Cookies = endpoint.CookiePolicy
@@ -60,19 +68,26 @@ type HTTPDependencies struct {
 }
 
 func RegisterHTTP(routes transport.Routes, deps HTTPDependencies) error {
-	return BindHTTP(routes, deps.Registration, deps.Store, deps.Subjects, deps.Proofs, deps.Cookies, deps.JSON, nil)
+	return BindHTTPSources(HTTPInputs{Routes: routes, Registration: deps.Registration, Credentials: deps.Store, Subjects: deps.Subjects, Proofs: deps.Proofs, Cookies: deps.Cookies, JSON: deps.JSON})
 }
 
-func BindHTTP(routes transport.Routes, registration Registration, store api.CredentialStore, subjects api.Subjects, proofs Proofs, cookies Cookies, json JSON, recorder audit.Recorder) error {
-	return RegisterHTTPPolicy(routes, registration, store, subjects, proofs, cookies, json, recorder, nil, nil)
+type HTTPInputs struct {
+	Routes       transport.Routes
+	Registration Registration
+	Credentials  api.CredentialStore
+	Subjects     api.Subjects
+	Proofs       Proofs
+	Cookies      Cookies
+	JSON         JSON
+	Audit        audit.Recorder
+	Passwords    *Passwords
+	Admission    admission.Policy
+	Clock        clock.Source
+	Random       entropy.Generator
 }
 
-func RegisterHTTPPolicy(routes transport.Routes, registration Registration, store api.CredentialStore, subjects api.Subjects, proofs Proofs, cookies Cookies, json JSON, recorder audit.Recorder, passwords *Passwords, policy admission.Policy) error {
-	return BindHTTPSources(routes, registration, store, subjects, proofs, cookies, json, recorder, passwords, policy, nil, nil)
-}
-
-func BindHTTPSources(routes transport.Routes, registration Registration, store api.CredentialStore, subjects api.Subjects, proofs Proofs, cookies Cookies, json JSON, recorder audit.Recorder, passwords *Passwords, policy admission.Policy, wall clock.Source, random entropy.Generator) error {
-	sessions := &session.Accounts{Clock: wall, Random: random, Passwords: passwords.accountWork(), Admission: policy, Audit: recorder, Store: store, Identity: subjects, Proofs: proofs}
-	changes := &credentials.Accounts{Clock: wall, Random: random, Passwords: passwords.accountWork(), Admission: policy, Audit: recorder, Store: store, Proofs: proofs}
-	return endpoint.Register(routes, endpoint.Actions{RegistrationAction: registration, Sessions: sessions, Changes: changes}, cookies, json)
+func BindHTTPSources(in HTTPInputs) error {
+	sessions := &session.Accounts{Clock: in.Clock, Random: in.Random, Passwords: in.Passwords.accountWork(), Admission: in.Admission, Audit: in.Audit, Store: in.Credentials, Identity: in.Subjects, Proofs: in.Proofs}
+	changes := &credentials.Accounts{Clock: in.Clock, Random: in.Random, Passwords: in.Passwords.accountWork(), Admission: in.Admission, Audit: in.Audit, Store: in.Credentials, Proofs: in.Proofs}
+	return endpoint.Register(in.Routes, endpoint.Actions{RegistrationAction: in.Registration, Sessions: sessions, Changes: changes}, in.Cookies, in.JSON)
 }

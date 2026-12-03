@@ -44,10 +44,23 @@ func LoadPasswords(ctx context.Context, s config.Section) (PasswordSettings, err
 	}
 	return cfg, ctx.Err()
 }
-func RegisterPasswords(cfg PasswordSettings, observer telemetry.Observer) (*Passwords, error) {
-	work, err := credentials.NewPasswords(cfg, observer)
+
+type PasswordInputs struct {
+	Settings PasswordSettings
+	Observer telemetry.Observer
+}
+
+func BindPasswords(in PasswordInputs) (result *Passwords, err error) {
+	work, err := credentials.NewPasswords(in.Settings, in.Observer)
 	if err != nil {
 		return nil, err
 	}
 	return &Passwords{work: work}, nil
+}
+
+func RegisterPasswords(cfg PasswordSettings, observer telemetry.Observer) (*Passwords, error) {
+	return BindPasswords(PasswordInputs{
+		Settings: cfg,
+		Observer: observer,
+	})
 }

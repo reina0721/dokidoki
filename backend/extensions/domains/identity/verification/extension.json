@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "id": "domains.verification",
   "version": "1.0.0",
   "spi": {
@@ -9,13 +9,17 @@
   },
   "units": [
     {
+      "settings": "in.Settings",
+      "loadMode": "section",
       "id": "domains.verification.retention",
       "register": "RegisterRetention",
       "load": "LoadRetention",
       "config": ["MONGO_MAINTENANCE_MODE", "MONGO_MAINTENANCE_REPORT", "GENERAL_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS", "GENERAL_2FA_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS"],
-      "contributes": [{"slot": "mongo.retention-reports", "major": 1, "ids": ["verification"]}]
+      "contributes": [{"to": "in.Reports", "slot": "mongo.retention-reports", "major": 1, "ids": ["verification"]}]
     },
     {
+      "settings": "in.Settings",
+      "loadMode": "section",
       "id": "domains.verification.runtime",
       "register": "BindRuntimeClock",
       "load": "Load",
@@ -35,6 +39,7 @@
       ],
       "requires": [
         {
+          "to": "in.Database",
           "name": "mongo.database",
           "range": {
             "major": 1,
@@ -43,6 +48,7 @@
           }
         },
         {
+          "to": "in.Transactions",
           "name": "transaction.within",
           "range": {
             "major": 1,
@@ -51,6 +57,7 @@
           }
         },
         {
+          "to": "in.Factors",
           "name": "account.factor",
           "range": {
             "major": 1,
@@ -59,15 +66,17 @@
           }
         },
         {
+          "to": "in.Audit",
           "name": "audit.recorder",
           "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
           "optional": true,
           "fallback": "empty"
         },
-        { "name": "time.clock", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" }
+        { "to": "in.Clock", "name": "time.clock", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" }
       ],
       "provides": [
         {
+          "from": "result",
           "name": "verification.runtime",
           "version": "1.0.0"
         }
@@ -78,6 +87,7 @@
       "register": "RegisterProof",
       "requires": [
         {
+          "to": "r",
           "name": "verification.runtime",
           "range": {
             "major": 1,
@@ -88,6 +98,7 @@
       ],
       "provides": [
         {
+          "from": "result",
           "name": "verification.proof",
           "version": "1.0.0"
         }
@@ -97,14 +108,16 @@
       "id": "domains.verification.resources",
       "register": "RegisterResources",
       "contributes": [
-        { "slot": "expression.resources", "major": 1, "ids": ["verification.mail"] }
+        { "to": "out", "slot": "expression.resources", "major": 1, "ids": ["verification.mail"] }
       ]
     },
     {
+      "unitSink": "in.Units",
       "id": "domains.verification.templates",
       "register": "BindTemplates",
       "requires": [
         {
+          "to": "in.Renderer",
           "name": "expression.renderer",
           "range": { "major": 1, "minMinor": 0, "maxMinor": 0 },
           "optional": true,
@@ -113,18 +126,23 @@
       ],
       "provides": [
         {
+          "from": "result",
           "name": "verification.templates",
           "version": "1.0.0"
         }
       ]
     },
     {
+      "unitSink": "in.Units",
+      "settings": "in.Settings",
+      "loadMode": "section",
       "id": "domains.verification.mail",
-      "register": "BindReliableMail",
+      "register": "BindMailSender",
       "load": "LoadMail",
       "config": ["VERIFICATION_MAIL_EXPIRY_COPY"],
       "requires": [
         {
+          "to": "in.Runtime",
           "name": "verification.runtime",
           "range": {
             "major": 1,
@@ -133,6 +151,7 @@
           }
         },
         {
+          "to": "in.Templates",
           "name": "verification.templates",
           "range": {
             "major": 1,
@@ -141,6 +160,7 @@
           }
         },
         {
+          "to": "in.Mailer",
           "name": "mail.delivery",
           "range": {
             "major": 1,
@@ -149,16 +169,18 @@
           }
         },
         {
+          "to": "in.Logger",
           "name": "telemetry.logger",
           "range": { "major": 1, "minMinor": 0, "maxMinor": 0 },
           "optional": true,
           "fallback": "silent"
         },
-        { "name": "time.wait", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" },
-        {"name":"verification.delivery-statements","range":{"major":1,"minMinor":0,"maxMinor":0}}
+        { "to": "in.Waiter", "name": "time.wait", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" },
+        {"to": "in.Statements", "name":"verification.delivery-statements","range":{"major":1,"minMinor":0,"maxMinor":0}}
       ],
       "provides": [
         {
+          "from": "result",
           "name": "verification.mail",
           "version": "1.0.0"
         }
@@ -169,6 +191,7 @@
       "register": "BindHTTPSources",
       "requires": [
         {
+          "to": "in.Proofs",
           "name": "verification.proof",
           "range": {
             "major": 1,
@@ -177,6 +200,7 @@
           }
         },
         {
+          "to": "in.Runtime",
           "name": "verification.runtime",
           "range": {
             "major": 1,
@@ -185,6 +209,7 @@
           }
         },
         {
+          "to": "in.Sender",
           "name": "verification.mail",
           "range": {
             "major": 1,
@@ -193,6 +218,7 @@
           }
         },
         {
+          "to": "in.JSON",
           "name": "webpolicy.json",
           "range": {
             "major": 1,
@@ -201,6 +227,7 @@
           }
         },
         {
+          "to": "in.Cookies",
           "name": "sessionguard.cookies",
           "range": {
             "major": 1,
@@ -208,13 +235,14 @@
             "maxMinor": 0
           }
         },
-        { "name": "accounts.passwords", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "empty" },
-        { "name": "admission.policy", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "empty" },
-        { "name": "random.strings", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" },
-        { "name": "random.bytes", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" }
+        { "to": "in.Passwords", "name": "accounts.passwords", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "empty" },
+        { "to": "in.Admission", "name": "admission.policy", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "empty" },
+        { "to": "in.Random", "name": "random.strings", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" },
+        { "to": "in.RandomBytes", "name": "random.bytes", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" }
       ],
       "contributes": [
         {
+          "to": "in.Routes",
           "slot": "transport.http.routes",
           "major": 1,
           "ids": [
@@ -236,6 +264,7 @@
       "register": "RegisterSetup",
       "requires": [
         {
+          "to": "in.Indexes",
           "name": "mongo.adapters",
           "range": {
             "major": 1,
@@ -246,6 +275,7 @@
       ],
       "contributes": [
         {
+          "to": "in.Setups",
           "slot": "mongo.setup",
           "major": 1,
           "ids": [
@@ -259,6 +289,7 @@
       "register": "RegisterIndexInspections",
       "contributes": [
         {
+          "to": "out",
           "slot": "mongo.inspections",
           "major": 1,
           "ids": [
@@ -278,6 +309,7 @@
       "register": "RegisterDeliveryStatements",
       "requires": [
         {
+          "to": "db",
           "name": "mongo.database",
           "range": {
             "major": 1,
@@ -288,12 +320,16 @@
       ],
       "provides": [
         {
+          "from": "result",
           "name": "verification.delivery-statements",
           "version": "1.0.0"
         }
       ]
     },
     {
+      "unitSink": "in.Units",
+      "settings": "in.Settings",
+      "loadMode": "section",
       "id": "domains.verification.delivery-ops",
       "register": "BindDeliveryOps",
       "load": "LoadDeliveryOps",
@@ -305,6 +341,7 @@
       ],
       "requires": [
         {
+          "to": "in.Statements",
           "name": "verification.delivery-statements",
           "range": {
             "major": 1,
@@ -313,6 +350,7 @@
           }
         },
         {
+          "to": "in.Clock",
           "name": "time.clock",
           "range": {
             "major": 1,

@@ -33,7 +33,7 @@ func TestHTTPRegistersSupervisedListener(t *testing.T) {
 	}
 	var logs bytes.Buffer
 	sink := new(capturedUnit)
-	if err := Register(sink, Settings{Address: "127.0.0.1:0", TLSMode: "proxy"}, routes, layers, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+	if err := Bind(Inputs{Units: sink, Settings: Settings{Address: "127.0.0.1:0", TLSMode: "proxy"}, Routes: routes, Layers: layers, Logger: slog.New(slog.NewJSONHandler(&logs, nil))}); err != nil {
 		t.Fatal(err)
 	}
 	app, err := host.New(host.Plan{Units: []host.Unit{sink.unit}}, host.Options{})

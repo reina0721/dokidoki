@@ -42,7 +42,7 @@ func TestCompletedDTOUsesOneValidationAndOnlyAnExplicitObservationBudget(t *test
 		}}); err != nil {
 			t.Fatal(err)
 		}
-		v, err := Bind(settings, rules, o)
+		v, err := Bind(ValidationInputs{Settings: settings, Rules: rules, Observer: o})
 		if err != nil {
 			t.Fatal(err)
 		}

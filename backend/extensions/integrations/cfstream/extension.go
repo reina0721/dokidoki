@@ -16,14 +16,16 @@ func Load(ctx context.Context, s configport.Section) (Settings, error) {
 	return client.Load(ctx, s)
 }
 
-func Register(s Settings, transport *http.Client) (api.Creator, error) {
-	return Bind(s, transport, nil)
+type Inputs struct {
+	Settings Settings
+	Client   *http.Client
+	Channels dependency.Channels
 }
 
-func Bind(s Settings, transport *http.Client, channels dependency.Channels) (api.Creator, error) {
+func Bind(in Inputs) (creator api.Creator, err error) {
 	var gate dependency.Gate
-	if channels != nil {
-		gate = channels.Channel("cfstream")
+	if in.Channels != nil {
+		gate = in.Channels.Channel("cfstream")
 	}
-	return client.NewWithGate(s, transport, gate), nil
+	return client.NewWithGate(in.Settings, in.Client, gate), nil
 }

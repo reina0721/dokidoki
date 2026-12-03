@@ -34,26 +34,70 @@ type Videos = store.Videos
 type Validator = usecase.Validator
 
 func RegisterWatch(database Database, docs CollectionSource) (api.Recorder, error) {
-	return BindWatch(database, docs, nil)
+	return BindWatch(WatchInputs{Database: database, Documents: docs, StableKeys: nil})
 }
-func BindWatch(database Database, docs CollectionSource, keys StableKeys) (api.Recorder, error) {
-	return store.Writer{Database: database, Docs: docs, Keys: keys}, nil
+
+type WatchInputs struct {
+	Database   Database
+	Documents  CollectionSource
+	StableKeys StableKeys
 }
-func RegisterSetups(out SetupSink, indexes Indexes) error {
-	return out.AddSetup(Setup{ID: "history", Order: 80, Ensure: store.EnsureLookup(indexes)})
+
+func BindWatch(in WatchInputs) (result api.Recorder, bindErr error) {
+	return store.Writer{Database: in.Database, Docs: in.Documents, Keys: in.StableKeys}, nil
 }
+
+type SetupInputs struct {
+	Setups  SetupSink
+	Indexes Indexes
+}
+
+func RegisterSetups(in SetupInputs) error {
+	return in.Setups.AddSetup(Setup{ID: "history", Order: 80, Ensure: store.EnsureLookup(in.Indexes)})
+}
+
+type HTTPInputs struct {
+	Routes     transport.Routes
+	Database   Database
+	Documents  Documents
+	Accounts   Accounts
+	Profiles   Profiles
+	Videos     Videos
+	Validation Validator
+	Cookies    Cookies
+	JSON       JSON
+	Observer   telemetry.Observer
+	Admission  admission.Policy
+	StableKeys StableKeys
+	Clock      clock.Source
+}
+
+func BindSourcesHTTP(in HTTPInputs) error {
+	s := usecase.Service{Clock: in.Clock, Policy: in.Admission, Accounts: in.Accounts, Validation: in.Validation, Merges: store.Writer{Keys: in.StableKeys, Database: in.Database, Docs: in.Documents}, Filter: store.Filter{Observer: in.Observer, Database: in.Database, Docs: in.Documents, Profiles: in.Profiles, Videos: in.Videos}}
+	return (httpapi.Handlers{Service: s, Cookies: in.Cookies, JSON: in.JSON}).Register(in.Routes)
+}
+
+// These registration signatures are used by applications built before clock and entropy injection.
 func RegisterHTTP(out transport.Routes, database Database, docs Documents, accounts Accounts, profiles Profiles, videos Videos, validator Validator, cookies Cookies, codec JSON) error {
 	return BindHTTP(out, database, docs, accounts, profiles, videos, validator, cookies, codec, nil)
 }
+
 func BindHTTP(out transport.Routes, database Database, docs Documents, accounts Accounts, profiles Profiles, videos Videos, validator Validator, cookies Cookies, codec JSON, observer telemetry.Observer) error {
 	return BindPolicyHTTP(out, database, docs, accounts, profiles, videos, validator, cookies, codec, observer, nil)
 }
 
 func BindPolicyHTTP(out transport.Routes, database Database, docs Documents, accounts Accounts, profiles Profiles, videos Videos, validator Validator, cookies Cookies, codec JSON, observer telemetry.Observer, policy admission.Policy) error {
-	return BindSourcesHTTP(out, database, docs, accounts, profiles, videos, validator, cookies, codec, observer, policy, nil, nil)
-}
-
-func BindSourcesHTTP(out transport.Routes, database Database, docs Documents, accounts Accounts, profiles Profiles, videos Videos, validator Validator, cookies Cookies, codec JSON, observer telemetry.Observer, policy admission.Policy, keys StableKeys, source clock.Source) error {
-	s := usecase.Service{Clock: source, Policy: policy, Accounts: accounts, Validation: validator, Merges: store.Writer{Keys: keys, Database: database, Docs: docs}, Filter: store.Filter{Observer: observer, Database: database, Docs: docs, Profiles: profiles, Videos: videos}}
-	return (httpapi.Handlers{Service: s, Cookies: cookies, JSON: codec}).Register(out)
+	return BindSourcesHTTP(HTTPInputs{
+		Routes:     out,
+		Database:   database,
+		Documents:  docs,
+		Accounts:   accounts,
+		Profiles:   profiles,
+		Videos:     videos,
+		Validation: validator,
+		Cookies:    cookies,
+		JSON:       codec,
+		Observer:   observer,
+		Admission:  policy,
+	})
 }

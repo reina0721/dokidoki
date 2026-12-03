@@ -69,27 +69,32 @@ func TestProductAcceptsExternalIdentityAndVerification(t *testing.T) {
 	}
 	verify("three external providers over real HTTP")
 
-	// A v1 JSON provider may publish only webpolicy.json. The newer access
-	// layer must still start, preserve wire responses and observe HTTP results.
-	path := filepath.Join(f.dir, "extensions/platform/webpolicy/extension.json")
-	raw, err := os.ReadFile(path)
+	// This external v1 embedder calls the same public constructor as an older
+	// application. It does not publish the optional observation capability.
+	const legacy = "platform.legacyjson"
+	legacyDir := filepath.Join(f.dir, "extensions/platform/legacyjson")
+	writeRemovalFile(t, filepath.Join(legacyDir, "extension.go"), []byte(`package legacyjson
+
+import (
+	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy"
+	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/api"
+)
+
+func RegisterJSON() (api.JSON, error) { return webpolicy.RegisterJSON() }
+`))
+	writeRemovalFile(t, filepath.Join(legacyDir, "extension.json"), []byte(`{
+  "format":1,"id":"platform.legacyjson","version":"1.0.0","spi":{"major":1,"minMinor":0,"maxMinor":0},
+  "units":[{"id":"platform.legacyjson","register":"RegisterJSON","provides":[{"name":"webpolicy.json","version":"1.0.0"}]}]
+}`))
+	if !slices.Contains(profile.Selected, "platform.webpolicy.json") {
+		t.Fatal("profile does not select the native JSON unit")
+	}
+	profile.Selected[slices.Index(profile.Selected, "platform.webpolicy.json")] = legacy
+	slices.Sort(profile.Selected)
+	data, err = json.MarshalIndent(profile, "", "  ")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var manifest spi.Manifest
-	if err := json.Unmarshal(raw, &manifest); err != nil {
-		t.Fatal(err)
-	}
-	for i, unit := range manifest.Units {
-		if unit.ID == "platform.webpolicy.json" {
-			manifest.Units[i].Register = "RegisterJSON"
-			manifest.Units[i].Provides = slices.DeleteFunc(unit.Provides, func(p spi.Capability) bool { return p.Name != "webpolicy.json" })
-		}
-	}
-	raw, err = json.MarshalIndent(manifest, "", "  ")
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeRemovalFile(t, path, append(raw, '\n'))
+	writeRemovalFile(t, name, append(data, '\n'))
 	verify("original v1 JSON provider without the optional observer")
 }

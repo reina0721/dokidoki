@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "id": "domains.probes",
   "version": "1.0.0",
   "spi": {
@@ -9,12 +9,16 @@
   },
   "units": [
     {
+      "unitSink": "in.Units",
+      "settings": "in.Settings",
+      "loadMode": "section",
       "id": "domains.probes.http",
-      "register": "Bind",
+      "register": "BindHTTP",
       "load": "Load",
       "config": ["PROBES_REQUIRE_HOST_READY"],
       "requires": [
         {
+          "to": "in.Observer",
           "name": "telemetry.observe",
           "range": { "major": 1, "minMinor": 0, "maxMinor": 0 },
           "optional": true,
@@ -23,6 +27,7 @@
       ],
       "contributes": [
         {
+          "to": "in.Routes",
           "slot": "transport.http.routes",
           "major": 1,
           "ids": [
@@ -33,6 +38,7 @@
       ],
       "accepts": [
         {
+          "to": "in.Checks",
           "slot": "transport.http.probes",
           "major": 1,
           "factory": "NewChecks",
@@ -47,10 +53,10 @@
       "id": "domains.probes.require-primary",
       "register": "RequirePrimary",
       "requires": [
-        { "name": "mongo.primary-probe", "range": { "major": 1, "minMinor": 0, "maxMinor": 0 } }
+        { "to": "in.Primary", "name": "mongo.primary-probe", "range": { "major": 1, "minMinor": 0, "maxMinor": 0 } }
       ],
       "contributes": [
-        { "slot": "transport.http.probes", "major": 1, "ids": ["mongo.primary"] }
+        { "to": "in.Probes", "slot": "transport.http.probes", "major": 1, "ids": ["mongo.primary"] }
       ]
     }
   ]

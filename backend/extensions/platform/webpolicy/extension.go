@@ -20,35 +20,36 @@ type Settings = cors.Settings
 
 func Load(ctx context.Context, s config.Section) (Settings, error) { return cors.Load(ctx, s) }
 func Register(cfg Settings, out transport.Layers, log *slog.Logger) error {
-	return Bind(cfg, out, log, nil)
+	return BindAdmission(LayerInputs{Settings: cfg, Layers: out, Logger: log})
 }
 
-func Bind(cfg Settings, out transport.Layers, log *slog.Logger, observer telemetry.Observer) error {
-	return BindPolicy(cfg, out, log, observer, nil)
+type LayerInputs struct {
+	Settings      Settings
+	Layers        transport.Layers
+	Logger        *slog.Logger
+	Observer      telemetry.Observer
+	Responses     api.ResponseObservation
+	RequestSource api.RequestSource
 }
 
-func BindPolicy(cfg Settings, out transport.Layers, log *slog.Logger, observer telemetry.Observer, responses api.ResponseObservation) error {
-	return BindAdmission(cfg, out, log, observer, responses, nil)
-}
-
-func BindAdmission(cfg Settings, out transport.Layers, log *slog.Logger, observer telemetry.Observer, responses api.ResponseObservation, source api.RequestSource) error {
+func BindAdmission(in LayerInputs) error {
 	timeout := middleware.Timeout(20 * time.Second)
 	wrap := timeout
-	if source != nil {
+	if in.RequestSource != nil {
 		wrap = func(next http.Handler) http.Handler {
 			return timeout(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				next.ServeHTTP(w, r.WithContext(source.Context(r)))
+				next.ServeHTTP(w, r.WithContext(in.RequestSource.Context(r)))
 			}))
 		}
 	}
 	for _, l := range []transport.Layer{
-		{ID: "access-log", Order: 10, Wrap: access.Observe(log, observer, responses)},
-		{ID: "recovery", Order: 20, Wrap: recover.Recover(log)},
-		{ID: "cors", Order: 30, Wrap: cors.CORS(cfg)},
+		{ID: "access-log", Order: 10, Wrap: access.Observe(in.Logger, in.Observer, in.Responses)},
+		{ID: "recovery", Order: 20, Wrap: recover.Recover(in.Logger)},
+		{ID: "cors", Order: 30, Wrap: cors.CORS(in.Settings)},
 		{ID: "head", Order: 40, Wrap: middleware.GetHead},
 		{ID: "request-timeout", Order: 50, Wrap: wrap},
 	} {
-		if err := out.AddLayer(l); err != nil {
+		if err := in.Layers.AddLayer(l); err != nil {
 			return err
 		}
 	}

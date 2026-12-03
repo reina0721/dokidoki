@@ -9,7 +9,8 @@
           "major": 1,
           "minMinor": 0,
           "maxMinor": 0
-        }
+        },
+        "to": "in.Observation"
       }
     ]
   }

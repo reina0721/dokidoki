@@ -24,17 +24,21 @@ func TestBoundedDurableDecisionAfterDisconnect(t *testing.T) {
 	var log bytes.Buffer
 	var facts []port.Fact
 	source := fixedClock{time.Date(2031, 1, 2, 3, 4, 5, 0, time.FixedZone("fixture", -5*3600))}
-	r, err := BindClock(sinkFunc(func(ctx context.Context, f port.Fact) error {
-		deadline, has := ctx.Deadline()
-		if !has || ctx.Err() != nil || time.Until(deadline) > 2*time.Second || !f.Valid() {
-			t.Fatal("bounded independent receipt")
-		}
-		if f.OccurredAt != source.at.UTC() {
-			t.Fatal("audit event did not use its release clock in UTC")
-		}
-		facts = append(facts, f)
-		return nil
-	}), slog.New(slog.NewTextHandler(&log, nil)), source)
+	r, err := BindClock(RecorderInputs{
+		Sink: sinkFunc(func(ctx context.Context, f port.Fact) error {
+			deadline, has := ctx.Deadline()
+			if !has || ctx.Err() != nil || time.Until(deadline) > 2*time.Second || !f.Valid() {
+				t.Fatal("bounded independent receipt")
+			}
+			if f.OccurredAt != source.at.UTC() {
+				t.Fatal("audit event did not use its release clock in UTC")
+			}
+			facts = append(facts, f)
+			return nil
+		}),
+		Logger: slog.New(slog.NewTextHandler(&log, nil)),
+		Clock:  source,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

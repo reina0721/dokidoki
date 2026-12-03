@@ -1,12 +1,8 @@
 {
-  "format": 1,
+  "format": 2,
   "id": "integrations.elasticvideo",
   "version": "1.0.0",
-  "spi": {
-    "major": 1,
-    "minMinor": 0,
-    "maxMinor": 0
-  },
+  "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
   "units": [
     {
       "id": "integrations.elasticvideo.index",
@@ -25,29 +21,32 @@
       "provides": [
         {
           "name": "elasticvideo.search",
-          "version": "1.0.0"
+          "version": "1.0.0",
+          "from": "result.Reader"
         },
         {
           "name": "elasticvideo.write",
-          "version": "1.0.0"
+          "version": "1.0.0",
+          "from": "result.Writer"
         }
       ],
       "requires": [
         {
           "name": "outboundhttp.client",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "to": "in.Client"
         },
         {
           "name": "dependency.channels",
-          "range": { "major": 1, "minMinor": 0, "maxMinor": 0 },
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
           "optional": true,
-          "fallback": "empty"
+          "fallback": "empty",
+          "to": "in.Channels"
         }
-      ]
+      ],
+      "unitSink": "in.Units",
+      "settings": "in.Settings",
+      "loadMode": "section"
     }
   ]
 }

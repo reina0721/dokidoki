@@ -23,8 +23,15 @@ type Setup = struct {
 type SetupSink interface{ AddSetup(Setup) error }
 type Indexes = store.Indexes
 
-func RegisterSetup(out SetupSink, indexes Indexes) error {
-	return out.AddSetup(Setup{ID: "rbac", Order: 10, Ensure: func(ctx context.Context, db *mongo.Database) error { return store.EnsureRBACIndexes(ctx, db, indexes) }})
+type SetupInputs struct {
+	Setups  SetupSink
+	Indexes Indexes
+}
+
+func RegisterSetup(in SetupInputs) error {
+	return in.Setups.AddSetup(Setup{ID: "rbac", Order: 10, Ensure: func(ctx context.Context, db *mongo.Database) error {
+		return store.EnsureRBACIndexes(ctx, db, in.Indexes)
+	}})
 }
 
 type RoleSource = store.RoleSource
@@ -50,21 +57,35 @@ type Ports struct {
 }
 
 func RegisterHTTP(out transport.Routes, p Ports) error {
-	return BindHTTP(out, p.DB, p.Tx, p.Accounts, p.Grants, p.Profiles, p.Guard, p.Cookies, p.JSON, p.Colors, nil)
+	return BindSources(HTTPInputs{
+		Routes: out, Database: p.DB, Transactions: p.Tx, RoleSource: p.Accounts,
+		RoleWriter: p.Grants, ProfileProjection: p.Profiles, Decisions: p.Guard, Cookies: p.Cookies,
+		JSON: p.JSON, Validator: p.Colors,
+	})
 }
 
-func BindHTTP(out transport.Routes, db Database, tx transaction.Transactor, accounts RoleSource, grants RoleWriter, profiles Projection, guard Protection, cookies Decimal, json JSON, colors Colors, recorder audit.Recorder) error {
-	return BindObservedHTTP(out, db, tx, accounts, grants, profiles, guard, cookies, json, colors, recorder, nil)
-}
-func BindObservedHTTP(out transport.Routes, db Database, tx transaction.Transactor, accounts RoleSource, grants RoleWriter, profiles Projection, guard Protection, cookies Decimal, json JSON, colors Colors, recorder audit.Recorder, observer telemetry.Observer) error {
-	return BindSources(out, db, tx, accounts, grants, profiles, guard, cookies, json, colors, recorder, observer, nil, nil)
+type HTTPInputs struct {
+	Routes            transport.Routes
+	Database          Database
+	Transactions      transaction.Transactor
+	RoleSource        RoleSource
+	RoleWriter        RoleWriter
+	ProfileProjection Projection
+	Decisions         Protection
+	Cookies           Decimal
+	JSON              JSON
+	Validator         Colors
+	Audit             audit.Recorder
+	Observer          telemetry.Observer
+	Clock             clock.Source
+	RandomBytes       io.Reader
 }
 
-func BindSources(out transport.Routes, db Database, tx transaction.Transactor, accounts RoleSource, grants RoleWriter, profiles Projection, guard Protection, cookies Decimal, json JSON, colors Colors, recorder audit.Recorder, observer telemetry.Observer, wall clock.Source, bytes io.Reader) error {
-	s := &store.RBAC{Observer: observer, DB: db, Tx: tx, Accounts: accounts, Grants: grants, Profiles: profiles}
-	h := endpoint.New(s, guard, cookies, json, colors)
-	h.Clock = wall
-	h.Bytes = bytes
-	h.Audit = recorder
-	return h.Register(out)
+func BindSources(in HTTPInputs) error {
+	s := &store.RBAC{Observer: in.Observer, DB: in.Database, Tx: in.Transactions, Accounts: in.RoleSource, Grants: in.RoleWriter, Profiles: in.ProfileProjection}
+	h := endpoint.New(s, in.Decisions, in.Cookies, in.JSON, in.Validator)
+	h.Clock = in.Clock
+	h.Bytes = in.RandomBytes
+	h.Audit = in.Audit
+	return h.Register(in.Routes)
 }

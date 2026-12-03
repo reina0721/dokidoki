@@ -15,15 +15,20 @@ type Resources = catalog.Resources
 
 func NewResources() *Resources { return new(Resources) }
 
-func Register(out spi.UnitSink, resources *Resources) (port.Renderer, error) {
-	if out == nil || resources == nil {
+type RendererInputs struct {
+	Units     spi.UnitSink
+	Resources *Resources
+}
+
+func Register(in RendererInputs) (result port.Renderer, err error) {
+	if in.Units == nil || in.Resources == nil {
 		return nil, errors.New("missing expression registration inputs")
 	}
-	d, initialize, err := resources.Bind()
+	d, initialize, err := in.Resources.Bind()
 	if err != nil {
 		return nil, err
 	}
-	err = out.Add(host.Unit{ID: "platform.expression.renderer", Init: func(ctx context.Context, _ host.ResourceScope, _ host.TaskScope) error {
+	err = in.Units.Add(host.Unit{ID: "platform.expression.renderer", Init: func(ctx context.Context, _ host.ResourceScope, _ host.TaskScope) error {
 		return initialize(ctx)
 	}})
 	if err != nil {

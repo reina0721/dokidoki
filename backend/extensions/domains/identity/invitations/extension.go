@@ -19,12 +19,31 @@ type Indexes interface {
 	EnsureUniqueFields(context.Context, *mongo.Collection, ...string) error
 }
 
-func RegisterSetups(out SetupSink, indexes Indexes) error {
-	return out.AddSetup(Preparation{ID: "invitations", Order: 20, Suborder: 2, Ensure: func(ctx context.Context, db *mongo.Database) error {
-		return indexes.EnsureUniqueFields(ctx, db.Collection("user-invitation-codes"), "invitationCode")
+type SetupInputs struct {
+	Setups  SetupSink
+	Indexes Indexes
+}
+
+func RegisterSetups(in SetupInputs) error {
+	return in.Setups.AddSetup(Preparation{ID: "invitations", Order: 20, Suborder: 2, Ensure: func(ctx context.Context, db *mongo.Database) error {
+		return in.Indexes.EnsureUniqueFields(ctx, db.Collection("user-invitation-codes"), "invitationCode")
 	}})
 }
-func RegisterClaim(db Database) (api.Claims, api.ProfileProjection, error) {
+
+type ClaimOutputs struct {
+	Claims            api.Claims
+	ProfileProjection api.ProfileProjection
+}
+
+func BindClaim(db Database) (result ClaimOutputs, err error) {
 	s := &store.Store{Database: db}
-	return s, s, nil
+	return ClaimOutputs{
+		Claims:            s,
+		ProfileProjection: s,
+	}, nil
+}
+
+func RegisterClaim(db Database) (api.Claims, api.ProfileProjection, error) {
+	result, err := BindClaim(db)
+	return result.Claims, result.ProfileProjection, err
 }

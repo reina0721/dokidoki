@@ -15,6 +15,13 @@ type Preparation = struct {
 type SetupSink interface{ AddSetup(Preparation) error }
 type Indexes = persistence.Indexes
 
-func RegisterSetup(out SetupSink, indexes Indexes) error {
-	return out.AddSetup(Preparation{ID: "video-vote", Order: 70, Ensure: func(ctx context.Context, db *mongo.Database) error { return persistence.Ensure(ctx, db, indexes) }})
+type SetupInputs struct {
+	Setups  SetupSink
+	Indexes Indexes
+}
+
+func RegisterSetup(in SetupInputs) error {
+	indexes := in.Indexes
+
+	return in.Setups.AddSetup(Preparation{ID: "video-vote", Order: 70, Ensure: func(ctx context.Context, db *mongo.Database) error { return persistence.Ensure(ctx, db, indexes) }})
 }

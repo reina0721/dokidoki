@@ -27,21 +27,18 @@ func Load(ctx context.Context, s configport.Section) (Config, error) {
 type Protection = endpoint.Guard
 type JSON = endpoint.JSON
 
-type Ports struct {
-	Reader api.Reader
-	Guard  Protection
-	JSON   JSON
+type HTTPInputs struct {
+	Settings  Config
+	Routes    transport.Routes
+	Secrets   api.Reader
+	Decisions Protection
+	JSON      JSON
+	Audit     audit.Recorder
+	Admission admission.Policy
 }
 
-func RegisterHTTP(cfg Config, routes transport.Routes, deps Ports) error {
-	return BindHTTP(cfg, routes, deps.Reader, deps.Guard, deps.JSON, nil)
-}
-
-func BindHTTP(cfg Config, routes transport.Routes, reader api.Reader, guard Protection, json JSON, recorder audit.Recorder) error {
-	return BindAdmission(cfg, routes, reader, guard, json, recorder, nil)
-}
-func BindAdmission(cfg Config, routes transport.Routes, reader api.Reader, guard Protection, json JSON, recorder audit.Recorder, policy admission.Policy) error {
+func BindAdmission(in HTTPInputs) error {
 	const path = "/secret/getStgEnvBackEndSecret"
 	const id = "GET " + path
-	return routes.AddRoute(transport.Route{ID: id, Method: http.MethodGet, Path: path, OperationOwner: "secrets", OperationName: id, Handle: endpoint.AdmittedHandler(read.New(cfg.Environment, cfg.Name, reader), guard, json, recorder, policy)})
+	return in.Routes.AddRoute(transport.Route{ID: id, Method: http.MethodGet, Path: path, OperationOwner: "secrets", OperationName: id, Handle: endpoint.AdmittedHandler(read.New(in.Settings.Environment, in.Settings.Name, in.Secrets), in.Decisions, in.JSON, in.Audit, in.Admission)})
 }

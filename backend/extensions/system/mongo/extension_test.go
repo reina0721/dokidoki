@@ -91,7 +91,8 @@ func TestPoolAndOptionalReadinessShareThePublishedDatabase(t *testing.T) {
 	}
 	cfg := api.Config{URI: uri, Name: "dokidoki_test_" + bson.NewObjectID().Hex(), Timeout: 4 * time.Second}
 	var record registration
-	native, transaction, err := extension.RegisterPool(&record, cfg, extension.NewSetups(), nil)
+	bound, err := extension.RegisterPool(extension.PoolInputs{Units: &record, Settings: cfg, Setups: extension.NewSetups()})
+	native, transaction := bound.Database, bound.Transactor
 	if err != nil || transaction == nil || record.probe.Check != nil {
 		t.Fatal("pool acquired an HTTP dependency", err)
 	}

@@ -34,7 +34,7 @@ func TestCreatorForwardsMetadataAndRequiresSuccessfulLocation(t *testing.T) {
 			}))
 			defer srv.Close()
 			var creator api.Creator
-			creator, err := cfstream.Register(cfstream.Settings{Endpoint: srv.URL, Token: "unit"}, srv.Client())
+			creator, err := cfstream.Bind(cfstream.Inputs{Settings: cfstream.Settings{Endpoint: srv.URL, Token: "unit"}, Client: srv.Client()})
 			if err != nil {
 				t.Fatal(err)
 			}

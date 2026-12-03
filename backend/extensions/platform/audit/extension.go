@@ -20,14 +20,20 @@ type recorder struct {
 }
 
 func Register(sink port.Sink, log *slog.Logger) (port.Recorder, error) {
-	return BindClock(sink, log, nil)
+	return BindClock(RecorderInputs{Sink: sink, Logger: log})
 }
 
-func BindClock(sink port.Sink, log *slog.Logger, source clock.Source) (port.Recorder, error) {
-	if sink == nil || log == nil {
+type RecorderInputs struct {
+	Sink   port.Sink
+	Logger *slog.Logger
+	Clock  clock.Source
+}
+
+func BindClock(in RecorderInputs) (result port.Recorder, err error) {
+	if in.Sink == nil || in.Logger == nil {
 		return nil, errors.New("missing audit recorder dependencies")
 	}
-	return &recorder{sink: sink, log: log, clock: source}, nil
+	return &recorder{sink: in.Sink, log: in.Logger, clock: in.Clock}, nil
 }
 
 func (r *recorder) Record(ctx context.Context, event port.Event) (err error) {

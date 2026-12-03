@@ -1,12 +1,8 @@
 {
-  "format": 1,
+  "format": 2,
   "id": "integrations.cfimages",
   "version": "1.0.0",
-  "spi": {
-    "major": 1,
-    "minMinor": 0,
-    "maxMinor": 0
-  },
+  "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
   "units": [
     {
       "id": "integrations.cfimages.sign",
@@ -19,35 +15,50 @@
       "provides": [
         {
           "name": "images.avatar",
-          "version": "1.0.0"
+          "version": "1.0.0",
+          "from": "result.Avatar"
         },
         {
           "name": "images.video-cover",
-          "version": "1.0.0"
+          "version": "1.0.0",
+          "from": "result.VideoCover"
         },
         {
           "name": "images.group-cover",
-          "version": "1.0.0"
+          "version": "1.0.0",
+          "from": "result.GroupCover"
         }
       ],
       "requires": [
         {
           "name": "outboundhttp.client",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "to": "in.Client"
         },
         {
           "name": "dependency.channels",
-          "range": { "major": 1, "minMinor": 0, "maxMinor": 0 },
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
           "optional": true,
-          "fallback": "empty"
+          "fallback": "empty",
+          "to": "in.Channels"
         },
-        {"name":"time.clock","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
-        {"name":"random.bytes","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
-      ]
+        {
+          "name": "time.clock",
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
+        }
+      ],
+      "settings": "in.Settings",
+      "loadMode": "section"
     }
   ]
 }

@@ -10,7 +10,7 @@ type sink struct{ id string }
 func (s *sink) Add(u host.Unit) error { s.id = u.ID; return nil }
 func TestRegistersClientOwnerWithoutDialing(t *testing.T) {
 	var s sink
-	c, err := Register(&s)
+	c, err := Bind(Inputs{Units: &s})
 	if err != nil || c.Transport == nil || s.id != "system.outboundhttp.client" {
 		t.Fatal(s.id, err)
 	}

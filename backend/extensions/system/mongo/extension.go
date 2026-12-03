@@ -43,8 +43,21 @@ func Bind(out spi.UnitSink, cfg api.Config, probes transport.Probes, setups *Set
 	})
 }
 
-func RegisterPool(out spi.UnitSink, cfg api.Config, setups *Setups, observer telemetry.Observer) (api.Database, transaction.Transactor, error) {
-	return bindPool(out, cfg, setups, observer, nil)
+type PoolInputs struct {
+	Units    spi.UnitSink
+	Settings api.Config
+	Setups   *Setups
+	Observer telemetry.Observer
+}
+
+type PoolOutputs struct {
+	Database   api.Database
+	Transactor transaction.Transactor
+}
+
+func RegisterPool(in PoolInputs) (result PoolOutputs, err error) {
+	db, tx, err := bindPool(in.Units, in.Settings, in.Setups, in.Observer, nil)
+	return PoolOutputs{Database: db, Transactor: tx}, err
 }
 
 func bindPool(out spi.UnitSink, cfg api.Config, setups *Setups, observer telemetry.Observer, before func(api.Database) error) (api.Database, transaction.Transactor, error) {
@@ -66,11 +79,11 @@ func bindPool(out spi.UnitSink, cfg api.Config, setups *Setups, observer telemet
 
 // RegisterReadiness keeps the pool source lazy. A bound check never holds a
 // database handle beyond the selected pool's lifetime.
-func RegisterReadiness(db api.Database) (transport.Probe, error) {
-	if db == nil {
+func RegisterReadiness(database api.Database) (probe transport.Probe, err error) {
+	if database == nil {
 		return transport.Probe{}, errors.New("missing MongoDB database provider")
 	}
 	return transport.Probe{ID: "mongo.primary", Check: func(ctx context.Context) error {
-		return pool.CheckPrimary(ctx, db.Database())
+		return pool.CheckPrimary(ctx, database.Database())
 	}}, nil
 }

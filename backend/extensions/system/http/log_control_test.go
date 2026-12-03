@@ -71,7 +71,7 @@ func TestPrivateControlUsesVerifiedTLSIdentity(t *testing.T) {
 		return nil
 	})
 	var out capturedUnit
-	if err := RegisterLogControl(&out, cfg, log, change); err != nil {
+	if err := RegisterLogControl(ControlInputs{Units: &out, Settings: cfg, Logger: log, Control: change}); err != nil {
 		t.Fatal(err)
 	}
 	app, err := host.New(host.Plan{Units: []host.Unit{out.unit}}, host.Options{})

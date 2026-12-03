@@ -27,23 +27,28 @@ func NewRoutes() *Routes                                           { return &Rou
 func NewLayers() *Layers                                           { return &Layers{} }
 func Load(ctx context.Context, s config.Section) (Settings, error) { return transporttls.Load(ctx, s) }
 
-func Register(out spi.UnitSink, cfg Settings, routes *Routes, layers *Layers, log *slog.Logger) error {
-	return Bind(out, cfg, routes, layers, log, nil)
+type Inputs struct {
+	Units    spi.UnitSink
+	Settings Settings
+	Routes   *Routes
+	Layers   *Layers
+	Logger   *slog.Logger
+	Observer telemetry.Observer
 }
 
-func Bind(out spi.UnitSink, cfg Settings, routes *Routes, layers *Layers, log *slog.Logger, observer telemetry.Observer) error {
-	handler, err := routes.Build(layers)
+func Bind(in Inputs) error {
+	handler, err := in.Routes.Build(in.Layers)
 	if err != nil {
 		return err
 	}
-	if log != nil {
-		if registry, ok := log.Handler().(interface{ RegisterOperations([]operation.Info) error }); ok {
-			if err := registry.RegisterOperations(routes.Operations()); err != nil {
+	if in.Logger != nil {
+		if registry, ok := in.Logger.Handler().(interface{ RegisterOperations([]operation.Info) error }); ok {
+			if err := registry.RegisterOperations(in.Routes.Operations()); err != nil {
 				return err
 			}
 		}
 	}
-	return registerListener(out, cfg, handler, log, "system.http.accept", observer)
+	return registerListener(in.Units, in.Settings, handler, in.Logger, "system.http.accept", in.Observer)
 }
 
 func registerListener(out spi.UnitSink, cfg Settings, handler stdhttp.Handler, log *slog.Logger, owner string, observer telemetry.Observer) error {

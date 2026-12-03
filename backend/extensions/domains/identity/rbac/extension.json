@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "id": "domains.rbac",
   "version": "1.0.0",
   "spi": {
@@ -13,6 +13,7 @@
       "register": "RegisterSetup",
       "requires": [
         {
+          "to": "in.Indexes",
           "name": "mongo.adapters",
           "range": {
             "major": 1,
@@ -23,6 +24,7 @@
       ],
       "contributes": [
         {
+          "to": "in.Setups",
           "slot": "mongo.setup",
           "major": 1,
           "ids": [
@@ -33,9 +35,10 @@
     },
     {
       "id": "domains.rbac.path",
-      "register": "RegisterPath",
+      "register": "BindPath",
       "requires": [
         {
+          "to": "in.RoleSource",
           "name": "accounts.role-source",
           "range": {
             "major": 1,
@@ -44,6 +47,7 @@
           }
         },
         {
+          "to": "in.Database",
           "name": "mongo.database",
           "range": {
             "major": 1,
@@ -54,6 +58,7 @@
       ],
       "provides": [
         {
+          "from": "result",
           "name": "rbac.path",
           "version": "1.0.0"
         }
@@ -64,6 +69,7 @@
       "register": "BindSources",
       "requires": [
         {
+          "to": "in.Database",
           "name": "mongo.database",
           "range": {
             "major": 1,
@@ -72,6 +78,7 @@
           }
         },
         {
+          "to": "in.Transactions",
           "name": "transaction.within",
           "range": {
             "major": 1,
@@ -80,6 +87,7 @@
           }
         },
         {
+          "to": "in.RoleSource",
           "name": "accounts.role-source",
           "range": {
             "major": 1,
@@ -88,6 +96,7 @@
           }
         },
         {
+          "to": "in.RoleWriter",
           "name": "accounts.roles",
           "range": {
             "major": 1,
@@ -96,6 +105,7 @@
           }
         },
         {
+          "to": "in.ProfileProjection",
           "name": "profiles.read",
           "range": {
             "major": 1,
@@ -104,6 +114,7 @@
           }
         },
         {
+          "to": "in.Decisions",
           "name": "sessionguard.decisions",
           "range": {
             "major": 1,
@@ -112,6 +123,7 @@
           }
         },
         {
+          "to": "in.Cookies",
           "name": "sessionguard.cookies",
           "range": {
             "major": 1,
@@ -120,6 +132,7 @@
           }
         },
         {
+          "to": "in.JSON",
           "name": "webpolicy.json",
           "range": {
             "major": 1,
@@ -128,6 +141,7 @@
           }
         },
         {
+          "to": "in.Validator",
           "name": "validation.dto",
           "range": {
             "major": 1,
@@ -136,22 +150,25 @@
           }
         },
         {
+          "to": "in.Audit",
           "name": "audit.recorder",
           "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
           "optional": true,
           "fallback": "empty"
         },
         {
+          "to": "in.Observer",
           "name": "telemetry.observe",
           "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
           "optional": true,
           "fallback": "empty"
         },
-        { "name": "time.clock", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" },
-        { "name": "random.bytes", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" }
+        { "to": "in.Clock", "name": "time.clock", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" },
+        { "to": "in.RandomBytes", "name": "random.bytes", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" }
       ],
       "contributes": [
         {
+          "to": "in.Routes",
           "slot": "transport.http.routes",
           "major": 1,
           "ids": [
@@ -173,6 +190,7 @@
       "register": "RegisterIndexInspections",
       "contributes": [
         {
+          "to": "out",
           "slot": "mongo.inspections",
           "major": 1,
           "ids": [

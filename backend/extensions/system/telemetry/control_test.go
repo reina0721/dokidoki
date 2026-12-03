@@ -15,13 +15,14 @@ import (
 
 func TestControlTargetsOnlyTheSelectedLogger(t *testing.T) {
 	var target unitSink
-	logger, binding, err := BindManaged(&target, slog.LevelWarn)
+	bound, err := BindManaged(LoggerInputs{Units: &target, Level: slog.LevelWarn})
+	logger, binding := bound.Logger, bound.LevelBinding
 	if err != nil {
 		t.Fatal(err)
 	}
 	foreign := slog.New(slog.NewJSONHandler(io.Discard, nil))
 	for _, b := range []*LevelBinding{nil, binding} {
-		ctl, err := RegisterControl(&target, b, foreign, &recordLog{})
+		ctl, err := RegisterControl(ControlInputs{Units: &target, LevelBinding: b, Logger: foreign, Recorder: &recordLog{}})
 		if err != nil || ctl.Available() {
 			t.Fatal("an unselected or missing logger accepted level changes")
 		}

@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "id": "domains.blocking",
   "version": "1.0.0",
   "spi": {
@@ -18,7 +18,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Indexes"
         }
       ],
       "contributes": [
@@ -27,7 +28,8 @@
           "major": 1,
           "ids": [
             "block"
-          ]
+          ],
+          "to": "in.Setups"
         }
       ]
     },
@@ -41,7 +43,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Database"
         },
         {
           "name": "accounts.subject",
@@ -49,19 +52,26 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Accounts"
         },
         {
           "name": "telemetry.observe",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
           "optional": true,
-          "fallback": "empty"
+          "fallback": "empty",
+          "to": "in.Observer"
         }
       ],
       "provides": [
         {
           "name": "blocking.visibility",
-          "version": "1.0.0"
+          "version": "1.0.0",
+          "from": "result"
         }
       ]
     },
@@ -75,7 +85,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Database"
         },
         {
           "name": "transaction.within",
@@ -83,7 +94,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Transactions"
         },
         {
           "name": "accounts.subject",
@@ -91,7 +103,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Accounts"
         },
         {
           "name": "accounts.session-lock",
@@ -99,7 +112,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.SessionLock"
         },
         {
           "name": "profiles.read",
@@ -107,7 +121,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Profiles"
         },
         {
           "name": "tags.block-list",
@@ -115,7 +130,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Tags"
         },
         {
           "name": "mongo.adapters",
@@ -123,7 +139,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Documents"
         },
         {
           "name": "patterncheck.classifier",
@@ -131,7 +148,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Patterns"
         },
         {
           "name": "sessionguard.cookies",
@@ -139,7 +157,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Cookies"
         },
         {
           "name": "webpolicy.json",
@@ -147,16 +166,42 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.JSON"
         },
         {
           "name": "telemetry.observe",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
           "optional": true,
-          "fallback": "empty"
+          "fallback": "empty",
+          "to": "in.Observer"
         },
-        {"name":"admission.policy","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
-        {"name":"time.clock","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
+        {
+          "name": "admission.policy",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Clock"
+        }
       ],
       "contributes": [
         {
@@ -174,7 +219,8 @@
             "DELETE /block/delete/keyword",
             "DELETE /block/delete/regex",
             "GET /block/list"
-          ]
+          ],
+          "to": "in.Routes"
         }
       ]
     },
@@ -189,7 +235,8 @@
             "blocking.created",
             "blocking.rule",
             "blocking.list"
-          ]
+          ],
+          "to": "out"
         }
       ]
     }

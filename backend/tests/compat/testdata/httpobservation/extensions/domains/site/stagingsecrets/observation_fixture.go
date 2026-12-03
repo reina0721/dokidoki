@@ -13,4 +13,6 @@ func (f fixtureSecret) Configured() bool { return f.src.Secrets != nil && f.src.
 func (f fixtureSecret) GetString(ctx context.Context, key string) (string, bool, error) {
 	return f.src.Secrets.GetString(ctx, key)
 }
-func FixtureSecret(in *observationinputs.Instance) (api.Reader, error) { return fixtureSecret{in}, nil }
+func FixtureSecret(in *observationinputs.Instance) (result api.Reader, err error) {
+	return fixtureSecret{in}, nil
+}

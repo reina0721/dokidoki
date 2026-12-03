@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "id": "domains.feedgroups",
   "version": "1.0.0",
   "spi": {
@@ -18,13 +18,15 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "db"
         }
       ],
       "provides": [
         {
           "name": "feedgroups.authors",
-          "version": "1.0.0"
+          "version": "1.0.0",
+          "from": "result"
         }
       ]
     },
@@ -38,7 +40,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Database"
         },
         {
           "name": "transaction.within",
@@ -46,7 +49,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Transactions"
         },
         {
           "name": "accounts.subject",
@@ -54,7 +58,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Accounts"
         },
         {
           "name": "images.group-cover",
@@ -62,7 +67,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Images"
         },
         {
           "name": "sessionguard.decisions",
@@ -70,7 +76,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Guard"
         },
         {
           "name": "sessionguard.cookies",
@@ -78,7 +85,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Cookies"
         },
         {
           "name": "webpolicy.json",
@@ -86,7 +94,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.JSON"
         },
         {
           "name": "validation.dto",
@@ -94,18 +103,64 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Validation"
         },
         {
           "name": "audit.recorder",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
           "optional": true,
-          "fallback": "empty"
+          "fallback": "empty",
+          "to": "in.Audit"
         },
-        {"name":"admission.policy","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
-        {"name":"mongo.stable-key","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
-        {"name":"time.clock","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
-        {"name":"random.bytes","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
+        {
+          "name": "admission.policy",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "mongo.stable-key",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.StableKeys"
+        },
+        {
+          "name": "time.clock",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
+        }
       ],
       "contributes": [
         {
@@ -121,7 +176,8 @@
             "POST /feed/administratorApproveFeedGroupInfoChange",
             "DELETE /feed/administratorDeleteFeedGroup",
             "GET /feed/getFeedGroupList"
-          ]
+          ],
+          "to": "in.Routes"
         }
       ]
     }

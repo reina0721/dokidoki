@@ -13,6 +13,24 @@ type SessionLock = persistence.SessionLock
 type Guard = httpapi.Guard
 type Cookies = httpapi.Cookies
 type JSON = httpapi.JSON
+
+type HTTPInputs struct {
+	Routes       transport.Routes
+	Database     Database
+	Transactions transaction.Transactor
+	SessionLock  SessionLock
+	Guard        Guard
+	Cookies      Cookies
+	JSON         JSON
+	Clock        clock.Source
+}
+
+func BindTimedHTTP(in HTTPInputs) error {
+	service := ballot.Ballot{Store: persistence.Ledger{Clock: in.Clock, DB: in.Database, Tx: in.Transactions, Locks: in.SessionLock}}
+	return httpapi.Register(in.Routes, service, in.Guard, in.Cookies, in.JSON)
+}
+
+// These registration signatures are used by applications built before clock and entropy injection.
 type Ports struct {
 	DB      Database
 	Tx      transaction.Transactor
@@ -23,14 +41,13 @@ type Ports struct {
 }
 
 func RegisterHTTP(out transport.Routes, p Ports) error {
-	return registerHTTP(out, p, nil)
-}
-
-func BindTimedHTTP(out transport.Routes, db Database, tx transaction.Transactor, locks SessionLock, guard Guard, cookies Cookies, json JSON, source clock.Source) error {
-	return registerHTTP(out, Ports{db, tx, locks, guard, cookies, json}, source)
-}
-
-func registerHTTP(out transport.Routes, p Ports, source clock.Source) error {
-	service := ballot.Ballot{Store: persistence.Ledger{Clock: source, DB: p.DB, Tx: p.Tx, Locks: p.Locks}}
-	return httpapi.Register(out, service, p.Guard, p.Cookies, p.JSON)
+	return BindTimedHTTP(HTTPInputs{
+		Routes:       out,
+		Database:     p.DB,
+		Transactions: p.Tx,
+		SessionLock:  p.Locks,
+		Guard:        p.Guard,
+		Cookies:      p.Cookies,
+		JSON:         p.JSON,
+	})
 }

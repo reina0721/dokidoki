@@ -14,9 +14,19 @@ type Cookies = httpapi.Cookies
 type JSON = httpapi.JSON
 
 func RegisterHTTP(out transport.Routes, identity Identity, images Signer, cookies Cookies, codec JSON) error {
-	return BindHTTP(out, identity, images, cookies, codec, nil)
+	return BindHTTP(HTTPInputs{Routes: out, Subjects: identity, Images: images, Cookies: cookies, JSON: codec})
 }
-func BindHTTP(out transport.Routes, identity Identity, images Signer, cookies Cookies, codec JSON, policy admission.Policy) error {
+
+type HTTPInputs struct {
+	Routes    transport.Routes
+	Subjects  Identity
+	Images    Signer
+	Cookies   Cookies
+	JSON      JSON
+	Admission admission.Policy
+}
+
+func BindHTTP(in HTTPInputs) error {
 	const name = "GET /user/avatar/preUpload"
-	return out.AddRoute(transport.Route{ID: name, Method: http.MethodGet, Path: "/user/avatar/preUpload", OperationOwner: "avatar", OperationName: name, Handle: httpapi.AdmitUpload(identity, images, cookies, codec, policy)})
+	return in.Routes.AddRoute(transport.Route{ID: name, Method: http.MethodGet, Path: "/user/avatar/preUpload", OperationOwner: "avatar", OperationName: name, Handle: httpapi.AdmitUpload(in.Subjects, in.Images, in.Cookies, in.JSON, in.Admission)})
 }

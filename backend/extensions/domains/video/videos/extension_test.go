@@ -14,7 +14,7 @@ func (s *setupCapture) AddSetup(setup Setup) error { s.rows = append(s.rows, set
 
 func TestVideoSetupRetainsManagementRank(t *testing.T) {
 	s := &setupCapture{}
-	if err := RegisterSetup(s, nil); err != nil {
+	if err := RegisterSetup(SetupInputs{Setups: s, Indexes: nil}); err != nil {
 		t.Fatal(err)
 	}
 	if len(s.rows) != 1 || s.rows[0].ID != "video-management" || s.rows[0].Order != 50 || s.rows[0].Suborder != 0 || s.rows[0].Ensure == nil {

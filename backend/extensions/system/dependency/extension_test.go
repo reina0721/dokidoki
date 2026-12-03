@@ -42,7 +42,7 @@ func provider(t *testing.T, env section, obs telemetry.Observer) port.Channels {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := Register(cfg, obs)
+	c, err := Register(Inputs{Settings: cfg, Observer: obs})
 	if err != nil {
 		t.Fatal(err)
 	}

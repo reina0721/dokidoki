@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "id": "domains.comments",
   "version": "1.0.0",
   "spi": {
@@ -11,7 +11,16 @@
     {
       "id": "domains.comments.retention",
       "register": "RegisterRetention",
-      "contributes": [{"slot": "mongo.retention-reports", "major": 1, "ids": ["comments"]}]
+      "contributes": [
+        {
+          "slot": "mongo.retention-reports",
+          "major": 1,
+          "ids": [
+            "comments"
+          ],
+          "to": "out"
+        }
+      ]
     },
     {
       "id": "domains.comments.read",
@@ -23,7 +32,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Database"
         },
         {
           "name": "mongo.adapters",
@@ -31,7 +41,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Documents"
         },
         {
           "name": "blocking.visibility",
@@ -39,7 +50,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Blocking"
         },
         {
           "name": "profiles.read",
@@ -47,14 +59,26 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Profiles"
         },
-        {"name":"telemetry.observe","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
+        {
+          "name": "telemetry.observe",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Observer"
+        }
       ],
       "provides": [
         {
           "name": "comments.list",
-          "version": "1.0.0"
+          "version": "1.0.0",
+          "from": "result"
         }
       ]
     },
@@ -68,7 +92,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Indexes"
         }
       ],
       "contributes": [
@@ -77,7 +102,8 @@
           "major": 1,
           "ids": [
             "video-comment"
-          ]
+          ],
+          "to": "in.Setups"
         }
       ]
     },
@@ -91,7 +117,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Database"
         },
         {
           "name": "mongo.adapters",
@@ -99,7 +126,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Documents"
         },
         {
           "name": "transaction.within",
@@ -107,7 +135,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Transactions"
         },
         {
           "name": "profiles.read",
@@ -115,7 +144,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Profiles"
         },
         {
           "name": "comments.list",
@@ -123,7 +153,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Comments"
         },
         {
           "name": "accounts.subject",
@@ -131,7 +162,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Accounts"
         },
         {
           "name": "videos.posting-author",
@@ -139,7 +171,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.PostingAuthor"
         },
         {
           "name": "blocking.visibility",
@@ -147,7 +180,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Blocking"
         },
         {
           "name": "validation.dto",
@@ -155,7 +189,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Validation"
         },
         {
           "name": "sessionguard.decisions",
@@ -163,7 +198,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Guard"
         },
         {
           "name": "sessionguard.cookies",
@@ -171,7 +207,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Cookies"
         },
         {
           "name": "webpolicy.json",
@@ -179,11 +216,42 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.JSON"
         },
-        {"name":"admission.policy","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
-        {"name":"mongo.sequence","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
-        {"name":"time.clock","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
+        {
+          "name": "admission.policy",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "mongo.sequence",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Sequence"
+        },
+        {
+          "name": "time.clock",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Clock"
+        }
       ],
       "contributes": [
         {
@@ -198,7 +266,8 @@
             "DELETE /video/comment/downvote/cancel",
             "DELETE /video/comment/deleteSelfComment",
             "DELETE /video/comment/adminDeleteComment"
-          ]
+          ],
+          "to": "in.Routes"
         }
       ]
     },
@@ -215,7 +284,8 @@
             "comments.list",
             "comments.up",
             "comments.down"
-          ]
+          ],
+          "to": "out"
         }
       ]
     },
@@ -228,7 +298,8 @@
           "major": 1,
           "ids": [
             "comments.floor"
-          ]
+          ],
+          "to": "out"
         }
       ]
     }

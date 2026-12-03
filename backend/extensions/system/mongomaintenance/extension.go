@@ -28,12 +28,23 @@ func Load(ctx context.Context, section config.Section) (MaintenanceSettings, err
 }
 
 func RegisterMaintenance(out spi.UnitSink, cfg MaintenanceSettings, indexes *Inspections, repairs *Repairs, db Database, tx transaction.Transactor) error {
-	return BindMaintenance(out, cfg, indexes, repairs, NewReports(), db, tx)
+	return BindMaintenance(Inputs{Units: out, Settings: cfg, Inspections: indexes, Repairs: repairs, Reports: NewReports(), Database: db, Transactor: tx})
 }
-func BindMaintenance(out spi.UnitSink, cfg MaintenanceSettings, indexes *Inspections, repairs *Repairs, reports *Reports, db Database, tx transaction.Transactor) error {
-	unit, err := maintenance.Job(cfg, db, tx, indexes, repairs, reports, os.Stdout)
+
+type Inputs struct {
+	Units       spi.UnitSink
+	Settings    MaintenanceSettings
+	Inspections *Inspections
+	Repairs     *Repairs
+	Reports     *Reports
+	Database    Database
+	Transactor  transaction.Transactor
+}
+
+func BindMaintenance(in Inputs) error {
+	unit, err := maintenance.Job(in.Settings, in.Database, in.Transactor, in.Inspections, in.Repairs, in.Reports, os.Stdout)
 	if err != nil {
 		return err
 	}
-	return out.Add(unit)
+	return in.Units.Add(unit)
 }

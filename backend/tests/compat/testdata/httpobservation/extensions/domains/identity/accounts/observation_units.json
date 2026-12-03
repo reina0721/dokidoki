@@ -9,29 +9,35 @@
           "major": 1,
           "minMinor": 0,
           "maxMinor": 0
-        }
+        },
+        "to": "in"
       }
     ],
     "provides": [
       {
         "name": "accounts.registration",
-        "version": "1.0.0"
+        "version": "1.0.0",
+        "from": "result.Registration"
       },
       {
         "name": "accounts.credentials",
-        "version": "1.0.0"
+        "version": "1.0.0",
+        "from": "result.Credentials"
       },
       {
         "name": "accounts.subject",
-        "version": "1.0.0"
+        "version": "1.0.0",
+        "from": "result.Subjects"
       },
       {
         "name": "verification.proof",
-        "version": "1.0.0"
+        "version": "1.0.0",
+        "from": "result.Proofs"
       },
       {
         "name": "rbac.path",
-        "version": "1.0.0"
+        "version": "1.0.0",
+        "from": "result.Permission"
       }
     ]
   }

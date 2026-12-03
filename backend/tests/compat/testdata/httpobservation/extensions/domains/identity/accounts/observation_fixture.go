@@ -34,7 +34,15 @@ type FixturePermission interface {
 	AllowedPath(context.Context, api.Subject, string) (bool, error)
 }
 
-func FixtureAccounts(in *observationinputs.Instance) (api.Registration, api.CredentialStore, api.Subjects, Proofs, FixturePermission, error) {
+type FixtureAccountsOutputs struct {
+	Registration api.Registration
+	Credentials  api.CredentialStore
+	Subjects     api.Subjects
+	Proofs       Proofs
+	Permission   FixturePermission
+}
+
+func FixtureAccounts(in *observationinputs.Instance) (result FixtureAccountsOutputs, err error) {
 	a := &fixtureAccount{src: in}
-	return a, a, a, a, a, nil
+	return FixtureAccountsOutputs{Registration: a, Credentials: a, Subjects: a, Proofs: a, Permission: a}, nil
 }

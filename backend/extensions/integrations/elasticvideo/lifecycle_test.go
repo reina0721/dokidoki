@@ -23,7 +23,7 @@ func TestOnlyDynamicIndexAcquiresDiscoveryLifecycle(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err := elasticvideo.BindManaged(sink, cfg, &http.Client{}, nil); err != nil || sink.unit.ID != "" {
+		if _, err := elasticvideo.BindManaged(elasticvideo.Inputs{Units: sink, Settings: cfg, Client: &http.Client{}}); err != nil || sink.unit.ID != "" {
 			t.Fatal("idle discovery acquired a host resource", sink.unit.ID, err)
 		}
 	}
@@ -46,7 +46,8 @@ func TestHostJoinsMetadataOnShutdownAndInitRollback(t *testing.T) {
 				t.Fatal(err)
 			}
 			sink := &discoveryUnit{}
-			reader, _, err := elasticvideo.BindManaged(sink, cfg, peer.Client(), nil)
+			bound, err := elasticvideo.BindManaged(elasticvideo.Inputs{Units: sink, Settings: cfg, Client: peer.Client()})
+			reader := bound.Reader
 			if err != nil {
 				t.Fatal(err)
 			}

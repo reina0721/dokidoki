@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "id": "system.observability",
   "version": "1.0.0",
   "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
@@ -8,11 +8,27 @@
       "id": "system.observability.runtime",
       "register": "Register",
       "load": "Load",
-      "config": ["TELEMETRY_ZIPKIN_URL", "TELEMETRY_TRACE_SAMPLE_RATIO", "TELEMETRY_TRUSTED_PEERS", "TELEMETRY_TRACE_ORIGINS"],
+      "config": [
+        "TELEMETRY_ZIPKIN_URL",
+        "TELEMETRY_TRACE_SAMPLE_RATIO",
+        "TELEMETRY_TRUSTED_PEERS",
+        "TELEMETRY_TRACE_ORIGINS"
+      ],
       "provides": [
-        {"name": "telemetry.observe", "version": "1.0.0"},
-        {"name": "telemetry.metrics", "version": "1.0.0"}
-      ]
+        {
+          "name": "telemetry.observe",
+          "version": "1.0.0",
+          "from": "result.Observer"
+        },
+        {
+          "name": "telemetry.metrics",
+          "version": "1.0.0",
+          "from": "result.Metrics"
+        }
+      ],
+      "unitSink": "in.Units",
+      "settings": "in.Settings",
+      "loadMode": "section"
     }
   ]
 }

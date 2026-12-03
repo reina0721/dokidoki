@@ -3,6 +3,7 @@ package rbac
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"testing"
@@ -36,7 +37,7 @@ type database struct{ db *mongo.Database }
 func (d database) Database() *mongo.Database { return d.db }
 func TestSetupWaitsForMongoAndPathUsesSelectedSource(t *testing.T) {
 	var s sink
-	if err := RegisterSetup(&s, indexProbe{}); err != nil || s.got.ID != "rbac" || s.got.Order != 10 || s.got.Suborder != 0 || s.got.Ensure == nil {
+	if err := RegisterSetup(SetupInputs{Setups: &s, Indexes: indexProbe{}}); err != nil || s.got.ID != "rbac" || s.got.Order != 10 || s.got.Suborder != 0 || s.got.Ensure == nil {
 		t.Fatal("wrong passive setup", err)
 	}
 	client, err := mongo.Connect()
@@ -59,3 +60,6 @@ func TestSetupWaitsForMongoAndPathUsesSelectedSource(t *testing.T) {
 		t.Fatal("wrong permission result", err)
 	}
 }
+
+// The original embedding signature remains available to callers with default sources.
+var _ func(transport.Routes, Ports) error = RegisterHTTP

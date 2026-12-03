@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "id": "domains.history",
   "version": "1.0.0",
   "spi": {
@@ -17,7 +17,8 @@
           "major": 1,
           "ids": [
             "history"
-          ]
+          ],
+          "to": "in.Setups"
         }
       ],
       "requires": [
@@ -27,17 +28,19 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Indexes"
         }
       ]
     },
     {
       "id": "domains.history.watch",
-      "register":"BindWatch",
+      "register": "BindWatch",
       "provides": [
         {
           "name": "history.watch",
-          "version": "1.0.0"
+          "version": "1.0.0",
+          "from": "result"
         }
       ],
       "requires": [
@@ -47,7 +50,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Database"
         },
         {
           "name": "mongo.adapters",
@@ -55,9 +59,20 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Documents"
         },
-        {"name":"mongo.stable-key","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
+        {
+          "name": "mongo.stable-key",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.StableKeys"
+        }
       ]
     },
     {
@@ -70,7 +85,8 @@
           "ids": [
             "POST /history/merge",
             "GET /history/filter"
-          ]
+          ],
+          "to": "in.Routes"
         }
       ],
       "requires": [
@@ -80,7 +96,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Database"
         },
         {
           "name": "mongo.adapters",
@@ -88,7 +105,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Documents"
         },
         {
           "name": "accounts.subject",
@@ -96,7 +114,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Accounts"
         },
         {
           "name": "profiles.read",
@@ -104,7 +123,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Profiles"
         },
         {
           "name": "videos.history-lookup",
@@ -112,7 +132,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Videos"
         },
         {
           "name": "validation.dto",
@@ -120,7 +141,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Validation"
         },
         {
           "name": "sessionguard.cookies",
@@ -128,7 +150,8 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.Cookies"
         },
         {
           "name": "webpolicy.json",
@@ -136,17 +159,53 @@
             "major": 1,
             "minMinor": 0,
             "maxMinor": 0
-          }
+          },
+          "to": "in.JSON"
         },
         {
           "name": "telemetry.observe",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
           "optional": true,
-          "fallback": "empty"
+          "fallback": "empty",
+          "to": "in.Observer"
         },
-        {"name":"admission.policy","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
-        {"name":"mongo.stable-key","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
-        {"name":"time.clock","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
+        {
+          "name": "admission.policy",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "mongo.stable-key",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.StableKeys"
+        },
+        {
+          "name": "time.clock",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 0
+          },
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Clock"
+        }
       ]
     },
     {
@@ -163,7 +222,8 @@
             "history.watch-time",
             "history.historical-day",
             "history.filter"
-          ]
+          ],
+          "to": "out"
         }
       ]
     }

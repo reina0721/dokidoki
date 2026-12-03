@@ -40,16 +40,56 @@ type Setup = struct {
 }
 type SetupSink interface{ AddSetup(Setup) error }
 
-func RegisterSetup(out SetupSink, indexes Indexes) error {
-	return out.AddSetup(Setup{ID: "block", Order: 40, Ensure: func(ctx context.Context, db *mongo.Database) error { return store.EnsureBlockIndexes(ctx, db, indexes) }})
-}
-func RegisterVisibility(db Database, accounts Identity) (api.Visibility, error) {
-	return BindVisibility(db, accounts, nil)
-}
-func BindVisibility(db Database, accounts Identity, observer telemetry.Observer) (api.Visibility, error) {
-	return store.Visibility{DB: db, Accounts: accounts, Observer: observer}, nil
+type SetupInputs struct {
+	Setups  SetupSink
+	Indexes Indexes
 }
 
+func RegisterSetup(in SetupInputs) error {
+	indexes := in.Indexes
+
+	return in.Setups.AddSetup(Setup{ID: "block", Order: 40, Ensure: func(ctx context.Context, db *mongo.Database) error { return store.EnsureBlockIndexes(ctx, db, indexes) }})
+}
+func RegisterVisibility(db Database, accounts Identity) (api.Visibility, error) {
+	return BindVisibility(VisibilityInputs{Database: db, Accounts: accounts, Observer: nil})
+}
+
+type VisibilityInputs struct {
+	Database Database
+	Accounts Identity
+	Observer telemetry.Observer
+}
+
+func BindVisibility(in VisibilityInputs) (result api.Visibility, bindErr error) {
+	return store.Visibility{DB: in.Database, Accounts: in.Accounts, Observer: in.Observer}, nil
+}
+
+type HTTPInputs struct {
+	Routes       transport.Routes
+	Database     Database
+	Transactions transaction.Transactor
+	Accounts     Accounts
+	SessionLock  SessionLock
+	Profiles     Profiles
+	Tags         Tags
+	Documents    Adapters
+	Patterns     Patterns
+	Cookies      Cookies
+	JSON         JSON
+	Observer     telemetry.Observer
+	Admission    admission.Policy
+	Clock        clock.Source
+}
+
+func BindTimedHTTP(in HTTPInputs) error {
+	s := &store.Blocks{Clock: in.Clock, Admission: in.Admission, Observer: in.Observer, DB: in.Database, Tx: in.Transactions, Accounts: in.Accounts, Locks: in.SessionLock, Profiles: in.Profiles, Tags: in.Tags, Adapters: in.Documents}
+	if err := wire.RegisterMutations(in.Routes, mutation.Actions{Store: s, Patterns: in.Patterns}, in.Cookies, in.JSON); err != nil {
+		return err
+	}
+	return wire.RegisterList(in.Routes, list.Query{Store: s, Identity: in.Accounts}, in.Cookies, in.JSON)
+}
+
+// These registration signatures are used by applications built before clock and entropy injection.
 type Dependencies struct {
 	DB       Database
 	Tx       transaction.Transactor
@@ -64,19 +104,35 @@ type Dependencies struct {
 }
 
 func RegisterHTTP(routes transport.Routes, d Dependencies) error {
-	return registerHTTP(routes, d, nil, nil, nil)
-}
-func BindHTTP(routes transport.Routes, db Database, tx transaction.Transactor, accounts Accounts, locks SessionLock, profiles Profiles, tags Tags, adapters Adapters, patterns Patterns, cookies Cookies, json JSON, observer telemetry.Observer, policy admission.Policy) error {
-	return BindTimedHTTP(routes, db, tx, accounts, locks, profiles, tags, adapters, patterns, cookies, json, observer, policy, nil)
+	return BindTimedHTTP(HTTPInputs{
+		Routes:       routes,
+		Database:     d.DB,
+		Transactions: d.Tx,
+		Accounts:     d.Accounts,
+		SessionLock:  d.Locks,
+		Profiles:     d.Profiles,
+		Tags:         d.Tags,
+		Documents:    d.Adapters,
+		Patterns:     d.Patterns,
+		Cookies:      d.Cookies,
+		JSON:         d.JSON,
+	})
 }
 
-func BindTimedHTTP(routes transport.Routes, db Database, tx transaction.Transactor, accounts Accounts, locks SessionLock, profiles Profiles, tags Tags, adapters Adapters, patterns Patterns, cookies Cookies, json JSON, observer telemetry.Observer, policy admission.Policy, source clock.Source) error {
-	return registerHTTP(routes, Dependencies{DB: db, Tx: tx, Accounts: accounts, Locks: locks, Profiles: profiles, Tags: tags, Adapters: adapters, Patterns: patterns, Cookies: cookies, JSON: json}, observer, policy, source)
-}
-func registerHTTP(routes transport.Routes, d Dependencies, observer telemetry.Observer, policy admission.Policy, source clock.Source) error {
-	s := &store.Blocks{Clock: source, Admission: policy, Observer: observer, DB: d.DB, Tx: d.Tx, Accounts: d.Accounts, Locks: d.Locks, Profiles: d.Profiles, Tags: d.Tags, Adapters: d.Adapters}
-	if err := wire.RegisterMutations(routes, mutation.Actions{Store: s, Patterns: d.Patterns}, d.Cookies, d.JSON); err != nil {
-		return err
-	}
-	return wire.RegisterList(routes, list.Query{Store: s, Identity: d.Accounts}, d.Cookies, d.JSON)
+func BindHTTP(routes transport.Routes, db Database, tx transaction.Transactor, accounts Accounts, locks SessionLock, profiles Profiles, tags Tags, adapters Adapters, patterns Patterns, cookies Cookies, json JSON, observer telemetry.Observer, policy admission.Policy) error {
+	return BindTimedHTTP(HTTPInputs{
+		Routes:       routes,
+		Database:     db,
+		Transactions: tx,
+		Accounts:     accounts,
+		SessionLock:  locks,
+		Profiles:     profiles,
+		Tags:         tags,
+		Documents:    adapters,
+		Patterns:     patterns,
+		Cookies:      cookies,
+		JSON:         json,
+		Observer:     observer,
+		Admission:    policy,
+	})
 }

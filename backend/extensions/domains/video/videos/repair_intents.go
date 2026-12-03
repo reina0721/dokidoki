@@ -49,12 +49,26 @@ func LoadIndexIntents(ctx context.Context, section config.Section) (RepairSettin
 	return cfg, ctx.Err()
 }
 
-func RegisterIndexIntents(cfg RepairSettings, db Database) (*RepairLedger, error) {
-	return indexrepair.New(db, cfg), nil
+type IndexIntentsInputs struct {
+	Settings RepairSettings
+	Database Database
 }
 
-func RegisterIndexPreparation(out spi.UnitSink, ledger *RepairLedger, index IndexEnabled) error {
-	return out.Add(host.Unit{ID: "domains.videos.index-preparation", Init: func(ctx context.Context, _ host.ResourceScope, _ host.TaskScope) error {
+func RegisterIndexIntents(in IndexIntentsInputs) (result *RepairLedger, bindErr error) {
+	return indexrepair.New(in.Database, in.Settings), nil
+}
+
+type IndexPreparationInputs struct {
+	Units        spi.UnitSink
+	IndexIntents *RepairLedger
+	Index        IndexEnabled
+}
+
+func RegisterIndexPreparation(in IndexPreparationInputs) error {
+	ledger := in.IndexIntents
+	index := in.Index
+
+	return in.Units.Add(host.Unit{ID: "domains.videos.index-preparation", Init: func(ctx context.Context, _ host.ResourceScope, _ host.TaskScope) error {
 		if index == nil || !index.Enabled() {
 			return nil
 		}

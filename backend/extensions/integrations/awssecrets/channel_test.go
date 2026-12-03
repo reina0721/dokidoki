@@ -76,7 +76,7 @@ func TestSignedRequestsUseOnlySDKOriginAndOneChannelAcrossRetries(t *testing.T) 
 		resp.Body = io.NopCloser(strings.NewReader(body))
 		return resp, nil
 	})
-	c, err := Bind(Config{"prod", "us-east-1", "fixture", "synthetic"}, h, g)
+	c, err := Bind(Inputs{Settings: Config{"prod", "us-east-1", "fixture", "synthetic"}, Client: h, Channels: g})
 	if err != nil || !c.Configured() {
 		t.Fatal("client unavailable", err)
 	}
@@ -99,7 +99,7 @@ func TestSignedRequestsUseOnlySDKOriginAndOneChannelAcrossRetries(t *testing.T) 
 	if h.Jar != jar || h.CheckRedirect(nil, nil) != nil || redirects != 1 {
 		t.Fatal("borrowed client settings were mutated")
 	}
-	disabled, err := Bind(Config{}, h, g)
+	disabled, err := Bind(Inputs{Settings: Config{}, Client: h, Channels: g})
 	if err != nil || disabled.Configured() {
 		t.Fatal("empty configuration enabled AWS")
 	}

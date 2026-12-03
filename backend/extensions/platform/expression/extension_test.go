@@ -40,7 +40,7 @@ func TestResourceLoadingBelongsToEachInstanceAndScope(t *testing.T) {
 				}
 			}
 			s := new(sink)
-			dir, err := Register(s, resources)
+			dir, err := Register(RendererInputs{Units: s, Resources: resources})
 			if err != nil || s.unit.ID != "platform.expression.renderer" {
 				t.Fatal("registration failed", err)
 			}
@@ -111,7 +111,7 @@ func TestDuplicateScopeOwnershipAndAtomicFailedInitialization(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := new(sink)
-	d, err := Register(s, resources)
+	d, err := Register(RendererInputs{Units: s, Resources: resources})
 	if err != nil || loads.Load() != 0 {
 		t.Fatal("binding read embedded data", err)
 	}

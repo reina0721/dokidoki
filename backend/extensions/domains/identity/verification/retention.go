@@ -21,11 +21,16 @@ func LoadRetention(ctx context.Context, section config.Section) (Settings, error
 	return settings.Load(ctx, section)
 }
 
-func RegisterRetention(cfg Settings, out maintenance.RetentionSink) error {
-	cfg = cfg.WithDefaults()
-	return out.AddReport(maintenance.Retention{ID: "verification", Views: []maintenance.RetentionView{
-		{Name: "retention-verification-general", Counts: challengeCounts(cfg.Email.TTL)},
-		{Name: "retention-verification-factor", Counts: challengeCounts(cfg.FactorEmail.TTL)},
+type RetentionInputs struct {
+	Settings Settings
+	Reports  maintenance.RetentionSink
+}
+
+func RegisterRetention(in RetentionInputs) error {
+	in.Settings = in.Settings.WithDefaults()
+	return in.Reports.AddReport(maintenance.Retention{ID: "verification", Views: []maintenance.RetentionView{
+		{Name: "retention-verification-general", Counts: challengeCounts(in.Settings.Email.TTL)},
+		{Name: "retention-verification-factor", Counts: challengeCounts(in.Settings.FactorEmail.TTL)},
 		{Name: "retention-verification-totp", Counts: maintenance.Flags("enabled", "pending", "stateUnknown", "secretPresent", "uriPresent", "backupMaterialPresent", "recoveryMaterialPresent")},
 	}})
 }

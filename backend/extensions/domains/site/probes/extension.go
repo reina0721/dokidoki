@@ -66,16 +66,29 @@ func Load(ctx context.Context, section config.Section) (Settings, error) {
 }
 
 // RequirePrimary is selected by releases whose availability depends on a writable primary.
-func RequirePrimary(out transport.Probes, p transport.Probe) error {
-	if p.ID != "mongo.primary" || p.Check == nil {
-		return errors.New("invalid MongoDB primary readiness capability")
-	}
-	return out.AddProbe(p)
+type PrimaryInputs struct {
+	Probes  transport.Probes
+	Primary transport.Probe
 }
 
-func Bind(units spi.UnitSink, cfg Settings, out transport.Routes, checks *Checks, observer telemetry.Observer) error {
-	state := internal.NewReadiness(checks.check, cfg.RequireHostReady, observer)
-	if err := units.Add(host.Unit{ID: "domains.probes.http", Init: func(_ context.Context, scope host.ResourceScope, _ host.TaskScope) error {
+func RequirePrimary(in PrimaryInputs) error {
+	if in.Primary.ID != "mongo.primary" || in.Primary.Check == nil {
+		return errors.New("invalid MongoDB primary readiness capability")
+	}
+	return in.Probes.AddProbe(in.Primary)
+}
+
+type HTTPInputs struct {
+	Units    spi.UnitSink
+	Settings Settings
+	Routes   transport.Routes
+	Checks   *Checks
+	Observer telemetry.Observer
+}
+
+func BindHTTP(in HTTPInputs) error {
+	state := internal.NewReadiness(in.Checks.check, in.Settings.RequireHostReady, in.Observer)
+	if err := in.Units.Add(host.Unit{ID: "domains.probes.http", Init: func(_ context.Context, scope host.ResourceScope, _ host.TaskScope) error {
 		ready := host.Readiness(scope)
 		if ready == nil {
 			return errors.New("host readiness unavailable during initialization")
@@ -87,7 +100,17 @@ func Bind(units spi.UnitSink, cfg Settings, out transport.Routes, checks *Checks
 	}}); err != nil {
 		return err
 	}
-	return registerRoutes(out, state.Check)
+	return registerRoutes(in.Routes, state.Check)
+}
+
+func Bind(units spi.UnitSink, cfg Settings, out transport.Routes, checks *Checks, observer telemetry.Observer) error {
+	return BindHTTP(HTTPInputs{
+		Units:    units,
+		Settings: cfg,
+		Routes:   out,
+		Checks:   checks,
+		Observer: observer,
+	})
 }
 
 // RegisterHTTP preserves dependency-only semantics for callers that supply their own lifecycle.

@@ -17,7 +17,7 @@ func (s *setupCapture) AddSetup(v Preparation) error { s.item = v; return s.err 
 func TestSetupPreservesCompatibilityOrderAndOriginalIndexScope(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	capture := new(setupCapture)
-	if err := RegisterSetup(capture, mongoadapters.Adapters()); err != nil || capture.item.ID != "video-vote" || capture.item.Order != 70 || capture.item.Suborder != 0 || capture.item.Ensure == nil {
+	if err := RegisterSetup(SetupInputs{Setups: capture, Indexes: mongoadapters.Adapters()}); err != nil || capture.item.ID != "video-vote" || capture.item.Order != 70 || capture.item.Suborder != 0 || capture.item.Ensure == nil {
 		t.Fatal(capture, err)
 	}
 	before, err := db.ListCollectionNames(ctx, bson.D{})
@@ -54,7 +54,7 @@ func TestSetupPreservesCompatibilityOrderAndOriginalIndexScope(t *testing.T) {
 		t.Fatal(after, err)
 	}
 	capture.err = errors.New("closed")
-	if err = RegisterSetup(capture, nil); !errors.Is(err, capture.err) {
+	if err = RegisterSetup(SetupInputs{Setups: capture, Indexes: nil}); !errors.Is(err, capture.err) {
 		t.Fatal(err)
 	}
 }

@@ -31,7 +31,7 @@ func TestBusyMetricsListenerDegradesOnlyItsOwnUnit(t *testing.T) {
 	defer other.Close()
 	var out capturedUnit
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	if err := RegisterMetrics(&out, other.Listener.Addr().String(), log, stdhttp.NotFoundHandler()); err != nil {
+	if err := RegisterMetrics(MetricsInputs{Units: &out, Address: other.Listener.Addr().String(), Logger: log, Handler: stdhttp.NotFoundHandler()}); err != nil {
 		t.Fatal(err)
 	}
 	app, err := host.New(host.Plan{Units: []host.Unit{out.unit}}, host.Options{})

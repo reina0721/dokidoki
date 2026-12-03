@@ -4,6 +4,6 @@ import "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verifi
 
 type DeliveryStatements = statement.Ledger
 
-func RegisterDeliveryStatements(db Database) (*DeliveryStatements, error) {
+func RegisterDeliveryStatements(db Database) (result *DeliveryStatements, err error) {
 	return statement.New(db), nil
 }

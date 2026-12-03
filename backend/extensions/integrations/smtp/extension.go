@@ -19,18 +19,20 @@ func Load(ctx context.Context, s configport.Section) (Settings, error) {
 // Sender submits rendered messages over the configured SMTP connection.
 type Sender struct{ transport *delivery.SMTPMailer }
 
-func Register(s Settings) (*Sender, error) { return Bind(s, nil) }
+func Register(s Settings) (*Sender, error) { return BindChannels(Inputs{Settings: s}) }
 
-func Bind(s Settings, observer telemetry.Observer) (*Sender, error) {
-	return BindChannels(s, observer, nil)
+type Inputs struct {
+	Settings Settings
+	Observer telemetry.Observer
+	Channels dependency.Channels
 }
 
-func BindChannels(s Settings, observer telemetry.Observer, channels dependency.Channels) (*Sender, error) {
+func BindChannels(in Inputs) (sender *Sender, err error) {
 	var gate dependency.Gate
-	if channels != nil {
-		gate = channels.Channel("smtp")
+	if in.Channels != nil {
+		gate = in.Channels.Channel("smtp")
 	}
-	return &Sender{transport: delivery.NewGated(s, observer, gate)}, nil
+	return &Sender{transport: delivery.NewGated(in.Settings, in.Observer, gate)}, nil
 }
 
 func (s *Sender) SendVerification(ctx context.Context, recipient, subject, html string) error {

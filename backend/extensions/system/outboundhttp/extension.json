@@ -1,12 +1,8 @@
 {
-  "format": 1,
+  "format": 2,
   "id": "system.outboundhttp",
   "version": "1.0.0",
-  "spi": {
-    "major": 1,
-    "minMinor": 0,
-    "maxMinor": 0
-  },
+  "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
   "units": [
     {
       "id": "system.outboundhttp.client",
@@ -16,16 +12,18 @@
           "name": "telemetry.observe",
           "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
           "optional": true,
-          "fallback": "empty"
+          "fallback": "empty",
+          "to": "in.Observer"
         }
       ],
       "provides": [
         {
           "name": "outboundhttp.client",
-          "version": "1.0.0"
+          "version": "1.0.0",
+          "from": "borrowed"
         }
-      ]
+      ],
+      "unitSink": "in.Units"
     }
   ]
 }
-

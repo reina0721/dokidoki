@@ -43,16 +43,22 @@ func (c Client) GetString(ctx context.Context, name string) (value string, prese
 }
 
 func Register(c Config, h *http.Client) (Client, error) {
-	return Bind(c, h, nil)
+	return Bind(Inputs{Settings: c, Client: h})
 }
 
-func Bind(c Config, h *http.Client, channels dependency.Channels) (Client, error) {
-	if c.Environment != "dev" && c.Environment != "prod" {
+type Inputs struct {
+	Settings Config
+	Client   *http.Client
+	Channels dependency.Channels
+}
+
+func Bind(in Inputs) (secrets Client, err error) {
+	if in.Settings.Environment != "dev" && in.Settings.Environment != "prod" {
 		return Client{}, nil
 	}
-	result := Client{adapter: client.New(c.Region, c.KeyID, c.KeySecret, h)}
-	if channels != nil && result.Configured() {
-		result.gate = channels.Channel("awssecrets")
+	result := Client{adapter: client.New(in.Settings.Region, in.Settings.KeyID, in.Settings.KeySecret, in.Client)}
+	if in.Channels != nil && result.Configured() {
+		result.gate = in.Channels.Channel("awssecrets")
 	}
 	return result, nil
 }

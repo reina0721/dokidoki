@@ -25,7 +25,7 @@ func TestDisabledAndExplicitPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	owner := new(sink)
-	store, err := Register(owner, cfg, nil, nil, nil)
+	store, err := BindClock(Inputs{Units: owner, Settings: cfg})
 	if err != nil || owner.unit.Init != nil || owner.unit.Start != nil || !errors.Is(store.Store(context.Background(), audit.Fact{}), audit.ErrDisabled) {
 		t.Fatal("unconfigured storage activated resources")
 	}
