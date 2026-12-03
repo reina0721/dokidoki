@@ -1,12 +1,12 @@
 # 批次 15 · 验证码同步投递与 HTTP 兼容
 
-普通邮箱和绑定邮箱 2FA 仍在邮件适配器返回后给出原响应。完整发行在同一 Mongo 事务写入挑战和一张投递记录。后者回答“本进程已得到什么投递结果、同步恢复做到了哪一步”。它仅含不透明代号、类别、时间及处理状态，不带验证码、邮箱、身份、业务用途、邮件正文或旧挑战副本。[同步用例](../../../../backend/extensions/domains/identity/verification/internal/email/send.go) · [预留事务](../../../../backend/extensions/domains/identity/verification/internal/challenge/reserve.go) · [记录结构](../../../../backend/extensions/domains/identity/verification/internal/statement/ledger.go)
+普通邮箱和绑定邮箱 2FA 仍在邮件适配器返回后给出原响应。完整发行在同一 Mongo 事务写入挑战和一张投递记录。后者回答“本进程已得到什么投递结果、同步恢复做到了哪一步”。它仅含不透明代号、类别、时间及处理状态，不带验证码、邮箱、身份、业务用途、邮件正文或旧挑战副本。[同步用例](../../../../backend/extensions/domains/identity/verification/internal/email/send.go) · [预留事务](../../../../backend/extensions/domains/identity/verification/internal/mongo/challenge/reserve.go) · [记录结构](../../../../backend/extensions/domains/identity/verification/internal/mongo/statement/ledger.go)
 
 ## 原协议和装配
 
 - `POST /user/sendGeneralEmailVerificationCode` 仍读正文中的目标邮箱、用途、语言和可选模板。绑定端点 `POST /user/sendGeneral2FAEmailVerificationCode` 依据已验证的会话取收件地址；响应多出 `isUsingOtherVerificationMethodOtherThanEmail`。两者的 HTTP 200、中文消息、三个限额布尔字段与所用 Cookie 保持原形。网页注册、修改邮箱和登录沿用这些接口。固定控制台工作树未找到这两条发码调用。历史 TS 控制器用于核实消费者协议；当前 Go 执行顺序由下述事务和测试界定。[路由与基线](../../../distill-spec.md) · [固定提交](../../../../.references/AGENTS.md) · [TS 控制器](../../../../.references/backend/src/controller/UserController.ts) · [网页发送组件](../../../../.references/web/components/Business/SendVerificationCode.vue) · [登录页面](../../../../.references/web/components/Login/LoginWindow.vue)
 - `serverfull` 中 `domains.verification.mail` 通过 `BindReliableMail` 接到必需的 `verification.delivery-statements@1`。邮件单元在 Init 准备集合；证明服务没有新增运行依赖。直接调用 `RegisterMail`、`BindMail` 或 `BindMailWait` 的嵌入者仍走原预留和原 `SendVerification(...) error`。定向测试查询旧装配的集合清单，确认两种接口均用过以后仍没有投递记录集合。[清单](../../../../backend/extensions/domains/identity/verification/extension.json) · [邮件装配](../../../../backend/extensions/domains/identity/verification/mail_binding.go) · [原公开签名](../../../../backend/extensions/domains/identity/verification/extension.go) · [实际发行](../../../../backend/extensions/catalog/serverfull/profile.json)
-- 会话、来源、预算、六位随机数和模板渲染仍先于事务。每次事务重试重新按本用途核对本地自然日计数、尝试上限、冷却与有效期。若获准才写挑战和投递记录，二者任何一笔失败均回滚；模板失败、冷却和事务失败均发送零封邮件。可靠入口遇到调用者已有未提交 Mongo 事务时沿“存储验证码失败”退出，防止发往 SMTP 的代码随后被外层回滚。两个产品 HTTP 入口均由自己完成预留事务。[计数](../../../../backend/extensions/domains/identity/verification/internal/email/limits.go) · [语言选择](../../../../backend/extensions/domains/identity/verification/internal/http/send.go) · [原子预留断言](../../../../backend/extensions/domains/identity/verification/internal/challenge/delivery_test.go)
+- 会话、来源、预算、六位随机数和模板渲染仍先于事务。每次事务重试重新按本用途核对本地自然日计数、尝试上限、冷却与有效期。若获准才写挑战和投递记录，二者任何一笔失败均回滚；模板失败、冷却和事务失败均发送零封邮件。可靠入口遇到调用者已有未提交 Mongo 事务时沿“存储验证码失败”退出，防止发往 SMTP 的代码随后被外层回滚。两个产品 HTTP 入口均由自己完成预留事务。[计数](../../../../backend/extensions/domains/identity/verification/internal/email/limits.go) · [语言选择](../../../../backend/extensions/domains/identity/verification/internal/http/send.go) · [原子预留断言](../../../../backend/extensions/domains/identity/verification/internal/mongo/challenge/delivery_test.go)
 
 ## 单次发送与崩溃窗口
 
@@ -20,9 +20,9 @@
 | DATA 得到接受确认 `accepted` | `accepted / none` | 保留挑战，返回原“成功”。此确认指 SMTP 中继已接受，邮箱最终到达不在本协议的可观察范围内。 |
 | 已交出邮件正文，最终确认丢失 `unknown`；仅旧接口返回 error | `unknown` 加实际恢复结果，保留待核查状态 | 与原 sender 一样尝试一次恢复并返回原错误分支。即使 CAS 已恢复，SMTP 是否接受依旧未明。 |
 
-恢复沿用原独立五秒预算，保留请求关联与脱离客户端取消的行为。原 CAS 检查拥有者、创建毫秒、验证码、未使用及尝试数。可靠写方另加不透明 `deliveryGeneration`。首次挑战命中则删除，已有挑战命中则从内存还原原始 BSON。若稍后的请求已取得新代、挑战已消费或尝试数变动，恢复不会覆写新状态。原始 BSON 仅在本次活进程内保留。[恢复写操作](../../../../backend/extensions/domains/identity/verification/internal/challenge/restore.go) · [同代与前镜像测试](../../../../backend/extensions/domains/identity/verification/internal/challenge/delivery_test.go) · [取消后原字段字节比对](../../../../backend/extensions/domains/identity/verification/internal/email/compensation_test.go)
+恢复沿用原独立五秒预算，保留请求关联与脱离客户端取消的行为。原 CAS 检查拥有者、创建毫秒、验证码、未使用及尝试数。可靠写方另加不透明 `deliveryGeneration`。首次挑战命中则删除，已有挑战命中则从内存还原原始 BSON。若稍后的请求已取得新代、挑战已消费或尝试数变动，恢复不会覆写新状态。原始 BSON 仅在本次活进程内保留。[恢复写操作](../../../../backend/extensions/domains/identity/verification/internal/mongo/challenge/restore.go) · [同代与前镜像测试](../../../../backend/extensions/domains/identity/verification/internal/mongo/challenge/delivery_test.go) · [取消后原字段字节比对](../../../../backend/extensions/domains/identity/verification/internal/email/compensation_test.go)
 
-活进程先完成同步恢复，再以另一个有界预算记录投递和恢复两个事实。成功投递只记接受。若最后这次记录未写成，客户端仍获得既有投递或恢复结果。若进程死在 relay 接受与入账之间、收到拒绝与恢复之间、或恢复完成与入账之间，持久可见状态都可能是 `reserved / pending`。记录本身无法区分这三种情况。运维复核只能依据可验证事实处理待核查条目；没有自动发信、自动重置配额或重建旧验证码的路径。[状态转换](../../../../backend/extensions/domains/identity/verification/internal/statement/ledger.go) · [运维动作](../../../../backend/extensions/domains/identity/verification/internal/deliveryops/ops.go)
+活进程先完成同步恢复，再以另一个有界预算记录投递和恢复两个事实。成功投递只记接受。若最后这次记录未写成，客户端仍获得既有投递或恢复结果。若进程死在 relay 接受与入账之间、收到拒绝与恢复之间、或恢复完成与入账之间，持久可见状态都可能是 `reserved / pending`。记录本身无法区分这三种情况。运维复核只能依据可验证事实处理待核查条目；没有自动发信、自动重置配额或重建旧验证码的路径。[状态转换](../../../../backend/extensions/domains/identity/verification/internal/mongo/statement/ledger.go) · [运维动作](../../../../backend/extensions/domains/identity/verification/internal/deliveryops/ops.go)
 
 ## 实测覆盖与复跑
 
