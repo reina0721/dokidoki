@@ -13,7 +13,7 @@ import (
 func (h Handlers) rotation() http.HandlerFunc {
 	slot := make(chan struct{}, 1)
 	reject := h.rejectSession("管理员重置所有用户的 userDataBootstrapHint 时失败，非法用户")
-	finish := func(w http.ResponseWriter, r *http.Request, actor identity.Subject, reply profile.Reply) {
+	finish := func(w http.ResponseWriter, r *http.Request, actor identity.Subject, reply profile.Outcome) {
 		audit.Emit(r.Context(), h.Audit, audit.Event{Action: audit.Define("profiles.admin.rotate"), Actor: audit.UUID(actor.UUID), Outcome: reply.Disposition})
 		h.write(w, reply)
 	}

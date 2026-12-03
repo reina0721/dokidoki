@@ -16,7 +16,7 @@ import (
 )
 
 // For guarded mutations, decode and validate only once between path and session checks.
-func (h Handlers) profileWrite(op audit.Action, invalidSession string, prepare func(context.Context, profile.Fields) (profileRequest, string), action func(context.Context, string, profileRequest) profile.Reply) http.HandlerFunc {
+func (h Handlers) profileWrite(op audit.Action, invalidSession string, prepare func(context.Context, profile.Fields) (profileRequest, string), action func(context.Context, string, profileRequest) profile.Outcome) http.HandlerFunc {
 	pre := func(w http.ResponseWriter, r *http.Request) (profileRequest, bool) {
 		body, ok := h.body(w, r)
 		if !ok {
@@ -34,7 +34,7 @@ func (h Handlers) profileWrite(op audit.Action, invalidSession string, prepare f
 				}
 				audit.Emit(r.Context(), h.Audit, audit.Event{Action: op, Outcome: outcome})
 			}
-			h.write(w, profile.Reply{Message: msg})
+			h.JSON.Write(w, response{Message: msg})
 			return input, false
 		}
 		return input, true
@@ -59,7 +59,7 @@ func (h Handlers) moderation(r *routeList) {
 			return profileRequest{}, "更新用户数据时失败，参数校验未通过"
 		}
 		return profileRequest{fields: patch}, ""
-	}, func(ctx context.Context, actor string, input profileRequest) profile.Reply {
+	}, func(ctx context.Context, actor string, input profileRequest) profile.Outcome {
 		return h.Profile.Update(ctx, actor, input.fields)
 	}))
 	r.mutation("/user/adminEditUserInfo", h.profileWrite(audit.Define("profiles.admin.edit"), "管理员编辑用户信息失败，用户校验未通过", func(ctx context.Context, body profile.Fields) (profileRequest, string) {
@@ -73,8 +73,12 @@ func (h Handlers) moderation(r *routeList) {
 			return profileRequest{}, "管理员编辑用户信息失败，参数不合法"
 		}
 		uuid, out := h.Review.PrepareEdit(ctx, n, patch)
-		return profileRequest{target: uuid, uid: n, fields: patch, disposition: out.Disposition}, out.Message
-	}, func(ctx context.Context, actor string, input profileRequest) profile.Reply {
+		request := profileRequest{target: uuid, uid: n, fields: patch, disposition: out.Disposition}
+		if out.Code != profile.EditPrepared {
+			return request, legacyProfile(out).Message
+		}
+		return request, ""
+	}, func(ctx context.Context, actor string, input profileRequest) profile.Outcome {
 		return h.Review.Edit(ctx, actor, input.target, input.uid, input.fields)
 	}))
 	r.mutation("/user/adminClearUserInfo", h.profileWrite(audit.Define("profiles.admin.clear"), "管理员清空某个用户的信息失败，用户校验未通过", func(_ context.Context, body profile.Fields) (profileRequest, string) {
@@ -83,7 +87,7 @@ func (h Handlers) moderation(r *routeList) {
 			return profileRequest{}, "管理员清空某个用户的信息失败，参数不合法"
 		}
 		return profileRequest{uid: uid}, ""
-	}, func(ctx context.Context, actor string, input profileRequest) profile.Reply {
+	}, func(ctx context.Context, actor string, input profileRequest) profile.Outcome {
 		return h.Review.Clear(ctx, actor, input.uid)
 	}))
 	r.mutation("/user/approveUserInfo", h.profileWrite(audit.Define("profiles.admin.approve"), "管理员通过用户信息审核失败，用户校验未通过", func(_ context.Context, body profile.Fields) (profileRequest, string) {
@@ -92,11 +96,11 @@ func (h Handlers) moderation(r *routeList) {
 			return profileRequest{}, "管理员通过用户信息审核失败，参数不合法"
 		}
 		return profileRequest{target: uuid}, ""
-	}, func(ctx context.Context, _ string, input profileRequest) profile.Reply {
+	}, func(ctx context.Context, _ string, input profileRequest) profile.Outcome {
 		return h.Review.Approve(ctx, input.target)
 	}))
 	r.Post("/user/adminRotationAllUserDataBootstrapHintController", h.rotation())
-	blockedDenied := profile.Reply{Message: "获取所有被封禁用户的信息失败，用户校验未通过", TotalCount: new(int64)}
+	blockedDenied := response{Message: "获取所有被封禁用户的信息失败，用户校验未通过", TotalCount: new(int64)}
 	r.Get("/user/blocked/info", h.simpleGuard(h.rejectReply(blockedDenied), func(w http.ResponseWriter, r *http.Request, actor identity.Subject) {
 		q, order := h.reviewQuery(r, true)
 		reply := h.Review.Reviews(r.Context(), q, order)
@@ -111,12 +115,12 @@ func (h Handlers) moderation(r *routeList) {
 		q, order := h.reviewQuery(r, false)
 		if q.Page < 1 {
 			audit.Emit(r.Context(), h.Audit, audit.Event{Action: audit.Define("profiles.admin.review.list"), Outcome: audit.Denied})
-			h.write(w, profile.Reply{Message: "管理员获取用户信息失败，请求参数不合法", TotalCount: new(int64)})
+			h.JSON.Write(w, response{Message: "管理员获取用户信息失败，请求参数不合法", TotalCount: new(int64)})
 			return reviewInput{}, false
 		}
 		return reviewInput{q, order}, true
 	}
-	reviewDenied := profile.Reply{Message: "管理员获取用户信息失败，用户校验未通过", TotalCount: new(int64)}
+	reviewDenied := response{Message: "管理员获取用户信息失败，用户校验未通过", TotalCount: new(int64)}
 	r.Get("/user/adminGetUserInfo", guard(h, h.rejectReply(reviewDenied), validatePage,
 		func(w http.ResponseWriter, r *http.Request, actor identity.Subject, input reviewInput) {
 			reply := h.Review.Reviews(r.Context(), input.query, input.order)

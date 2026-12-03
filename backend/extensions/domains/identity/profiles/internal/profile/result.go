@@ -7,16 +7,78 @@ type Fields = map[string]any
 
 type Visibility struct{ Blocked, ByOther, Hidden bool }
 
-type Reply struct {
-	Disposition         audit.Outcome `json:"-"`
-	Success             bool
-	Message             string
-	Result              any
-	UserSettings        Fields
-	TotalCount          *int64
-	Exists              *bool
-	IsAvailableUsername *bool
-	IsBlocked           *bool
-	IsBlockedByOther    *bool
-	IsHidden            *bool
+type Code uint8
+
+const (
+	Unknown Code = iota
+	EditPrepared
+	SelfCredentialsMissing
+	SelfSessionDenied
+	SelfReadFailed
+	SelfRead
+	BootstrapHintMissing
+	BootstrapHintDenied
+	BootstrapReadFailed
+	BootstrapRead
+	PublicReadFailed
+	MutuallyBlocked
+	ViewerBlockedSubject
+	PublicRead
+	InvalidUID
+	ExistsFailed
+	ProfileExists
+	ProfileMissing
+	InvalidNameLength
+	InvalidName
+	NameLookupFailed
+	NameAvailable
+	NameTaken
+	InvalidPatch
+	UpdateNameUnavailable
+	UpdateNameLookupFailed
+	InvalidNickname
+	SignatureTooLong
+	UpdateSessionDenied
+	UpdateFailed
+	ProfileUpdated
+	MissingSettingsSession
+	SettingsSessionDenied
+	SettingsReadFailed
+	SettingsRead
+	MissingSettingsWriter
+	SettingsWriterDenied
+	InvalidSettings
+	SettingsOriginDenied
+	SettingsWriteFailed
+	SettingsUpdated
+	InvalidSort
+	InvalidPage
+	ReviewReadFailed
+	ReviewsRead
+	ApprovalFailed
+	Approved
+	ClearSubjectMissing
+	ClearNameGenerationFailed
+	ClearWriteFailed
+	Cleared
+	InvalidEditName
+	EditNameCheckFailed
+	EditNameUnavailable
+	EditSubjectMissing
+	EditFailed
+	Edited
+	RotationFailed
+	Rotated
+)
+
+// Outcome carries a document, a review page, a visibility decision or a rotation count.
+type Outcome struct {
+	Code        Code
+	Disposition audit.Outcome
+	Cause       error `json:"-"`
+	Document    Fields
+	Visibility  *Visibility
+	Rows        []Fields
+	Count       int64
+	BlockedOnly bool
 }

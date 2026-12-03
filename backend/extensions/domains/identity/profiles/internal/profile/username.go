@@ -39,29 +39,25 @@ func validProfileName(s string) bool {
 	return !lastSeparator
 }
 
-func (s Service) Username(ctx context.Context, name, exclude string) Reply {
-	available := false
-	out := Reply{Message: "检查用户名失败，参数不合法", IsAvailableUsername: &available}
+func (s Service) Username(ctx context.Context, name, exclude string) Outcome {
+	out := Outcome{Code: InvalidNameLength}
 	if len(name) == 0 || profileLength(name) > 200 {
 		return out
 	}
 	name = NormalizeUsername(name)
 	if !validProfileName(name) {
-		available = true
-		out.Message = "用户名不合法"
+		out.Code = InvalidName
 		return out
 	}
 	ok, err := s.Names.NameAvailable(ctx, name, exclude)
 	if err != nil {
-		out.Message = "检查用户名时出错，请求用户数据出错"
+		out.Cause, out.Code = err, NameLookupFailed
 		return out
 	}
-	out.Success = true
-	available = ok
 	if ok {
-		out.Message = "用户名可用"
+		out.Code = NameAvailable
 	} else {
-		out.Message = "用户名重复"
+		out.Code = NameTaken
 	}
 	return out
 }

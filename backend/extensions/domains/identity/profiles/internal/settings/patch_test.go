@@ -26,16 +26,16 @@ func TestSettingsPatchKeepsHistoricalSpellingAndOmitsStorageIDsFromReply(t *test
 	s := Service{Store: db, Accounts: db}
 	raw := profile.Fields{"devMode": "yes", "userPrivaryVisibilitiesSetting": []any{map[string]any{"privaryId": "privary.age", "visibilitiesType": "hidden"}}}
 	out := s.UpdateSettings(t.Context(), 9, "valid", raw)
-	if !out.Success || db.uid != 9 || out.UserSettings["devMode"] != true || out.UserSettings["uid"] != nil || out.UserSettings["editDateTime"] == nil {
+	if out.Code != profile.SettingsUpdated || db.uid != 9 || out.Document["devMode"] != true || out.Document["uid"] != nil || out.Document["editDateTime"] == nil {
 		t.Fatal(out)
 	}
-	item := out.UserSettings["userPrivaryVisibilitiesSetting"].([]map[string]any)[0]
+	item := out.Document["userPrivaryVisibilitiesSetting"].([]map[string]any)[0]
 	if item["_id"] != nil || db.saved["userPrivaryVisibilitiesSetting"].([]map[string]any)[0]["_id"] == nil {
 		t.Fatal(item, db.saved)
 	}
 	db.saved = nil
 	raw["userPrivaryVisibilitiesSetting"] = []any{map[string]any{"privaryId": "privacy.age"}}
-	if out := s.UpdateSettings(t.Context(), 9, "valid", raw); out.Success || db.saved != nil {
+	if out := s.UpdateSettings(t.Context(), 9, "valid", raw); out.Code == profile.SettingsUpdated || db.saved != nil {
 		t.Fatal(out)
 	}
 }

@@ -8,27 +8,30 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/identity"
 )
 
-func (s Service) Update(ctx context.Context, actor string, patch Fields) Reply {
+func (s Service) Update(ctx context.Context, actor string, patch Fields) Outcome {
 	name, ok := patch["username"].(string)
 	if !ok {
-		return Reply{Message: "更新用户数据时失败，未知异常"}
+		return Outcome{Code: InvalidPatch}
 	}
 	name = NormalizeUsername(name)
 	if name != "" {
 		check := s.Username(ctx, name, actor)
-		if !check.Success || !*check.IsAvailableUsername {
-			return Reply{Message: "更新用户信息失败，用户重名"}
+		if check.Code == NameLookupFailed {
+			return Outcome{Code: UpdateNameLookupFailed, Cause: check.Cause}
+		}
+		if check.Code != NameAvailable {
+			return Outcome{Code: UpdateNameUnavailable}
 		}
 	}
 	if nick, _ := patch["userNickname"].(string); nick != "" && !validProfileName(nick) {
-		return Reply{Message: "更新用户信息失败，用户昵称不合法"}
+		return Outcome{Code: InvalidNickname}
 	}
 	if signature, _ := patch["signature"].(string); profileLength(signature) > 200 {
-		return Reply{Message: "更新用户信息失败，用户签名过长，最大长度为 200 个字符"}
+		return Outcome{Code: SignatureTooLong}
 	}
 	_, uid, err := s.Accounts.ProfileAccount(ctx, identity.Subject{UUID: actor}, "")
 	if err != nil {
-		return Reply{Message: "更新用户数据时失败，非法用户！"}
+		return Outcome{Cause: err, Code: UpdateSessionDenied}
 	}
 	patch["username"] = name
 	patch["isUpdatedAfterReview"] = true
@@ -36,7 +39,7 @@ func (s Service) Update(ctx context.Context, actor string, patch Fields) Reply {
 	patch["editDateTime"] = clock.Now(s.Clock).UnixMilli()
 	row, err := s.Store.SaveProfile(ctx, actor, uid, fields.WithIDs(patch))
 	if err != nil {
-		return Reply{Message: "更新用户信息失败，没有返回用户数据"}
+		return Outcome{Cause: err, Code: UpdateFailed}
 	}
-	return Reply{Success: true, Message: "更新用户信息成功", Result: row}
+	return Outcome{Code: ProfileUpdated, Document: row}
 }

@@ -15,7 +15,7 @@ func (h Handlers) self(r *routeList) {
 		}
 		c := h.Cookies.Read(r)
 		reply := h.Profile.Self(r.Context(), profileFallback(c.UUID, body, "uuid"), profileFallback(c.Token, body, "token"))
-		if row, ok := reply.Result.(profile.Fields); reply.Success && ok {
+		if row := reply.Document; reply.Code == profile.SelfRead {
 			uid, ok := profileNumber(row["uid"])
 			hint, _ := row["userDataBootstrapHint"].(string)
 			if ok && admission.AllowOrigin(r.Context(), h.Policy, admission.Guarded) {

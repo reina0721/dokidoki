@@ -3,8 +3,8 @@ package review
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/profile"
 	"math"
-	"strings"
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
@@ -26,15 +26,15 @@ func TestReviewRejectsOverflowBeforeReadsAndReportsActualRotationCount(t *testin
 	s := Service{Bootstrap: rotation{}}
 	for _, q := range []Query{{Page: math.MaxInt64, Size: 2, Sort: "uid"}, {Page: 1, Size: 1, Sort: "roles"}} {
 		r := s.Reviews(t.Context(), q, "ascend")
-		if r.Success || r.TotalCount == nil || *r.TotalCount != 0 {
+		if (r.Code != profile.InvalidPage && r.Code != profile.InvalidSort) || r.Count != 0 {
 			t.Fatal(r)
 		}
 	}
-	if r := s.Rotate(t.Context()); !r.Success || !strings.Contains(r.Message, "201") {
+	if r := s.Rotate(t.Context()); r.Code != profile.Rotated || r.Count != 201 {
 		t.Fatal(r)
 	}
 	s.Bootstrap = rotation{fail: true}
-	if r := s.Rotate(t.Context()); r.Success || strings.Contains(r.Message, "unavailable") {
+	if r := s.Rotate(t.Context()); r.Code != profile.RotationFailed {
 		t.Fatal(r)
 	}
 }

@@ -25,39 +25,39 @@ type Service struct {
 var settingsStrings = strings.Fields("themeType themeColor themeColorCustom wallpaper dataSaverMode currentLocale timezone unitSystemType userWebsitePrivacySetting")
 var settingsBools = strings.Fields("enableCookie coloredSideBar noSearchRecommendations noRelatedVideos noRecentSearch noViewHistory openInNewWindow devMode showCssDoodle sharpAppearanceMode flatAppearanceMode")
 
-func (s Service) GetSettings(ctx context.Context, uuid, token string) profile.Reply {
+func (s Service) GetSettings(ctx context.Context, uuid, token string) profile.Outcome {
 	if uuid == "" || token == "" {
-		return profile.Reply{Message: "获取用户个性设置失败，用户验证时未通过"}
+		return profile.Outcome{Code: profile.MissingSettingsSession}
 	}
 	_, _, err := s.Accounts.ProfileAccount(ctx, identity.Subject{UUID: uuid}, token)
 	if err != nil {
-		return profile.Reply{Message: "获取用户个性设置失败，用户验证时未通过"}
+		return profile.Outcome{Cause: err, Code: profile.SettingsSessionDenied}
 	}
 	row, err := s.Store.Settings(ctx, uuid)
 	if err != nil {
-		return profile.Reply{Message: "获取用户个性设置失败，查询未成功"}
+		return profile.Outcome{Cause: err, Code: profile.SettingsReadFailed}
 	}
-	return profile.Reply{Success: true, Message: "获取用户设置成功！", UserSettings: row}
+	return profile.Outcome{Code: profile.SettingsRead, Document: row}
 }
 
-func (s Service) UpdateSettings(ctx context.Context, uid int64, token string, in profile.Fields) profile.Reply {
+func (s Service) UpdateSettings(ctx context.Context, uid int64, token string, in profile.Fields) profile.Outcome {
 	if token == "" {
-		return profile.Reply{Message: "更新或创建用户设置失败，非法用户！"}
+		return profile.Outcome{Code: profile.MissingSettingsWriter}
 	}
 	uuid, _, err := s.Accounts.ProfileAccount(ctx, identity.Subject{UID: &uid}, token)
 	if err != nil {
-		return profile.Reply{Message: "更新或创建用户设置失败，非法用户！"}
+		return profile.Outcome{Cause: err, Code: profile.SettingsWriterDenied}
 	}
 	patch := profile.Fields{}
 	if !fields.StringFields(in, patch, settingsStrings) || !fields.BoolFields(in, patch, settingsBools) || !fields.Array(in, patch, "userPrivaryVisibilitiesSetting") || !fields.Array(in, patch, "userLinkedAccountsVisibilitiesSetting") || len(patch) == 0 {
-		return profile.Reply{Message: "更新或创建用户设置失败，必要的数据为空或关联平台信息出错"}
+		return profile.Outcome{Code: profile.InvalidSettings}
 	}
 	if !admission.AllowOrigin(ctx, s.Policy, admission.Guarded) {
-		return profile.Reply{Message: "更新或创建用户设置失败，非法用户！"}
+		return profile.Outcome{Code: profile.SettingsOriginDenied}
 	}
 	patch["editDateTime"] = clock.Now(s.Clock).UnixMilli()
 	if err = s.Store.SaveSettings(ctx, uuid, uid, fields.WithIDs(patch)); err != nil {
-		return profile.Reply{Message: "更新或创建用户设置失败，没有返回用户设置数据"}
+		return profile.Outcome{Cause: err, Code: profile.SettingsWriteFailed}
 	}
-	return profile.Reply{Success: true, Message: "更新或创建用户设置成功", UserSettings: patch}
+	return profile.Outcome{Code: profile.SettingsUpdated, Document: patch}
 }
