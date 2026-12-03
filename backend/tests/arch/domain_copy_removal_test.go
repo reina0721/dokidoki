@@ -1,0 +1,200 @@
+package arch_test
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// These are independent fragments of the frozen HTTP/mail output. First prove
+// each is linked into the actual full product; a missing control invalidates the test.
+var domainCopyMarkers = map[string]string{
+	"blocking":       "获取黑名单失败，查询数据失败",
+	"feed":           "获取动态内容失败，参数不合法",
+	"feedgroups":     "失败，更新的动态列表不存在或者不是由当前用户创建",
+	"relationships":  "获取关注统计失败，查询数据失败",
+	"accounts":       "修改密码失败，用户验证未通过！",
+	"avatars":        "上传失败，无法获取上传权限",
+	"invitations":    "检查邀请码可用性失败，参数不合法",
+	"profiles":       "更新用户数据时失败，非法用户！",
+	"rbac":           "为角色更新 API 路径权限失败，更新失败",
+	"verification":   "确认绑定 TOTP 设备失败，非法用户",
+	"favorites":      "创建收藏夹失败，数据存储时出错",
+	"history":        "更新或创建用户浏览历史成功",
+	"greeting":       "Hello Beautiful World",
+	"probes":         "{\"status\":\"unavailable\"}",
+	"stagingsecrets": "获取预生产环境后端环境变量机密成功",
+	"comments":       "获取视频评论列表成功，长度为零",
+	"danmaku":        "弹幕发送失败，存储弹幕数据失败",
+	"tags":           "搜索视频 TAG 时出错，未知原因",
+	"videos":         "上传视频失败，UUID 不存在",
+	"votes":          "获取用户 UID 失败",
+}
+
+func TestDomainExpressionPhysicalRemoval(t *testing.T) {
+	f := platformCheckout(t, "domain-expression-physical-removal")
+	positive, err := os.ReadFile(f.binary("server"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fullDeps := strings.Fields(string(f.command("full dependencies", "go", []string{"list", "-deps", "./cmd/server"}, 0)))
+	dirs, err := filepath.Glob(filepath.Join(f.dir, "extensions/domains/*/*/extension.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dirs) != len(domainCopyMarkers) {
+		t.Fatalf("domain markers %d do not cover %d manifests", len(domainCopyMarkers), len(dirs))
+	}
+	mainSource, err := os.ReadFile(filepath.Join(f.root, "tests/arch/testdata/favoritesremoval/plan/main.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeRemovalFile(t, filepath.Join(f.dir, "cmd/copycut/main.go"), bytes.ReplaceAll(mainSource, []byte("/catalog/testshape"), []byte("/catalog/copycut")))
+	for _, manifest := range dirs {
+		dir := filepath.Dir(manifest)
+		name := filepath.Base(dir)
+		relative, err := filepath.Rel(f.dir, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		owner := filepath.ToSlash(relative)
+		marker := domainCopyMarkers[name]
+		if marker == "" || !bytes.Contains(positive, []byte(marker)) || !linkedDomain(fullDeps, owner) {
+			t.Fatalf("invalid full control owner %s marker %q", owner, marker)
+		}
+		if !t.Run(name, func(t *testing.T) {
+			cut := *f
+			cut.t = t
+			// Hold the exact bytes outside the module for the next independent case.
+			saved := filepath.Join(t.TempDir(), "removed-owner")
+			if err := os.Rename(dir, saved); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(dir); !os.IsNotExist(err) {
+				t.Fatal("owner still present", err)
+			}
+			t.Cleanup(func() {
+				if err := os.Rename(saved, dir); err != nil {
+					t.Fatal(err)
+				}
+			})
+			survivor, route, want := "domains.greeting.http", "/?something=Beautiful", "Hello Beautiful World"
+			if name == "greeting" {
+				survivor, route, want = "domains.probes.http", "/healthz", `{"status":"ok"}`
+			}
+			selected := []string{"system.config.source", "system.telemetry.logger", "system.http.accept", survivor}
+			writeRemovalProfile(&cut, "copycut", selected)
+			regenerateRemovalProfile(&cut, "copycut")
+			cut.catalog("check", "copycut", 0)
+			cut.startCold()
+			exe := cut.binary("copycut")
+			data, err := os.ReadFile(exe)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if bytes.Contains(data, []byte(marker)) {
+				t.Fatalf("removed %s retained its HTTP resource %q", owner, marker)
+			}
+			deps := strings.Fields(string(cut.command("cut dependencies", "go", []string{"list", "-deps", "./cmd/copycut"}, 0)))
+			if linkedDomain(deps, owner) {
+				t.Fatal("deleted leaf linked into survivor", owner)
+			}
+			checkSurvivingCopyRoute(t, exe, route, want)
+			evidence := struct {
+				Owner, Marker, FullSHA256, CutSHA256, Route, Body string
+				Cold                                              bool
+				Selected, FullDependencies, CutDependencies       []string
+			}{
+				owner, marker, fmt.Sprintf("%x", sha256.Sum256(positive)), fmt.Sprintf("%x", sha256.Sum256(data)), route, want, cut.data.ColdCacheInitiallyEmpty, selected, fullDeps, deps,
+			}
+			writeMatrixEvidence(t, "domain-copy-"+name, evidence)
+			t.Logf("owner=%s full marker present, cut marker absent, cut dependencies=%d, GET %s 200 %q", owner, len(deps), route, want)
+		}) {
+			return
+		}
+	}
+}
+func linkedDomain(deps []string, owner string) bool {
+	for _, dep := range deps {
+		if under(dep, product+"/"+owner) {
+			return true
+		}
+	}
+	return false
+}
+
+// Run the real selected owners, HTTP listener and generated catalog. The fixture
+// supplies only a deterministic stdin shutdown so this works on Windows and Unix.
+func checkSurvivingCopyRoute(t *testing.T, exe, route, want string) {
+	t.Helper()
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := listener.Addr().String()
+	_, port, err := net.SplitHostPort(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, exe, "serve")
+	cmd.Dir = t.TempDir()
+	cmd.Env = []string{"SystemRoot=" + os.Getenv("SystemRoot"), "SERVER_HOST=127.0.0.1", "SERVER_PORT=" + port, "SERVER_ENV=dev", "SERVER_TLS_MODE=proxy", "LOG_LEVEL=error"}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err = cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_, _ = io.WriteString(stdin, "stop\n")
+		_ = stdin.Close()
+		if err := cmd.Wait(); err != nil {
+			t.Errorf("survivor exit: %v %s", err, stderr.String())
+		}
+	}()
+	scanner := bufio.NewScanner(stdout)
+	for scanner.Scan() {
+		if scanner.Text() != "matrix site ready" {
+			continue
+		}
+		client := http.Client{Timeout: 5 * time.Second}
+		resp, err := client.Get("http://" + address + route)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		client.CloseIdleConnections()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.StatusCode != http.StatusOK || string(body) != want {
+			t.Fatalf("surviving GET %s: %d %q", route, resp.StatusCode, body)
+		}
+		return
+	}
+	t.Fatalf("surviving site did not report ready: %v", scanner.Err())
+}
