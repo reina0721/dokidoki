@@ -1,5 +1,6 @@
 package httpapi
 
+import "encoding/json"
 import "github.com/reina0721/dokidoki/backend/extensions/domains/community/feed/internal/content"
 
 type FeedReply struct {
@@ -9,8 +10,23 @@ type FeedReply struct {
 	Result   any    `json:"result,omitempty"`
 }
 type FeedContent struct {
-	Count   int64            `json:"count"`
-	Content []map[string]any `json:"content"`
+	Count   int64       `json:"count"`
+	Content []cardReply `json:"content"`
+}
+
+type cardReply struct {
+	ID               json.Marshaler `json:"_id,omitempty"`
+	Description      json.Marshaler `json:"description,omitempty"`
+	Duration         json.Marshaler `json:"duration,omitempty"`
+	EditedAt         json.Marshaler `json:"editDateTime,omitempty"`
+	Image            json.Marshaler `json:"image,omitempty"`
+	Title            json.Marshaler `json:"title,omitempty"`
+	UploadedAt       json.Marshaler `json:"uploadDate,omitempty"`
+	Uploader         json.Marshaler `json:"uploader,omitempty"`
+	UploaderID       json.Marshaler `json:"uploaderId,omitempty"`
+	UploaderNickname json.Marshaler `json:"uploaderNickname,omitempty"`
+	VideoID          json.Marshaler `json:"videoId,omitempty"`
+	WatchedCount     json.Marshaler `json:"watchedCount,omitempty"`
 }
 
 func renderContent(page content.Page) FeedReply {
@@ -27,12 +43,16 @@ func renderContent(page content.Page) FeedReply {
 		}
 		out.IsLonely = map[string]bool{reason: true}
 		if page.Outcome == content.NoAuthors {
-			out.Success, out.Message, out.Result = true, absent, FeedContent{Content: []map[string]any{}}
+			out.Success, out.Message, out.Result = true, absent, FeedContent{Content: []cardReply{}}
 		} else {
 			out.Message = failed
 		}
 	case content.PageLoaded:
-		out.Success, out.Message, out.Result = true, "获取动态内容成功", FeedContent{Count: page.Count, Content: page.Rows}
+		rows := make([]cardReply, len(page.Rows))
+		for i, row := range page.Rows {
+			rows[i] = cardReply(row)
+		}
+		out.Success, out.Message, out.Result = true, "获取动态内容成功", FeedContent{Count: page.Count, Content: rows}
 		if page.Count == 0 {
 			out.Message = "获取动态内容成功，长度为零"
 		}

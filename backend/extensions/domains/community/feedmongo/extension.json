@@ -1,0 +1,30 @@
+{
+  "format": 2,
+  "id": "domains.feedmongo",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.feedmongo.read",
+      "register": "Bind",
+      "provides": [
+        {
+          "name": "feed.content-page",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        }
+      ]
+    }
+  ]
+}

@@ -15,6 +15,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/reina0721/dokidoki/backend/contracts/spi"
+	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 )
 
 // These are independent fragments of the frozen HTTP/mail output. First prove
@@ -49,12 +52,9 @@ func TestDomainExpressionPhysicalRemoval(t *testing.T) {
 		t.Fatal(err)
 	}
 	fullDeps := strings.Fields(string(f.command("full dependencies", "go", []string{"list", "-deps", "./cmd/server"}, 0)))
-	dirs, err := filepath.Glob(filepath.Join(f.dir, "extensions/domains/*/*/extension.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	dirs := expressionManifests(t, f.dir)
 	if len(dirs) != len(domainCopyMarkers) {
-		t.Fatalf("domain markers %d do not cover %d manifests", len(domainCopyMarkers), len(dirs))
+		t.Fatalf("domain markers %d do not cover %d expression owners", len(domainCopyMarkers), len(dirs))
 	}
 	mainSource, err := os.ReadFile(filepath.Join(f.root, "tests/arch/testdata/favoritesremoval/plan/main.go"))
 	if err != nil {
@@ -125,6 +125,33 @@ func TestDomainExpressionPhysicalRemoval(t *testing.T) {
 		}
 	}
 }
+func expressionManifests(t *testing.T, module string) []string {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(module, "extensions/domains/*/*/extension.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var owners []string
+	for _, path := range paths {
+		var manifest spi.Manifest
+		if err := manifestfile.Read(path, &manifest); err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		found := false
+		for _, unit := range manifest.Units {
+			for _, contribution := range unit.Contributes {
+				if contribution.Slot == "transport.http.routes" {
+					found = true
+				}
+			}
+		}
+		if found {
+			owners = append(owners, path)
+		}
+	}
+	return owners
+}
+
 func linkedDomain(deps []string, owner string) bool {
 	for _, dep := range deps {
 		if under(dep, product+"/"+owner) {

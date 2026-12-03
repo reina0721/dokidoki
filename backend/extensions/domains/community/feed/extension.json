@@ -23,21 +23,6 @@
           "to": "in.Following"
         },
         {
-          "name": "mongo.database",
-          "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "videos.feed-projection",
-          "range": "1.0",
-          "to": "in.Videos"
-        },
-        {
-          "name": "profiles.read",
-          "range": "1.0",
-          "to": "in.Profiles"
-        },
-        {
           "name": "accounts.subject",
           "range": "1.0",
           "to": "in.Identity"
@@ -51,6 +36,11 @@
           "name": "webpolicy.json",
           "range": "1.0",
           "to": "in.JSON"
+        },
+        {
+          "name": "feed.content-page",
+          "range": "1.0",
+          "to": "in.Pages"
         }
       ],
       "contributes": [

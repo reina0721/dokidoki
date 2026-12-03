@@ -217,7 +217,7 @@ func TestFavoritesPhysicalRemoval(t *testing.T) {
 		switch id {
 		case "domains.videos.projections", "domains.tags.projections":
 			return false
-		case "domains.avatars.http", "domains.feed.http", "domains.feedgroups.http", "domains.stagingsecrets.http":
+		case "domains.avatars.http", "domains.feed.http", "domains.feedmongo.read", "domains.feedgroups.http", "domains.stagingsecrets.http":
 			return true
 		}
 		for _, owner := range []string{"domains.videos.", "domains.tags.", "domains.comments.", "domains.danmaku.", "domains.votes.", "integrations.cfimages.", "integrations.cfstream.", "integrations.elasticvideo."} {

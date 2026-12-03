@@ -29,12 +29,6 @@
 6	extensions/domains/community/blocking/internal/visibility/viewer.go	BuildBlockFilter	native use	go.mongodb.org/mongo-driver/v2/mongo.Database
 6	extensions/domains/community/blocking/internal/visibility/viewer.go	ObservedBlockFilter	native signature	go.mongodb.org/mongo-driver/v2/bson.M, go.mongodb.org/mongo-driver/v2/mongo.Database, go.mongodb.org/mongo-driver/v2/mongo.Pipeline
 6	extensions/domains/community/blocking/internal/visibility/viewer.go	ObservedBlockFilter	native use	go.mongodb.org/mongo-driver/v2/bson.M, go.mongodb.org/mongo-driver/v2/mongo.Close, go.mongodb.org/mongo-driver/v2/mongo.Collection, go.mongodb.org/mongo-driver/v2/mongo.Database, go.mongodb.org/mongo-driver/v2/mongo.Decode, go.mongodb.org/mongo-driver/v2/mongo.Err, go.mongodb.org/mongo-driver/v2/mongo.Find, go.mongodb.org/mongo-driver/v2/mongo.Next, go.mongodb.org/mongo-driver/v2/mongo.Pipeline, go.mongodb.org/mongo-driver/v2/mongo/options.Find, go.mongodb.org/mongo-driver/v2/mongo/options.SetProjection
-6	extensions/domains/community/feed/extension.go	Database	native signature	go.mongodb.org/mongo-driver/v2/mongo.Database
-6	extensions/domains/community/feed/extension.go	Inputs	native signature	go.mongodb.org/mongo-driver/v2/bson.M, go.mongodb.org/mongo-driver/v2/mongo.Database, go.mongodb.org/mongo-driver/v2/mongo.Pipeline
-6	extensions/domains/community/feed/extension.go	Profiles	native signature	go.mongodb.org/mongo-driver/v2/bson.M
-6	extensions/domains/community/feed/extension.go	RegisterHTTP	native signature	go.mongodb.org/mongo-driver/v2/bson.M, go.mongodb.org/mongo-driver/v2/mongo.Database, go.mongodb.org/mongo-driver/v2/mongo.Pipeline
-6	extensions/domains/community/feed/extension.go	Videos	native signature	go.mongodb.org/mongo-driver/v2/bson.M, go.mongodb.org/mongo-driver/v2/mongo.Pipeline
-6	extensions/domains/community/feed/extension.json	domains.feed.http	raw HTTP requirement	mongo.database
 6	extensions/domains/community/feedgroups/extension.go	BindAdmission	native signature	go.mongodb.org/mongo-driver/v2/mongo.Database
 6	extensions/domains/community/feedgroups/extension.go	BindHTTP	native signature	go.mongodb.org/mongo-driver/v2/mongo.Database
 6	extensions/domains/community/feedgroups/extension.go	BindSourcesHTTP	native signature	go.mongodb.org/mongo-driver/v2/mongo.Database

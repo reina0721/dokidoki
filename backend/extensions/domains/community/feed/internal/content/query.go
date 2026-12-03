@@ -11,13 +11,18 @@ type Subject = struct {
 type Identity interface {
 	ValidSession(context.Context, Subject, string) (bool, error)
 }
-type Source interface {
-	Authors(ctx context.Context, owner, group string) ([]string, error)
-	Content(ctx context.Context, authors []string, page, size int64) (int64, []map[string]any, error)
-}
 type Feed struct {
-	Store    Source
-	Identity Identity
+	Pages     Reader
+	Following Following
+	Groups    Groups
+	Identity  Identity
+}
+
+func (s *Feed) authors(ctx context.Context, owner, group string) ([]string, error) {
+	if group != "" {
+		return s.Groups.GroupAuthors(ctx, owner, group)
+	}
+	return s.Following.FollowingAuthors(ctx, owner)
 }
 
 type Outcome uint8
@@ -35,7 +40,7 @@ type Page struct {
 	Outcome Outcome
 	Grouped bool
 	Count   int64
-	Rows    []map[string]any
+	Rows    []Card
 	Cause   error
 }
 
@@ -47,16 +52,16 @@ func (s *Feed) Content(ctx context.Context, actor, token, group string, page, si
 	if !ok || err != nil {
 		return Page{Outcome: SessionRejected, Cause: err}
 	}
-	authors, err := s.Store.Authors(ctx, actor, group)
+	authors, err := s.authors(ctx, actor, group)
 	if err != nil {
 		return Page{Outcome: AuthorReadFailed, Grouped: group != "", Cause: err}
 	}
 	if len(authors) == 0 {
 		return Page{Outcome: NoAuthors, Grouped: group != ""}
 	}
-	count, rows, err := s.Store.Content(ctx, authors, page, size)
+	result, err := s.Pages.Page(ctx, authors, page, size)
 	if err != nil {
 		return Page{Outcome: ContentReadFailed, Cause: err}
 	}
-	return Page{Outcome: PageLoaded, Count: count, Rows: rows}
+	return Page{Outcome: PageLoaded, Count: result.Count, Rows: result.Cards}
 }

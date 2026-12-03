@@ -1,9 +1,9 @@
-package store
+package content
 
 import (
 	"context"
 	"errors"
-	"math"
+
 	"testing"
 )
 
@@ -23,13 +23,10 @@ var errUnknownGroup = errors.New("missing group")
 func TestGroupSelectionUsesOnlyItsRequestedSource(t *testing.T) {
 	reads := &authorReads{}
 	feed := Feed{Following: reads, Groups: reads}
-	if _, err := feed.Authors(t.Context(), "actor", ""); err != nil {
+	if _, err := feed.authors(t.Context(), "actor", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := feed.Authors(t.Context(), "actor", "missing"); !errors.Is(err, errUnknownGroup) || reads.follow != 1 || reads.group != 1 {
+	if _, err := feed.authors(t.Context(), "actor", "missing"); !errors.Is(err, errUnknownGroup) || reads.follow != 1 || reads.group != 1 {
 		t.Fatal(err, reads)
-	}
-	if _, err := feedOffset(math.MaxInt64, 2); err == nil {
-		t.Fatal("overflow was accepted")
 	}
 }

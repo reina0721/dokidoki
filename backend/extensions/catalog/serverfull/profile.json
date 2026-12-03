@@ -24,6 +24,7 @@
     "domains.feed.http",
     "domains.feedgroups.authors",
     "domains.feedgroups.http",
+    "domains.feedmongo.read",
     "domains.greeting.http",
     "domains.history.http",
     "domains.history.setup",
