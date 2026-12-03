@@ -26,22 +26,24 @@ type Guard interface {
 
 func Register(out transport.Routes, service ballot.Ballot, auth Guard, cookies Cookies, codec JSON) error {
 	for _, r := range []struct {
-		method, path, action string
-		down, cancel         bool
+		method, path string
+		direction    ballot.Direction
+		action       ballot.Action
 	}{
-		{"POST", "/video/upvote", "视频点赞", false, false}, {"POST", "/video/downvote", "视频点踩", true, false},
-		{"DELETE", "/video/upvote/cancel", "取消视频点赞", false, true}, {"DELETE", "/video/downvote/cancel", "取消视频点踩", true, true},
+		{"POST", "/video/upvote", ballot.Up, ballot.Cast}, {"POST", "/video/downvote", ballot.Down, ballot.Cast},
+		{"DELETE", "/video/upvote/cancel", ballot.Up, ballot.Cancel}, {"DELETE", "/video/downvote/cancel", ballot.Down, ballot.Cancel},
 	} {
+		_, action := actionLabels(r.direction, r.action)
 		reject := func(w http.ResponseWriter) {
-			codec.Encode(w, map[string]any{"success": false, "message": r.action + "失败，用户校验未通过"})
+			codec.Encode(w, map[string]any{"success": false, "message": action + "失败，用户校验未通过"})
 		}
 		handler := auth.Protect(false, reject, func(w http.ResponseWriter, req *http.Request, actor Subject) (func(), bool) {
-			id, ok := voteID(w, req, cookies, codec, r.action)
+			id, ok := voteID(w, req, cookies, codec, action)
 			if !ok {
 				return nil, false
 			}
 			return func() {
-				codec.Write(w, Reply(service.Change(req.Context(), id, actor.UUID, cookies.Read(req).Token, r.down, r.cancel)))
+				codec.Write(w, Render(service.Change(req.Context(), id, actor.UUID, cookies.Read(req).Token, r.direction, r.action)))
 			}, true
 		})
 		name := r.method + " " + r.path

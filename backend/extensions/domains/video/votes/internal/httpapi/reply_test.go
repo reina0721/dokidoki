@@ -24,8 +24,8 @@ func TestCancelledVoteUsesZeroCountAndRepeatedVoteOmitsBothCounts(t *testing.T) 
 		{ballot.ErrAbsent, `{"success":false,"message":"取消视频点踩失败，用户未点踩"}`},
 		{ballot.ErrExists, `{"success":false,"message":"取消视频点踩失败，用户已点踩"}`},
 	} {
-		out := ballot.Ballot{Store: store{test.err}}.Change(t.Context(), 2, "actor", "proof", true, true)
-		data, err := json.Marshal(httpapi.Reply(out))
+		out := ballot.Ballot{Store: store{test.err}}.Change(t.Context(), 2, "actor", "proof", ballot.Down, ballot.Cancel)
+		data, err := json.Marshal(httpapi.Render(out))
 		if err != nil || string(data) != test.want {
 			t.Fatal(string(data), err)
 		}
