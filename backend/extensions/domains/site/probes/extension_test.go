@@ -16,10 +16,10 @@ func (r recorder) AddRoute(v transport.Route) error { r[v.ID] = v; return nil }
 func TestReadyChecksStableOrderAndStopsAtFailure(t *testing.T) {
 	c := NewChecks()
 	var called []string
-	for _, id := range []string{"z", "mongo.primary", "a"} {
+	for _, id := range []string{"z", "storage.write", "a"} {
 		if err := c.AddProbe(transport.Probe{ID: id, Check: func(context.Context) error {
 			called = append(called, id)
-			if id == "mongo.primary" {
+			if id == "storage.write" {
 				return errors.New("offline")
 			}
 			return nil
@@ -41,7 +41,7 @@ func TestReadyChecksStableOrderAndStopsAtFailure(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		v.Handle.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
-		if path == "/healthz" && (w.Code != 200 || len(called) != 0) || path == "/readyz" && (w.Code != 503 || !slices.Equal(called, []string{"a", "mongo.primary"})) {
+		if path == "/healthz" && (w.Code != 200 || len(called) != 0) || path == "/readyz" && (w.Code != 503 || !slices.Equal(called, []string{"a", "storage.write"})) {
 			t.Fatal(w.Code, called)
 		}
 	}

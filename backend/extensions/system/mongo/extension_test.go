@@ -93,8 +93,8 @@ func TestPoolAndOptionalReadinessShareThePublishedDatabase(t *testing.T) {
 		t.Fatal("pool acquired an HTTP dependency", err)
 	}
 	// An independently supplied database capability need not expose the pool's methods.
-	probe, err := extension.RegisterReadiness(databaseSource(native.Database))
-	if err != nil || probe.ID != "mongo.primary" || probe.Check(t.Context()) == nil {
+	check, err := extension.RegisterWriteReadiness(databaseSource(native.Database))
+	if err != nil || check == nil || check(t.Context()) == nil {
 		t.Fatal("unstarted socket reported ready", err)
 	}
 	app, err := host.New(host.Plan{Units: []host.Unit{record.unit}}, host.Options{})
@@ -109,13 +109,13 @@ func TestPoolAndOptionalReadinessShareThePublishedDatabase(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	if err := probe.Check(t.Context()); err != nil {
+	if err := check(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if err := app.Stop(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if probe.Check(t.Context()) == nil {
+	if check(t.Context()) == nil {
 		t.Fatal("readiness retained a released pool")
 	}
 }

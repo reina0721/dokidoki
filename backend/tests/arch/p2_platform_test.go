@@ -100,7 +100,7 @@ func TestProductWithoutDomains(t *testing.T) {
 	f.platformDependencies("minimal", "extensions/domains", "extensions/system/http", "extensions/system/mongo", "extensions/catalog/serverfull")
 	f.catalog("generate", "serverfull", 0)
 	f.checkFullPreflight("full preflight without domains", f.removedSelectedUnits("extensions/domains"),
-		`missing selected unit "domains.probes.http"`, `missing selected unit "domains.probes.require-primary"`)
+		`missing selected unit "domains.probes.http"`, `missing selected unit "domains.probes.require-writer"`)
 	f.data.SourceAfter = f.sources()
 	f.data.CatalogAfter = f.catalogs()
 	writeMatrixEvidence(t, f.data.Case, f.data)
@@ -350,7 +350,7 @@ func TestPlatformRemoveNativeHTTP(t *testing.T) {
 	}{f.data, httpSources, caps, "portable task", task.ObservedEffects["process-listeners"]})
 }
 
-func TestFullPreflightWithoutPrimaryBridge(t *testing.T) {
+func TestFullPreflightWithoutWriterBridge(t *testing.T) {
 	f := platformCheckout(t, "full-without-primary-readiness")
 	path := filepath.Join(f.dir, "extensions/catalog/serverfull/profile.json")
 	data, err := os.ReadFile(path)
@@ -361,7 +361,7 @@ func TestFullPreflightWithoutPrimaryBridge(t *testing.T) {
 	if err := json.Unmarshal(data, &profile); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(profile.Selected, "domains.probes.require-primary") || !slices.Contains(profile.Selected, "system.mongo.readiness") {
+	if !slices.Contains(profile.Selected, "domains.probes.require-writer") || !slices.Contains(profile.Selected, "system.mongo.readiness") {
 		t.Fatal("expected full profile to select the primary requirement and provider")
 	}
 	profile.Selected = slices.DeleteFunc(profile.Selected, func(id string) bool { return id == "system.mongo.readiness" })
@@ -371,7 +371,7 @@ func TestFullPreflightWithoutPrimaryBridge(t *testing.T) {
 	}
 	writeRemovalFile(t, path, append(data, '\n'))
 	regenerateRemovalProfile(f, "serverfull")
-	f.checkFullPreflight("full preflight without MongoDB readiness", nil, "domains.probes.require-primary requires mongo.primary-probe@1")
+	f.checkFullPreflight("full preflight without MongoDB readiness", nil, "domains.probes.require-writer requires storage.write-readiness@1")
 }
 
 func processListeners(t *testing.T, pid int) int {

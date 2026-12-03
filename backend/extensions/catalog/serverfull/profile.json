@@ -32,7 +32,7 @@
     "domains.invitations.http",
     "domains.invitations.setup",
     "domains.probes.http",
-    "domains.probes.require-primary",
+    "domains.probes.require-writer",
     "domains.profiles.http",
     "domains.profiles.names",
     "domains.profiles.read",

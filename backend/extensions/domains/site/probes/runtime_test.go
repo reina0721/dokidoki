@@ -11,7 +11,6 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
-	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 )
 
@@ -37,16 +36,13 @@ func TestRequiredPrimaryAndPrivateReadinessPolicy(t *testing.T) {
 	c := NewChecks()
 	calls := 0
 	check := func(context.Context) error { calls++; return nil }
-	for _, p := range []transport.Probe{{ID: "wrong", Check: check}, {ID: "mongo.primary"}} {
-		if err := RequirePrimary(PrimaryInputs{Probes: c, Primary: p}); err == nil {
-			t.Fatal("invalid primary accepted")
-		}
+	if err := RequireWriter(WriterInputs{Probes: c}); err == nil {
+		t.Fatal("missing writable store accepted")
 	}
-	p := transport.Probe{ID: "mongo.primary", Check: check}
-	if err := RequirePrimary(PrimaryInputs{Probes: c, Primary: p}); err != nil {
+	if err := RequireWriter(WriterInputs{Probes: c, Writable: check}); err != nil {
 		t.Fatal(err)
 	}
-	if err := RequirePrimary(PrimaryInputs{Probes: c, Primary: p}); err == nil || calls != 0 {
+	if err := RequireWriter(WriterInputs{Probes: c, Writable: check}); err == nil || calls != 0 {
 		t.Fatal("duplicated primary or performed I/O during registration")
 	}
 	if err := c.check(t.Context()); err != nil || calls != 1 {
@@ -99,9 +95,9 @@ func TestHostReadinessAcrossActualPhases(t *testing.T) {
 				checks := NewChecks()
 				var down atomic.Bool
 				var pings atomic.Int64
-				if err := RequirePrimary(PrimaryInputs{
+				if err := RequireWriter(WriterInputs{
 					Probes: checks,
-					Primary: transport.Probe{ID: "mongo.primary", Check: func(ctx context.Context) error {
+					Writable: func(ctx context.Context) error {
 						pings.Add(1)
 						deadline, ok := ctx.Deadline()
 						if !ok || time.Until(deadline) > 2*time.Second || time.Until(deadline) <= 0 {
@@ -111,7 +107,7 @@ func TestHostReadinessAcrossActualPhases(t *testing.T) {
 							return errors.New("private cause")
 						}
 						return nil
-					}},
+					},
 				}); err != nil {
 					t.Fatal(err)
 				}
@@ -236,16 +232,16 @@ func TestReadinessSharesOnlyLiveWorkAndBoundsEveryCaller(t *testing.T) {
 		var pings atomic.Int64
 		block := make(chan struct{})
 		checks := NewChecks()
-		if err := RequirePrimary(PrimaryInputs{
+		if err := RequireWriter(WriterInputs{
 			Probes: checks,
-			Primary: transport.Probe{ID: "mongo.primary", Check: func(context.Context) error {
+			Writable: func(context.Context) error {
 				n := pings.Add(1)
 				if n == 1 {
 					<-block
 					return nil
 				} // A non-cooperative adapter returns late success.
 				return errors.New("latest primary unavailable")
-			}},
+			},
 		}); err != nil {
 			t.Fatal(err)
 		}

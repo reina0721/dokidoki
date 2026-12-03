@@ -64,17 +64,17 @@ func Load(ctx context.Context, section config.Section) (Settings, error) {
 	return Settings{RequireHostReady: strict}, nil
 }
 
-// RequirePrimary is selected by releases whose availability depends on a writable primary.
-type PrimaryInputs struct {
-	Probes  transport.Probes
-	Primary transport.Probe
+// WriterInputs is selected when the product requires a writable data store.
+type WriterInputs struct {
+	Probes   transport.Probes
+	Writable func(context.Context) error
 }
 
-func RequirePrimary(in PrimaryInputs) error {
-	if in.Primary.ID != "mongo.primary" || in.Primary.Check == nil {
-		return errors.New("invalid MongoDB primary readiness capability")
+func RequireWriter(in WriterInputs) error {
+	if in.Writable == nil {
+		return errors.New("missing storage write-readiness check")
 	}
-	return in.Probes.AddProbe(in.Primary)
+	return in.Probes.AddProbe(transport.Probe{ID: "storage.write", Check: in.Writable})
 }
 
 type HTTPInputs struct {

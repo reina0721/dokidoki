@@ -50,13 +50,13 @@
       ]
     },
     {
-      "id": "domains.probes.require-primary",
-      "register": "RequirePrimary",
+      "id": "domains.probes.require-writer",
+      "register": "RequireWriter",
       "requires": [
-        { "to": "in.Primary", "name": "mongo.primary-probe", "range": "1.0" }
+        { "to": "in.Writable", "name": "storage.write-readiness", "range": "1.0" }
       ],
       "contributes": [
-        { "to": "in.Probes", "slot": "transport.http.probes", "major": 1, "ids": ["mongo.primary"] }
+        { "to": "in.Probes", "slot": "transport.http.probes", "major": 1, "ids": ["storage.write"] }
       ]
     }
   ]

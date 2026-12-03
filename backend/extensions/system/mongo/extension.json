@@ -58,7 +58,7 @@
     },
     {
       "id": "system.mongo.readiness",
-      "register": "RegisterReadiness",
+      "register": "RegisterWriteReadiness",
       "requires": [
         {
           "name": "mongo.database",
@@ -68,9 +68,9 @@
       ],
       "provides": [
         {
-          "name": "mongo.primary-probe",
+          "name": "storage.write-readiness",
           "version": "1.0.0",
-          "from": "probe"
+          "from": "check"
         }
       ]
     },

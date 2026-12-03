@@ -138,6 +138,17 @@ func linkedDomain(deps []string, owner string) bool {
 // supplies only a deterministic stdin shutdown so this works on Windows and Unix.
 func checkSurvivingCopyRoute(t *testing.T, exe, route, want string) {
 	t.Helper()
+	checkCopyRoutes(t, exe, copyRequest{route, http.StatusOK, want})
+}
+
+type copyRequest struct {
+	path   string
+	status int
+	body   string
+}
+
+func checkCopyRoutes(t *testing.T, exe string, requests ...copyRequest) {
+	t.Helper()
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -181,18 +192,20 @@ func checkSurvivingCopyRoute(t *testing.T, exe, route, want string) {
 			continue
 		}
 		client := http.Client{Timeout: 5 * time.Second}
-		resp, err := client.Get("http://" + address + route)
-		if err != nil {
-			t.Fatal(err)
-		}
-		body, err := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		client.CloseIdleConnections()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if resp.StatusCode != http.StatusOK || string(body) != want {
-			t.Fatalf("surviving GET %s: %d %q", route, resp.StatusCode, body)
+		defer client.CloseIdleConnections()
+		for _, req := range requests {
+			resp, err := client.Get("http://" + address + req.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, err := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if resp.StatusCode != req.status || string(body) != req.body {
+				t.Fatalf("GET %s: got %d %q, want %d %q", req.path, resp.StatusCode, body, req.status, req.body)
+			}
 		}
 		return
 	}

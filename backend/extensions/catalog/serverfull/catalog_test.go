@@ -109,7 +109,7 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 		"domains.invitations.http",
 		"domains.invitations.setup",
 		"domains.probes.http",
-		"domains.probes.require-primary",
+		"domains.probes.require-writer",
 		"domains.profiles.http",
 		"domains.profiles.names",
 		"domains.profiles.read",
@@ -213,7 +213,7 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 		{"domains.videos.management-http", "mongo.database@1", "system.mongo.pool"},
 		{"domains.videos.management-http", "videos.index-intents@1", "domains.videos.index-intents"},
 		{"domains.videos.index-preparation", "video-search.projection@1", "integrations.elasticvideo.index"},
-		{"domains.probes.require-primary", "mongo.primary-probe@1", "system.mongo.readiness"},
+		{"domains.probes.require-writer", "storage.write-readiness@1", "system.mongo.readiness"},
 		{"domains.verification.templates", "expression.renderer@1", "platform.expression.renderer"},
 		{"domains.verification.mail", "verification.templates@1", "domains.verification.templates"},
 		{"domains.verification.mail", "telemetry.logger@1", "system.telemetry.logger"},
@@ -352,7 +352,7 @@ func TestFullPrimitiveConsumers(t *testing.T) {
 	}
 }
 
-func TestFullReadinessRequiresItsPrimaryBeforeConfiguration(t *testing.T) {
+func TestFullReadinessRequiresItsWriterBeforeConfiguration(t *testing.T) {
 	c := serverfull.Catalog()
 	graph, err := assemble.Resolve(c.Profile, c.Manifests)
 	if err != nil {
@@ -368,18 +368,18 @@ func TestFullReadinessRequiresItsPrimaryBeforeConfiguration(t *testing.T) {
 			}
 		}
 	}
-	if !slices.Equal(contributors, []string{"domains.probes.require-primary/mongo.primary"}) {
+	if !slices.Equal(contributors, []string{"domains.probes.require-writer/storage.write"}) {
 		t.Fatalf("unexpected full readiness contributors: %v", contributors)
 	}
 	c.Profile.Selected = slices.DeleteFunc(slices.Clone(c.Profile.Selected), func(id string) bool {
 		return id == "system.mongo.readiness"
 	})
 	plan, err := assemble.Build(t.Context(), c, func(context.Context, []string) (map[string]string, error) {
-		t.Fatal("missing primary reached configuration")
+		t.Fatal("missing writer reached configuration")
 		return nil, nil
 	})
-	if err == nil || !strings.Contains(err.Error(), "domains.probes.require-primary requires mongo.primary-probe@1") || len(plan.Units) != 0 {
-		t.Fatalf("missing primary did not fail before binding the listener: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "domains.probes.require-writer requires storage.write-readiness@1") || len(plan.Units) != 0 {
+		t.Fatalf("missing writer did not fail before binding the listener: %v", err)
 	}
 }
 

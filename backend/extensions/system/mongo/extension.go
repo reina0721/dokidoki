@@ -35,11 +35,11 @@ func Register(out spi.UnitSink, cfg api.Config, probes transport.Probes, setups 
 func Bind(out spi.UnitSink, cfg api.Config, probes transport.Probes, setups *Setups, observer telemetry.Observer) (api.Database, transaction.Transactor, error) {
 	// Existing embedded bindings submit their probe before acquiring the host unit.
 	return bindPool(out, cfg, setups, observer, func(db api.Database) error {
-		check, err := RegisterReadiness(db)
+		check, err := RegisterWriteReadiness(db)
 		if err != nil {
 			return err
 		}
-		return probes.AddProbe(check)
+		return probes.AddProbe(transport.Probe{ID: "mongo.primary", Check: check})
 	})
 }
 
@@ -77,13 +77,13 @@ func bindPool(out spi.UnitSink, cfg api.Config, setups *Setups, observer telemet
 	return p, p, nil
 }
 
-// RegisterReadiness keeps the pool source lazy. A bound check never holds a
-// database handle beyond the selected pool's lifetime.
-func RegisterReadiness(database api.Database) (probe transport.Probe, err error) {
+// RegisterWriteReadiness binds the selected writer without acquiring a handle.
+// Each call checks the primary currently owned by the running pool.
+func RegisterWriteReadiness(database api.Database) (check func(context.Context) error, err error) {
 	if database == nil {
-		return transport.Probe{}, errors.New("missing MongoDB database provider")
+		return nil, errors.New("missing MongoDB database provider")
 	}
-	return transport.Probe{ID: "mongo.primary", Check: func(ctx context.Context) error {
+	return func(ctx context.Context) error {
 		return pool.CheckPrimary(ctx, database.Database())
-	}}, nil
+	}, nil
 }
