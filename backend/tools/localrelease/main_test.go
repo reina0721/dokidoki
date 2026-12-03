@@ -32,6 +32,20 @@ func TestReleaseTargetsCoverHostAndBothLinuxArchitecturesOnce(t *testing.T) {
 	}
 }
 
+func TestReleaseHashesTheBindingActuallySelectedForItsTarget(t *testing.T) {
+	for _, file := range []string{"catalog_gen.go", "catalog_c615d0c3f78980e5_gen.go"} {
+		got, err := selectedBinding([]string{"profile.go", file})
+		if err != nil || got != file {
+			t.Fatal(got, err)
+		}
+	}
+	for _, files := range [][]string{{"profile.go"}, {"catalog_gen.go", "catalog_other_gen.go"}} {
+		if _, err := selectedBinding(files); err == nil {
+			t.Fatalf("accepted invalid compiled binding set %v", files)
+		}
+	}
+}
+
 func TestSymbolEvidenceRejectsFallbacksAndWrongBinary(t *testing.T) {
 	header := `{"name":"govulncheck-extract","version":"0.1.0"}` + "\n"
 	meta := `"path":"github.com/reina0721/dokidoki/backend/cmd/server","goVersion":"go1.27.4","goos":"windows","goarch":"amd64"`

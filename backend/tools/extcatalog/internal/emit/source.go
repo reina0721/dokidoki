@@ -46,6 +46,7 @@ func Generate(input scan.Inputs, platforms scan.Platforms, target scan.Target) (
 		return out, err
 	}
 	grouped := map[string][]string{}
+	runnable := map[string]bool{}
 	for _, region := range regions {
 		plan, err := validate.PlanFor(input, region)
 		if err != nil {
@@ -69,6 +70,9 @@ func Generate(input scan.Inputs, platforms scan.Platforms, target scan.Target) (
 			data = bytes.Replace(data, []byte("input sha256:\n"), []byte("input sha256:"+sum+"\n"), 1)
 		}
 		grouped[string(data)] = append(grouped[string(data)], region.Expr)
+		if plan.Diagnostic == "" {
+			runnable[string(data)] = true
+		}
 	}
 	for data, expressions := range grouped {
 		if len(grouped) == 1 {
@@ -78,11 +82,18 @@ func Generate(input scan.Inputs, platforms scan.Platforms, target scan.Target) (
 		slices.Sort(expressions)
 		condition := "(" + strings.Join(expressions, ") || (") + ")"
 		sum := sha256.Sum256([]byte(condition))
+		name := fmt.Sprintf("catalog_%x_gen.go", sum[:8])
+		// Links to the production catalog remain valid when other build
+		// regions can only emit a missing-provider diagnostic. Never choose
+		// among two runnable bindings based on the generator's own platform.
+		if marker == namedMarker && len(runnable) == 1 && runnable[data] {
+			name = "catalog_gen.go"
+		}
 		data, err := format.Source([]byte("//go:build " + condition + "\n\n" + data))
 		if err != nil {
 			return out, err
 		}
-		out.Files[fmt.Sprintf("catalog_%x_gen.go", sum[:8])] = seal(data)
+		out.Files[name] = seal(data)
 	}
 	return out, nil
 }

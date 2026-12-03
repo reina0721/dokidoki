@@ -91,3 +91,33 @@ func TestNamedCatalogIsStableWhenCapabilityRolesAreReordered(t *testing.T) {
 		t.Fatal("declaration order changed the named catalog")
 	}
 }
+
+func TestUniqueRunnableNamedVariantKeepsThePublishedCatalogPath(t *testing.T) {
+	root := wiringModule(t)
+	profile(t, root, "platform.reader")
+	const unit = "components/platform/reader/"
+	putJSON(t, root, unit+"extension.json", spi.Manifest{Format: spi.NamedFormat, ID: "platform.reader", Version: spi.Version{Major: 1}, SPI: spi.Span{Major: 1}, Units: []spi.Declaration{{ID: "platform.reader", Register: "Bind"}}})
+	put(t, root, unit+"extension.go", "package reader\n")
+	put(t, root, unit+"source.go", "//go:build !replacement\n\npackage reader\nfunc Bind() error {return nil}\n")
+	if err := cli(t, root, "generate"); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "components/catalog/jobs")
+	sources, err := filepath.Glob(filepath.Join(dir, "catalog*_gen.go"))
+	if err != nil || len(sources) != 2 {
+		t.Fatal(sources, err)
+	}
+	for _, file := range sources {
+		b, err := os.ReadFile(file)
+		if err != nil || !bytes.Contains(b, []byte("//go:build")) {
+			t.Fatal(file, err)
+		}
+		runnable := !bytes.Contains(b, []byte("missing registration symbol"))
+		if runnable != (filepath.Base(file) == "catalog_gen.go") {
+			t.Fatalf("wrong public path for build region: %s\n%s", file, b)
+		}
+	}
+	if err := cli(t, root, "check", "-tags", "replacement"); err == nil {
+		t.Fatal("missing provider accepted for the other target")
+	}
+}

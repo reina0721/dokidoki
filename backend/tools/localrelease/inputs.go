@@ -115,7 +115,11 @@ func inventory(env []string) ([]input, error) {
 		}
 		in.SourceSHA256 = hex.EncodeToString(h.Sum(nil))
 		in.ProfileSHA256 = hashes[filepath.ToSlash(profilePath)]
-		binding := filepath.Join(filepath.Dir(profilePath), "catalog_gen.go")
+		bindingFile, err := selectedBinding(packages[modulePath+"/extensions/catalog/"+in.Profile].GoFiles)
+		if err != nil {
+			return nil, fmt.Errorf("profile %s: %w", in.Profile, err)
+		}
+		binding := filepath.Join(filepath.Dir(profilePath), bindingFile)
 		in.BindingSHA256 = hashes[filepath.ToSlash(binding)]
 		if in.BindingSHA256 == "" {
 			return nil, fmt.Errorf("missing compiled binding for %s", in.Profile)
@@ -123,6 +127,24 @@ func inventory(env []string) ([]input, error) {
 		result = append(result, in)
 	}
 	return result, nil
+}
+
+// GoFiles already reflects this artifact's build target and constraints.
+func selectedBinding(files []string) (string, error) {
+	var selected string
+	for _, file := range files {
+		if file != "catalog_gen.go" && !(strings.HasPrefix(file, "catalog_") && strings.HasSuffix(file, "_gen.go")) {
+			continue
+		}
+		if selected != "" {
+			return "", fmt.Errorf("ambiguous compiled bindings %s and %s", selected, file)
+		}
+		selected = file
+	}
+	if selected == "" {
+		return "", errors.New("no compiled catalog binding")
+	}
+	return selected, nil
 }
 
 func readManifest(t target) (manifest, error) {
