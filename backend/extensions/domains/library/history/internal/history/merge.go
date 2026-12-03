@@ -6,10 +6,30 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 )
 
-type Reply struct {
-	Success bool   `json:"success"`
-	Message string `json:"message"`
-	Result  any    `json:"result,omitempty"`
+type Outcome uint8
+
+const (
+	EntryInvalid Outcome = iota
+	OwnerMismatch
+	MissingSession
+	AccountUnreadable
+	MissingUID
+	OriginRejected
+	MergeFailed
+	Merged
+	TitleInvalid
+	SessionRejected
+	ReadFailed
+	Listed
+)
+
+type MergeResult struct {
+	Outcome Outcome
+	Entry   map[string]any
+}
+type Listing struct {
+	Outcome Outcome
+	Entries []map[string]any
 }
 
 type Subject = struct {
@@ -36,35 +56,35 @@ type Service struct {
 	Filter     Filtering
 }
 type HistoryEntry struct {
-	UUID     string  `json:"uuid" validate:"required"`
-	Category string  `json:"category" validate:"oneof=video photo comment"`
-	ID       string  `json:"id" validate:"required"`
-	Anchor   *string `json:"anchor"`
+	UUID     string `validate:"required"`
+	Category string `validate:"oneof=video photo comment"`
+	ID       string `validate:"required"`
+	Anchor   *string
 }
 
-func (s Service) Merge(ctx context.Context, cookieUUID, token string, in HistoryEntry) Reply {
+func (s Service) Merge(ctx context.Context, cookieUUID, token string, in HistoryEntry) MergeResult {
 	if !s.Validation.ValidDTO(in) {
-		return Reply{Message: "更新或创建用户浏览历史时出错，参数不合法"}
+		return MergeResult{Outcome: EntryInvalid}
 	}
 	if in.UUID != cookieUUID {
-		return Reply{Message: "更新或创建用户浏览历史时出错，更新历史记录的目标用户与当前登录用户不一致，不允许更新其他用户的历史记录！"}
+		return MergeResult{Outcome: OwnerMismatch}
 	}
 	if token == "" {
-		return Reply{Message: "更新或创建用户浏览历史时出错，用户校验失败"}
+		return MergeResult{Outcome: MissingSession}
 	}
 	_, uid, err := s.Accounts.ProfileAccount(ctx, Subject{UUID: cookieUUID}, token)
 	if err != nil {
-		return Reply{Message: "更新或创建用户浏览历史时出错，用户校验失败"}
+		return MergeResult{Outcome: AccountUnreadable}
 	}
 	if uid <= 0 {
-		return Reply{Message: "更新或创建用户浏览历史时出错，UID 不存在"}
+		return MergeResult{Outcome: MissingUID}
 	}
 	if !admission.AllowOrigin(ctx, s.Policy, admission.Guarded) {
-		return Reply{Message: "更新或创建用户浏览历史时出错，用户校验失败"}
+		return MergeResult{Outcome: OriginRejected}
 	}
 	row, err := s.Merges.MergeBrowsingHistory(ctx, cookieUUID, uid, in.Category, in.ID, in.Anchor, clock.Now(s.Clock).UnixMilli())
 	if err != nil {
-		return Reply{Message: "更新或创建用户浏览历史时出错，插入数据时出错"}
+		return MergeResult{Outcome: MergeFailed}
 	}
-	return Reply{true, "更新或创建用户浏览历史成功", row}
+	return MergeResult{Outcome: Merged, Entry: row}
 }

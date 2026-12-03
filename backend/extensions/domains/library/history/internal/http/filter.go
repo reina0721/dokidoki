@@ -11,5 +11,5 @@ func (h Handlers) uid(raw string) int64 {
 }
 func (h Handlers) Filter(w http.ResponseWriter, r *http.Request) {
 	c := h.Cookies.Read(r)
-	h.JSON.Write(w, h.Service.History(r.Context(), h.uid(c.UID), c.Token, r.URL.Query().Get("videoTitle")))
+	h.JSON.Write(w, renderList(h.Service.History(r.Context(), h.uid(c.UID), c.Token, r.URL.Query().Get("videoTitle"))))
 }
