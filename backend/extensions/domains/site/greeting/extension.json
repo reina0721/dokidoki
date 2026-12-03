@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "id": "domains.greeting",
   "version": "1.0.0",
   "spi": {
@@ -14,6 +14,7 @@
       "contributes": [
         {
           "slot": "transport.http.routes",
+          "to": "out",
           "major": 1,
           "ids": [
             "GET /",

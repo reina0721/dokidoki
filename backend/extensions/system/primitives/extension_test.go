@@ -18,19 +18,19 @@ func TestSystemSourcesAcrossInstances(t *testing.T) {
 	var workers sync.WaitGroup
 	var seen sync.Map
 	for range 2 {
-		gen, src, err := RegisterRandom()
-		if err != nil || gen == nil || src == nil {
+		sources, err := BindRandom()
+		if err != nil || sources.Strings == nil || sources.Bytes == nil {
 			t.Fatal("missing secure source")
 		}
 		workers.Go(func() {
 			for range 128 {
-				s, err := gen.Generate(alphabet, 24)
+				s, err := sources.Strings.Generate(alphabet, 24)
 				if err != nil || len(s) != 24 || strings.Trim(s, alphabet) != "" {
 					t.Error("identifier format changed")
 					return
 				}
 				var nonce [16]byte
-				if _, err := io.ReadFull(src, nonce[:]); err != nil {
+				if _, err := io.ReadFull(sources.Bytes, nonce[:]); err != nil {
 					t.Error("secure nonce unavailable")
 					return
 				}
@@ -47,19 +47,19 @@ func TestSystemSourcesAcrossInstances(t *testing.T) {
 }
 func TestRealClockAndCancelableWait(t *testing.T) {
 	before := time.Now()
-	source, waiter, err := RegisterClock()
-	if err != nil || source == nil || waiter == nil {
+	sources, err := BindClock()
+	if err != nil || sources.Clock == nil || sources.Wait == nil {
 		t.Fatal("missing clock")
 	}
-	if at := source.Now(); at.Before(before) || at.After(time.Now()) {
+	if at := sources.Clock.Now(); at.Before(before) || at.After(time.Now()) {
 		t.Fatal("wall clock outside call window")
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := waiter.Wait(ctx, time.Hour); !errors.Is(err, context.Canceled) {
+	if err := sources.Wait.Wait(ctx, time.Hour); !errors.Is(err, context.Canceled) {
 		t.Fatal("cancellation lost")
 	}
-	if err := waiter.Wait(t.Context(), time.Microsecond); err != nil {
+	if err := sources.Wait.Wait(t.Context(), time.Microsecond); err != nil {
 		t.Fatal(err)
 	}
 }

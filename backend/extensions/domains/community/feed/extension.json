@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "id": "domains.feed",
   "version": "1.0.0",
   "spi": {
@@ -13,68 +13,44 @@
       "register": "RegisterHTTP",
       "requires": [
         {
-          "name": "mongo.database",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
-        },
-        {
-          "name": "videos.feed-projection",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
-        },
-        {
-          "name": "profiles.read",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "name": "feedgroups.authors",
+          "range": "1.0",
+          "to": "in.Groups"
         },
         {
           "name": "relationships.feed-authors",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0",
+          "to": "in.Following"
         },
         {
-          "name": "feedgroups.authors",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "videos.feed-projection",
+          "range": "1.0",
+          "to": "in.Videos"
+        },
+        {
+          "name": "profiles.read",
+          "range": "1.0",
+          "to": "in.Profiles"
         },
         {
           "name": "accounts.subject",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0",
+          "to": "in.Identity"
         },
         {
           "name": "sessionguard.cookies",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0",
+          "to": "in.Cookies"
         },
         {
           "name": "webpolicy.json",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0",
+          "to": "in.JSON"
         }
       ],
       "contributes": [
@@ -83,7 +59,8 @@
           "major": 1,
           "ids": [
             "GET /feed/getFeedContent"
-          ]
+          ],
+          "to": "in.Routes"
         }
       ]
     }

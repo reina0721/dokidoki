@@ -1,23 +1,23 @@
 {
-  "format": 1,
+  "format": 2,
   "id": "system.primitives",
   "version": "1.0.0",
   "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
   "units": [
     {
       "id": "system.primitives.clock",
-      "register": "RegisterClock",
+      "register": "BindClock",
       "provides": [
-        {"name": "time.clock", "version": "1.0.0"},
-        {"name": "time.wait", "version": "1.0.0"}
+        {"name": "time.wait", "version": "1.0.0", "from": "result.Wait"},
+        {"name": "time.clock", "version": "1.0.0", "from": "result.Clock"}
       ]
     },
     {
       "id": "system.primitives.random",
-      "register": "RegisterRandom",
+      "register": "BindRandom",
       "provides": [
-        {"name": "random.strings", "version": "1.0.0"},
-        {"name": "random.bytes", "version": "1.0.0"}
+        {"name": "random.bytes", "version": "1.0.0", "from": "result.Bytes"},
+        {"name": "random.strings", "version": "1.0.0", "from": "result.Strings"}
       ]
     }
   ]

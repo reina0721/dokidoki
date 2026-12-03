@@ -17,11 +17,21 @@ type systemClock struct{}
 func (systemClock) Now() time.Time                                  { return time.Now() }
 func (systemClock) Wait(ctx context.Context, d time.Duration) error { return clock.Wait(ctx, nil, d) }
 
-func RegisterClock() (clock.Source, clock.Waiter, error) {
-	c := systemClock{}
-	return c, c, nil
+type ClockSources struct {
+	Clock clock.Source
+	Wait  clock.Waiter
 }
 
-func RegisterRandom() (entropy.Generator, io.Reader, error) {
-	return entropy.GenerateFunc(gonanoid.Generate), rand.Reader, nil
+func BindClock() (result ClockSources, err error) {
+	c := systemClock{}
+	return ClockSources{Clock: c, Wait: c}, nil
+}
+
+type RandomSources struct {
+	Strings entropy.Generator
+	Bytes   io.Reader
+}
+
+func BindRandom() (result RandomSources, err error) {
+	return RandomSources{Strings: entropy.GenerateFunc(gonanoid.Generate), Bytes: rand.Reader}, nil
 }

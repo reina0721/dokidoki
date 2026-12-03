@@ -15,7 +15,8 @@ type Groups = store.Groups
 type Identity = content.Identity
 type Cookies = httpapi.Cookies
 type JSON = httpapi.JSON
-type Ports struct {
+type Inputs struct {
+	Routes    transport.Routes
 	Database  Database
 	Videos    Videos
 	Profiles  Profiles
@@ -26,9 +27,9 @@ type Ports struct {
 	JSON      JSON
 }
 
-func RegisterHTTP(out transport.Routes, p Ports) error {
+func RegisterHTTP(in Inputs) error {
 	const path = "/feed/getFeedContent"
-	s := &store.Feed{Database: p.Database, Videos: p.Videos, Profiles: p.Profiles, Following: p.Following, Groups: p.Groups}
-	h := httpapi.Handler(&content.Feed{Store: s, Identity: p.Identity}, p.Cookies, p.JSON)
-	return out.AddRoute(transport.Route{ID: "GET " + path, Method: "GET", Path: path, OperationOwner: "feed", OperationName: "GET " + path, Handle: h})
+	s := &store.Feed{Database: in.Database, Videos: in.Videos, Profiles: in.Profiles, Following: in.Following, Groups: in.Groups}
+	h := httpapi.Handler(&content.Feed{Store: s, Identity: in.Identity}, in.Cookies, in.JSON)
+	return in.Routes.AddRoute(transport.Route{ID: "GET " + path, Method: "GET", Path: path, OperationOwner: "feed", OperationName: "GET " + path, Handle: h})
 }
