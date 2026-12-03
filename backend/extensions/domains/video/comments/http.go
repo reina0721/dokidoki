@@ -10,7 +10,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/persistence"
 )
 
-type Sequence = persistence.Sequence
 
 type Sender = persistence.Sender
 type Accounts = discussion.Accounts
@@ -36,7 +35,7 @@ type Ports struct {
 }
 
 func RegisterHTTP(out transport.Routes, p Ports) error {
-	return registerHTTP(out, p, nil, nil, nil)
+	return registerHTTP(out, p, nil, nil)
 }
 
 type HTTPInputs struct {
@@ -54,15 +53,14 @@ type HTTPInputs struct {
 	Cookies       Cookies
 	JSON          JSON
 	Admission     admission.Policy
-	Sequence      Sequence
 	Clock         clock.Source
 }
 
 func BindSourcesHTTP(in HTTPInputs) error {
-	return registerHTTP(in.Routes, Ports{DB: in.Database, Adapter: in.Documents, Tx: in.Transactions, Profiles: in.Profiles, Read: in.Comments, Accounts: in.Accounts, Videos: in.PostingAuthor, Blocking: in.Blocking, Validation: in.Validation, Guard: in.Guard, Cookies: in.Cookies, JSON: in.JSON}, in.Admission, in.Sequence, in.Clock)
+	return registerHTTP(in.Routes, Ports{DB: in.Database, Adapter: in.Documents, Tx: in.Transactions, Profiles: in.Profiles, Read: in.Comments, Accounts: in.Accounts, Videos: in.PostingAuthor, Blocking: in.Blocking, Validation: in.Validation, Guard: in.Guard, Cookies: in.Cookies, JSON: in.JSON}, in.Admission, in.Clock)
 }
-func registerHTTP(out transport.Routes, p Ports, policy admission.Policy, sequence Sequence, source clock.Source) error {
-	service := discussion.Service{Admission: policy, Store: persistence.Discussion{Clock: source, Sequence: persistence.SequenceFor(sequence), DB: p.DB, Tx: p.Tx, Profiles: p.Profiles, Adapter: p.Adapter}, Read: p.Read, Accounts: p.Accounts, Videos: p.Videos, Blocking: p.Blocking, Validation: p.Validation}
+func registerHTTP(out transport.Routes, p Ports, policy admission.Policy, source clock.Source) error {
+	service := discussion.Service{Admission: policy, Store: persistence.Discussion{Clock: source, DB: p.DB, Tx: p.Tx, Profiles: p.Profiles, Adapter: p.Adapter}, Read: p.Read, Accounts: p.Accounts, Videos: p.Videos, Blocking: p.Blocking, Validation: p.Validation}
 	return httpapi.Register(out, service, p.Validation, p.Guard, p.Cookies, p.JSON)
 }
 

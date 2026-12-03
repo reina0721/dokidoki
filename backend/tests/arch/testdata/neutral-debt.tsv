@@ -6,7 +6,6 @@
 5	extensions/domains/library/favorites/extension.json	domains.favorites.http	storage transition consumer	mongo.sequence
 5	extensions/domains/library/history/extension.json	domains.history.http	storage transition consumer	mongo.stable-key
 5	extensions/domains/library/history/extension.json	domains.history.watch	storage transition consumer	mongo.stable-key
-5	extensions/domains/video/comments/extension.json	domains.comments.http	storage transition consumer	mongo.sequence
 5	extensions/domains/video/videos/extension.json	domains.videos.management-http	storage transition consumer	mongo.sequence
 5	extensions/system/mongo/extension.json	system.mongo.adapters	storage transition provider	mongo.sequence, mongo.stable-key
 6	extensions/domains/community/blocking/api/visibility.go	Visibility	native signature	go.mongodb.org/mongo-driver/v2/bson.M, go.mongodb.org/mongo-driver/v2/mongo.Pipeline
@@ -306,13 +305,12 @@
 6	extensions/domains/video/comments/extension.go	Documents	native signature	go.mongodb.org/mongo-driver/v2/bson.A, go.mongodb.org/mongo-driver/v2/mongo.Collection, go.mongodb.org/mongo-driver/v2/mongo.Database, go.mongodb.org/mongo-driver/v2/mongo/options.Lister
 6	extensions/domains/video/comments/extension.go	ProfileLookup	native signature	go.mongodb.org/mongo-driver/v2/bson.M
 6	extensions/domains/video/comments/extension.go	RegisterRead	native signature	go.mongodb.org/mongo-driver/v2/bson.A, go.mongodb.org/mongo-driver/v2/bson.M, go.mongodb.org/mongo-driver/v2/mongo.Collection, go.mongodb.org/mongo-driver/v2/mongo.Database, go.mongodb.org/mongo-driver/v2/mongo.Pipeline, go.mongodb.org/mongo-driver/v2/mongo/options.Lister
-6	extensions/domains/video/comments/extension.json	domains.comments.http	raw HTTP requirement	mongo.adapters, mongo.database, mongo.sequence
+6	extensions/domains/video/comments/extension.json	domains.comments.http	raw HTTP requirement	mongo.adapters, mongo.database
 6	extensions/domains/video/comments/http.go	BindHTTP	native signature	go.mongodb.org/mongo-driver/v2/bson.A, go.mongodb.org/mongo-driver/v2/mongo.Collection, go.mongodb.org/mongo-driver/v2/mongo.Database, go.mongodb.org/mongo-driver/v2/mongo/options.Lister
 6	extensions/domains/video/comments/http.go	BindSourcesHTTP	native signature	go.mongodb.org/mongo-driver/v2/bson.A, go.mongodb.org/mongo-driver/v2/mongo.Collection, go.mongodb.org/mongo-driver/v2/mongo.Database, go.mongodb.org/mongo-driver/v2/mongo/options.Lister
 6	extensions/domains/video/comments/http.go	HTTPInputs	native signature	go.mongodb.org/mongo-driver/v2/bson.A, go.mongodb.org/mongo-driver/v2/mongo.Collection, go.mongodb.org/mongo-driver/v2/mongo.Database, go.mongodb.org/mongo-driver/v2/mongo/options.Lister
 6	extensions/domains/video/comments/http.go	Ports	native signature	go.mongodb.org/mongo-driver/v2/bson.A, go.mongodb.org/mongo-driver/v2/mongo.Collection, go.mongodb.org/mongo-driver/v2/mongo.Database, go.mongodb.org/mongo-driver/v2/mongo/options.Lister
 6	extensions/domains/video/comments/http.go	RegisterHTTP	native signature	go.mongodb.org/mongo-driver/v2/bson.A, go.mongodb.org/mongo-driver/v2/mongo.Collection, go.mongodb.org/mongo-driver/v2/mongo.Database, go.mongodb.org/mongo-driver/v2/mongo/options.Lister
-6	extensions/domains/video/comments/http.go	Sequence	native signature	go.mongodb.org/mongo-driver/v2/mongo.Database
 6	extensions/domains/video/comments/http.go	registerHTTP	native signature	go.mongodb.org/mongo-driver/v2/bson.A, go.mongodb.org/mongo-driver/v2/mongo.Collection, go.mongodb.org/mongo-driver/v2/mongo.Database, go.mongodb.org/mongo-driver/v2/mongo/options.Lister
 6	extensions/domains/video/comments/setup.go	Indexes	native signature	go.mongodb.org/mongo-driver/v2/mongo.Collection
 6	extensions/domains/video/comments/setup.go	Preparation	native signature	go.mongodb.org/mongo-driver/v2/mongo.Database

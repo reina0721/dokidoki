@@ -15,7 +15,6 @@ type Sender interface {
 	CommentSender(context.Context, int64) (map[string]any, error)
 }
 type Discussion struct {
-	Sequence Sequence
 	Clock    clock.Source
 	DB       Database
 	Tx       transaction.Transactor
