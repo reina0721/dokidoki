@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -11,7 +12,11 @@ import (
 
 func (f *Feed) canView(ctx context.Context, target, viewer, token, key string) (bool, error) {
 	settings, err := f.Privacy.RelationshipPrivacy(ctx, target)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	absence, missing := fault.As[interface {
+		error
+		PrivacySettingsAbsent() bool
+	}](err)
+	if missing && absence.PrivacySettingsAbsent() || fault.Is(err, mongo.ErrNoDocuments) {
 		return true, nil
 	}
 	if err != nil {

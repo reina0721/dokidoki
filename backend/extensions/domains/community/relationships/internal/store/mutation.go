@@ -3,26 +3,18 @@ package store
 import (
 	"context"
 	"errors"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"strings"
 	"sync"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/internal/relations"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
-)
-
-var (
-	ErrOriginDenied  = errors.New("relationship origin denied")
-	ErrFollowTarget  = errors.New("follow target not found")
-	ErrFollowSelf    = errors.New("self follow")
-	ErrFollowExists  = errors.New("already following")
-	ErrFollowMissing = errors.New("missing or ambiguous relationship")
-	ErrFollowArchive = errors.New("could not archive relationship")
-	ErrFollowPrivate = errors.New("relationship list is private")
 )
 
 type Subject = struct {
@@ -52,12 +44,10 @@ type Feed struct {
 	Privacy   Privacy
 }
 
-var ErrInvalidSession = errors.New("invalid relationship session")
-
 func sessionError(err error) error {
 	var reason interface{ AccountLockReason() string }
 	if errors.As(err, &reason) && (reason.AccountLockReason() == "user" || reason.AccountLockReason() == "session") {
-		return ErrInvalidSession
+		return relations.ErrInvalidSession
 	}
 	return err
 }
@@ -67,15 +57,19 @@ func (f *Feed) primary(name string) *mongo.Collection {
 
 func (f *Feed) Target(ctx context.Context, uid int64) (string, error) {
 	uuid, _, err := f.Accounts.ProfileAccount(ctx, Subject{UID: &uid}, "")
-	if errors.Is(err, mongo.ErrNoDocuments) || (err == nil && uuid == "") {
-		return "", ErrFollowTarget
+	absence, missing := fault.As[interface {
+		error
+		AccountAbsent() bool
+	}](err)
+	if missing && absence.AccountAbsent() || fault.Is(err, mongo.ErrNoDocuments) || (err == nil && uuid == "") {
+		return "", relations.ErrFollowTarget
 	}
 	return uuid, err
 }
 
 func (f *Feed) Change(ctx context.Context, actor, token string, uid int64, remove bool) error {
 	if actor == "" {
-		return ErrInvalidSession
+		return relations.ErrInvalidSession
 	}
 	var allowRemoval func() bool
 	if remove && f.Admission != nil {
@@ -84,7 +78,7 @@ func (f *Feed) Change(ctx context.Context, actor, token string, uid int64, remov
 	return f.Tx.Within(ctx, func(tx context.Context) error {
 		target, targetErr := f.Target(tx, uid)
 		if target == actor {
-			return ErrFollowSelf
+			return relations.ErrFollowSelf
 		}
 		_, restore, err := f.Locks.LockSession(tx, actor, token)
 		if err != nil {
@@ -94,7 +88,7 @@ func (f *Feed) Change(ctx context.Context, actor, token string, uid int64, remov
 			return targetErr
 		}
 		if allowRemoval != nil && !allowRemoval() {
-			return ErrOriginDenied
+			return relations.ErrOriginDenied
 		}
 		c := f.DB.Database().Collection("followings")
 		match := bson.M{"followerUuid": actor, "followingUuid": target}
@@ -109,14 +103,14 @@ func (f *Feed) Change(ctx context.Context, actor, token string, uid int64, remov
 				return err
 			}
 			if len(rows) != 1 {
-				return ErrFollowMissing
+				return relations.ErrFollowMissing
 			}
 			record := rows[0]
 			record["unfollowingReasonType"], record["unfollowingDateTime"], record["unfollowingEditDateTime"], record["unfollowingCreateTime"] = "normal", now, now, now
 			record["__v"] = 0
 			if _, err := f.DB.Database().Collection("unfollowings").InsertOne(tx, record); err != nil {
 				if mongo.IsDuplicateKeyError(err) {
-					return ErrFollowArchive
+					return relations.ErrFollowArchive
 				}
 				return err
 			}
@@ -126,12 +120,12 @@ func (f *Feed) Change(ctx context.Context, actor, token string, uid int64, remov
 				return err
 			}
 			if res.DeletedCount != 1 {
-				return ErrFollowMissing
+				return relations.ErrFollowMissing
 			}
 		} else {
 			err := c.FindOne(tx, match, options.FindOne().SetProjection(bson.M{"_id": 1})).Err()
 			if err == nil {
-				return ErrFollowExists
+				return relations.ErrFollowExists
 			}
 			if !errors.Is(err, mongo.ErrNoDocuments) {
 				return err

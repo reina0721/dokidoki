@@ -32,8 +32,8 @@
       ]
     },
     {
-      "id": "domains.relationships.http",
-      "register": "BindTimedHTTP",
+      "id": "domains.relationships.changes",
+      "register": "BindChanges",
       "requires": [
         {
           "name": "mongo.database",
@@ -56,14 +56,36 @@
           "to": "in.SessionLock"
         },
         {
-          "name": "profiles.read",
+          "name": "admission.policy",
           "range": "1.0",
-          "to": "in.Profiles"
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
         },
         {
-          "name": "profiles.relationship-privacy",
+          "name": "time.clock",
           "range": "1.0",
-          "to": "in.Privacy"
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Clock"
+        }
+      ],
+      "provides": [
+        {
+          "name": "relationships.changes",
+          "version": "1.0.0",
+          "from": "repo"
+        }
+      ]
+    },
+    {
+      "id": "domains.relationships.http",
+      "register": "RegisterMutations",
+      "requires": [
+        {
+          "name": "relationships.changes",
+          "range": "1.0",
+          "to": "in.Changes"
         },
         {
           "name": "sessionguard.decisions",
@@ -79,20 +101,6 @@
           "name": "webpolicy.json",
           "range": "1.0",
           "to": "in.JSON"
-        },
-        {
-          "name": "admission.policy",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Admission"
-        },
-        {
-          "name": "time.clock",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Clock"
         }
       ],
       "contributes": [
@@ -101,7 +109,65 @@
           "major": 1,
           "ids": [
             "POST /feed/following",
-            "POST /feed/unfollowing",
+            "POST /feed/unfollowing"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.relationships.pages",
+      "register": "BindPages",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "accounts.subject",
+          "range": "1.0",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "profiles.relationship-privacy",
+          "range": "1.0",
+          "to": "in.Privacy"
+        }
+      ],
+      "provides": [
+        {
+          "name": "relationships.pages",
+          "version": "1.0.0",
+          "from": "repo"
+        }
+      ]
+    },
+    {
+      "id": "domains.relationships.list-http",
+      "register": "RegisterLists",
+      "requires": [
+        {
+          "name": "relationships.pages",
+          "range": "1.0",
+          "to": "in.Pages"
+        },
+        {
+          "name": "sessionguard.cookies",
+          "range": "1.0",
+          "to": "in.Cookies"
+        },
+        {
+          "name": "webpolicy.json",
+          "range": "1.0",
+          "to": "in.JSON"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
             "GET /feed/stats",
             "GET /feed/following/list",
             "GET /feed/follower/list"

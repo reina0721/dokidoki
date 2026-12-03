@@ -3,13 +3,15 @@ package store
 import (
 	"context"
 	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/internal/relations"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/principals"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
-	"sync"
-	"testing"
-	"time"
 )
 
 type lockBarrier struct {
@@ -53,7 +55,7 @@ func TestCredentialRotationBetweenTargetReadAndRelationshipWrite(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	case err := <-done:
-		if !errors.Is(err, ErrInvalidSession) {
+		if !errors.Is(err, relations.ErrInvalidSession) {
 			t.Fatalf("stale relationship write %v", err)
 		}
 	}

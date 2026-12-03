@@ -1,21 +1,20 @@
 package relations
 
-import (
-	"context"
-	"errors"
+import "context"
 
-	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/internal/store"
-)
-
-type Store interface {
+type Changes interface {
 	Target(context.Context, int64) (string, error)
 	Change(context.Context, string, string, int64, bool) error
-	Stats(context.Context, string) (int64, int64, error)
-	List(context.Context, string, string, string, bool, int64, int64) (int64, []map[string]any, error)
 }
-type Feed struct{ Store Store }
+type Pages interface {
+	Target(context.Context, int64) (string, error)
+	Stats(context.Context, string) (int64, int64, error)
+	List(context.Context, string, string, string, bool, int64, int64) (int64, []Row, error)
+}
+type Mutations struct{ Store Changes }
+type Feed struct{ Store Pages }
 
-func (s *Feed) Target(ctx context.Context, uid int64) (string, error) {
+func (s *Mutations) Target(ctx context.Context, uid int64) (string, error) {
 	return s.Store.Target(ctx, uid)
 }
 
@@ -40,7 +39,7 @@ type Change struct {
 	Err    error
 }
 
-func (s *Feed) Follow(ctx context.Context, uuid, token string, uid int64, remove bool) Change {
+func (s *Mutations) Follow(ctx context.Context, uuid, token string, uid int64, remove bool) Change {
 	if uid <= 0 {
 		return Change{State: InvalidTarget, Remove: remove}
 	}
@@ -49,19 +48,19 @@ func (s *Feed) Follow(ctx context.Context, uuid, token string, uid int64, remove
 	switch {
 	case err == nil:
 		state = Changed
-	case errors.Is(err, store.ErrFollowSelf):
+	case failed(err, ErrFollowSelf):
 		state = Self
-	case errors.Is(err, store.ErrOriginDenied):
+	case failed(err, ErrOriginDenied):
 		state = OriginRejected
-	case errors.Is(err, store.ErrInvalidSession):
+	case failed(err, ErrInvalidSession):
 		state = SessionRejected
-	case errors.Is(err, store.ErrFollowTarget):
+	case failed(err, ErrFollowTarget):
 		state = TargetAbsent
-	case errors.Is(err, store.ErrFollowExists):
+	case failed(err, ErrFollowExists):
 		state = AlreadyFollowing
-	case errors.Is(err, store.ErrFollowMissing):
+	case failed(err, ErrFollowMissing):
 		state = NotFollowing
-	case errors.Is(err, store.ErrFollowArchive):
+	case failed(err, ErrFollowArchive):
 		state = ArchiveFailed
 	}
 	return Change{State: state, Remove: remove, Err: err}

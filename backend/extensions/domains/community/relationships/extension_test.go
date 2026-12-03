@@ -1,9 +1,10 @@
 package relationships
 
 import (
-	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"net/http"
 	"testing"
+
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 )
 
 type routeIDs struct{ routes []transport.Route }
@@ -26,8 +27,17 @@ func (g *passGuard) Protect(byUID bool, _ func(http.ResponseWriter), _ func(http
 	return func(http.ResponseWriter, *http.Request) {}
 }
 func TestRelationshipRoutesRetainFeedOwnership(t *testing.T) {
+	assertRelationshipRoutes(t, func(out *routeIDs, g *passGuard) error {
+		if err := RegisterMutations(HTTPInputs{Routes: out, Guard: g}); err != nil {
+			return err
+		}
+		return RegisterLists(ListInputs{Routes: out})
+	})
+}
+func assertRelationshipRoutes(t *testing.T, register func(*routeIDs, *passGuard) error) {
+	t.Helper()
 	out, g := new(routeIDs), new(passGuard)
-	if err := RegisterHTTP(out, Dependencies{Guard: g}); err != nil {
+	if err := register(out, g); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{"POST /feed/following", "POST /feed/unfollowing", "GET /feed/stats", "GET /feed/following/list", "GET /feed/follower/list"}

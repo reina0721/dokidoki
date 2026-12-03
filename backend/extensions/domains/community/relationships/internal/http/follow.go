@@ -2,11 +2,11 @@ package http
 
 import (
 	"context"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/internal/relations"
 	"math"
 	"net/http"
 
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/internal/relations"
 )
 
 type Subject = struct {
@@ -47,14 +47,16 @@ type Guard interface {
 	AllowTarget(http.ResponseWriter, *http.Request, Subject) bool
 	Protect(bool, func(http.ResponseWriter), func(http.ResponseWriter, *http.Request, Subject) (func(), bool)) http.HandlerFunc
 }
-type Actions interface {
+type Mutations interface {
 	Target(context.Context, int64) (string, error)
 	Follow(context.Context, string, string, int64, bool) relations.Change
+}
+type Pages interface {
 	Stats(context.Context, int64) relations.Totals
 	List(context.Context, string, string, int64, int64, int64, bool) relations.Page
 }
 
-func RegisterFollow(out transport.Routes, s Actions, auth Guard, cookies Cookies, codec JSON) error {
+func RegisterFollow(out transport.Routes, s Mutations, auth Guard, cookies Cookies, codec JSON) error {
 	preflight := func(w http.ResponseWriter, r *http.Request) (int64, bool) {
 		var body map[string]any
 		ok := codec.Read(w, r, &body)

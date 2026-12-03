@@ -27,7 +27,7 @@ func communityPageSize(q url.Values, cookies Cookies) int64 {
 	}
 	return int64(min(100, max(1, n)))
 }
-func RegisterLists(out transport.Routes, s Actions, cookies Cookies, codec JSON) error {
+func RegisterLists(out transport.Routes, s Pages, cookies Cookies, codec JSON) error {
 	if err := addRoute(out, "GET", "/feed/stats", func(w http.ResponseWriter, r *http.Request) {
 		uid, _ := cookies.DecimalPrefix(r.URL.Query().Get("targetUid"))
 		codec.Write(w, renderTotals(s.Stats(r.Context(), uid)))

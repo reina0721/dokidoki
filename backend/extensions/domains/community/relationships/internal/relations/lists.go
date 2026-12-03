@@ -1,11 +1,6 @@
 package relations
 
-import (
-	"context"
-	"errors"
-
-	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/internal/store"
-)
+import "context"
 
 type ReadState uint8
 
@@ -28,7 +23,7 @@ func (s *Feed) Stats(ctx context.Context, uid int64) Totals {
 		return Totals{State: InvalidPage}
 	}
 	target, err := s.Store.Target(ctx, uid)
-	if errors.Is(err, store.ErrFollowTarget) {
+	if failed(err, ErrFollowTarget) {
 		return Totals{State: MissingTarget}
 	}
 	if err != nil {
@@ -45,7 +40,7 @@ type Page struct {
 	State ReadState
 	Fans  bool
 	Count int64
-	Rows  []map[string]any
+	Rows  []Row
 }
 
 func (s *Feed) List(ctx context.Context, viewer, token string, uid, page, size int64, fans bool) Page {
@@ -54,7 +49,7 @@ func (s *Feed) List(ctx context.Context, viewer, token string, uid, page, size i
 		return result
 	}
 	target, err := s.Store.Target(ctx, uid)
-	if errors.Is(err, store.ErrFollowTarget) {
+	if failed(err, ErrFollowTarget) {
 		result.State = MissingTarget
 		return result
 	}
@@ -64,7 +59,7 @@ func (s *Feed) List(ctx context.Context, viewer, token string, uid, page, size i
 	}
 	count, rows, err := s.Store.List(ctx, target, viewer, token, fans, page, size)
 	switch {
-	case errors.Is(err, store.ErrFollowPrivate):
+	case failed(err, ErrFollowPrivate):
 		result.State = Private
 	case err != nil:
 		result.State = ReadFailed

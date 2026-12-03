@@ -35,15 +35,6 @@
 6	extensions/domains/community/feedgroups/internal/review/commands.go	Commands.Change	native use	go.mongodb.org/mongo-driver/v2/bson.M, go.mongodb.org/mongo-driver/v2/mongo.ErrNoDocuments
 6	extensions/domains/community/feedgroups/internal/review/commands.go	Store	native signature	go.mongodb.org/mongo-driver/v2/bson.M
 6	extensions/domains/community/feedgroups/internal/review/commands.go	Store	native use	go.mongodb.org/mongo-driver/v2/bson.M
-6	extensions/domains/community/relationships/extension.go	BindHTTP	native signature	go.mongodb.org/mongo-driver/v2/bson.M, go.mongodb.org/mongo-driver/v2/mongo.Database
-6	extensions/domains/community/relationships/extension.go	BindTimedHTTP	native signature	go.mongodb.org/mongo-driver/v2/bson.M, go.mongodb.org/mongo-driver/v2/mongo.Database
-6	extensions/domains/community/relationships/extension.go	Database	native signature	go.mongodb.org/mongo-driver/v2/mongo.Database
-6	extensions/domains/community/relationships/extension.go	Dependencies	native signature	go.mongodb.org/mongo-driver/v2/bson.M, go.mongodb.org/mongo-driver/v2/mongo.Database
-6	extensions/domains/community/relationships/extension.go	HTTPInputs	native signature	go.mongodb.org/mongo-driver/v2/bson.M, go.mongodb.org/mongo-driver/v2/mongo.Database
-6	extensions/domains/community/relationships/extension.go	Profiles	native signature	go.mongodb.org/mongo-driver/v2/bson.M
-6	extensions/domains/community/relationships/extension.go	RegisterHTTP	native signature	go.mongodb.org/mongo-driver/v2/bson.M, go.mongodb.org/mongo-driver/v2/mongo.Database
-6	extensions/domains/community/relationships/extension.go	RegisterRead	native signature	go.mongodb.org/mongo-driver/v2/mongo.Database
-6	extensions/domains/community/relationships/extension.json	domains.relationships.http	raw HTTP requirement	mongo.database
 6	extensions/domains/identity/accounts/api/accounts.go	Database	native signature	go.mongodb.org/mongo-driver/v2/mongo.Database
 6	extensions/domains/identity/accounts/api/accounts.go	Database	native use	go.mongodb.org/mongo-driver/v2/mongo.Database
 6	extensions/domains/identity/accounts/api/profile.go	ProfileProjection	native signature	go.mongodb.org/mongo-driver/v2/bson.M, go.mongodb.org/mongo-driver/v2/mongo.Pipeline
