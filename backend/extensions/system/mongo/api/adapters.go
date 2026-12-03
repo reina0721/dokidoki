@@ -11,7 +11,6 @@ import (
 
 // Adapters exposes driver helpers without opening a client.
 type Adapters struct {
-	Sequences
 	StableKeys
 }
 

@@ -107,7 +107,10 @@ func BindTimedRead(in ReadHTTPInputs) error {
 	return (httpapi.ReadHandlers{Service: service, Cookies: in.Cookies, JSON: in.JSON}).Register(in.Routes)
 }
 
-type Sequence = persistence.Sequence
+// Sequence allocates a supported KVID in the caller's transaction.
+type Sequence interface {
+	AllocateVideoID(context.Context) (int64, error)
+}
 
 type ManagementHTTPInputs struct {
 	Routes       transport.Routes
@@ -125,13 +128,12 @@ type ManagementHTTPInputs struct {
 	Cookies      Cookies
 	JSON         Codec
 	Audit        audit.Recorder
-	Sequence     Sequence
 	Clock        clock.Source
 	IndexIntents IndexIntents
 }
 
 func BindReliableManagement(in ManagementHTTPInputs) error {
-	writes := persistence.Writer{Clock: in.Clock, Sequence: persistence.SequenceFor(in.Sequence), DB: in.Database, Docs: in.Documents, Tx: in.Transactions, Accounts: in.Accounts, Profiles: in.Profiles}
+	writes := persistence.Writer{Clock: in.Clock, IDs: persistence.VideoIDs{DB: in.Database}, DB: in.Database, Docs: in.Documents, Tx: in.Transactions, Accounts: in.Accounts, Profiles: in.Profiles}
 	service := publication.Service{Intents: in.IndexIntents, Clock: in.Clock, Writes: writes, Queue: in.ReviewQueue, Index: in.Index, Validation: in.Validation, Tags: in.Tags, NewPartID: persistence.NewPartID, Log: in.Logger}
 	service.Audit = in.Audit
 	return (httpapi.ManagementHandlers{Service: service, Guard: in.Guard, Cookies: in.Cookies, JSON: in.JSON}).Register(in.Routes)
@@ -225,23 +227,10 @@ func BindManagementHTTP(routes transport.Routes, db Database, docs Documents, tx
 func BindManagementSources(routes transport.Routes, db Database, docs Documents, tx transaction.Transactor,
 	accounts Subjects, profiles UploaderProfiles, queue Queue, tags TagSnapshots, index IndexWriter, validator Validator,
 	log *slog.Logger, guard ManagementGuard, cookies Cookies, codec Codec, recorder audit.Recorder, sequence Sequence, source clock.Source) error {
-	return BindReliableManagement(ManagementHTTPInputs{
-		Routes:       routes,
-		Database:     db,
-		Documents:    docs,
-		Transactions: tx,
-		Accounts:     accounts,
-		Profiles:     profiles,
-		ReviewQueue:  queue,
-		Tags:         tags,
-		Index:        legacyProjection(index),
-		Validation:   validator,
-		Logger:       log,
-		Guard:        guard,
-		Cookies:      cookies,
-		JSON:         codec,
-		Audit:        recorder,
-		Sequence:     sequence,
-		Clock:        source,
-	})
+	if sequence == nil {
+		sequence = persistence.VideoIDs{DB: db}
+	}
+	writes := persistence.Writer{Clock: source, IDs: sequence, DB: db, Docs: docs, Tx: tx, Accounts: accounts, Profiles: profiles}
+	service := publication.Service{Clock: source, Writes: writes, Queue: queue, Index: legacyProjection(index), Validation: validator, Tags: tags, NewPartID: persistence.NewPartID, Log: log, Audit: recorder}
+	return (httpapi.ManagementHandlers{Service: service, Guard: guard, Cookies: cookies, JSON: codec}).Register(routes)
 }

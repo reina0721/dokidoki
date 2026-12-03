@@ -42,7 +42,34 @@ func (check uploaderCheckFunc) CheckUploader(ctx context.Context, uuid string) e
 }
 func writer(db *mongo.Database) Writer {
 	adapters := mongoadapters.ForDatabase(db)
-	return Writer{Sequence: adapters, DB: adapters, Docs: adapters, Tx: adapters, Accounts: transactionAccount{}, Profiles: transactionAccount{}}
+	return Writer{IDs: VideoIDs{DB: adapters}, DB: adapters, Docs: adapters, Tx: adapters, Accounts: transactionAccount{}, Profiles: transactionAccount{}}
+}
+
+type allocateID func(context.Context) (int64, error)
+
+func (allocate allocateID) AllocateVideoID(ctx context.Context) (int64, error) { return allocate(ctx) }
+
+func TestReplacementIDSourceRunsInsideSubmission(t *testing.T) {
+	ctx, db := mongotest.MongoDatabase(t, 0)
+	w := writer(db)
+	for _, id := range []int64{42, 0, maxVideoID + 1, 71} {
+		calls := 0
+		w.IDs = allocateID(func(tx context.Context) (int64, error) {
+			calls++
+			session := mongo.SessionFromContext(tx)
+			if session == nil || !session.TransactionRunning() || session.Client() != db.Client() {
+				t.Fatal("ID source escaped the caller transaction")
+			}
+			return id, nil
+		})
+		got, err := w.SaveVideoUpload(ctx, 6, "current", publication.Submission{Title: "replacement"})
+		if calls != 1 || (id == 71 && (got != id || err != nil)) || (id != 71 && !errors.Is(err, publication.ErrVideoID)) {
+			t.Fatal(id, got, calls, err)
+		}
+	}
+	if n, err := db.Collection("videos").CountDocuments(ctx, bson.M{}); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
 }
 
 func TestSequenceRestoresFromBothCollectionsAndRollsBackFailedUpload(t *testing.T) {
@@ -95,7 +122,6 @@ func TestSequenceRestoresFromBothCollectionsAndRollsBackFailedUpload(t *testing.
 		seen[got.id] = true
 	}
 	// The old embedding continues from the same stored sequence.
-	w.Sequence = SequenceFor(nil)
 	for _, skip := range []int64{42, 233, 404, 2233, 10388, 10492, 114514} {
 		_, err := db.Collection("sequence-values").UpdateOne(ctx, bson.M{"_id": "video"}, bson.M{"$set": bson.M{"sequenceValue": skip - 1}})
 		if err != nil {

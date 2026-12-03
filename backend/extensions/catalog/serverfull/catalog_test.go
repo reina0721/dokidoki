@@ -281,10 +281,7 @@ func TestFullPrimitiveConsumers(t *testing.T) {
 		capability, provider string
 		consumers            []string
 	}{
-		{"mongo.sequence@1", "system.mongo.adapters", []string{
-			"domains.videos.management-http",
-		}},
-		{"mongo.stable-key@1", "system.mongo.adapters", []string{
+				{"mongo.stable-key@1", "system.mongo.adapters", []string{
 			"domains.feedgroups.http",
 			"domains.history.http",
 			"domains.history.watch",

@@ -34,7 +34,9 @@ type UploaderProfiles interface {
 }
 
 type Writer struct {
-	Sequence Sequence
+	IDs interface {
+		AllocateVideoID(context.Context) (int64, error)
+	}
 	Clock    clock.Source
 	DB       Database
 	Docs     Documents
@@ -65,9 +67,12 @@ func (w Writer) SaveVideoUpload(ctx context.Context, uid int64, token string, su
 		if err != nil {
 			return err
 		}
-		id, err = nextVideoID(tx, w.DB.Database(), w.Sequence)
+		id, err = w.IDs.AllocateVideoID(tx)
 		if err != nil {
 			return err
+		}
+		if id < 1 || id > maxVideoID || reservedVideoID(id) {
+			return publication.ErrVideoID
 		}
 
 		document["videoId"], document["uploaderId"], document["uploaderUUID"] = id, uid, uuid

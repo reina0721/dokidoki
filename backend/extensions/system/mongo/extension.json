@@ -102,11 +102,6 @@
           "from": "result.Adapters"
         },
         {
-          "name": "mongo.sequence",
-          "version": "1.0.0",
-          "from": "result.Sequences"
-        },
-        {
           "name": "mongo.stable-key",
           "version": "1.0.0",
           "from": "result.StableKeys"
