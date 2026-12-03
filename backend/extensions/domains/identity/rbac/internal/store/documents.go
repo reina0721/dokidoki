@@ -1,44 +1,44 @@
 package store
 
 type RBACPath struct {
-	ID             any     `bson:"_id,omitempty" json:"_id,omitempty"`
-	Version        *int    `bson:"__v,omitempty" json:"__v,omitempty"`
-	UUID           string  `bson:"apiPathUuid" json:"apiPathUuid"`
-	Path           string  `bson:"apiPath" json:"apiPath"`
-	Type           *string `bson:"apiPathType,omitempty" json:"apiPathType,omitempty"`
-	Color          *string `bson:"apiPathColor,omitempty" json:"apiPathColor,omitempty"`
-	Description    *string `bson:"apiPathDescription,omitempty" json:"apiPathDescription,omitempty"`
-	Creator        string  `bson:"creatorUuid" json:"creatorUuid"`
-	Editor         string  `bson:"lastEditorUuid" json:"lastEditorUuid"`
-	Created        int64   `bson:"createDateTime" json:"createDateTime"`
-	Edited         int64   `bson:"editDateTime" json:"editDateTime"`
-	IsAssignedOnce *bool   `bson:"isAssignedOnce,omitempty" json:"isAssignedOnce,omitempty"`
+	ID             any     `bson:"_id,omitempty"`
+	Version        *int    `bson:"__v,omitempty"`
+	UUID           string  `bson:"apiPathUuid"`
+	Path           string  `bson:"apiPath"`
+	Type           *string `bson:"apiPathType,omitempty"`
+	Color          *string `bson:"apiPathColor,omitempty"`
+	Description    *string `bson:"apiPathDescription,omitempty"`
+	Creator        string  `bson:"creatorUuid"`
+	Editor         string  `bson:"lastEditorUuid"`
+	Created        int64   `bson:"createDateTime"`
+	Edited         int64   `bson:"editDateTime"`
+	IsAssignedOnce *bool   `bson:"isAssignedOnce,omitempty"`
 }
 
 type RBACRole struct {
-	ID          any         `bson:"_id,omitempty" json:"_id,omitempty"`
-	Version     *int        `bson:"__v,omitempty" json:"__v,omitempty"`
-	UUID        string      `bson:"roleUuid" json:"roleUuid"`
-	Name        string      `bson:"roleName" json:"roleName"`
-	Type        *string     `bson:"roleType,omitempty" json:"roleType,omitempty"`
-	Color       *string     `bson:"roleColor,omitempty" json:"roleColor,omitempty"`
-	Description *string     `bson:"roleDescription,omitempty" json:"roleDescription,omitempty"`
-	Permissions []string    `bson:"apiPathPermissions" json:"apiPathPermissions"`
-	Creator     string      `bson:"creatorUuid" json:"creatorUuid"`
-	Editor      string      `bson:"lastEditorUuid" json:"lastEditorUuid"`
-	Created     int64       `bson:"createDateTime" json:"createDateTime"`
-	Edited      int64       `bson:"editDateTime" json:"editDateTime"`
-	Paths       *[]RBACPath `bson:"apiPathList,omitempty" json:"apiPathList,omitempty"`
+	ID          any         `bson:"_id,omitempty"`
+	Version     *int        `bson:"__v,omitempty"`
+	UUID        string      `bson:"roleUuid"`
+	Name        string      `bson:"roleName"`
+	Type        *string     `bson:"roleType,omitempty"`
+	Color       *string     `bson:"roleColor,omitempty"`
+	Description *string     `bson:"roleDescription,omitempty"`
+	Permissions []string    `bson:"apiPathPermissions"`
+	Creator     string      `bson:"creatorUuid"`
+	Editor      string      `bson:"lastEditorUuid"`
+	Created     int64       `bson:"createDateTime"`
+	Edited      int64       `bson:"editDateTime"`
+	Paths       *[]RBACPath `bson:"apiPathList,omitempty"`
 }
 
 type RBACUserRoles struct {
-	ID       any        `bson:"_id,omitempty" json:"_id,omitempty"`
-	UID      int64      `bson:"uid" json:"uid"`
-	UUID     string     `bson:"uuid" json:"uuid"`
-	Username *string    `bson:"username" json:"username,omitempty"`
-	Nickname *string    `bson:"userNickname" json:"userNickname,omitempty"`
-	Avatar   *string    `bson:"avatar" json:"avatar,omitempty"`
-	Roles    []RBACRole `bson:"roles" json:"roles"`
+	ID       any        `bson:"_id,omitempty"`
+	UID      int64      `bson:"uid"`
+	UUID     string     `bson:"uuid"`
+	Username *string    `bson:"username"`
+	Nickname *string    `bson:"userNickname"`
+	Avatar   *string    `bson:"avatar"`
+	Roles    []RBACRole `bson:"roles"`
 }
 
 // Search describes the filters and paging passed to the two RBAC collection queries.

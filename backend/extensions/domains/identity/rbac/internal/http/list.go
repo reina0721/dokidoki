@@ -62,13 +62,13 @@ func (h Handler) list(roles bool) http.HandlerFunc {
 }
 func (s Handler) listResult(ctx context.Context, q store.RBACSearch, roles bool) Response {
 	if roles {
-		return pageReply(result.Search(ctx, q, s.Store.ListRoles), "RBAC 角色")
+		return pageReply(result.Search(ctx, q, s.Store.ListRoles), "RBAC 角色", projectRole)
 	}
-	return pageReply(result.Search(ctx, q, s.Store.ListPaths), "RBAC API 路径")
+	return pageReply(result.Search(ctx, q, s.Store.ListPaths), "RBAC API 路径", projectPath)
 }
-func pageReply[T any](page result.Page[T], kind string) Response {
+func pageReply[T, U any](page result.Page[T], kind string, project func(T) U) Response {
 	if page.State != result.Found {
 		return Response{Message: "获取 " + kind + " 失败，获取数据失败"}
 	}
-	return Response{Success: true, Message: "查询 RBAC API 路径成功", Count: &page.Count, Result: page.Rows}
+	return Response{Success: true, Message: "查询 RBAC API 路径成功", Count: &page.Count, Result: projectRows(page.Rows, project)}
 }

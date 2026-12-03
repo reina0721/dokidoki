@@ -24,7 +24,7 @@ func decisionReply(d result.Decision) Response {
 	case result.RoleCreated:
 		r.Message = "创建 RBAC 角色成功"
 		r.Success = true
-		r.Result = d.Role
+		r.Result = projectRole(*d.Role)
 	case result.RoleDeleteFailed:
 		r.Message = "删除 RBAC 角色失败，数据插入失败"
 	case result.RoleDeleted:
@@ -37,7 +37,7 @@ func decisionReply(d result.Decision) Response {
 	case result.PermissionsUpdated:
 		r.Message = "为角色更新 API 路径权限成功"
 		r.Success = true
-		r.Result = d.Role
+		r.Result = projectRole(*d.Role)
 	case result.PathMissing:
 		r.Message = "创建 RBAC API 路径时出错，未知错误"
 	case result.PathWriteFailed, result.PathIDUnavailable:
@@ -45,7 +45,7 @@ func decisionReply(d result.Decision) Response {
 	case result.PathCreated:
 		r.Message = "创建 RBAC API 路径成功"
 		r.Success = true
-		r.Result = d.Path
+		r.Result = projectPath(*d.Path)
 	case result.PathAssigned:
 		r.Message = "删除 RBAC API 路径失败，该 API 路径已经被绑定到一个角色，请先将其从角色中移出才能删除。"
 		r.IsAssigned = new(true)
@@ -70,7 +70,7 @@ func decisionReply(d result.Decision) Response {
 	case result.UserRead:
 		r.Message = "通过 UID 获取一个用户的角色成功"
 		r.Success = true
-		r.Result = d.User
+		r.Result = projectUser(*d.User)
 	}
 	return r
 }
