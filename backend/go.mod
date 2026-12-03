@@ -2,6 +2,9 @@ module github.com/reina0721/dokidoki/backend
 
 go 1.27.4
 
+// Release evidence includes copies of generated Go bindings for older hosts.
+ignore ./dist
+
 require (
 	github.com/aws/aws-sdk-go-v2 v1.49.0
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.7
