@@ -23,28 +23,27 @@ type Input struct {
 	Type, Color, Description *string
 }
 
-func CreatePath(s Commands, ctx context.Context, actor string, in Input, wall clock.Source, bytes io.Reader) result.Reply {
+func CreatePath(s Commands, ctx context.Context, actor string, in Input, wall clock.Source, bytes io.Reader) result.Decision {
 	if in.Path == "" {
-		return result.Reply{Disposition: audit.Denied, Message: "创建 RBAC API 路径时出错，未知错误"}
+		return result.Decision{Disposition: audit.Denied, Code: result.PathMissing}
 	}
 	now := clock.Now(wall).UnixMilli()
 	id, err := uuid.NewRandomFromReader(entropy.Reader(bytes))
 	if err != nil {
-		return result.Reply{Disposition: audit.Failed, Message: "创建 RBAC API 路径失败，数据插入失败"}
+		return result.Decision{Disposition: audit.Failed, Cause: err, Code: result.PathIDUnavailable}
 	}
 	path := store.RBACPath{UUID: id.String(), Path: in.Path, Type: in.Type, Color: in.Color, Description: in.Description, Created: now, Edited: now, Creator: actor, Editor: actor}
 	created, err := s.CreatePath(ctx, path)
 	if err != nil {
-		return result.Reply{Disposition: audit.WriteFailure(err), Message: "创建 RBAC API 路径失败，数据插入失败"}
+		return result.Decision{Disposition: audit.WriteFailure(err), Cause: err, Code: result.PathWriteFailed}
 	}
 	assigned := false
 	created.IsAssignedOnce = &assigned
-	return result.Reply{Disposition: audit.Succeeded, Success: true, Message: "创建 RBAC API 路径成功", Result: created}
+	return result.Decision{Disposition: audit.Succeeded, Code: result.PathCreated, Path: &created}
 }
 
-func DeletePath(s Commands, ctx context.Context, _ string, in Input) result.Reply {
-	assigned := false
-	resp := result.Reply{IsAssigned: &assigned}
+func DeletePath(s Commands, ctx context.Context, _ string, in Input) result.Decision {
+	resp := result.Decision{}
 	var err error
 	resp.Disposition = audit.Unconfirmed
 	if repository, ok := s.(interface {
@@ -62,13 +61,12 @@ func DeletePath(s Commands, ctx context.Context, _ string, in Input) result.Repl
 	switch {
 	case fault.Is(err, store.ErrRBACAssigned):
 		resp.Disposition = audit.Denied
-		assigned = true
-		resp.Message = "删除 RBAC API 路径失败，该 API 路径已经被绑定到一个角色，请先将其从角色中移出才能删除。"
+		resp.Code = result.PathAssigned
 	case err != nil:
 		resp.Disposition = audit.WriteFailure(err)
-		resp.Message = "删除 RBAC API 路径失败，数据删除失败"
+		resp.Cause, resp.Code = err, result.PathDeleteFailed
 	default:
-		resp.Success, resp.Message = true, "删除 RBAC API 路径成功"
+		resp.Code = result.PathDeleted
 	}
 	return resp
 }

@@ -1,10 +1,13 @@
 package roles
 
-import "testing"
+import (
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/internal/result"
+	"testing"
+)
 
 func TestMissingIdentityDoesNotWrite(t *testing.T) {
 	r := CreateRole(nil, t.Context(), "actor", Input{}, nil, nil)
-	if r.Success || r.Message != "创建 RBAC 角色时出错，未知错误" {
+	if r.Code != result.RoleNameMissing {
 		t.Fatal(r)
 	}
 }

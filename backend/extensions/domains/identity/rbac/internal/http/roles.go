@@ -10,13 +10,13 @@ import (
 func (h Handler) roles() []route {
 	return []route{
 		{"POST", "/rbac/createRbacRole", rbacBody(h, audit.Define("rbac.role.create"), h.denied("创建 RBAC 角色"), h.PrepareRBACCreateRole, func(ctx context.Context, actor string, in roleInput) Response {
-			return roles.CreateRole(h.Store, ctx, actor, roles.Input(in), h.Clock, h.Bytes)
+			return decisionReply(roles.CreateRole(h.Store, ctx, actor, roles.Input(in), h.Clock, h.Bytes))
 		})},
 		{"DELETE", "/rbac/deleteRbacRole", rbacBody(h, audit.Define("rbac.role.delete"), h.denied("删除 RBAC 角色"), PrepareRBACDeleteRole, func(ctx context.Context, actor string, in roleInput) Response {
-			return roles.DeleteRole(h.Store, ctx, actor, roles.Input(in))
+			return decisionReply(roles.DeleteRole(h.Store, ctx, actor, roles.Input(in)))
 		})},
 		{"POST", "/rbac/updateApiPathPermissionsForRole", rbacBody(h, audit.Define("rbac.role.permissions"), h.denied("为角色更新 API 路径权限"), PrepareRBACPermissions, func(ctx context.Context, actor string, in roleInput) Response {
-			return roles.SetPermissions(h.Store, ctx, actor, roles.Input(in), h.Clock)
+			return decisionReply(roles.SetPermissions(h.Store, ctx, actor, roles.Input(in), h.Clock))
 		})},
 		{"GET", "/rbac/getRbacRole", h.read("获取 RBAC 角色", h.list(true))},
 	}

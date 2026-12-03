@@ -22,31 +22,31 @@ type Input struct {
 	Roles []string
 }
 
-func SetUserRoles(s Commands, ctx context.Context, actor string, in Input, wall clock.Source) result.Reply {
+func SetUserRoles(s Commands, ctx context.Context, actor string, in Input, wall clock.Source) result.Decision {
 	if in.UUID == "" && (in.UID == nil || *in.UID == 0) {
-		return result.Reply{Disposition: audit.Denied, Message: "管理员更新用户角色失败，未找到用户 UUID"}
+		return result.Decision{Disposition: audit.Denied, Code: result.SubjectMissing}
 	}
 	err := s.SetUserRoles(ctx, store.Subject{UUID: in.UUID, UID: in.UID}, in.Roles, clock.Now(wall).UnixMilli())
 	if fault.Is(err, store.ErrRBACReference) {
-		return result.Reply{Disposition: audit.Denied, Message: "管理员更新用户角色失败，检查角色未通过，可能是因为将一个不存在的角色绑定给用户"}
+		return result.Decision{Disposition: audit.Denied, Code: result.GrantRoleUnknown}
 	}
 	if err != nil {
 		outcome := audit.WriteFailure(err)
 		if fault.Is(err, mongo.ErrNoDocuments) {
 			outcome = audit.Denied
 		}
-		return result.Reply{Disposition: outcome, Message: "管理员更新用户角色失败，更新失败"}
+		return result.Decision{Disposition: outcome, Cause: err, Code: result.GrantWriteFailed}
 	}
-	return result.Reply{Disposition: audit.Succeeded, Success: true, Message: "管理员更新用户角色成功"}
+	return result.Decision{Disposition: audit.Succeeded, Code: result.GrantsUpdated}
 }
 
-func UserRoles(s Commands, ctx context.Context, uid int64, valid bool) result.Reply {
+func UserRoles(s Commands, ctx context.Context, uid int64, valid bool) result.Decision {
 	if !valid {
-		return result.Reply{Message: "通过 UID 获取一个用户的角色失败，查询数据失败"}
+		return result.Decision{Code: result.InvalidLookupUID}
 	}
 	user, err := s.UserRoles(ctx, uid)
 	if err != nil {
-		return result.Reply{Message: "通过 UID 获取一个用户的角色失败，查询数据失败"}
+		return result.Decision{Code: result.UserLookupFailed, Cause: err}
 	}
-	return result.Reply{Success: true, Message: "通过 UID 获取一个用户的角色成功", Result: user}
+	return result.Decision{Code: result.UserRead, User: &user}
 }

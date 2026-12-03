@@ -26,24 +26,24 @@ type Input struct {
 	Permissions              []string
 }
 
-func CreateRole(s Commands, ctx context.Context, actor string, in Input, wall clock.Source, bytes io.Reader) result.Reply {
+func CreateRole(s Commands, ctx context.Context, actor string, in Input, wall clock.Source, bytes io.Reader) result.Decision {
 	if in.Name == "" {
-		return result.Reply{Disposition: audit.Denied, Message: "创建 RBAC 角色时出错，未知错误"}
+		return result.Decision{Disposition: audit.Denied, Code: result.RoleNameMissing}
 	}
 	now, version := clock.Now(wall).UnixMilli(), 0
 	id, err := uuid.NewRandomFromReader(entropy.Reader(bytes))
 	if err != nil {
-		return result.Reply{Disposition: audit.Failed, Message: "创建 RBAC 角色失败，数据插入失败"}
+		return result.Decision{Disposition: audit.Failed, Cause: err, Code: result.RoleIDUnavailable}
 	}
 	role := store.RBACRole{UUID: id.String(), Name: in.Name, Type: in.Type, Color: in.Color, Description: in.Description, Permissions: []string{}, Version: &version, Created: now, Edited: now, Creator: actor, Editor: actor}
 	created, err := s.CreateRole(ctx, role)
 	if err != nil {
-		return result.Reply{Disposition: audit.WriteFailure(err), Message: "创建 RBAC 角色失败，数据插入失败"}
+		return result.Decision{Disposition: audit.WriteFailure(err), Cause: err, Code: result.RoleWriteFailed}
 	}
-	return result.Reply{Disposition: audit.Succeeded, Success: true, Message: "创建 RBAC 角色成功", Result: created}
+	return result.Decision{Disposition: audit.Succeeded, Code: result.RoleCreated, Role: &created}
 }
 
-func DeleteRole(s Commands, ctx context.Context, _ string, in Input) result.Reply {
+func DeleteRole(s Commands, ctx context.Context, _ string, in Input) result.Decision {
 	outcome := audit.Unconfirmed
 	var err error
 	if repository, ok := s.(interface {
@@ -59,22 +59,22 @@ func DeleteRole(s Commands, ctx context.Context, _ string, in Input) result.Repl
 		err = s.DeleteRole(ctx, in.Name)
 	}
 	if err != nil {
-		return result.Reply{Disposition: audit.WriteFailure(err), Message: "删除 RBAC 角色失败，数据插入失败"}
+		return result.Decision{Disposition: audit.WriteFailure(err), Cause: err, Code: result.RoleDeleteFailed}
 	}
-	return result.Reply{Disposition: outcome, Success: true, Message: "删除 RBAC 角色成功"}
+	return result.Decision{Disposition: outcome, Code: result.RoleDeleted}
 }
 
-func SetPermissions(s Commands, ctx context.Context, actor string, in Input, wall clock.Source) result.Reply {
+func SetPermissions(s Commands, ctx context.Context, actor string, in Input, wall clock.Source) result.Decision {
 	role, err := s.SetPermissions(ctx, in.Name, actor, in.Permissions, clock.Now(wall).UnixMilli())
 	if fault.Is(err, store.ErrRBACReference) {
-		return result.Reply{Disposition: audit.Denied, Message: "为角色更新 API 路径权限失败，检查 API 路径未通过，可能是因为将一个不存在的路径添加到角色中"}
+		return result.Decision{Disposition: audit.Denied, Code: result.PermissionPathUnknown}
 	}
 	if err != nil {
 		outcome := audit.WriteFailure(err)
 		if fault.Is(err, mongo.ErrNoDocuments) {
 			outcome = audit.Denied
 		}
-		return result.Reply{Disposition: outcome, Message: "为角色更新 API 路径权限失败，更新失败"}
+		return result.Decision{Disposition: outcome, Cause: err, Code: result.PermissionWriteFailed}
 	}
-	return result.Reply{Disposition: audit.Succeeded, Success: true, Message: "为角色更新 API 路径权限成功", Result: role}
+	return result.Decision{Disposition: audit.Succeeded, Code: result.PermissionsUpdated, Role: &role}
 }

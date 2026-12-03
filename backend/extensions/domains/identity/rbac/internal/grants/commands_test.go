@@ -1,10 +1,13 @@
 package grants
 
-import "testing"
+import (
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/internal/result"
+	"testing"
+)
 
 func TestMissingIdentityDoesNotWrite(t *testing.T) {
 	r := SetUserRoles(nil, t.Context(), "actor", Input{}, nil)
-	if r.Success || r.Message != "管理员更新用户角色失败，未找到用户 UUID" {
+	if r.Code != result.SubjectMissing {
 		t.Fatal(r)
 	}
 }

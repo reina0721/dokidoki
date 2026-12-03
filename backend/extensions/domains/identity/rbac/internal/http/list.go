@@ -3,6 +3,7 @@ package endpoint
 import (
 	"context"
 	"github.com/ggicci/httpin/core"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/internal/result"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/internal/store"
 	"maps"
 	"math"
@@ -60,23 +61,14 @@ func (h Handler) list(roles bool) http.HandlerFunc {
 	}
 }
 func (s Handler) listResult(ctx context.Context, q store.RBACSearch, roles bool) Response {
-	name := "RBAC API 路径"
 	if roles {
-		name = "RBAC 角色"
+		return pageReply(result.Search(ctx, q, s.Store.ListRoles), "RBAC 角色")
 	}
-	if q.Page < 1 || q.PageSize < 1 || q.PageSize > 100 || q.Page-1 > math.MaxInt64/q.PageSize {
-		return Response{Message: "获取 " + name + " 失败，获取数据失败"}
+	return pageReply(result.Search(ctx, q, s.Store.ListPaths), "RBAC API 路径")
+}
+func pageReply[T any](page result.Page[T], kind string) Response {
+	if page.State != result.Found {
+		return Response{Message: "获取 " + kind + " 失败，获取数据失败"}
 	}
-	var result any
-	var count int64
-	var err error
-	if roles {
-		result, count, err = s.Store.ListRoles(ctx, q)
-	} else {
-		result, count, err = s.Store.ListPaths(ctx, q)
-	}
-	if err != nil || count == 0 {
-		return Response{Message: "获取 " + name + " 失败，获取数据失败"}
-	}
-	return Response{Success: true, Message: "查询 RBAC API 路径成功", Count: &count, Result: result}
+	return Response{Success: true, Message: "查询 RBAC API 路径成功", Count: &page.Count, Result: page.Rows}
 }
