@@ -6,11 +6,8 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/rules"
 )
 
-type Store interface {
-	List(context.Context, string, BlockListQuery) ([]map[string]any, int64, error)
-}
 type Query struct {
-	Store    Store
+	Store    Reader
 	Identity rules.Identity
 }
 
@@ -27,7 +24,7 @@ const (
 type Page struct {
 	State State
 	Count int64
-	Rows  []map[string]any
+	Rows  []Entry
 	Err   error
 }
 
@@ -42,9 +39,9 @@ func (b Query) List(ctx context.Context, uuid, token string, q BlockListQuery) P
 	if _, ok := rules.Limit(q.Type); !ok {
 		return Page{State: InvalidKind}
 	}
-	rows, count, err := b.Store.List(ctx, uuid, q)
+	result, err := b.Store.Page(ctx, Window{Owner: uuid, Kind: string(q.Type), Page: q.Page, Size: q.PageSize})
 	if err != nil {
 		return Page{State: ReadFailed, Err: err}
 	}
-	return Page{State: Listed, Count: count, Rows: rows}
+	return Page{State: Listed, Count: result.Count, Rows: result.Items}
 }

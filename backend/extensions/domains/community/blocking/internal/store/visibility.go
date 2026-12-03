@@ -3,8 +3,9 @@ package store
 import (
 	"context"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/api"
 
-	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/visibility"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/store/visibility"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
@@ -31,4 +32,11 @@ func (v Visibility) DanmakuFilter(c context.Context, uid int64, h string) (mongo
 }
 func (v Visibility) CommentFilter(c context.Context, uuid, token string) (mongo.Pipeline, bson.M, error) {
 	return v.filter(c, visibility.BlockComments, visibility.BlockViewer{UUID: uuid, Token: token})
+}
+
+func (v Visibility) ForHint(ctx context.Context, uid int64, hint string) (api.RuleSet, error) {
+	return visibility.Facts(ctx, v.DB.Database(), v.Accounts, visibility.BlockHomepage, visibility.BlockViewer{UID: uid, BootstrapHint: hint}, v.Observer)
+}
+func (v Visibility) ForSession(ctx context.Context, uuid, token string) (api.RuleSet, error) {
+	return visibility.Facts(ctx, v.DB.Database(), v.Accounts, visibility.BlockComments, visibility.BlockViewer{UUID: uuid, Token: token}, v.Observer)
 }

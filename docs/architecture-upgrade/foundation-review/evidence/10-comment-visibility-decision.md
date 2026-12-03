@@ -5,7 +5,7 @@
 ## 已确认的代码路径
 
 1. `GET /video/comment` 可以匿名读取。有完整会话输入时，评论用例会先做会话校验；这一步遇到错误就返回既有“用户校验未通过”响应。内置 Mongo 账户提供者只在查询成功且唯一匹配时才返回肯定裁决。[评论用例](../../../../backend/extensions/domains/video/comments/internal/discussion/list.go) · [账户会话实现](../../../../backend/extensions/domains/identity/accounts/internal/store/session_check.go)
-2. 第一次校验成功后，`domains.comments.read` 通过 `blocking.visibility@1` 取得评论过滤管线。屏蔽扩展会再次询问会话提供者。旧候选在这一步只检查布尔值。当前候选要求布尔裁决为真且没有错误，两项均满足后才读取该账户的屏蔽规则。首轮校验的拒绝分支和匿名调用均不经过这个组合。[读取端](../../../../backend/extensions/domains/video/comments/internal/persistence/list.go) · [二次裁决](../../../../backend/extensions/domains/community/blocking/internal/visibility/viewer.go)
+2. 第一次校验成功后，`domains.comments.read` 通过 `blocking.visibility@1` 取得评论过滤管线。屏蔽扩展会再次询问会话提供者。旧候选在这一步只检查布尔值。当前候选要求布尔裁决为真且没有错误，两项均满足后才读取该账户的屏蔽规则。首轮校验的拒绝分支和匿名调用均不经过这个组合。[读取端](../../../../backend/extensions/domains/video/comments/internal/persistence/list.go) · [二次裁决](../../../../backend/extensions/domains/community/blocking/internal/store/visibility/viewer.go)
 3. 屏蔽端口已能传递错误。二次校验将错误传回时，评论用例复用原查询失败分支，HTTP 200、`success:false`、计数 0、空列表，且不发起后续屏蔽规则查询与评论聚合。旧候选下，相同组合仍可能返回成功的个性化列表。回切演练使用内置提供者。[过滤端口](../../../../backend/extensions/domains/community/blocking/internal/store/visibility.go) · [公开契约](../../../distill-spec.md)
 
 ## 方案记录

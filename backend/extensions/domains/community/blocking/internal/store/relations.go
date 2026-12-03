@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/visibility"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/store/visibility"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"

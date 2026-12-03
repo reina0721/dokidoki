@@ -2,15 +2,28 @@ package http
 
 import (
 	"context"
+	"encoding/json"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/list"
 )
 
 type BlockListReply struct {
-	Success        bool              `json:"success"`
-	Message        string            `json:"message"`
-	BlocklistCount *int64            `json:"blocklistCount,omitempty"`
-	Result         *[]map[string]any `json:"result,omitempty"`
+	Success        bool          `json:"success"`
+	Message        string        `json:"message"`
+	BlocklistCount *int64        `json:"blocklistCount,omitempty"`
+	Result         *[]entryReply `json:"result,omitempty"`
+}
+
+type entryReply struct {
+	ID       json.Marshaler `json:"_id,omitempty"`
+	Avatar   json.Marshaler `json:"avatar,omitempty"`
+	Created  json.Marshaler `json:"createDateTime,omitempty"`
+	Tag      json.Marshaler `json:"tag,omitempty"`
+	Kind     json.Marshaler `json:"type,omitempty"`
+	UID      json.Marshaler `json:"uid,omitempty"`
+	Nickname json.Marshaler `json:"userNickname,omitempty"`
+	Username json.Marshaler `json:"username,omitempty"`
+	Value    json.Marshaler `json:"value,omitempty"`
 }
 
 func renderList(ctx context.Context, p list.Page) BlockListReply {
@@ -33,7 +46,14 @@ func renderList(ctx context.Context, p list.Page) BlockListReply {
 		result = transport.Succeeded
 		r.Success = true
 		r.Message = "获取黑名单成功，长度为零"
-		r.Result = &p.Rows
+		var rows []entryReply
+		if p.Rows != nil {
+			rows = make([]entryReply, len(p.Rows))
+			for i, row := range p.Rows {
+				rows[i] = entryReply(row)
+			}
+		}
+		r.Result = &rows
 		if p.Count > 0 {
 			r.Message = "获取黑名单成功"
 			r.BlocklistCount = &p.Count

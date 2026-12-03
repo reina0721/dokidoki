@@ -4,6 +4,7 @@
 
 | 所有者 | 存储边界 | 实测 |
 | --- | --- | --- |
+| 屏蔽列表 | `blocking.list-page@1` 提供分页计数和带标签或资料的结果；`blocking.content-policy@1` 和 `blocking.relations@1` 提供查看者的业务事实 | 7 个真实边界分支及同库回切，24.40 秒 |
 | 动态时间线 | `domains.feed.http` 从 `feed.content-page@1` 取计数与页面。默认的 `domains.feedmongo.read` 在同一条聚合中完成匹配与关联 | 见下方 |
 
 ## 动态时间线
@@ -13,3 +14,9 @@
 `TestFeedReplacesMongoReadModelAndDropsDriver` 将整个 `feedmongo` 与系统 Mongo 叶从临时模块移出。故意注入依赖的反例先失败，独立提供方随后冷编译，实际监听 HTTP 并对八个会话、页码、分组和资料缺失分支按字节比对，最后重启原生程序读取同一数据库。`TestDomainExpressionPhysicalRemoval/feed` 检查原生产程序包含当前域文案，整域移除后幸存路由仍能响应。表达清单从实际的 HTTP 贡献解析，覆盖原有 20 项。
 
 隔离候选上述两项分别耗时 29.49 秒和 34.46 秒。生产工作树的真实动态读取及回切耗时 33.88 秒，表达删叶耗时 46.24 秒。六份发行按实际名称使用发布工具提交 `4613227` 重新生成和校验均通过。两个叶的全部包、全选集资源与原语绑定、111 个匿名路由及基础消费回归均通过。架构守卫按实际诊断移除本叶 6 行 11 项原生依赖许可，442 项仍具名，未覆盖项为零。文档检查的 137 份文档、3181 条本地链接全部通过。
+
+## 屏蔽列表
+
+`domains.blocking.list-http` 接受 `blocking.list-page@1`。默认 Mongo 提供方与原生 Go 嵌入调用同一个私有列表实现。资料和标签在同一次计数／页面查询中关联。标签键以老数据的 `tagIdInt` 对 `video-tags.tagId`。私有投影的独立测试还检查修改前一请求的对象不会影响下一请求。
+
+`TestBlockPageSharesNativeEmbeddingAndBuildsIndependent` 对过期会话、非法类型、缺资料、带资料、深页、嵌套标签和空结果核对完整报文。持久文件提供方在物理移除本叶原生存储与系统 Mongo 后，以 `dokidoki_independent_store` 重新生成、冷编译和执行；默认嵌入在缺源码时编译失败。恢复旧程序连接同一数据库，七条报文保持一致。六发行的 generate/check、屏蔽叶所有包与全选集测试、旧 Go 嵌入、111 条匿名路由及社区用例回归全部通过。生产物理替换 24.40 秒，真实消费者组 4.90 秒。架构守卫核销包括真实历史 Go 签名在内的 66 项详细引用，仍有 418 个具名位置，未覆盖项为零。`blocking.content-policy@1` 与 `blocking.relations@1` 已有默认注册，其实际消费伴随后续叶切入记录。

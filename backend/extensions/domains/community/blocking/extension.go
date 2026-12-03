@@ -1,3 +1,5 @@
+//go:build !dokidoki_independent_store
+
 package blocking
 
 import (
@@ -14,7 +16,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/mutation"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/rules"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/visibility"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/store/visibility"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 

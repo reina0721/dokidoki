@@ -61,43 +61,8 @@
     },
     {
       "id": "domains.blocking.http",
-      "register": "BindTimedHTTP",
+      "register": "RegisterActions",
       "requires": [
-        {
-          "name": "mongo.database",
-          "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "transaction.within",
-          "range": "1.0",
-          "to": "in.Transactions"
-        },
-        {
-          "name": "accounts.subject",
-          "range": "1.0",
-          "to": "in.Accounts"
-        },
-        {
-          "name": "accounts.session-lock",
-          "range": "1.0",
-          "to": "in.SessionLock"
-        },
-        {
-          "name": "profiles.read",
-          "range": "1.0",
-          "to": "in.Profiles"
-        },
-        {
-          "name": "tags.block-list",
-          "range": "1.0",
-          "to": "in.Tags"
-        },
-        {
-          "name": "mongo.adapters",
-          "range": "1.0",
-          "to": "in.Documents"
-        },
         {
           "name": "patterncheck.classifier",
           "range": "1.0",
@@ -114,25 +79,9 @@
           "to": "in.JSON"
         },
         {
-          "name": "telemetry.observe",
+          "name": "blocking.mutations",
           "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Observer"
-        },
-        {
-          "name": "admission.policy",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Admission"
-        },
-        {
-          "name": "time.clock",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Clock"
+          "to": "in.Mutations"
         }
       ],
       "contributes": [
@@ -149,8 +98,7 @@
             "DELETE /block/delete/hideuser",
             "DELETE /block/delete/tag",
             "DELETE /block/delete/keyword",
-            "DELETE /block/delete/regex",
-            "GET /block/list"
+            "DELETE /block/delete/regex"
           ],
           "to": "in.Routes"
         }
@@ -174,6 +122,172 @@
           "name": "mongo.maintenance-reader",
           "range": "1.0",
           "to": "in.Reader"
+        }
+      ]
+    },
+    {
+      "id": "domains.blocking.mutations",
+      "register": "BindMutations",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "accounts.subject",
+          "range": "1.0",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "accounts.session-lock",
+          "range": "1.0",
+          "to": "in.SessionLock"
+        },
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Documents"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Clock"
+        }
+      ],
+      "provides": [
+        {
+          "name": "blocking.mutations",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.blocking.list-http",
+      "register": "RegisterListHTTP",
+      "requires": [
+        {
+          "name": "accounts.subject",
+          "range": "1.0",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "sessionguard.cookies",
+          "range": "1.0",
+          "to": "in.Cookies"
+        },
+        {
+          "name": "webpolicy.json",
+          "range": "1.0",
+          "to": "in.JSON"
+        },
+        {
+          "name": "blocking.list-page",
+          "range": "1.0",
+          "to": "in.Lists"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "GET /block/list"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.blocking.mongo-list",
+      "register": "BindMongoList",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Documents"
+        },
+        {
+          "name": "telemetry.observe",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Observer"
+        }
+      ],
+      "provides": [
+        {
+          "name": "blocking.list-page",
+          "version": "1.0.0",
+          "from": "reader"
+        }
+      ]
+    },
+    {
+      "id": "domains.blocking.content-policy",
+      "register": "BindContentPolicy",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "accounts.subject",
+          "range": "1.0",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "telemetry.observe",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Observer"
+        }
+      ],
+      "provides": [
+        {
+          "name": "blocking.content-policy",
+          "version": "1.0.0",
+          "from": "policy"
+        }
+      ]
+    },
+    {
+      "id": "domains.blocking.relations",
+      "register": "BindRelations",
+      "provides": [
+        {
+          "name": "blocking.relations",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
         }
       ]
     }

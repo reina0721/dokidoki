@@ -45,6 +45,23 @@
           "from": "pages"
         }
       ]
+    },
+    {
+      "id": "domains.feedfixture.block-pages",
+      "register": "BindBlock",
+      "load": "Load",
+      "loadMode": "section",
+      "settings": "in.Path",
+      "config": [
+        "FEED_SNAPSHOT_FILE"
+      ],
+      "provides": [
+        {
+          "name": "blocking.list-page",
+          "version": "1.0.0",
+          "from": "reader"
+        }
+      ]
     }
   ]
 }
