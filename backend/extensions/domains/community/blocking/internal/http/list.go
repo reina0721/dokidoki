@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/list"
 	"math"
 	"net/http"
 	"net/url"
@@ -31,7 +32,7 @@ func communityPageSize(q url.Values, cookies Cookies) int64 {
 }
 
 type Lists interface {
-	List(context.Context, string, string, BlockListQuery) BlockListReply
+	List(context.Context, string, string, BlockListQuery) list.Page
 }
 
 func RegisterList(out transport.Routes, blocks Lists, cookies Cookies, codec JSON) error {
@@ -43,6 +44,6 @@ func RegisterList(out transport.Routes, blocks Lists, cookies Cookies, codec JSO
 		}
 		page, _ := cookies.DecimalPrefix(rawPage)
 		c := cookies.Read(r)
-		codec.Write(w, blocks.List(r.Context(), c.UUID, c.Token, BlockListQuery{Type: rules.BlockKind(q.Get("type")), Page: page, PageSize: communityPageSize(q, cookies)}))
+		codec.Write(w, renderList(r.Context(), blocks.List(r.Context(), c.UUID, c.Token, BlockListQuery{Type: rules.BlockKind(q.Get("type")), Page: page, PageSize: communityPageSize(q, cookies)})))
 	})
 }

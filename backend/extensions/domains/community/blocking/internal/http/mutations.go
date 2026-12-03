@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/mutation"
 	"net/http"
 
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
@@ -31,7 +32,7 @@ func blockID(value any) *float64 {
 }
 
 type Mutations interface {
-	Write(context.Context, string, string, rules.BlockKind, bool, BlockWriteInput) BlockWriteResult
+	Write(context.Context, string, string, rules.BlockKind, bool, BlockWriteInput) mutation.Change
 }
 
 func RegisterMutations(out transport.Routes, actions Mutations, cookies Cookies, codec JSON) error {
@@ -55,7 +56,7 @@ func RegisterMutations(out transport.Routes, actions Mutations, cookies Cookies,
 				input.Regex, _ = body["blockRegex"].(string)
 			}
 			c := cookies.Read(r)
-			codec.Write(w, actions.Write(r.Context(), c.UUID, c.Token, kind, remove, input))
+			codec.Write(w, RenderChange(r.Context(), actions.Write(r.Context(), c.UUID, c.Token, kind, remove, input)))
 		}
 	}
 	for _, r := range []struct {

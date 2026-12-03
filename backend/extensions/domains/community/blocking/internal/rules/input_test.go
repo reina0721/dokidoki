@@ -3,6 +3,7 @@ package rules_test
 import (
 	"context"
 	"encoding/json"
+	wire "github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/http"
 	"strings"
 	"testing"
 
@@ -46,7 +47,7 @@ func TestBlockWriteInputs(t *testing.T) {
 		{rules.BlockKeyword, false, rules.BlockWriteInput{Keyword: "(a+)+"}, false},
 		{rules.BlockRegex, true, rules.BlockWriteInput{Regex: "["}, false},
 	} {
-		resp := s.Write(context.Background(), "", "", c.kind, c.remove, c.body)
+		resp := wire.RenderChange(t.Context(), s.Write(context.Background(), "", "", c.kind, c.remove, c.body))
 		data, err := json.Marshal(resp)
 		hasFlag := c.kind == rules.BlockRegex && !c.remove
 		if err != nil || resp.Success || resp.Message == "" || (resp.UnsafeRegex != nil) != hasFlag ||

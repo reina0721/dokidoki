@@ -21,8 +21,8 @@ type contentBlockRules struct {
 // regexWork measures the stored input envelope, not PCRE match time. The old
 // write condition accepts one insertion when the existing count equals Limit.
 func (r *contentBlockRules) regexWork() string {
-	action, _ := rules.ActionFor(rules.BlockRegex)
-	if int64(len(r.regexes)) > action.Limit+1 {
+	limit, _ := rules.Limit(rules.BlockRegex)
+	if int64(len(r.regexes)) > limit+1 {
 		return "over"
 	}
 	class := "within"

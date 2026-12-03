@@ -1,8 +1,9 @@
-package mutation
+package mutation_test
 
 import (
 	"context"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/mutation"
 	"github.com/reina0721/dokidoki/backend/kernel/operation"
 	"testing"
 
@@ -27,7 +28,7 @@ func TestUserMutationReportsQuotaAndCredentialFailures(t *testing.T) {
 	}{{rules.ErrBlockSession, "用户 Token 不合法"}, {rules.ErrBlockUserMissing, "用户不存在"}, {rules.ErrBlockSelf, "不能屏蔽自己"}, {rules.ErrBlockQuota, "屏蔽列表已达上限"}, {rules.ErrBlockExists, "该用户已经被你屏蔽"}} {
 		w := &failingWriter{err: tc.err}
 		ctx := transport.BeginRequest(t.Context(), operation.Info{})
-		r := (Actions{Store: w}).Write(ctx, "owner", "token", rules.BlockUser, false, wire.BlockWriteInput{BlockUID: &uid})
+		r := wire.RenderChange(ctx, (mutation.Actions{Store: w}).Write(ctx, "owner", "token", rules.BlockUser, false, wire.BlockWriteInput{BlockUID: &uid}))
 		if result, _ := transport.RequestResult(ctx); result != transport.BusinessFailure {
 			t.Fatal("missing owner rejection")
 		}
@@ -50,7 +51,7 @@ func TestUnknownBlockFailurePreservesOnlyOwnerMessage(t *testing.T) {
 	}{{opaqueFailure{}, transport.DependencyFailure}, {context.Canceled, transport.Canceled}} {
 		ctx := transport.BeginRequest(t.Context(), operation.Info{})
 		uid := 2.0
-		reply := (Actions{Store: &failingWriter{err: tc.err}}).Write(ctx, "owner", "token", rules.BlockUser, false, wire.BlockWriteInput{BlockUID: &uid})
+		reply := wire.RenderChange(ctx, (mutation.Actions{Store: &failingWriter{err: tc.err}}).Write(ctx, "owner", "token", rules.BlockUser, false, wire.BlockWriteInput{BlockUID: &uid}))
 		result, _ := transport.RequestResult(ctx)
 		if reply.Success || reply.Message != "屏蔽用户失败，查询数据失败" || result != tc.result {
 			t.Fatal("unsafe or unclassified failure")

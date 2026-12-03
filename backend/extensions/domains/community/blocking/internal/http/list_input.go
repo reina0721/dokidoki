@@ -1,10 +1,5 @@
 package http
 
-import (
-	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/rules"
-)
+import "github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/list"
 
-type BlockListQuery struct {
-	Type           rules.BlockKind
-	Page, PageSize int64
-}
+type BlockListQuery = list.BlockListQuery

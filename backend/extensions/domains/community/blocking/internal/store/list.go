@@ -7,12 +7,12 @@ import (
 	"math"
 	"time"
 
-	wire "github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/http"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/list"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/rules"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func (b *Blocks) List(ctx context.Context, uuid string, q wire.BlockListQuery) ([]map[string]any, int64, error) {
+func (b *Blocks) List(ctx context.Context, uuid string, q list.BlockListQuery) ([]map[string]any, int64, error) {
 	if b.Observer != nil {
 		start := time.Now()
 		defer func() {

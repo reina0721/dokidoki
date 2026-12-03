@@ -163,9 +163,9 @@ func TestAllBlockLimitsPermitOneInsertionAtEquality(t *testing.T) {
 		limit int64
 	}{{rules.BlockUser, 500}, {rules.BlockHide, 500}, {rules.BlockTag, 100}, {rules.BlockKeyword, 200}, {rules.BlockRegex, 3}} {
 		t.Run(string(tc.kind), func(t *testing.T) {
-			action, ok := rules.ActionFor(tc.kind)
-			if !ok || action.Limit != tc.limit {
-				t.Fatalf("configured limit for %s = %d", tc.kind, action.Limit)
+			limit, ok := rules.Limit(tc.kind)
+			if !ok || limit != tc.limit {
+				t.Fatalf("configured limit for %s = %d", tc.kind, limit)
 			}
 			seed := make([]bson.M, tc.limit)
 			for i := range seed {
@@ -174,7 +174,7 @@ func TestAllBlockLimitsPermitOneInsertionAtEquality(t *testing.T) {
 			if _, err := live.InsertMany(ctx, seed); err != nil {
 				t.Fatal(err)
 			}
-			m := rules.BlockMutation{Kind: tc.kind, Value: "10001", TargetUID: 2, MaxBeforeInsert: action.Limit}
+			m := rules.BlockMutation{Kind: tc.kind, Value: "10001", TargetUID: 2, MaxBeforeInsert: limit}
 			if err := s.Write(ctx, "owner", "live", m); err != nil {
 				t.Fatalf("insertion at equality: %v", err)
 			}

@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"testing"
 
-	wire "github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/http"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/list"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/profileprojection"
 	"github.com/reina0721/dokidoki/backend/tests/support/readplan"
@@ -28,7 +28,7 @@ func TestBlockPageReadCapacity(t *testing.T) {
 	reader := Blocks{DB: a, Adapters: a, Profiles: profileprojection.New(t, a)}
 	page := func(n int64) readplan.Read {
 		return func(ctx context.Context) (readplan.Result, error) {
-			rows, total, err := reader.List(ctx, "0", wire.BlockListQuery{Type: "block", Page: n, PageSize: 8})
+			rows, total, err := reader.List(ctx, "0", list.BlockListQuery{Type: "block", Page: n, PageSize: 8})
 			return readplan.Result{Rows: rows, Total: total}, err
 		}
 	}
