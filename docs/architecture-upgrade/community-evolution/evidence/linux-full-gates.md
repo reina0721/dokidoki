@@ -34,6 +34,24 @@ P6 含 20 个域物理删除记录、16 个平台闭包及所有者、替换、�
 
 ## 批次 7
 
+正式提交 `f8571398177f2463089221878ba0811ef6b64635`，Git 树 `db6b89a57cee622999f4e650555065e3650c080b`。逐文件核对 1,650 个对象，清单 SHA-256 为 `d794065a74a5f4e0b3d87a8609081e0cddfe7913ff62904c7ae9e3801bead32b`。
+
+| 门 | kernel 包 / 测试 | contracts 包 / 测试 | product 包 / 测试 | 失败 / 跳过 | P6 JSON | 整包 SHA-256 |
+| --- | --- | --- | --- | --- | --- | --- |
+| verify | 5 / 81 | 18 / 58 | 256 / 1688 | 0 / 0 | 64 | `0a396c62f2b8abcd5d0f4009e1b974842e5e25f0f6881ac667e12e7dfe1fc5f0` |
+| race | 5 / 81 | 18 / 58 | 234 / 1410 | 0 / 0 | 0 | `5cd34deedb36c3047fef7eaabbbcf98200f09f257562dbe298300bec16fe0af1` |
+
+整包位于 `result-f85713981-{verify,race}.tgz`。包内四条原始流的 SHA-256 如下。
+
+| 原始文件 | verify | race |
+| --- | --- | --- |
+| `kernel.jsonl` | `3b9361d54bd96c84e9150263302eb4c56140b62a77549a4d9bbb9f9cd6856ddb` | `b792e279c75bf0cdf00546ee2e184ee99cc64443c9d385255082d048fdda7fcd` |
+| `contracts.jsonl` | `68b7e64847b2bc82fc0133b4ad9c7ecccc872ef757d1175e95a5a5c937144281` | `69636bc8ded871d13c75d0d6809f47a27020270d065d5abbedc72e77560a4c71` |
+| `product.jsonl` | `3e49bf3dbf261aad42675d2be1beb205f14caf67344842990770728b7e180e2e` | `7c7d578638d627a4a466f48539598cb464536e421ac64a4a994d952202015482` |
+| `gate.log` | `61974d57a3a50ea415be17fe981e1a6b53fcfadd454bb13cc8e639be128c438f` | `fe7c14c6bd0a811705ed2fd43e636062ef39d5c4fa726ec88baa752dbe5cce40` |
+
+P6 含 20 个域物理删除记录、16 个平台闭包及所有者、替换、回切等专项 JSON。每份原始 JSON 的 SHA-256 均列在 `f85713981-verify-verified.json` 中，该索引 SHA-256 为 `4db648ef12896cb262ea3d8b91186028717a3cc4bd5d3d54b5576b4d18a25eb6`。
+
 额外定向运行基于 `a81e1ad399b9f5a5e62cbd07c48d27b6411c36b0`。热读取消、撤回和乱序、慢速影子读取、配额隔离，5 项原生 Linux 竞态用例通过。同步检查 19 个变更包的 vet。 原始文件 `result-short-b7.tgz` 的 SHA-256 为 `c742e49f2cf9a6fad36157ea8045c9a0cededa8e45c6eb75247b8c64cb5bfd49`。
 
 ## 批次 8
