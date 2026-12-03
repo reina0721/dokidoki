@@ -4,14 +4,16 @@ package history
 
 import (
 	"context"
-
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
+	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/api"
 	usecase "github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/history"
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/store"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/watch"
+	"github.com/reina0721/dokidoki/backend/kernel/host"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
@@ -35,6 +37,9 @@ func RegisterWatch(database Database, docs CollectionSource) (api.Recorder, erro
 }
 
 type WatchInputs struct {
+	Observer  telemetry.Observer
+	Units     spi.UnitSink
+	Mode      WatchMode
 	Database  Database
 	Documents CollectionSource
 }
@@ -46,7 +51,15 @@ type Writers struct {
 
 func BindWatch(in WatchInputs) (result Writers, err error) {
 	w := store.Writer{Database: in.Database, Docs: in.Documents}
-	return Writers{Watch: w, Merges: w}, nil
+	result = Writers{Watch: w, Merges: w}
+	const id = "domains.history.watch"
+	unit := host.Unit{ID: id}
+	if in.Mode != "sync" {
+		b := watch.New(w, in.Observer)
+		result.Watch = confirmedRecorder{Recorder: w, buffer: b}
+		unit = b.Unit(id)
+	}
+	return result, in.Units.Add(unit)
 }
 
 type SetupInputs struct {

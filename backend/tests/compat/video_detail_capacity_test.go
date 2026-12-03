@@ -8,6 +8,9 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"os"
+	"runtime"
+	"runtime/metrics"
 	"strconv"
 	"strings"
 	"sync"
@@ -42,6 +45,12 @@ func benchmarkVideoCapacity(b *testing.B, settings map[string]string) {
 		settings = maps.Clone(settings)
 		addr = detailMetricsAddr(b)
 		settings["TELEMETRY_METRICS_LISTEN"] = addr
+	}
+	if mode := os.Getenv("DOKIDOKI_BENCH_WATCH_MODE"); mode != "" {
+		if settings == nil {
+			settings = make(map[string]string)
+		}
+		settings["HISTORY_WATCH_MODE"] = mode
 	}
 	site := fixtures.StartWithConfig(b, "dev", db, settings)
 	id, err := bson.ObjectIDFromHex("123456789012345678901234")
@@ -109,6 +118,9 @@ func benchmarkVideoCapacity(b *testing.B, settings map[string]string) {
 				}
 				ready.Wait()
 				before := detailCounters(b, site, addr)
+				resources := []metrics.Sample{{Name: "/cpu/classes/gc/total:cpu-seconds"}, {Name: "/gc/heap/live:bytes"}, {Name: "/memory/classes/heap/objects:bytes"}}
+				metrics.Read(resources)
+				gcStart := resources[0].Value.Float64()
 				windowStart := time.Now()
 				b.ReportAllocs()
 				b.ResetTimer()
@@ -116,6 +128,11 @@ func benchmarkVideoCapacity(b *testing.B, settings map[string]string) {
 				done.Wait()
 				b.StopTimer()
 				windowEnd := time.Now()
+				metrics.Read(resources)
+				b.ReportMetric((resources[0].Value.Float64()-gcStart)*1000, "gc-cpu-ms")
+				b.ReportMetric(float64(resources[1].Value.Uint64()), "live-heap-bytes")
+				b.ReportMetric(float64(resources[2].Value.Uint64()), "heap-object-bytes")
+				b.ReportMetric(float64(runtime.NumGoroutine()), "end-goroutines")
 				ok := 0
 				for _, correct := range passed {
 					if correct {
