@@ -9,12 +9,12 @@ import (
 )
 
 type Item struct {
-	ID          string    `json:"id"`
-	Kind        string    `json:"kind"`
-	Outcome     string    `json:"outcome"`
-	Restoration string    `json:"restoration"`
-	ReservedAt  time.Time `json:"reservedAt"`
-	Revision    int64     `json:"revision"`
+	ID          string
+	Kind        string
+	Outcome     string
+	Restoration string
+	ReservedAt  time.Time
+	Revision    int64
 }
 
 func objectID(id string) (bson.ObjectID, error) {

@@ -78,13 +78,22 @@ type receipts interface {
 	Acknowledge(context.Context, string, time.Time, int64) (bool, error)
 }
 
+type reportItem struct {
+	ID          string    `json:"id"`
+	Kind        string    `json:"kind"`
+	Outcome     string    `json:"outcome"`
+	Restoration string    `json:"restoration"`
+	ReservedAt  time.Time `json:"reservedAt"`
+	Revision    int64     `json:"revision"`
+}
+
 type report struct {
-	Action       string            `json:"action"`
-	Before       time.Time         `json:"before"`
-	Items        *[]statement.Item `json:"items,omitempty"`
-	NextAfter    string            `json:"nextAfter,omitempty"`
-	Acknowledged *bool             `json:"acknowledged,omitempty"`
-	Failure      string            `json:"failure,omitempty"`
+	Action       string        `json:"action"`
+	Before       time.Time     `json:"before"`
+	Items        *[]reportItem `json:"items,omitempty"`
+	NextAfter    string        `json:"nextAfter,omitempty"`
+	Acknowledged *bool         `json:"acknowledged,omitempty"`
+	Failure      string        `json:"failure,omitempty"`
 }
 
 func Job(s Settings, ledger receipts, source clock.Source, output io.Writer) (host.Unit, error) {
@@ -111,10 +120,11 @@ func Job(s Settings, ledger receipts, source clock.Source, output io.Writer) (ho
 					rows = rows[:pageSize]
 					r.NextAfter = rows[pageSize-1].ID
 				}
-				if rows == nil {
-					rows = []statement.Item{}
+				items := make([]reportItem, len(rows))
+				for i, row := range rows {
+					items[i] = reportItem(row)
 				}
-				r.Items = &rows
+				r.Items = &items
 			}
 		case "acknowledge":
 			var ok bool
