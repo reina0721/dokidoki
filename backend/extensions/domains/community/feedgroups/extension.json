@@ -85,13 +85,6 @@
           "to": "in.Admission"
         },
         {
-          "name": "mongo.stable-key",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.StableKeys"
-        },
-        {
           "name": "time.clock",
           "range": "1.0",
           "optional": true,

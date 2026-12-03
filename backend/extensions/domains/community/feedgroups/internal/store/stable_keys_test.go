@@ -10,34 +10,27 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func TestGroupInsertKeyAndExistingIDAcrossBindings(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		keys StableKeys
-	}{{"embedded", nil}, {"selected", mongoadapters.Adapters()}} {
-		t.Run(tc.name, func(t *testing.T) {
-			ctx, db := mongotest.MongoDatabase(t, 0)
-			g := FeedGroups{Database: mongoadapters.ForDatabase(db), Keys: tc.keys}
-			for range 2 {
-				row, err := g.Edit(ctx, "owner", "sample", "group", "")
-				id, ok := row["_id"].(bson.ObjectID)
-				if err != nil || !ok || id.Hex() != "49c6196739e597994d5a3534" {
-					t.Fatal("new or repeated group key changed", err)
-				}
-			}
-			old := bson.NewObjectID()
-			if _, err := db.Collection("feed-groups").InsertOne(ctx, bson.M{"_id": old, "feedGroupUuid": "legacy", "feedGroupCreatorUuid": "owner"}); err != nil {
-				t.Fatal(err)
-			}
-			row, err := g.Edit(ctx, "owner", "legacy", "changed", "")
-			if err != nil || row["_id"] != old {
-				t.Fatal("existing ID changed", err)
-			}
-		})
+func TestGroupKeepsInsertAndHistoricalIDsAfterRepeatedEdits(t *testing.T) {
+	ctx, db := mongotest.MongoDatabase(t, 0)
+	g := FeedGroups{Database: mongoadapters.ForDatabase(db)}
+	for range 2 {
+		row, err := g.Edit(ctx, "owner", "sample", "group", "")
+		id, ok := row["_id"].(bson.ObjectID)
+		if err != nil || !ok || id.Hex() != "49c6196739e597994d5a3534" {
+			t.Fatal("new or repeated group key changed", err)
+		}
+	}
+	old := bson.NewObjectID()
+	if _, err := db.Collection("feed-groups").InsertOne(ctx, bson.M{"_id": old, "feedGroupUuid": "legacy", "feedGroupCreatorUuid": "owner"}); err != nil {
+		t.Fatal(err)
+	}
+	row, err := g.Edit(ctx, "owner", "legacy", "changed", "")
+	if err != nil || row["_id"] != old {
+		t.Fatal("existing ID changed", err)
 	}
 }
 
-func TestConcurrentGroupClaimAcrossBindingsHasOneOwner(t *testing.T) {
+func TestConcurrentGroupClaimAcrossWritersHasOneOwner(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	source := mongoadapters.ForDatabase(db)
 	start := make(chan struct{})
@@ -46,9 +39,8 @@ func TestConcurrentGroupClaimAcrossBindingsHasOneOwner(t *testing.T) {
 		err   error
 	}
 	done := make(chan result, 2)
-	for i, keys := range []StableKeys{nil, source} {
-		g := FeedGroups{Database: source, Keys: keys}
-		owner := []string{"first", "second"}[i]
+	for _, owner := range []string{"first", "second"} {
+		g := FeedGroups{Database: source}
 		go func() { <-start; _, err := g.Edit(ctx, owner, "sample", "group", ""); done <- result{owner, err} }()
 	}
 	close(start)

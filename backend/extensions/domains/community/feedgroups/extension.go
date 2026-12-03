@@ -16,8 +16,6 @@ import (
 	"io"
 )
 
-type StableKeys = store.StableKeys
-
 type Database = store.Database
 
 func RegisterAuthors(db Database) (result api.Authors, bindErr error) {
@@ -45,7 +43,7 @@ type Ports struct {
 }
 
 func RegisterHTTP(out transport.Routes, p Ports) error {
-	return registerHTTP(out, p, nil, nil, nil, nil, nil)
+	return registerHTTP(out, p, nil, nil, nil, nil)
 }
 
 type HTTPInputs struct {
@@ -60,17 +58,17 @@ type HTTPInputs struct {
 	Validation   Validator
 	Audit        audit.Recorder
 	Admission    admission.Policy
-	StableKeys   StableKeys
-	Clock        clock.Source
-	Random       io.Reader
+
+	Clock  clock.Source
+	Random io.Reader
 }
 
 func BindSourcesHTTP(in HTTPInputs) error {
-	return registerHTTP(in.Routes, Ports{Database: in.Database, Tx: in.Transactions, Accounts: in.Accounts, Images: in.Images, Guard: in.Guard, Cookies: in.Cookies, JSON: in.JSON, Validation: in.Validation}, in.Audit, in.Admission, in.StableKeys, in.Clock, in.Random)
+	return registerHTTP(in.Routes, Ports{Database: in.Database, Tx: in.Transactions, Accounts: in.Accounts, Images: in.Images, Guard: in.Guard, Cookies: in.Cookies, JSON: in.JSON, Validation: in.Validation}, in.Audit, in.Admission, in.Clock, in.Random)
 }
 
-func registerHTTP(out transport.Routes, p Ports, recorder audit.Recorder, policy admission.Policy, keys StableKeys, source clock.Source, random io.Reader) error {
-	s := &store.FeedGroups{Clock: source, Keys: keys, Database: p.Database, Accounts: p.Accounts, Tx: p.Tx}
+func registerHTTP(out transport.Routes, p Ports, recorder audit.Recorder, policy admission.Policy, source clock.Source, random io.Reader) error {
+	s := &store.FeedGroups{Clock: source, Database: p.Database, Accounts: p.Accounts, Tx: p.Tx}
 	return (httpapi.Handler{Guard: p.Guard, Identity: p.Accounts, Cookies: p.Cookies, JSON: p.JSON, Validator: p.Validation, Admission: policy,
 		Members: members.Actions{Store: s, Random: random}.Change, Review: review.Commands{Store: s, Audit: recorder}.Change, Cover: cover.Issuer{Images: p.Images}.Cover, List: list.Query{Store: s}.List}).Register(out)
 }

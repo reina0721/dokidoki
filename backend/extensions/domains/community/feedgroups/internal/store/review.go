@@ -29,7 +29,7 @@ func (g *FeedGroups) Edit(ctx context.Context, owner, id, name, cover string) (b
 	}
 	// Only seed an unclaimed ID. The primary key serializes simultaneous claims
 	// without imposing a unique index on already populated collections.
-	where["_id"] = naturalkey.Resolve(g.Keys, "feed-group", id)
+	where["_id"] = bson.ObjectID(naturalkey.Digest12("feed-group", id))
 	insert := bson.M{"uuidList": []string{}, "createDateTime": now, "__v": 0}
 	err = g.collection().FindOneAndUpdate(ctx, where, bson.M{"$set": set, "$setOnInsert": insert}, after.SetUpsert(true)).Decode(&row)
 	return row, err
