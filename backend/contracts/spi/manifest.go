@@ -1,7 +1,16 @@
 // Package spi defines versioned, transport-independent extension declarations.
 package spi
 
-const Format = 1
+const (
+	// Format is the profile format and the original positional manifest format.
+	Format = 1
+	// NamedFormat declares the Go endpoints for each registration binding.
+	NamedFormat = 2
+)
+
+func SupportedManifestFormat(format int) bool {
+	return format == Format || format == NamedFormat
+}
 
 type Manifest struct {
 	Format  int           `json:"format"`
@@ -23,6 +32,9 @@ type Declaration struct {
 	Register        string         `json:"register"`
 	Load            string         `json:"load,omitempty"`
 	ConfigSource    string         `json:"configSource,omitempty"`
+	UnitSink        string         `json:"unitSink,omitempty" manifestMin:"2"`
+	Settings        string         `json:"settings,omitempty" manifestMin:"2"`
+	LoadMode        string         `json:"loadMode,omitempty" manifestMin:"2"`
 	Provides        []Capability   `json:"provides,omitempty"`
 	Requires        []Need         `json:"requires,omitempty"`
 	Contributes     []Contribution `json:"contributes,omitempty"`
@@ -35,6 +47,7 @@ type Declaration struct {
 type Capability struct {
 	Name    string  `json:"name"`
 	Version Version `json:"version"`
+	From    string  `json:"from,omitempty" manifestMin:"2"`
 }
 
 type Need struct {
@@ -42,6 +55,7 @@ type Need struct {
 	Range    Span   `json:"range"`
 	Optional bool   `json:"optional,omitempty"`
 	Fallback string `json:"fallback,omitempty"`
+	To       string `json:"to,omitempty" manifestMin:"2"`
 }
 
 // Contribution names a versioned collection slot. IDs, when declared, are
@@ -61,4 +75,5 @@ type Contribution struct {
 	// OwnedMethod optionally receives the submitting unit ID before the item.
 	// Method remains the operation exposed to the contributor.
 	OwnedMethod string `json:"ownedMethod,omitempty"`
+	To          string `json:"to,omitempty" manifestMin:"2"`
 }

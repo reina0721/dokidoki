@@ -41,6 +41,25 @@ func TestOwnedMethodIsAnOptionalReceiverPolicy(t *testing.T) {
 	}
 }
 
+func TestMalformedNamedInventoryStopsBeforeApplicationCode(t *testing.T) {
+	c := catalog(spi.Declaration{ID: "kit.task", UnitSink: "input.Owner", Settings: "input.Owner", Load: "Load", LoadMode: "section"})
+	c.Manifests[0].Format = spi.NamedFormat
+	c.NewBindings = func(*assemble.Catalog) { t.Fatal("invalid role reached binder installation") }
+	_, err := assemble.Build(t.Context(), c, func(context.Context, []string) (map[string]string, error) {
+		t.Fatal("invalid role reached configuration")
+		return nil, nil
+	})
+	if err == nil || !assemble.InvalidDeclarations(err) || !strings.Contains(err.Error(), "kit.task") || !strings.Contains(err.Error(), "input.Owner") {
+		t.Fatalf("bad duplicate named binding: %v", err)
+	}
+	c.Manifests[0].Units[0].Settings = "input.Config"
+	c.Profile.Selected = []string{"kit.absent"}
+	_, err = assemble.Resolve(c.Profile, c.Manifests)
+	if err == nil || assemble.InvalidDeclarations(err) || !strings.Contains(err.Error(), "missing selected unit") {
+		t.Fatalf("selection must remain diagnostic: %v", err)
+	}
+}
+
 func TestPreflightBeforeConfigOrConstructors(t *testing.T) {
 	need := spi.Need{Name: "kit.input", Range: spi.Span{Major: 1, MinMinor: 2, MaxMinor: 5}}
 	provider := spi.Declaration{ID: "kit.source", Provides: []spi.Capability{{Name: need.Name, Version: spi.Version{Major: 1, Minor: 2}}}}

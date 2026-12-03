@@ -20,6 +20,7 @@ type Unit struct {
 	Sink             bool
 	ScopedConfig     bool
 	DependencyFields []scan.Field
+	Named            *NamedBindings
 }
 
 type Plan struct {
@@ -28,6 +29,8 @@ type Plan struct {
 	Units      map[string]Unit
 	Resolution assemble.Resolution
 	Diagnostic string
+	// A located v2 symbol violates its declared Go ABI on this target.
+	InvalidNamedBinding bool
 }
 
 // PlanFor evaluates only metadata and signatures; leaf code never runs in the tool.
@@ -45,7 +48,8 @@ func PlanFor(input scan.Inputs, region scan.Region) (Plan, error) {
 		}
 		symbols := map[string]scan.Function{}
 		files := map[string]string{}
-		records := map[string][]scan.Field{}
+		records := recordTypes{fields: map[string][]scan.Field{}, issues: map[string]string{}, aliases: map[string]scan.Type{},
+			methods: map[string]scan.Method{}, completeMethods: map[string]bool{}}
 		for _, src := range leaf.Sources {
 			if !region.Active[src.When] {
 				continue
@@ -58,7 +62,16 @@ func PlanFor(input scan.Inputs, region scan.Region) (Plan, error) {
 				}
 				files[key] = src.File
 			}
-			maps.Copy(records, src.Records)
+			maps.Copy(records.fields, src.Records)
+			maps.Copy(records.issues, src.RecordIssues)
+			maps.Copy(records.aliases, src.Aliases)
+			maps.Copy(records.completeMethods, src.CompleteMethods)
+			for key, method := range src.Methods {
+				if previous, found := records.methods[key]; found && leaf.Manifest.Format == spi.NamedFormat {
+					return p, fmt.Errorf("duplicate active method %s in %s and %s", key, previous.Location, method.Location)
+				}
+				records.methods[key] = method
+			}
 			if dir == leaf.Path {
 				maps.Copy(symbols, src.Functions)
 			}
@@ -75,7 +88,24 @@ func PlanFor(input scan.Inputs, region scan.Region) (Plan, error) {
 			mismatch := func(detail string) {
 				if p.Diagnostic == "" {
 					p.Diagnostic = fmt.Sprintf("unit %s: %s", d.ID, detail)
+					if m.Format == spi.NamedFormat {
+						p.Diagnostic += fmt.Sprintf(" (%s/extension.json", leaf.Path)
+						if register.Location != "" {
+							p.Diagnostic += ", " + register.Location
+						}
+						if region.Expr != "" {
+							p.Diagnostic += ", target " + region.Expr
+						}
+						p.Diagnostic += ")"
+					}
 				}
+			}
+			abiMismatch := func(detail string, located bool) {
+				if located && m.Format == spi.NamedFormat && !p.InvalidNamedBinding {
+					p.InvalidNamedBinding = true
+					p.Diagnostic = ""
+				}
+				mismatch(detail)
 			}
 			if !ok {
 				mismatch("missing registration symbol " + d.Register)
@@ -89,13 +119,21 @@ func PlanFor(input scan.Inputs, region scan.Region) (Plan, error) {
 				}
 				sourceOwner = d.ID
 				if !ok || len(source.Params) != 2 || len(source.Results) != 2 || source.Params[0].Code != scan.Alias("context")+".Context" || source.Params[1].Code != "[]string" || source.Results[0].Code != "map[string]string" || source.Results[1].Code != "error" {
-					mismatch("invalid shared configuration source " + d.ConfigSource)
+					abiMismatch("invalid shared configuration source "+d.ConfigSource, ok)
 				}
 			}
 			for _, slot := range d.Accepts {
 				factory, ok := symbols[slot.Factory]
 				if !ok || slot.Method == "" || slot.Identity == "" || len(factory.Params) != 0 || len(factory.Results) != 1 {
-					mismatch("missing or invalid typed receiver factory for " + slot.Slot)
+					detail := "missing or invalid typed receiver factory for " + slot.Slot
+					if m.Format == spi.NamedFormat {
+						detail += " (" + slot.Factory + ")"
+					}
+					abiMismatch(detail, ok)
+				} else if m.Format == spi.NamedFormat {
+					if err := records.validateReceiver(slot, factory); err != nil {
+						abiMismatch(err.Error(), true)
+					}
 				}
 			}
 			scoped := false
@@ -105,13 +143,24 @@ func PlanFor(input scan.Inputs, region scan.Region) (Plan, error) {
 				section := reflect.TypeFor[configport.Section]()
 				scoped = len(loader.Params) == 2 && loader.Params[1].Code == scan.Alias(section.PkgPath())+"."+section.Name()
 				if !ok || len(loader.Params) == 0 || loader.Params[0].Code != scan.Alias("context")+".Context" || (len(loader.Params) != 1 && !scoped) || len(loader.Results) != 2 || loader.Results[1].Code != "error" {
-					mismatch("missing or invalid configuration loader " + d.Load)
+					abiMismatch("missing or invalid configuration loader "+d.Load, ok)
 				}
+			}
+			if m.Format == spi.NamedFormat {
+				if _, located := symbols[d.Load]; located && d.Load != "" && scoped != (d.LoadMode == "section") {
+					abiMismatch(fmt.Sprintf("loader %s does not match loadMode %q for settings %s", d.Load, d.LoadMode, d.Settings), true)
+				}
+				named, err := namedBindings(d, register, records)
+				if err != nil {
+					abiMismatch(err.Error(), true)
+				}
+				p.Units[d.ID] = Unit{Declaration: d, Import: leaf.Import, Register: register, ScopedConfig: scoped, Named: named}
+				continue
 			}
 			var fields []scan.Field
 			if len(d.Requires) > 1 && len(register.Params) > 0 {
 				last := register.Params[len(register.Params)-1]
-				candidate := records[strings.TrimPrefix(last.Code, "*")]
+				candidate := records.fields[strings.TrimPrefix(last.Code, "*")]
 				grouped := expected - len(d.Requires) + 1
 				sinkType := reflect.TypeFor[spi.UnitSink]()
 				hasUnitSink := register.Params[0].Code == scan.Alias(sinkType.PkgPath())+"."+sinkType.Name()
@@ -133,12 +182,14 @@ func PlanFor(input scan.Inputs, region scan.Region) (Plan, error) {
 			p.Manifests = append(p.Manifests, m)
 		}
 	}
-	if _, e := assemble.Resolve(spi.Profile{ID: input.Profile.ID, Format: input.Profile.Format}, available); e != nil {
-		return p, e
-	}
 	resolved, e := assemble.Resolve(input.Profile, available)
 	if e != nil {
-		p.Diagnostic = strings.TrimPrefix(e.Error(), fmt.Sprintf("profile %q: ", input.Profile.ID))
+		if assemble.InvalidDeclarations(e) {
+			return p, e
+		}
+		if !p.InvalidNamedBinding {
+			p.Diagnostic = strings.TrimPrefix(e.Error(), fmt.Sprintf("profile %q: ", input.Profile.ID))
+		}
 	}
 	p.Resolution = resolved
 	return p, nil

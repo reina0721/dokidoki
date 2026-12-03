@@ -36,7 +36,7 @@ func Lock(ctx context.Context, cache string) (func(), error) {
 }
 
 func managed(data []byte, profile string) bool {
-	pattern := "(?m)^" + regexp.QuoteMeta(Marker) + "\n// extcatalog profile " + regexp.QuoteMeta(profile) + "; input sha256:[a-f0-9]{64}\n\npackage " + regexp.QuoteMeta(profile) + "\n"
+	pattern := "(?m)^(?:" + regexp.QuoteMeta(Marker) + "|" + regexp.QuoteMeta(namedMarker) + ")\n// extcatalog profile " + regexp.QuoteMeta(profile) + "; input sha256:[a-f0-9]{64}\n\npackage " + regexp.QuoteMeta(profile) + "\n"
 	return regexp.MustCompile(pattern).Match(bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n")))
 }
 
@@ -99,7 +99,7 @@ func Reconcile(dir, cache, profile string, want map[string][]byte, check bool) e
 		}
 		reserved := name == "catalog_gen.go" || strings.HasPrefix(name, "catalog_") && strings.HasSuffix(name, "_gen.go")
 		if !managed(data, profile) {
-			if reserved || bytes.Contains(data, []byte(Marker)) {
+			if reserved || bytes.Contains(data, []byte(Marker)) || bytes.Contains(data, []byte(namedMarker)) {
 				return fmt.Errorf("catalog %s: refusing unverified generated file %s", profile, name)
 			}
 			continue

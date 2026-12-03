@@ -495,7 +495,7 @@ func TestExternalArchiveConsumption(t *testing.T) {
 		t.Fatalf("build tool from pinned source: %v\n%s", err, b)
 	}
 	fixture := filepath.Join(root, "tests/compat/testdata/archive")
-	for _, name := range []string{"matrix1-delete-domains", "matrix2-delete-http", "matrix4-remove-provider", "matrix4-version", "matrix6-archive"} {
+	for _, name := range []string{"matrix1-delete-domains", "matrix2-delete-http", "matrix4-remove-provider", "matrix4-version", "matrix6-archive", "external-named-readers"} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			if err := testcheckout.Copy(dir, fixture); err != nil {
@@ -545,6 +545,11 @@ func TestExternalArchiveConsumption(t *testing.T) {
 			}
 			f.data.SourceBefore = f.sources()
 			f.data.CatalogBefore = f.catalogs()
+			if name == "external-named-readers" {
+				verifyExternalArchiveReaders(f)
+				f.finish()
+				return
+			}
 			if name == "matrix6-archive" {
 				f.startCold()
 				f.binary("archive")

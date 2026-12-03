@@ -16,6 +16,12 @@ import (
 // Each v1 variant compiles and runs a real generated catalog. The values and
 // collector labels are independent witnesses to where the two inputs went.
 func TestV1SameTypeBindingOrder(t *testing.T) {
+	root := wiringModule(t)
+	testV1Orders(t, root)
+}
+
+func wiringModule(t *testing.T) string {
+	t.Helper()
 	root := t.TempDir()
 	_, toolFile, _, ok := runtime.Caller(0)
 	if !ok {
@@ -41,7 +47,10 @@ func main() {
 	}
 }
 `)
+	return root
+}
 
+func testV1Orders(t *testing.T, root string) {
 	const providerCode = `package source
 type Value string
 func (v Value) Text() string { return string(v) }
@@ -130,12 +139,7 @@ func BindFlat(first, second Sink, primary, replica Reader) error {
 			if err := cli(t, root, "check"); err != nil {
 				t.Fatal(err)
 			}
-			cmd := exec.Command("go", "run", "-mod=readonly", ".")
-			cmd.Dir = root
-			cmd.Env = append(slices.DeleteFunc(os.Environ(), func(pair string) bool {
-				return strings.HasPrefix(strings.ToUpper(pair), "GOWORK=")
-			}), "GOWORK="+filepath.Join(root, "go.work"))
-			data, runErr := cmd.CombinedOutput()
+			data, runErr := runWiring(root)
 			observation, diagnostic, _ := strings.Cut(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
 			if observation != tc.want {
 				t.Fatalf("v1 binding result = %q, want %q (semantic baseline %q); %v, %s", observation, tc.want, correct, runErr, diagnostic)
@@ -149,4 +153,13 @@ func BindFlat(first, second Sink, primary, replica Reader) error {
 			t.Logf("generated and compiled v1 wiring: %s (baseline %s)", observation, correct)
 		})
 	}
+}
+
+func runWiring(root string) ([]byte, error) {
+	cmd := exec.Command("go", "run", "-mod=readonly", ".")
+	cmd.Dir = root
+	cmd.Env = append(slices.DeleteFunc(os.Environ(), func(pair string) bool {
+		return strings.HasPrefix(strings.ToUpper(pair), "GOWORK=")
+	}), "GOWORK="+filepath.Join(root, "go.work"))
+	return cmd.CombinedOutput()
 }

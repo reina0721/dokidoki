@@ -54,6 +54,12 @@ func parseConstraint(expr string) (constraint.Expr, error) {
 	return constraint.Parse("//go:build " + expr)
 }
 
+func constraintText(expr constraint.Expr) string {
+	// NotExpr.String drops the parentheses in !(!tag). Go rejects !!tag.
+	// A pair of adjacent negations always cancels; tags cannot contain '!'.
+	return strings.ReplaceAll(expr.String(), "!!", "")
+}
+
 func (p Platforms) SourceCondition(filename, src string) (string, error) {
 	var terms []string
 	for _, line := range strings.Split(src, "\n") {
@@ -66,7 +72,7 @@ func (p Platforms) SourceCondition(filename, src string) (string, error) {
 			if err != nil {
 				return "", err
 			}
-			terms = append(terms, e.String())
+			terms = append(terms, constraintText(e))
 			break
 		}
 	}
@@ -81,7 +87,7 @@ func (p Platforms) SourceCondition(filename, src string) (string, error) {
 				if err != nil {
 					return "", err
 				}
-				terms = append(terms, e.String())
+				terms = append(terms, constraintText(e))
 			}
 		}
 	}
@@ -105,7 +111,7 @@ func (p Platforms) SourceCondition(filename, src string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return e.String(), nil
+	return constraintText(e), nil
 }
 
 func (t Target) matches(tag string) bool {
@@ -192,9 +198,13 @@ func (p Platforms) Regions(conditions []string) ([]Region, error) {
 		for i, expr := range parsed {
 			ok := expr.Eval(target.matches)
 			active[conditions[i]] = ok
-			s := "(" + conditions[i] + ")"
+			s := "(" + constraintText(expr) + ")"
 			if !ok {
-				s = "!" + s
+				if negated, ok := expr.(*constraint.NotExpr); ok {
+					s = "(" + constraintText(negated.X) + ")"
+				} else {
+					s = "!" + s
+				}
 			}
 			terms = append(terms, s)
 		}

@@ -42,7 +42,10 @@ func unique(names []string) error {
 	return nil
 }
 
-func validateDeclaration(d spi.Declaration) error {
+func validateDeclaration(format int, d spi.Declaration) error {
+	if err := d.ValidateBindings(format); err != nil {
+		return err
+	}
 	if !validName(d.ID) || !token.IsIdentifier(d.Register) || !token.IsExported(d.Register) {
 		return fmt.Errorf("invalid unit %q or register symbol %q", d.ID, d.Register)
 	}
@@ -115,6 +118,17 @@ type provider struct {
 	minor uint16
 }
 
+type declarationFailure struct{ error }
+
+func (e declarationFailure) Unwrap() error { return e.error }
+
+// InvalidDeclarations distinguishes a malformed inventory from a valid
+// inventory that cannot satisfy a particular selection.
+func InvalidDeclarations(err error) bool {
+	_, ok := errors.AsType[declarationFailure](err)
+	return ok
+}
+
 // Resolve checks the full discovery inventory and the selected dependencies.
 // It neither executes leaf code nor reads configuration.
 func Resolve(profile spi.Profile, manifests []spi.Manifest) (Resolution, error) {
@@ -126,33 +140,45 @@ func Resolve(profile spi.Profile, manifests []spi.Manifest) (Resolution, error) 
 }
 
 func resolve(p spi.Profile, manifests []spi.Manifest) (Resolution, error) {
-	r := Resolution{Units: map[string]spi.Declaration{}, Providers: map[string]map[string]string{}, Hosts: map[string]string{}}
 	if p.Format != spi.Format || !validName(p.ID) {
-		return r, fmt.Errorf("unsupported profile format %d or invalid profile ID", p.Format)
+		return Resolution{}, declarationFailure{fmt.Errorf("unsupported profile format %d or invalid profile ID", p.Format)}
 	}
+	available, err := inventory(manifests)
+	if err != nil {
+		return Resolution{}, declarationFailure{err}
+	}
+	return selectUnits(p, available)
+}
+
+func inventory(manifests []spi.Manifest) (map[string]sourceUnit, error) {
 	owners := map[string]bool{}
 	available := map[string]sourceUnit{}
 	for _, m := range manifests {
-		if m.Format != spi.Format || !validName(m.ID) || m.SPI.Major == 0 || m.SPI.MinMinor > m.SPI.MaxMinor {
-			return r, fmt.Errorf("invalid extension %q format/SPI", m.ID)
+		if !spi.SupportedManifestFormat(m.Format) || !validName(m.ID) || m.SPI.Major == 0 || m.SPI.MinMinor > m.SPI.MaxMinor {
+			return nil, fmt.Errorf("invalid extension %q format/SPI", m.ID)
 		}
 		if owners[m.ID] {
-			return r, fmt.Errorf("duplicate extension %q", m.ID)
+			return nil, fmt.Errorf("duplicate extension %q", m.ID)
 		}
 		owners[m.ID] = true
 		for _, d := range m.Units {
-			if err := validateDeclaration(d); err != nil {
-				return r, fmt.Errorf("extension %s unit %s: %w", m.ID, d.ID, err)
+			if err := validateDeclaration(m.Format, d); err != nil {
+				return nil, fmt.Errorf("extension %s unit %s: %w", m.ID, d.ID, err)
 			}
 			if old, ok := available[d.ID]; ok {
-				return r, fmt.Errorf("duplicate unit %q in %s and %s", d.ID, old.owner, m.ID)
+				return nil, fmt.Errorf("duplicate unit %q in %s and %s", d.ID, old.owner, m.ID)
 			}
 			if d.ID != m.ID && !strings.HasPrefix(d.ID, m.ID+".") {
-				return r, fmt.Errorf("unit %s outside extension owner %s", d.ID, m.ID)
+				return nil, fmt.Errorf("unit %s outside extension owner %s", d.ID, m.ID)
 			}
 			available[d.ID] = sourceUnit{m.ID, m.SPI, d}
 		}
 	}
+	return available, nil
+}
+
+func selectUnits(p spi.Profile, available map[string]sourceUnit) (Resolution, error) {
+	r := Resolution{Units: map[string]spi.Declaration{}, Providers: map[string]map[string]string{}, Hosts: map[string]string{}}
 	if err := unique(p.Selected); err != nil {
 		return r, fmt.Errorf("selection: %w", err)
 	}

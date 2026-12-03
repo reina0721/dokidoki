@@ -126,7 +126,7 @@ func Discover(root, extensions, profile string, platforms Platforms, reverse boo
 		if e = ReadJSON(p, &spec); e != nil {
 			return e
 		}
-		if spec.Format != spi.Format || !stableID.MatchString(spec.ID) || !strings.HasPrefix(spec.ID, category+".") {
+		if !spi.SupportedManifestFormat(spec.Format) || !stableID.MatchString(spec.ID) || !strings.HasPrefix(spec.ID, category+".") {
 			return fmt.Errorf("%s: invalid manifest format or owner %q", rel, spec.ID)
 		}
 		if old, ok := unique[spec.ID]; ok {
@@ -144,10 +144,13 @@ func Discover(root, extensions, profile string, platforms Platforms, reverse boo
 			if e != nil {
 				return fmt.Errorf("%s: invalid build condition: %w", rel, e)
 			}
-			spec.Build = expr.String()
+			spec.Build = constraintText(expr)
 		}
 		wanted := map[string]bool{}
 		for _, u := range spec.Units {
+			if err := u.ValidateBindings(spec.Format); err != nil {
+				return fmt.Errorf("%s: unit %s: %w", p, u.ID, err)
+			}
 			if !stableID.MatchString(u.ID) || u.ID != spec.ID && !strings.HasPrefix(u.ID, spec.ID+".") {
 				return fmt.Errorf("%s: unit %q outside declared owner %s", rel, u.ID, spec.ID)
 			}
@@ -192,7 +195,7 @@ func Discover(root, extensions, profile string, platforms Platforms, reverse boo
 			if e != nil {
 				return e
 			}
-			source, e := symbols.source(file, leaf.Path+"/"+f.Name(), leaf.Import, wanted, platforms)
+			source, e := symbols.source(file, leaf.Path+"/"+f.Name(), leaf.Import, wanted, platforms, spec.Format == spi.NamedFormat)
 			if e != nil {
 				return e
 			}
@@ -224,7 +227,7 @@ func Discover(root, extensions, profile string, platforms Platforms, reverse boo
 				}
 				relative, _ := filepath.Rel(root, file)
 				relative = filepath.ToSlash(relative)
-				source, e := symbols.source(file, relative, module+"/"+filepath.ToSlash(filepath.Dir(relative)), nil, platforms)
+				source, e := symbols.source(file, relative, module+"/"+filepath.ToSlash(filepath.Dir(relative)), nil, platforms, spec.Format == spi.NamedFormat)
 				if e != nil {
 					return e
 				}

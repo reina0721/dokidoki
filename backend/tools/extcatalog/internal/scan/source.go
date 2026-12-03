@@ -25,10 +25,18 @@ type Type struct {
 type Function struct {
 	Name            string
 	Params, Results []Type
+	// Exported signatures already cover these names in the input fingerprint.
+	ParamNames, ResultNames []string `json:"-"`
+	Location                string   `json:"-"`
 }
 type Field struct {
 	Name string
 	Type Type
+}
+type Method struct {
+	Function
+	Pointer bool
+	Issue   string
 }
 type Source struct {
 	File, When, Package string
@@ -36,6 +44,12 @@ type Source struct {
 	Functions           map[string]Function
 	Records             map[string][]Field
 	Names               []string
+	Aliases             map[string]Type   `json:"-"`
+	RecordIssues        map[string]string `json:"-"`
+	Methods             map[string]Method `json:"-"`
+	// A named local type has a complete visible method set unless embedding
+	// or an underlying named interface could supply additional methods.
+	CompleteMethods map[string]bool `json:"-"`
 }
 
 func Alias(importPath string) string {
@@ -184,7 +198,7 @@ func reference(expr ast.Expr, leaf string, imports map[string]string) (Type, err
 	return result, nil
 }
 
-func (s Symbols) source(file string, rel string, leaf string, wanted map[string]bool, platforms Platforms) (Source, error) {
+func (s Symbols) source(file string, rel string, leaf string, wanted map[string]bool, platforms Platforms, namedBindings bool) (Source, error) {
 	data, err := os.ReadFile(file)
 	if err != nil {
 		return Source{}, err
@@ -193,11 +207,14 @@ func (s Symbols) source(file string, rel string, leaf string, wanted map[string]
 	if err != nil {
 		return Source{}, fmt.Errorf("%s: %w", rel, err)
 	}
-	tree, err := parser.ParseFile(token.NewFileSet(), file, data, parser.SkipObjectResolution)
+	fset := token.NewFileSet()
+	tree, err := parser.ParseFile(fset, file, data, parser.SkipObjectResolution)
 	if err != nil {
 		return Source{}, err
 	}
 	out := Source{File: rel, Package: tree.Name.Name, When: when, Functions: map[string]Function{}}
+	typePrefix := Alias(leaf) + "."
+	location := func(pos token.Pos) string { return fmt.Sprintf("%s:%d", rel, fset.Position(pos).Line) }
 	imports := map[string]string{}
 	for _, decl := range tree.Imports {
 		p, e := strconv.Unquote(decl.Path.Value)
@@ -210,22 +227,47 @@ func (s Symbols) source(file string, rel string, leaf string, wanted map[string]
 		}
 		imports[name] = p
 	}
-	refs := func(list *ast.FieldList) ([]Type, error) {
+	refs := func(list *ast.FieldList) ([]Type, []string, error) {
 		var values []Type
+		var names []string
 		if list == nil {
-			return nil, nil
+			return nil, nil, nil
 		}
 		for _, f := range list.List {
 			ref, e := reference(f.Type, leaf, imports)
 			if e != nil {
-				return nil, e
+				return nil, nil, e
 			}
-			count := max(1, len(f.Names))
-			for range count {
+			if len(f.Names) == 0 {
 				values = append(values, ref)
+				names = append(names, "")
+			}
+			for _, name := range f.Names {
+				values = append(values, ref)
+				names = append(names, name.Name)
 			}
 		}
-		return values, nil
+		return values, names, nil
+	}
+	signature := func(name string, ft *ast.FuncType, pos token.Pos) (Function, error) {
+		fn := Function{Name: name, Location: location(pos)}
+		var e error
+		fn.Params, fn.ParamNames, e = refs(ft.Params)
+		if e == nil {
+			fn.Results, fn.ResultNames, e = refs(ft.Results)
+		}
+		return fn, e
+	}
+	addMethod := func(receiver, name string, pointer bool, ft *ast.FuncType, pos token.Pos) {
+		fn, e := signature(name, ft, pos)
+		m := Method{Function: fn, Pointer: pointer}
+		if e != nil {
+			m.Issue = e.Error()
+		}
+		if out.Methods == nil {
+			out.Methods = map[string]Method{}
+		}
+		out.Methods[receiver+"."+name] = m
 	}
 	for _, decl := range tree.Decls {
 		switch n := decl.(type) {
@@ -236,41 +278,91 @@ func (s Symbols) source(file string, rel string, leaf string, wanted map[string]
 			if n.Name.IsExported() {
 				n.Body = nil
 				out.Signatures = append(out.Signatures, formatNode(n))
+				if namedBindings && n.Recv != nil && len(n.Recv.List) == 1 {
+					expr := n.Recv.List[0].Type
+					ptr, pointer := expr.(*ast.StarExpr)
+					if pointer {
+						expr = ptr.X
+					}
+					if receiver, ok := expr.(*ast.Ident); ok {
+						addMethod(typePrefix+receiver.Name, n.Name.Name, pointer, n.Type, n.Pos())
+					}
+				}
 			}
 			if wanted[n.Name.Name] && n.Recv == nil {
 				if n.Type.TypeParams != nil {
 					return Source{}, fmt.Errorf("%s: generic register symbol %s needs a concrete wrapper", rel, n.Name)
 				}
-				params, e := refs(n.Type.Params)
-				if e != nil {
-					return Source{}, fmt.Errorf("%s %s: %w", rel, n.Name, e)
-				}
-				results, e := refs(n.Type.Results)
+				fn, e := signature(n.Name.Name, n.Type, n.Pos())
 				if e != nil {
 					return Source{}, fmt.Errorf("%s %s: %w", rel, n.Name, e)
 				}
 				if _, ok := out.Functions[n.Name.Name]; ok {
 					return Source{}, fmt.Errorf("%s: duplicate symbol %s", rel, n.Name)
 				}
-				out.Functions[n.Name.Name] = Function{n.Name.Name, params, results}
+				out.Functions[n.Name.Name] = fn
 			}
 		case *ast.GenDecl:
 			if n.Tok == token.TYPE {
 				for _, spec := range n.Specs {
 					named := spec.(*ast.TypeSpec)
+					recordName := typePrefix + named.Name.Name
+					if namedBindings && !named.Assign.IsValid() && named.TypeParams == nil {
+						var fields *ast.FieldList
+						complete := true
+						switch t := named.Type.(type) {
+						case *ast.InterfaceType:
+							fields = t.Methods
+							for _, field := range fields.List {
+								if ft, ok := field.Type.(*ast.FuncType); ok && len(field.Names) == 1 && field.Names[0].IsExported() {
+									addMethod(recordName, field.Names[0].Name, false, ft, field.Pos())
+								}
+							}
+						case *ast.StructType:
+							fields = t.Fields
+						case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr, *ast.IndexListExpr, *ast.ParenExpr:
+							complete = false
+						}
+						if fields != nil {
+							for _, field := range fields.List {
+								if len(field.Names) == 0 {
+									complete = false
+								}
+							}
+						}
+						if out.CompleteMethods == nil {
+							out.CompleteMethods = map[string]bool{}
+						}
+						out.CompleteMethods[recordName] = complete
+					}
 					if named.Name.IsExported() {
 						out.Names = append(out.Names, named.Name.Name)
-						// A named bundle can group the consumer's narrow ports.
-						// Its field order follows the manifest's requires order.
+						if named.Assign.IsValid() && named.TypeParams == nil {
+							if t, e := reference(named.Type, leaf, imports); e == nil {
+								if out.Aliases == nil {
+									out.Aliases = map[string]Type{}
+								}
+								out.Aliases[recordName] = t
+							}
+						}
+						// v1 continues to see the original exported fields in declaration order.
 						if fields, ok := named.Type.(*ast.StructType); ok && named.TypeParams == nil {
 							var record []Field
+							var issue string
 							for _, f := range fields.Fields.List {
+								if len(f.Names) == 0 {
+									issue = fmt.Sprintf("%s: embedded field %s", location(f.Pos()), formatNode(f.Type))
+								}
 								for _, name := range f.Names {
 									if name.IsExported() {
 										t, e := reference(f.Type, leaf, imports)
 										if e == nil {
 											record = append(record, Field{name.Name, t})
+										} else {
+											issue = fmt.Sprintf("%s: field %s: %v", location(f.Pos()), name.Name, e)
 										}
+									} else {
+										issue = fmt.Sprintf("%s: unexported field %s", location(f.Pos()), name.Name)
 									}
 								}
 							}
@@ -278,7 +370,13 @@ func (s Symbols) source(file string, rel string, leaf string, wanted map[string]
 								if out.Records == nil {
 									out.Records = map[string][]Field{}
 								}
-								out.Records[Alias(leaf)+"."+named.Name.Name] = record
+								out.Records[recordName] = record
+							}
+							if issue != "" {
+								if out.RecordIssues == nil {
+									out.RecordIssues = map[string]string{}
+								}
+								out.RecordIssues[recordName] = issue
 							}
 						}
 					}

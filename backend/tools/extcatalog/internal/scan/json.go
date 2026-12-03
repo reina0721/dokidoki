@@ -5,11 +5,14 @@ import (
 	"bytes"
 	"encoding"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"reflect"
 	"strings"
+
+	"github.com/reina0721/dokidoki/backend/contracts/spi"
 )
 
 // The standard decoder is deliberately permissive about duplicate and
@@ -20,26 +23,98 @@ func ReadJSON(path string, dest any) error {
 	if err != nil {
 		return err
 	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	if err = shape(dec, reflect.TypeOf(dest).Elem()); err != nil {
-		return fmt.Errorf("%s: %w", path, err)
+	typ := reflect.TypeOf(dest).Elem()
+	reader := declarationReader{Decoder: json.NewDecoder(bytes.NewReader(data)), data: data}
+	switch dest.(type) {
+	case *ExtensionFile, *spi.Manifest:
+		var envelope struct{ Format int }
+		if err = json.Unmarshal(data, &envelope); err != nil {
+			return declarationError(path, data, 0, err)
+		}
+		if !spi.SupportedManifestFormat(envelope.Format) {
+			return fmt.Errorf("%s: unsupported manifest format %d", path, envelope.Format)
+		}
+		reader.format = envelope.Format
 	}
-	if _, err = dec.Token(); err != io.EOF {
+	if err = reader.shape(typ, false); err != nil {
+		return declarationError(path, data, reader.InputOffset(), err)
+	}
+	if _, err = reader.Token(); err != io.EOF {
 		return fmt.Errorf("%s: trailing input", path)
 	}
-	if err = json.Unmarshal(data, dest); err != nil {
+	parsed := reflect.New(typ)
+	if err = json.Unmarshal(reader.expandedJSON(), parsed.Interface()); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
+	if profile, ok := parsed.Interface().(*spi.Profile); ok && profile.Format != spi.Format {
+		return fmt.Errorf("%s: unsupported profile format %d", path, profile.Format)
+	}
+	reflect.ValueOf(dest).Elem().Set(parsed.Elem())
 	return nil
 }
 
-func shape(dec *json.Decoder, typ reflect.Type) error {
+func declarationError(path string, data []byte, offset int64, err error) error {
+	if syntax, ok := errors.AsType[*json.SyntaxError](err); ok {
+		offset = syntax.Offset
+	}
+	before := data[:min(int64(len(data)), max(0, offset-1))]
+	line := 1 + bytes.Count(before, []byte{'\n'})
+	column := len(before) - bytes.LastIndexByte(before, '\n')
+	return fmt.Errorf("%s:%d:%d: %w", path, line, column, err)
+}
+
+type spanEdit struct {
+	start, end int64
+	object     []byte
+}
+
+type declarationReader struct {
+	*json.Decoder
+	data   []byte
+	format int
+	spans  []spanEdit
+}
+
+// Only a v2 requires.range can use the short major.minor spelling. Expand its
+// token before ordinary typed decoding, leaving spi.Span and v1 readers strict.
+func (dec *declarationReader) expandedJSON() []byte {
+	if len(dec.spans) == 0 {
+		return dec.data
+	}
+	var out bytes.Buffer
+	var offset int64
+	for _, edit := range dec.spans {
+		out.Write(dec.data[offset:edit.start])
+		out.Write(edit.object)
+		offset = edit.end
+	}
+	out.Write(dec.data[offset:])
+	return out.Bytes()
+}
+
+func (dec *declarationReader) shape(typ reflect.Type, compactRange bool) error {
+	before := dec.InputOffset()
 	tok, err := dec.Token()
 	if err != nil {
 		return err
 	}
 	if tok == nil {
 		return fmt.Errorf("null is not a declaration value")
+	}
+	if short, ok := tok.(string); compactRange && ok {
+		var version spi.Version
+		if err := version.UnmarshalText([]byte(short + ".0")); err != nil || version.Major == 0 {
+			return fmt.Errorf("invalid compact capability range %q (want major.minor)", short)
+		}
+		object, err := json.Marshal(spi.Span{Major: version.Major, MinMinor: version.Minor, MaxMinor: version.Minor})
+		if err != nil {
+			return err
+		}
+		end := dec.InputOffset()
+		// InputOffset before Token also covers the colon and surrounding whitespace.
+		start := before + int64(bytes.IndexByte(dec.data[before:end], '"'))
+		dec.spans = append(dec.spans, spanEdit{start, end, object})
+		return nil
 	}
 	if reflect.PointerTo(typ).Implements(reflect.TypeFor[encoding.TextUnmarshaler]()) {
 		if _, ok := tok.(string); !ok {
@@ -55,7 +130,7 @@ func shape(dec *json.Decoder, typ reflect.Type) error {
 		fields := map[string]reflect.StructField{}
 		if typ.Kind() == reflect.Struct {
 			for _, field := range reflect.VisibleFields(typ) {
-				if field.IsExported() && !field.Anonymous {
+				if field.IsExported() && !field.Anonymous && (field.Tag.Get("manifestMin") != "2" || dec.format == spi.NamedFormat) {
 					fields[strings.Split(field.Tag.Get("json"), ",")[0]] = field
 				}
 			}
@@ -81,7 +156,8 @@ func shape(dec *json.Decoder, typ reflect.Type) error {
 				}
 				next = f.Type
 			}
-			if err := shape(dec, next); err != nil {
+			short := dec.format == spi.NamedFormat && typ == reflect.TypeFor[spi.Need]() && key == "range"
+			if err := dec.shape(next, short); err != nil {
 				return fmt.Errorf("%s: %w", key, err)
 			}
 		}
@@ -97,7 +173,7 @@ func shape(dec *json.Decoder, typ reflect.Type) error {
 			return fmt.Errorf("expected array for %s", typ)
 		}
 		for dec.More() {
-			if err := shape(dec, typ.Elem()); err != nil {
+			if err := dec.shape(typ.Elem(), false); err != nil {
 				return err
 			}
 		}
