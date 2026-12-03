@@ -1,0 +1,218 @@
+source 85e0c8db98c16bf7d3d33049cbf0ff081be453e5
+
+previous before exit=0 startUTC=2026-12-03T20:18:06.8476119Z endUTC=2026-12-03T20:18:07.1082794Z freeBytes=3908812800
+profiles exit=0 startUTC=2026-12-03T20:18:07.1247167Z endUTC=2026-12-03T20:18:16.5605643Z freeBytes=3907485696
+release exit=0 startUTC=2026-12-03T20:18:16.5715402Z endUTC=2026-12-03T20:20:42.4202220Z freeBytes=3412922368
+rollback exit=0 startUTC=2026-12-03T20:20:42.4267585Z endUTC=2026-12-03T20:21:06.3299494Z freeBytes=3267948544
+watch kill/restart/explicit progress exit=0 startUTC=2026-12-03T20:21:06.3468684Z endUTC=2026-12-03T20:21:16.1304944Z freeBytes=3137568768
+current after exit=0 startUTC=2026-12-03T20:21:16.1539785Z endUTC=2026-12-03T20:21:16.5234086Z freeBytes=3133661184
+previous after exit=0 startUTC=2026-12-03T20:21:16.5325459Z endUTC=2026-12-03T20:21:16.8809135Z freeBytes=3130310656
+
+profiles 85e0c8db98c16bf7d3d33049cbf0ff081be453e5 2026-12-03T15:18:07.8421845-05:00
+serverfull generate passed
+serverfull check passed
+minimal generate passed
+minimal check passed
+datamaintain generate passed
+datamaintain check passed
+maildeliveryops generate passed
+maildeliveryops check passed
+videoindexops generate passed
+videoindexops check passed
+videoindexworker generate passed
+videoindexworker check passed
+
+release 85e0c8db98c16bf7d3d33049cbf0ff081be453e5 2026-12-03T15:18:17.2908935-05:00
+linux-amd64: 5 local command binaries, dist/release-linux-amd64.json
+linux-arm64: 5 local command binaries, dist/release-linux-arm64.json
+windows-amd64: 5 local command binaries, dist/release-windows-amd64.json
+85e0c8db98c16bf7d3d33049cbf0ff081be453e5 15 verified executable headers, hashes, lengths and selected profile bindings
+
+rollback 85e0c8db98c16bf7d3d33049cbf0ff081be453e5 2026-12-03T15:20:43.2270869-05:00
+85e0c8db98c16bf7d3d33049cbf0ff081be453e5 15 verified executable headers, hashes, lengths and selected profile bindings
+=== RUN   TestProcessRelease
+    release_test.go:123: isolated database dokidoki_test_6b11cf215ad6edb1f7688c66 cycles 4
+    release_test.go:74: verified test database removed dokidoki_test_6b11cf215ad6edb1f7688c66
+--- PASS: TestProcessRelease (16.45s)
+PASS
+ok  	command-line-arguments	16.620s
+
+{
+  "Database": "dokidoki_test_6b11cf215ad6edb1f7688c66",
+  "Cycles": [
+    {
+      "Version": "07",
+      "Revision": "a81e1ad399b9f5a5e62cbd07c48d27b6411c36b0",
+      "Address": "127.0.0.1:57038",
+      "WireSHA": "2bead529817b56943839e129e2ab919e9e3baa0f5013b4e69f63e0f00059a626",
+      "Dirty": false,
+      "HTTP": {
+        "health": "200 | application/json |  | {\"status\":\"ok\"}",
+        "ready": "200 | application/json | no-store | {\"status\":\"ready\"}",
+        "root": "200 | text/plain; charset=utf-8 |  | Hello World",
+        "video": "200 | application/json; charset=utf-8 | no-store | {\"success\":true,\"message\":\"视频页 - 获取视频成功\",\"video\":{\"_id\":\"123456789012345678901234\",\"title\":\"Light\",\"uploaderInfo\":{\"isFollowing\":false,\"isSelf\":false,\"uid\":8,\"username\":\"Owner\"},\"uploaderUUID\":\"owner\",\"userHasDownvoted\":false,\"userHasUpvoted\":false,\"videoDownvoteCount\":0,\"videoId\":41,\"videoUpvoteCount\":0,\"watchedCount\":9},\"isBlocked\":false,\"isBlockedByOther\":false,\"isHidden\":false}\n"
+      },
+      "Commands": {
+        "data-maintenance": "exit 0 sha256:6521611d40848d1876702a3190a7ed244cd364dea479535dc68ed41781f45ede",
+        "mail-delivery-ops": "exit 0 sha256:b2f9a7ef7b7c2a959ac6ae79fcc2892709760274dc2f5c179ecf811986dfcd62",
+        "server": "exit 0",
+        "video-index-ops": "exit 0 sha256:762226354484eb828537c57e96309c8b40c6e797d882ef7fbcfa84bbebf1b0aa",
+        "video-index-worker": "exit 0"
+      },
+      "Stops": {
+        "server": 6,
+        "video-index-worker": 5
+      },
+      "Collections": 27,
+      "WatchRows": 1,
+      "HistoryRows": 1,
+      "IndexPuts": 1,
+      "Anchor": "00:45"
+    },
+    {
+      "Version": "08",
+      "Revision": "85e0c8db98c16bf7d3d33049cbf0ff081be453e5",
+      "Address": "127.0.0.1:54236",
+      "WireSHA": "2bead529817b56943839e129e2ab919e9e3baa0f5013b4e69f63e0f00059a626",
+      "Dirty": false,
+      "HTTP": {
+        "health": "200 | application/json |  | {\"status\":\"ok\"}",
+        "ready": "200 | application/json | no-store | {\"status\":\"ready\"}",
+        "root": "200 | text/plain; charset=utf-8 |  | Hello World",
+        "video": "200 | application/json; charset=utf-8 | no-store | {\"success\":true,\"message\":\"视频页 - 获取视频成功\",\"video\":{\"_id\":\"123456789012345678901234\",\"title\":\"Light\",\"uploaderInfo\":{\"isFollowing\":false,\"isSelf\":false,\"uid\":8,\"username\":\"Owner\"},\"uploaderUUID\":\"owner\",\"userHasDownvoted\":false,\"userHasUpvoted\":false,\"videoDownvoteCount\":0,\"videoId\":41,\"videoUpvoteCount\":0,\"watchedCount\":9},\"isBlocked\":false,\"isBlockedByOther\":false,\"isHidden\":false}\n"
+      },
+      "Commands": {
+        "data-maintenance": "exit 0 sha256:6521611d40848d1876702a3190a7ed244cd364dea479535dc68ed41781f45ede",
+        "mail-delivery-ops": "exit 0 sha256:b2f9a7ef7b7c2a959ac6ae79fcc2892709760274dc2f5c179ecf811986dfcd62",
+        "server": "exit 0",
+        "video-index-ops": "exit 0 sha256:0c552e2cb69c0fea4ac1315070993184435c62132cd53abfddcd91a9612fb8df",
+        "video-index-worker": "exit 0"
+      },
+      "Stops": {
+        "server": 9,
+        "video-index-worker": 9
+      },
+      "Collections": 27,
+      "WatchRows": 1,
+      "HistoryRows": 1,
+      "IndexPuts": 1,
+      "Anchor": "00:45"
+    },
+    {
+      "Version": "07",
+      "Revision": "a81e1ad399b9f5a5e62cbd07c48d27b6411c36b0",
+      "Address": "127.0.0.1:51047",
+      "WireSHA": "2bead529817b56943839e129e2ab919e9e3baa0f5013b4e69f63e0f00059a626",
+      "Dirty": false,
+      "HTTP": {
+        "health": "200 | application/json |  | {\"status\":\"ok\"}",
+        "ready": "200 | application/json | no-store | {\"status\":\"ready\"}",
+        "root": "200 | text/plain; charset=utf-8 |  | Hello World",
+        "video": "200 | application/json; charset=utf-8 | no-store | {\"success\":true,\"message\":\"视频页 - 获取视频成功\",\"video\":{\"_id\":\"123456789012345678901234\",\"title\":\"Light\",\"uploaderInfo\":{\"isFollowing\":false,\"isSelf\":false,\"uid\":8,\"username\":\"Owner\"},\"uploaderUUID\":\"owner\",\"userHasDownvoted\":false,\"userHasUpvoted\":false,\"videoDownvoteCount\":0,\"videoId\":41,\"videoUpvoteCount\":0,\"watchedCount\":9},\"isBlocked\":false,\"isBlockedByOther\":false,\"isHidden\":false}\n"
+      },
+      "Commands": {
+        "data-maintenance": "exit 0 sha256:6521611d40848d1876702a3190a7ed244cd364dea479535dc68ed41781f45ede",
+        "mail-delivery-ops": "exit 0 sha256:b2f9a7ef7b7c2a959ac6ae79fcc2892709760274dc2f5c179ecf811986dfcd62",
+        "server": "exit 0",
+        "video-index-ops": "exit 0 sha256:9667ed6c6a78af7513d5c76869055946b8a31313c4277365a4ed0b76b52b8867",
+        "video-index-worker": "exit 0"
+      },
+      "Stops": {
+        "server": 10,
+        "video-index-worker": 6
+      },
+      "Collections": 27,
+      "WatchRows": 1,
+      "HistoryRows": 1,
+      "IndexPuts": 1,
+      "Anchor": "00:45"
+    },
+    {
+      "Version": "08",
+      "Revision": "85e0c8db98c16bf7d3d33049cbf0ff081be453e5",
+      "Address": "127.0.0.1:56270",
+      "WireSHA": "2bead529817b56943839e129e2ab919e9e3baa0f5013b4e69f63e0f00059a626",
+      "Dirty": false,
+      "HTTP": {
+        "health": "200 | application/json |  | {\"status\":\"ok\"}",
+        "ready": "200 | application/json | no-store | {\"status\":\"ready\"}",
+        "root": "200 | text/plain; charset=utf-8 |  | Hello World",
+        "video": "200 | application/json; charset=utf-8 | no-store | {\"success\":true,\"message\":\"视频页 - 获取视频成功\",\"video\":{\"_id\":\"123456789012345678901234\",\"title\":\"Light\",\"uploaderInfo\":{\"isFollowing\":false,\"isSelf\":false,\"uid\":8,\"username\":\"Owner\"},\"uploaderUUID\":\"owner\",\"userHasDownvoted\":false,\"userHasUpvoted\":false,\"videoDownvoteCount\":0,\"videoId\":41,\"videoUpvoteCount\":0,\"watchedCount\":9},\"isBlocked\":false,\"isBlockedByOther\":false,\"isHidden\":false}\n"
+      },
+      "Commands": {
+        "data-maintenance": "exit 0 sha256:6521611d40848d1876702a3190a7ed244cd364dea479535dc68ed41781f45ede",
+        "mail-delivery-ops": "exit 0 sha256:b2f9a7ef7b7c2a959ac6ae79fcc2892709760274dc2f5c179ecf811986dfcd62",
+        "server": "exit 0",
+        "video-index-ops": "exit 0 sha256:8c97c68e2afc771792447bfd71178179d6ec1cfb4fbc1ba7f43930d07e67bc07",
+        "video-index-worker": "exit 0"
+      },
+      "Stops": {
+        "server": 7,
+        "video-index-worker": 5
+      },
+      "Collections": 27,
+      "WatchRows": 1,
+      "HistoryRows": 1,
+      "IndexPuts": 1,
+      "Anchor": "00:45"
+    }
+  ]
+}
+
+{
+  "batch": "08",
+  "files": {
+    "data-maintenance-linux-amd64": "54c98bf238613a374ecab2418f833859d83522cccc401a0688c14badb7058847",
+    "data-maintenance-linux-arm64": "6a44b7bb71a062b2a7f69d0b7a3f0a111f2206f65ee4b95dd5e886a8c15ee0ed",
+    "data-maintenance-windows-amd64.exe": "70506e7a5202a49c0098d76a7f54ae5741001e2fd39c949a5ac1074a333a4079",
+    "dokidoki-linux-amd64": "71235b55d28b518f257ec865625554645ff269d4a5ff6ab1dfa5f815afcb6c4e",
+    "dokidoki-linux-arm64": "acd730e56af1989a6d8b5ebdc674626e11708ecacf4d4ee313993dcbb0873393",
+    "dokidoki-windows-amd64.exe": "dc7b3313c855e679758a428e4ca8a0fadc45693edc3baf81524491ad38de7a82",
+    "mail-delivery-ops-linux-amd64": "7f7067684e2e4008e23bb3e93b6f848a330a3a01b4d687fa58d4a488ea7495d9",
+    "mail-delivery-ops-linux-arm64": "828e649745b6d4b6117b3bf4aca934cc089fccbf0000e021d62f263450cd901e",
+    "mail-delivery-ops-windows-amd64.exe": "61cb596e3d7c9ba175b743d7f2b542ed2eccee27e3ff37bd0776cf9a840bab8d",
+    "release-linux-amd64.json": "6f33d9bb03e8c2768dd6a9727d48fc7db051a0bd634b5caf5be1dd91f4338d36",
+    "release-linux-arm64.json": "160242155cdec8eca78e545adc84fdb5892f24bcca076c466311834929e90ac6",
+    "release-windows-amd64.json": "7b46cbae1b2e59b638ab165a86a4f2901e65e639bb8f1c33a4fed04c65449fd9",
+    "video-index-ops-linux-amd64": "861e78bbffcb64548c5a85794b37ba4a133eeaec49d1f185db957fa7c5ca7b4e",
+    "video-index-ops-linux-arm64": "f5c8822451c4b9b2fa80f04253347bdb9d368d5056cae4c01f22a7263dd22186",
+    "video-index-ops-windows-amd64.exe": "69ce248a12438aeb1e087ecc62e6064516969f3f6256c384fb0624a2d1a18000",
+    "video-index-worker-linux-amd64": "37880e85e56a641b5851910b33c630a555e2293f3f52fbd2cc81def3e8fbf5b4",
+    "video-index-worker-linux-arm64": "c849bc89cb2d8435ea1b71d21cdfe30ff5df593388ff5e79b1ca2035c3ebc090",
+    "video-index-worker-windows-amd64.exe": "8a89b6c45cf3a8e3fe99029f132c71eb2c0d5b407a3f161ed4b2d57cb875b154"
+  },
+  "source": "85e0c8db98c16bf7d3d33049cbf0ff081be453e5",
+  "targets": {
+    "linux-amd64": {
+      "bytes": 81143892,
+      "receipt": "6f33d9bb03e8c2768dd6a9727d48fc7db051a0bd634b5caf5be1dd91f4338d36"
+    },
+    "linux-arm64": {
+      "bytes": 75367362,
+      "receipt": "160242155cdec8eca78e545adc84fdb5892f24bcca076c466311834929e90ac6"
+    },
+    "windows-amd64": {
+      "bytes": 82632704,
+      "receipt": "7b46cbae1b2e59b638ab165a86a4f2901e65e639bb8f1c33a4fed04c65449fd9"
+    }
+  }
+}
+
+previous retained archive 017d316ac73a6daef40116876cd9a29251644372303c4f6494b2c4160d1ff6b6
+
+=== RUN   TestConfirmedWatchAcrossServerArtifacts
+=== RUN   TestConfirmedWatchAcrossServerArtifacts/dokidoki-windows-amd64.exe-sync-18
+    watch_test.go:54: server SHA256 d6dc16d820f3ec2505875f21582cf8503682503bf25c21b31cb014e5c71217e5
+=== RUN   TestConfirmedWatchAcrossServerArtifacts/dokidoki-windows-amd64.exe-coalesce-4
+    watch_test.go:54: server SHA256 dc7b3313c855e679758a428e4ca8a0fadc45693edc3baf81524491ad38de7a82
+=== RUN   TestConfirmedWatchAcrossServerArtifacts/dokidoki-windows-amd64.exe-sync-2
+    watch_test.go:54: server SHA256 dc7b3313c855e679758a428e4ca8a0fadc45693edc3baf81524491ad38de7a82
+=== RUN   TestConfirmedWatchAcrossServerArtifacts/dokidoki-windows-amd64.exe-sync-1
+    watch_test.go:54: server SHA256 d6dc16d820f3ec2505875f21582cf8503682503bf25c21b31cb014e5c71217e5
+--- PASS: TestConfirmedWatchAcrossServerArtifacts (3.29s)
+    --- PASS: TestConfirmedWatchAcrossServerArtifacts/dokidoki-windows-amd64.exe-sync-18 (2.45s)
+    --- PASS: TestConfirmedWatchAcrossServerArtifacts/dokidoki-windows-amd64.exe-coalesce-4 (0.24s)
+    --- PASS: TestConfirmedWatchAcrossServerArtifacts/dokidoki-windows-amd64.exe-sync-2 (0.22s)
+    --- PASS: TestConfirmedWatchAcrossServerArtifacts/dokidoki-windows-amd64.exe-sync-1 (0.19s)
+PASS
+ok  	github.com/reina0721/dokidoki/backend/tests/arch/testdata/watch-rollback	3.554s
