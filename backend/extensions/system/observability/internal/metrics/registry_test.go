@@ -217,6 +217,8 @@ func TestAllDeclaredMetricCombinations(t *testing.T) {
 		{"admission.origin", "login register mail signing credentials guarded secrets", "trusted absent would_cross cross"},
 		{"bcrypt.work", "hash compare", "ok mismatch error canceled timeout busy"},
 		{"video.detail", "public_base", "hit join load bypass unversioned shadow_equal shadow_different shadow_dropped superseded wait_canceled oversize"},
+		{"storage.confirm", "admit", "enqueued joined direct"},
+		{"storage.confirm", "settle", "ok error canceled timeout closed rejected"},
 		{"input.work", "regexp dto stored_regex page query_pattern", "within over unknown"},
 		{"audit.delivery", "persist", "confirmed queued capacity unconfirmed staged"},
 		{"audit.replay", "replay", "confirmed error"},
@@ -235,7 +237,7 @@ func TestAllDeclaredMetricCombinations(t *testing.T) {
 			}
 		}
 	}
-	for _, signal := range []string{"http.server", "http.client", "mongo.checkout", "bcrypt.work"} {
+	for _, signal := range []string{"http.server", "http.client", "mongo.checkout", "bcrypt.work", "storage.confirm"} {
 		m.Active(t.Context(), signal, 1)
 	}
 	for _, out := range []string{"ok", "error", "dropped"} {
@@ -244,7 +246,7 @@ func TestAllDeclaredMetricCombinations(t *testing.T) {
 	w := httptest.NewRecorder()
 	m.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
 	families := decodeScrape(t, w.Result())
-	for name, count := range map[string]int{"dokidoki_observations_total": 311, "dokidoki_operation_duration_seconds": 53, "dokidoki_operations_in_flight": 4, "dokidoki_trace_export_spans_total": 3} {
+	for name, count := range map[string]int{"dokidoki_observations_total": 320, "dokidoki_operation_duration_seconds": 55, "dokidoki_operations_in_flight": 5, "dokidoki_trace_export_spans_total": 3} {
 		if got := len(families[name].GetMetric()); got != count {
 			t.Fatalf("%s exposed %d combinations; want %d", name, got, count)
 		}

@@ -87,7 +87,7 @@ func (m *Registry) Active(_ context.Context, signal string, delta int64) {
 		return
 	}
 	switch signal {
-	case "http.server", "http.client", "mongo.checkout", "bcrypt.work":
+	case "http.server", "http.client", "mongo.checkout", "bcrypt.work", "storage.confirm":
 		m.inflight.WithLabelValues(signal).Add(float64(delta))
 	}
 }

@@ -54,7 +54,21 @@
           "name": "mongo.adapters",
           "range": "1.0",
           "to": "in.Documents"
+        },
+        {
+          "name": "telemetry.observe",
+          "range": "1.0",
+          "to": "in.Observer",
+          "optional": true,
+          "fallback": "empty"
         }
+      ],
+      "unitSink": "in.Units",
+      "settings": "in.Mode",
+      "load": "LoadWatch",
+      "loadMode": "section",
+      "config": [
+        "HISTORY_WATCH_MODE"
       ]
     },
     {
