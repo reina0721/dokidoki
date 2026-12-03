@@ -19,7 +19,6 @@ type Setup = struct {
 	Ensure   func(context.Context, *mongo.Database) error
 }
 type SetupSink interface{ AddSetup(Setup) error }
-type Sequence = store.Sequence
 
 type Database = store.Database
 type Documents = store.Documents
@@ -46,12 +45,11 @@ type HTTPInputs struct {
 	Cookies      Cookies
 	JSON         JSON
 	Admission    admission.Policy
-	Sequence     Sequence
 	Clock        clock.Source
 }
 
 func BindSourcesHTTP(in HTTPInputs) error {
-	s := usecase.Service{Clock: in.Clock, Policy: in.Admission, Store: store.Store{Sequence: store.SequenceFor(in.Sequence), Database: in.Database, Docs: in.Documents, Tx: in.Transactions}, Accounts: in.Accounts}
+	s := usecase.Service{Clock: in.Clock, Policy: in.Admission, Store: store.Store{Database: in.Database, Docs: in.Documents, Tx: in.Transactions}, Accounts: in.Accounts}
 	return (httpapi.Handlers{Service: s, Cookies: in.Cookies, JSON: in.JSON}).Register(in.Routes)
 }
 

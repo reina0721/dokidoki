@@ -16,9 +16,14 @@ func (s Store) next(ctx context.Context) (int64, error) {
 		return 0, err
 	}
 	increment := bson.M{"$add": bson.A{bson.M{"$max": bson.A{bson.M{"$ifNull": bson.A{"$sequenceValue", 0}}, last.ID}}, 1}}
-	value, err := s.Sequence.AdvanceSequence(ctx, s.Database.Database(), "favorites", bson.A{bson.M{"$set": bson.M{"sequenceValue": increment}}}, true)
+	var next struct {
+		FolderID int64 `bson:"sequenceValue"`
+	}
+	opts := options.FindOneAndUpdate().SetReturnDocument(options.After).SetUpsert(true)
+	err := s.Database.Database().Collection("sequence-values").FindOneAndUpdate(ctx, bson.M{"_id": "favorites"},
+		bson.A{bson.M{"$set": bson.M{"sequenceValue": increment}}}, opts).Decode(&next)
 	if err != nil {
 		return 0, err
 	}
-	return value, nil
+	return next.FolderID, nil
 }
