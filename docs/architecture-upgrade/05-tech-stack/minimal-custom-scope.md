@@ -14,7 +14,7 @@
 ## 已有重型职责交还给谁
 
 - **HTTP 与请求解码。** 保留 chi 路由树、已有请求绑定、JSON 解码、CORS 与访问日志组件。系统 HTTP 扩展使用 `net/http.Server` 管理监听、TLS 和连接。查询语义、输入预检、每条路由的错误结果和权限归相应扩展。适配代码只把框架无关的入口贡献挂到受管监听器。 [HTTP 现状](../../../backend/extensions/system/http/internal/listener/server.go) · [请求体兼容](../../../backend/extensions/platform/webpolicy/internal/codec/decode.go)
-- **数据库与多文档行为。** Mongo 官方驱动继续承担客户端、会话、事务重试和错误标签。域决定业务取号、集合布局、索引和聚合阶段。保留发表索引失败后的修复、验证码预留后的条件恢复、角色与账号的条件写等真实语义。框架只按依赖调度准备工作，不抽象万能仓储、跨库事务或统一补偿引擎。 [事务现状](../../../backend/extensions/system/mongo/internal/session/transaction.go) · [视频补偿](../../../backend/extensions/domains/video/videos/internal/publication/reconcile.go) · [邮件预留](../../../backend/extensions/domains/identity/verification/internal/mongo/challenge/reserve.go)
+- **数据库与多文档行为。** Mongo 官方驱动继续承担客户端、会话、事务重试和错误标签。域决定业务取号、集合布局、索引和聚合阶段。保留发表索引失败后的修复、验证码预留后的条件恢复、角色与账号的条件写等真实语义。框架只按依赖调度准备工作，不抽象万能仓储、跨库事务或统一补偿引擎。 [事务现状](../../../backend/extensions/system/mongo/internal/session/transaction.go) · [视频补偿](../../../backend/extensions/domains/video/videos/internal/publication/reconcile.go) · [邮件预留](https://github.com/reina0721/dokidoki/blob/142908c623abd573bf72ae14a5c212aea559058c/backend/extensions/domains/identity/verification/internal/challenge/reserve.go)
 - **外部协议与身份。** 复用 AWS SDK、Resty、go-mail、Elasticsearch transport、OTP 和 bcrypt。连接池期限、交付确认和幂等条件随所在适配器和用例保留。自写部分止于既有合同所需的字段转换、注册参数、旧数据兼容与业务错误翻译。测试使用真实协议替身及隔离副本集，不能以“成功调用 SDK”代替对持久状态和响应形状的断言。
 - **观测、配置与未来可选能力。** 现有遥测系统提供 slog，OTel API 在产品模块为间接依赖，当前发行没有 SDK/exporter。新增采样、聚合和导出由选中的系统 owner 管理有界关停。复用现有环境配置包，各叶定义自己的字段和默认值。可靠索引修复、缓存协调与配置变更的消费证据按[本轮底座审阅](../foundation-review/README.md)逐项判定。
 

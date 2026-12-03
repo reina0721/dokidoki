@@ -1,6 +1,6 @@
 # 批次 15 · 验证码投递与人工核查
 
-普通邮件和账号绑定的二次验证邮件继续先校验输入、身份和限次，渲染原模板，再在原领域事务内预留验证码和计数。此事务新增一条随机 ID 的收据。预留或收据任一写入失败时事务回滚，SMTP 调用次数为零。收据没有邮箱、UUID、验证码、正文、供应商诊断文本或可逆的前镜像。前镜像只由正在执行该次发送的内存闭包持有。[预留和代际条件写](../../../../backend/extensions/domains/identity/verification/internal/mongo/challenge/reserve.go) · [台账与持久字段](15-ledger.md)
+普通邮件和账号绑定的二次验证邮件继续先校验输入、身份和限次，渲染原模板，再在原领域事务内预留验证码和计数。此事务新增一条随机 ID 的收据。预留或收据任一写入失败时事务回滚，SMTP 调用次数为零。收据没有邮箱、UUID、验证码、正文、供应商诊断文本或可逆的前镜像。前镜像只由正在执行该次发送的内存闭包持有。[预留和代际条件写](https://github.com/reina0721/dokidoki/blob/142908c623abd573bf72ae14a5c212aea559058c/backend/extensions/domains/identity/verification/internal/challenge/reserve.go) · [台账与持久字段](15-ledger.md)
 
 | 观察到的事实 | 当前请求返回前的动作 | 后续核查 |
 |---|---|---|
@@ -21,7 +21,7 @@ $env:VERIFICATION_DELIVERY_BEFORE = (Get-Date).ToUniversalTime().ToString('o')
 .\backend\tools\go.ps1 run ./cmd/mail-delivery-ops
 ```
 
-每页最多 32 项。读取下一页时沿用报告中的 `before`，把 `nextAfter` 作为 `VERIFICATION_DELIVERY_ID`。确认一项时设置 `VERIFICATION_DELIVERY_ACTION=acknowledge`、该项的 `VERIFICATION_DELIVERY_ID` 和 `VERIFICATION_DELIVERY_REVISION`，保留相同截止时间。并发处理或迟到的真实结果令观察版本失效时返回 `changed_or_closed` 并以非零退出。下一次读取后再决定是否确认。运维命令不获得挑战集合或 SMTP 凭据。无获批的生产收据保留周期，当前持久表不自动过期；生产启用清理前须由部署方指定周期及权限。[游标与并发确认](../../../../backend/extensions/domains/identity/verification/internal/mongo/statement/ops.go)
+每页最多 32 项。读取下一页时沿用报告中的 `before`，把 `nextAfter` 作为 `VERIFICATION_DELIVERY_ID`。确认一项时设置 `VERIFICATION_DELIVERY_ACTION=acknowledge`、该项的 `VERIFICATION_DELIVERY_ID` 和 `VERIFICATION_DELIVERY_REVISION`，保留相同截止时间。并发处理或迟到的真实结果令观察版本失效时返回 `changed_or_closed` 并以非零退出。下一次读取后再决定是否确认。运维命令不获得挑战集合或 SMTP 凭据。无获批的生产收据保留周期，当前持久表不自动过期；生产启用清理前须由部署方指定周期及权限。[游标与并发确认](https://github.com/reina0721/dokidoki/blob/142908c623abd573bf72ae14a5c212aea559058c/backend/extensions/domains/identity/verification/internal/statement/ops.go)
 
 ## 中断与回切
 

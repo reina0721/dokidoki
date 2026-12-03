@@ -9,7 +9,7 @@
 | `videoindexops` | 运行一次即退出。只读身份可查数量、最早等待时间与库存游标。运维写身份按页登记或显式重启一条达到人工处理状态的记录。此发行的生成选集没有 ES 客户端。 |
 | `datamaintain`、`minimal` | 数据检查与序列修复仍使用独立的 18 单元选集；minimal 选集为空。两者都不执行视频修复任务。 |
 
-Mongo 按业务 ID 保持单调代际，领取附带唯一令牌与主库租约。工作者在执行远端调用前再次核实租约，完成时只确认匹配记录。ES 可能在调用方超时后实际执行旧请求，因此还需周期性分批核对在库视频、删除归档和已清的历史键。每页最多 64 项，游标也持久化。一轮记录各来源的高水位，让持续新增的视频不会饿死归档检查。[领取与确认](../../../../backend/extensions/domains/video/videos/internal/persistence/indexrepair/claim.go) · [库存分页](../../../../backend/extensions/domains/video/videos/internal/persistence/indexrepair/inventory.go) · [工作者](../../../../backend/extensions/domains/video/videos/internal/indexworker/worker.go)
+Mongo 按业务 ID 保持单调代际，领取附带唯一令牌与主库租约。工作者在执行远端调用前再次核实租约，完成时只确认匹配记录。ES 可能在调用方超时后实际执行旧请求，因此还需周期性分批核对在库视频、删除归档和已清的历史键。每页最多 64 项，游标也持久化。一轮记录各来源的高水位，让持续新增的视频不会饿死归档检查。[领取与确认](https://github.com/reina0721/dokidoki/blob/142908c623abd573bf72ae14a5c212aea559058c/backend/extensions/domains/video/videos/internal/indexrepair/claim.go) · [库存分页](https://github.com/reina0721/dokidoki/blob/142908c623abd573bf72ae14a5c212aea559058c/backend/extensions/domains/video/videos/internal/indexworker/inventory.go) · [工作者](../../../../backend/extensions/domains/video/videos/internal/indexworker/worker.go)
 
 ## 启动与回切
 
