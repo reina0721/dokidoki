@@ -1,0 +1,49 @@
+# Linux 完整门禁与实物证据
+
+各批次在同一台隔离 Linux 客体上串行运行仓库的 `make verify` 和 `make race`。每次从确切提交的 Git 对象还原到新目录，启动新的专用可写 MongoDB 副本集。运行前后核对源码、CI 配置和六个 profile。普通门执行三模块 vet 与普通测试，竞态门对整个 kernel、contracts 和产品扩展、兼容测试执行竞态检测。测试都使用 `-count=1`。[Task 定义](../../../../backend/Taskfile.yml) · [终态校验](../../../../backend/tools/testgate/main.go) · [仓库 CI](../../../../.github/workflows/backend.yml)
+
+Go 1.27.4、GCC 12.2、Task 3.54.0 在 WHPX 客体中原生执行。客体未暴露 AVX，独立用户态指令模拟器只运行 MongoDB 8.0.38。原数据库 ELF 的 SHA-256 为 `586da88c21c4273a541588f5db90ba9e43da7cd9591265c5bc778585ab6779c5`。实测确认本地专用副本多数写入、读取和清库成功，受限账号查找成功、写入返回错误 13。原 Linux 子进程测试 `TestIsolatedMongoReaderJournalAndTTL` 在相同文件上完成鉴权、事务恢复、TTL 及进程终止。客体使用内存文件系统，Go 模块和编译缓存均经本轮工作目录下的 `backend/.cache` 访问。[原生鉴权进程夹具](../../../../backend/tests/support/mongotest/auth_replica.go)
+
+原始文件保存在 `backend/.cache/architecture-evidence/community-evolution/06/linux-gates`。下列整包与增量位于其中的 `whpx-suites`。每分钟回传 gate.log 与仓库写出的原始三模块终态流，按连续字节偏移和分片 SHA-256 复原，再与最终压缩包逐字节比较。每个验收收据另核对门退出码、主库完成后的多数写读与删除、关库退出和客体卸载。P6 JSON 由仓库已有的物理矩阵自行写入当次独立目录。
+
+## 批次 6
+
+正式提交 `b5a1a612c85186847ef389317e73b183ad7f5515`，Git 树 `a24fed4a47d229344b3b870c28b8da32fc2b442f`。逐文件核对 1,631 个对象，清单 SHA-256 为 `056147d0c0812465051877ce707707f18980fdd4443c84ed702d6bb9f1d3da80`。
+
+| 门 | kernel 包 / 测试 | contracts 包 / 测试 | product 包 / 测试 | 失败 / 跳过 | P6 JSON | 整包 SHA-256 |
+| --- | --- | --- | --- | --- | --- | --- |
+| verify | 5 / 81 | 18 / 57 | 255 / 1651 | 0 / 0 | 64 | `1a16e4f30cedbb452c69adcfb720abdb14166e6c665d32429309d05af778de6d` |
+| race | 5 / 81 | 18 / 57 | 233 / 1373 | 0 / 0 | 0 | `14120e02d69f6d5a7d8b517e43e44a792875a4ba9442967824dca1b4b2cb7b69` |
+
+整包位于 `result-b5a1a612c-{verify,race}.tgz`。包内四条原始流的 SHA-256 如下。
+
+| 原始文件 | verify | race |
+| --- | --- | --- |
+| `kernel.jsonl` | `73feab1f8babf17b99c791a9eec744208ec4d9fb8be4f465dfab4b8f919f5f8a` | `f56dddfae43d6b36266fa7314a87e72407caa53709c4ce32ab978a5af3d7a0c0` |
+| `contracts.jsonl` | `a6900dbdc011505c81e06e41d4592905e8993a98454526dfd1a6216e92be522d` | `c85cd79238199b892951abdd8f18c3a8ec9c6eac86ca8b4a7feda416c7b6f1bc` |
+| `product.jsonl` | `99d3bf987affbd3375148c7950cb1f32a34b6b5da2e3de3136a59c2b5da983fe` | `d69cfda6e8ac7d342f2fbc912eda3a01fad3151c352c4259907e88f0fd230d5a` |
+| `gate.log` | `c5f0912a56e13fe6d0d789062c97bc6f345a61f1725e7bd3f37699208b32452a` | `57b30469a45a108fb76a62d236e8d33ef3149631a01cde23de33e2652291b8db` |
+
+P6 含 20 个域物理删除记录、16 个平台闭包及所有者、替换、回切等专项 JSON。每份原始 JSON 的 SHA-256 均列在 `b5a1a612c-verify-verified.json` 中，该索引 SHA-256 为 `9a1f79cc8de8f63220785a2f1c97320bee7183ade202d1f613871e2c6c0e76a9`。
+
+初次对照树 `0a219704514d71846b9415d4fdcc6193db16fa64` 的全系统模拟运行进入 product 后出现失败。受管退出前保存了 23 条真实末事件采样，串口 SHA-256 为 `ef9904b0b1739d6018f8d8c7f3fb8f850b0991edaea4522dfbf78fbddaac7429`。该次完整原始 JSONL 未回传。
+
+同树首次 WHPX 运行中，初始进程描述符软限额为 1,024。WiredTiger 为以 index-1073 开头的索引文件同步目录时收到 errno 24，数据库进程 SIGABRT。原服务器日志 `result-rs-crash.tgz` 的 SHA-256 为 `fe6c7f454b41b8212e292b86bdf4ba82d831d7e8307e24af554faf2d942c6107`。将测试用 MongoDB 子进程限额调整为 65,536，原树六个受影响包逐包通过，每次 hello 都确认可写主，最终正常关库。原始日志 `result-diagnose-two.tgz` 的 SHA-256 为 `0d64c836d12b0e70870543afa9ccddf8d86706122cf896c792bc70f4663e221f`。
+
+该树重新从头运行完整普通门，实际退出 2。三个模块分别通过 5 包 / 81 项、18 包 / 57 项、254 包 / 1,614 项。product 唯一失败用例为 `TestSelectedResourceOwnership`，旧守卫将 feedmongo 的只读聚合与 videos 的写入计为两个集合所有者。Windows 和 Linux 各四次定向复现，均只涉及 videos 集合。完整失败归档 `result-0a2197045-verify-r2.tgz` 的 SHA-256 为 `59faaf834659fdffe05e92f9c45ed7695ee9da6a1a0f51681c7d1934899164e1`。
+
+## 批次 7
+
+额外定向运行基于 `a81e1ad399b9f5a5e62cbd07c48d27b6411c36b0`。热读取消、撤回和乱序、慢速影子读取、配额隔离，5 项原生 Linux 竞态用例通过。同步检查 19 个变更包的 vet。 原始文件 `result-short-b7.tgz` 的 SHA-256 为 `c742e49f2cf9a6fad36157ea8045c9a0cededa8e45c6eb75247b8c64cb5bfd49`。
+
+## 批次 8
+
+额外定向运行基于 `85e0c8db98c16bf7d3d33049cbf0ff081be453e5`。6 个变更包通过 vet，观看排空与取消、持久化之前不得确认、双实例、三个杀进程窗口、凭据轮换与同步回切均在原生竞态检测下执行。 原始文件 `result-short-b8.tgz` 的 SHA-256 为 `c4fdc0e63def143316ca0923420e105e696542437486cfb197513cccd0e14c9c`。
+
+## 批次 9
+
+额外定向运行基于 `1c0a3455e172618fda0cd576c7e1914e26d3a3d1`。24 个变更包通过 vet，包含真实资产控制子进程的两项普通测试通过。向隔离对端传送 107,374,182 和 1,073,741,824 字节时，API 和供应商控制请求的负载都为 0，观测到的 API 进程 RSS 峰值分别为 37,834,752 和 37,531,648 字节。 原始文件 `result-short-b9.tgz` 的 SHA-256 为 `56d1ad9c906f59aa0e89cfbea3f8e103c14fe60fbe8ae6c6a4cabc936b20cd4e`。
+
+## 批次 10
+
+额外定向运行基于 `8e1c4c045b9661b7095bfb9ae99143d46b6b20d9`。4 个变更包通过 vet，凭据轮换、三个公开视图的命名、预留名与失效时间等 5 项提供方契约通过。 原始文件 `result-short-b10.tgz` 的 SHA-256 为 `56d1504c319215bf3181514f59a86e70353ab0fea81ec033c7940127532baa40`。
