@@ -8,13 +8,13 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
-	"github.com/reina0721/dokidoki/backend/contracts/transport"
-	factorhttp "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/http"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/action"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/proof"
 	"golang.org/x/crypto/bcrypt"
 )
 
-func factorRecoveryCodes(ctx context.Context, random entropy.Generator) (*factorhttp.FactorResult, []string, string, error) {
+func factorRecoveryCodes(ctx context.Context, random entropy.Generator) (*action.MethodData, []string, string, error) {
 	const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 	if random == nil {
 		random = entropy.GenerateFunc(gonanoid.Generate)
@@ -27,7 +27,7 @@ func factorRecoveryCodes(ctx context.Context, random entropy.Generator) (*factor
 	if err != nil {
 		return nil, nil, "", err
 	}
-	result := &factorhttp.FactorResult{Recovery: recovery}
+	result := &action.MethodData{Recovery: recovery}
 	var hashes []string
 	seen := map[string]bool{}
 	for len(result.Backup) < 5 {
@@ -51,44 +51,45 @@ func factorRecoveryCodes(ctx context.Context, random entropy.Generator) (*factor
 	}
 	return result, hashes, string(recoveryHash), nil
 }
-func (s *Actions) DeleteFactor(ctx context.Context, in factorhttp.FactorInput, isTOTP bool) (resp factorhttp.FactorResponse) {
-	outcome := transport.Unclassified
+func (s *Actions) DeleteFactor(ctx context.Context, in action.Input, isTOTP bool) (resp action.Factor) {
+	outcome := fault.NoFailure
+	var cause error
 	event := audit.Event{Action: audit.Define("verification.email.disable")}
 	if isTOTP {
 		event.Action = audit.Define("verification.totp.disable")
 	}
-	defer func() { s.finishAudit(ctx, event, resp.Success, outcome) }()
-	label := "用户删除 Email 2FA"
+	defer func() {
+		resp.Disposition, resp.Cause = outcome, cause
+		s.finishAudit(ctx, event, resp.Applied(), outcome)
+	}()
 	code := in.Code
 	if isTOTP {
-		label = "已登录用户通过密码和 TOTP 验证码删除身份验证器"
 		code = in.OTP
 	}
-	fail := func(reason string) factorhttp.FactorResponse {
-		return factorhttp.FactorResponse{Message: label + "失败，" + reason}
-	}
+	fail := func(code action.FactorCode) action.Factor { return action.Factor{Code: code} }
 	if in.PasswordHash == "" || code == "" {
-		outcome = transport.BusinessFailure
-		return fail("参数不合法")
+		outcome = fault.Rejected
+		return fail(action.DisableInvalid)
 	}
 	a, err := s.Devices.Session(ctx, in.UUID, in.Token)
 	if err != nil {
-		outcome = transport.Failure(proof.FromStore(err))
-		return fail("用户校验未通过")
+		cause = proof.FromStore(err)
+		outcome = fault.Classify(cause)
+		return fail(action.DisableSession)
 	}
 	event.Actor = audit.UUID(a.UUID)
 	event.Object = audit.Ref("account", a.UUID)
 	if !admission.AllowOrigin(ctx, s.Admission, admission.Credentials) {
-		outcome = transport.BusinessFailure
-		return fail("参数不合法")
+		outcome = fault.Rejected
+		return fail(action.DisableOriginDenied)
 	}
 	expected := "email"
 	if isTOTP {
 		expected = "totp"
 	}
 	if a.Type != expected {
-		outcome = transport.BusinessFailure
-		return fail("当前身份验证方式不匹配")
+		outcome = fault.Rejected
+		return fail(action.FactorMismatch)
 	}
 	if s.Passwords != nil {
 		err = s.Passwords.Compare(ctx, a.Password, in.PasswordHash)
@@ -98,38 +99,43 @@ func (s *Actions) DeleteFactor(ctx context.Context, in factorhttp.FactorInput, i
 	}
 	if err != nil {
 		if errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
-			outcome = transport.BusinessFailure
+			outcome = fault.Rejected
 		} else {
-			outcome = transport.Failure(err)
+			cause = err
+			outcome = fault.Classify(cause)
 		}
-		return fail("密码错误")
+		return fail(action.PasswordMismatch)
 	}
 	if isTOTP {
 		p, err := s.CheckTOTP(ctx, a.UUID, "", code, true, false)
 		if err != nil {
-			outcome = transport.Failure(err)
-			return fail("验证失败或验证码错误")
+			cause = err
+			outcome = fault.Classify(cause)
+			return fail(action.DisableProofFailed)
 		}
 		event.Outcome = audit.Unconfirmed
 		err = s.Devices.DisableTOTP(ctx, a, in.Token, p, s.Now)
 		if err != nil {
-			outcome = transport.Failure(proof.FromStore(err))
+			cause = proof.FromStore(err)
+			outcome = fault.Classify(cause)
 			event.Outcome = audit.WriteFailure(err)
-			return fail("删除失败")
+			return fail(action.DisableTOTPWriteFailed)
 		}
-		return factorhttp.FactorResponse{Success: true, Message: "删除 TOTP 身份验证器成功"}
+		return action.Factor{Code: action.TOTPDisabled}
 	}
 	challenge, err := s.CheckEmail(ctx, true, a.UUID, code, "delete-email-2fa")
 	if err != nil {
-		outcome = transport.Failure(err)
-		return fail("验证失败或验证码错误")
+		cause = err
+		outcome = fault.Classify(cause)
+		return fail(action.DisableProofFailed)
 	}
 	event.Outcome = audit.Unconfirmed
 	err = s.Devices.DisableEmail(ctx, a, in.Token, challenge, s.Now)
 	if err != nil {
-		outcome = transport.Failure(proof.FromStore(err))
+		cause = proof.FromStore(err)
+		outcome = fault.Classify(cause)
 		event.Outcome = audit.WriteFailure(err)
-		return fail("关闭失败")
+		return fail(action.DisableEmailWriteFailed)
 	}
-	return factorhttp.FactorResponse{Success: true, Message: "用户删除 Email 2FA 成功"}
+	return action.Factor{Code: action.EmailDisabled}
 }

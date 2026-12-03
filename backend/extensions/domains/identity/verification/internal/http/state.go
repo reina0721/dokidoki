@@ -3,19 +3,20 @@ package factorhttp
 import (
 	"context"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/action"
 
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 )
 
 type State = api.FactorStates
 type FactorOperations interface {
-	CreateFactor(ctx context.Context, in FactorInput, isTOTP bool) FactorResponse
-	ConfirmTOTP(ctx context.Context, in FactorInput) FactorResponse
-	DeleteFactor(ctx context.Context, in FactorInput, isTOTP bool) FactorResponse
+	CreateFactor(ctx context.Context, in action.Input, isTOTP bool) action.Factor
+	ConfirmTOTP(ctx context.Context, in action.Input) action.Factor
+	DeleteFactor(ctx context.Context, in action.Input, isTOTP bool) action.Factor
 }
 
 type Mail interface {
-	SendCode(context.Context, FactorInput, bool) SendCodeResponse
+	SendCode(context.Context, action.Input, bool) action.Delivery
 }
 
 func Add(out transport.Routes, j JSON, c Cookies, state State, s FactorOperations, sender Mail) error {

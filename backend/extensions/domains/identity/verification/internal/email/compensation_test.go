@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	factorhttp "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/http"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/action"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/testdata/verificationtest"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
@@ -30,7 +30,7 @@ func TestCancelledDeliveryRestoresOnlyItsOwnGeneration(t *testing.T) {
 			fixture, db := verificationtest.New(t, mongoadapters.ForDatabase)
 			now := time.Date(2026, 6, 17, 12, 0, 0, 0, time.Local)
 			fixture.Now = func() time.Time { return now }
-			input := factorhttp.FactorInput{Email: "rollback@example.test", Purpose: "registration"}
+			input := action.Input{Email: "rollback@example.test", Purpose: "registration"}
 			col := db.Collection("general-email-verification-codes")
 			old, err := col.InsertOne(t.Context(), bson.D{{Key: "emailLowerCase", Value: input.Email}, {Key: "email", Value: input.Email}, {Key: "exclusive", Value: input.Purpose}, {Key: "used", Value: false}, {Key: "verificationCode", Value: "001111"}, {Key: "verificationCreatedDate", Value: now.Add(-time.Minute).UnixMilli()}, {Key: "totalCreateTimesToday", Value: 1}, {Key: "legacyMarker", Value: "preserved"}})
 			if err != nil {
@@ -67,7 +67,7 @@ func TestCancelledDeliveryRestoresOnlyItsOwnGeneration(t *testing.T) {
 				return errors.New("rejected synthetic delivery")
 			})
 			result := fixture.Mail.SendCode(ctx, input, false)
-			if delivered != 1 || result.Success || result.Message != "发送通用邮箱验证码失败，邮件发送失败" {
+			if delivered != 1 || result.Applied() || result.Code != action.DeliveryFailed {
 				t.Fatal("delivery or compensation changed", delivered, result)
 			}
 			current, err := col.FindOne(t.Context(), filter).Raw()
@@ -88,18 +88,18 @@ func TestCancelledDeliveryRestoresOnlyItsOwnGeneration(t *testing.T) {
 func TestBoundEmailHasSeparateFiveSendBudget(t *testing.T) {
 	s, _ := verificationtest.New(t, mongoadapters.ForDatabase)
 	s.Account.UUID, s.Account.Token, s.Account.Email, s.Account.Method = "verify", "session", "bound@example.test", "email"
-	input := factorhttp.FactorInput{UUID: "verify", Token: "session", Purpose: "login"}
+	input := action.Input{UUID: "verify", Token: "session", Purpose: "login"}
 	now := time.Date(2026, 6, 18, 12, 0, 0, 0, time.Local)
 	s.Now = func() time.Time { return now }
 	for i := 0; i < 5; i++ {
 		r := s.Mail.SendCode(t.Context(), input, true)
-		if !r.Success || r.Other == nil || *r.Other {
+		if !r.Applied() || r.Code != action.Sent {
 			t.Fatal("bound send", i, r)
 		}
 		now = now.Add(time.Minute)
 	}
 	r := s.Mail.SendCode(t.Context(), input, true)
-	if r.Success || !r.MaxSends || r.MaxAttempts || r.Cooling || s.Capture.Count != 5 {
+	if r.Applied() || !r.MaxSends || r.MaxAttempts || r.Cooling || s.Capture.Count != 5 {
 		t.Fatal("bound budget", r)
 	}
 }

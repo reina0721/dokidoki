@@ -117,5 +117,5 @@ func (s *Challenges) reserve(ctx context.Context, in store.EmailReservationInput
 			return nil, err
 		}
 	}
-	return nil, errors.New("无法保留验证码")
+	return nil, errors.New("verification code reservation exhausted")
 }

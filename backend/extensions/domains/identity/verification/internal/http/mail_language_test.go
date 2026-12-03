@@ -3,6 +3,7 @@ package factorhttp
 import (
 	"context"
 	"encoding/json"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/action"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -28,15 +29,15 @@ func (languageCookies) Read(*http.Request) CookieValues { return CookieValues{} 
 
 type languageCapture struct {
 	calls int
-	input FactorInput
+	input action.Input
 	bound bool
 }
 
-func (c *languageCapture) SendCode(_ context.Context, in FactorInput, bound bool) SendCodeResponse {
+func (c *languageCapture) SendCode(_ context.Context, in action.Input, bound bool) action.Delivery {
 	c.calls++
 	c.input = in
 	c.bound = bound
-	return SendCodeResponse{}
+	return action.Delivery{}
 }
 
 func TestSendRoutesSelectLanguageOnDecodedBody(t *testing.T) {

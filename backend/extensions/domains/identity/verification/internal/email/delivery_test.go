@@ -13,7 +13,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
-	factorhttp "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/http"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/action"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/testdata/verificationtest"
 	"github.com/reina0721/dokidoki/backend/kernel/operation"
@@ -24,7 +24,7 @@ import (
 
 func TestUnknownMailTemplateRejectsBeforeReservationOrDelivery(t *testing.T) {
 	s, db := verificationtest.New(t, mongoadapters.ForDatabase)
-	in := factorhttp.FactorInput{
+	in := action.Input{
 		Email: "unknown-template@example.test", Purpose: "registration", Template: new("unknown"),
 	}
 	s.Account.UUID, s.Account.Token, s.Account.Email, s.Account.Method = "unknown-owner", "session", "bound@example.test", "email"
@@ -35,16 +35,14 @@ func TestUnknownMailTemplateRejectsBeforeReservationOrDelivery(t *testing.T) {
 		for _, bound := range []bool{false, true} {
 			ctx := transport.BeginRequest(t.Context(), operation.Info{})
 			reply := s.Mail.SendCode(ctx, in, bound)
-			if result, _ := transport.RequestResult(ctx); result != transport.BusinessFailure {
+			if result := transport.FailureKind(reply.Disposition); result != transport.BusinessFailure {
 				t.Fatalf("unknown template disposition %d", result)
 			}
-			want := "发送通用邮箱验证码失败，获取邮件模板失败"
 			collection := "general-email-verification-codes"
 			if bound {
-				want = "发送通用 2FA 邮箱验证码失败，获取邮件模板失败"
 				collection = "general-2fa-email-verification-codes"
 			}
-			if reply.Success || reply.Message != want || reply.Cooling || reply.MaxSends || reply.MaxAttempts || s.Capture.Count != 0 {
+			if reply.Applied() || reply.Code != action.TemplateFailed || reply.Cooling || reply.MaxSends || reply.MaxAttempts || s.Capture.Count != 0 {
 				t.Fatalf("%s bound=%t unexpected reply or delivery: %+v, sends=%d", version, bound, reply, s.Capture.Count)
 			}
 			n, err := db.Collection(collection).CountDocuments(t.Context(), bson.D{})
@@ -60,10 +58,10 @@ func TestFactorEmailClaimsAndDelivery(t *testing.T) {
 	ctx := t.Context()
 	now := time.Now()
 	s.Now = func() time.Time { return now }
-	in := factorhttp.FactorInput{Email: "First@Example.test", Purpose: "registration"}
+	in := action.Input{Email: "First@Example.test", Purpose: "registration"}
 	sink := s.Capture
 	var wg sync.WaitGroup
-	results := make(chan factorhttp.SendCodeResponse, 2)
+	results := make(chan action.Delivery, 2)
 	for i := 0; i < 2; i++ {
 		wg.Add(1)
 		go func() { defer wg.Done(); results <- s.Mail.SendCode(ctx, in, false) }()
@@ -72,7 +70,7 @@ func TestFactorEmailClaimsAndDelivery(t *testing.T) {
 	close(results)
 	success, cooling := 0, 0
 	for r := range results {
-		if r.Success {
+		if r.Applied() {
 			success++
 		}
 		if r.Cooling {
@@ -92,13 +90,13 @@ func TestFactorEmailClaimsAndDelivery(t *testing.T) {
 		t.Fatal("consumed code verified twice")
 	}
 	now = now.Add(time.Millisecond)
-	if r := s.Mail.SendCode(ctx, in, false); !r.Success {
+	if r := s.Mail.SendCode(ctx, in, false); !r.Applied() {
 		t.Fatalf("send after completed verification: %+v", r)
 	}
 	old := sink.Code
 	now = now.Add(time.Minute)
 	sink.Fail = true
-	if r := s.Mail.SendCode(ctx, in, false); r.Success {
+	if r := s.Mail.SendCode(ctx, in, false); r.Applied() {
 		t.Fatal("transport failure accepted")
 	}
 	if err := s.VerifyEmail(ctx, in.Email, old, in.Purpose); err != nil {
@@ -133,10 +131,10 @@ func TestFactorLimits(t *testing.T) {
 	ctx := t.Context()
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.Local)
 	s.Now = func() time.Time { return now }
-	in := factorhttp.FactorInput{Email: "limits@example.test", Purpose: "login"}
+	in := action.Input{Email: "limits@example.test", Purpose: "login"}
 	mail := s.Capture
 	for i := 0; i < 3; i++ {
-		if r := s.Mail.SendCode(ctx, in, false); !r.Success {
+		if r := s.Mail.SendCode(ctx, in, false); !r.Applied() {
 			t.Fatalf("send %d: %+v", i, r)
 		}
 		now = now.Add(time.Minute)
@@ -149,7 +147,7 @@ func TestFactorLimits(t *testing.T) {
 		t.Fatal("expired code accepted")
 	}
 	now = now.AddDate(0, 0, 1)
-	if r := s.Mail.SendCode(ctx, in, false); !r.Success {
+	if r := s.Mail.SendCode(ctx, in, false); !r.Applied() {
 		t.Fatal("send quota did not reset overnight")
 	}
 	key := []byte("12345678901234567890")
@@ -230,10 +228,10 @@ func TestDeliveryFailureReportsDispositionAfterCompensation(t *testing.T) {
 			ctx := transport.BeginRequest(t.Context(), operation.Info{})
 			sends := 0
 			f.Mail.Mailer = deliveryFunc(func(context.Context, string, string, string) error { sends++; return tc.err })
-			reply := f.Mail.SendCode(ctx, factorhttp.FactorInput{Email: "failure@example.test", Purpose: "login"}, false)
-			result, _ := transport.RequestResult(ctx)
-			if sends != 1 || reply.Success || reply.Message != "发送通用邮箱验证码失败，邮件发送失败" || result != tc.want {
-				t.Fatalf("delivery or outcome changed: sends=%d reply=%+v outcome=%d", sends, reply, result)
+			reply := f.Mail.SendCode(ctx, action.Input{Email: "failure@example.test", Purpose: "login"}, false)
+			result := transport.FailureKind(reply.Disposition)
+			if sends != 1 || reply.Applied() || reply.Code != action.DeliveryFailed || result != tc.want {
+				t.Fatalf("delivery or outcome changed: sends=%d decision=%d outcome=%d", sends, reply.Code, result)
 			}
 			n, err := db.Collection("general-email-verification-codes").CountDocuments(t.Context(), bson.D{})
 			if err != nil || n != 0 {
@@ -261,7 +259,7 @@ func TestDeniedMailBudgetPreservesReservationAndSessionOrder(t *testing.T) {
 	f, db := verificationtest.New(t, mongoadapters.ForDatabase)
 	p := &observedMailAdmission{origin: true}
 	f.Mail.Admission = p
-	in := factorhttp.FactorInput{Email: "known@example.test", Purpose: "registration"}
+	in := action.Input{Email: "known@example.test", Purpose: "registration"}
 	f.Account.UUID, f.Account.Token, f.Account.Email, f.Account.Method = "verified", "live", in.Email, "email"
 	for _, c := range []struct {
 		bound        bool
@@ -276,7 +274,7 @@ func TestDeniedMailBudgetPreservesReservationAndSessionOrder(t *testing.T) {
 	} {
 		in.UUID, in.Token = c.actor, c.token
 		r := f.Mail.SendCode(t.Context(), in, c.bound)
-		if r.Success || r.Cooling || r.MaxSends || r.MaxAttempts || len(p.subjects) != c.subjects || p.releases != 0 {
+		if r.Applied() || r.Cooling || r.MaxSends || r.MaxAttempts || len(p.subjects) != c.subjects || p.releases != 0 {
 			t.Fatal("limiter invented a quota result or accepted an unknown session")
 		}
 		want := admission.Subject{}
@@ -299,7 +297,7 @@ func TestDeniedMailBudgetPreservesReservationAndSessionOrder(t *testing.T) {
 		}
 	}
 	p.origin, p.allow = true, true
-	if !f.Mail.SendCode(t.Context(), in, true).Success || p.releases != 1 || f.Capture.Count != 1 {
+	if !f.Mail.SendCode(t.Context(), in, true).Applied() || p.releases != 1 || f.Capture.Count != 1 {
 		t.Fatal("admitted call did not release after sending")
 	}
 }
@@ -315,9 +313,9 @@ func TestMailClockRolloverUsesInstanceTimezone(t *testing.T) {
 		}
 		return "000123", nil
 	})
-	in := factorhttp.FactorInput{Email: "zone@example.test", Purpose: "registration"}
-	send := func() factorhttp.SendCodeResponse { return f.Mail.SendCode(t.Context(), in, false) }
-	if !send().Success || f.Capture.Code != "000123" {
+	in := action.Input{Email: "zone@example.test", Purpose: "registration"}
+	send := func() action.Delivery { return f.Mail.SendCode(t.Context(), in, false) }
+	if !send().Applied() || f.Capture.Code != "000123" {
 		t.Fatal("initial fixed-width code rejected")
 	}
 	now = now.Add(-time.Minute)
@@ -325,7 +323,7 @@ func TestMailClockRolloverUsesInstanceTimezone(t *testing.T) {
 		t.Fatal("backward clock bypassed daily limit")
 	}
 	now = now.Add(3 * time.Minute)
-	if !send().Success || f.Capture.Count != 2 {
+	if !send().Applied() || f.Capture.Count != 2 {
 		t.Fatal("local midnight did not reset daily limit")
 	}
 	n, err := db.Collection("general-email-verification-codes").CountDocuments(t.Context(), bson.M{"email": in.Email, "verificationCreatedDate": now.UnixMilli(), "verificationCode": "000123", "totalCreateTimesToday": 1})

@@ -47,7 +47,7 @@ func (r *proofRepository) CompleteTOTPLogin(context.Context, string, string, sto
 }
 
 func TestProofFailureRetainsCategoryWithoutFormattingCause(t *testing.T) {
-	const safe = "验证码错误、已过期或已达到尝试上限"
+	const safe = "verification proof could not be accepted"
 	stale := store.Matched(&mongo.UpdateResult{}, nil)
 	txn := mongo.CommandError{Message: "synthetic-private-error", Labels: []string{"TransientTransactionError"}}
 	for _, tc := range []struct {

@@ -8,11 +8,11 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
-// The public text is the same for a bad proof and an unavailable repository.
+// Keep diagnostic text independent of provider details and client language.
 // Consumers can retain the cause for cancellation and retry-label inspection.
 type failure struct{ cause error }
 
-func (*failure) Error() string   { return "验证码错误、已过期或已达到尝试上限" }
+func (*failure) Error() string   { return "verification proof could not be accepted" }
 func (e *failure) Unwrap() error { return e.cause }
 
 type rejection struct{ failure }

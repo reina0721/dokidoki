@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/action"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/devices"
-	factorhttp "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/proof"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/testdata/verificationtest"
@@ -26,20 +26,20 @@ func TestAuthenticatorAuditAttributesOnlyTheVerifiedSession(t *testing.T) {
 	capture := new(auditCapture)
 	f.Audit = capture
 	f.Account.UUID, f.Account.Token, f.Account.Email, f.Account.Method = "verified", "session", "fixture@example.test", "none"
-	in := factorhttp.FactorInput{UUID: "forged", Token: "no-session"}
+	in := action.Input{UUID: "forged", Token: "no-session"}
 	reply := f.CreateFactor(t.Context(), in, false)
-	if reply.Success || len(capture.events) != 1 || capture.events[0].Actor != (audit.Reference{}) || capture.events[0].Object != (audit.Reference{}) {
+	if reply.Applied() || len(capture.events) != 1 || capture.events[0].Actor != (audit.Reference{}) || capture.events[0].Object != (audit.Reference{}) {
 		t.Fatal("unverified actor was attributed")
 	}
 	in.UUID, in.Token = f.Account.UUID, f.Account.Token
 	reply = f.CreateFactor(t.Context(), in, false)
-	if !reply.Success || len(capture.events) != 2 || capture.events[1] != (audit.Event{
+	if !reply.Applied() || len(capture.events) != 2 || capture.events[1] != (audit.Event{
 		Action: audit.Define("verification.email.enable"), Actor: audit.UUID(in.UUID), Object: audit.Ref("account", in.UUID), Outcome: audit.Succeeded,
 	}) {
 		t.Fatal("missing verified enrollment fact", capture.events)
 	}
 	reply = f.CreateFactor(t.Context(), in, false)
-	if reply.Success || len(capture.events) != 3 || capture.events[2].Outcome != audit.Denied || capture.events[2].Actor != audit.UUID(in.UUID) {
+	if reply.Applied() || len(capture.events) != 3 || capture.events[2].Outcome != audit.Denied || capture.events[2].Actor != audit.UUID(in.UUID) {
 		t.Fatal("already enabled was counted as a new enrollment")
 	}
 }
@@ -60,7 +60,7 @@ func (interruptedDeviceStore) EnableEmail(context.Context, string, string, int64
 }
 
 func TestInterruptedFactorDecisionPreservesRecoveryAndAudit(t *testing.T) {
-	in := factorhttp.FactorInput{UUID: "untrusted-input", Token: "secret", PasswordHash: "password", Code: "123456"}
+	in := action.Input{UUID: "untrusted-input", Token: "secret", PasswordHash: "password", Code: "123456"}
 	create := func(s *devices.Actions, ctx context.Context) { s.CreateFactor(ctx, in, false) }
 	for _, tc := range []struct {
 		name, action string

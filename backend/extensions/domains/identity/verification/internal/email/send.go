@@ -8,9 +8,9 @@ import (
 	gonanoid "github.com/matoous/go-nanoid/v2"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
-	"github.com/reina0721/dokidoki/backend/contracts/transport"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
-	factorhttp "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/http"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/action"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/maillocale"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/proof"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
@@ -39,21 +39,19 @@ type Sender struct {
 	ExpiryCopy string
 }
 
-func (s *Sender) SendCode(ctx context.Context, in factorhttp.FactorInput, bound bool) (resp factorhttp.SendCodeResponse) {
-	outcome := transport.BusinessFailure
-	defer func() { factorhttp.Report(ctx, resp.Success, outcome) }()
-	prefix := "发送通用邮箱验证码"
+func (s *Sender) SendCode(ctx context.Context, in action.Input, bound bool) (resp action.Delivery) {
+	outcome := fault.Rejected
+	var cause error
+	defer func() { resp.Disposition, resp.Cause = outcome, cause }()
 	scenario := "SendGeneralEmailVerificationCode"
 	owner := strings.ToLower(in.Email)
 	to := in.Email
 	limits := s.Limits.Email
 	if bound {
-		resp.Other = new(false)
-		prefix = "发送通用 2FA 邮箱验证码"
 		scenario = "SendGeneral2FAEmailVerificationCode"
 		limits = s.Limits.FactorEmail
 	}
-	resp.Message = prefix + "失败，参数不合法"
+	resp.Code = action.InvalidSend
 	if in.Purpose == "" || in.Purpose == "unknown" || (!bound && !s.Challenges.ValidEmail(in.Email)) {
 		return resp
 	}
@@ -61,8 +59,9 @@ func (s *Sender) SendCode(ctx context.Context, in factorhttp.FactorInput, bound 
 	if bound || (in.UUID != "" && in.Token != "") {
 		a, err := s.Challenges.Session(ctx, in.UUID, in.Token)
 		if err != nil {
-			outcome = transport.Failure(proof.FromStore(err))
-			resp.Message = prefix + "失败，用户校验未通过"
+			cause = proof.FromStore(err)
+			outcome = fault.Classify(cause)
+			resp.Code = action.MailSessionFailed
 			return resp
 		}
 		if s.Admission != nil {
@@ -70,23 +69,23 @@ func (s *Sender) SendCode(ctx context.Context, in factorhttp.FactorInput, bound 
 		}
 		if bound {
 			if a.Type == "totp" {
-				resp.Other = new(true)
-				resp.Message = prefix + "失败，用户使用的非邮箱 2FA"
+				resp.Code = action.OtherFactor
 				return resp
 			}
 			if a.Email == "" || a.Type == "" {
-				resp.Message = prefix + "失败，用户邮箱或 2FA 类型不存在"
+				resp.Code = action.MailAccountIncomplete
 				return resp
 			}
 			owner, to = a.UUID, a.Email
 		}
 	}
 	if !admission.AllowOrigin(ctx, s.Admission, admission.Mail) {
+		resp.Code = action.SendOriginDenied
 		return resp
 	}
 	release, allowed := admission.Begin(ctx, s.Admission, admission.Mail, subject)
 	if !allowed {
-		resp.Message = prefix + "失败，操作过于频繁，请稍后再试"
+		resp.Code = action.SendBusy
 		return resp
 	}
 	defer release()
@@ -99,19 +98,21 @@ func (s *Sender) SendCode(ctx context.Context, in factorhttp.FactorInput, bound 
 	}
 	code, err := random.Generate("0123456789", 6)
 	if err != nil {
-		outcome = transport.Failure(err)
-		resp.Message = prefix + "失败"
+		cause = err
+		outcome = fault.Classify(cause)
+		resp.Code = action.CodeGenerationFailed
 		return resp
 	}
 	mail, err := s.Templates.RenderMail(in.Language.Or(in.Locale), scenario, code, limits.TTL, s.ExpiryCopy == "v2")
 	if err != nil {
-		outcome = transport.Failure(err)
-		resp.Message = prefix + "失败，获取邮件模板失败"
+		cause = err
+		outcome = fault.Classify(cause)
+		resp.Code = action.TemplateFailed
 		return resp
 	}
 	if s.Mailer == nil {
-		outcome = transport.DependencyFailure
-		resp.Message = prefix + "失败，邮件发送失败"
+		outcome = fault.Dependency
+		resp.Code = action.MailerMissing
 		return resp
 	}
 	reservation := store.EmailReservationInput{Bound: bound, Owner: owner, Email: in.Email, Purpose: in.Purpose, Actor: in.UUID, Code: code}
@@ -122,30 +123,32 @@ func (s *Sender) SendCode(ctx context.Context, in factorhttp.FactorInput, bound 
 	})
 	switch {
 	case err != nil:
-		outcome = transport.Failure(proof.FromStore(err))
-		resp.Message = prefix + "失败，存储验证码失败"
+		cause = proof.FromStore(err)
+		outcome = fault.Classify(cause)
+		resp.Code = action.ReservationFailed
 	case resp.MaxAttempts:
-		resp.Message = prefix + "失败，已达今日验证上限，请明日再试"
+		resp.Code = action.AttemptsExceeded
 	case resp.MaxSends:
-		resp.Message = prefix + "失败，已达今日创建上限，请明日再试"
+		resp.Code = action.SendsExceeded
 	case resp.Cooling:
-		resp.Message = prefix + "失败，操作过于频繁，请稍后再试"
+		resp.Code = action.Cooldown
 	case receipt == nil || receipt.Restore == nil || (s.Deliveries != nil && (receipt.Finish == nil || receipt.Resolve == nil)):
-		outcome = transport.DependencyFailure
-		resp.Message = prefix + "失败，存储验证码失败"
+		outcome = fault.Dependency
+		resp.Code = action.InvalidReservation
 	default:
 		sendErr, restoreErr := s.deliver(ctx, to, mail, receipt)
 		if sendErr != nil {
-			outcome = transport.Failure(sendErr)
-			resp.Message = prefix + "失败，邮件发送失败"
+			cause = sendErr
+			outcome = fault.Classify(cause)
+			resp.Code = action.DeliveryFailed
 			if restoreErr != nil {
-				outcome = transport.Failure(restoreErr)
-				resp.Message = prefix + "失败，邮件发送和状态恢复失败"
+				cause = restoreErr
+				outcome = fault.Classify(cause)
+				resp.Code = action.RestoreFailed
 			}
 			return resp
 		}
-		resp.Success = true
-		resp.Message = prefix + "成功"
+		resp.Code = action.Sent
 	}
 	return resp
 }
