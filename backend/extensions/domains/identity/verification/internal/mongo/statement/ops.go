@@ -82,7 +82,10 @@ func (l *Ledger) Pending(ctx context.Context, before time.Time, after string) ([
 		if cur.Decode(&row) != nil || row.ID.IsZero() {
 			return nil, errInvalid
 		}
-		item := Item{row.ID.Hex(), row.Kind, row.Outcome, row.Restoration, row.ReservedAt.UTC(), row.Revision}
+		item := Item{
+			ID: row.ID.Hex(), Kind: row.Kind, Outcome: row.Outcome, Restoration: row.Restoration,
+			ReservedAt: row.ReservedAt.UTC(), Revision: row.Revision,
+		}
 		if !validReceipt(item) {
 			return nil, errInvalid
 		}
