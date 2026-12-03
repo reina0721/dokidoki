@@ -85,10 +85,13 @@ func productCheckout(t *testing.T, scenario string, withoutDomains bool) *archiv
 func TestProductWithoutDomains(t *testing.T) {
 	f := productCheckout(t, "matrix1-product-without-domains", true)
 	stageArchiveTask(t, f.root, f.dir)
-	for _, path := range []string{"extensions/domains", "tests/compat", ".env", "extensions/catalog/serverfull/catalog_gen.go", "extensions/catalog/minimal/catalog_gen.go"} {
+	for _, path := range []string{"extensions/domains", "tests/compat", ".env"} {
 		if _, err := os.Stat(filepath.Join(f.dir, path)); !os.IsNotExist(err) {
 			t.Fatalf("unexpected checkout input %s: %v", path, err)
 		}
+	}
+	if generated := f.catalogs(); len(generated) != 0 {
+		t.Fatalf("checkout already contains generated variants: %v", generated)
 	}
 	f.data.SourceBefore = f.sources()
 	f.startCold()

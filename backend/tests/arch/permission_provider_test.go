@@ -213,7 +213,7 @@ func TestFullProfileRequiresPathPermissionBeforeIO(t *testing.T) {
 				Scenario, ManifestBefore, ManifestAfter, GeneratedCatalog string
 				Counts                                                    map[string]int
 				Commands                                                  []archiveCommand
-			}{mode, before, stamp(leaf + "/extension.json"), stamp("extensions/catalog/serverfull/catalog_gen.go"), observed, f.data.Commands}
+			}{mode, before, stamp(leaf + "/extension.json"), f.compiledCatalogDigest("serverfull"), observed, f.data.Commands}
 			writeMatrixEvidence(t, "matrix4-rbac-"+mode, record)
 		})
 	}

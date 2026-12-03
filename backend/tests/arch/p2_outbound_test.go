@@ -295,8 +295,7 @@ func exerciseServerfullMedia(t *testing.T, f *archiveFixture, original []byte, s
 	}
 	f.catalog("generate", "serverfull", 0)
 	f.catalog("check", "serverfull", 0)
-	catalogDir := filepath.Dir(file)
-	side.ServerfullCatalogSHA256 = archiveHashes(t, catalogDir, func(name string) bool { return name == "catalog_gen.go" })["catalog_gen.go"]
+	side.ServerfullCatalogSHA256 = f.compiledCatalogDigest("serverfull")
 	f.command("build server with "+side.Owner, "go", []string{"build", "-p=3", "-mod=readonly", "-o", filepath.Join(f.binDir, exeName("server")), "./cmd/server"}, 0)
 	out := f.databaseTest("serverfull media routes with "+side.Owner, "mediafull")
 	if !bytes.Contains(out, []byte("--- PASS: TestServerfullMediaRoutes ")) || bytes.Contains(out, []byte("--- SKIP:")) {
@@ -380,7 +379,7 @@ func TestPlatformSubstituteOutbound(t *testing.T) {
 			t.Fatal(err)
 		}
 		side.Selected = probeProfile.Selected
-		side.ProbeCatalogSHA256 = archiveHashes(t, profileDir, func(p string) bool { return p == "catalog_gen.go" })["catalog_gen.go"]
+		side.ProbeCatalogSHA256 = f.compiledCatalogDigest("probe")
 		exerciseServerfullMedia(t, f, original, &side)
 		side.ConsumerSHA256 = consumers()
 		if !maps.Equal(fixed, side.ConsumerSHA256) {

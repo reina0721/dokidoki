@@ -419,8 +419,28 @@ func (f *archiveFixture) remove(rel string) {
 }
 func (f *archiveFixture) sources() map[string]string {
 	return archiveHashes(f.t, filepath.Join(f.dir, "extensions"), func(p string) bool {
-		return !strings.Contains(p, "/catalog_gen.go") && !strings.HasPrefix(p, "assemble/")
+		return !inCatalogPackage("extensions/"+p) && !strings.HasPrefix(p, "assemble/")
 	})
+}
+
+func (f *archiveFixture) compiledCatalogDigest(profile string) string {
+	f.t.Helper()
+	files := f.command("list compiled "+profile+" binding", "go", []string{"list", "-mod=readonly", "-f", "{{join .GoFiles \" \"}}", "./extensions/catalog/" + profile}, 0)
+	var generated []string
+	for _, name := range strings.Fields(string(files)) {
+		if emittedFixtureFile.MatchString(name) {
+			generated = append(generated, name)
+		}
+	}
+	if len(generated) != 1 {
+		f.t.Fatalf("profile %s compiled bindings %v", profile, generated)
+	}
+	data, err := os.ReadFile(filepath.Join(f.dir, "extensions/catalog", profile, generated[0]))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }
 func (f *archiveFixture) catalogs() map[string]string {
 	return archiveHashes(f.t, filepath.Join(f.dir, "extensions/catalog"), func(p string) bool { return strings.HasSuffix(p, "_gen.go") })

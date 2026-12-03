@@ -244,7 +244,7 @@ func TestFavoritesPhysicalRemoval(t *testing.T) {
 		return archiveHashes(t, f.dir, func(r string) bool {
 			return !strings.HasPrefix(r, ".cache/") && !under(r, favoritesLeaf) && !under(r, extraLeaf) &&
 				!under(r, "extensions/catalog/matrixcut") && !under(r, "extensions/catalog/matrixnever") &&
-				r != "extensions/catalog/serverfull/catalog_gen.go"
+				!(strings.HasPrefix(r, "extensions/catalog/serverfull/") && inCatalogPackage(r))
 		})
 	}
 	before := protected()
