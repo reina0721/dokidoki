@@ -35,7 +35,12 @@ const (
 // Failure projects a dependency error for observation without formatting it.
 // A domain may explicitly mark a business rejection while retaining its cause.
 func Failure(err error) Result {
-	switch fault.Classify(err) {
+	return FailureKind(fault.Classify(err))
+}
+
+// FailureKind projects an already classified cause at an HTTP boundary.
+func FailureKind(kind fault.Kind) Result {
+	switch kind {
 	case fault.NoFailure:
 		return Unclassified
 	case fault.Rejected:

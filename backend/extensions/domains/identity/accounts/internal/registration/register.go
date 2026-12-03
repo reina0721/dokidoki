@@ -42,13 +42,17 @@ type Accounts struct {
 func (s *Accounts) Register(ctx context.Context, in api.RegistrationInput) api.RegistrationResult {
 	event := audit.Event{Action: audit.Define("accounts.register")}
 	fail := func(state api.RegistrationState, cause error) api.RegistrationResult {
-		if cause == nil || fault.Classify(cause) == fault.Rejected {
+		disposition := fault.Rejected
+		if cause != nil {
+			disposition = fault.Classify(cause)
+		}
+		if disposition == fault.Rejected {
 			event.Outcome = audit.Denied
 		} else if event.Outcome == "" {
 			event.Outcome = audit.Failed
 		}
 		audit.Emit(ctx, s.Audit, event)
-		return api.RegistrationResult{State: state, Cause: cause}
+		return api.RegistrationResult{State: state, Cause: cause, Disposition: disposition}
 	}
 	name := s.Profiles.NormalizeUsername(in.Username)
 	if !identifier.Email.MatchString(in.Email) || in.PasswordHash == "" || in.VerificationCode == "" || name == "" {

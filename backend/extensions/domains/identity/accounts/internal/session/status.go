@@ -7,63 +7,49 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/credentials"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/identifier"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/security"
 )
 
-func (s *Accounts) EmailExists(ctx context.Context, email string) http.Reply {
-	exists := false
-	result := http.Reply{Exists: &exists, Message: "查询用户邮箱是否存在时失败：参数不合法"}
+func (s *Accounts) EmailExists(ctx context.Context, email string) security.SessionResult {
 	if !identifier.Email.MatchString(email) {
-		return result.Rejected()
+		return security.SessionResult{State: security.InvalidEmail}
 	}
-	found, err := s.Store.EmailExists(ctx, email)
-	switch {
-	case err == nil && found:
-		exists = true
-		result.Success = true
-		result.Message = "用户邮箱已存在"
-	case err == nil:
-		result.Success = true
-		result.Message = "用户邮箱不存在"
-	default:
-		result.Message = "邮箱查询失败"
-		return result.Failed(err)
-	}
-	return result
-}
-func (s *Accounts) Check(ctx context.Context, uid int64, token string) http.Reply {
-	ok, err := s.Identity.ValidSession(ctx, api.Subject{UID: &uid}, token)
-	ok = ok && err == nil
-	msg := "用户校验失败！非法用户！"
-	if token == "" {
-		msg = "用户校验失败！"
+	ok, err := s.Store.EmailExists(ctx, email)
+	if err != nil {
+		return security.SessionResult{State: security.EmailReadFailed, Cause: err}
 	}
 	if ok {
-		msg = "用户校验成功"
+		return security.SessionResult{State: security.EmailPresent}
 	}
-	reply := http.Reply{Success: ok, Message: msg, TokenOK: &ok}
+	return security.SessionResult{State: security.EmailAbsent}
+}
+func (s *Accounts) Check(ctx context.Context, uid int64, token string) security.SessionResult {
+	ok, err := s.Identity.ValidSession(ctx, api.Subject{UID: &uid}, token)
 	if err != nil {
-		return reply.Failed(err)
+		return security.SessionResult{State: security.SessionCheckFailed, Cause: err, HasToken: token != ""}
 	}
-	if !ok {
-		return reply.Rejected()
+	if ok {
+		return security.SessionResult{State: security.SessionActive}
 	}
-	return reply
+	if token == "" {
+		return security.SessionResult{State: security.TokenMissing}
+	}
+	return security.SessionResult{State: security.InvalidSession}
 }
 
-func (s *Accounts) Logout(ctx context.Context, uuid, token string) http.Reply {
+func (s *Accounts) Logout(ctx context.Context, uuid, token string) security.SessionResult {
 	event := audit.Event{Action: audit.Define("accounts.logout"), Outcome: audit.Unchanged}
 	defer func() { audit.Emit(ctx, s.Audit, event) }()
 	if !admission.AllowOrigin(ctx, s.Admission, admission.Credentials) {
 		event.Outcome = audit.Denied
-		return http.Result(false, "登出失败，无法撤销用户凭据，请重试").Rejected()
+		return security.SessionResult{State: security.LogoutDenied}
 	}
 	if uuid != "" && token != "" {
 		newToken, hint, err := credentials.NewSession(s.Random)
 		if err != nil {
 			event.Outcome = audit.Failed
-			return http.Result(false, "登出失败，无法撤销用户凭据，请重试").Failed(err)
+			return security.SessionResult{State: security.LogoutRandomFailed, Cause: err}
 		}
 		at := clock.Now(s.Clock).UnixMilli()
 		event.Outcome = audit.Unconfirmed
@@ -84,8 +70,8 @@ func (s *Accounts) Logout(ctx context.Context, uuid, token string) http.Reply {
 		}
 		if err != nil {
 			event.Outcome = audit.WriteFailure(err)
-			return http.Result(false, "登出失败，无法撤销用户凭据，请重试").Failed(err)
+			return security.SessionResult{State: security.LogoutWriteFailed, Cause: err}
 		}
 	}
-	return http.Result(true, "登出成功")
+	return security.SessionResult{State: security.LoggedOut}
 }

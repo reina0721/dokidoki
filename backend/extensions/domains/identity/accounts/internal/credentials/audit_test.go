@@ -9,7 +9,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
-	wire "github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/http"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/security"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
@@ -55,8 +55,8 @@ func TestRecoveryAuditAuthenticatesOnlyAfterProof(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := &recoveryFixture{proofErr: tc.proof, writeErr: tc.write}
 			s := Accounts{Store: f, Proofs: f, Audit: f}
-			r := s.RecoverPassword(t.Context(), wire.PasswordRecovery{Email: "target@example.test", New: "sensitive", Code: "000001"})
-			if f.writes != tc.writes || len(f.events) != 1 || r.Success != (tc.want == audit.Succeeded) {
+			r := s.RecoverPassword(t.Context(), security.PasswordRecovery{Email: "target@example.test", New: "sensitive", Code: "000001"})
+			if f.writes != tc.writes || len(f.events) != 1 || r.Committed() != (tc.want == audit.Succeeded) {
 				t.Fatal("audit changed recovery outcome")
 			}
 			e := f.events[0]
@@ -89,7 +89,7 @@ func TestInterruptedPasswordWriteHasNoConfirmedOutcome(t *testing.T) {
 			t.Fatal("recovery recorded a definite write outcome", f.events)
 		}
 	}()
-	s.RecoverPassword(t.Context(), wire.PasswordRecovery{Email: "account@example.test", New: "new-password", Code: "123456"})
+	s.RecoverPassword(t.Context(), security.PasswordRecovery{Email: "account@example.test", New: "new-password", Code: "123456"})
 }
 
 func TestRecoverPasswordRejectsFailureBetweenTokenAndHint(t *testing.T) {
@@ -106,8 +106,8 @@ func TestRecoverPasswordRejectsFailureBetweenTokenAndHint(t *testing.T) {
 		return strings.Repeat("A", size), nil
 	})
 	s := Accounts{Store: f, Proofs: f, Audit: f, Random: random}
-	r := s.RecoverPassword(t.Context(), wire.PasswordRecovery{Email: "account@example.test", New: "replacement", Code: "123456"})
-	if r.Success || calls != 2 || f.writes != 0 || len(f.events) != 1 || f.events[0].Outcome != audit.Failed || strings.Contains(r.Message, "entropy") {
+	r := s.RecoverPassword(t.Context(), security.PasswordRecovery{Email: "account@example.test", New: "replacement", Code: "123456"})
+	if r.Code != security.RecoveryWriteFailed || r.Cause == nil || calls != 2 || f.writes != 0 || len(f.events) != 1 || f.events[0].Outcome != audit.Failed {
 		t.Fatal("partially generated credentials reached storage or the response")
 	}
 }

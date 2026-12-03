@@ -1,6 +1,9 @@
 package api
 
-import "context"
+import (
+	"context"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
+)
 
 // RegistrationInput and RegistrationResult belong to the registration use case.
 // The HTTP owner maps the incoming and outgoing wire formats separately.
@@ -31,11 +34,12 @@ const (
 )
 
 type RegistrationResult struct {
-	State RegistrationState
-	Cause error `json:"-"`
-	UUID  string
-	UID   *int64
-	Token string `json:"-"`
+	State       RegistrationState
+	Disposition fault.Kind `json:"-"`
+	Cause       error      `json:"-"`
+	UUID        string
+	UID         *int64
+	Token       string `json:"-"`
 }
 
 type Registration interface {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/security"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/signin"
 	stdhttp "net/http"
 	"strconv"
@@ -12,14 +13,14 @@ import (
 type RegistrationAction = api.Registration
 type Sessions interface {
 	Login(context.Context, signin.Input) signin.Result
-	EmailExists(context.Context, string) Reply
-	Check(context.Context, int64, string) Reply
-	Logout(context.Context, string, string) Reply
+	EmailExists(context.Context, string) security.SessionResult
+	Check(context.Context, int64, string) security.SessionResult
+	Logout(context.Context, string, string) security.SessionResult
 }
 type Changes interface {
-	ChangeEmail(context.Context, string, string, EmailChange) Reply
-	ChangePassword(context.Context, string, string, PasswordChange) Reply
-	RecoverPassword(context.Context, PasswordRecovery) Reply
+	ChangeEmail(context.Context, string, string, security.EmailChange) security.Change
+	ChangePassword(context.Context, string, string, security.PasswordChange) security.Change
+	RecoverPassword(context.Context, security.PasswordRecovery) security.Change
 }
 type Actions struct {
 	RegistrationAction
@@ -58,21 +59,21 @@ func (e endpoints) login() stdhttp.HandlerFunc {
 
 func (e endpoints) exists() stdhttp.HandlerFunc {
 	return func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
-		writeReply(r.Context(), e.web, w, e.actions.EmailExists(r.Context(), r.URL.Query().Get("email")))
+		writeReply(r.Context(), e.web, w, sessionReply(e.actions.EmailExists(r.Context(), r.URL.Query().Get("email"))))
 	}
 }
 
 func (e endpoints) check() stdhttp.HandlerFunc {
 	return func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		c := e.cookies.Read(r)
-		writeReply(r.Context(), e.web, w, e.actions.Check(r.Context(), accountCookieUID(e.cookies, c), c.Token))
+		writeReply(r.Context(), e.web, w, sessionReply(e.actions.Check(r.Context(), accountCookieUID(e.cookies, c), c.Token)))
 	}
 }
 
 func (e endpoints) logout() stdhttp.HandlerFunc {
 	return func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		c := e.cookies.Read(r)
-		reply := e.actions.Logout(r.Context(), c.UUID, c.Token)
+		reply := sessionReply(e.actions.Logout(r.Context(), c.UUID, c.Token))
 		if reply.Success {
 			e.cookies.Clear(w)
 		}
@@ -110,5 +111,36 @@ func loginReply(r signin.Result) Reply {
 		return Reply{Message: "登录失败，邮箱验证码验证失败：", Factor: r.Factor}.ProofFailed(r.Cause)
 	default:
 		return Result(false, "用户登录失败，用户登录时程序异常").Unavailable()
+	}
+}
+
+func sessionReply(r security.SessionResult) Reply {
+	switch r.State {
+	case security.InvalidEmail:
+		return Reply{Message: "查询用户邮箱是否存在时失败：参数不合法", Exists: new(false)}.Rejected()
+	case security.EmailReadFailed:
+		return Reply{Message: "邮箱查询失败", Exists: new(false)}.Failed(r.Cause)
+	case security.EmailPresent:
+		return Reply{Success: true, Message: "用户邮箱已存在", Exists: new(true)}
+	case security.EmailAbsent:
+		return Reply{Success: true, Message: "用户邮箱不存在", Exists: new(false)}
+	case security.SessionActive:
+		return Reply{Success: true, Message: "用户校验成功", TokenOK: new(true)}
+	case security.TokenMissing:
+		return Reply{Message: "用户校验失败！", TokenOK: new(false)}.Rejected()
+	case security.InvalidSession:
+		return Reply{Message: "用户校验失败！非法用户！", TokenOK: new(false)}.Rejected()
+	case security.SessionCheckFailed:
+		message := "用户校验失败！"
+		if r.HasToken {
+			message = "用户校验失败！非法用户！"
+		}
+		return Reply{Message: message, TokenOK: new(false)}.Failed(r.Cause)
+	case security.LoggedOut:
+		return Result(true, "登出成功")
+	case security.LogoutDenied:
+		return Result(false, "登出失败，无法撤销用户凭据，请重试").Rejected()
+	default:
+		return Result(false, "登出失败，无法撤销用户凭据，请重试").Failed(r.Cause)
 	}
 }

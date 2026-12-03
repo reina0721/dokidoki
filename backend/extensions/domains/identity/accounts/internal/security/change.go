@@ -1,0 +1,67 @@
+package security
+
+import (
+	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
+)
+
+type EmailChange struct {
+	Old, New, PasswordHash, OldCode, NewCode string `json:"-"`
+}
+type PasswordChange struct {
+	Old, New, Code string `json:"-"`
+}
+type PasswordRecovery struct {
+	Email, New, Code string `json:"-"`
+}
+
+type ChangeCode uint8
+
+const (
+	UnknownChange ChangeCode = iota
+	InvalidEmailChange
+	EmailSessionUnavailable
+	EmailOriginDenied
+	EmailUnchanged
+	OldEmailMismatch
+	EmailPasswordMismatch
+	EmailPasswordCheckFailed
+	OldEmailProofFailed
+	NewEmailProofFailed
+	EmailWriteFailed
+	EmailChanged
+	InvalidPasswordChange
+	PasswordSessionUnavailable
+	PasswordOriginDenied
+	PasswordHashBusy
+	PasswordProofFailed
+	OldPasswordMismatch
+	OldPasswordCheckFailed
+	PasswordWriteFailed
+	PasswordChanged
+	InvalidRecovery
+	RecoveryOriginDenied
+	RecoveryHashBusy
+	RecoveryProofFailed
+	RecoveryWriteFailed
+	PasswordRecovered
+)
+
+type Change struct {
+	Code        ChangeCode
+	Cause       error `json:"-"`
+	Disposition fault.Kind
+}
+
+func (r Change) Committed() bool {
+	return r.Code == EmailChanged || r.Code == PasswordChanged || r.Code == PasswordRecovered
+}
+func (r Change) AuditOutcome() audit.Outcome {
+	if r.Committed() {
+		return audit.Succeeded
+	}
+	if r.Disposition == fault.Rejected {
+		return audit.Denied
+	}
+	return audit.Failed
+}

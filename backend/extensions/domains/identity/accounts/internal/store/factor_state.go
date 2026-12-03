@@ -67,5 +67,5 @@ func (s *Store) updateFactor(ctx context.Context, where, change bson.M) error {
 // staleFactor marks a conditional write which no longer matched its proof.
 type staleFactor struct{}
 
-func (staleFactor) Error() string { return "验证状态已更新" }
+func (staleFactor) Error() string { return "factor state changed during update" }
 func (staleFactor) Unwrap() error { return mongo.ErrNoDocuments }

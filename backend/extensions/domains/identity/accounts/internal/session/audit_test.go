@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/security"
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
@@ -37,7 +38,7 @@ func TestLogoutAuditRequiresCommittedSessionMatch(t *testing.T) {
 	} {
 		before := len(capture.events)
 		reply := s.Logout(ctx, actor, tc.token)
-		if !reply.Success || reply.Message != "登出成功" || len(capture.events) != before+1 {
+		if reply.State != security.LoggedOut || len(capture.events) != before+1 {
 			t.Fatal("logout wire or event count changed")
 		}
 		event := capture.events[before]

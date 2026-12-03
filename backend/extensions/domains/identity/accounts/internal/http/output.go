@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 )
 
@@ -51,14 +50,3 @@ func writeReply(ctx context.Context, codec JSON, w http.ResponseWriter, reply Re
 }
 
 func Result(ok bool, msg string) Reply { return Reply{Success: ok, Message: msg} }
-
-// AuditOutcome projects the account use case's own decision, including 200 failures.
-func (r Reply) AuditOutcome() audit.Outcome {
-	if r.Success {
-		return audit.Succeeded
-	}
-	if r.result == transport.BusinessFailure {
-		return audit.Denied
-	}
-	return audit.Failed
-}

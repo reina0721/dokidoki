@@ -1,6 +1,8 @@
 package http
 
 import (
+	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	stdhttp "net/http"
 	"strconv"
 
@@ -56,7 +58,7 @@ func registrationReply(result api.RegistrationResult) Reply {
 	var message string
 	switch result.State {
 	case api.AccountRegistered:
-		return Reply{Success:true, Message:"用户注册成功", UUID: result.UUID, UID: result.UID, Token: result.Token}
+		return Reply{Success: true, Message: "用户注册成功", UUID: result.UUID, UID: result.UID, Token: result.Token}
 	case api.RegistrationInvalid, api.RegistrationOriginDenied, api.RegistrationBusy:
 		message = "用户注册失败：提交的用户信息不合法"
 	case api.InvitationCheckFailed, api.InvitationUnavailable:
@@ -71,7 +73,13 @@ func registrationReply(result api.RegistrationResult) Reply {
 		message = "用户注册失败：无法保存用户资料"
 	}
 	reply := Reply{Message: message}
-	if result.Cause != nil { return reply.Failed(result.Cause) }
+	if result.Disposition != fault.NoFailure {
+		reply.result = transport.FailureKind(result.Disposition)
+		return reply
+	}
+	if result.Cause != nil {
+		return reply.Failed(result.Cause)
+	}
 	switch result.State {
 	case api.RegistrationInvalid, api.RegistrationOriginDenied, api.RegistrationBusy, api.InvitationUnavailable, api.RegistrationEmailTaken:
 		return reply.Rejected()
