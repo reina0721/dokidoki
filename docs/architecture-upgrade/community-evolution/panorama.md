@@ -4,7 +4,7 @@
 
 ## 终态仓库树
 
-下图表示批次 10 的交付目标。每项当前是否已接通，以后面的状态表与实测记录为准。
+下图对应批次 10 已签收的仓库。五个进程和六个选集均有实物或生成检查记录，逐批结果见下表。[合流提交终验](evidence/10-final.md)
 
 ```text
 dokidoki/
@@ -57,7 +57,7 @@ dokidoki/
 | 7 | 视频公共读模型、回源合并及有界 L1 | **已签收**。五轮共 19,200 个视频请求通过响应与副作用核对。128 并发登录场景的 L1 p99 高于直读，默认保留 direct。正式站点的收藏和历史在准入饱和时均未触发存储。修订 `f857139` 的六选集、verify/race、15 件实物与四轮回切全部通过。[热读与写者覆盖](evidence/07-hot-reads.md) · [资源预算](evidence/07-budgets.md) · [五轮容量](evidence/07-performance.md) · [三模块与删叶](evidence/linux-full-gates.md#批次-7) · [实物与回切](evidence/07-release.md) |
 | 8 | 观看记录的有界合并与持久确认 | **已签收**。同键 128 次请求的一组实测中，观看写入由 128 次降至 4 次，独立浏览历史仍写入 128 次。修订 `d67e933` 的六选集、三模块 verify/race、15 件实物与四轮回切通过。三个强杀时点的持久事实符合预期，四轮显式进度依次为 18、4、2、1。[并发与持久确认](evidence/08-watches.md) · [逐轮样本](evidence/08-watch-samples.txt) · [三模块与删叶](evidence/linux-full-gates.md#批次-8) · [实物与强杀](evidence/08-release.md) |
 | 9 | library/assets 接通头像、两类封面、TUS、引用及维护盘点 | **已签收**。签发先记账，业务引用随原事务提交。认证只读盘点覆盖跨页资料、归档分片和批次 8 实物写入的旧头像。两种相差十倍的上传各跑五轮，API 十次均接收零字节文件正文。末片 `77af2fc` 的六选集、三模块 verify/race、21 域物理删叶、15 件实物和四轮回切通过。[资产账本](evidence/09-media.md) · [直传样本](evidence/09-transfer-samples.txt) · [替换夹具](evidence/09-removal.md) · [三模块与删叶](evidence/linux-full-gates.md#批次-9) · [实物与旧写者](evidence/09-release.md) |
-| 10 | 旧入口清退，六发行、verify、race、release、doccheck 集中验收 | **源码与指南候选已冻结，待总验收**。三个无内置读者的旧图片键已从生产声明及活动夹具清退。43 个生产叶均为具名格式，六发行的 106 个提供端点都有接线。冻结提交 `17fc6a3`。[门禁](gates.md) |
+| 10 | 旧入口清退，六发行、verify、race、release、doccheck 集中验收 | **已签收**。冻结提交 `17fc6a3` 合入主干 `b8012d8`，43 个生产叶全部使用 v2 具名绑定。156 个单元均进入至少一个选集，106 个提供端点均有消费者，六发行共 425 条接线。最终主干的六发行生成与检查、三模块零跳过 verify/race、21 域物理删叶、三目标 15 件实物、同库四轮回切及 doccheck 全部通过。[退役与兼容](evidence/10-retirements.md) · [接线清单](evidence/10-bindings.md) · [合流提交终验](evidence/10-final.md) · [实物与四轮回切](evidence/10-release.md) |
 
 ## 预留能力何时启动
 
