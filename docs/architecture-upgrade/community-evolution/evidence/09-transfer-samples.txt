@@ -1,0 +1,22 @@
+=== RUN   TestMediaDirectDataPlaneCapacity
+    asset_transfer_capacity_test.go:120: object_bytes=107374182 api_request_bytes=0 provider_control_bytes=0 api_rss_bytes=[31170560 31178752 31186944] api_heap_bytes=[2625000 2667912 2704544] api_allocated_bytes=79544 api_gc_cycles=0 direct_offset=107374182
+    asset_transfer_capacity_test.go:120: object_bytes=1073741824 api_request_bytes=0 provider_control_bytes=0 api_rss_bytes=[31137792 31145984 31154176] api_heap_bytes=[2621184 2664096 2700728] api_allocated_bytes=79544 api_gc_cycles=0 direct_offset=1073741824
+--- PASS: TestMediaDirectDataPlaneCapacity (7.50s)
+=== RUN   TestMediaDirectDataPlaneCapacity
+    asset_transfer_capacity_test.go:120: object_bytes=107374182 api_request_bytes=0 provider_control_bytes=0 api_rss_bytes=[49106944 48787456 48803840] api_heap_bytes=[2567992 2610904 2648624] api_allocated_bytes=80632 api_gc_cycles=0 direct_offset=107374182
+    asset_transfer_capacity_test.go:120: object_bytes=1073741824 api_request_bytes=0 provider_control_bytes=0 api_rss_bytes=[48685056 48496640 48504832] api_heap_bytes=[2596144 2638208 2676648] api_allocated_bytes=80504 api_gc_cycles=0 direct_offset=1073741824
+--- PASS: TestMediaDirectDataPlaneCapacity (4.95s)
+=== RUN   TestMediaDirectDataPlaneCapacity
+    asset_transfer_capacity_test.go:120: object_bytes=107374182 api_request_bytes=0 provider_control_bytes=0 api_rss_bytes=[48726016 48287744 48287744] api_heap_bytes=[2528512 2571952 2608584] api_allocated_bytes=80072 api_gc_cycles=0 direct_offset=107374182
+    asset_transfer_capacity_test.go:120: object_bytes=1073741824 api_request_bytes=0 provider_control_bytes=0 api_rss_bytes=[48246784 48246784 48246784] api_heap_bytes=[2605856 2648768 2685720] api_allocated_bytes=79864 api_gc_cycles=0 direct_offset=1073741824
+--- PASS: TestMediaDirectDataPlaneCapacity (4.33s)
+=== RUN   TestMediaDirectDataPlaneCapacity
+    asset_transfer_capacity_test.go:120: object_bytes=107374182 api_request_bytes=0 provider_control_bytes=0 api_rss_bytes=[48889856 48541696 48541696] api_heap_bytes=[2487736 2530712 2568720] api_allocated_bytes=80984 api_gc_cycles=0 direct_offset=107374182
+    asset_transfer_capacity_test.go:120: object_bytes=1073741824 api_request_bytes=0 provider_control_bytes=0 api_rss_bytes=[48406528 48406528 48406528] api_heap_bytes=[2605256 2647320 2683952] api_allocated_bytes=78696 api_gc_cycles=0 direct_offset=1073741824
+--- PASS: TestMediaDirectDataPlaneCapacity (8.24s)
+=== RUN   TestMediaDirectDataPlaneCapacity
+    asset_transfer_capacity_test.go:120: object_bytes=107374182 api_request_bytes=0 provider_control_bytes=0 api_rss_bytes=[48648192 48648192 48648192] api_heap_bytes=[2627736 2670696 2708704] api_allocated_bytes=80968 api_gc_cycles=0 direct_offset=107374182
+    asset_transfer_capacity_test.go:120: object_bytes=1073741824 api_request_bytes=0 provider_control_bytes=0 api_rss_bytes=[48730112 48508928 48254976] api_heap_bytes=[2553272 2597256 2634752] api_allocated_bytes=81480 api_gc_cycles=0 direct_offset=1073741824
+--- PASS: TestMediaDirectDataPlaneCapacity (5.14s)
+PASS
+ok  	github.com/reina0721/dokidoki/backend/tests/compat	30.548s

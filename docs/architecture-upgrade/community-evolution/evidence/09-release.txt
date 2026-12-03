@@ -1,0 +1,456 @@
+source 77af2fc8892fa70efe147dad704227c91d067a5f
+
+previous before exit=0 startUTC=2026-12-03T22:13:37.2289662Z endUTC=2026-12-03T22:13:37.4905747Z freeBytes=2664337408
+profiles exit=0 startUTC=2026-12-03T21:39:59.9681408Z endUTC=2026-12-03T21:40:12.5961481Z sha256=72654728de15f18aa318b5daf8443aa5443f769855d1ac1e871d7eb82503c642 verified-before-release
+release exit=0 startUTC=2026-12-03T22:13:37.5296793Z endUTC=2026-12-03T22:18:10.2532466Z freeBytes=2262544384
+rollback exit=0 startUTC=2026-12-03T22:18:10.2651024Z endUTC=2026-12-03T22:18:34.0185823Z freeBytes=2264014848
+16 selected resource, configuration, source, ABI and dependency checks exit=0 startUTC=2026-12-03T21:45:33.2326617Z endUTC=2026-12-03T21:46:04.6661770Z sha256=12d84655cb1909acd3b7d83faf155ef00ccc6e96c7ca42fbd08c81ba8cbc0ac3 verified-before-release
+prior server writes/current asset inventory exit=0 startUTC=2026-12-03T22:18:34.0521873Z endUTC=2026-12-03T22:19:19.5633744Z freeBytes=1871450112
+current after exit=0 startUTC=2026-12-03T22:19:19.5865252Z endUTC=2026-12-03T22:19:19.8754794Z freeBytes=1871380480
+previous after exit=0 startUTC=2026-12-03T22:19:19.8826331Z endUTC=2026-12-03T22:19:20.1631414Z freeBytes=1871380480
+
+profiles 77af2fc8892fa70efe147dad704227c91d067a5f 2026-12-03T16:40:00.4791551-05:00
+serverfull generate passed
+serverfull check passed
+minimal generate passed
+minimal check passed
+datamaintain generate passed
+datamaintain check passed
+maildeliveryops generate passed
+maildeliveryops check passed
+videoindexops generate passed
+videoindexops check passed
+videoindexworker generate passed
+videoindexworker check passed
+
+release 77af2fc8892fa70efe147dad704227c91d067a5f 2026-12-03T17:13:38.4216377-05:00
+linux-amd64: 5 local command binaries, dist/release-linux-amd64.json
+linux-arm64: 5 local command binaries, dist/release-linux-arm64.json
+windows-amd64: 5 local command binaries, dist/release-windows-amd64.json
+77af2fc8892fa70efe147dad704227c91d067a5f 15 verified executable headers, hashes, lengths and selected profile bindings
+
+rollback 77af2fc8892fa70efe147dad704227c91d067a5f 2026-12-03T17:18:11.0562713-05:00
+77af2fc8892fa70efe147dad704227c91d067a5f 15 verified executable headers, hashes, lengths and selected profile bindings
+=== RUN   TestProcessRelease
+    release_test.go:123: isolated database dokidoki_test_6b11eaaabcf6b0d70cf18524 cycles 4
+    release_test.go:74: verified test database removed dokidoki_test_6b11eaaabcf6b0d70cf18524
+--- PASS: TestProcessRelease (15.43s)
+PASS
+ok  	command-line-arguments	15.632s
+
+{
+  "Database": "dokidoki_test_6b11eaaabcf6b0d70cf18524",
+  "Cycles": [
+    {
+      "Version": "08",
+      "Revision": "d67e9336af083cc6aab1d839d5a32fda510e38ac",
+      "Address": "127.0.0.1:54977",
+      "WireSHA": "2bead529817b56943839e129e2ab919e9e3baa0f5013b4e69f63e0f00059a626",
+      "Dirty": false,
+      "HTTP": {
+        "health": "200 | application/json |  | {\"status\":\"ok\"}",
+        "ready": "200 | application/json | no-store | {\"status\":\"ready\"}",
+        "root": "200 | text/plain; charset=utf-8 |  | Hello World",
+        "video": "200 | application/json; charset=utf-8 | no-store | {\"success\":true,\"message\":\"视频页 - 获取视频成功\",\"video\":{\"_id\":\"123456789012345678901234\",\"title\":\"Light\",\"uploaderInfo\":{\"isFollowing\":false,\"isSelf\":false,\"uid\":8,\"username\":\"Owner\"},\"uploaderUUID\":\"owner\",\"userHasDownvoted\":false,\"userHasUpvoted\":false,\"videoDownvoteCount\":0,\"videoId\":41,\"videoUpvoteCount\":0,\"watchedCount\":9},\"isBlocked\":false,\"isBlockedByOther\":false,\"isHidden\":false}\n"
+      },
+      "Commands": {
+        "data-maintenance": "exit 0 sha256:6521611d40848d1876702a3190a7ed244cd364dea479535dc68ed41781f45ede",
+        "mail-delivery-ops": "exit 0 sha256:b2f9a7ef7b7c2a959ac6ae79fcc2892709760274dc2f5c179ecf811986dfcd62",
+        "server": "exit 0",
+        "video-index-ops": "exit 0 sha256:9dd91277c6785ca596798ff8fdec3834548de85c2a122e8f569033f6f2776576",
+        "video-index-worker": "exit 0"
+      },
+      "Stops": {
+        "server": 7,
+        "video-index-worker": 5
+      },
+      "Collections": 27,
+      "WatchRows": 1,
+      "HistoryRows": 1,
+      "IndexPuts": 1,
+      "Anchor": "00:45"
+    },
+    {
+      "Version": "09",
+      "Revision": "77af2fc8892fa70efe147dad704227c91d067a5f",
+      "Address": "127.0.0.1:55038",
+      "WireSHA": "2bead529817b56943839e129e2ab919e9e3baa0f5013b4e69f63e0f00059a626",
+      "Dirty": false,
+      "HTTP": {
+        "health": "200 | application/json |  | {\"status\":\"ok\"}",
+        "ready": "200 | application/json | no-store | {\"status\":\"ready\"}",
+        "root": "200 | text/plain; charset=utf-8 |  | Hello World",
+        "video": "200 | application/json; charset=utf-8 | no-store | {\"success\":true,\"message\":\"视频页 - 获取视频成功\",\"video\":{\"_id\":\"123456789012345678901234\",\"title\":\"Light\",\"uploaderInfo\":{\"isFollowing\":false,\"isSelf\":false,\"uid\":8,\"username\":\"Owner\"},\"uploaderUUID\":\"owner\",\"userHasDownvoted\":false,\"userHasUpvoted\":false,\"videoDownvoteCount\":0,\"videoId\":41,\"videoUpvoteCount\":0,\"watchedCount\":9},\"isBlocked\":false,\"isBlockedByOther\":false,\"isHidden\":false}\n"
+      },
+      "Commands": {
+        "data-maintenance": "exit 0 sha256:6521611d40848d1876702a3190a7ed244cd364dea479535dc68ed41781f45ede",
+        "mail-delivery-ops": "exit 0 sha256:b2f9a7ef7b7c2a959ac6ae79fcc2892709760274dc2f5c179ecf811986dfcd62",
+        "server": "exit 0",
+        "video-index-ops": "exit 0 sha256:2b5276436095a7b871cb8a0e4c886cb64aa693f1b65d21df75b53e22a0678e62",
+        "video-index-worker": "exit 0"
+      },
+      "Stops": {
+        "server": 6,
+        "video-index-worker": 5
+      },
+      "Collections": 27,
+      "WatchRows": 1,
+      "HistoryRows": 1,
+      "IndexPuts": 1,
+      "Anchor": "00:45"
+    },
+    {
+      "Version": "08",
+      "Revision": "d67e9336af083cc6aab1d839d5a32fda510e38ac",
+      "Address": "127.0.0.1:64994",
+      "WireSHA": "2bead529817b56943839e129e2ab919e9e3baa0f5013b4e69f63e0f00059a626",
+      "Dirty": false,
+      "HTTP": {
+        "health": "200 | application/json |  | {\"status\":\"ok\"}",
+        "ready": "200 | application/json | no-store | {\"status\":\"ready\"}",
+        "root": "200 | text/plain; charset=utf-8 |  | Hello World",
+        "video": "200 | application/json; charset=utf-8 | no-store | {\"success\":true,\"message\":\"视频页 - 获取视频成功\",\"video\":{\"_id\":\"123456789012345678901234\",\"title\":\"Light\",\"uploaderInfo\":{\"isFollowing\":false,\"isSelf\":false,\"uid\":8,\"username\":\"Owner\"},\"uploaderUUID\":\"owner\",\"userHasDownvoted\":false,\"userHasUpvoted\":false,\"videoDownvoteCount\":0,\"videoId\":41,\"videoUpvoteCount\":0,\"watchedCount\":9},\"isBlocked\":false,\"isBlockedByOther\":false,\"isHidden\":false}\n"
+      },
+      "Commands": {
+        "data-maintenance": "exit 0 sha256:6521611d40848d1876702a3190a7ed244cd364dea479535dc68ed41781f45ede",
+        "mail-delivery-ops": "exit 0 sha256:b2f9a7ef7b7c2a959ac6ae79fcc2892709760274dc2f5c179ecf811986dfcd62",
+        "server": "exit 0",
+        "video-index-ops": "exit 0 sha256:49c0b85c37a61ab0a10a08dcd85f2cb0d46139d705fe5c4a25be1f4071754c30",
+        "video-index-worker": "exit 0"
+      },
+      "Stops": {
+        "server": 6,
+        "video-index-worker": 4
+      },
+      "Collections": 27,
+      "WatchRows": 1,
+      "HistoryRows": 1,
+      "IndexPuts": 1,
+      "Anchor": "00:45"
+    },
+    {
+      "Version": "09",
+      "Revision": "77af2fc8892fa70efe147dad704227c91d067a5f",
+      "Address": "127.0.0.1:50602",
+      "WireSHA": "2bead529817b56943839e129e2ab919e9e3baa0f5013b4e69f63e0f00059a626",
+      "Dirty": false,
+      "HTTP": {
+        "health": "200 | application/json |  | {\"status\":\"ok\"}",
+        "ready": "200 | application/json | no-store | {\"status\":\"ready\"}",
+        "root": "200 | text/plain; charset=utf-8 |  | Hello World",
+        "video": "200 | application/json; charset=utf-8 | no-store | {\"success\":true,\"message\":\"视频页 - 获取视频成功\",\"video\":{\"_id\":\"123456789012345678901234\",\"title\":\"Light\",\"uploaderInfo\":{\"isFollowing\":false,\"isSelf\":false,\"uid\":8,\"username\":\"Owner\"},\"uploaderUUID\":\"owner\",\"userHasDownvoted\":false,\"userHasUpvoted\":false,\"videoDownvoteCount\":0,\"videoId\":41,\"videoUpvoteCount\":0,\"watchedCount\":9},\"isBlocked\":false,\"isBlockedByOther\":false,\"isHidden\":false}\n"
+      },
+      "Commands": {
+        "data-maintenance": "exit 0 sha256:6521611d40848d1876702a3190a7ed244cd364dea479535dc68ed41781f45ede",
+        "mail-delivery-ops": "exit 0 sha256:b2f9a7ef7b7c2a959ac6ae79fcc2892709760274dc2f5c179ecf811986dfcd62",
+        "server": "exit 0",
+        "video-index-ops": "exit 0 sha256:ac96da31d64c2740d3e4a6948a7a14825bea44b3cfd55ba08286f26996075194",
+        "video-index-worker": "exit 0"
+      },
+      "Stops": {
+        "server": 6,
+        "video-index-worker": 5
+      },
+      "Collections": 27,
+      "WatchRows": 1,
+      "HistoryRows": 1,
+      "IndexPuts": 1,
+      "Anchor": "00:45"
+    }
+  ]
+}
+
+{
+  "batch": "09",
+  "files": {
+    "data-maintenance-linux-amd64": "7562aa737a8beb13a57c97b2b18f4f3e48121052e63b97c0198da1c17ba3e129",
+    "data-maintenance-linux-arm64": "2d92235fd6e80eb502d472e5604fa081b104ec47d5f836536efd16fd6c925882",
+    "data-maintenance-windows-amd64.exe": "fcfa4ad8d175f53ba4afc5d3148c752c63d9ce2fd4fdce3828ff989f02244c84",
+    "dokidoki-linux-amd64": "d36e130b96ac484b6423bee5665509e0f9aaf9c369fdac647afb512cb93812a8",
+    "dokidoki-linux-arm64": "8a22d9d9902c88cb82f1b769bb35fc7313c281845801337db523d17e72fc3f12",
+    "dokidoki-windows-amd64.exe": "38cd8b16b0d9860de49bbf1ae5dca0014fba052749cb0906c0bd66f753a71a7a",
+    "mail-delivery-ops-linux-amd64": "0feb38f283f3d8714f24d70423b9a7c1ad138f00e686717b9ba4adb457dad9db",
+    "mail-delivery-ops-linux-arm64": "3bf56400a90c2385adc03bdb1639adb4692adcfcce749e2951739527df9c9724",
+    "mail-delivery-ops-windows-amd64.exe": "b9b2ab34d575cb3f20114189d28ba8e2c87046bac275832b064d724cf267fbe2",
+    "release-linux-amd64.json": "92eeac739e854c6f926c9a03df703509fbaf0c6ce7d0c9ab454f3ba19bc8944f",
+    "release-linux-arm64.json": "a5ad496d8a0e5f9f78f72fef81a2e2b5fc7d2bfe128a4c52346a8275977b5144",
+    "release-windows-amd64.json": "c231a0168eb08aea0da8e7713e25f2dcf90dd10d49e79ba25023e8f0dbed2f5d",
+    "video-index-ops-linux-amd64": "fbab8b6c3e7c75662fe62e8cfe3cc34857ae635a5f99d1cd9a2c5e7f103f4a72",
+    "video-index-ops-linux-arm64": "f5b5341f57e158d407e55e66e48241ef37cc6b68d0e66958d06799da9bc5ca86",
+    "video-index-ops-windows-amd64.exe": "b7ce55b2b19f3c68b76deec119fd3c5b1023a1390ce87a52fa18ffa856dd96dc",
+    "video-index-worker-linux-amd64": "1862ecffb407d1d5622f730c97c485379d1cb7533513a03db5fcdeb79cf19e8b",
+    "video-index-worker-linux-arm64": "3588f08234c72d288480c054ba072fbcad422091b492f62831a58e24f36cfae3",
+    "video-index-worker-windows-amd64.exe": "fe6a6c49da2333a7873beaa87fd0d723a385f8ab15565c302ef7a5340befa298"
+  },
+  "source": "77af2fc8892fa70efe147dad704227c91d067a5f",
+  "targets": {
+    "linux-amd64": {
+      "bytes": 81412071,
+      "receipt": "92eeac739e854c6f926c9a03df703509fbaf0c6ce7d0c9ab454f3ba19bc8944f"
+    },
+    "linux-arm64": {
+      "bytes": 75668309,
+      "receipt": "a5ad496d8a0e5f9f78f72fef81a2e2b5fc7d2bfe128a4c52346a8275977b5144"
+    },
+    "windows-amd64": {
+      "bytes": 82906112,
+      "receipt": "c231a0168eb08aea0da8e7713e25f2dcf90dd10d49e79ba25023e8f0dbed2f5d"
+    }
+  }
+}
+
+previous retained archive bf9a8b75b5fa9513f78a4a2cc89316d314f2ca1a1481866505ff6262c6b01283
+
+accepted Linux verify before physical release
+
+confirmed by Linux gate operator 2026-12-03T22:13:36.1372010Z
+77af2fc8892fa70efe147dad704227c91d067a5f
+make=0 final-majority-write-read=0 shutdown=0 unmount=0 failed=0 skipped=0
+kernel 5/81, contracts 19/59, product 261/1724, 65 P6
+archive sha256 bf06e1755ed081d6a4c78fd852257d6b2851f0422de944cead60f2ff7482a2cb
+
+previous static guard 3f6ce8c84857e564e8ac19892d1ed30b8a0f81e6e245d0daa83a3be07f49b076
+
+=== RUN   TestSourceBoundaries
+--- PASS: TestSourceBoundaries (6.71s)
+=== RUN   TestFinalRetirement
+--- PASS: TestFinalRetirement (0.04s)
+=== RUN   TestProductionUsesOnlyNamedBindings
+--- PASS: TestProductionUsesOnlyNamedBindings (0.02s)
+=== RUN   TestNamedCatalogGuardRejectsPositionalWiring
+--- PASS: TestNamedCatalogGuardRejectsPositionalWiring (0.00s)
+=== RUN   TestNativeEmbeddingKeepsOnlyTheHistoricalSignature
+--- PASS: TestNativeEmbeddingKeepsOnlyTheHistoricalSignature (0.55s)
+=== RUN   TestNeutralPortsAndProviderNames
+    neutral_debt_test.go:65: 0 disallowed boundary findings
+--- PASS: TestNeutralPortsAndProviderNames (27.36s)
+=== RUN   TestNeutralPortExamples
+--- PASS: TestNeutralPortExamples (0.35s)
+=== RUN   TestVendorCapabilitiesAndHTTPNativeNeeds
+--- PASS: TestVendorCapabilitiesAndHTTPNativeNeeds (0.00s)
+=== RUN   TestLegacyConfigSelectorOwnership
+--- PASS: TestLegacyConfigSelectorOwnership (0.01s)
+=== RUN   TestLegacyConfigSelectorExamples
+=== RUN   TestLegacyConfigSelectorExamples/declared_legacy_sender
+=== RUN   TestLegacyConfigSelectorExamples/exact_keys_need_no_exception
+=== RUN   TestLegacyConfigSelectorExamples/missing_canonical
+=== RUN   TestLegacyConfigSelectorExamples/wrong_leaf
+=== RUN   TestLegacyConfigSelectorExamples/wrong_unit_in_same_leaf
+=== RUN   TestLegacyConfigSelectorExamples/arbitrary_secrets
+=== RUN   TestLegacyConfigSelectorExamples/wide_wildcard
+--- PASS: TestLegacyConfigSelectorExamples (0.00s)
+    --- PASS: TestLegacyConfigSelectorExamples/declared_legacy_sender (0.00s)
+    --- PASS: TestLegacyConfigSelectorExamples/exact_keys_need_no_exception (0.00s)
+    --- PASS: TestLegacyConfigSelectorExamples/missing_canonical (0.00s)
+    --- PASS: TestLegacyConfigSelectorExamples/wrong_leaf (0.00s)
+    --- PASS: TestLegacyConfigSelectorExamples/wrong_unit_in_same_leaf (0.00s)
+    --- PASS: TestLegacyConfigSelectorExamples/arbitrary_secrets (0.00s)
+    --- PASS: TestLegacyConfigSelectorExamples/wide_wildcard (0.00s)
+=== RUN   TestSelectedResourceOwnership
+--- PASS: TestSelectedResourceOwnership (0.62s)
+=== RUN   TestQuadrantRequirementsAndContributions
+=== RUN   TestQuadrantRequirementsAndContributions/datamaintain
+    quadrant_graph_test.go:280: selected 28 units, edge counts map[contributes:20 optional-empty:1 requires:30]
+=== RUN   TestQuadrantRequirementsAndContributions/maildeliveryops
+    quadrant_graph_test.go:280: selected 5 units, edge counts map[optional-empty:1 requires:3]
+=== RUN   TestQuadrantRequirementsAndContributions/minimal
+    quadrant_graph_test.go:280: selected 0 units, edge counts map[]
+=== RUN   TestQuadrantRequirementsAndContributions/serverfull
+    quadrant_graph_test.go:280: selected 124 units, edge counts map[after:1 contributes:45 requires:373]
+=== RUN   TestQuadrantRequirementsAndContributions/videoindexops
+    quadrant_graph_test.go:280: selected 5 units, edge counts map[optional-empty:1 requires:5]
+=== RUN   TestQuadrantRequirementsAndContributions/videoindexworker
+    quadrant_graph_test.go:280: selected 11 units, edge counts map[optional-empty:3 requires:14]
+--- PASS: TestQuadrantRequirementsAndContributions (3.96s)
+    --- PASS: TestQuadrantRequirementsAndContributions/datamaintain (1.10s)
+    --- PASS: TestQuadrantRequirementsAndContributions/maildeliveryops (0.27s)
+    --- PASS: TestQuadrantRequirementsAndContributions/minimal (0.31s)
+    --- PASS: TestQuadrantRequirementsAndContributions/serverfull (0.31s)
+    --- PASS: TestQuadrantRequirementsAndContributions/videoindexops (0.30s)
+    --- PASS: TestQuadrantRequirementsAndContributions/videoindexworker (0.29s)
+=== RUN   TestQuadrantGraphExamples
+--- PASS: TestQuadrantGraphExamples (0.00s)
+=== RUN   TestBusinessResultGuardExamples
+--- PASS: TestBusinessResultGuardExamples (0.34s)
+=== RUN   TestBusinessResultsStayInsideDomain
+=== RUN   TestBusinessResultsStayInsideDomain/community/blocking
+=== RUN   TestBusinessResultsStayInsideDomain/community/feed
+=== RUN   TestBusinessResultsStayInsideDomain/community/feedgroups
+=== RUN   TestBusinessResultsStayInsideDomain/community/feedmongo
+=== RUN   TestBusinessResultsStayInsideDomain/community/relationships
+=== RUN   TestBusinessResultsStayInsideDomain/identity/accounts
+=== RUN   TestBusinessResultsStayInsideDomain/identity/avatars
+=== RUN   TestBusinessResultsStayInsideDomain/identity/invitations
+=== RUN   TestBusinessResultsStayInsideDomain/identity/profiles
+=== RUN   TestBusinessResultsStayInsideDomain/identity/rbac
+=== RUN   TestBusinessResultsStayInsideDomain/identity/verification
+=== RUN   TestBusinessResultsStayInsideDomain/library/assets
+=== RUN   TestBusinessResultsStayInsideDomain/library/favorites
+=== RUN   TestBusinessResultsStayInsideDomain/library/history
+=== RUN   TestBusinessResultsStayInsideDomain/site/greeting
+=== RUN   TestBusinessResultsStayInsideDomain/site/probes
+=== RUN   TestBusinessResultsStayInsideDomain/site/stagingsecrets
+=== RUN   TestBusinessResultsStayInsideDomain/video/comments
+=== RUN   TestBusinessResultsStayInsideDomain/video/danmaku
+=== RUN   TestBusinessResultsStayInsideDomain/video/tags
+=== RUN   TestBusinessResultsStayInsideDomain/video/videos
+=== RUN   TestBusinessResultsStayInsideDomain/video/votes
+=== NAME  TestBusinessResultsStayInsideDomain
+    semantic_guard_test.go:374: checked 22 production domain leaves and 480 Go files
+--- PASS: TestBusinessResultsStayInsideDomain (2.19s)
+    --- PASS: TestBusinessResultsStayInsideDomain/community/blocking (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/community/feed (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/community/feedgroups (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/community/feedmongo (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/community/relationships (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/identity/accounts (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/identity/avatars (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/identity/invitations (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/identity/profiles (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/identity/rbac (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/identity/verification (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/library/assets (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/library/favorites (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/library/history (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/site/greeting (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/site/probes (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/site/stagingsecrets (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/video/comments (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/video/danmaku (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/video/tags (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/video/videos (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/video/votes (0.00s)
+=== RUN   TestBindingAndRuntimeTypes
+--- PASS: TestBindingAndRuntimeTypes (3.08s)
+PASS
+ok  	github.com/reina0721/dokidoki/backend/tests/arch	45.424s
+
+=== RUN   TestAvatarIssuanceProfileReferenceAndSelectedInventory
+    asset_lifecycle_test.go:142: previous server stopped issuing tickets and committed its historical profile field
+--- PASS: TestAvatarIssuanceProfileReferenceAndSelectedInventory (3.97s)
+PASS
+ok  	github.com/reina0721/dokidoki/backend/tests/compat	4.167s
+
+=== RUN   TestSourceBoundaries
+--- PASS: TestSourceBoundaries (6.07s)
+=== RUN   TestFinalRetirement
+--- PASS: TestFinalRetirement (0.05s)
+=== RUN   TestProductionUsesOnlyNamedBindings
+--- PASS: TestProductionUsesOnlyNamedBindings (0.02s)
+=== RUN   TestNamedCatalogGuardRejectsPositionalWiring
+--- PASS: TestNamedCatalogGuardRejectsPositionalWiring (0.00s)
+=== RUN   TestNativeEmbeddingKeepsOnlyTheHistoricalSignature
+--- PASS: TestNativeEmbeddingKeepsOnlyTheHistoricalSignature (0.30s)
+=== RUN   TestNeutralPortsAndProviderNames
+    neutral_debt_test.go:65: 0 disallowed boundary findings
+--- PASS: TestNeutralPortsAndProviderNames (6.58s)
+=== RUN   TestNeutralPortExamples
+--- PASS: TestNeutralPortExamples (0.30s)
+=== RUN   TestVendorCapabilitiesAndHTTPNativeNeeds
+--- PASS: TestVendorCapabilitiesAndHTTPNativeNeeds (0.00s)
+=== RUN   TestLegacyConfigSelectorOwnership
+--- PASS: TestLegacyConfigSelectorOwnership (0.01s)
+=== RUN   TestLegacyConfigSelectorExamples
+=== RUN   TestLegacyConfigSelectorExamples/declared_legacy_sender
+=== RUN   TestLegacyConfigSelectorExamples/exact_keys_need_no_exception
+=== RUN   TestLegacyConfigSelectorExamples/missing_canonical
+=== RUN   TestLegacyConfigSelectorExamples/wrong_leaf
+=== RUN   TestLegacyConfigSelectorExamples/wrong_unit_in_same_leaf
+=== RUN   TestLegacyConfigSelectorExamples/arbitrary_secrets
+=== RUN   TestLegacyConfigSelectorExamples/wide_wildcard
+--- PASS: TestLegacyConfigSelectorExamples (0.00s)
+    --- PASS: TestLegacyConfigSelectorExamples/declared_legacy_sender (0.00s)
+    --- PASS: TestLegacyConfigSelectorExamples/exact_keys_need_no_exception (0.00s)
+    --- PASS: TestLegacyConfigSelectorExamples/missing_canonical (0.00s)
+    --- PASS: TestLegacyConfigSelectorExamples/wrong_leaf (0.00s)
+    --- PASS: TestLegacyConfigSelectorExamples/wrong_unit_in_same_leaf (0.00s)
+    --- PASS: TestLegacyConfigSelectorExamples/arbitrary_secrets (0.00s)
+    --- PASS: TestLegacyConfigSelectorExamples/wide_wildcard (0.00s)
+=== RUN   TestSelectedResourceOwnership
+--- PASS: TestSelectedResourceOwnership (0.50s)
+=== RUN   TestQuadrantRequirementsAndContributions
+=== RUN   TestQuadrantRequirementsAndContributions/datamaintain
+    quadrant_graph_test.go:280: selected 28 units, edge counts map[contributes:20 optional-empty:1 requires:30]
+=== RUN   TestQuadrantRequirementsAndContributions/maildeliveryops
+    quadrant_graph_test.go:280: selected 5 units, edge counts map[optional-empty:1 requires:3]
+=== RUN   TestQuadrantRequirementsAndContributions/minimal
+    quadrant_graph_test.go:280: selected 0 units, edge counts map[]
+=== RUN   TestQuadrantRequirementsAndContributions/serverfull
+    quadrant_graph_test.go:280: selected 124 units, edge counts map[after:1 contributes:45 requires:373]
+=== RUN   TestQuadrantRequirementsAndContributions/videoindexops
+    quadrant_graph_test.go:280: selected 5 units, edge counts map[optional-empty:1 requires:5]
+=== RUN   TestQuadrantRequirementsAndContributions/videoindexworker
+    quadrant_graph_test.go:280: selected 11 units, edge counts map[optional-empty:3 requires:14]
+--- PASS: TestQuadrantRequirementsAndContributions (3.82s)
+    --- PASS: TestQuadrantRequirementsAndContributions/datamaintain (1.03s)
+    --- PASS: TestQuadrantRequirementsAndContributions/maildeliveryops (0.26s)
+    --- PASS: TestQuadrantRequirementsAndContributions/minimal (0.32s)
+    --- PASS: TestQuadrantRequirementsAndContributions/serverfull (0.23s)
+    --- PASS: TestQuadrantRequirementsAndContributions/videoindexops (0.21s)
+    --- PASS: TestQuadrantRequirementsAndContributions/videoindexworker (0.24s)
+=== RUN   TestQuadrantGraphExamples
+--- PASS: TestQuadrantGraphExamples (0.00s)
+=== RUN   TestBusinessResultGuardExamples
+--- PASS: TestBusinessResultGuardExamples (0.29s)
+=== RUN   TestBusinessResultsStayInsideDomain
+=== RUN   TestBusinessResultsStayInsideDomain/community/blocking
+=== RUN   TestBusinessResultsStayInsideDomain/community/feed
+=== RUN   TestBusinessResultsStayInsideDomain/community/feedgroups
+=== RUN   TestBusinessResultsStayInsideDomain/community/feedmongo
+=== RUN   TestBusinessResultsStayInsideDomain/community/relationships
+=== RUN   TestBusinessResultsStayInsideDomain/identity/accounts
+=== RUN   TestBusinessResultsStayInsideDomain/identity/avatars
+=== RUN   TestBusinessResultsStayInsideDomain/identity/invitations
+=== RUN   TestBusinessResultsStayInsideDomain/identity/profiles
+=== RUN   TestBusinessResultsStayInsideDomain/identity/rbac
+=== RUN   TestBusinessResultsStayInsideDomain/identity/verification
+=== RUN   TestBusinessResultsStayInsideDomain/library/assets
+=== RUN   TestBusinessResultsStayInsideDomain/library/favorites
+=== RUN   TestBusinessResultsStayInsideDomain/library/history
+=== RUN   TestBusinessResultsStayInsideDomain/site/greeting
+=== RUN   TestBusinessResultsStayInsideDomain/site/probes
+=== RUN   TestBusinessResultsStayInsideDomain/site/stagingsecrets
+=== RUN   TestBusinessResultsStayInsideDomain/video/comments
+=== RUN   TestBusinessResultsStayInsideDomain/video/danmaku
+=== RUN   TestBusinessResultsStayInsideDomain/video/tags
+=== RUN   TestBusinessResultsStayInsideDomain/video/videos
+=== RUN   TestBusinessResultsStayInsideDomain/video/votes
+=== NAME  TestBusinessResultsStayInsideDomain
+    semantic_guard_test.go:374: checked 22 production domain leaves and 480 Go files
+--- PASS: TestBusinessResultsStayInsideDomain (1.96s)
+    --- PASS: TestBusinessResultsStayInsideDomain/community/blocking (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/community/feed (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/community/feedgroups (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/community/feedmongo (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/community/relationships (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/identity/accounts (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/identity/avatars (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/identity/invitations (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/identity/profiles (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/identity/rbac (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/identity/verification (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/library/assets (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/library/favorites (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/library/history (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/site/greeting (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/site/probes (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/site/stagingsecrets (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/video/comments (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/video/danmaku (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/video/tags (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/video/videos (0.00s)
+    --- PASS: TestBusinessResultsStayInsideDomain/video/votes (0.00s)
+=== RUN   TestBindingAndRuntimeTypes
+--- PASS: TestBindingAndRuntimeTypes (2.67s)
+PASS
+ok  	github.com/reina0721/dokidoki/backend/tests/arch	22.806s
+
+{
+  "oldSHA": "9299d19bedaf85e246d7aeda444f02c443339f2b",
+  "newSHA": "77af2fc8892fa70efe147dad704227c91d067a5f",
+  "identicalBinaryPaths": 15,
+  "distinctBinaryPaths": 0,
+  "receiptsNewOnly": 3,
+  "verifiedOriginals": 18,
+  "verifiedNew": 18
+}

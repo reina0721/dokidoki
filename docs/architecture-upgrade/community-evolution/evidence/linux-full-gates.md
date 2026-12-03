@@ -80,6 +80,24 @@ P6 含 20 个域物理删除记录、16 个平台闭包及所有者、替换、�
 
 ## 批次 9
 
+正式提交 `77af2fc8892fa70efe147dad704227c91d067a5f`，Git 树 `afd890e6e7ab622c11d6f5753da4c6e79cffc1ac`。逐文件核对 1,684 个对象，清单 SHA-256 为 `78d6a49d60f44c49165cfd3ee5459f76b679278343f0acd3246544c0f5b4235a`。
+
+| 门 | kernel 包 / 测试 | contracts 包 / 测试 | product 包 / 测试 | 失败 / 跳过 | P6 JSON | 整包 SHA-256 |
+| --- | --- | --- | --- | --- | --- | --- |
+| verify | 5 / 81 | 19 / 59 | 261 / 1724 | 0 / 0 | 65 | `bf06e1755ed081d6a4c78fd852257d6b2851f0422de944cead60f2ff7482a2cb` |
+| race | 5 / 81 | 19 / 59 | 239 / 1443 | 0 / 0 | 0 | `c298c04f16ff02f0073356688f8415c4551eb013ca9c04ef718757e8f73cd3cb` |
+
+整包位于 `result-77af2fc88-{verify,race}.tgz`。包内四条原始流的 SHA-256 如下。
+
+| 原始文件 | verify | race |
+| --- | --- | --- |
+| `kernel.jsonl` | `3f33866a43a5c1fed80c22348f687edf6a5a41bf79af93a453196ad0175bf551` | `af11f6e9ab6f089fc31f23366a69de73cede746098c98a1f25185d6bd27496d6` |
+| `contracts.jsonl` | `e8026b31f9f82da2084b6826e2e413fe7667684d06592b4616f1bf23b4636d9f` | `878f5a47ee99559c67c3d1af7184c6c17abddaad46c4f86d52f20dea0619568c` |
+| `product.jsonl` | `616451a467cd496a9824cd5b82307b8fd78e5f62ba8623b614418b31ad0d2303` | `602f48a8807948f207a0e50372e90a3b6ed4fe8104ce0e99cfe77d732703251e` |
+| `gate.log` | `66ce19865b28b1ed0d92bc8196909dfcfc2f1ff5d029a0965cf47e2497dab859` | `9eab59c04e10d4001913949cc2a957be8d76e4e28d5af36bcd97c992dcb1e908` |
+
+P6 含 21 个域物理删除记录、16 个平台闭包及所有者、替换、回切等专项 JSON。每份原始 JSON 的 SHA-256 均列在 `77af2fc88-verify-verified.json` 中，该索引 SHA-256 为 `a36055d699ec0e2d7b084e1f1afdcab3ced8e67dac21fbc18e84093a8b6b4309`。
+
 额外定向运行基于 `1c0a3455e172618fda0cd576c7e1914e26d3a3d1`。24 个变更包通过 vet，包含真实资产控制子进程的两项普通测试通过。向隔离对端传送 107,374,182 和 1,073,741,824 字节时，API 和供应商控制请求的负载都为 0，观测到的 API 进程 RSS 峰值分别为 37,834,752 和 37,531,648 字节。 原始文件 `result-short-b9.tgz` 的 SHA-256 为 `56d1ad9c906f59aa0e89cfbea3f8e103c14fe60fbe8ae6c6a4cabc936b20cd4e`。
 
 ## 批次 10
