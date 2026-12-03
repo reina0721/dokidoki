@@ -50,7 +50,7 @@ dokidoki/
 | 0 | 111 条路由及分支、真实值流向、容量与回归反例 | **已签收**。六发行检查和完整 compat 在原版生产代码上通过，后续变更逐分支补候选对照。[路由](evidence/00-route-branches.md) · [身份](evidence/00-identity.md) · [内容](evidence/00-content.md) · [接线](evidence/00-binding.md) · [发行与容量](evidence/00-baseline.md) · [视频并发](evidence/00-video-capacity.md) · [原生回切](evidence/00-rollback.md) |
 | 1 | 严格 v1/v2 读者、具名角色预检及旧发行重生成 | **已签收**。六份 v1 生成文件一致，混合代际接通；外部归档的三种错误选集在应用 I/O 前拒绝，成套回切成功。[读者证据](evidence/01-readers.md) |
 | 2 | 全部生产叶具名输入/输出/槽，六发行瘦身与编译 | **已签收**。41 叶、117 单元逐叶落地，六发行解析图与原版一致。94 单元站点 161,742 B，20 域逐域物理移除；三个目标 15 件实物、同库四轮新旧回切通过。[首迁](evidence/02-binding.md) · [身份与平台](evidence/02-identity-platform.md) · [社区、视频与个人库](evidence/02-community-video-library.md) · [系统与集成](evidence/02-system-integrations.md) · [瘦身](evidence/02-compaction.md) · [物理移除](evidence/02-domain-removal.md) · [发行与回切](evidence/02-release.md) |
-| 3 | 20 域语义用例、旧字节呈现与删叶表达净退 | 待实施 |
+| 3 | 20 域语义用例、旧字节呈现与删叶表达净退 | **已签收**。20 域、392 个生产 Go 文件通过表达守卫；逐叶物理移除、冷编译、检查词条及请求幸存路由，20/20 通过。完整兼容套件 318 条测试事件全部通过，五个命令完成同库四轮回切。[身份](evidence/03-identity.md) · [社区、视频与个人库](evidence/03-content.md) · [站点](evidence/03-site.md) · [源码与实物守卫](evidence/03-guards.md) · [回切](evidence/03-release.md) |
 | 4 | 消除三条主动折返，供应商端口与预算中立 | 待实施 |
 | 5 | 存储维护动作、就绪、取号与原生适配边界 | 待实施 |
 | 6 | 私有仓储、跨域组合查询及物理替换 | 待实施 |
