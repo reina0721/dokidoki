@@ -22,7 +22,10 @@ type reservationGate struct {
 	reject  bool
 }
 
-func (g *reservationGate) Channel(name string) dependency.Gate { g.channel = name; return g }
+func (g *reservationGate) Open(d dependency.Descriptor, _ dependency.Policy) (dependency.Gate, error) {
+	g.channel = d.Purpose
+	return g, nil
+}
 func (g *reservationGate) Begin(ctx context.Context) (context.Context, func(bool), error) {
 	g.begin++
 	if g.reject {
@@ -31,9 +34,9 @@ func (g *reservationGate) Begin(ctx context.Context) (context.Context, func(bool
 	return ctx, func(failed bool) { g.result = append(g.result, failed) }, nil
 }
 
-func reserve(t *testing.T, endpoint string, borrowed *http.Client, channels dependency.Channels) func(context.Context) (string, error) {
+func reserve(t *testing.T, endpoint string, borrowed *http.Client, channels dependency.Factory) func(context.Context) (string, error) {
 	t.Helper()
-	creator, err := cfstream.Bind(cfstream.Inputs{Settings: cfstream.Settings{Endpoint: endpoint, Token: "fixture"}, Client: borrowed, Channels: channels})
+	creator, err := cfstream.Bind(cfstream.Inputs{Settings: cfstream.Settings{Endpoint: endpoint, Token: "fixture"}, Client: borrowed, Gates: channels})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +78,7 @@ func TestReservationOriginAndSingleChannelOutcome(t *testing.T) {
 		before := gate.begin
 		run := reserve(t, provider.URL+tc.path+"?private-query=1", borrowed, gate)
 		result, err := run(t.Context())
-		if calls.Load()-initial != tc.attempts || gate.channel != "cfstream" || gate.begin != before+1 || len(gate.result) != gate.begin || gate.result[len(gate.result)-1] != tc.failed {
+		if calls.Load()-initial != tc.attempts || gate.channel != "video.upload" || gate.begin != before+1 || len(gate.result) != gate.begin || gate.result[len(gate.result)-1] != tc.failed {
 			t.Fatal("wrong logical operation count", calls.Load()-initial, gate)
 		}
 		if tc.failed {

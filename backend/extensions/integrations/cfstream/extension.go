@@ -13,19 +13,23 @@ import (
 type Settings = client.Settings
 
 func Load(ctx context.Context, s configport.Section) (Settings, error) {
-	return client.Load(ctx, s)
+	cfg, err := client.Load(ctx, s)
+	if err == nil {
+		cfg.Budget, err = dependency.LoadPolicy(s, "VIDEO_UPLOAD_DEPENDENCY_POLICY", "DEPENDENCY_CFSTREAM_POLICY")
+	}
+	return cfg, err
 }
 
 type Inputs struct {
 	Settings Settings
 	Client   *http.Client
-	Channels dependency.Channels
+	Gates    dependency.Factory
 }
 
 func Bind(in Inputs) (creator api.Creator, err error) {
-	var gate dependency.Gate
-	if in.Channels != nil {
-		gate = in.Channels.Channel("cfstream")
+	gate, err := dependency.Open(in.Gates, dependency.Descriptor{Purpose: "video.upload", LegacyMetric: "cfstream"}, in.Settings.Budget)
+	if err != nil {
+		return nil, err
 	}
 	return client.NewWithGate(in.Settings, in.Client, gate), nil
 }

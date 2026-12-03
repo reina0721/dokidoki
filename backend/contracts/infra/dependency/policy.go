@@ -1,7 +1,6 @@
 package dependency
 
 import (
-	"context"
 	"encoding/json"
 	"io"
 	"strconv"
@@ -9,31 +8,44 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
-	"github.com/reina0721/dokidoki/backend/extensions/system/dependency/internal/channel"
 )
 
-func Load(ctx context.Context, section config.Section) (Settings, error) {
-	var cfg Settings
-	if err := ctx.Err(); err != nil {
-		return cfg, err
-	}
-	for i, input := range inputs() {
-		raw, _ := section.Lookup(input.key)
-		if raw == "" {
+type Policy struct {
+	Timeout     time.Duration
+	MaxInFlight int
+	Failures    uint32
+	OpenFor     time.Duration
+}
+
+// LoadPolicy checks both supported spellings before choosing a value. Equivalent
+// JSON, including equivalent durations, configures the same logical budget.
+func LoadPolicy(s config.Section, key, legacy string) (Policy, error) {
+	var selected Policy
+	found := false
+	for _, name := range []string{key, legacy} {
+		raw, ok := s.Lookup(name)
+		if !ok {
 			continue
 		}
-		p, valid := parsePolicy(raw)
-		if !valid {
-			return Settings{}, &config.FieldError{Field: input.key}
+		p := Policy{}
+		if raw != "" {
+			var valid bool
+			p, valid = parsePolicy(raw)
+			if !valid {
+				return Policy{}, &config.FieldError{Field: name}
+			}
 		}
-		cfg.policies[i] = p
+		if found && selected != p {
+			return Policy{}, &config.FieldError{Field: key}
+		}
+		selected, found = p, true
 	}
-	return cfg, nil
+	return selected, nil
 }
 
 // Read the four exact fields once each. Standard JSON struct decoding would
 // silently accept repeated or case-folded keys, changing the deployed policy.
-func parsePolicy(raw string) (p channel.Policy, valid bool) {
+func parsePolicy(raw string) (p Policy, valid bool) {
 	d := json.NewDecoder(strings.NewReader(raw))
 	d.UseNumber()
 	token, err := d.Token()

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/secrets"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/stagingsecrets/internal/read"
 	"github.com/reina0721/dokidoki/backend/kernel/operation"
@@ -95,7 +96,7 @@ func TestSecretFailurePrecedence(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			svc := read.New(tc.environment, "", testReader(tc.region != ""))
+			svc := read.New(tc.environment, testReader(tc.region != ""))
 			identity := &secretIdentity{allowed: tc.allowed}
 			router := Handler(svc, identity, wire{})
 			request := httptest.NewRequest(http.MethodGet, path, nil)
@@ -194,8 +195,10 @@ func TestSecretReadAuditFollowsBothAuthorizationAndRead(t *testing.T) {
 	}
 }
 
-func (r testReader) Configured() bool                                      { return bool(r) }
-func (testReader) GetString(context.Context, string) (string, bool, error) { panic("unexpected read") }
+func (r testReader) Configured() bool { return bool(r) }
+func (testReader) ReadResource(context.Context, secrets.Resource) (secrets.Text, error) {
+	return secrets.Text{State: secrets.Unbound}, nil
+}
 
 type wire struct{}
 

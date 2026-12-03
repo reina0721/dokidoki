@@ -5,12 +5,20 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/secrets"
 )
 
 type reader func(context.Context, string) (string, bool, error)
 
-func (reader) Configured() bool                                              { return true }
-func (f reader) GetString(c context.Context, s string) (string, bool, error) { return f(c, s) }
+func (reader) Configured() bool { return true }
+func (f reader) ReadResource(c context.Context, key secrets.Resource) (secrets.Text, error) {
+	value, present, err := f(c, string(key))
+	if !present {
+		return secrets.Text{State: secrets.Absent}, err
+	}
+	return secrets.Text{State: secrets.Present, Value: value}, err
+}
 func TestStagingEnvelopesAndProviderErrors(t *testing.T) {
 	ctx := t.Context()
 	for _, tc := range []struct {
@@ -22,9 +30,9 @@ func TestStagingEnvelopesAndProviderErrors(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := 0
-			s := New("prod", "staging", reader(func(got context.Context, name string) (string, bool, error) {
+			s := New("prod", reader(func(got context.Context, name string) (string, bool, error) {
 				calls++
-				if got != ctx || name != "staging" {
+				if got != ctx || name != "console.staging-backend" {
 					t.Fatal("lost context or name")
 				}
 				return tc.raw, tc.present, tc.err
@@ -42,7 +50,7 @@ func TestStagingEnvelopesAndProviderErrors(t *testing.T) {
 		t.Fatal("invoked upstream before validation")
 		return "", false, nil
 	})
-	for _, s := range []*Secrets{nil, New("stg", "staging", unavailable), New("prod", "staging", nil), New("dev", "", unavailable)} {
+	for _, s := range []*Secrets{nil, New("stg", unavailable), New("prod", nil), New("dev", unboundReader{})} {
 		if _, err := s.Staging(ctx); err == nil {
 			t.Fatal("unavailable configuration accepted")
 		}
@@ -57,7 +65,7 @@ func (badMatcher) As(any) bool   { panic("external matcher") }
 
 func TestSDKFailuresPreserveOnlyCancellationAndSafeOwnerText(t *testing.T) {
 	for _, cause := range []error{badMatcher{}, context.Canceled, context.DeadlineExceeded} {
-		s := New("prod", "test-name", reader(func(context.Context, string) (string, bool, error) {
+		s := New("prod", reader(func(context.Context, string) (string, bool, error) {
 			return "private-value", true, cause
 		}))
 		values, err := s.Staging(t.Context())
@@ -75,16 +83,23 @@ func TestSDKFailuresPreserveOnlyCancellationAndSafeOwnerText(t *testing.T) {
 type absentClient struct{}
 
 func (*absentClient) Configured() bool { panic("called a typed-nil client") }
-func (*absentClient) GetString(context.Context, string) (string, bool, error) {
+func (*absentClient) ReadResource(context.Context, secrets.Resource) (secrets.Text, error) {
 	panic("read from a typed-nil client")
 }
 
 func TestTypedNilReaderUsesOwnerAvailabilityFailure(t *testing.T) {
-	s := New("dev", "staging", (*absentClient)(nil))
+	s := New("dev", (*absentClient)(nil))
 	if s.Availability() != Unavailable {
 		t.Fatal("typed-nil dependency advertised availability")
 	}
 	if values, err := s.Staging(t.Context()); values != nil || err != Unavailable {
 		t.Fatal("unexpected missing reader envelope")
 	}
+}
+
+type unboundReader struct{}
+
+func (unboundReader) Configured() bool { return true }
+func (unboundReader) ReadResource(context.Context, secrets.Resource) (secrets.Text, error) {
+	return secrets.Text{State: secrets.Unbound}, nil
 }

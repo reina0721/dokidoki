@@ -15,7 +15,7 @@
     ],
     "provides": [
       {
-        "name": "awssecrets.read",
+        "name": "secrets.read",
         "version": "1.0.0",
         "from": "result"
       }

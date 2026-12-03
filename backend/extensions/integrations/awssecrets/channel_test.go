@@ -23,11 +23,11 @@ type secretGate struct {
 	deadline time.Time
 }
 
-func (g *secretGate) Channel(name string) dependency.Gate {
-	if name != "awssecrets" {
-		g.t.Fatal("unexpected channel", name)
+func (g *secretGate) Open(d dependency.Descriptor, _ dependency.Policy) (dependency.Gate, error) {
+	if d.Purpose != "secret.read" || d.LegacyMetric != "awssecrets" {
+		g.t.Fatal("unexpected operation", d)
 	}
-	return g
+	return g, nil
 }
 
 func (g *secretGate) Begin(ctx context.Context) (context.Context, func(bool), error) {
@@ -76,7 +76,7 @@ func TestSignedRequestsUseOnlySDKOriginAndOneChannelAcrossRetries(t *testing.T) 
 		resp.Body = io.NopCloser(strings.NewReader(body))
 		return resp, nil
 	})
-	c, err := Bind(Inputs{Settings: Config{"prod", "us-east-1", "fixture", "synthetic"}, Client: h, Channels: g})
+	c, err := Bind(Inputs{Settings: Config{Environment: "prod", Region: "us-east-1", KeyID: "fixture", KeySecret: "synthetic"}, Client: h, Gates: g})
 	if err != nil || !c.Configured() {
 		t.Fatal("client unavailable", err)
 	}
@@ -99,7 +99,7 @@ func TestSignedRequestsUseOnlySDKOriginAndOneChannelAcrossRetries(t *testing.T) 
 	if h.Jar != jar || h.CheckRedirect(nil, nil) != nil || redirects != 1 {
 		t.Fatal("borrowed client settings were mutated")
 	}
-	disabled, err := Bind(Inputs{Settings: Config{}, Client: h, Channels: g})
+	disabled, err := Bind(Inputs{Settings: Config{}, Client: h, Gates: g})
 	if err != nil || disabled.Configured() {
 		t.Fatal("empty configuration enabled AWS")
 	}

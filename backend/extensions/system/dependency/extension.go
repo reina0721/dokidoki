@@ -1,35 +1,43 @@
 package dependency
 
 import (
+	"errors"
+	"sync"
+
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/extensions/system/dependency/internal/channel"
 )
 
-func inputs() [5]struct{ name, key string } {
-	return [...]struct{ name, key string }{
-		{"cfimages", "DEPENDENCY_CFIMAGES_POLICY"},
-		{"cfstream", "DEPENDENCY_CFSTREAM_POLICY"},
-		{"elasticvideo", "DEPENDENCY_ELASTICVIDEO_POLICY"},
-		{"awssecrets", "DEPENDENCY_AWSSECRETS_POLICY"},
-		{"smtp", "DEPENDENCY_SMTP_POLICY"},
-	}
+type factory struct {
+	mu       sync.Mutex
+	names    map[string]bool
+	observer telemetry.Observer
 }
 
-type Settings struct{ policies [5]channel.Policy }
-type channels map[string]port.Gate
+type Inputs struct{ Observer telemetry.Observer }
 
-func (c channels) Channel(name string) port.Gate { return c[name] }
-
-type Inputs struct {
-	Settings Settings
-	Observer telemetry.Observer
+func Register(in Inputs) (available port.Factory, err error) {
+	return &factory{names: make(map[string]bool), observer: in.Observer}, nil
 }
 
-func Register(in Inputs) (available port.Channels, err error) {
-	result := make(channels, len(in.Settings.policies))
-	for i, input := range inputs() {
-		result[input.name] = channel.New(input.name, in.Settings.policies[i], in.Observer)
+func (f *factory) Open(d port.Descriptor, p port.Policy) (port.Gate, error) {
+	if p.Timeout < 0 || p.OpenFor < 0 || p.MaxInFlight < 0 || (p.Failures == 0) != (p.OpenFor == 0) {
+		return nil, errors.New("invalid dependency budget")
 	}
-	return result, nil
+	if !port.ValidName(d.Purpose) || (d.LegacyMetric != "" && !port.ValidName(d.LegacyMetric)) {
+		return nil, errors.New("invalid dependency operation")
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.names[d.Purpose] || len(f.names) >= port.MaxOperations {
+		return nil, errors.New("duplicate dependency operation or capacity exceeded")
+	}
+	if r, ok := f.observer.(interface{ RegisterDependency(string, string) error }); ok {
+		if err := r.RegisterDependency(d.Purpose, d.LegacyMetric); err != nil {
+			return nil, err
+		}
+	}
+	f.names[d.Purpose] = true
+	return channel.New(d.Purpose, p, f.observer), nil
 }

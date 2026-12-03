@@ -4,9 +4,11 @@ import (
 	"context"
 
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
 )
 
 type Settings struct {
+	Budget   dependency.Policy
 	Endpoint string
 	Token    string
 }

@@ -1,11 +1,6 @@
-// Package api defines the read capability required to serve staging secrets.
+// Package api exposes the capability required to read staging secrets.
 package api
 
-import "context"
+import "github.com/reina0721/dokidoki/backend/contracts/infra/secrets"
 
-// Reader reports whether this deployment can read named secrets. An empty
-// string may be present. The staging use case decodes and validates its contents.
-type Reader interface {
-	Configured() bool
-	GetString(ctx context.Context, name string) (value string, present bool, err error)
-}
+type Reader = secrets.Reader

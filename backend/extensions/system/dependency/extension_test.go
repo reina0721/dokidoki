@@ -3,6 +3,9 @@ package dependency
 import (
 	"context"
 	"errors"
+	"fmt"
+	"github.com/reina0721/dokidoki/backend/contracts/spi"
+	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 	"slices"
 	"strings"
 	"sync"
@@ -13,20 +16,11 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
-	"github.com/reina0721/dokidoki/backend/contracts/spi"
-	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 )
 
 type section map[string]string
 
 func (s section) Lookup(key string) (string, bool) { v, ok := s[key]; return v, ok }
-
-type recordingSection []string
-
-func (s *recordingSection) Lookup(key string) (string, bool) {
-	*s = append(*s, key)
-	return "", false
-}
 
 type observation struct {
 	telemetry.Observer
@@ -37,16 +31,27 @@ func (o *observation) Record(_ context.Context, s telemetry.Sample) { o.samples 
 
 func provider(t *testing.T, env section, obs telemetry.Observer) port.Channels {
 	t.Helper()
-	cfg, err := Load(t.Context(), env)
+	f, err := Register(Inputs{Observer: obs})
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := Register(Inputs{Settings: cfg, Observer: obs})
-	if err != nil {
-		t.Fatal(err)
+	gates := testGates{}
+	for _, name := range []string{"cfimages", "cfstream", "elasticvideo", "awssecrets", "smtp"} {
+		p, err := port.LoadPolicy(env, "BUDGET_"+strings.ToUpper(name), "DEPENDENCY_"+strings.ToUpper(name)+"_POLICY")
+		if err != nil {
+			t.Fatal(err)
+		}
+		gates[name], err = f.Open(port.Descriptor{Purpose: name}, p)
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
-	return c
+	return gates
 }
+
+type testGates map[string]port.Gate
+
+func (g testGates) Channel(name string) port.Gate { return g[name] }
 
 func admit(t *testing.T, ctx context.Context, gate port.Gate) (context.Context, func(bool)) {
 	t.Helper()
@@ -72,40 +77,26 @@ func TestChannelSettingsAreStrictAndErrorsRevealOnlyTheKey(t *testing.T) {
 		`{"maxInFlight":1.5}`, `{"maxInFlight":-1}`, `{"maxInFlight":"8"}`, `{"maxInFlight":2147483648}`,
 		`{"timeout":"1s","timeout":"2s"}`, `{"failures":1}`, `{"openFor":"10s"}`,
 	} {
-		_, err := Load(t.Context(), section{key: raw})
+		_, err := port.LoadPolicy(section{key: raw}, "TEST_BUDGET", key)
 		var field *config.FieldError
 		if !errors.As(err, &field) || field.Field != key || strings.Contains(err.Error(), "secret-fixture") {
 			t.Fatal("malformed policy did not produce a safe field error")
 		}
 	}
 	for _, value := range []string{"", "{}", `{"timeout":"0","maxInFlight":0,"failures":0,"openFor":"0s"}`, `{"timeout":"50ms","maxInFlight":2,"failures":3,"openFor":"5s"}`} {
-		if _, err := Load(t.Context(), section{key: value}); err != nil {
+		if _, err := port.LoadPolicy(section{key: value}, "TEST_BUDGET", key); err != nil {
 			t.Fatal(err)
 		}
-	}
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	if _, err := Load(ctx, section{}); !errors.Is(err, context.Canceled) {
-		t.Fatal("configuration ignored cancellation")
 	}
 }
 
 func TestManifestMatchesConsumedPolicies(t *testing.T) {
 	var m spi.Manifest
-	if err := manifestfile.Read("extension.json", &m); err != nil {
-		t.Fatal(err)
-	}
-	if len(m.Units) != 1 {
+	if err := manifestfile.Read("extension.json", &m); err != nil || len(m.Units) != 1 {
 		t.Fatal("invalid channel manifest")
 	}
-	var keys recordingSection
-	if _, err := Load(t.Context(), &keys); err != nil {
-		t.Fatal(err)
-	}
-	slices.Sort(keys)
-	slices.Sort(m.Units[0].Config)
-	if len(keys) != 5 || !slices.Equal(keys, m.Units[0].Config) {
-		t.Fatal("channel loader read a different set of inputs than the selected declaration")
+	if len(m.Units[0].Config) != 0 || m.Units[0].Load != "" {
+		t.Fatal("adapter configuration leaked into the system factory")
 	}
 }
 
@@ -305,4 +296,36 @@ func TestConcurrentCallersShareAdmissionAndHalfOpenProbe(t *testing.T) {
 			done(false)
 		}
 	})
+}
+func TestFactoryAcceptsOnlyBoundedDistinctPurposes(t *testing.T) {
+	f, err := Register(Inputs{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []port.Descriptor{{}, {Purpose: "GET /customer/999"}, {Purpose: "index.write", LegacyMetric: "bad/value"}} {
+		if _, err = f.Open(d, port.Policy{}); err == nil {
+			t.Fatal("invalid operation accepted", d)
+		}
+	}
+	d := port.Descriptor{Purpose: "catalog.lookup"}
+	if _, err = f.Open(d, port.Policy{Timeout: -1}); err == nil {
+		t.Fatal("negative budget accepted")
+	}
+	if _, err = f.Open(d, port.Policy{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.Open(d, port.Policy{}); err == nil {
+		t.Fatal("duplicate")
+	}
+	for i := 1; i < port.MaxOperations; i++ {
+		if _, err = f.Open(port.Descriptor{Purpose: fmt.Sprintf("test.op%d", i)}, port.Policy{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = f.Open(port.Descriptor{Purpose: "overflow"}, port.Policy{}); err == nil {
+		t.Fatal("capacity exceeded")
+	}
+	if _, err = port.Open(nil, d, port.Policy{MaxInFlight: 1}); err == nil {
+		t.Fatal("a configured budget disappeared with its provider")
+	}
 }

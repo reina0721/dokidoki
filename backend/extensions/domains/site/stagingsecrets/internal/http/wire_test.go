@@ -8,24 +8,29 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/secrets"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/stagingsecrets/internal/read"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/wiretest"
 )
 
 type materialReader struct {
 	configured bool
+	physical   string
 	raw        string
 	failure    error
 	calls      int
 }
 
 func (m *materialReader) Configured() bool { return m.configured }
-func (m *materialReader) GetString(_ context.Context, name string) (string, bool, error) {
-	m.calls++
-	if name != "fixture-name" {
-		return "", false, errors.New("unexpected resource")
+func (m *materialReader) ReadResource(_ context.Context, resource secrets.Resource) (secrets.Text, error) {
+	if resource != "console.staging-backend" {
+		return secrets.Text{}, errors.New("unexpected resource")
 	}
-	return m.raw, true, m.failure
+	if m.physical == "" {
+		return secrets.Text{State: secrets.Unbound}, nil
+	}
+	m.calls++
+	return secrets.Text{State: secrets.Present, Value: m.raw}, m.failure
 }
 
 // The console reads this historical envelope over HTTPS. Check the newline,
@@ -49,8 +54,8 @@ func TestConsoleSecretHTTPSProjection(t *testing.T) {
 		{"present fields", "prod", "fixture-name", "current", true, `{"b":false,"a":null}`, nil, 1, `{"success":true,"message":"获取预生产环境后端环境变量机密成功","result":{"envs":{"a":null,"b":false}}}`},
 	} {
 		t.Run(tc.label, func(t *testing.T) {
-			input := &materialReader{configured: tc.active, raw: tc.raw, failure: tc.failure}
-			server := httptest.NewTLSServer(Handler(read.New(tc.env, tc.name, input), &secretIdentity{allowed: true}, wiretest.JSON(t)))
+			input := &materialReader{configured: tc.active, physical: tc.name, raw: tc.raw, failure: tc.failure}
+			server := httptest.NewTLSServer(Handler(read.New(tc.env, input), &secretIdentity{allowed: true}, wiretest.JSON(t)))
 			defer server.Close()
 			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+"/secret/getStgEnvBackEndSecret", nil)
 			if err != nil {

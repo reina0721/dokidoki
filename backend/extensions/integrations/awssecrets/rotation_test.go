@@ -17,6 +17,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/secrets"
 	"github.com/reina0721/dokidoki/backend/tests/support/credentialtest"
 )
 
@@ -99,12 +100,13 @@ func TestRotatedAWSKeysSignOnlyAuthorizedSecretReads(t *testing.T) {
 		return localTransport.RoundTrip(clone)
 	})}
 	bind := func(id, key, name string) func() error {
-		c, err := Register(Config{Environment: "prod", Region: "us-east-1", KeyID: id, KeySecret: key}, client)
+		c, err := Register(Config{Environment: "prod", Region: "us-east-1", KeyID: id, KeySecret: key, StagingSecretID: name}, client)
 		if err != nil {
 			t.Fatal("synthetic client unavailable")
 		}
 		return func() error {
-			v, present, err := c.GetString(t.Context(), name)
+			response, err := c.ReadResource(t.Context(), "console.staging-backend")
+			v, present := response.Value, response.State == secrets.Present
 			if err != nil {
 				if v != "" || present {
 					t.Fatal("denied read returned secret material")

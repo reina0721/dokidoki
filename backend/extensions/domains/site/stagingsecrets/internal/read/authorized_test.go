@@ -37,8 +37,8 @@ func TestAuthorizedReadPreservesContextAuditOrderAndSafeFailures(t *testing.T) {
 		{`null`, InvalidJSON, audit.Failed},
 	} {
 		var order []string
-		svc := New("dev", "fixture", reader(func(inner context.Context, name string) (string, bool, error) {
-			if ctx != inner || name != "fixture" {
+		svc := New("dev", reader(func(inner context.Context, name string) (string, bool, error) {
+			if ctx != inner || name != "console.staging-backend" {
 				t.Fatal("request context or selected name changed")
 			}
 			order = append(order, "read")

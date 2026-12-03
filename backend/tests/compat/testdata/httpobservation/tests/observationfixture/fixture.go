@@ -37,7 +37,7 @@ func build(c assemble.Catalog, in *observationinputs.Instance) (http.Handler, ho
 		}
 	}
 	_, err := assemble.Build(context.Background(), c, func(context.Context, []string) (map[string]string, error) {
-		return map[string]string{"SERVER_ENV": "dev", "AWS_SECRET_NAME": "fixture"}, nil
+		return map[string]string{"SERVER_ENV": "dev"}, nil
 	})
 	return in.Handler, in.Listener, err
 }

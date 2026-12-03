@@ -4,9 +4,11 @@ import (
 	"context"
 
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
 )
 
 type SMTP struct {
+	Budget   dependency.Policy
 	Host     string `env:"SMTP_ENDPOINT"`
 	Port     string `env:"SMTP_PORT"`
 	Username string `env:"SMTP_USER_NAME"`

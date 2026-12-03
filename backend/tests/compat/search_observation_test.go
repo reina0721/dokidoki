@@ -118,10 +118,11 @@ func TestServerfullSearchObservation(t *testing.T) {
 	scrape := "http://" + control + "/metrics"
 	for range 2 {
 		text := get(scrape, trace, 200)
-		if strings.Contains(text, marker) || strings.Contains(text, trace) {
+		if strings.Contains(text, marker) || strings.Contains(text, trace) || strings.Contains(text, `operation="video.index"`) {
 			t.Fatal("sensitive or per-request metric dimensions")
 		}
 		for _, line := range []string{
+			`dokidoki_observations_total{operation="elasticvideo",outcome="ok",signal="dependency.gate"} 1`,
 			`dokidoki_observations_total{operation="request",outcome="success",signal="http.client"} 1`,
 			`dokidoki_observations_total{operation="GET",outcome="ok",signal="http.server"} 1`,
 			`dokidoki_observations_total{operation="probe",outcome="completed",signal="http.server"} 1`,

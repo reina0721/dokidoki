@@ -9,6 +9,8 @@
       "register": "BindSources",
       "load": "Load",
       "config": [
+        "IMAGE_SIGNING_DEPENDENCY_POLICY",
+        "DEPENDENCY_CFIMAGES_POLICY",
         "CF_IMAGES_ENDPOINT_URL",
         "CF_IMAGES_TOKEN"
       ],
@@ -36,11 +38,11 @@
           "to": "in.Client"
         },
         {
-          "name": "dependency.channels",
+          "name": "dependency.gates",
           "range": "1.0",
           "optional": true,
           "fallback": "empty",
-          "to": "in.Channels"
+          "to": "in.Gates"
         },
         {
           "name": "time.clock",

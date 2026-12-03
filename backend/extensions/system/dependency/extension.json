@@ -7,14 +7,6 @@
     {
       "id": "system.dependency.channels",
       "register": "Register",
-      "load": "Load",
-      "config": [
-        "DEPENDENCY_CFIMAGES_POLICY",
-        "DEPENDENCY_CFSTREAM_POLICY",
-        "DEPENDENCY_ELASTICVIDEO_POLICY",
-        "DEPENDENCY_AWSSECRETS_POLICY",
-        "DEPENDENCY_SMTP_POLICY"
-      ],
       "requires": [
         {
           "name": "telemetry.observe",
@@ -26,13 +18,11 @@
       ],
       "provides": [
         {
-          "name": "dependency.channels",
+          "name": "dependency.gates",
           "version": "1.0.0",
           "from": "available"
         }
-      ],
-      "settings": "in.Settings",
-      "loadMode": "section"
+      ]
     }
   ]
 }

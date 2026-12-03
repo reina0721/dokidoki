@@ -224,6 +224,11 @@ func TestAllDeclaredMetricCombinations(t *testing.T) {
 		{"trace.export", "batch", "ok error dropped"},
 	} {
 		for _, op := range strings.Fields(v.operations) {
+			if v.signal == "dependency.gate" {
+				if err := m.RegisterDependency(op, op); err != nil {
+					t.Fatal(err)
+				}
+			}
 			for _, out := range strings.Fields(v.outcomes) {
 				m.Record(t.Context(), telemetry.Sample{Signal: v.signal, Operation: op, Outcome: out, Duration: 10 * time.Millisecond})
 			}
@@ -242,5 +247,34 @@ func TestAllDeclaredMetricCombinations(t *testing.T) {
 		if got := len(families[name].GetMetric()); got != count {
 			t.Fatalf("%s exposed %d combinations; want %d", name, got, count)
 		}
+	}
+}
+func TestGateSelectorUsesOnlyRegisteredInstanceOperations(t *testing.T) {
+	a, b := New(), New()
+	if err := a.RegisterDependency("image.sign", "cfimages"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.RegisterDependency("mirror.sign", "cfimages"); err == nil {
+		t.Fatal("duplicate export name")
+	}
+	if err := a.RegisterDependency("image.sign", "newname"); err == nil {
+		t.Fatal("duplicate logical purpose")
+	}
+	if err := a.RegisterDependency("cloud.lookup", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []*Registry{a, b} {
+		for _, name := range []string{"image.sign", "cfimages", "cloud.lookup", "private-sample"} {
+			r.Record(t.Context(), telemetry.Sample{Signal: "dependency.gate", Operation: name, Outcome: "ok"})
+		}
+	}
+	measure := func(r *Registry) string {
+		w := httptest.NewRecorder()
+		r.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
+		return w.Body.String()
+	}
+	first, second := measure(a), measure(b)
+	if !strings.Contains(first, `operation="cfimages"`) || !strings.Contains(first, `operation="cloud.lookup"`) || strings.Contains(first, "private-sample") || strings.Contains(first, "image.sign") || strings.Contains(second, "dependency.gate") {
+		t.Fatal("dependency labels escaped the selected exporter")
 	}
 }

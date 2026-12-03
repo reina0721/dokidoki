@@ -9,6 +9,8 @@
       "register": "BindManaged",
       "load": "LoadAccess",
       "config": [
+        "VIDEO_INDEX_DEPENDENCY_POLICY",
+        "DEPENDENCY_ELASTICVIDEO_POLICY",
         "ELASTICSEARCH_CLUSTER_HOST",
         "ELASTICSEARCH_ADMIN_USERNAME",
         "ELASTICSEARCH_ADMIN_PASSWORD",
@@ -37,11 +39,11 @@
           "to": "in.Client"
         },
         {
-          "name": "dependency.channels",
+          "name": "dependency.gates",
           "range": "1.0",
           "optional": true,
           "fallback": "empty",
-          "to": "in.Channels"
+          "to": "in.Gates"
         }
       ],
       "unitSink": "in.Units",

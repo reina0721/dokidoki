@@ -8,15 +8,14 @@ import (
 
 type Secrets struct {
 	enabled bool
-	name    string
 	client  api.Reader
 }
 
-func New(env, name string, c api.Reader) *Secrets {
+func New(env string, c api.Reader) *Secrets {
 	if value := reflect.ValueOf(c); value.Kind() == reflect.Pointer && value.IsNil() {
 		c = nil
 	}
-	return &Secrets{enabled: env == "dev" || env == "prod", name: name, client: c}
+	return &Secrets{enabled: env == "dev" || env == "prod", client: c}
 }
 
 // Availability checks whether this deployment can serve staging secrets.

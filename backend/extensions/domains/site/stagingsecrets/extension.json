@@ -15,13 +15,12 @@
       "register": "BindAdmission",
       "load": "Load",
       "config": [
-        "SERVER_ENV",
-        "AWS_SECRET_NAME"
+        "SERVER_ENV"
       ],
       "requires": [
         {
           "to": "in.Secrets",
-          "name": "awssecrets.read",
+          "name": "secrets.read",
           "range": "1.0"
         },
         {

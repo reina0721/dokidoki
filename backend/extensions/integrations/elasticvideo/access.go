@@ -16,9 +16,14 @@ import (
 type AccessSettings struct {
 	read, write Settings
 	split       bool
+	budget      dependency.Policy
 }
 
 func LoadAccess(ctx context.Context, section configport.Section) (AccessSettings, error) {
+	budget, err := dependency.LoadPolicy(section, "VIDEO_INDEX_DEPENDENCY_POLICY", "DEPENDENCY_ELASTICVIDEO_POLICY")
+	if err != nil {
+		return AccessSettings{}, err
+	}
 	if err := ctx.Err(); err != nil {
 		return AccessSettings{}, err
 	}
@@ -28,7 +33,7 @@ func LoadAccess(ctx context.Context, section configport.Section) (AccessSettings
 	writePass, _ := section.Lookup("ELASTICSEARCH_WRITE_PASSWORD")
 	if readUser == "" && readPass == "" && writeUser == "" && writePass == "" {
 		shared, err := Load(ctx, section)
-		return AccessSettings{read: shared}, err
+		return AccessSettings{read: shared, budget: budget}, err
 	}
 	for _, field := range []struct{ key, value string }{
 		{"ELASTICSEARCH_READ_USERNAME", readUser}, {"ELASTICSEARCH_READ_PASSWORD", readPass}, {"ELASTICSEARCH_WRITE_USERNAME", writeUser}, {"ELASTICSEARCH_WRITE_PASSWORD", writePass},
@@ -44,7 +49,7 @@ func LoadAccess(ctx context.Context, section configport.Section) (AccessSettings
 	}
 	return AccessSettings{
 		read:  Settings{Hosts: hosts, Index: name, User: readUser, Password: readPass},
-		write: Settings{Hosts: hosts, Index: name, User: writeUser, Password: writePass}, split: true,
+		write: Settings{Hosts: hosts, Index: name, User: writeUser, Password: writePass}, split: true, budget: budget,
 	}, nil
 }
 
@@ -52,14 +57,14 @@ type readView struct{ api.Reader }
 type writeView struct{ api.Writer }
 
 func BindAccess(cfg AccessSettings, client *http.Client, channels dependency.Channels) (api.Reader, api.Writer, error) {
-	return bindAccess(nil, cfg, client, channels)
+	return bindAccess(nil, cfg, client, legacyGate(channels))
 }
 
 type Inputs struct {
 	Units    spi.UnitSink
 	Settings AccessSettings
 	Client   *http.Client
-	Channels dependency.Channels
+	Gates    dependency.Factory
 }
 
 type Outputs struct {
@@ -68,12 +73,16 @@ type Outputs struct {
 }
 
 func BindManaged(in Inputs) (result Outputs, err error) {
-	r, w, err := bindAccess(in.Units, in.Settings, in.Client, in.Channels)
+	gate, err := dependency.Open(in.Gates, dependency.Descriptor{Purpose: "video.index", LegacyMetric: "elasticvideo"}, in.Settings.budget)
+	if err != nil {
+		return Outputs{}, err
+	}
+	r, w, err := bindAccess(in.Units, in.Settings, in.Client, gate)
 	return Outputs{Reader: r, Writer: w}, err
 }
 
-func bindAccess(out spi.UnitSink, cfg AccessSettings, client *http.Client, channels dependency.Channels) (api.Reader, api.Writer, error) {
-	r, err := bindIndex(cfg.read, client, channels)
+func bindAccess(out spi.UnitSink, cfg AccessSettings, client *http.Client, gate dependency.Gate) (api.Reader, api.Writer, error) {
+	r, err := bindIndex(cfg.read, client, gate)
 	if err != nil {
 		return nil, nil, err
 	}

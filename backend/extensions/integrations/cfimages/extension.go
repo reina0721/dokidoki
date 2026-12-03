@@ -15,13 +15,17 @@ import (
 type Settings = client.Settings
 
 func Load(ctx context.Context, s configport.Section) (Settings, error) {
-	return client.Load(ctx, s)
+	cfg, err := client.Load(ctx, s)
+	if err == nil {
+		cfg.Budget, err = dependency.LoadPolicy(s, "IMAGE_SIGNING_DEPENDENCY_POLICY", "DEPENDENCY_CFIMAGES_POLICY")
+	}
+	return cfg, err
 }
 
 type Inputs struct {
 	Settings Settings
 	Client   *http.Client
-	Channels dependency.Channels
+	Gates    dependency.Factory
 	Clock    clock.Source
 	Random   io.Reader
 }
@@ -38,14 +42,18 @@ func Register(settings Settings, transport *http.Client) (api.Avatar, api.VideoC
 }
 
 func Bind(settings Settings, transport *http.Client, channels dependency.Channels) (api.Avatar, api.VideoCover, api.GroupCover, error) {
-	ports, err := BindSources(Inputs{Settings: settings, Client: transport, Channels: channels})
-	return ports.Avatar, ports.VideoCover, ports.GroupCover, err
+	var gate dependency.Gate
+	if channels != nil {
+		gate = channels.Channel("cfimages")
+	}
+	signer := client.NewWithSources(settings, transport, gate, nil, nil)
+	return signer, signer, signer, nil
 }
 
 func BindSources(in Inputs) (result Outputs, err error) {
-	var gate dependency.Gate
-	if in.Channels != nil {
-		gate = in.Channels.Channel("cfimages")
+	gate, err := dependency.Open(in.Gates, dependency.Descriptor{Purpose: "image.sign", LegacyMetric: "cfimages"}, in.Settings.Budget)
+	if err != nil {
+		return Outputs{}, err
 	}
 	signer := client.NewWithSources(in.Settings, in.Client, gate, in.Clock, in.Random)
 	return Outputs{Avatar: signer, VideoCover: signer, GroupCover: signer}, nil

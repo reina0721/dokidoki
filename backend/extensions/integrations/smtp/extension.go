@@ -13,7 +13,11 @@ import (
 type Settings = smtpconfig.SMTP
 
 func Load(ctx context.Context, s configport.Section) (Settings, error) {
-	return smtpconfig.Load(ctx, s)
+	cfg, err := smtpconfig.Load(ctx, s)
+	if err == nil {
+		cfg.Budget, err = dependency.LoadPolicy(s, "EMAIL_DELIVERY_DEPENDENCY_POLICY", "DEPENDENCY_SMTP_POLICY")
+	}
+	return cfg, err
 }
 
 // Sender submits rendered messages over the configured SMTP connection.
@@ -24,13 +28,13 @@ func Register(s Settings) (*Sender, error) { return BindChannels(Inputs{Settings
 type Inputs struct {
 	Settings Settings
 	Observer telemetry.Observer
-	Channels dependency.Channels
+	Gates    dependency.Factory
 }
 
 func BindChannels(in Inputs) (sender *Sender, err error) {
-	var gate dependency.Gate
-	if in.Channels != nil {
-		gate = in.Channels.Channel("smtp")
+	gate, err := dependency.Open(in.Gates, dependency.Descriptor{Purpose: "mail.deliver", LegacyMetric: "smtp"}, in.Settings.Budget)
+	if err != nil {
+		return nil, err
 	}
 	return &Sender{transport: delivery.NewGated(in.Settings, in.Observer, gate)}, nil
 }

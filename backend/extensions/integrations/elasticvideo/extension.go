@@ -23,20 +23,23 @@ func Register(s Settings, client *http.Client) (api.Reader, api.Writer, error) {
 }
 
 func Bind(s Settings, client *http.Client, channels dependency.Channels) (api.Reader, api.Writer, error) {
-	instance, err := bindIndex(s, client, channels)
+	instance, err := bindIndex(s, client, legacyGate(channels))
 	if err != nil {
 		return nil, nil, err
 	}
 	return instance, instance, nil
 }
 
-func bindIndex(s Settings, client *http.Client, channels dependency.Channels) (*index.Index, error) {
+func bindIndex(s Settings, client *http.Client, gate dependency.Gate) (*index.Index, error) {
 	if client == nil {
 		return nil, errors.New("video search HTTP client is not configured")
 	}
-	var gate dependency.Gate
-	if channels != nil {
-		gate = channels.Channel("elasticvideo")
-	}
 	return index.NewGated(s.Index, transport.New(s.Hosts, s.User, s.Password, client.Transport), gate), nil
+}
+
+func legacyGate(c dependency.Channels) dependency.Gate {
+	if c == nil {
+		return nil
+	}
+	return c.Channel("elasticvideo")
 }

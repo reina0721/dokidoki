@@ -12,7 +12,11 @@
         "AWS_SECRET_REGION",
         "AWS_SECRET_ACCESS_KEY",
         "AWS_SECRET_ACCESS_SECRET",
-        "SERVER_ENV"
+        "SERVER_ENV",
+        "AWS_SECRET_NAME",
+        "AWS_STAGING_BACKEND_SECRET_ID",
+        "SECRET_READ_DEPENDENCY_POLICY",
+        "DEPENDENCY_AWSSECRETS_POLICY"
       ],
       "requires": [
         {
@@ -21,16 +25,16 @@
           "to": "in.Client"
         },
         {
-          "name": "dependency.channels",
+          "name": "dependency.gates",
           "range": "1.0",
           "optional": true,
           "fallback": "empty",
-          "to": "in.Channels"
+          "to": "in.Gates"
         }
       ],
       "provides": [
         {
-          "name": "awssecrets.read",
+          "name": "secrets.read",
           "version": "1.0.0",
           "from": "secrets"
         }

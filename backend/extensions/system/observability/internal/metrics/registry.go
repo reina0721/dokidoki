@@ -3,25 +3,30 @@ package metrics
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"sync"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 )
 
 type Registry struct {
-	events   *prometheus.CounterVec
-	latency  *prometheus.HistogramVec
-	inflight *prometheus.GaugeVec
-	spans    *prometheus.CounterVec
-	handler  http.Handler
+	labelsMu         sync.RWMutex
+	dependencyLabels map[string]string
+	events           *prometheus.CounterVec
+	latency          *prometheus.HistogramVec
+	inflight         *prometheus.GaugeVec
+	spans            *prometheus.CounterVec
+	handler          http.Handler
 }
 
 // New creates no sockets or workers. Metric children appear only for observed combinations.
 func New() *Registry {
 	local := prometheus.NewRegistry()
-	m := &Registry{
+	m := &Registry{dependencyLabels: make(map[string]string),
 		events: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "dokidoki_observations_total", Help: "Completed observations by signal, operation and outcome.",
 		}, []string{"signal", "operation", "outcome"}),
@@ -47,6 +52,15 @@ func (m *Registry) Record(_ context.Context, s telemetry.Sample) {
 	if s.Duration < 0 || !allowed(s) {
 		return
 	}
+	if s.Signal == "dependency.gate" {
+		m.labelsMu.RLock()
+		label, known := m.dependencyLabels[s.Operation]
+		m.labelsMu.RUnlock()
+		if !known {
+			return
+		}
+		s.Operation = label
+	}
 	m.events.WithLabelValues(s.Signal, s.Operation, s.Outcome).Inc()
 	m.latency.WithLabelValues(s.Signal, s.Operation).Observe(s.Duration.Seconds())
 }
@@ -66,4 +80,25 @@ func (m *Registry) AddExport(outcome string, count int64) {
 	if count > 0 && exportOutcome(outcome) {
 		m.spans.WithLabelValues(outcome).Add(float64(count))
 	}
+}
+
+func (m *Registry) RegisterDependency(purpose, legacy string) error {
+	if !dependency.ValidName(purpose) || (legacy != "" && !dependency.ValidName(legacy)) {
+		return errors.New("invalid dependency metric selector")
+	}
+	if legacy == "" {
+		legacy = purpose
+	}
+	m.labelsMu.Lock()
+	defer m.labelsMu.Unlock()
+	if _, exists := m.dependencyLabels[purpose]; exists || len(m.dependencyLabels) >= dependency.MaxOperations {
+		return errors.New("duplicate dependency metric selector or capacity exceeded")
+	}
+	for _, label := range m.dependencyLabels {
+		if label == legacy {
+			return errors.New("duplicate dependency metric export label")
+		}
+	}
+	m.dependencyLabels[purpose] = legacy
+	return nil
 }

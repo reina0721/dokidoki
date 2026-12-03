@@ -8,16 +8,12 @@ import (
 	"sync/atomic"
 	"time"
 
+	port "github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/sony/gobreaker/v2"
 )
 
-type Policy struct {
-	Timeout     time.Duration
-	MaxInFlight int
-	Failures    uint32
-	OpenFor     time.Duration
-}
+type Policy = port.Policy
 
 type Gate struct {
 	name     string

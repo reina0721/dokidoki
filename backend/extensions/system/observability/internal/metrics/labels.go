@@ -21,8 +21,7 @@ func allowed(s telemetry.Sample) bool {
 	case "smtp.send":
 		return s.Operation == "send" && slices.Contains([]string{"ok", "error", "canceled", "timeout"}, s.Outcome)
 	case "dependency.gate":
-		return slices.Contains([]string{"cfimages", "cfstream", "elasticvideo", "awssecrets", "smtp"}, s.Operation) &&
-			slices.Contains([]string{"limited", "open", "timeout", "failed", "ok", "canceled"}, s.Outcome)
+		return slices.Contains([]string{"limited", "open", "timeout", "failed", "ok", "canceled"}, s.Outcome)
 	case "admission.rate":
 		return slices.Contains([]string{"login", "register", "mail", "signing"}, s.Operation) && slices.Contains([]string{"allowed", "would_rate", "rate", "would_concurrency", "concurrency", "canceled"}, s.Outcome)
 	case "admission.origin":

@@ -3,10 +3,11 @@ package cfstream_test
 import (
 	"context"
 	"errors"
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/cfstream"
 	"net/http"
 	"slices"
 	"testing"
+
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/cfstream"
 )
 
 type section struct {
@@ -20,7 +21,7 @@ func (s *section) Lookup(key string) (string, bool) {
 	return value, ok
 }
 func TestSettingsRemainScopedAndUntrimmed(t *testing.T) {
-	keys := []string{"CF_STREAM_TUS_ENDPOINT_URL", "CF_STREAM_TOKEN"}
+	keys := []string{"CF_STREAM_TUS_ENDPOINT_URL", "CF_STREAM_TOKEN", "VIDEO_UPLOAD_DEPENDENCY_POLICY", "DEPENDENCY_CFSTREAM_POLICY"}
 	for _, v := range []map[string]string{nil, {keys[0]: "https://stream.test"}, {keys[1]: " "}, {keys[0]: "  endpoint ", keys[1]: "  token "}} {
 		s := &section{values: v}
 		cfg, err := cfstream.Load(t.Context(), s)

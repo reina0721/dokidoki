@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/secrets"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
@@ -24,10 +25,7 @@ type Identity interface {
 	Sessions
 	AllowedPath(context.Context, Subject, string) (bool, error)
 }
-type Secret interface {
-	Configured() bool
-	GetString(context.Context, string) (string, bool, error)
-}
+type Secret = secrets.Reader
 type JSON interface {
 	Write(http.ResponseWriter, any)
 	Encode(http.ResponseWriter, any)

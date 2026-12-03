@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/secrets"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	systemtelemetry "github.com/reina0721/dokidoki/backend/extensions/system/telemetry"
@@ -317,8 +318,12 @@ func (observedIdentity) AllowedPath(_ context.Context, subject httpobservation.S
 type observedSecret func(context.Context, string) (string, bool, error)
 
 func (observedSecret) Configured() bool { return true }
-func (read observedSecret) GetString(ctx context.Context, name string) (string, bool, error) {
-	return read(ctx, name)
+func (read observedSecret) ReadResource(ctx context.Context, name secrets.Resource) (secrets.Text, error) {
+	value, present, err := read(ctx, string(name))
+	if !present {
+		return secrets.Text{State: secrets.Absent}, err
+	}
+	return secrets.Text{State: secrets.Present, Value: value}, err
 }
 
 func TestHTTPMetricsOnActualResultBoundaries(t *testing.T) {
