@@ -5,6 +5,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/internal/catalog"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
@@ -71,7 +72,7 @@ type HTTPInputs struct {
 
 func BindSourcesHTTP(in HTTPInputs) error {
 	store := persistence.Store{Clock: in.Clock, Sequence: persistence.SequenceFor(in.Sequence), DB: in.Database, Tx: in.Transactions, Observer: in.Observer, SearchTimeout: in.Settings.Timeout}
-	return (httpapi.Handler{Store: store, JSON: in.JSON, Guard: in.Guard, Validator: in.Validation, Patterns: in.Patterns}).Register(in.Routes)
+	return (httpapi.Handler{Catalog: catalog.Catalog{Store: store, Patterns: in.Patterns}, JSON: in.JSON, Guard: in.Guard, Validator: in.Validation}).Register(in.Routes)
 }
 
 type Setup = struct {

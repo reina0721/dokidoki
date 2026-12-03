@@ -10,10 +10,9 @@ func (h Handler) byID(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !typed || len(input.IDs) == 0 {
+	if !typed {
 		h.JSON.Write(w, reply{Message: "获取视频 TAG 时出错，参数错误"})
 		return
 	}
-	rows, err := h.Store.ByIDs(r.Context(), input.IDs)
-	h.result(w, "获取", rows, err)
+	h.result(w, "获取", h.Catalog.ByIDs(r.Context(), input.IDs))
 }

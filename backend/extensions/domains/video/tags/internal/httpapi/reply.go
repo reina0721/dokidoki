@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/api"
+
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/internal/catalog"
 )
 
@@ -23,11 +23,10 @@ type Guard interface {
 type Validator interface{ ValidDTO(any, ...string) bool }
 type Patterns interface{ Classify(string) (bool, bool) }
 type Handler struct {
-	Store     catalog.Store
+	Catalog   catalog.Catalog
 	JSON      JSON
 	Guard     Guard
 	Validator Validator
-	Patterns  Patterns
 }
 type reply struct {
 	Success bool   `json:"success"`
@@ -50,8 +49,16 @@ func (h Handler) Register(out transport.Routes) error {
 	return nil
 }
 
-func (h Handler) result(w http.ResponseWriter, action string, items []api.TagSnapshot, err error) {
-	if err != nil {
+func (h Handler) result(w http.ResponseWriter, action string, selection catalog.Selection) {
+	if selection.State == catalog.InvalidInput {
+		h.JSON.Write(w, reply{Message: action + "视频 TAG 时出错，参数错误"})
+		return
+	}
+	if selection.State == catalog.InvalidPattern {
+		h.JSON.Write(w, reply{Message: "搜索视频 TAG 时出错，未知原因"})
+		return
+	}
+	if selection.State != catalog.Completed {
 		h.JSON.Write(w, reply{Message: action + "视频 TAG 时出错，数据查询出错"})
 		return
 	}
@@ -61,6 +68,7 @@ func (h Handler) result(w http.ResponseWriter, action string, items []api.TagSna
 		TagNameList  []language `json:"tagNameList"`
 		EditDateTime int64      `json:"editDateTime,omitempty"`
 	}
+	items := selection.Tags
 	rows := make([]tag, len(items))
 	for i, item := range items {
 		rows[i] = tag{objectID(item.ID), item.TagID, renderLanguages(item.TagNameList), item.EditDateTime}

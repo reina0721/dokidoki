@@ -8,21 +8,21 @@ import (
 )
 
 type Name struct {
-	ID                *bson.ObjectID `bson:"_id,omitempty" json:"_id,omitempty"`
-	Name              string         `bson:"name" json:"name" validate:"required"`
-	IsDefault         *bool          `bson:"isDefault,omitempty" json:"isDefault,omitempty"`
-	IsOriginalTagName *bool          `bson:"isOriginalTagName,omitempty" json:"isOriginalTagName,omitempty"`
+	ID                *bson.ObjectID `bson:"_id,omitempty"`
+	Name              string         `bson:"name"`
+	IsDefault         *bool          `bson:"isDefault,omitempty"`
+	IsOriginalTagName *bool          `bson:"isOriginalTagName,omitempty"`
 }
 type Language struct {
-	ID      *bson.ObjectID `bson:"_id,omitempty" json:"_id,omitempty"`
-	Lang    string         `bson:"lang" json:"lang" validate:"required"`
-	TagName []Name         `bson:"tagName" json:"tagName" validate:"min=1,dive"`
+	ID      *bson.ObjectID `bson:"_id,omitempty"`
+	Lang    string         `bson:"lang"`
+	TagName []Name         `bson:"tagName"`
 }
 type Document struct {
-	ID           *bson.ObjectID `bson:"_id,omitempty" json:"_id,omitempty"`
-	TagID        int64          `bson:"tagId" json:"tagId"`
-	TagNameList  []Language     `bson:"tagNameList" json:"tagNameList"`
-	EditDateTime int64          `bson:"editDateTime,omitempty" json:"editDateTime,omitempty"`
+	ID           *bson.ObjectID `bson:"_id,omitempty"`
+	TagID        int64          `bson:"tagId"`
+	TagNameList  []Language     `bson:"tagNameList"`
+	EditDateTime int64          `bson:"editDateTime,omitempty"`
 }
 
 func hexID(id *bson.ObjectID) string {

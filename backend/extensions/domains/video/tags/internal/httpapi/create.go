@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/internal/catalog"
 	"net/http"
 )
 
@@ -23,12 +24,16 @@ func (h Handler) create() http.HandlerFunc {
 			return nil, false
 		}
 		return func() {
-			id, err := h.Store.Create(r.Context(), languages(input.Names))
-			if err != nil {
+			creation := h.Catalog.Create(r.Context(), languages(input.Names))
+			if creation.State == catalog.InvalidInput {
+				h.JSON.Write(w, reply{Message: "创建视频 TAG 时出错，请求参数不正确"})
+				return
+			}
+			if creation.State != catalog.Completed {
 				h.JSON.Write(w, reply{Message: "创建视频 TAG 时出错，获取 TAG 编号时出错"})
 				return
 			}
-			h.JSON.Write(w, reply{Success: true, Message: "创建视频 TAG 成功", Result: map[string]any{"tagId": id, "tagNameList": input.Encoded}})
+			h.JSON.Write(w, reply{Success: true, Message: "创建视频 TAG 成功", Result: map[string]any{"tagId": creation.ID, "tagNameList": input.Encoded}})
 		}, true
 	})
 }
