@@ -34,7 +34,7 @@ func (s *Store) ValidSession(ctx context.Context, subject api.Subject, token str
 func (p *Store) ProfileAccount(ctx context.Context, subject api.Subject, token string) (string, int64, error) {
 	filter := accountFilter(subject)
 	if filter == nil {
-		return "", 0, mongo.ErrNoDocuments
+		return "", 0, absentAccount{mongo.ErrNoDocuments}
 	}
 	if token != "" {
 		filter["token"] = token
@@ -44,5 +44,5 @@ func (p *Store) ProfileAccount(ctx context.Context, subject api.Subject, token s
 		UID  int64  `bson:"uid"`
 	}
 	err := p.accounts().FindOne(ctx, filter, options.FindOne().SetProjection(bson.M{"UUID": 1, "uid": 1}).SetCollation(&options.Collation{Locale: "simple"})).Decode(&a)
-	return a.UUID, a.UID, err
+	return a.UUID, a.UID, normalizeMissing(err)
 }

@@ -28,7 +28,7 @@ func (*Store) RoleDetailsSource(uid int64) (string, mongo.Pipeline, bool) {
 func (s *Store) SetRoles(ctx context.Context, subject api.Subject, roles []string, now int64) error {
 	filter := accountFilter(subject)
 	if filter == nil {
-		return mongo.ErrNoDocuments
+		return absentAccount{mongo.ErrNoDocuments}
 	}
 	if err := s.requireTransaction(ctx); err != nil {
 		return err
@@ -38,7 +38,7 @@ func (s *Store) SetRoles(ctx context.Context, subject api.Subject, roles []strin
 		return err
 	}
 	if res.MatchedCount == 0 {
-		return mongo.ErrNoDocuments
+		return absentAccount{mongo.ErrNoDocuments}
 	}
 	return nil
 }
