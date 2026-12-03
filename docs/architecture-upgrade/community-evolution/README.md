@@ -2,7 +2,7 @@
 
 **实施蓝图 · 2026-12-03。** 审计基线为仓库 `142908c623abd573bf72ae14a5c212aea559058c` 的 Go 实现、清单、生成器和测试。固定服务端、网页、控制台用于核实旧协议来源和真实调用。四项决策已确认，下列审计计数以该基线为准。每一批的交付状态和当前实测记录见[实施全景](panorama.md)。[架构蓝图](../README.md) · [接口底账](../../distill-spec.md) · [历史发布与恢复规程](../foundation-review/gates.md)
 
-查阅本轮开始前的 81 份架构文档时，可从固定提交打开原稿。文中的相对链接会指向当时接受审阅的实现。离线核对可用 `git show 142908c:<仓库相对路径>` 读取原始内容。[历史文档及同版源码](https://github.com/reina0721/dokidoki/tree/142908c623abd573bf72ae14a5c212aea559058c/docs/architecture-upgrade)
+查阅本轮开始前的 81 份架构文档时，可从固定提交打开原稿。离线阅读可运行 `git -c core.autocrlf=false archive --format=zip -o historical-source-142908c.zip 142908c`，解压后打开 `docs/architecture-upgrade/README.md`。整份快照的 1,320 个文件均已逐件核对 Git 对象，其中包括 32 个已迁出当前路径的历史链接目标。当前工作树的 19 篇历史文档同步了 68 个链接目的地，其余字节与基线相同。[历史文档及同版源码](https://github.com/reina0721/dokidoki/tree/142908c623abd573bf72ae14a5c212aea559058c/docs/architecture-upgrade)
 
 ## 优先处理的四件事
 
