@@ -90,6 +90,7 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 		"domains.assets.avatars",
 		"domains.assets.covers",
 		"domains.assets.store",
+		"domains.assets.streams",
 		"domains.avatars.http",
 		"domains.blocking.content-policy",
 		"domains.blocking.http",
@@ -262,7 +263,7 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 		{"system.outboundhttp.client", "telemetry.observe@1", "system.observability.runtime"},
 		{"system.mongo.pool", "telemetry.observe@1", "system.observability.runtime"},
 		{"integrations.smtp.delivery", "telemetry.observe@1", "system.observability.runtime"},
-		{"domains.videos.transfers", "media.resumable-upload@1", "integrations.cfstream.create"},
+		{"domains.videos.transfers", "assets.video-stream@1", "domains.assets.streams"},
 		{"domains.videos.read-http", "video-search.candidates@1", "integrations.elasticvideo.index"},
 		{"domains.videos.management-http", "video-search.projection@1", "integrations.elasticvideo.index"},
 		{"domains.videos.management-http", "tags.snapshot@1", "domains.tags.projections"},
@@ -314,6 +315,7 @@ func TestFullPrimitiveConsumers(t *testing.T) {
 		consumers            []string
 	}{
 		{"random.bytes@1", "system.primitives.random", []string{
+			"domains.assets.streams",
 			"domains.feedgroups.http",
 			"domains.rbac.http",
 			"domains.verification.http",
@@ -329,6 +331,7 @@ func TestFullPrimitiveConsumers(t *testing.T) {
 		{"time.clock@1", "system.primitives.clock", []string{
 			"domains.accounts.http",
 			"domains.accounts.registration",
+			"domains.assets.streams",
 			"domains.blocking.mutations",
 			"domains.comments.write-store",
 			"domains.danmaku.write-store",

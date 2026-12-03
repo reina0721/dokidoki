@@ -308,9 +308,9 @@
           "to": "in.CoverImages"
         },
         {
-          "name": "media.resumable-upload",
+          "name": "assets.video-stream",
           "range": "1.0",
-          "to": "in.Stream"
+          "to": "in.Owned"
         },
         {
           "name": "admission.policy",

@@ -7,6 +7,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/publication"
+	"strconv"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -75,6 +76,15 @@ func (w Writer) ChangeIndex(ctx context.Context, id, uid int64, token string, ch
 				return err
 			}
 			published = false
+		}
+		if w.References != nil && change != publication.Reconcile {
+			stage := "approved"
+			if change == publication.Remove {
+				stage = "archived"
+			}
+			if err := w.References.Mark(tx, "video/"+strconv.FormatInt(id, 10), stage); err != nil {
+				return err
+			}
 		}
 		var source publication.IndexSource
 		if published {

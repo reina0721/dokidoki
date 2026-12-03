@@ -102,6 +102,15 @@ func TestVideoTransfers(t *testing.T) {
 	if w = run("POST", "/video/tus", "7", "invalid"); w.Code != 500 || w.Body.String() != "Internal Server Error" {
 		t.Fatal(w)
 	}
+	assertStream := func(status string, want int64) {
+		t.Helper()
+		filter := bson.M{"owner": "7", "purpose": "video-stream", "status": status, "declaredBytes": int64(123), "correlation": "unknown", "name": "", "expiresAt": bson.M{"$exists": false}}
+		n, e := db.Collection("media-asset-reservations").CountDocuments(ctx, filter)
+		if e != nil || n != want {
+			t.Fatal("TUS inventory", status, n, want, e)
+		}
+	}
+	assertStream("issued", 1)
 	if w = run("GET", "/video/cover/preUpload", "7", "invalid"); w.Code != 200 || !strings.Contains(w.Body.String(), "用户校验未通过") || calls.Load() != 2 {
 		t.Fatal(w, calls.Load())
 	}
@@ -112,6 +121,7 @@ func TestVideoTransfers(t *testing.T) {
 	if w = run("POST", "/video/tus", "7", "signed-in"); w.Code != 500 || w.Header().Get("Location") != "" {
 		t.Fatal(w)
 	}
+	assertStream("issuing-unknown", 1)
 }
 
 type coverProviders struct {

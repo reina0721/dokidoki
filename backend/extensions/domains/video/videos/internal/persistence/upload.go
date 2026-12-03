@@ -86,7 +86,16 @@ func (w Writer) SaveVideoUpload(ctx context.Context, uid int64, token string, su
 		if err != nil || w.References == nil {
 			return err
 		}
-		return w.References.Attach(tx, strconv.FormatInt(uid, 10), "video-cover", "video/"+strconv.FormatInt(id, 10), "cover", submission.Image)
+		owner, entity := strconv.FormatInt(uid, 10), "video/"+strconv.FormatInt(id, 10)
+		if err = w.References.Attach(tx, owner, "video-cover", entity, "cover", submission.Image); err != nil {
+			return err
+		}
+		for i, part := range submission.Parts {
+			if err = w.References.Attach(tx, owner, "video-stream", entity, "part/"+strconv.Itoa(i), part.Link); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	return id, err
 }

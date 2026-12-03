@@ -85,6 +85,13 @@ func TestVideoManagementMongo(t *testing.T) {
 	call("POST", "/video/upload", request, "uid=6; token=stale", false)
 	call("POST", "/video/upload", strings.Replace(request, `"uploaderId":6`, `"uploaderId":5`, 1), cookies, false)
 	call("POST", "/video/upload", strings.Replace(request, `"isDefault":true`, `"other":true`, 1), cookies, false)
+	checkStage := func(stage string, count int64) {
+		t.Helper()
+		n, e := db.Collection("media-asset-references").CountDocuments(ctx, bson.M{"_id.entity": "video/10", "entityStage": stage})
+		if e != nil || n != count {
+			t.Fatal("video references stage", stage, n, e)
+		}
+	}
 	got := call("POST", "/video/upload", request, cookies, true)
 	if e := db.Collection("media-asset-references").FindOne(ctx, bson.M{"purpose": "video-cover", "owner": "6", "source": "pending"}).Err(); e != nil {
 		t.Fatal("submitted controlled cover missing", e)
@@ -132,6 +139,7 @@ func TestVideoManagementMongo(t *testing.T) {
 	call("POST", "/video/pending/approved", byID, cookies, true)
 	call("POST", "/video/pending/approved", byID, cookies, true)
 	checkIndex(true)
+	checkStage("approved", 2)
 	call("GET", "/video/pending", "", cookies, false)
 	setFailure("delete")
 	call("DELETE", "/video/delete", byID, cookies, false)
@@ -174,6 +182,7 @@ func TestVideoManagementMongo(t *testing.T) {
 		t.Fatal(raceResult)
 	}
 	checkIndex(false)
+	checkStage("archived", 2)
 	if err := db.Collection("removed-videos").FindOne(ctx, bson.M{"_id": stored.ID, "_operatorUid_": 6, "_operatorUUID_": "uploader", "originalLink": "source", "originalAuthor": "Author"}).Err(); err != nil {
 		t.Fatal(err)
 	}

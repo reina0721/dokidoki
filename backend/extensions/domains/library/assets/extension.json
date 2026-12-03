@@ -117,6 +117,43 @@
           "version": "1.0.0"
         }
       ]
+    },
+    {
+      "id": "domains.assets.streams",
+      "register": "BindStreams",
+      "requires": [
+        {
+          "name": "media.resumable-upload",
+          "range": "1.0",
+          "to": "in.Adapter"
+        },
+        {
+          "name": "assets.journal",
+          "range": "1.0",
+          "to": "in.Journal"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "to": "in.Clock",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "to": "in.Random",
+          "optional": true,
+          "fallback": "empty"
+        }
+      ],
+      "provides": [
+        {
+          "name": "assets.video-stream",
+          "version": "1.0.0",
+          "from": "stream"
+        }
+      ]
     }
   ]
 }

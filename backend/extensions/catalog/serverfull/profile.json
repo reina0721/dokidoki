@@ -13,6 +13,7 @@
     "domains.assets.avatars",
     "domains.assets.covers",
     "domains.assets.store",
+    "domains.assets.streams",
     "domains.avatars.http",
     "domains.blocking.content-policy",
     "domains.blocking.http",
