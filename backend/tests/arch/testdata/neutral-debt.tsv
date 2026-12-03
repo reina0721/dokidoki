@@ -7,7 +7,6 @@
 5	extensions/domains/library/history/extension.json	domains.history.http	storage transition consumer	mongo.stable-key
 5	extensions/domains/library/history/extension.json	domains.history.watch	storage transition consumer	mongo.stable-key
 5	extensions/domains/video/comments/extension.json	domains.comments.http	storage transition consumer	mongo.sequence
-5	extensions/domains/video/tags/extension.json	domains.tags.http	storage transition consumer	mongo.sequence
 5	extensions/domains/video/videos/extension.json	domains.videos.management-http	storage transition consumer	mongo.sequence
 5	extensions/system/mongo/extension.json	system.mongo.adapters	storage transition provider	mongo.sequence, mongo.stable-key
 6	extensions/domains/community/blocking/api/visibility.go	Visibility	native signature	go.mongodb.org/mongo-driver/v2/bson.M, go.mongodb.org/mongo-driver/v2/mongo.Pipeline
@@ -340,11 +339,10 @@
 6	extensions/domains/video/tags/extension.go	ProjectionOutputs	native signature	go.mongodb.org/mongo-driver/v2/bson.M
 6	extensions/domains/video/tags/extension.go	RegisterHTTP	native signature	go.mongodb.org/mongo-driver/v2/mongo.Database
 6	extensions/domains/video/tags/extension.go	RegisterProjections	native signature	go.mongodb.org/mongo-driver/v2/bson.M
-6	extensions/domains/video/tags/extension.go	Sequence	native signature	go.mongodb.org/mongo-driver/v2/mongo.Database
 6	extensions/domains/video/tags/extension.go	Setup	native signature	go.mongodb.org/mongo-driver/v2/mongo.Database
 6	extensions/domains/video/tags/extension.go	Setup	native use	go.mongodb.org/mongo-driver/v2/mongo.Database
 6	extensions/domains/video/tags/extension.go	SetupSink	native signature	go.mongodb.org/mongo-driver/v2/mongo.Database
-6	extensions/domains/video/tags/extension.json	domains.tags.http	raw HTTP requirement	mongo.database, mongo.sequence
+6	extensions/domains/video/tags/extension.json	domains.tags.http	raw HTTP requirement	mongo.database
 6	extensions/domains/video/tags/internal/httpapi/names.go	objectID.UnmarshalJSON	native use	go.mongodb.org/mongo-driver/v2/bson.Hex, go.mongodb.org/mongo-driver/v2/bson.ObjectID, go.mongodb.org/mongo-driver/v2/bson.UnmarshalJSON
 6	extensions/domains/video/videos/api/projections.go	FeedSource	native signature	go.mongodb.org/mongo-driver/v2/bson.M, go.mongodb.org/mongo-driver/v2/mongo.Pipeline
 6	extensions/domains/video/videos/api/projections.go	FeedSource	native use	go.mongodb.org/mongo-driver/v2/bson.M, go.mongodb.org/mongo-driver/v2/mongo.Pipeline

@@ -36,7 +36,6 @@ type Validator = httpapi.Validator
 type Patterns = httpapi.Patterns
 type JSON = httpapi.JSON
 
-type Sequence = persistence.Sequence
 
 type SearchSettings struct{ Timeout time.Duration }
 
@@ -66,12 +65,11 @@ type HTTPInputs struct {
 	Patterns     Patterns
 	JSON         JSON
 	Observer     telemetry.Observer
-	Sequence     Sequence
 	Clock        clock.Source
 }
 
 func BindSourcesHTTP(in HTTPInputs) error {
-	store := persistence.Store{Clock: in.Clock, Sequence: persistence.SequenceFor(in.Sequence), DB: in.Database, Tx: in.Transactions, Observer: in.Observer, SearchTimeout: in.Settings.Timeout}
+	store := persistence.Store{Clock: in.Clock, DB: in.Database, Tx: in.Transactions, Observer: in.Observer, SearchTimeout: in.Settings.Timeout}
 	return (httpapi.Handler{Catalog: catalog.Catalog{Store: store, Patterns: in.Patterns}, JSON: in.JSON, Guard: in.Guard, Validator: in.Validation}).Register(in.Routes)
 }
 

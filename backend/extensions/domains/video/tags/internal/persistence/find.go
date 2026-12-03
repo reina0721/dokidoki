@@ -18,7 +18,6 @@ type Database interface {
 }
 
 type Store struct {
-	Sequence      Sequence
 	Clock         clock.Source
 	Observer      telemetry.Observer
 	SearchTimeout time.Duration

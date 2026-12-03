@@ -11,7 +11,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-func nextTagID(tx context.Context, db *mongo.Database, seq Sequence) (int64, error) {
+func nextTagID(tx context.Context, db *mongo.Database) (int64, error) {
 	var last struct {
 		ID int64 `bson:"tagId"`
 	}
@@ -21,7 +21,12 @@ func nextTagID(tx context.Context, db *mongo.Database, seq Sequence) (int64, err
 		return 0, err
 	}
 	advance := mongo.Pipeline{{{Key: "$set", Value: bson.M{"sequenceValue": bson.M{"$add": bson.A{bson.M{"$max": bson.A{"$sequenceValue", last.ID}}, 1}}}}}}
-	return seq.AdvanceSequence(tx, db, "video-tag", advance, false)
+	var next struct {
+		TagID int64 `bson:"sequenceValue"`
+	}
+	err = db.Collection("sequence-values").FindOneAndUpdate(tx, bson.M{"_id": "video-tag"}, advance,
+		options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&next)
+	return next.TagID, err
 }
 
 func (s Store) Create(ctx context.Context, names []api.TagLanguage) (int64, error) {
@@ -32,7 +37,7 @@ func (s Store) Create(ctx context.Context, names []api.TagLanguage) (int64, erro
 	}
 	db := s.DB.Database()
 	err = s.Tx.Within(ctx, func(tx context.Context) error {
-		id, err := nextTagID(tx, db, s.Sequence)
+		id, err := nextTagID(tx, db)
 		if err != nil {
 			return err
 		}
