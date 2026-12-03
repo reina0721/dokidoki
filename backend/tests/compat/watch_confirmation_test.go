@@ -168,118 +168,196 @@ func watchTop(t *testing.T, ctx context.Context, db *mongo.Database) map[string]
 	return out
 }
 
-// The database profiler is enabled only on this private mongotest database, and
-// only in the diagnostic run. It changes the workload, so its durations do not
-// replace the profiler-free A/B latency benchmark.
-func TestWatchCommandDistribution(t *testing.T) {
-	if os.Getenv("DOKIDOKI_BENCH_WATCH_PROFILE") != "1" {
-		t.Skip("opt-in per-database server command measurement")
+func runWatchBurst(t *testing.T, request func(int) error) {
+	t.Helper()
+	start := make(chan struct{})
+	var ready, done sync.WaitGroup
+	ready.Add(128)
+	results := make(chan error, 128)
+	for i := range 128 {
+		done.Go(func() {
+			ready.Done()
+			<-start
+			results <- request(i)
+		})
 	}
+	ready.Wait()
+	close(start)
+	done.Wait()
+	close(results)
+	for err := range results {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// The normal path needs only the disposable test database. The opt-in profiler
+// measures the same hot key without including the independent-reader checks.
+func TestWatchCommandDistribution(t *testing.T) {
 	for _, mode := range []string{"sync", "coalesce"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx, db := mongotest.MongoDatabase(t, 0)
 			seedWatchRoute(t, ctx, db)
 			site := fixtures.StartWithConfig(t, "dev", db, map[string]string{"HISTORY_WATCH_MODE": mode})
-			get := func() error {
-				status, _, _, err := testsupport.RequestWithHeaders(ctx, site.Client(), site.URL, http.MethodGet, "/video?videoId=41", "", "uuid=reader; token=active")
-				if err == nil && status != http.StatusOK {
-					return fmt.Errorf("status %d", status)
-				}
-				return err
-			}
-			if err := get(); err != nil {
-				t.Fatal(err)
-			}
-			if err := db.RunCommand(ctx, bson.D{{Key: "create", Value: "system.profile"}, {Key: "capped", Value: true}, {Key: "size", Value: int64(16 << 20)}}).Err(); err != nil {
-				t.Fatal(err)
-			}
-			if err := db.RunCommand(ctx, bson.D{{Key: "profile", Value: 1}, {Key: "filter", Value: bson.M{"ns": bson.M{"$in": bson.A{db.Name() + ".video-watch-records", db.Name() + ".browsing-histories"}}}}}).Err(); err != nil {
-				t.Fatal(err)
-			}
-			defer func() {
-				stop, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-				defer cancel()
-				_ = db.RunCommand(stop, bson.D{{Key: "profile", Value: 0}}).Err()
-			}()
-			before := watchTop(t, ctx, db)
-			start := make(chan struct{})
-			var ready, done sync.WaitGroup
-			ready.Add(128)
-			errors := make(chan error, 128)
-			for range 128 {
-				done.Go(func() { ready.Done(); <-start; errors <- get() })
-			}
-			ready.Wait()
-			close(start)
-			done.Wait()
-			close(errors)
-			for err := range errors {
+			get := func(uuid, token string) error {
+				status, _, body, err := testsupport.RequestWithHeaders(ctx, site.Client(), site.URL, http.MethodGet, "/video?videoId=41", "", "uuid="+uuid+"; token="+token)
 				if err != nil {
-					t.Fatal(err)
+					return err
 				}
+				var detail struct {
+					Success bool
+					Video   struct{ VideoID, WatchedCount int64 }
+				}
+				if status != http.StatusOK || json.Unmarshal(body, &detail) != nil || !detail.Success || detail.Video.VideoID != 41 || detail.Video.WatchedCount != 9 {
+					return fmt.Errorf("unexpected video response for %s: %d %s", uuid, status, body)
+				}
+				return nil
 			}
-			if err := db.RunCommand(ctx, bson.D{{Key: "profile", Value: 0}}).Err(); err != nil {
+			begin := time.Now()
+			if err := get("reader", "active"); err != nil {
 				t.Fatal(err)
 			}
-			after := watchTop(t, ctx, db)
-			for _, collection := range []string{"video-watch-records", "browsing-histories"} {
-				for k, v := range before[collection] {
-					after[collection][k] -= v
-				}
-				storage := after[collection]
-				t.Logf("%s %s totals=%v", mode, collection, storage)
-				switch {
-				case collection == "browsing-histories" && storage["writeLock"] != 128:
-					t.Fatalf("individual history writes=%d, want 128", storage["writeLock"])
-				case collection == "video-watch-records" && mode == "sync" && storage["update"] != 128:
-					t.Fatalf("individual watch writes=%d, want 128", storage["update"])
-				case collection == "video-watch-records" && mode == "coalesce" && (storage["update"] < 1 || storage["update"] >= 128):
-					t.Fatalf("expected overlapping watch writes to combine, got %d", storage["update"])
-				}
-				cur, err := db.Collection("system.profile").Find(ctx, bson.M{"ns": db.Name() + "." + collection})
-				if err != nil {
-					t.Fatal(err)
-				}
-				var rows []struct {
-					Op      string
-					Millis  int64
-					Ts      time.Time
-					Command bson.M
-				}
-				if err := cur.All(ctx, &rows); err != nil {
-					t.Fatal(err)
-				}
-				if len(rows) == 0 {
-					t.Fatal("missing measured commands", collection)
-				}
-				bins := map[int64]int{}
-				var latency []int64
-				counts := map[string]int{}
-				for _, row := range rows {
-					kind := row.Op
-					if row.Command["aggregate"] != nil {
-						kind = "aggregate"
-					}
-					if row.Command["findAndModify"] != nil {
-						kind = "findAndModify"
-					}
-					counts[kind]++
-					bins[row.Ts.UnixMilli()/5]++
-					latency = append(latency, row.Millis)
-				}
-				if collection == "browsing-histories" && counts["findAndModify"] != 128 {
-					t.Logf("profiler sampled %d of 128 individual progress writes", counts["findAndModify"])
-				}
-				if collection == "video-watch-records" && mode == "sync" && counts["update"] != 128 {
-					t.Logf("profiler sampled %d of 128 individual watch writes", counts["update"])
-				}
-				maxBin := 0
-				for _, value := range bins {
-					maxBin = max(maxBin, value)
-				}
-				slices.Sort(latency)
-				t.Logf("%s %s ops=%v n=%d max-completions-per-5ms=%d server-p95-ms=%d", mode, collection, counts, len(rows), maxBin, latency[(len(latency)-1)*95/100])
+			history := db.Collection("browsing-histories")
+			hot := bson.M{"UUID": "reader", "uid": int64(7), "category": "video", "id": "41"}
+			result, err := history.UpdateOne(ctx, hot, bson.M{"$set": bson.M{"anchor": "4", "lastUpdateDateTime": int64(1)}})
+			if err != nil || result.MatchedCount != 1 {
+				t.Fatal("missing initial confirmed history", result, err)
 			}
+			var report func()
+			if os.Getenv("DOKIDOKI_BENCH_WATCH_PROFILE") == "1" {
+				report = measureWatchCommands(t, ctx, db, mode)
+			}
+			runWatchBurst(t, func(int) error { return get("reader", "active") })
+			if report != nil {
+				report()
+			}
+			hot["anchor"] = "4"
+			hot["lastUpdateDateTime"] = bson.M{"$gt": int64(1)}
+			if err := history.FindOne(ctx, hot).Err(); err != nil {
+				t.Fatal("overlapping views lost explicit progress or did not confirm history", err)
+			}
+			end := time.Now()
+			maxDaily := int64(1)
+			if begin.Year() != end.Year() || begin.YearDay() != end.YearDay() {
+				maxDaily = 2
+			}
+			if n, err := db.Collection("video-watch-records").CountDocuments(ctx, bson.M{"UUID": "reader", "uid": int64(7), "videoId": int64(41)}); err != nil || n < 1 || n > maxDaily {
+				t.Fatal("shared viewer daily records", n, err)
+			}
+
+			// Each reader starts with separate progress. Check its own durable watch
+			// and refreshed history immediately after its authenticated HTTP response.
+			var accounts, progress []any
+			for i := range 128 {
+				uuid := fmt.Sprintf("independent-%d", i)
+				uid := int64(100 + i)
+				email := uuid + "@example.test"
+				accounts = append(accounts, bson.M{"UUID": uuid, "uid": uid, "email": email, "emailLowerCase": email, "token": uuid})
+				progress = append(progress, bson.M{"UUID": uuid, "uid": uid, "category": "video", "id": "41", "anchor": uuid, "lastUpdateDateTime": int64(1)})
+			}
+			if _, err := db.Collection("user-auths").InsertMany(ctx, accounts); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := history.InsertMany(ctx, progress); err != nil {
+				t.Fatal(err)
+			}
+			runWatchBurst(t, func(i int) error {
+				uuid := fmt.Sprintf("independent-%d", i)
+				uid := int64(100 + i)
+				if err := get(uuid, uuid); err != nil {
+					return err
+				}
+				if err := db.Collection("video-watch-records").FindOne(ctx, bson.M{"UUID": uuid, "uid": uid, "videoId": int64(41), "watchDateTime": bson.M{"$gt": 0}}).Err(); err != nil {
+					return fmt.Errorf("unconfirmed daily watch for %s: %w", uuid, err)
+				}
+				if err := history.FindOne(ctx, bson.M{"UUID": uuid, "uid": uid, "category": "video", "id": "41", "anchor": uuid, "lastUpdateDateTime": bson.M{"$gt": int64(1)}}).Err(); err != nil {
+					return fmt.Errorf("unconfirmed independent progress for %s: %w", uuid, err)
+				}
+				return nil
+			})
+			t.Log("128 shared views and 128 independent views confirmed their durable watch and history")
 		})
+	}
+}
+
+func measureWatchCommands(t *testing.T, ctx context.Context, db *mongo.Database, mode string) func() {
+	t.Helper()
+	if err := db.RunCommand(ctx, bson.D{{Key: "create", Value: "system.profile"}, {Key: "capped", Value: true}, {Key: "size", Value: int64(16 << 20)}}).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.RunCommand(ctx, bson.D{{Key: "profile", Value: 1}, {Key: "filter", Value: bson.M{"ns": bson.M{"$in": bson.A{db.Name() + ".video-watch-records", db.Name() + ".browsing-histories"}}}}}).Err(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		stop, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = db.RunCommand(stop, bson.D{{Key: "profile", Value: 0}}).Err()
+	})
+	before := watchTop(t, ctx, db)
+
+	return func() {
+		if err := db.RunCommand(ctx, bson.D{{Key: "profile", Value: 0}}).Err(); err != nil {
+			t.Fatal(err)
+		}
+		after := watchTop(t, ctx, db)
+		for _, collection := range []string{"video-watch-records", "browsing-histories"} {
+			for k, v := range before[collection] {
+				after[collection][k] -= v
+			}
+			storage := after[collection]
+			t.Logf("%s %s totals=%v", mode, collection, storage)
+			switch {
+			case collection == "browsing-histories" && storage["writeLock"] != 128:
+				t.Fatalf("individual history writes=%d, want 128", storage["writeLock"])
+			case collection == "video-watch-records" && mode == "sync" && storage["update"] != 128:
+				t.Fatalf("individual watch writes=%d, want 128", storage["update"])
+			case collection == "video-watch-records" && mode == "coalesce" && (storage["update"] < 1 || storage["update"] >= 128):
+				t.Fatalf("expected overlapping watch writes to combine, got %d", storage["update"])
+			}
+			cur, err := db.Collection("system.profile").Find(ctx, bson.M{"ns": db.Name() + "." + collection})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var rows []struct {
+				Op      string
+				Millis  int64
+				Ts      time.Time
+				Command bson.M
+			}
+			if err := cur.All(ctx, &rows); err != nil {
+				t.Fatal(err)
+			}
+			if len(rows) == 0 {
+				t.Fatal("missing measured commands", collection)
+			}
+			bins := map[int64]int{}
+			var latency []int64
+			counts := map[string]int{}
+			for _, row := range rows {
+				kind := row.Op
+				if row.Command["aggregate"] != nil {
+					kind = "aggregate"
+				}
+				if row.Command["findAndModify"] != nil {
+					kind = "findAndModify"
+				}
+				counts[kind]++
+				bins[row.Ts.UnixMilli()/5]++
+				latency = append(latency, row.Millis)
+			}
+			if collection == "browsing-histories" && counts["findAndModify"] != 128 {
+				t.Logf("profiler sampled %d of 128 individual progress writes", counts["findAndModify"])
+			}
+			if collection == "video-watch-records" && mode == "sync" && counts["update"] != 128 {
+				t.Logf("profiler sampled %d of 128 individual watch writes", counts["update"])
+			}
+			maxBin := 0
+			for _, value := range bins {
+				maxBin = max(maxBin, value)
+			}
+			slices.Sort(latency)
+			t.Logf("%s %s ops=%v n=%d max-completions-per-5ms=%d server-p95-ms=%d", mode, collection, counts, len(rows), maxBin, latency[(len(latency)-1)*95/100])
+		}
 	}
 }
