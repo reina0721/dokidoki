@@ -15,10 +15,17 @@ func (h Handler) writeCover(w http.ResponseWriter, r *http.Request, owner string
 		return
 	}
 	defer release()
-	reply := h.Cover(r.Context(), owner)
-	if reply == nil {
+	grant := h.Cover(r.Context(), owner)
+	if grant.Err != nil || grant.URL == "" {
+		result := transport.DependencyFailure
+		if grant.Err != nil {
+			result = transport.Failure(grant.Err)
+		}
+		transport.ReportResult(r.Context(), result)
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
+	reply := GroupCover.Reply(" 成功", true)
+	reply.Result = map[string]string{"fileName": grant.FileName, "signedUrl": grant.URL}
 	reply.write(r.Context(), w, h.JSON)
 }

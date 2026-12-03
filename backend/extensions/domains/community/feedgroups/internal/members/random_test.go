@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"testing"
-
-	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/internal/http"
 )
 
 type groupCreation struct {
@@ -22,8 +20,8 @@ func TestGroupUUIDFromInstanceReader(t *testing.T) {
 	db := &groupCreation{}
 	action := Actions{Store: db, Random: bytes.NewReader(make([]byte, 31))}
 	for i := 0; i < 2; i++ {
-		reply := action.Change(t.Context(), httpapi.GroupCreate, "owner", httpapi.FeedGroupInput{})
-		if reply.Success != (i == 0) || (i == 1 && reply.Message != "创建动态分组时出错：未知原因。") {
+		reply := action.Change(t.Context(), Create, "owner", Input{})
+		if (reply.State == Applied) != (i == 0) || (i == 1 && (reply.State != UUIDFailed || reply.Err == nil)) {
 			t.Fatal("creation result", i, reply)
 		}
 	}

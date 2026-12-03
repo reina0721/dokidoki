@@ -2,7 +2,6 @@ package list
 
 import (
 	"context"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/internal/http"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
@@ -11,12 +10,15 @@ type Store interface {
 }
 type Query struct{ Store Store }
 
-func (s Query) List(ctx context.Context, owner string) httpapi.FeedGroupReply {
-	list, err := s.Store.List(ctx, owner)
+type Groups struct {
+	Rows []bson.M
+	Err  error
+}
+
+func (s Query) List(ctx context.Context, owner string) Groups {
+	rows, err := s.Store.List(ctx, owner)
 	if err != nil {
-		return httpapi.GroupList.Reply("时出错，未知原因", false).Failed(err)
+		return Groups{Err: err}
 	}
-	reply := httpapi.GroupList.Reply("成功", true)
-	reply.Result = list
-	return reply
+	return Groups{Rows: rows}
 }

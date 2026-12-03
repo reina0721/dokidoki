@@ -12,11 +12,11 @@ type rows struct{ err error }
 func (s rows) List(context.Context, string) ([]bson.M, error) { return []bson.M{}, s.err }
 func TestSuccessfulEmptyListAndFailedQueryHaveDifferentShapes(t *testing.T) {
 	out := (Query{rows{}}).List(t.Context(), "owner")
-	if !out.Success || out.Result.([]bson.M) == nil {
+	if out.Err != nil || out.Rows == nil {
 		t.Fatal(out)
 	}
 	out = (Query{rows{errors.New("read")}}).List(t.Context(), "owner")
-	if out.Success || out.Result != nil {
+	if out.Err == nil || out.Rows != nil {
 		t.Fatal(out)
 	}
 }

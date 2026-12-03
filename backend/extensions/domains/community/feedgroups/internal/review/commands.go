@@ -4,7 +4,6 @@ import (
 	"context"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/internal/http"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
@@ -24,27 +23,27 @@ type Commands struct {
 var approveAction = audit.Define("feedgroup.approve")
 var deleteAction = audit.Define("feedgroup.delete")
 
-func (s Commands) Change(ctx context.Context, action httpapi.FeedGroupAction, owner string, in httpapi.FeedGroupInput) httpapi.FeedGroupReply {
+func (s Commands) Change(ctx context.Context, action Action, owner string, in Input) Change {
 	var err error
 	var group bson.M
 	switch action {
-	case httpapi.GroupEdit:
+	case Edit:
 		group, err = s.Store.Edit(ctx, owner, in.ID, in.Name, in.Cover)
 		if err != nil {
-			reply := action.Reply("失败，更新失败", false)
+
 			if fault.Is(err, mongo.ErrNoDocuments) {
-				return reply
+				return Change{State: Missing}
 			}
-			return reply.Failed(err)
+			return Change{State: WriteFailed, Err: err}
 		}
-	case httpapi.GroupDelete:
+	case Delete:
 		if err := s.Store.DeleteOwned(ctx, in.ID, owner); err != nil {
-			return action.Reply("失败，删除失败", false).Failed(err)
+			return Change{State: WriteFailed, Err: err}
 		}
-	case httpapi.GroupAdminDelete, httpapi.GroupApprove:
+	case AdminDelete, Approve:
 		var acknowledged, changed bool
 		eventAction := deleteAction
-		if action == httpapi.GroupApprove {
+		if action == Approve {
 			eventAction = approveAction
 			acknowledged, changed, err = s.Store.Approve(ctx, in.ID)
 		} else {
@@ -63,11 +62,35 @@ func (s Commands) Change(ctx context.Context, action httpapi.FeedGroupAction, ow
 			audit.Emit(ctx, s.Audit, audit.Event{Action: eventAction, Actor: audit.UUID(owner), Object: audit.Ref("group", in.ID), Outcome: outcome})
 		}
 		if err != nil {
-			return action.Reply("失败，更新失败", false).Failed(err)
+			return Change{State: WriteFailed, Err: err}
 		}
-		return httpapi.GroupApprove.Reply("成功", false).Completed()
+		return Change{State: Reviewed, Acknowledged: acknowledged, Changed: changed}
 	}
-	reply := action.Reply("成功", true)
-	reply.Group = group
-	return reply
+	return Change{State: Applied, Group: group}
+}
+
+type Action uint8
+
+const (
+	Edit Action = iota
+	Delete
+	Approve
+	AdminDelete
+)
+
+type Input struct{ ID, Name, Cover string }
+type State uint8
+
+const (
+	Missing State = iota
+	WriteFailed
+	Applied
+	Reviewed
+)
+
+type Change struct {
+	State                 State
+	Group                 bson.M
+	Err                   error
+	Acknowledged, Changed bool
 }
