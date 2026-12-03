@@ -39,5 +39,5 @@ func RecordQueryWork(ctx context.Context, observer Observer, started time.Time, 
 			outcome = "within"
 		}
 	}
-	RecordWork(ctx, observer, "mongo_regex", outcome, end.Sub(started))
+	RecordWork(ctx, observer, "query_pattern", outcome, end.Sub(started))
 }

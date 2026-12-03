@@ -52,6 +52,10 @@ func (m *Registry) Record(_ context.Context, s telemetry.Sample) {
 	if s.Duration < 0 || !allowed(s) {
 		return
 	}
+	// v1 dashboards and alerts use the historical operation in both metric families.
+	if s.Signal == "input.work" && s.Operation == "query_pattern" {
+		s.Operation = "mongo_regex"
+	}
 	if s.Signal == "dependency.gate" {
 		m.labelsMu.RLock()
 		label, known := m.dependencyLabels[s.Operation]

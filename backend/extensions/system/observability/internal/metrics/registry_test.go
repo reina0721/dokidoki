@@ -216,7 +216,7 @@ func TestAllDeclaredMetricCombinations(t *testing.T) {
 		{"admission.rate", "login register mail signing", "allowed would_rate rate would_concurrency concurrency canceled"},
 		{"admission.origin", "login register mail signing credentials guarded secrets", "trusted absent would_cross cross"},
 		{"bcrypt.work", "hash compare", "ok mismatch error canceled timeout busy"},
-		{"input.work", "regexp dto stored_regex page mongo_regex", "within over unknown"},
+		{"input.work", "regexp dto stored_regex page query_pattern", "within over unknown"},
 		{"audit.delivery", "persist", "confirmed queued capacity unconfirmed staged"},
 		{"audit.replay", "replay", "confirmed error"},
 		{"http.drain", "shutdown", "timeout"},

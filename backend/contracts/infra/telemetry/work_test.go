@@ -39,7 +39,7 @@ func TestWorkWindowAndCompletedQueryBudget(t *testing.T) {
 		want string
 	}{{context.Background(), nil, "unknown"}, {ctx, nil, "within"}, {ctx, context.Canceled, "unknown"}, {past, context.DeadlineExceeded, "over"}} {
 		RecordQueryWork(tc.ctx, o, time.Now().Add(-time.Millisecond), tc.err)
-		if s := o.sample; s.Signal != "input.work" || s.Operation != "mongo_regex" || s.Outcome != tc.want || s.Duration < time.Millisecond {
+		if s := o.sample; s.Signal != "input.work" || s.Operation != "query_pattern" || s.Outcome != tc.want || s.Duration < time.Millisecond {
 			t.Fatal(s)
 		}
 	}

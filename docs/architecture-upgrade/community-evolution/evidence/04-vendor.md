@@ -27,6 +27,10 @@
 
 完整发行中，第一笔搜索持有配额时第二笔保持原失败正文，只发一次上游请求，readiness 独立成功；放开后正常搜索恢复。私有指标也从原客户端搜索路径实测得到原先的 elasticvideo/ok 样本。完整发行的构造函数另经捕获工厂核对，五个集成分别把自身用途、旧标签与不同的非零并发值交给所选提供者，各只调用一次。签名、上传、SMTP、AWS 和索引各叶还通过本地上游及取消测试。[真实搜索并发](../../../../backend/tests/compat/dependency_policy_test.go) · [真实指标抓取](../../../../backend/tests/compat/search_observation_test.go)
 
+## 查询工作量的兼容指标
+
+公共 observer 对标签搜索、RBAC 列表过滤和历史标题过滤均收到 `input.work/query_pattern`。私有 Prometheus 注册表接收通过白名单校验的样本后，把该用途映射到已部署的 `operation="mongo_regex"`。同一请求只向旧计数器与耗时直方图各记录一次。真实站点逐条触发三种查询，经私有端点抓取后，两族观测数都由 0 依次增加至 1、2、3，未出现额外的 query_pattern 序列。公共 observer 单测覆盖 within、over、unknown 和取消。原始记录为 `vendor-query-metrics.log`。现有 input.work 告警与看板是旧标签读者；其查询迁用覆盖两种命名的匹配式并经过至少一个并行部署/回滚窗口后，才可在遥测命名下一主版本 v2 取消映射。[公共样本](../../../../backend/contracts/infra/telemetry/work.go) · [私有指标出口](../../../../backend/extensions/system/observability/internal/metrics/registry.go) · [三个真实仓储及双指标断言](../../../../backend/tests/compat/query_work_metrics_test.go)
+
 ## 生产复验记录
 
 在已签批次 3 和私有控制候选 `cf4c4f3132f77a3e0d13bd8601fbe29b29a2f40c` 之上合并。六个发行的 generate/check 共 12 项通过。归档基线 `5f7e3ede6059fa7c60e06346f8309b4141f2bb7c` 的独立预演，也覆盖全部五个网络适配器与真实 HTTP。
