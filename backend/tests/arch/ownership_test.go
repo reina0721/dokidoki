@@ -14,6 +14,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/reina0721/dokidoki/backend/contracts/spi"
+	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 )
 
 type ownershipUse struct{ Owner, File string }
@@ -94,15 +97,16 @@ func TestSelectedResourceOwnership(t *testing.T) {
 	root := projectRoot(t)
 	selected := selectedLeaves(t, root, "serverfull")
 	collections := map[string]ownershipUse{}
+	readers := map[string][]ownershipUse{}
 	configKey := regexp.MustCompile("^[A-Z][A-Z0-9_]+$")
 	for owner := range selected {
-		var manifest struct{ Units []struct{ Config []string } }
-		data, err := os.ReadFile(filepath.Join(root, owner, "extension.json"))
-		if err != nil {
+		var manifest spi.Manifest
+		if err := manifestfile.Read(filepath.Join(root, owner, "extension.json"), &manifest); err != nil {
 			t.Fatal(err)
 		}
-		if err = json.Unmarshal(data, &manifest); err != nil {
-			t.Fatal(err)
+		var proven map[string][]string
+		if independentProjection(manifest) {
+			proven = projectionReads(t, root, owner)
 		}
 		keys := map[string]bool{}
 		for _, unit := range manifest.Units {
@@ -110,7 +114,7 @@ func TestSelectedResourceOwnership(t *testing.T) {
 				keys[key] = true
 			}
 		}
-		err = fs.WalkDir(os.DirFS(root), owner, func(file string, d fs.DirEntry, err error) error {
+		err := fs.WalkDir(os.DirFS(root), owner, func(file string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
 			}
@@ -153,10 +157,19 @@ func TestSelectedResourceOwnership(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				pos := set.Position(lit.Pos()).String()
+				pos := set.PositionFor(lit.Pos(), false).String()
 				if fn.Sel.Name == "Lookup" {
 					if (configKey.MatchString(name) || strings.Contains(name, "*")) && !keys[name] {
 						t.Error(architectureDiagnostic(pos, name, "declare the configuration input in backend/"+owner+"/extension.json"))
+					}
+					return true
+				}
+				if names, ok := proven[pos]; ok {
+					for _, resource := range names {
+						use := ownershipUse{owner, file}
+						if !slices.Contains(readers[resource], use) {
+							readers[resource] = append(readers[resource], use)
+						}
 					}
 					return true
 				}
@@ -197,4 +210,5 @@ func TestSelectedResourceOwnership(t *testing.T) {
 		}
 	}
 	writeMatrixEvidence(t, "collection-owners", collections)
+	writeMatrixEvidence(t, "collection-readers", readers)
 }
