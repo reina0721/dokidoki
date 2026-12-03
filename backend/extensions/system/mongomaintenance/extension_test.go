@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
@@ -26,7 +27,7 @@ func (c *capture) Add(u host.Unit) error { c.unit = u; return c.err }
 
 func TestRegistrationSealsOnlySelectedOwnersBeforeStart(t *testing.T) {
 	scope := NewReports()
-	selection := port.Retention{ID: "owner", Views: []port.RetentionView{{Name: "redacted", Counts: port.Flags("present")}}}
+	selection := port.Retention{ID: "owner", Version: 1, Count: func(context.Context, time.Time) ([]port.Tally, error) { return nil, nil }}
 	if err := scope.AddReport(selection); err != nil {
 		t.Fatal(err)
 	}

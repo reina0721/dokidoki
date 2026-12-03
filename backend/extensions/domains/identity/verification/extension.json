@@ -14,8 +14,27 @@
       "id": "domains.verification.retention",
       "register": "RegisterRetention",
       "load": "LoadRetention",
-      "config": ["MONGO_MAINTENANCE_MODE", "MONGO_MAINTENANCE_REPORT", "GENERAL_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS", "GENERAL_2FA_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS"],
-      "contributes": [{"to": "in.Reports", "slot": "mongo.retention-reports", "major": 1, "ids": ["verification"]}]
+      "config": [
+        "GENERAL_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS",
+        "GENERAL_2FA_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS"
+      ],
+      "contributes": [
+        {
+          "to": "in.Reports",
+          "slot": "maintenance.retention",
+          "major": 1,
+          "ids": [
+            "verification"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.maintenance-reader",
+          "range": "1.0",
+          "to": "in.Reader"
+        }
+      ]
     },
     {
       "settings": "in.Settings",

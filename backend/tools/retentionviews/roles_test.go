@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
 	"github.com/reina0721/dokidoki/backend/extensions/catalog/datamaintain"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
@@ -41,8 +40,11 @@ func TestMaintenanceChild(t *testing.T) {
 type result struct {
 	Mode      string
 	Failure   string
-	Retention []port.Count
-	AsOf      time.Time
+	Retention []struct {
+		Owner, View, Class string
+		Count              int64
+	}
+	AsOf time.Time
 }
 
 func command(t *testing.T, uri, owner string, want int) result {

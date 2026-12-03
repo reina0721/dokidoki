@@ -13,12 +13,19 @@
       "register": "RegisterRetention",
       "contributes": [
         {
-          "slot": "mongo.retention-reports",
+          "to": "in.Reports",
+          "slot": "maintenance.retention",
           "major": 1,
           "ids": [
             "comments"
-          ],
-          "to": "out"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.maintenance-reader",
+          "range": "1.0",
+          "to": "in.Reader"
         }
       ]
     },

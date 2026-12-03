@@ -85,13 +85,9 @@ func Load(ctx context.Context, s configport.Section) (Verification, error) {
 		{"TOTP_MAX_ADDITIONAL_WINDOWS", &maxWindow, math.MaxInt},
 		{"GENERAL_2FA_TOTP_VERIFICATION_CODE_MAX_VERIFIER_COOLINGDOWN_MILLISECONDS", &in.TOTPLockMillis, maxMillis},
 	} {
-		v, ok := s.Lookup(field.key)
-		if !ok || v == "" {
-			continue
-		}
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 0 || int64(n) > field.max {
-			return Verification{}, &configport.FieldError{Field: field.key}
+		n, err := readLimit(s, field.key, field.max)
+		if err != nil {
+			return Verification{}, err
 		}
 		*field.dest = n
 	}
@@ -100,4 +96,34 @@ func Load(ctx context.Context, s configport.Section) (Verification, error) {
 		return Verification{}, &configport.FieldError{Field: "TOTP_ADDITIONAL_WINDOWS"}
 	}
 	return cfg, nil
+}
+
+func readLimit(s configport.Section, key string, max int64) (int, error) {
+	value, ok := s.Lookup(key)
+	if !ok || value == "" {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(value)
+	if err != nil || n < 0 || int64(n) > max {
+		return 0, &configport.FieldError{Field: key}
+	}
+	return n, nil
+}
+
+// RetentionTTLs borrows only the two settings governing persisted challenge expiry.
+func RetentionTTLs(ctx context.Context, s configport.Section) (time.Duration, time.Duration, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, 0, err
+	}
+	limit := int64(math.MaxInt64 / int64(time.Millisecond))
+	general, err := readLimit(s, "GENERAL_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS", limit)
+	if err != nil {
+		return 0, 0, err
+	}
+	factor, err := readLimit(s, "GENERAL_2FA_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS", limit)
+	if err != nil {
+		return 0, 0, err
+	}
+	applied := Verification{Email: CodeLimits{TTL: time.Duration(general) * time.Millisecond}, FactorEmail: CodeLimits{TTL: time.Duration(factor) * time.Millisecond}}.WithDefaults()
+	return applied.Email.TTL, applied.FactorEmail.TTL, nil
 }

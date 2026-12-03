@@ -11,7 +11,23 @@
     {
       "id": "domains.accounts.retention",
       "register": "RegisterRetention",
-      "contributes": [{"to": "out", "slot": "mongo.retention-reports", "major": 1, "ids": ["accounts"]}]
+      "contributes": [
+        {
+          "to": "in.Reports",
+          "slot": "maintenance.retention",
+          "major": 1,
+          "ids": [
+            "accounts"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.maintenance-reader",
+          "range": "1.0",
+          "to": "in.Reader"
+        }
+      ]
     },
     {
       "settings": "in.Settings",

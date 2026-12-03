@@ -18,6 +18,19 @@ type Register func(*Scope) error
 type LoadConfig func(context.Context, []string) (map[string]string, error)
 type SectionLoader func(context.Context, configport.Section) (Register, error)
 
+type ownedSection struct {
+	sectionValues
+	owner string
+	keys  []string
+}
+
+func (s ownedSection) InvalidField(field string) error {
+	if !slices.Contains(s.keys, field) {
+		field = ""
+	}
+	return configurationError{owner: s.owner, field: field}
+}
+
 type sectionValues map[string]string
 
 func (s sectionValues) Lookup(key string) (string, bool) {
@@ -277,7 +290,7 @@ func build(ctx context.Context, c Catalog, r Resolution, load LoadConfig) (host.
 		if d.Load != "" {
 			prepared, err := invoke(func() (Register, error) {
 				if typed := c.SectionLoaders[id]; typed != nil {
-					return typed(ctx, section)
+					return typed(ctx, ownedSection{sectionValues: section, owner: id, keys: d.Config})
 				}
 				return c.Loaders[id](ctx)
 			})
@@ -300,6 +313,9 @@ func build(ctx context.Context, c Catalog, r Resolution, load LoadConfig) (host.
 		}
 		s := views[id]
 		if _, err := invoke(func() (struct{}, error) { return struct{}{}, bindings[id](s) }); err != nil {
+			if failure, ok := err.(configurationError); ok {
+				return host.Plan{}, failure
+			}
 			return host.Plan{}, fmt.Errorf("register unit %s: %w", id, err)
 		}
 		unit, err := s.finish()

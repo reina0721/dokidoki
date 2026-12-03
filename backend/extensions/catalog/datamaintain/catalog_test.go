@@ -16,7 +16,7 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(g.Units) != 22 {
+	if len(g.Units) != 23 {
 		t.Fatalf("unexpected maintenance selection %d", len(g.Units))
 	}
 	run := "system.mongomaintenance.run"
@@ -34,7 +34,7 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 				indexes = append(indexes, entry.IDs...)
 			case "mongo.repairs":
 				repairs = append(repairs, entry.IDs...)
-			case "mongo.retention-reports":
+			case "maintenance.retention":
 				reports = append(reports, entry.IDs...)
 			default:
 				t.Fatal("unexpected side effect contribution", entry.Slot)

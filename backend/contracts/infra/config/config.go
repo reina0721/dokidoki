@@ -19,3 +19,12 @@ type Watcher interface {
 type FieldError struct{ Field string }
 
 func (e *FieldError) Error() string { return "invalid configuration field " + e.Field }
+
+// InvalidField preserves the issuing section's owner for validation deferred
+// until a configured operation is selected. The host checks the declared keys.
+func InvalidField(s Section, field string) error {
+	if scoped, ok := s.(interface{ InvalidField(string) error }); ok {
+		return scoped.InvalidField(field)
+	}
+	return &FieldError{Field: field}
+}

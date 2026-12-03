@@ -3,7 +3,6 @@
 5	contracts/infra/maintenance/index.go	Index	public storage layout	Collection, Keys
 5	contracts/infra/maintenance/repair.go	Repair	public storage layout	Sources
 5	contracts/infra/maintenance/repair.go	Source	public storage layout	Collection
-5	contracts/infra/maintenance/retention.go	Flags	database field expression	$ + field
 5	contracts/infra/naturalkey/digest.go	Provider	driver-shaped identity	StableDocumentID
 5	contracts/infra/naturalkey/digest.go	Resolve	driver-shaped identity	StableDocumentID
 5	extensions/domains/community/feedgroups/extension.json	domains.feedgroups.http	storage transition consumer	mongo.stable-key
@@ -270,8 +269,6 @@
 6	extensions/domains/identity/verification/mail_binding.go	BindReliableMail	native signature	go.mongodb.org/mongo-driver/v2/bson.ObjectID, go.mongodb.org/mongo-driver/v2/mongo.Database
 6	extensions/domains/identity/verification/mail_binding.go	MailInputs	native signature	go.mongodb.org/mongo-driver/v2/bson.ObjectID, go.mongodb.org/mongo-driver/v2/mongo.Database
 6	extensions/domains/identity/verification/mail_binding.go	bindMail	native signature	go.mongodb.org/mongo-driver/v2/bson.ObjectID, go.mongodb.org/mongo-driver/v2/mongo.Database
-6	extensions/domains/identity/verification/retention.go	challengeCounts	native use	go.mongodb.org/mongo-driver/v2/bson.A, go.mongodb.org/mongo-driver/v2/bson.M
-6	extensions/domains/identity/verification/retention.go	challengeCounts	query operator	$and, $or
 6	extensions/domains/library/favorites/extension.go	BindPolicyHTTP	native signature	go.mongodb.org/mongo-driver/v2/bson.A, go.mongodb.org/mongo-driver/v2/mongo.Collection, go.mongodb.org/mongo-driver/v2/mongo.Database, go.mongodb.org/mongo-driver/v2/mongo/options.AggregateOptionsBuilder, go.mongodb.org/mongo-driver/v2/mongo/options.Lister
 6	extensions/domains/library/favorites/extension.go	BindSourcesHTTP	native signature	go.mongodb.org/mongo-driver/v2/bson.A, go.mongodb.org/mongo-driver/v2/mongo.Collection, go.mongodb.org/mongo-driver/v2/mongo.Database, go.mongodb.org/mongo-driver/v2/mongo/options.AggregateOptionsBuilder, go.mongodb.org/mongo-driver/v2/mongo/options.Lister
 6	extensions/domains/library/favorites/extension.go	Database	native signature	go.mongodb.org/mongo-driver/v2/mongo.Database

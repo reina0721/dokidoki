@@ -45,7 +45,7 @@
           "to": "in.Repairs"
         },
         {
-          "slot": "mongo.retention-reports",
+          "slot": "maintenance.retention",
           "major": 1,
           "factory": "NewReports",
           "method": "AddReport",

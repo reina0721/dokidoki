@@ -50,7 +50,7 @@ type report struct {
 	Mode        string               `json:"mode"`
 	Inspections *[]port.Finding      `json:"inspections,omitempty"`
 	AsOf        *time.Time           `json:"asOf,omitempty"`
-	Retention   *[]port.Count        `json:"retention,omitempty"`
+	Retention   *[]count             `json:"retention,omitempty"`
 	Repairs     *[]port.RepairResult `json:"repairs,omitempty"`
 }
 
@@ -64,6 +64,15 @@ func Job(cfg Settings, handle database, tx transaction.Transactor, inspections *
 		reportList = slices.DeleteFunc(reportList, func(r port.Retention) bool { return r.ID != cfg.Report })
 		if len(reportList) == 0 {
 			return host.Unit{}, &config.FieldError{Field: "MONGO_MAINTENANCE_REPORT"}
+		}
+	}
+	if cfg.Mode == "retention" {
+		for _, r := range reportList {
+			if r.Validate != nil {
+				if err := r.Validate(); err != nil {
+					return host.Unit{}, err
+				}
+			}
 		}
 	}
 	if cfg.Repair != "" {
@@ -89,8 +98,8 @@ func Job(cfg Settings, handle database, tx transaction.Transactor, inspections *
 			r.Inspections = &found
 		} else if cfg.Mode == "retention" {
 			asOf := time.Now()
-			var counts []port.Count
-			counts, err = retention(ctx, db, reportList, asOf)
+			var counts []count
+			counts, err = retention(ctx, reportList, asOf)
 			r.AsOf = &asOf
 			if err == nil {
 				r.Retention = &counts

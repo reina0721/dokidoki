@@ -310,3 +310,20 @@ func TestSectionsComeFromOneSnapshotBeforeAnyConstructor(t *testing.T) {
 		})
 	}
 }
+
+func TestDeferredValidationCanIdentifyOnlyTheIssuingSectionsDeclaredFields(t *testing.T) {
+	d := spi.Declaration{ID: "kit.report", Load: "Prepare", Config: []string{"HOURS"}}
+	for _, tc := range []struct{ input, field string }{{"HOURS", "HOURS"}, {"undeclared-private", ""}} {
+		c := catalog(d)
+		c.Bindings = nil
+		c.SectionLoaders = map[string]assemble.SectionLoader{d.ID: func(_ context.Context, section configport.Section) (assemble.Register, error) {
+			failure := configport.InvalidField(section, tc.input)
+			return func(*assemble.Scope) error { return failure }, nil
+		}}
+		_, err := assemble.Build(t.Context(), c, func(context.Context, []string) (map[string]string, error) { return nil, nil })
+		owner, field, ok := assemble.ConfigurationLocation(err)
+		if err == nil || !ok || owner != d.ID || field != tc.field || strings.Contains(err.Error(), "undeclared-private") {
+			t.Fatalf("unexpected deferred configuration location: %v", err)
+		}
+	}
+}

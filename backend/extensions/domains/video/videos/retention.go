@@ -1,9 +1,15 @@
 package videos
 
-import "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
+import (
+	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
+	native "github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/mongo/maintenance"
+)
 
-func RegisterRetention(out maintenance.RetentionSink) error {
-	return out.AddReport(maintenance.Retention{ID: "videos", Views: []maintenance.RetentionView{
-		{Name: "retention-videos-archive", Counts: maintenance.Flags("numericId", "operatorPresent", "operatorUidNumeric", "editTimeNumeric", "contentPresent")},
-	}})
+type RetentionInputs struct {
+	Reader  native.Counter
+	Reports port.RetentionSink
+}
+
+func RegisterRetention(in RetentionInputs) error {
+	return in.Reports.AddReport(native.Retention(in.Reader))
 }

@@ -5,6 +5,24 @@
   "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
   "units": [
     {
+      "id": "system.mongo.maintenance-reader",
+      "register": "BindMaintenanceReader",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "mongo.maintenance-reader",
+          "version": "1.0.0",
+          "from": "reader"
+        }
+      ]
+    },
+    {
       "id": "system.mongo.pool",
       "register": "RegisterPool",
       "load": "Load",
