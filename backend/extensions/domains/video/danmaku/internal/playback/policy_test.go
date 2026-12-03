@@ -33,35 +33,35 @@ func (p *posting) BlockRelations(_ context.Context, actor, target string, uid in
 func TestPostingRequiresActorAndVideoAuthorBeforeReadingBothBlockDirections(t *testing.T) {
 	f := &posting{uids: map[string]int64{"actor": 7, "author": 8}, author: "author", hidden: true}
 	s := Service{Accounts: f, Videos: f, Blocking: f}
-	id, msg := s.mayPost(t.Context(), 1.5, "unknown")
-	if id != 0 || msg != "弹幕发送失败，用户ID不存在" || !reflect.DeepEqual(f.calls, []string{"account:unknown"}) {
-		t.Fatal(id, msg, f.calls)
+	id, state := s.mayPost(t.Context(), 1.5, "unknown")
+	if id != 0 || state != ActorUnavailable || !reflect.DeepEqual(f.calls, []string{"account:unknown"}) {
+		t.Fatal(id, state, f.calls)
 	}
 	f.calls = nil
-	id, msg = s.mayPost(t.Context(), 1.5, "actor")
-	if id != 7 || msg != "" || !reflect.DeepEqual(f.calls, []string{"account:actor", "video", "account:author", "blocks:actor:author"}) {
-		t.Fatal(id, msg, f.calls)
+	id, state = s.mayPost(t.Context(), 1.5, "actor")
+	if id != 7 || state != MayPost || !reflect.DeepEqual(f.calls, []string{"account:actor", "video", "account:author", "blocks:actor:author"}) {
+		t.Fatal(id, state, f.calls)
 	}
 	f.blocked = true
 	f.reverse = true
-	_, msg = s.mayPost(t.Context(), 1.5, "actor")
-	if msg != "弹幕发送失败，用户被其他用户屏蔽" {
-		t.Fatal(msg)
+	_, state = s.mayPost(t.Context(), 1.5, "actor")
+	if state != BlockedByAuthor {
+		t.Fatal(state)
 	}
 	f.reverse = false
-	_, msg = s.mayPost(t.Context(), 1.5, "actor")
-	if msg != "弹幕发送失败，用户已屏蔽上传者" {
-		t.Fatal(msg)
+	_, state = s.mayPost(t.Context(), 1.5, "actor")
+	if state != AuthorBlocked {
+		t.Fatal(state)
 	}
 	f.err = errors.New("read")
-	_, msg = s.mayPost(t.Context(), 1.5, "actor")
-	if msg != "弹幕发送失败，检查视频是否被屏蔽失败" {
-		t.Fatal(msg)
+	_, state = s.mayPost(t.Context(), 1.5, "actor")
+	if state != RelationUnavailable {
+		t.Fatal(state)
 	}
 	f.author = "absent"
 	f.calls = nil
-	_, msg = s.mayPost(t.Context(), 1.5, "actor")
-	if msg != "弹幕发送失败，检查视频是否被屏蔽失败" || !reflect.DeepEqual(f.calls, []string{"account:actor", "video", "account:absent"}) {
-		t.Fatal(msg, f.calls)
+	_, state = s.mayPost(t.Context(), 1.5, "actor")
+	if state != AuthorUnavailable || !reflect.DeepEqual(f.calls, []string{"account:actor", "video", "account:absent"}) {
+		t.Fatal(state, f.calls)
 	}
 }

@@ -38,7 +38,7 @@ func Register(out transport.Routes, s playback.Service, v Validator, auth Guard,
 			codec.Write(w, Reply{Message: "弹幕发送失败，弹幕数据错误"})
 			return nil, false
 		}
-		return func() { codec.Write(w, Render(s.EmitDanmaku(r.Context(), actor.UUID, playback.Input(in)))) }, true
+		return func() { codec.Write(w, renderEmission(s.EmitDanmaku(r.Context(), actor.UUID, playback.Input(in)))) }, true
 	})
 	if err := out.AddRoute(transport.Route{ID: "POST " + emit, Method: "POST", Path: emit, OperationOwner: "danmaku", OperationName: "POST " + emit, Handle: transport.CookieMutation(handler)}); err != nil {
 		return err
@@ -54,6 +54,6 @@ func Register(out transport.Routes, s playback.Service, v Validator, auth Guard,
 		if !ok {
 			id = -1
 		}
-		codec.Write(w, Render(s.Danmaku(r.Context(), id, uid, c.BootstrapHint)))
+		codec.Write(w, renderListing(s.Danmaku(r.Context(), id, uid, c.BootstrapHint)))
 	})})
 }

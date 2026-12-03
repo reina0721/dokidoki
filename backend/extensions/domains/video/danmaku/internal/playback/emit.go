@@ -4,13 +4,13 @@ import (
 	"context"
 )
 
-func (s Service) EmitDanmaku(ctx context.Context, uuid string, in Input) Result {
-	uid, msg := s.mayPost(ctx, *in.VideoID, uuid)
-	if msg != "" {
-		return Result{Message: msg}
+func (s Service) EmitDanmaku(ctx context.Context, uuid string, in Input) Emission {
+	uid, state := s.mayPost(ctx, *in.VideoID, uuid)
+	if state != MayPost {
+		return Emission{State: state}
 	}
 	if err := s.Store.InsertDanmaku(ctx, uuid, uid, in); err != nil {
-		return Result{Message: "弹幕发送失败，存储弹幕数据失败"}
+		return Emission{State: InsertFailed}
 	}
-	return Result{Success: true, Message: "弹幕发送成功！", Danmaku: in}
+	return Emission{State: Sent, Input: in}
 }
