@@ -2,12 +2,11 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/profileprojection"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/videoprojection"
 	"github.com/reina0721/dokidoki/backend/tests/support/readplan"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
@@ -30,17 +29,26 @@ func TestHistoryReadCapacity(t *testing.T) {
 	if err := a.EnsureUniqueFields(f.Context, f.DB.Collection("user-infos"), "uid"); err != nil {
 		t.Fatal(err)
 	}
-	reader := Filter{Database: a, Docs: a, Profiles: profileprojection.New(t, a), Videos: videoprojection.History(t)}
+	reader := Filter{Database: a, Docs: a}
 	read := func(ctx context.Context) (readplan.Result, error) {
 		rows, err := reader.FilterBrowsingHistory(ctx, 0, "^review$")
-		return readplan.Result{Rows: rows}, err
+		if err != nil {
+			return readplan.Result{}, err
+		}
+		raw, err := json.Marshal(rows)
+		if err != nil {
+			return readplan.Result{}, err
+		}
+		var result readplan.Result
+		err = json.Unmarshal(raw, &result.Rows)
+		return result, err
 	}
 	old := f.Measure(t, "history.old", read)
 	if err := EnsureLookup(a)(f.Context, f.DB); err != nil {
 		t.Fatal(err)
 	}
 	current := f.Measure(t, "history.current", read)
-	if len(current.Rows) != 32 || current.Rows[0]["id"] != int32(993) {
+	if len(current.Rows) != 32 || current.Rows[0]["id"] != float64(993) {
 		t.Fatal("history order or number")
 	}
 	f.Compare(t, old, current, 1, 96, 100)

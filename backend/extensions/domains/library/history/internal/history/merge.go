@@ -2,8 +2,11 @@ package history
 
 import (
 	"context"
+	"encoding/json"
+
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/api"
 )
 
 type Outcome uint8
@@ -25,11 +28,11 @@ const (
 
 type MergeResult struct {
 	Outcome Outcome
-	Entry   map[string]any
+	Entry   json.RawMessage
 }
 type Listing struct {
 	Outcome Outcome
-	Entries []map[string]any
+	Entries []api.Card
 }
 
 type Subject = struct {
@@ -42,10 +45,10 @@ type Accounts interface {
 }
 type Validator interface{ ValidDTO(any, ...string) bool }
 type Merges interface {
-	MergeBrowsingHistory(context.Context, string, int64, string, string, *string, int64) (map[string]any, error)
+	MergeBrowsingHistory(context.Context, string, int64, string, string, *string, int64) (json.RawMessage, error)
 }
 type Filtering interface {
-	FilterBrowsingHistory(context.Context, int64, string) ([]map[string]any, error)
+	FilterBrowsingHistory(context.Context, int64, string) ([]api.Card, error)
 }
 type Service struct {
 	Clock      clock.Source

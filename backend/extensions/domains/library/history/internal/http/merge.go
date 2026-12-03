@@ -1,9 +1,10 @@
 package httpapi
 
 import (
+	"net/http"
+
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/history"
-	"net/http"
 )
 
 type JSON interface {
@@ -25,9 +26,15 @@ func (h Handlers) register(out transport.Routes, method, path string, handler ht
 	return out.AddRoute(transport.Route{ID: id, Method: method, Path: path, OperationOwner: "history", OperationName: id, Handle: handler})
 }
 func (h Handlers) Register(out transport.Routes) error {
-	if err := h.register(out, http.MethodPost, "/history/merge", h.Merge); err != nil {
+	if err := h.RegisterMerge(out); err != nil {
 		return err
 	}
+	return h.RegisterFilter(out)
+}
+func (h Handlers) RegisterMerge(out transport.Routes) error {
+	return h.register(out, http.MethodPost, "/history/merge", h.Merge)
+}
+func (h Handlers) RegisterFilter(out transport.Routes) error {
 	return h.register(out, http.MethodGet, "/history/filter", h.Filter)
 }
 func (h Handlers) Merge(w http.ResponseWriter, r *http.Request) {

@@ -31,6 +31,8 @@
     "domains.feedgroups.http",
     "domains.feedmongo.read",
     "domains.greeting.http",
+    "domains.history.filter",
+    "domains.history.filter-http",
     "domains.history.http",
     "domains.history.setup",
     "domains.history.watch",
