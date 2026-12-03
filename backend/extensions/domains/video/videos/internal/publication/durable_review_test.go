@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/indexrepair"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence/indexrepair"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/publication"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"

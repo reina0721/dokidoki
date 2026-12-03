@@ -22,6 +22,14 @@ func (v Reader) ExistsResult(ctx context.Context, id int64) (bool, error) {
 }
 
 func (v Reader) Detail(ctx context.Context, id int64) (map[string]any, error) {
+	row, found, err := v.FindDetail(ctx, id)
+	if err == nil && !found {
+		return nil, api.ErrNotFound
+	}
+	return row, err
+}
+
+func (v Reader) FindDetail(ctx context.Context, id int64) (map[string]any, bool, error) {
 	project := fields(cardFields + " videoPart uploaderUUID editDateTime videoCategory copyright videoTagList ensureOriginal pushToFeed")
 	author := bson.M{}
 	for _, name := range strings.Fields("uid username userNickname avatar userBannerImage signature") {
@@ -30,10 +38,10 @@ func (v Reader) Detail(ctx context.Context, id int64) (map[string]any, error) {
 	project["uploaderInfo"] = author
 	rows, err := v.rows(ctx, bson.A{bson.M{"$match": bson.M{"videoId": id, "pendingReview": false}}, bson.M{"$limit": 1}, v.Profiles.LookupByUUID("uploaderUUID", "author"), bson.M{"$unwind": "$author"}, bson.M{"$project": project}})
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if len(rows) == 0 {
-		return nil, api.ErrNotFound
+		return nil, false, nil
 	}
-	return rows[0], nil
+	return rows[0], true, nil
 }

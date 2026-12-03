@@ -1,45 +1,22 @@
 package publication
 
-import (
-	"context"
-	"encoding/json"
-	"errors"
-)
+import "github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
 
-type Submission struct {
-	Title                            string
-	Parts                            []Part
-	Image                            string
-	Duration                         float64
-	Description, Category, Copyright string
-	PushToFeed, EnsureOriginal       bool
-	Tags                             []TagSnapshot
-	OriginalAuthor, OriginalLink     *string
-	Now                              int64
-}
-
-type Change uint8
+type Submission = api.Submission
+type Change = api.Change
 
 const (
-	Approve Change = iota
-	Remove
-	Reconcile
+	Approve   = api.Approve
+	Remove    = api.Remove
+	Reconcile = api.Reconcile
 )
 
-type IndexSource struct {
-	Title, Description, Category, Tags json.RawMessage
-	EncodingError                      error
-}
-
-type ApplyIndex func(context.Context, IndexSource, bool) error
-
-type Store interface {
-	SaveVideoUpload(context.Context, int64, string, Submission) (int64, error)
-	ChangeIndex(context.Context, int64, int64, string, Change, ApplyIndex) (changed bool, err error)
-}
+type IndexSource = api.IndexSource
+type ApplyIndex = api.ApplyIndex
+type Store = api.PublicationStore
 
 var (
-	ErrActor   = errors.New("video actor missing")
-	ErrVideoID = errors.New("video ID unavailable")
-	ErrArchive = errors.New("could not save video archive")
+	ErrActor   = api.ErrActor
+	ErrVideoID = api.ErrVideoID
+	ErrArchive = api.ErrArchive
 )

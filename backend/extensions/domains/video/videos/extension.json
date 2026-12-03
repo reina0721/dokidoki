@@ -89,7 +89,7 @@
       "register": "RegisterRead",
       "provides": [
         {
-          "name": "videos.read",
+          "name": "videos.card-views",
           "version": "1.0.0",
           "from": "result"
         }
@@ -106,23 +106,18 @@
           "to": "in.Documents"
         },
         {
-          "name": "profiles.read",
+          "name": "blocking.content-policy",
           "range": "1.0",
-          "to": "in.Profiles"
-        },
-        {
-          "name": "blocking.visibility",
-          "range": "1.0",
-          "to": "in.Blocking"
+          "to": "in.Rules"
         }
       ]
     },
     {
       "id": "domains.videos.read-http",
-      "register": "BindTimedRead",
+      "register": "BindReadRoutes",
       "requires": [
         {
-          "name": "videos.read",
+          "name": "videos.card-views",
           "range": "1.0",
           "to": "in.Videos"
         },
@@ -137,7 +132,7 @@
           "to": "in.Following"
         },
         {
-          "name": "blocking.visibility",
+          "name": "blocking.relations",
           "range": "1.0",
           "to": "in.Blocking"
         },
@@ -199,41 +194,11 @@
     },
     {
       "id": "domains.videos.management-http",
-      "register": "BindReliableManagement",
+      "register": "BindManagementRoutes",
       "after": [
         "domains.videos.index-preparation"
       ],
       "requires": [
-        {
-          "name": "mongo.database",
-          "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "mongo.adapters",
-          "range": "1.0",
-          "to": "in.Documents"
-        },
-        {
-          "name": "transaction.within",
-          "range": "1.0",
-          "to": "in.Transactions"
-        },
-        {
-          "name": "accounts.subject",
-          "range": "1.0",
-          "to": "in.Accounts"
-        },
-        {
-          "name": "profiles.read",
-          "range": "1.0",
-          "to": "in.Profiles"
-        },
-        {
-          "name": "videos.read",
-          "range": "1.0",
-          "to": "in.ReviewQueue"
-        },
         {
           "name": "tags.snapshot",
           "range": "1.0",
@@ -287,6 +252,16 @@
           "name": "videos.index-intents",
           "range": "1.0",
           "to": "in.IndexIntents"
+        },
+        {
+          "name": "videos.card-views",
+          "range": "1.0",
+          "to": "in.ReviewQueue"
+        },
+        {
+          "name": "videos.publication",
+          "range": "1.0",
+          "to": "in.Writes"
         }
       ],
       "contributes": [
@@ -421,7 +396,27 @@
         {
           "name": "videos.index-intents",
           "version": "1.0.0",
-          "from": "result"
+          "from": "out.Publication"
+        },
+        {
+          "name": "videos.index-preparation",
+          "version": "1.0.0",
+          "from": "out.Prepare"
+        },
+        {
+          "name": "videos.index-claims",
+          "version": "1.0.0",
+          "from": "out.Work"
+        },
+        {
+          "name": "videos.index-operator",
+          "version": "1.0.0",
+          "from": "out.Operator"
+        },
+        {
+          "name": "videos.index-enrollment",
+          "version": "1.0.0",
+          "from": "out.Enroll"
         }
       ],
       "settings": "in.Settings",
@@ -432,7 +427,7 @@
       "register": "RegisterIndexPreparation",
       "requires": [
         {
-          "name": "videos.index-intents",
+          "name": "videos.index-preparation",
           "range": "1.0",
           "to": "in.IndexIntents"
         },
@@ -455,24 +450,19 @@
       ],
       "requires": [
         {
-          "name": "videos.index-intents",
+          "name": "videos.index-claims",
           "range": "1.0",
           "to": "in.IndexIntents"
         },
         {
-          "name": "mongo.database",
+          "name": "videos.index-inventory",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Inventory"
         },
         {
-          "name": "mongo.adapters",
+          "name": "videos.index-restorer",
           "range": "1.0",
-          "to": "in.Documents"
-        },
-        {
-          "name": "transaction.within",
-          "range": "1.0",
-          "to": "in.Transactions"
+          "to": "in.Restore"
         },
         {
           "name": "video-search.projection",
@@ -501,19 +491,120 @@
       ],
       "requires": [
         {
-          "name": "videos.index-intents",
+          "name": "videos.index-operator",
           "range": "1.0",
           "to": "in.IndexIntents"
         },
         {
-          "name": "mongo.database",
+          "name": "videos.index-inventory",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Inventory"
         }
       ],
       "unitSink": "in.Units",
       "settings": "in.Settings",
       "loadMode": "section"
+    },
+    {
+      "id": "domains.videos.publication",
+      "register": "BindWriter",
+      "provides": [
+        {
+          "name": "videos.publication",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Documents"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "accounts.subject",
+          "range": "1.0",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Clock"
+        },
+        {
+          "name": "profiles.uploader-check",
+          "range": "1.0",
+          "to": "in.Profiles"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.index-restorer",
+      "register": "BindRestorer",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Documents"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "video-search.projection",
+          "range": "1.0",
+          "to": "in.Index"
+        }
+      ],
+      "provides": [
+        {
+          "name": "videos.index-restorer",
+          "version": "1.0.0",
+          "from": "out"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.index-inventory",
+      "register": "BindInventory",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "videos.index-enrollment",
+          "range": "1.0",
+          "to": "in.Enrollment"
+        }
+      ],
+      "provides": [
+        {
+          "name": "videos.index-inventory",
+          "version": "1.0.0",
+          "from": "out"
+        }
+      ]
     }
   ]
 }

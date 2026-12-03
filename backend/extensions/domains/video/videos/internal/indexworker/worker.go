@@ -8,26 +8,25 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/indexrepair"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/indexstate"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
-type ledger interface {
+type Ledger interface {
 	Prepare(context.Context) error
 	LeaseDuration() time.Duration
-	Claim(context.Context) (indexrepair.Claim, bool, error)
-	Owns(context.Context, indexrepair.Claim) (bool, error)
+	Claim(context.Context) (indexstate.Claim, bool, error)
+	Owns(context.Context, indexstate.Claim) (bool, error)
 	Fence(context.Context, int64) error
-	Finish(context.Context, indexrepair.Claim) (bool, error)
-	Fail(context.Context, indexrepair.Claim, string) (bool, error)
+	Finish(context.Context, indexstate.Claim) (bool, error)
+	Fail(context.Context, indexstate.Claim, string) (bool, error)
 	Recheck(context.Context, int64) error
 }
 
-type restorer interface {
+type Restorer interface {
 	RestoreIndex(context.Context, int64, func(context.Context) error) error
 }
-type inventory interface {
+type PageReader interface {
 	Page(context.Context) (Page, error)
 }
 
@@ -35,9 +34,9 @@ var errLost = errors.New("video index repair claim superseded")
 
 type worker struct {
 	settings  Settings
-	ledger    ledger
-	restore   restorer
-	inventory inventory
+	ledger    Ledger
+	restore   Restorer
+	inventory PageReader
 	waiter    clock.Waiter
 
 	mu                  sync.Mutex
@@ -46,7 +45,7 @@ type worker struct {
 	drained             chan struct{}
 }
 
-func Unit(s Settings, l ledger, r restorer, inventory inventory, waiter clock.Waiter) (host.Unit, error) {
+func Unit(s Settings, l Ledger, r Restorer, inventory PageReader, waiter clock.Waiter) (host.Unit, error) {
 	if l == nil || r == nil || inventory == nil {
 		return host.Unit{}, errors.New("missing video index worker dependency")
 	}
@@ -142,7 +141,7 @@ func (w *worker) loop(ctx context.Context) error {
 	return ctx.Err()
 }
 
-func (w *worker) attempt(ctx context.Context, c indexrepair.Claim) error {
+func (w *worker) attempt(ctx context.Context, c indexstate.Claim) error {
 	call, cancel := context.WithTimeout(ctx, w.settings.AttemptTimeout)
 	touched := false
 	err := w.restore.RestoreIndex(call, c.ID, func(tx context.Context) error {
@@ -187,15 +186,19 @@ func (w *worker) attempt(ctx context.Context, c indexrepair.Claim) error {
 }
 
 func failure(err error, touched, expired bool) string {
-	var server mongo.ServerError
+	var reason interface {
+		error
+		IndexStorageFailure() string
+	}
+	classified := errors.As(err, &reason)
 	switch {
-	case errors.As(err, &server) && server.HasErrorLabel("UnknownTransactionCommitResult"):
+	case classified && reason.IndexStorageFailure() == "uncertain":
 		return "uncertain"
 	case expired || errors.Is(err, context.DeadlineExceeded):
 		return "timeout"
 	case errors.Is(err, context.Canceled):
 		return "canceled"
-	case !touched || server != nil || mongo.IsNetworkError(err):
+	case !touched || classified && reason.IndexStorageFailure() == "database":
 		return "database"
 	default:
 		return "upstream"

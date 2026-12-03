@@ -17,6 +17,8 @@ import (
 
 func TestProfileReaderSurvivesPhysicalRemoval(t *testing.T) { joinedViewReplacement(t, "profile") }
 
+func TestVideoReaderSurvivesPhysicalRemoval(t *testing.T) { joinedViewReplacement(t, "video") }
+
 func joinedViewReplacement(t *testing.T, model string) {
 	ctx, db := mongotest.MongoDatabase(t, 6*time.Minute)
 	f := platformCheckout(t, model+"-independent")

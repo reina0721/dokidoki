@@ -1,22 +1,10 @@
 package publication
 
-type TagName = struct {
-	ID                string
-	Name              string
-	IsDefault         *bool
-	IsOriginalTagName *bool
-}
-type TagLanguage = struct {
-	ID      string
-	Lang    string
-	TagName []TagName
-}
-type TagSnapshot = struct {
-	ID           string
-	TagID        int64
-	TagNameList  []TagLanguage
-	EditDateTime int64
-}
+import "github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
+
+type TagName = api.TagName
+type TagLanguage = api.TagLanguage
+type TagSnapshot = api.TagSnapshot
 type Snapshots interface{ Snapshot(TagSnapshot) TagSnapshot }
 
 type SubmittedName struct {

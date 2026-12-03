@@ -3,6 +3,7 @@
   "id": "videoindexops",
   "selected": [
     "domains.videos.index-intents",
+    "domains.videos.index-inventory",
     "domains.videos.index-ops",
     "system.config.source",
     "system.mongo.pool"

@@ -1,3 +1,5 @@
+//go:build !dokidoki_independent_store
+
 package videos
 
 import (
@@ -32,13 +34,13 @@ func TestDisabledIndexDoesNotRequireStorageAndRepairSettingsValidate(t *testing.
 		t.Fatal(err)
 	}
 	var units repairUnit
-	if err := RegisterIndexPreparation(IndexPreparationInputs{Units: &units, IndexIntents: ledger, Index: indexing(false)}); err != nil {
+	if err := RegisterIndexPreparation(IndexPreparationInputs{Units: &units, IndexIntents: ledger.Prepare, Index: indexing(false)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := units.u.Init(ctx, nil, nil); err != nil {
 		t.Fatal("disabled search used storage", err)
 	}
-	if err := RegisterIndexPreparation(IndexPreparationInputs{Units: &units, IndexIntents: ledger, Index: indexing(true)}); err != nil {
+	if err := RegisterIndexPreparation(IndexPreparationInputs{Units: &units, IndexIntents: ledger.Prepare, Index: indexing(true)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := units.u.Init(ctx, nil, nil); err == nil {

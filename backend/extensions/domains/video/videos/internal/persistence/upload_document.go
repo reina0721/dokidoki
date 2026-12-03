@@ -87,3 +87,5 @@ func uploadDocument(v publication.Submission) (bson.M, error) {
 	}
 	return doc, nil
 }
+
+func (Writer) NewPartID() string { return NewPartID() }

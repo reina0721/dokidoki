@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/indexrepair"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence/indexrepair"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/publication"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
@@ -69,7 +69,7 @@ func TestRealHostRetriesToManualAndReplayClearsBacklog(t *testing.T) {
 	}
 	remote := &index{fail: true, published: map[int64]bool{2: true, 3: true}}
 	svc := publication.Service{Writes: persistence.Writer{DB: a, Docs: a, Tx: a}, Index: remote}
-	u, err := Unit(Settings{Poll: 10 * time.Millisecond, AttemptTimeout: time.Second, InventoryInterval: time.Hour}, l, svc, Inventory{DB: a, Work: l}, nil)
+	u, err := Unit(Settings{Poll: 10 * time.Millisecond, AttemptTimeout: time.Second, InventoryInterval: time.Hour}, l, svc, indexrepair.Inventory{DB: a, Work: l}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestRealHostRetriesToManualAndReplayClearsBacklog(t *testing.T) {
 	runOps := func(s OpsSettings) report {
 		t.Helper()
 		out.Reset()
-		ops, err := Ops(s, l, Inventory{DB: a, Work: l}, &out)
+		ops, err := Ops(s, l, indexrepair.Inventory{DB: a, Work: l}, &out)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -145,7 +145,7 @@ func TestPeriodicInventoryRepairsUnregisteredAndLateEffects(t *testing.T) {
 	}
 	remote := &index{published: map[int64]bool{71: true}}
 	svc := publication.Service{Writes: persistence.Writer{DB: a, Docs: a, Tx: a}, Index: remote}
-	u, err := Unit(Settings{Poll: time.Millisecond * 5, AttemptTimeout: time.Second, InventoryInterval: time.Millisecond * 25}, l, svc, Inventory{DB: a, Work: l}, nil)
+	u, err := Unit(Settings{Poll: time.Millisecond * 5, AttemptTimeout: time.Second, InventoryInterval: time.Millisecond * 25}, l, svc, indexrepair.Inventory{DB: a, Work: l}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +262,7 @@ func TestQuiesceCancelsInFlightAndLeavesClaimForTakeover(t *testing.T) {
 		<-release
 		return call.Err()
 	})
-	u, err := Unit(Settings{Poll: time.Millisecond, AttemptTimeout: 100 * time.Millisecond, InventoryInterval: time.Hour}, l, r, Inventory{DB: a, Work: l}, nil)
+	u, err := Unit(Settings{Poll: time.Millisecond, AttemptTimeout: 100 * time.Millisecond, InventoryInterval: time.Hour}, l, r, indexrepair.Inventory{DB: a, Work: l}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,7 +320,7 @@ func TestFailureReasons(t *testing.T) {
 		{unknown, true, false, "uncertain"}, {context.DeadlineExceeded, true, false, "timeout"}, {context.Canceled, false, false, "canceled"},
 		{errors.New("redacted"), false, false, "database"}, {errors.New("redacted"), true, true, "timeout"}, {errors.New("redacted"), true, false, "upstream"},
 	} {
-		if got := failure(x.err, x.touched, x.expired); got != x.want {
+		if got := failure(indexrepair.StorageFailure(x.err), x.touched, x.expired); got != x.want {
 			t.Error(got, x.want)
 		}
 	}

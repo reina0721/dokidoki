@@ -1,3 +1,5 @@
+//go:build !dokidoki_independent_store
+
 package videos
 
 import (
@@ -59,18 +61,17 @@ func RegisterProjections() (api.FeedSource, api.HistorySource, error) {
 }
 
 func RegisterSubject(database Database) (result api.PostingAuthor, bindErr error) {
-	return read.Authors{DB: database}, nil
+	return persistence.Authors{DB: database}, nil
 }
 
 type ReadInputs struct {
 	Database  Database
 	Documents Documents
-	Profiles  Profiles
-	Blocking  Blocking
+	Rules     persistence.ContentRules
 }
 
-func RegisterRead(in ReadInputs) (result api.Reader, bindErr error) {
-	return persistence.Reader{DB: in.Database, Docs: in.Documents, Profiles: in.Profiles, Blocking: in.Blocking}, nil
+func RegisterRead(in ReadInputs) (result api.Views, err error) {
+	return persistence.Reader{DB: in.Database, Docs: in.Documents, Profiles: persistence.ProfileJoins{}, Blocking: persistence.HomePolicy{Rules: in.Rules}}, nil
 }
 
 type Subjects = persistence.Accounts
@@ -134,9 +135,7 @@ type ManagementHTTPInputs struct {
 
 func BindReliableManagement(in ManagementHTTPInputs) error {
 	writes := persistence.Writer{Clock: in.Clock, IDs: persistence.VideoIDs{DB: in.Database}, DB: in.Database, Docs: in.Documents, Tx: in.Transactions, Accounts: in.Accounts, Profiles: in.Profiles}
-	service := publication.Service{Intents: in.IndexIntents, Clock: in.Clock, Writes: writes, Queue: in.ReviewQueue, Index: in.Index, Validation: in.Validation, Tags: in.Tags, NewPartID: persistence.NewPartID, Log: in.Logger}
-	service.Audit = in.Audit
-	return (httpapi.ManagementHandlers{Service: service, Guard: in.Guard, Cookies: in.Cookies, JSON: in.JSON}).Register(in.Routes)
+	return BindManagementRoutes(ManagementInputs{Writes: writes, Routes: in.Routes, ReviewQueue: in.ReviewQueue, Tags: in.Tags, Index: in.Index, Validation: in.Validation, Logger: in.Logger, Guard: in.Guard, Cookies: in.Cookies, JSON: in.JSON, Audit: in.Audit, Clock: in.Clock, IndexIntents: in.IndexIntents})
 }
 
 // These registration signatures are used by applications built before clock and entropy injection.
@@ -233,4 +232,37 @@ func BindManagementSources(routes transport.Routes, db Database, docs Documents,
 	writes := persistence.Writer{Clock: source, IDs: sequence, DB: db, Docs: docs, Tx: tx, Accounts: accounts, Profiles: profiles}
 	service := publication.Service{Clock: source, Writes: writes, Queue: queue, Index: legacyProjection(index), Validation: validator, Tags: tags, NewPartID: persistence.NewPartID, Log: log, Audit: recorder}
 	return (httpapi.ManagementHandlers{Service: service, Guard: guard, Cookies: cookies, JSON: codec}).Register(routes)
+}
+
+type WriterInputs struct {
+	Database     Database
+	Documents    Documents
+	Transactions transaction.Transactor
+	Accounts     Subjects
+	Profiles     interface {
+		HasUploader(context.Context, string) (bool, error)
+	}
+	Clock clock.Source
+}
+
+func BindWriter(in WriterInputs) (result api.Publication, err error) {
+	w := persistence.Writer{Clock: in.Clock, IDs: persistence.VideoIDs{DB: in.Database}, DB: in.Database, Docs: in.Documents, Tx: in.Transactions, Accounts: in.Accounts, Profiles: uploaderPresence{in.Profiles}}
+	return struct{ api.Publication }{w}, nil
+}
+
+type uploaderPresence struct {
+	source interface {
+		HasUploader(context.Context, string) (bool, error)
+	}
+}
+
+func (p uploaderPresence) CheckUploader(ctx context.Context, uuid string) error {
+	found, err := p.source.HasUploader(ctx, uuid)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return api.ErrNotFound
+	}
+	return nil
 }

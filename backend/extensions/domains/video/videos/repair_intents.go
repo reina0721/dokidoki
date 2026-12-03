@@ -1,3 +1,5 @@
+//go:build !dokidoki_independent_store
+
 package videos
 
 import (
@@ -6,14 +8,11 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
-	"github.com/reina0721/dokidoki/backend/contracts/spi"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/indexrepair"
-	"github.com/reina0721/dokidoki/backend/kernel/host"
+
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence/indexrepair"
 )
 
-type RepairLedger = indexrepair.Ledger
 type RepairSettings = indexrepair.Settings
-type IndexEnabled interface{ Enabled() bool }
 
 func LoadIndexIntents(ctx context.Context, section config.Section) (RepairSettings, error) {
 	cfg := indexrepair.Defaults()
@@ -54,24 +53,15 @@ type IndexIntentsInputs struct {
 	Database Database
 }
 
-func RegisterIndexIntents(in IndexIntentsInputs) (result *RepairLedger, bindErr error) {
-	return indexrepair.New(in.Database, in.Settings), nil
+type RepairOutputs struct {
+	Publication PublicationIntents
+	Prepare     Preparation
+	Work        IndexClaims
+	Operator    IndexOperator
+	Enroll      IndexEnrollment
 }
 
-type IndexPreparationInputs struct {
-	Units        spi.UnitSink
-	IndexIntents *RepairLedger
-	Index        IndexEnabled
-}
-
-func RegisterIndexPreparation(in IndexPreparationInputs) error {
-	ledger := in.IndexIntents
-	index := in.Index
-
-	return in.Units.Add(host.Unit{ID: "domains.videos.index-preparation", Init: func(ctx context.Context, _ host.ResourceScope, _ host.TaskScope) error {
-		if index == nil || !index.Enabled() {
-			return nil
-		}
-		return ledger.PrepareStorage(ctx)
-	}})
+func RegisterIndexIntents(in IndexIntentsInputs) (out RepairOutputs, err error) {
+	l := indexrepair.New(in.Database, in.Settings)
+	return RepairOutputs{struct{ PublicationIntents }{l}, struct{ Preparation }{l}, struct{ IndexClaims }{l}, struct{ IndexOperator }{l}, struct{ IndexEnrollment }{l}}, nil
 }

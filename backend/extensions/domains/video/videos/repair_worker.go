@@ -7,10 +7,10 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
+
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/indexworker"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence"
+
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/publication"
 )
 
@@ -24,20 +24,18 @@ func LoadIndexWorker(ctx context.Context, section config.Section) (IndexWorkerSe
 type IndexWorkerInputs struct {
 	Units        spi.UnitSink
 	Settings     IndexWorkerSettings
-	IndexIntents *RepairLedger
-	Database     Database
-	Documents    Documents
-	Transactions transaction.Transactor
+	IndexIntents IndexClaims
+	Inventory    indexworker.PageReader
+	Restore      IndexRestorer
 	Index        publication.Index
 	Wait         clock.Waiter
 }
 
 func BindIndexWorker(in IndexWorkerInputs) error {
-	if in.IndexIntents == nil || in.Database == nil || in.Documents == nil || in.Transactions == nil || in.Index == nil || !in.Index.Enabled() {
+	if in.IndexIntents == nil || in.Inventory == nil || in.Restore == nil || in.Index == nil || !in.Index.Enabled() {
 		return errors.New("video index worker dependencies unavailable")
 	}
-	restore := publication.Service{Writes: persistence.Writer{DB: in.Database, Docs: in.Documents, Tx: in.Transactions}, Index: in.Index}
-	unit, err := indexworker.Unit(in.Settings, in.IndexIntents, restore, indexworker.Inventory{DB: in.Database, Work: in.IndexIntents}, in.Wait)
+	unit, err := indexworker.Unit(in.Settings, in.IndexIntents, in.Restore, in.Inventory, in.Wait)
 	if err != nil {
 		return err
 	}
@@ -51,15 +49,15 @@ func LoadIndexOps(ctx context.Context, section config.Section) (IndexOpsSettings
 type IndexOpsInputs struct {
 	Units        spi.UnitSink
 	Settings     IndexOpsSettings
-	IndexIntents *RepairLedger
-	Database     Database
+	IndexIntents IndexOperator
+	Inventory    IndexInventory
 }
 
 func BindIndexOps(in IndexOpsInputs) error {
-	if in.IndexIntents == nil || in.Database == nil {
+	if in.IndexIntents == nil || in.Inventory == nil {
 		return errors.New("video index operator dependencies unavailable")
 	}
-	unit, err := indexworker.Ops(in.Settings, in.IndexIntents, indexworker.Inventory{DB: in.Database, Work: in.IndexIntents}, os.Stdout)
+	unit, err := indexworker.Ops(in.Settings, in.IndexIntents, in.Inventory, os.Stdout)
 	if err != nil {
 		return err
 	}

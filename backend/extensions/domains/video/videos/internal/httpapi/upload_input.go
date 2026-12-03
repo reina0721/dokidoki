@@ -1,11 +1,52 @@
 package httpapi
 
 import (
+	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/publication"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 // The wire accepts the driver's historical ObjectID JSON spelling, including embedded IDs from prior searches.
+type uploadID [12]byte
+
+func (id *uploadID) UnmarshalJSON(data []byte) error {
+	if string(data) == "null" {
+		return nil
+	}
+	var text string
+	switch {
+	case len(data) >= 2 && data[0] == '"':
+		text = string(data[1 : len(data)-1])
+		if text == "" {
+			return nil
+		}
+	case len(data) == len(id):
+		copy(id[:], data)
+		return nil
+	default:
+		var extended struct {
+			ID *string `json:"$oid"`
+		}
+		if err := json.Unmarshal(data, &extended); err != nil {
+			return err
+		}
+		if extended.ID == nil {
+			return errors.New("missing upload ID")
+		}
+		text = *extended.ID
+	}
+	if len(text) != 24 {
+		return errors.New("invalid upload ID length")
+	}
+	var value uploadID
+	if _, err := hex.Decode(value[:], []byte(text)); err != nil {
+		return err
+	}
+	*id = value
+	return nil
+}
+
 type uploadInput struct {
 	Title          string      `json:"title"`
 	Parts          []partInput `json:"videoPart"`
@@ -22,33 +63,33 @@ type uploadInput struct {
 	Tags           []tagInput  `json:"videoTagList"`
 }
 type partInput struct {
-	ObjectID *bson.ObjectID `json:"_id"`
-	ID       *float64       `json:"id"`
-	Title    string         `json:"videoPartTitle"`
-	Link     string         `json:"link"`
+	ObjectID *uploadID `json:"_id"`
+	ID       *float64  `json:"id"`
+	Title    string    `json:"videoPartTitle"`
+	Link     string    `json:"link"`
 }
 type tagInput struct {
-	ID        *bson.ObjectID  `json:"_id"`
+	ID        *uploadID       `json:"_id"`
 	TagID     *int64          `json:"tagId"`
 	Languages []languageInput `json:"tagNameList"`
 }
 type languageInput struct {
-	ID    *bson.ObjectID `json:"_id"`
-	Lang  string         `json:"lang"`
-	Names []nameInput    `json:"tagName"`
+	ID    *uploadID   `json:"_id"`
+	Lang  string      `json:"lang"`
+	Names []nameInput `json:"tagName"`
 }
 type nameInput struct {
-	Name              string         `json:"name"`
-	IsDefault         *bool          `json:"isDefault"`
-	IsOriginalTagName *bool          `json:"isOriginalTagName"`
-	ID                *bson.ObjectID `json:"_id"`
+	Name              string    `json:"name"`
+	IsDefault         *bool     `json:"isDefault"`
+	IsOriginalTagName *bool     `json:"isOriginalTagName"`
+	ID                *uploadID `json:"_id"`
 }
 
-func hexInput(id *bson.ObjectID) string {
+func hexInput(id *uploadID) string {
 	if id == nil {
 		return ""
 	}
-	return id.Hex()
+	return hex.EncodeToString(id[:])
 }
 func (w uploadInput) submission() publication.Input {
 	in := publication.Input{Title: w.Title, Image: w.Image, UploaderID: w.UploaderID, Duration: w.Duration,

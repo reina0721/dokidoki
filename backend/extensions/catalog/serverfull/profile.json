@@ -71,6 +71,7 @@
     "domains.videos.index-preparation",
     "domains.videos.management-http",
     "domains.videos.projections",
+    "domains.videos.publication",
     "domains.videos.read",
     "domains.videos.read-http",
     "domains.videos.setup",

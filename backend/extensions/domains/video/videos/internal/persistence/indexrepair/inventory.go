@@ -1,4 +1,4 @@
-package indexworker
+package indexrepair
 
 import (
 	"context"
@@ -6,7 +6,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/indexrepair"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/indexstate"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -18,20 +18,13 @@ import (
 const checkpointCollection = "video-index-repair-inventory"
 const pageSize = 64
 
-type Page struct {
-	Source        string
-	Examined      int
-	Submitted     int
-	Invalid       int
-	Advanced      bool
-	CycleComplete bool
-}
+type Page = indexstate.Page
 
 type enroller interface {
 	Enroll(context.Context, int64) error
 }
 type Inventory struct {
-	DB   indexrepair.Database
+	DB   Database
 	Work enroller
 }
 
@@ -42,14 +35,10 @@ type checkpoint struct {
 	AdvancedAt  time.Time `bson:"advancedAt"`
 }
 
-type Progress struct {
-	Source     string
-	Revision   int64
-	AdvancedAt *time.Time
-}
+type Progress = indexstate.Progress
 
 func sourceName(source int) string {
-	return [...]string{"videos", "removed-videos", indexrepair.WorkCollection}[source]
+	return [...]string{"videos", "removed-videos", WorkCollection}[source]
 }
 
 func (i Inventory) database() (*mongo.Database, error) {
@@ -126,7 +115,7 @@ func (i Inventory) Page(ctx context.Context) (Page, error) {
 	}
 	source := sourceName(p.Source)
 	field := "videoId"
-	isLedger := source == indexrepair.WorkCollection
+	isLedger := source == WorkCollection
 	if isLedger {
 		field = "_id"
 	}

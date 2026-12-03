@@ -1,6 +1,6 @@
 # 批次 14 · 视频索引恢复与回切
 
-审核和删除继续在原 HTTP 请求里核实身份、锁定视频、调用搜索服务并等待 Mongo 提交。每次真正发送索引写入前，视频域先以独立 Mongo 会话持久确认该视频 ID 的新一代修复记录。活动事务的锁与外部确认的记录分属两张集合。原事务回滚、提交结果未知、进程退出时，独立工作进程仍能找到待核对的键。已提交的 Mongo 视频状态决定最后发送的是原文档 ID 的 PUT，还是按 kvid 删除全部历史文档。两种调用都沿用原 refresh 和应答校验。[同步审核与错误分流](../../../../backend/extensions/domains/video/videos/internal/publication/review.go) · [Mongo 事务与对象锁](../../../../backend/extensions/domains/video/videos/internal/persistence/moderation.go) · [账本](../../../../backend/extensions/domains/video/videos/internal/indexrepair/ledger.go)
+审核和删除继续在原 HTTP 请求里核实身份、锁定视频、调用搜索服务并等待 Mongo 提交。每次真正发送索引写入前，视频域先以独立 Mongo 会话持久确认该视频 ID 的新一代修复记录。活动事务的锁与外部确认的记录分属两张集合。原事务回滚、提交结果未知、进程退出时，独立工作进程仍能找到待核对的键。已提交的 Mongo 视频状态决定最后发送的是原文档 ID 的 PUT，还是按 kvid 删除全部历史文档。两种调用都沿用原 refresh 和应答校验。[同步审核与错误分流](../../../../backend/extensions/domains/video/videos/internal/publication/review.go) · [Mongo 事务与对象锁](../../../../backend/extensions/domains/video/videos/internal/persistence/moderation.go) · [账本](../../../../backend/extensions/domains/video/videos/internal/persistence/indexrepair/ledger.go)
 
 | 发行 | 实际权限和职责 |
 |---|---|
@@ -9,7 +9,7 @@
 | `videoindexops` | 运行一次即退出。只读身份可查数量、最早等待时间与库存游标。运维写身份按页登记或显式重启一条达到人工处理状态的记录。此发行的生成选集没有 ES 客户端。 |
 | `datamaintain`、`minimal` | 数据检查与序列修复仍使用独立的 18 单元选集；minimal 选集为空。两者都不执行视频修复任务。 |
 
-Mongo 按业务 ID 保持单调代际，领取附带唯一令牌与主库租约。工作者在执行远端调用前再次核实租约，完成时只确认匹配记录。ES 可能在调用方超时后实际执行旧请求，因此还需周期性分批核对在库视频、删除归档和已清的历史键。每页最多 64 项，游标也持久化。一轮记录各来源的高水位，让持续新增的视频不会饿死归档检查。[领取与确认](../../../../backend/extensions/domains/video/videos/internal/indexrepair/claim.go) · [库存分页](../../../../backend/extensions/domains/video/videos/internal/indexworker/inventory.go) · [工作者](../../../../backend/extensions/domains/video/videos/internal/indexworker/worker.go)
+Mongo 按业务 ID 保持单调代际，领取附带唯一令牌与主库租约。工作者在执行远端调用前再次核实租约，完成时只确认匹配记录。ES 可能在调用方超时后实际执行旧请求，因此还需周期性分批核对在库视频、删除归档和已清的历史键。每页最多 64 项，游标也持久化。一轮记录各来源的高水位，让持续新增的视频不会饿死归档检查。[领取与确认](../../../../backend/extensions/domains/video/videos/internal/persistence/indexrepair/claim.go) · [库存分页](../../../../backend/extensions/domains/video/videos/internal/persistence/indexrepair/inventory.go) · [工作者](../../../../backend/extensions/domains/video/videos/internal/indexworker/worker.go)
 
 ## 启动与回切
 

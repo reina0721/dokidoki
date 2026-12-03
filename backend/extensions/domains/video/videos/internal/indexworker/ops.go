@@ -7,14 +7,14 @@ import (
 	"io"
 	"time"
 
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/indexrepair"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/indexstate"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 )
 
-type operator interface {
-	Stats(context.Context) (indexrepair.Stats, error)
+type Operator interface {
+	Stats(context.Context) (indexstate.Stats, error)
 	Replay(context.Context, int64) (bool, error)
-	Manual(context.Context, int64) ([]indexrepair.ManualItem, error)
+	Manual(context.Context, int64) ([]indexstate.ManualItem, error)
 }
 
 type status struct {
@@ -40,12 +40,12 @@ type manualPage struct {
 	NextAfter int64        `json:"nextAfter,omitempty"`
 }
 
-type opsInventory interface {
-	inventory
+type InventoryReader interface {
+	PageReader
 	Progress(context.Context) (Progress, error)
 }
 
-func Ops(cfg OpsSettings, l operator, inventory opsInventory, out io.Writer) (host.Unit, error) {
+func Ops(cfg OpsSettings, l Operator, inventory InventoryReader, out io.Writer) (host.Unit, error) {
 	if l == nil || inventory == nil || out == nil {
 		return host.Unit{}, errors.New("missing video index operator dependency")
 	}
@@ -57,7 +57,7 @@ func Ops(cfg OpsSettings, l operator, inventory opsInventory, out io.Writer) (ho
 		var err error
 		switch cfg.Action {
 		case "status":
-			var s indexrepair.Stats
+			var s indexstate.Stats
 			s, err = l.Stats(ctx)
 			if err == nil {
 				var progress Progress
@@ -72,7 +72,7 @@ func Ops(cfg OpsSettings, l operator, inventory opsInventory, out io.Writer) (ho
 				}
 			}
 		case "manual":
-			var items []indexrepair.ManualItem
+			var items []indexstate.ManualItem
 			items, err = l.Manual(ctx, cfg.ID)
 			if err == nil {
 				const displayLimit = 32

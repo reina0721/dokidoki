@@ -3,6 +3,7 @@ package indexrepair
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/indexstate"
 	"slices"
 	"time"
 
@@ -11,11 +12,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-type Claim struct {
-	ID, Generation int64
-	Token          bson.ObjectID
-	Attempts       int
-}
+type Claim = indexstate.Claim
 
 func (l *Ledger) Claim(ctx context.Context) (Claim, bool, error) {
 	db, err := l.database()
@@ -42,11 +39,15 @@ func (l *Ledger) Claim(ctx context.Context) (Claim, bool, error) {
 	if r.State == "manual" {
 		return Claim{}, false, nil
 	}
-	return Claim{ID: r.ID, Generation: r.Generation, Token: r.Token, Attempts: r.Attempts}, true, nil
+	return Claim{ID: r.ID, Generation: r.Generation, Token: r.Token.Hex(), Attempts: r.Attempts}, true, nil
 }
 
 func owned(c Claim) bson.M {
-	return bson.M{"_id": c.ID, "generation": c.Generation, "state": "running", "token": c.Token, "attempts": c.Attempts, "$expr": bson.M{"$gt": bson.A{"$dueAt", "$$NOW"}}}
+	token, err := bson.ObjectIDFromHex(c.Token)
+	if err != nil {
+		return bson.M{"$expr": false}
+	}
+	return bson.M{"_id": c.ID, "generation": c.Generation, "state": "running", "token": token, "attempts": c.Attempts, "$expr": bson.M{"$gt": bson.A{"$dueAt", "$$NOW"}}}
 }
 
 func (l *Ledger) Owns(ctx context.Context, c Claim) (bool, error) {
@@ -93,10 +94,7 @@ func (l *Ledger) Fail(ctx context.Context, c Claim, reason string) (bool, error)
 	return l.transition(ctx, owned(c), next)
 }
 
-type Stats struct {
-	Waiting, Running, Manual, Clean int64
-	OldestWaiting                   time.Time
-}
+type Stats = indexstate.Stats
 
 func (l *Ledger) Stats(ctx context.Context) (Stats, error) {
 	db, err := l.database()

@@ -8,19 +8,23 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/indexrepair"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence/indexrepair"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 type interruptEnroll struct {
-	inner     enroller
+	inner interface {
+		Enroll(context.Context, int64) error
+	}
 	remaining int
 }
 
 type barrierEnroll struct {
-	inner   enroller
+	inner interface {
+		Enroll(context.Context, int64) error
+	}
 	entered chan<- struct{}
 	release <-chan struct{}
 }
@@ -43,7 +47,7 @@ func TestConcurrentInventoryAdvancesOneCheckpoint(t *testing.T) {
 		t.Fatal(err)
 	}
 	entered, release := make(chan struct{}, 2), make(chan struct{})
-	scan := Inventory{DB: a, Work: barrierEnroll{l, entered, release}}
+	scan := indexrepair.Inventory{DB: a, Work: barrierEnroll{l, entered, release}}
 	type result struct {
 		p   Page
 		err error
@@ -94,7 +98,7 @@ func TestManualPagesAreBoundedAndRedactHistoricalReason(t *testing.T) {
 	var after int64
 	for _, count := range []int{32, 3} {
 		var out bytes.Buffer
-		u, err := Ops(OpsSettings{Action: "manual", ID: after}, l, Inventory{DB: a, Work: l}, &out)
+		u, err := Ops(OpsSettings{Action: "manual", ID: after}, l, indexrepair.Inventory{DB: a, Work: l}, &out)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -130,7 +134,7 @@ func TestInventoryPersistsBoundedPagesAndCatchesOldWriters(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
 	handle := mongoadapters.ForDatabase(db)
 	l := indexrepair.New(handle, indexrepair.Defaults())
-	scan := Inventory{DB: handle, Work: l}
+	scan := indexrepair.Inventory{DB: handle, Work: l}
 	var out bytes.Buffer
 	unit, err := Ops(OpsSettings{Action: "status"}, l, scan, &out)
 	if err != nil {
@@ -168,7 +172,7 @@ func TestInventoryPersistsBoundedPagesAndCatchesOldWriters(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	broken := Inventory{DB: handle, Work: &interruptEnroll{inner: l, remaining: 2}}
+	broken := indexrepair.Inventory{DB: handle, Work: &interruptEnroll{inner: l, remaining: 2}}
 	if _, err := broken.Page(ctx); err == nil {
 		t.Fatal("expected interrupted partial page")
 	}
@@ -177,13 +181,13 @@ func TestInventoryPersistsBoundedPagesAndCatchesOldWriters(t *testing.T) {
 		t.Fatal(p, err)
 	}
 	first, err := scan.Page(ctx)
-	if err != nil || first.Examined != pageSize || !first.Advanced {
+	if err != nil || first.Examined != 64 || !first.Advanced {
 		t.Fatal(first, err)
 	}
 	if _, err = db.Collection("videos").InsertOne(ctx, bson.M{"videoId": int64(900)}); err != nil {
 		t.Fatal(err)
 	}
-	second := Inventory{DB: handle, Work: l}
+	second := indexrepair.Inventory{DB: handle, Work: l}
 	next, err := second.Page(ctx)
 	if err != nil || next.Source != "videos" || next.Examined != 4 || next.Invalid != 1 {
 		t.Fatal(next, err)
@@ -194,7 +198,7 @@ func TestInventoryPersistsBoundedPagesAndCatchesOldWriters(t *testing.T) {
 	}
 	for n := 0; n < 8; n++ {
 		page, err := second.Page(ctx)
-		if err != nil || page.Examined > pageSize {
+		if err != nil || page.Examined > 64 {
 			t.Fatal(page, err)
 		}
 		if page.CycleComplete {

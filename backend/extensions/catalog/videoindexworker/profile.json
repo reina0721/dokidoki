@@ -3,6 +3,8 @@
   "id": "videoindexworker",
   "selected": [
     "domains.videos.index-intents",
+    "domains.videos.index-inventory",
+    "domains.videos.index-restorer",
     "domains.videos.index-worker",
     "integrations.elasticvideo.index",
     "system.config.source",
