@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -67,10 +68,12 @@ func (opaqueProofFailure) Error() string { panic("private-proof-provider-fixture
 func (*Proofs) VerifyLoginTOTP(context.Context, string, string, string) error {
 	return opaqueProofFailure{}
 }
-func (p *Proofs) FactorState(_ context.Context, uuid, token, email string, byEmail bool) (bool, string, *bool, string, *int64) {
-	p.get().observed.checked.Store(byEmail && email == "user@example.test")
-	enabled := false
-	return true, "observed", &enabled, "none", nil
+func (p *Proofs) StateByEmail(_ context.Context, email string) api.FactorState {
+	p.get().observed.checked.Store(email == "user@example.test")
+	return api.FactorState{Condition: api.FactorDisabled}
+}
+func (*Proofs) StateBySession(context.Context, string, string) api.FactorState {
+	return api.FactorState{Condition: api.FactorSessionUnavailable}
 }
 
 type Instances struct {

@@ -13,6 +13,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	factorhttp "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/testdata/verificationtest"
 	"github.com/reina0721/dokidoki/backend/kernel/operation"
@@ -32,9 +33,8 @@ func TestFactorAuthenticatorLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Account.UUID, s.Account.Token, s.Account.Email, s.Account.Method, s.Account.Password = in.UUID, in.Token, in.Email, "none", string(hash)
-	for _, public := range []bool{true, false} {
-		r := s.FactorState(ctx, in, public)
-		if !r.Success || r.Have2FA == nil || *r.Have2FA {
+	for _, r := range []api.FactorState{s.StateByEmail(ctx, in.Email), s.StateBySession(ctx, in.UUID, in.Token)} {
+		if r.Condition != api.FactorDisabled || r.Cause != nil {
 			t.Fatal("initial factor status")
 		}
 	}
@@ -74,7 +74,7 @@ func TestFactorAuthenticatorLifecycle(t *testing.T) {
 		if !r.Success || r.Result == nil || len(r.Result.Backup) != 5 || len(r.Result.Recovery) != 24 {
 			t.Fatal("recovery credentials missing")
 		}
-		if state := s.FactorState(ctx, in, true); state.Type != "totp" || state.Created == nil {
+		if state := s.StateByEmail(ctx, in.Email); state.Condition != api.FactorTOTPEnabled || state.Created == nil {
 			t.Fatal("TOTP state missing")
 		}
 		return *r.Result
@@ -106,7 +106,7 @@ func TestFactorAuthenticatorLifecycle(t *testing.T) {
 	if err := s.VerifyLoginTOTP(ctx, in.UUID, in.Token, credentials.Recovery); err != nil {
 		t.Fatal(err)
 	}
-	if r := s.FactorState(ctx, in, false); !r.Success || *r.Have2FA {
+	if r := s.StateBySession(ctx, in.UUID, in.Token); r.Condition != api.FactorDisabled {
 		t.Fatal("recovery did not remove TOTP")
 	}
 	if s.VerifyLoginTOTP(ctx, in.UUID, in.Token, credentials.Recovery) == nil {

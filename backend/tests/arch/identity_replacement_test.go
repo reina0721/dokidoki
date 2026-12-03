@@ -46,7 +46,7 @@ func TestProductAcceptsExternalIdentityAndVerification(t *testing.T) {
 	if profile.Providers == nil {
 		profile.Providers = map[string]string{}
 	}
-	for _, capability := range []string{"accounts.subject@1", "profiles.names@1", "verification.proof@1"} {
+	for _, capability := range []string{"accounts.subject@1", "profiles.names@1", "verification.proof@2"} {
 		profile.Providers[capability] = external
 	}
 	data, err = json.MarshalIndent(profile, "", "  ")

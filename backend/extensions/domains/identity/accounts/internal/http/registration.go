@@ -44,10 +44,38 @@ func (e endpoints) register() stdhttp.HandlerFunc {
 			PasswordHash: in.PasswordHash, InvitationCode: in.InvitationCode,
 			PasswordHint: in.PasswordHint, Nickname: in.Nickname,
 		})
-		reply := Reply{Success: result.Success, Message: result.Message, UUID: result.UUID, UID: result.UID, Token: result.Token}
+		reply := registrationReply(result)
 		if reply.Success {
 			e.cookies.Write(w, Cookies{UID: strconv.FormatInt(*reply.UID, 10), UUID: reply.UUID, Token: reply.Token, Email: in.Email, BootstrapHint: "undefined"})
 		}
 		return reply
 	})
+}
+
+func registrationReply(result api.RegistrationResult) Reply {
+	var message string
+	switch result.State {
+	case api.AccountRegistered:
+		return Reply{Success:true, Message:"用户注册成功", UUID: result.UUID, UID: result.UID, Token: result.Token}
+	case api.RegistrationInvalid, api.RegistrationOriginDenied, api.RegistrationBusy:
+		message = "用户注册失败：提交的用户信息不合法"
+	case api.InvitationCheckFailed, api.InvitationUnavailable:
+		message = "用户注册失败：未提供邀请码或邀请码无效"
+	case api.RegistrationEmailTaken:
+		message = "用户注册失败：用户邮箱重复"
+	case api.RegistrationEmailCheckFailed:
+		message = "用户注册失败：用户邮箱查重时出现异常"
+	case api.RegistrationProofFailed:
+		message = "用户注册失败：用户邮箱查重时出现异常：" + ProofFailureText
+	default:
+		message = "用户注册失败：无法保存用户资料"
+	}
+	reply := Reply{Message: message}
+	if result.Cause != nil { return reply.Failed(result.Cause) }
+	switch result.State {
+	case api.RegistrationInvalid, api.RegistrationOriginDenied, api.RegistrationBusy, api.InvitationUnavailable, api.RegistrationEmailTaken:
+		return reply.Rejected()
+	default:
+		return reply.Unavailable()
+	}
 }

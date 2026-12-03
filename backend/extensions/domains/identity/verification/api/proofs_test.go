@@ -27,8 +27,8 @@ func TestProofCapabilityUsesPrivateAccountState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ok, _, active, kind, created := provider.FactorState(t.Context(), "", "", "user@example.test", true)
-	if !ok || active == nil || !*active || kind != "email" || created != nil {
+	state := provider.StateByEmail(t.Context(), "user@example.test")
+	if state.Condition != api.FactorEmailEnabled || state.Created != nil || state.Cause != nil {
 		t.Fatal("email state lost a present or optional field")
 	}
 	var codes api.Codes = provider

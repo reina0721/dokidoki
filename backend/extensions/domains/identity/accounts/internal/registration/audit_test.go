@@ -74,7 +74,7 @@ func TestRegistrationAuditsOnceAfterTransactionResult(t *testing.T) {
 			s := Accounts{Store: f, Invitations: f, Profiles: f, Proofs: f, Tx: f, Audit: f}
 			in := api.RegistrationInput{Email: "private@example.test", PasswordHash: "private", VerificationCode: "000001"}
 			r := s.Register(t.Context(), in)
-			if r.Success != (tc.err == nil) || f.attempts != 2 || len(f.events) != 1 || f.eventInTransaction {
+			if (r.State == api.AccountRegistered) != (tc.err == nil) || f.attempts != 2 || len(f.events) != 1 || f.eventInTransaction {
 				t.Fatal("audit changed the transaction outcome or repeated on retry")
 			}
 			e := f.events[0]
@@ -98,7 +98,7 @@ func TestBusyRegistrationLeavesOneUseProofUntouched(t *testing.T) {
 	f := new(registrationAuditFixture)
 	s := Accounts{Store: f, Invitations: f, Profiles: f, Passwords: p} // A proof or transaction call would panic.
 	r := s.Register(t.Context(), api.RegistrationInput{Email: "known@example.test", Username: "name", PasswordHash: "proof", VerificationCode: "000001"})
-	if r.Success || r.Message != "用户注册失败：无法保存用户资料" || f.attempts != 0 {
+	if r.State != api.HashReservationFailed || r.Cause == nil || f.attempts != 0 {
 		t.Fatal("busy registration crossed proof boundary")
 	}
 }
@@ -133,11 +133,11 @@ func TestRegistrationSourcesRemainStableAcrossTransactionAttempts(t *testing.T) 
 		wall := registrationWall{time.UnixMilli(789)}
 		s := Accounts{Store: f, Invitations: f, Proofs: f, Profiles: f, Tx: f, Random: random, Clock: wall}
 		r := s.Register(t.Context(), api.RegistrationInput{Email: "user@example.test", PasswordHash: "proof", VerificationCode: "000001"})
-		if len(draws) != 3 || draws[0] != 24 || draws[1] != 64 || draws[2] != 64 || r.Success == failure {
+		if len(draws) != 3 || draws[0] != 24 || draws[1] != 64 || draws[2] != 64 || (r.State == api.AccountRegistered) == failure {
 			t.Fatal("incorrect account credential generation")
 		}
 		if failure {
-			if f.attempts != 0 || len(f.rows) != 0 || r.Message != "用户注册失败：无法保存用户资料" {
+			if f.attempts != 0 || len(f.rows) != 0 || r.State != api.SessionCredentialsFailed || r.Cause == nil {
 				t.Fatal("failed draw reached persistence")
 			}
 			continue
@@ -150,5 +150,55 @@ func TestRegistrationSourcesRemainStableAcrossTransactionAttempts(t *testing.T) 
 				t.Fatal("transaction retried with different credentials or wall time")
 			}
 		}
+	}
+}
+
+type failingProof struct {
+	cause  error
+	cancel context.CancelFunc
+}
+
+func (f failingProof) VerifyEmail(ctx context.Context, _, _, _ string) error {
+	if f.cancel != nil {
+		f.cancel()
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return f.cause
+}
+
+type refusedProof struct{}
+
+func (refusedProof) Error() string          { panic("provider detail must remain private") }
+func (refusedProof) BusinessRejected() bool { return true }
+
+func TestRegistrationKeepsProofCauseAndAuditDecision(t *testing.T) {
+	databaseErr := errors.New("unavailable")
+	for _, tc := range []struct {
+		name   string
+		cause  error
+		cancel bool
+		want   audit.Outcome
+	}{
+		{"refused", refusedProof{}, false, audit.Denied},
+		{"dependency", databaseErr, false, audit.Failed},
+		{"canceled", context.Canceled, true, audit.Failed},
+		{"deadline", context.DeadlineExceeded, false, audit.Failed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			var cancelProof context.CancelFunc
+			if tc.cancel {
+				cancelProof = cancel
+			}
+			fixture := new(registrationAuditFixture)
+			s := Accounts{Store: fixture, Invitations: fixture, Profiles: fixture, Audit: fixture, Proofs: failingProof{cause: tc.cause, cancel: cancelProof}}
+			r := s.Register(ctx, api.RegistrationInput{Email: "user@example.test", VerificationCode: "000001", PasswordHash: "proof"})
+			if r.State != api.RegistrationProofFailed || !errors.Is(r.Cause, tc.cause) || r.UID != nil || r.Token != "" || fixture.attempts != 0 || len(fixture.events) != 1 || fixture.events[0].Outcome != tc.want {
+				t.Fatal("registration published credentials or lost verification / audit classification")
+			}
+		})
 	}
 }

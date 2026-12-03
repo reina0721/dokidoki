@@ -12,10 +12,34 @@ type Codes interface {
 	VerifyLoginTOTP(ctx context.Context, uuid, token, code string) error
 }
 
-// Proofs is the contract of verification.proof@1. FactorState serves the public
-// email lookup and the authenticated UUID lookup. Pointers preserve optional
-// response fields for an unknown account or a factor without a creation time.
+// FactorCondition describes the authoritative result of a factor lookup.
+type FactorCondition uint8
+
+const (
+	FactorUnknown FactorCondition = iota
+	FactorEmailRequired
+	FactorAccountUnavailable
+	FactorSessionUnavailable
+	FactorDeviceUnavailable
+	FactorDisabled
+	FactorEmailEnabled
+	FactorTOTPEnabled
+)
+
+type FactorState struct {
+	Condition FactorCondition
+	Created   *int64
+	Cause     error `json:"-"`
+}
+
+type FactorStates interface {
+	StateByEmail(ctx context.Context, email string) FactorState
+	StateBySession(ctx context.Context, uuid, token string) FactorState
+}
+
+// Proofs is the contract of verification.proof@2. Consumers of codes alone
+// can request the narrower Codes interface.
 type Proofs interface {
 	Codes
-	FactorState(ctx context.Context, uuid, token, email string, byEmail bool) (success bool, message string, have2FA *bool, kind string, created *int64)
+	FactorStates
 }

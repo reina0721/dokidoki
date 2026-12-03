@@ -8,8 +8,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
-	"github.com/reina0721/dokidoki/backend/contracts/transport"
-	factorhttp "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/http"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/proof"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
 )
@@ -38,50 +37,37 @@ type Repository interface {
 	DisableEmail(context.Context, store.FactorAccount, string, store.EmailChallenge, func() time.Time) error
 }
 
-func (s *Actions) FactorState(ctx context.Context, in factorhttp.FactorInput, byEmail bool) (resp factorhttp.FactorResponse) {
-	outcome := transport.BusinessFailure
-	defer func() { factorhttp.Report(ctx, resp.Success, outcome) }()
-	resp = factorhttp.FactorResponse{Have2FA: new(false)}
-	var a store.FactorAccount
-	var err error
-	if byEmail {
-		if in.Email == "" {
-			resp.Message = "通过 Email 检查用户是否已开启 2FA 身份验证器失败，邮箱为空"
-			return resp
-		}
-		a, err = s.Devices.AccountByEmail(ctx, strings.ToLower(in.Email))
-		resp.Message = "通过 Email 检查用户是否已开启 2FA 身份验证器失败，未找到用户数据"
-	} else {
-		a, err = s.Devices.Session(ctx, in.UUID, in.Token)
-		resp.Message = "通过 UUID 检查用户是否已开启 2FA 身份验证器失败，非法用户"
+func (s *Actions) StateByEmail(ctx context.Context, email string) api.FactorState {
+	if email == "" {
+		return api.FactorState{Condition: api.FactorEmailRequired}
 	}
-	if err != nil {
-		outcome = transport.Failure(proof.FromStore(err))
-		return resp
+	a, err := s.Devices.AccountByEmail(ctx, strings.ToLower(email))
+	if err != nil || a.UUID == "" {
+		return api.FactorState{Condition: api.FactorAccountUnavailable, Cause: proof.FromStore(err)}
 	}
-	if a.UUID == "" {
-		return resp
+	return s.factorState(ctx, a)
+}
+
+func (s *Actions) StateBySession(ctx context.Context, uuid, token string) api.FactorState {
+	a, err := s.Devices.Session(ctx, uuid, token)
+	if err != nil || a.UUID == "" {
+		return api.FactorState{Condition: api.FactorSessionUnavailable, Cause: proof.FromStore(err)}
 	}
-	resp.Success = true
-	resp.Message = "用户未开启 2FA"
-	if a.Type != "email" && a.Type != "totp" {
-		return resp
-	}
-	if a.Type == "totp" {
-		d, err := s.Devices.EnabledTOTP(ctx, a.UUID)
+	return s.factorState(ctx, a)
+}
+
+func (s *Actions) factorState(ctx context.Context, a store.FactorAccount) api.FactorState {
+	switch a.Type {
+	case "totp":
+		device, err := s.Devices.EnabledTOTP(ctx, a.UUID)
 		if err != nil {
-			// The account declares an enabled TOTP factor, so a missing device is inconsistent data.
-			outcome = transport.Failure(err)
-			resp.Success = false
-			resp.Message = "获取 TOTP 身份验证器失败"
-			return resp
+			// A promised device missing from storage is an inconsistent account.
+			return api.FactorState{Condition: api.FactorDeviceUnavailable, Cause: err}
 		}
-		resp.Created = &d.Created
-		resp.Message = "用户已开启 TOTP 2FA"
-	} else {
-		resp.Message = "用户已开启 Email 2FA"
+		return api.FactorState{Condition: api.FactorTOTPEnabled, Created: &device.Created}
+	case "email":
+		return api.FactorState{Condition: api.FactorEmailEnabled}
+	default:
+		return api.FactorState{Condition: api.FactorDisabled}
 	}
-	resp.Type = a.Type
-	resp.Have2FA = new(true)
-	return resp
 }

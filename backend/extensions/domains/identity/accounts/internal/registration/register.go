@@ -10,10 +10,8 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
-	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/credentials"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/identifier"
 )
 
@@ -42,65 +40,62 @@ type Accounts struct {
 }
 
 func (s *Accounts) Register(ctx context.Context, in api.RegistrationInput) api.RegistrationResult {
-	// RegistrationResult is also a public, non-HTTP use-case contract.
 	event := audit.Event{Action: audit.Define("accounts.register")}
-	fail := func(message string, outcome transport.Result) api.RegistrationResult {
-		transport.ReportResult(ctx, outcome)
-		if event.Outcome == "" {
+	fail := func(state api.RegistrationState, cause error) api.RegistrationResult {
+		if cause == nil || fault.Classify(cause) == fault.Rejected {
+			event.Outcome = audit.Denied
+		} else if event.Outcome == "" {
 			event.Outcome = audit.Failed
 		}
-		if outcome == transport.BusinessFailure {
-			event.Outcome = audit.Denied
-		}
 		audit.Emit(ctx, s.Audit, event)
-		return api.RegistrationResult{Message: message}
+		return api.RegistrationResult{State: state, Cause: cause}
 	}
 	name := s.Profiles.NormalizeUsername(in.Username)
 	if !identifier.Email.MatchString(in.Email) || in.PasswordHash == "" || in.VerificationCode == "" || name == "" {
-		return fail("用户注册失败：提交的用户信息不合法", transport.BusinessFailure)
+		return fail(api.RegistrationInvalid, nil)
 	}
 	if !admission.AllowOrigin(ctx, s.Admission, admission.Register) {
-		return fail("用户注册失败：提交的用户信息不合法", transport.BusinessFailure)
+		return fail(api.RegistrationOriginDenied, nil)
 	}
 	release, allowed := admission.Begin(ctx, s.Admission, admission.Register, admission.Subject{})
 	if !allowed {
-		return fail("用户注册失败：提交的用户信息不合法", transport.BusinessFailure)
+		return fail(api.RegistrationBusy, nil)
 	}
 	defer release()
 	available, checkErr := s.Invitations.Available(ctx, in.InvitationCode)
 	if checkErr != nil {
-		return fail("用户注册失败：未提供邀请码或邀请码无效", transport.Failure(checkErr))
+		return fail(api.InvitationCheckFailed, checkErr)
 	}
 	if !available {
-		return fail("用户注册失败：未提供邀请码或邀请码无效", transport.BusinessFailure)
+		return fail(api.InvitationUnavailable, nil)
 	}
 	exists, err := s.Store.EmailExists(ctx, in.Email)
 	if exists {
-		return fail("用户注册失败：用户邮箱重复", transport.BusinessFailure)
+		return fail(api.RegistrationEmailTaken, nil)
 	}
 	if err != nil {
-		return fail("用户注册失败：用户邮箱查重时出现异常", transport.Failure(err))
+		return fail(api.RegistrationEmailCheckFailed, err)
 	}
 	passwords, releaseHash, err := s.Passwords.ReserveHash(ctx)
 	if err != nil {
-		return fail("用户注册失败：无法保存用户资料", transport.Failure(err))
+		return fail(api.HashReservationFailed, err)
 	}
 	defer releaseHash()
 	if err = s.Proofs.VerifyEmail(ctx, strings.ToLower(in.Email), in.VerificationCode, "registration"); err != nil {
-		return fail("用户注册失败：用户邮箱查重时出现异常："+http.ProofFailureText, transport.Failure(err))
+		return fail(api.RegistrationProofFailed, err)
 	}
 	hash, err := passwords.Hash(ctx, in.PasswordHash)
 	if err != nil {
-		return fail("用户注册失败：无法保存用户资料", transport.Failure(err))
+		return fail(api.RegistrationHashFailed, err)
 	}
 	now := clock.Now(s.Clock).UnixMilli()
 	uuid, err := credentials.NewID(s.Random, 24)
 	if err != nil {
-		return fail("用户注册失败：无法保存用户资料", transport.Failure(err))
+		return fail(api.AccountIDFailed, err)
 	}
 	token, hint, err := credentials.NewSession(s.Random)
 	if err != nil {
-		return fail("用户注册失败：无法保存用户资料", transport.Failure(err))
+		return fail(api.SessionCredentialsFailed, err)
 	}
 	record := api.Credentials{UUID: uuid, Email: in.Email, EmailLower: strings.ToLower(in.Email), Password: hash, PasswordHint: in.PasswordHint,
 		Token: token, Hint: hint, Roles: []string{"user"}, Factor: "none", Created: now, Edited: now, PasswordUpdated: now}
@@ -108,13 +103,13 @@ func (s *Accounts) Register(ctx context.Context, in api.RegistrationInput) api.R
 	event.Object = audit.Ref("account", record.UUID)
 	uid, err := s.Persist(ctx, record, name, in.Nickname, in.InvitationCode)
 	if fault.Is(err, ErrInvitationUnavailable) {
-		return fail("用户注册失败：未提供邀请码或邀请码无效", transport.BusinessFailure)
+		return fail(api.InvitationUnavailable, nil)
 	}
 	if err != nil {
 		event.Outcome = audit.WriteFailure(err)
-		return fail("用户注册失败：无法保存用户资料", transport.Failure(err))
+		return fail(api.RegistrationPersistFailed, err)
 	}
 	event.Outcome = audit.Succeeded
 	audit.Emit(ctx, s.Audit, event)
-	return api.RegistrationResult{Success: true, Message: "用户注册成功", UID: &uid, UUID: record.UUID, Token: record.Token}
+	return api.RegistrationResult{State: api.AccountRegistered, UID: &uid, UUID: record.UUID, Token: record.Token}
 }

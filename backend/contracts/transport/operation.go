@@ -2,7 +2,7 @@ package transport
 
 import (
 	"context"
-	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
 	"sync/atomic"
 
 	"github.com/reina0721/dokidoki/backend/kernel/operation"
@@ -34,29 +34,19 @@ const (
 
 // Failure projects a dependency error for observation without formatting it.
 // A domain may explicitly mark a business rejection while retaining its cause.
-func Failure(err error) (result Result) {
-	if err == nil {
+func Failure(err error) Result {
+	switch fault.Classify(err) {
+	case fault.NoFailure:
 		return Unclassified
-	}
-	// Error implementations belong to the provider, including Is, As and Unwrap.
-	defer func() {
-		if recover() != nil {
-			result = DependencyFailure
-		}
-	}()
-	switch {
-	case errors.Is(err, context.DeadlineExceeded):
-		return TimedOut
-	case errors.Is(err, context.Canceled):
-		return Canceled
-	}
-	if rejection, ok := errors.AsType[interface {
-		error
-		BusinessRejected() bool
-	}](err); ok && rejection.BusinessRejected() {
+	case fault.Rejected:
 		return BusinessFailure
+	case fault.Canceled:
+		return Canceled
+	case fault.TimedOut:
+		return TimedOut
+	default:
+		return DependencyFailure
 	}
-	return DependencyFailure
 }
 
 func (r Result) priority() uint32 {

@@ -84,7 +84,7 @@
         {
           "from": "result",
           "name": "verification.proof",
-          "version": "1.0.0"
+          "version": "2.0.0"
         }
       ]
     },
@@ -165,7 +165,7 @@
         {
           "to": "in.Proofs",
           "name": "verification.proof",
-          "range": "1.0"
+          "range": "2.0"
         },
         {
           "to": "in.Runtime",

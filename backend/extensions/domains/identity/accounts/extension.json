@@ -157,7 +157,7 @@
         {
           "to": "in.Proofs",
           "name": "verification.proof",
-          "range": "1.0"
+          "range": "2.0"
         },
         {
           "to": "in.Invitations",
@@ -185,7 +185,7 @@
         {
           "from": "result",
           "name": "accounts.registration",
-          "version": "1.0.0"
+          "version": "2.0.0"
         }
       ]
     },
@@ -196,7 +196,7 @@
         {
           "to": "in.Registration",
           "name": "accounts.registration",
-          "range": "1.0"
+          "range": "2.0"
         },
         {
           "to": "in.Credentials",
@@ -211,7 +211,7 @@
         {
           "to": "in.Proofs",
           "name": "verification.proof",
-          "range": "1.0"
+          "range": "2.0"
         },
         {
           "to": "in.Cookies",

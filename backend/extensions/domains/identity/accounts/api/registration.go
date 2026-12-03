@@ -9,12 +9,33 @@ type RegistrationInput struct {
 	PasswordHint, Nickname                                          *string `json:"-"`
 }
 
+// RegistrationState identifies the decision reached by the registration owner.
+type RegistrationState uint8
+
+const (
+	RegistrationUnknown RegistrationState = iota
+	AccountRegistered
+	RegistrationInvalid
+	RegistrationOriginDenied
+	RegistrationBusy
+	InvitationCheckFailed
+	InvitationUnavailable
+	RegistrationEmailTaken
+	RegistrationEmailCheckFailed
+	HashReservationFailed
+	RegistrationProofFailed
+	RegistrationHashFailed
+	AccountIDFailed
+	SessionCredentialsFailed
+	RegistrationPersistFailed
+)
+
 type RegistrationResult struct {
-	Success bool
-	Message string
-	UUID    string
-	UID     *int64
-	Token   string `json:"-"`
+	State RegistrationState
+	Cause error `json:"-"`
+	UUID  string
+	UID   *int64
+	Token string `json:"-"`
 }
 
 type Registration interface {
