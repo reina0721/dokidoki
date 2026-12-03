@@ -14,7 +14,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/action"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/testdata/verificationtest"
 	"github.com/reina0721/dokidoki/backend/kernel/operation"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
@@ -120,7 +119,7 @@ func TestFactorEmailClaimsAndDelivery(t *testing.T) {
 	if s.VerifyEmail(ctx, "old@example.test", "001234", "login") == nil {
 		t.Fatal("daily limit ignored")
 	}
-	var quota store.EmailChallenge
+	var quota struct {Attempts int `bson:"totalVerifierTimesToday"`}
 	if err := db.Collection("general-email-verification-codes").FindOne(ctx, bson.M{"emailLowerCase": "old@example.test"}).Decode(&quota); err != nil || quota.Attempts != 5 {
 		t.Fatalf("attempt rollover: %v count=%d", err, quota.Attempts)
 	}

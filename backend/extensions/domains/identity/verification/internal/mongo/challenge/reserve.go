@@ -30,14 +30,15 @@ func (s *Challenges) ReserveDelivery(ctx context.Context, in store.EmailReservat
 	if s == nil || s.Statements == nil || s.Tx == nil || s.DB == nil || s.DB.Database() == nil {
 		return nil, errors.New("verification delivery storage unavailable")
 	}
-	if session := mongo.SessionFromContext(ctx); session != nil && session.TransactionRunning() {
-		return nil, errors.New("verification mail requires a committed reservation")
-	}
 	return s.reserve(ctx, in, now, counts, bson.NewObjectID())
 }
 
 func (s *Challenges) reserve(ctx context.Context, in store.EmailReservationInput, now func() time.Time,
 	counts func(store.EmailChallenge, time.Time) (int, int, bool), id bson.ObjectID) (*store.DeliveryReservation, error) {
+	// Both send paths require their own durable commit before contacting the mailer.
+	if session := mongo.SessionFromContext(ctx); session != nil && session.TransactionRunning() {
+		return nil, errors.New("verification mail requires a committed reservation")
+	}
 	col, key := s.challenges(in.Bound)
 	for range 4 {
 		var receipt *store.DeliveryReservation

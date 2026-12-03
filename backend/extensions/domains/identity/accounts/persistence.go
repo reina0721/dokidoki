@@ -1,3 +1,5 @@
+//go:build !dokidoki_independent_store
+
 package accounts
 
 import (
@@ -28,42 +30,19 @@ func RegisterSetups(in SetupInputs) error {
 	return in.Setups.AddSetup(Preparation{ID: "accounts", Order: 20, Suborder: 0, Ensure: func(ctx context.Context, db *mongo.Database) error { return store.Ensure(ctx, db, in.Indexes) }})
 }
 
-type DocumentReader = store.DocumentReader
-
-type SubjectInputs struct {
-	Database  api.Database
-	Documents DocumentReader
+func BindSubject(db Database) (subjects api.Subjects, err error) {
+	return store.New(db, nil), nil
 }
 
-type SubjectOutputs struct {
-	Subjects          api.Subjects
-	RoleSource        api.RoleSource
-	ProfileProjection api.ProfileProjection
-}
+type Database = store.Database
 
-func BindSubject(in SubjectInputs) (result SubjectOutputs, err error) {
-	s := store.New(in.Database, nil)
-	return SubjectOutputs{
-		Subjects:          s,
-		RoleSource:        s,
-		ProfileProjection: &store.ProfileRead{Database: in.Database, Documents: in.Documents},
-	}, nil
-}
-
-func RegisterSubject(db api.Database, documents DocumentReader) (api.Subjects, api.RoleSource, api.ProfileProjection, error) {
-	result, err := BindSubject(SubjectInputs{
-		Database:  db,
-		Documents: documents,
-	})
-	return result.Subjects, result.RoleSource, result.ProfileProjection, err
-}
-func RegisterStore(db api.Database, tx transaction.Transactor) (api.CredentialStore, api.Factors, api.Bootstrap, api.Roles, api.SessionLock, api.InvitationIssuer, error) {
+func RegisterStore(db Database, tx transaction.Transactor) (api.CredentialStore, api.Factors, api.Bootstrap, api.Roles, api.SessionLock, api.InvitationIssuer, error) {
 	result, err := BindStore(StoreInputs{Database: db, Transactions: tx})
 	return result.Credentials, result.Factors, result.Bootstrap, result.Roles, result.SessionLock, result.InvitationIssuer, err
 }
 
 type StoreInputs struct {
-	Database     api.Database
+	Database     Database
 	Transactions transaction.Transactor
 }
 

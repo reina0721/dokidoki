@@ -6,10 +6,10 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/action"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/devices"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/proof"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/testdata/verificationtest"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 )
@@ -49,11 +49,11 @@ type interruptedDeviceStore struct {
 	verified bool
 }
 
-func (s interruptedDeviceStore) Session(context.Context, string, string) (store.FactorAccount, error) {
+func (s interruptedDeviceStore) Session(context.Context, string, string) (api.FactorAccount, error) {
 	if !s.verified {
 		panic("interrupted fixture")
 	}
-	return store.FactorAccount{UUID: "verified", EmailLower: "owner@example.test"}, nil
+	return api.FactorAccount{UUID: "verified", EmailLower: "owner@example.test"}, nil
 }
 func (interruptedDeviceStore) EnableEmail(context.Context, string, string, int64) error {
 	panic("interrupted fixture")

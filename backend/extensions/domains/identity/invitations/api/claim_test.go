@@ -6,16 +6,13 @@ import (
 	"testing"
 )
 
-func TestClaimAndProfileProjectionAreUsableBeforeMongoStartup(t *testing.T) {
-	c, p, err := invitations.RegisterClaim(nil)
+func TestClaimsRejectInvalidCodeBeforeMongoStartup(t *testing.T) {
+	c, err := invitations.BindClaim(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var claim api.Claims = c
 	if ok, err := claim.Available(t.Context(), "not-an-invite"); err != nil || ok {
 		t.Fatal(ok, err)
-	}
-	if stages := p.InvitationProfileProjection(); len(stages) != 2 || stages[0][0].Key != "$lookup" || stages[1][0].Key != "$unwind" {
-		t.Fatal(stages)
 	}
 }

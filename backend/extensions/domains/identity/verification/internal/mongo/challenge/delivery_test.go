@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/statement"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/mongo/statement"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
@@ -83,6 +83,10 @@ func TestReliableReservationAndStatementCommitOrAbortTogether(t *testing.T) {
 			r, e := ch.ReserveDelivery(tx, in, wall, allow)
 			if e == nil || r != nil {
 				t.Fatal("sent inside outer transaction")
+			}
+			restore, e := ch.ReserveEmail(tx, in, wall, allow)
+			if e == nil || restore != nil {
+				t.Fatal("legacy sender obtained an uncommitted reservation")
 			}
 			return nil
 		}); err != nil {

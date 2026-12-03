@@ -2,20 +2,14 @@ package statement
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-type Item struct {
-	ID          string
-	Kind        string
-	Outcome     string
-	Restoration string
-	ReservedAt  time.Time
-	Revision    int64
-}
+type Item = api.Receipt
 
 func objectID(id string) (bson.ObjectID, error) {
 	value, err := bson.ObjectIDFromHex(id)
@@ -25,7 +19,7 @@ func objectID(id string) (bson.ObjectID, error) {
 	return value, nil
 }
 
-func (i Item) valid() bool {
+func validReceipt(i Item) bool {
 	if i.Kind != "general" && i.Kind != "factor" || i.Revision < 1 || i.ReservedAt.IsZero() {
 		return false
 	}
@@ -89,7 +83,7 @@ func (l *Ledger) Pending(ctx context.Context, before time.Time, after string) ([
 			return nil, errInvalid
 		}
 		item := Item{row.ID.Hex(), row.Kind, row.Outcome, row.Restoration, row.ReservedAt.UTC(), row.Revision}
-		if !item.valid() {
+		if !validReceipt(item) {
 			return nil, errInvalid
 		}
 		items = append(items, item)

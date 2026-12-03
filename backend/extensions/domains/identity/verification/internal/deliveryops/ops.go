@@ -9,11 +9,12 @@ import (
 	"strconv"
 	"time"
 
+	"encoding/hex"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/statement"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"strings"
 )
 
 const (
@@ -46,8 +47,8 @@ func Load(ctx context.Context, s config.Section) (Settings, error) {
 		cfg.Before = timestamp.UTC()
 	}
 	if value, ok := s.Lookup(idKey); ok {
-		id, err := bson.ObjectIDFromHex(value)
-		if err != nil || id.IsZero() || id.Hex() != value {
+		_, err := hex.DecodeString(value)
+		if err != nil || len(value) != 24 || strings.ToLower(value) != value || value == "000000000000000000000000" {
 			return cfg, &config.FieldError{Field: idKey}
 		}
 		cfg.ID = value
@@ -74,7 +75,7 @@ func Load(ctx context.Context, s config.Section) (Settings, error) {
 }
 
 type receipts interface {
-	Pending(context.Context, time.Time, string) ([]statement.Item, error)
+	Pending(context.Context, time.Time, string) ([]api.Receipt, error)
 	Acknowledge(context.Context, string, time.Time, int64) (bool, error)
 }
 
@@ -113,7 +114,7 @@ func Job(s Settings, ledger receipts, source clock.Source, output io.Writer) (ho
 		var err error
 		switch s.Action {
 		case "list":
-			var rows []statement.Item
+			var rows []api.Receipt
 			rows, err = ledger.Pending(ctx, cutoff, s.ID)
 			if err == nil {
 				if len(rows) > pageSize {

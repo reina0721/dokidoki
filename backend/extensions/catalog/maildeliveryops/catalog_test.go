@@ -28,7 +28,7 @@ func TestMailDeliveryReviewUsesIsolatedSelection(t *testing.T) {
 		t.Fatal("public server selected manual operation")
 	}
 	site, err := assemble.Resolve(full.Profile, full.Manifests)
-	if err != nil || site.Providers["domains.verification.mail"]["verification.delivery-statements@1"] != ledger {
+	if err != nil || site.Providers["domains.verification.mail"]["verification.committed-delivery@1"] != "domains.verification.committed-delivery" {
 		t.Fatal("full release has no durable sender")
 	}
 	for _, id := range []string{"integrations.smtp.delivery", "domains.verification.mail", "domains.verification.http", "system.http.accept", "domains.verification.runtime", "domains.verification.setup"} {

@@ -33,7 +33,7 @@ func (s *Store) TargetUUID(ctx context.Context, uid float64) (string, error) {
 		UUID string `bson:"UUID"`
 	}
 	err := s.db.Database().Collection("user-auths").FindOne(ctx, bson.M{"uid": uid}, options.FindOne().SetProjection(bson.M{"UUID": 1})).Decode(&row)
-	return row.UUID, err
+	return row.UUID, normalizeMissing(err)
 }
 func (s *Store) UIDs(ctx context.Context, uids []float64) ([]struct {
 	UID  int64

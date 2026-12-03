@@ -2,6 +2,7 @@ package verification
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	"os"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
@@ -19,7 +20,7 @@ func LoadDeliveryOps(ctx context.Context, section config.Section) (DeliveryOpsSe
 type DeliveryOpsInputs struct {
 	Units      spi.UnitSink
 	Settings   DeliveryOpsSettings
-	Statements *DeliveryStatements
+	Statements api.ReceiptReview
 	Clock      clock.Source
 }
 

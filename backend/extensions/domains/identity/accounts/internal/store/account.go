@@ -29,12 +29,14 @@ type document struct {
 	Version         int      `bson:"__v" json:"-"`
 }
 
+type Database interface{ Database() *mongo.Database }
+
 type Store struct {
-	db api.Database
+	db Database
 	tx transaction.Transactor
 }
 
-func New(db api.Database, tx transaction.Transactor) *Store {
+func New(db Database, tx transaction.Transactor) *Store {
 	return &Store{db: db, tx: tx}
 }
 func (s *Store) accounts() *mongo.Collection {
@@ -52,16 +54,16 @@ func (s *Store) EmailExists(ctx context.Context, email string) (bool, error) {
 func (s *Store) ByEmail(ctx context.Context, email string) (api.Credentials, error) {
 	var account document
 	err := s.accounts().FindOne(ctx, bson.M{"emailLowerCase": strings.ToLower(email)}).Decode(&account)
-	return api.Credentials(account), err
+	return api.Credentials(account), normalizeMissing(err)
 }
 
 func (s *Store) BySession(ctx context.Context, uuid, token string) (api.Credentials, error) {
 	if uuid == "" || token == "" {
-		return api.Credentials{}, mongo.ErrNoDocuments
+		return api.Credentials{}, absentAccount{mongo.ErrNoDocuments}
 	}
 	var account document
 	err := s.accounts().FindOne(ctx, bson.M{"UUID": uuid, "token": token}).Decode(&account)
-	return api.Credentials(account), err
+	return api.Credentials(account), normalizeMissing(err)
 }
 
 func (s *Store) NextUID(ctx context.Context) (int64, error) {

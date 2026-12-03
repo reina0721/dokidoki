@@ -9,24 +9,21 @@ import (
 )
 
 type Backend interface {
-	api.Database
+	accounts.Database
 	transaction.Transactor
-	accounts.DocumentReader
 }
 
 type Access struct {
 	api.Subjects
 	api.SessionLock
 	api.Roles
-	api.RoleSource
-	api.ProfileProjection
 	api.Factors
 	api.CredentialStore
 }
 
 func New(t *testing.T, base Backend) Access {
 	t.Helper()
-	sub, roles, projection, err := accounts.RegisterSubject(base, base)
+	sub, err := accounts.BindSubject(base)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,5 +31,5 @@ func New(t *testing.T, base Backend) Access {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Access{Subjects: sub, SessionLock: locks, RoleSource: roles, ProfileProjection: projection, Roles: grants, Factors: factors, CredentialStore: creds}
+	return Access{Subjects: sub, SessionLock: locks, Roles: grants, Factors: factors, CredentialStore: creds}
 }

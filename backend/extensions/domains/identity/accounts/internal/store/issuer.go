@@ -8,7 +8,7 @@ import (
 
 func (s *Store) LockIssuer(ctx context.Context, uid int64, token string) (string, int64, func() error, error) {
 	if err := s.requireTransaction(ctx); err != nil {
-		return "", 0, nil, err
+		return "", 0, nil, normalizeMissing(err)
 	}
 	filter := bson.M{"uid": uid, "token": token}
 	var issuer struct {

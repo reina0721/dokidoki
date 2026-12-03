@@ -4,13 +4,11 @@ import (
 	"context"
 	"io"
 	"strings"
-	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/proof"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
 )
 
 type AccountPasswords interface {
@@ -25,17 +23,7 @@ type Actions struct {
 	*proof.Service
 	Devices Repository
 }
-type Repository interface {
-	AccountByEmail(context.Context, string) (store.FactorAccount, error)
-	Session(context.Context, string, string) (store.FactorAccount, error)
-	EnabledTOTP(context.Context, string) (store.TOTPDevice, error)
-	HasEnabledTOTP(context.Context, string) (bool, error)
-	SavePendingTOTP(context.Context, string, string, string, int64) error
-	EnableEmail(context.Context, string, string, int64) error
-	ConfirmTOTP(context.Context, string, string, store.TOTPDevice, []string, string, int64) error
-	DisableTOTP(context.Context, store.FactorAccount, string, store.VerifiedTOTP, func() time.Time) error
-	DisableEmail(context.Context, store.FactorAccount, string, store.EmailChallenge, func() time.Time) error
-}
+type Repository = api.DeviceRepository
 
 func (s *Actions) StateByEmail(ctx context.Context, email string) api.FactorState {
 	if email == "" {
@@ -56,7 +44,7 @@ func (s *Actions) StateBySession(ctx context.Context, uuid, token string) api.Fa
 	return s.factorState(ctx, a)
 }
 
-func (s *Actions) factorState(ctx context.Context, a store.FactorAccount) api.FactorState {
+func (s *Actions) factorState(ctx context.Context, a api.FactorAccount) api.FactorState {
 	switch a.Type {
 	case "totp":
 		device, err := s.Devices.EnabledTOTP(ctx, a.UUID)

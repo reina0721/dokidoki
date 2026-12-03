@@ -6,41 +6,40 @@ import (
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 type lookupRepository struct {
 	Repository
 	email, uuid, token   string
-	account              store.FactorAccount
+	account              api.FactorAccount
 	lookupErr, deviceErr error
 	deviceReads          int
 }
 
-func (r *lookupRepository) AccountByEmail(ctx context.Context, lower string) (store.FactorAccount, error) {
+func (r *lookupRepository) AccountByEmail(ctx context.Context, lower string) (api.FactorAccount, error) {
 	r.email = lower
 	if err := ctx.Err(); err != nil {
-		return store.FactorAccount{}, err
+		return api.FactorAccount{}, err
 	}
 	return r.account, r.lookupErr
 }
 
-func (r *lookupRepository) Session(ctx context.Context, uuid, token string) (store.FactorAccount, error) {
+func (r *lookupRepository) Session(ctx context.Context, uuid, token string) (api.FactorAccount, error) {
 	r.uuid, r.token = uuid, token
 	if err := ctx.Err(); err != nil {
-		return store.FactorAccount{}, err
+		return api.FactorAccount{}, err
 	}
 	return r.account, r.lookupErr
 }
 
-func (r *lookupRepository) EnabledTOTP(context.Context, string) (store.TOTPDevice, error) {
+func (r *lookupRepository) EnabledTOTP(context.Context, string) (api.TOTPDevice, error) {
 	r.deviceReads++
-	return store.TOTPDevice{Created: 0}, r.deviceErr
+	return api.TOTPDevice{Created: 0}, r.deviceErr
 }
 
 func TestFactorStateKeepsLookupAuthorityAndCause(t *testing.T) {
-	repo := &lookupRepository{account: store.FactorAccount{UUID: "account", Type: "totp"}}
+	repo := &lookupRepository{account: api.FactorAccount{UUID: "account", Type: "totp"}}
 	s := Actions{Devices: repo}
 	if got := s.StateByEmail(t.Context(), ""); got.Condition != api.FactorEmailRequired || got.Created != nil || repo.deviceReads != 0 {
 		t.Fatal("empty lookup reached device or gained optional creation time")

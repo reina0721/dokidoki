@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	settings "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/mongo/factor"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
@@ -31,17 +33,17 @@ type proofRepository struct {
 	consumes       int
 }
 
-func (r *proofRepository) ClaimEmail(context.Context, bool, string, string, time.Time, int, time.Duration) (store.EmailChallenge, error) {
-	return store.EmailChallenge{Code: r.code}, r.claim
+func (r *proofRepository) ClaimEmail(context.Context, bool, string, string, time.Time, int, time.Duration) (api.EmailChallenge, error) {
+	return api.EmailChallenge{Code: r.code}, r.claim
 }
-func (r *proofRepository) ConsumeEmail(context.Context, bool, store.EmailChallenge) error {
+func (r *proofRepository) ConsumeEmail(context.Context, bool, api.EmailChallenge) error {
 	r.consumes++
 	return r.consume
 }
-func (r *proofRepository) ClaimTOTP(context.Context, string, string, time.Time, int, time.Duration) (store.TOTPDevice, error) {
-	return store.TOTPDevice{Secret: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"}, r.claim
+func (r *proofRepository) ClaimTOTP(context.Context, string, string, time.Time, int, time.Duration) (api.TOTPDevice, error) {
+	return api.TOTPDevice{Secret: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"}, r.claim
 }
-func (r *proofRepository) CompleteTOTPLogin(context.Context, string, string, store.VerifiedTOTP, func() time.Time) error {
+func (r *proofRepository) CompleteTOTPLogin(context.Context, string, string, api.VerifiedTOTP, func() time.Time) error {
 	r.consumes++
 	return r.consume
 }
@@ -66,7 +68,7 @@ func TestProofFailureRetainsCategoryWithoutFormattingCause(t *testing.T) {
 		{"canceled", context.Canceled, nil, transport.Canceled},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			repo := &proofRepository{code: "287082", claim: tc.claim, consume: tc.consume}
+			repo := &proofRepository{code: "287082", claim: factor.OperationError(tc.claim), consume: factor.OperationError(tc.consume)}
 			service := New(repo, settings.Verification{})
 			service.Now = func() time.Time { return time.Unix(59, 0) }
 			for _, err := range []error{

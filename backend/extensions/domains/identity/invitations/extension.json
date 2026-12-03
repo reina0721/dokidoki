@@ -41,20 +41,15 @@
       ],
       "provides": [
         {
-          "from": "result.Claims",
+          "from": "claims",
           "name": "invitations.claim",
-          "version": "1.0.0"
-        },
-        {
-          "from": "result.ProfileProjection",
-          "name": "invitations.read",
           "version": "1.0.0"
         }
       ]
     },
     {
-      "id": "domains.invitations.http",
-      "register": "BindSources",
+      "id": "domains.invitations.repository",
+      "register": "BindRepository",
       "requires": [
         {
           "to": "in.Database",
@@ -67,13 +62,31 @@
           "range": "1.0"
         },
         {
-          "to": "in.Subjects",
-          "name": "accounts.subject",
-          "range": "1.0"
-        },
-        {
           "to": "in.Issuer",
           "name": "accounts.issuer",
+          "range": "1.0"
+        }
+      ],
+      "provides": [
+        {
+          "name": "invitations.repository",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.invitations.http",
+      "register": "BindSources",
+      "requires": [
+        {
+          "name": "invitations.repository",
+          "range": "1.0",
+          "to": "in.Repository"
+        },
+        {
+          "to": "in.Subjects",
+          "name": "accounts.subject",
           "range": "1.0"
         },
         {
@@ -91,9 +104,27 @@
           "name": "webpolicy.json",
           "range": "1.0"
         },
-        {"to": "in.Admission", "name":"admission.policy","range":"1.0","optional":true,"fallback":"empty"},
-        { "to": "in.Clock", "name": "time.clock", "range": "1.0", "optional": true, "fallback": "local" },
-        { "to": "in.Random", "name": "random.strings", "range": "1.0", "optional": true, "fallback": "local" }
+        {
+          "to": "in.Admission",
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Clock",
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local"
+        },
+        {
+          "to": "in.Random",
+          "name": "random.strings",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local"
+        }
       ],
       "contributes": [
         {

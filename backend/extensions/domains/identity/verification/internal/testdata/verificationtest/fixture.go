@@ -9,21 +9,16 @@ import (
 	"testing"
 
 	settings "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/challenge"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/devices"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/email"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/mailcopy"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/mongo/factor"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/proof"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
-type testStore struct {
-	store.AccountReader
-	*challenge.Challenges
-	*devices.Devices
-}
 type Fixture struct {
 	*devices.Actions
 	Mail    *email.Sender
@@ -45,9 +40,7 @@ func New[T backend](t *testing.T, adapt func(*mongo.Database) T) (*Fixture, *mon
 		t.Fatal(err)
 	}
 	account := &Account{}
-	ch := &challenge.Challenges{DB: mongoFixture, Tx: mongoFixture}
-	ds := &devices.Devices{DB: mongoFixture, Tx: mongoFixture, Accounts: account, Challenges: ch}
-	r := &testStore{store.AccountReader{Accounts: account}, ch, ds}
+	r := factor.New(mongoFixture, mongoFixture, account)
 	p := proof.New(r, settings.Verification{})
 	capture := &MailCapture{}
 	m := &email.Sender{Service: p, Challenges: r, Mailer: capture, Templates: mailcopy.New()}

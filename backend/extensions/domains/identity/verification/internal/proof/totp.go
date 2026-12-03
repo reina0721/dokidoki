@@ -8,12 +8,12 @@ import (
 	"time"
 
 	"github.com/pquerna/otp/hotp"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	"golang.org/x/crypto/bcrypt"
 )
 
-func (s *Service) CheckTOTP(ctx context.Context, uuid, pendingURI, code string, allowBackup, allowRecovery bool) (store.VerifiedTOTP, error) {
-	var proof store.VerifiedTOTP
+func (s *Service) CheckTOTP(ctx context.Context, uuid, pendingURI, code string, allowBackup, allowRecovery bool) (api.VerifiedTOTP, error) {
+	var proof api.VerifiedTOTP
 	if err := ctx.Err(); err != nil {
 		return proof, FromStore(err)
 	}

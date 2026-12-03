@@ -3,7 +3,6 @@ package api
 
 import (
 	"context"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 type Subject = struct {
@@ -45,8 +44,6 @@ type SessionLock interface {
 type InvitationIssuer interface {
 	LockIssuer(context.Context, int64, string) (uuid string, created int64, restore func() error, err error)
 }
-
-type Database interface{ Database() *mongo.Database }
 
 // Credentials carries the values on which the credential compare-and-swap depends.
 // The BSON document and its storage tags are private to the account store.

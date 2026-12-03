@@ -58,19 +58,9 @@
       ],
       "requires": [
         {
-          "to": "in.Database",
-          "name": "mongo.database",
-          "range": "1.0"
-        },
-        {
-          "to": "in.Transactions",
-          "name": "transaction.within",
-          "range": "1.0"
-        },
-        {
-          "to": "in.Factors",
-          "name": "account.factor",
-          "range": "1.0"
+          "name": "verification.factor-storage",
+          "range": "1.0",
+          "to": "in.Repository"
         },
         {
           "to": "in.Audit",
@@ -79,7 +69,13 @@
           "optional": true,
           "fallback": "empty"
         },
-        { "to": "in.Clock", "name": "time.clock", "range": "1.0", "optional": true, "fallback": "local" }
+        {
+          "to": "in.Clock",
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local"
+        }
       ],
       "provides": [
         {
@@ -111,7 +107,14 @@
       "id": "domains.verification.resources",
       "register": "RegisterResources",
       "contributes": [
-        { "to": "out", "slot": "expression.resources", "major": 1, "ids": ["verification.mail"] }
+        {
+          "to": "out",
+          "slot": "expression.resources",
+          "major": 1,
+          "ids": [
+            "verification.mail"
+          ]
+        }
       ]
     },
     {
@@ -142,8 +145,15 @@
       "id": "domains.verification.mail",
       "register": "BindMailSender",
       "load": "LoadMail",
-      "config": ["VERIFICATION_MAIL_EXPIRY_COPY"],
+      "config": [
+        "VERIFICATION_MAIL_EXPIRY_COPY"
+      ],
       "requires": [
+        {
+          "name": "verification.committed-delivery",
+          "range": "1.0",
+          "to": "in.Storage"
+        },
         {
           "to": "in.Runtime",
           "name": "verification.runtime",
@@ -165,9 +175,7 @@
           "range": "1.0",
           "optional": true,
           "fallback": "silent"
-        },
-        { "to": "in.Waiter", "name": "time.wait", "range": "1.0", "optional": true, "fallback": "local" },
-        {"to": "in.Statements", "name":"verification.delivery-statements","range":"1.0"}
+        }
       ],
       "provides": [
         {
@@ -206,10 +214,34 @@
           "name": "sessionguard.cookies",
           "range": "1.0"
         },
-        { "to": "in.Passwords", "name": "accounts.passwords", "range": "1.0", "optional": true, "fallback": "empty" },
-        { "to": "in.Admission", "name": "admission.policy", "range": "1.0", "optional": true, "fallback": "empty" },
-        { "to": "in.Random", "name": "random.strings", "range": "1.0", "optional": true, "fallback": "local" },
-        { "to": "in.RandomBytes", "name": "random.bytes", "range": "1.0", "optional": true, "fallback": "local" }
+        {
+          "to": "in.Passwords",
+          "name": "accounts.passwords",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Admission",
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Random",
+          "name": "random.strings",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local"
+        },
+        {
+          "to": "in.RandomBytes",
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local"
+        }
       ],
       "contributes": [
         {
@@ -274,7 +306,7 @@
     },
     {
       "id": "domains.verification.delivery-statements",
-      "register": "RegisterDeliveryStatements",
+      "register": "BindReceiptReview",
       "requires": [
         {
           "to": "db",
@@ -315,6 +347,64 @@
           "range": "1.0",
           "optional": true,
           "fallback": "empty"
+        }
+      ]
+    },
+    {
+      "id": "domains.verification.factor-storage",
+      "register": "BindFactorStorage",
+      "requires": [
+        {
+          "to": "in.Database",
+          "name": "mongo.database",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Transactions",
+          "name": "transaction.within",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Factors",
+          "name": "account.factor",
+          "range": "1.0"
+        }
+      ],
+      "provides": [
+        {
+          "name": "verification.factor-storage",
+          "version": "1.0.0",
+          "from": "repo"
+        }
+      ]
+    },
+    {
+      "id": "domains.verification.committed-delivery",
+      "register": "BindDeliveryStore",
+      "requires": [
+        {
+          "to": "in.Database",
+          "name": "mongo.database",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Transactions",
+          "name": "transaction.within",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Waiter",
+          "name": "time.wait",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local"
+        }
+      ],
+      "provides": [
+        {
+          "name": "verification.committed-delivery",
+          "version": "1.0.0",
+          "from": "delivery"
         }
       ]
     }

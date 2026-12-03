@@ -5,7 +5,7 @@ import (
 	"context"
 	"errors"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/statement"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/mongo/statement"
 	"testing"
 	"time"
 )

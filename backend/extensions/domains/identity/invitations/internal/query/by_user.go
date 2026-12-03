@@ -3,8 +3,7 @@ package query
 import (
 	"context"
 	"errors"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/store"
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/api"
 )
 
 type ListState uint8
@@ -17,7 +16,7 @@ const (
 
 type List struct {
 	State ListState
-	Rows  []store.InvitationListItem
+	Rows  []api.InvitationListItem
 	Cause error
 }
 
@@ -51,11 +50,11 @@ type Assignee struct {
 }
 
 func (s *Accounts) InvitationUser(ctx context.Context, code string) Assignee {
-	if !store.Format.MatchString(code) {
+	if !api.ValidCode(code) {
 		return Assignee{State: InvalidInvitation}
 	}
 	invite, err := s.Store.Invitation(ctx, code)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	if errors.Is(err, api.ErrNotFound) {
 		return Assignee{State: UserNotFound, Cause: err}
 	}
 	if err != nil {

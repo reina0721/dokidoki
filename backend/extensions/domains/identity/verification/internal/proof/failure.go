@@ -4,8 +4,6 @@ import (
 	"context"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 // Keep diagnostic text independent of provider details and client language.
@@ -19,10 +17,8 @@ type rejection struct{ failure }
 
 func (*rejection) BusinessRejected() bool { return true }
 
-// The driver also reports server time limits and pool timeouts without wrapping
-// context.DeadlineExceeded. This runs after the repository/transaction returns.
 func (e *failure) Is(target error) bool {
-	return target == context.DeadlineExceeded && store.MatchMongoError(e.cause, mongo.IsTimeout)
+	return target == context.DeadlineExceeded && fault.Is(e.cause, target)
 }
 
 var invalidFactor = &rejection{}
@@ -32,7 +28,7 @@ func FromStore(err error) error {
 	if err == nil {
 		return nil
 	}
-	if fault.Is(err, mongo.ErrNoDocuments) {
+	if fault.Classify(err) == fault.Rejected {
 		return &rejection{failure{cause: err}}
 	}
 	return &failure{cause: err}

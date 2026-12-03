@@ -35,9 +35,26 @@
       "id": "domains.accounts.passwords",
       "register": "BindPasswords",
       "load": "LoadPasswords",
-      "config": ["ACCOUNTS_BCRYPT_COST", "ACCOUNTS_BCRYPT_MAX_IN_FLIGHT"],
-      "requires": [{ "to": "in.Observer", "name": "telemetry.observe", "range": "1.0", "optional": true, "fallback": "empty" }],
-      "provides": [{"from": "result", "name": "accounts.passwords", "version": "1.0.0"}]
+      "config": [
+        "ACCOUNTS_BCRYPT_COST",
+        "ACCOUNTS_BCRYPT_MAX_IN_FLIGHT"
+      ],
+      "requires": [
+        {
+          "to": "in.Observer",
+          "name": "telemetry.observe",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        }
+      ],
+      "provides": [
+        {
+          "from": "result",
+          "name": "accounts.passwords",
+          "version": "1.0.0"
+        }
+      ]
     },
     {
       "id": "domains.accounts.identifier",
@@ -79,37 +96,22 @@
       "register": "BindSubject",
       "requires": [
         {
-          "to": "in.Database",
+          "to": "db",
           "name": "mongo.database",
-          "range": "1.0"
-        },
-        {
-          "to": "in.Documents",
-          "name": "mongo.adapters",
           "range": "1.0"
         }
       ],
       "provides": [
         {
-          "from": "result.Subjects",
+          "from": "subjects",
           "name": "accounts.subject",
-          "version": "1.0.0"
-        },
-        {
-          "from": "result.RoleSource",
-          "name": "accounts.role-source",
-          "version": "1.0.0"
-        },
-        {
-          "from": "result.ProfileProjection",
-          "name": "accounts.profile-projection",
           "version": "1.0.0"
         }
       ]
     },
     {
       "id": "domains.accounts.store",
-      "register":"BindStore",
+      "register": "BindStore",
       "requires": [
         {
           "to": "in.Database",
@@ -191,10 +193,34 @@
           "optional": true,
           "fallback": "empty"
         },
-        { "to": "in.Passwords", "name": "accounts.passwords", "range": "1.0", "optional": true, "fallback": "empty" },
-        { "to": "in.Admission", "name": "admission.policy", "range": "1.0", "optional": true, "fallback": "empty" },
-        { "to": "in.Clock", "name": "time.clock", "range": "1.0", "optional": true, "fallback": "local" },
-        { "to": "in.Random", "name": "random.strings", "range": "1.0", "optional": true, "fallback": "local" }
+        {
+          "to": "in.Passwords",
+          "name": "accounts.passwords",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Admission",
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Clock",
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local"
+        },
+        {
+          "to": "in.Random",
+          "name": "random.strings",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local"
+        }
       ],
       "provides": [
         {
@@ -245,10 +271,34 @@
           "optional": true,
           "fallback": "empty"
         },
-        { "to": "in.Passwords", "name": "accounts.passwords", "range": "1.0", "optional": true, "fallback": "empty" },
-        { "to": "in.Admission", "name": "admission.policy", "range": "1.0", "optional": true, "fallback": "empty" },
-        { "to": "in.Clock", "name": "time.clock", "range": "1.0", "optional": true, "fallback": "local" },
-        { "to": "in.Random", "name": "random.strings", "range": "1.0", "optional": true, "fallback": "local" }
+        {
+          "to": "in.Passwords",
+          "name": "accounts.passwords",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Admission",
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Clock",
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local"
+        },
+        {
+          "to": "in.Random",
+          "name": "random.strings",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local"
+        }
       ],
       "contributes": [
         {

@@ -28,7 +28,7 @@ func (s *Store) changeCredentials(ctx context.Context, previous api.Credentials,
 	}
 	res, err := s.accounts().UpdateOne(ctx, filter, bson.M{"$set": changes})
 	if err == nil && res.MatchedCount != 1 {
-		return mongo.ErrNoDocuments
+		return absentAccount{mongo.ErrNoDocuments}
 	}
 	return err
 }

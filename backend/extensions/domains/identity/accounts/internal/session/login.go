@@ -2,12 +2,12 @@ package session
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/identifier"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/signin"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -24,7 +24,7 @@ func (s *Accounts) Login(ctx context.Context, in signin.Input) signin.Result {
 	}
 	defer release()
 	record, err := s.Store.ByEmail(ctx, in.Email)
-	if fault.Is(err, mongo.ErrNoDocuments) {
+	if api.IsMissing(err) {
 		return signin.Result{Decision: signin.AccountMissing, Email: in.Email}
 	}
 	if err != nil {

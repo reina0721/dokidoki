@@ -3,8 +3,7 @@ package query
 import (
 	"context"
 	"errors"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/store"
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/api"
 )
 
 type Subject = struct {
@@ -16,7 +15,7 @@ type Identity interface {
 	ValidSession(context.Context, Subject, string) (bool, error)
 }
 type Accounts struct {
-	Store    *store.Store
+	Store    api.Repository
 	Identity Identity
 }
 
@@ -30,11 +29,11 @@ const (
 )
 
 func (s *Accounts) CheckInvitation(ctx context.Context, code string) (Availability, error) {
-	if !store.Format.MatchString(code) {
+	if !api.ValidCode(code) {
 		return InvalidCode, nil
 	}
 	invite, err := s.Store.Invitation(ctx, code)
-	if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+	if err != nil && !errors.Is(err, api.ErrNotFound) {
 		return CheckFailed, err
 	}
 	if err != nil || invite.Disabled || invite.Assignee != nil {

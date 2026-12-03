@@ -12,7 +12,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/identifier"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/security"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -178,7 +177,7 @@ func (s *Accounts) rotatePassword(ctx context.Context, passwords *Passwords, acc
 
 func storeFailure(code security.ChangeCode, err error) security.Change {
 	r := security.Change{Code: code, Cause: err}
-	if fault.Is(err, mongo.ErrNoDocuments) {
+	if api.IsMissing(err) {
 		r.Disposition = fault.Rejected
 	}
 	return r

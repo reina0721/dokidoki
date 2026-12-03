@@ -1,13 +1,19 @@
+//go:build !dokidoki_independent_store
+
 package invitations
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/store"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
-type Database interface{ Database() *mongo.Database }
+type Issuer interface {
+	LockIssuer(context.Context, int64, string) (string, int64, func() error, error)
+}
+type Database = store.Database
 type Preparation = struct {
 	ID       string
 	Order    int
@@ -30,20 +36,16 @@ func RegisterSetups(in SetupInputs) error {
 	}})
 }
 
-type ClaimOutputs struct {
-	Claims            api.Claims
-	ProfileProjection api.ProfileProjection
+type RepositoryInputs struct {
+	Database     Database
+	Transactions transaction.Transactor
+	Issuer       Issuer
 }
 
-func BindClaim(db Database) (result ClaimOutputs, err error) {
-	s := &store.Store{Database: db}
-	return ClaimOutputs{
-		Claims:            s,
-		ProfileProjection: s,
-	}, nil
+func BindRepository(in RepositoryInputs) (result api.Repository, err error) {
+	return &store.Store{Database: in.Database, Tx: in.Transactions, Issuer: in.Issuer}, nil
 }
 
-func RegisterClaim(db Database) (api.Claims, api.ProfileProjection, error) {
-	result, err := BindClaim(db)
-	return result.Claims, result.ProfileProjection, err
+func BindClaim(db Database) (claims api.Claims, err error) {
+	return &store.Store{Database: db}, nil
 }

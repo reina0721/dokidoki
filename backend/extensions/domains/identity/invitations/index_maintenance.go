@@ -1,3 +1,5 @@
+//go:build !dokidoki_independent_store
+
 package invitations
 
 import (

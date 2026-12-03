@@ -14,7 +14,7 @@ func (*Store) ValidEmail(s string) bool { return identifier.Email.MatchString(s)
 
 func (s *Store) FactorSession(ctx context.Context, uuid, token string) (string, string, string, string, string, error) {
 	if uuid == "" || token == "" {
-		return "", "", "", "", "", mongo.ErrNoDocuments
+		return "", "", "", "", "", absentAccount{mongo.ErrNoDocuments}
 	}
 	return s.factor(ctx, bson.M{"UUID": uuid, "token": token})
 }
@@ -32,7 +32,7 @@ func (s *Store) factor(ctx context.Context, filter bson.M) (string, string, stri
 		return "", "", "", "", "", err
 	}
 	if len(rows) != 1 {
-		return "", "", "", "", "", mongo.ErrNoDocuments
+		return "", "", "", "", "", absentAccount{mongo.ErrNoDocuments}
 	}
 	a := rows[0]
 	return a.UUID, a.Email, a.EmailLower, a.Factor, a.Password, nil
@@ -66,6 +66,8 @@ func (s *Store) updateFactor(ctx context.Context, where, change bson.M) error {
 
 // staleFactor marks a conditional write which no longer matched its proof.
 type staleFactor struct{}
+
+func (staleFactor) AccountAbsent() bool { return true }
 
 func (staleFactor) Error() string { return "factor state changed during update" }
 func (staleFactor) Unwrap() error { return mongo.ErrNoDocuments }

@@ -5,18 +5,17 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
 )
 
-func (s *Sender) reserve(ctx context.Context, in store.EmailReservationInput, counts func(store.EmailChallenge, time.Time) (int, int, bool)) (*store.DeliveryReservation, error) {
+func (s *Sender) reserve(ctx context.Context, in api.EmailReservationInput, counts func(api.EmailChallenge, time.Time) (int, int, bool)) (*api.DeliveryReservation, error) {
 	if s.Deliveries != nil {
-		return s.Deliveries.ReserveDelivery(ctx, in, s.Now, counts)
+		return s.Deliveries.ReserveCommitted(ctx, in, s.Now, counts)
 	}
 	restore, err := s.Challenges.ReserveEmail(ctx, in, s.Now, counts)
 	if err != nil || restore == nil {
 		return nil, err
 	}
-	return &store.DeliveryReservation{Restore: func(ctx context.Context) (bool, error) {
+	return &api.DeliveryReservation{Restore: func(ctx context.Context) (bool, error) {
 		return false, restore(ctx) // The legacy callback does not report its match count.
 	}}, nil
 }
@@ -46,7 +45,7 @@ func (s *Sender) send(ctx context.Context, to string, mail api.Email) (string, e
 
 // SMTP is invoked only after the reservation transaction returns. Every live
 // sender error gets the original, full compensation budget before bookkeeping.
-func (s *Sender) deliver(ctx context.Context, to string, mail api.Email, receipt *store.DeliveryReservation) (error, error) {
+func (s *Sender) deliver(ctx context.Context, to string, mail api.Email, receipt *api.DeliveryReservation) (error, error) {
 	state, sendErr := s.send(ctx, to, mail)
 	finish := context.WithoutCancel(ctx)
 	if sendErr == nil {

@@ -9,14 +9,13 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/store"
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/api"
 )
 
 type Accounts struct {
 	Clock     clock.Source
 	Random    entropy.Generator
-	Store     *store.Store
+	Store     api.Repository
 	Admission admission.Policy
 }
 
@@ -36,7 +35,7 @@ const (
 type Result struct {
 	State      State
 	Cause      error
-	Invitation store.Invitation
+	Invitation api.Invitation
 }
 
 func (s *Accounts) CreateInvitation(ctx context.Context, uid int64, token string) Result {
@@ -60,15 +59,15 @@ func (s *Accounts) CreateInvitation(ctx context.Context, uid int64, token string
 		switch {
 		case err == nil:
 			return Result{State: Issued, Invitation: invite}
-		case errors.Is(err, store.ErrOriginDenied):
+		case errors.Is(err, api.ErrOriginDenied):
 			return Result{State: OriginDenied}
-		case mongo.IsDuplicateKeyError(err):
+		case errors.Is(err, api.ErrCodeTaken):
 			continue
-		case errors.Is(err, store.ErrNewAccountCooldown):
+		case errors.Is(err, api.ErrNewAccountCooldown):
 			return Result{State: NewAccountCooling}
-		case errors.Is(err, store.ErrInvitationCooldown):
+		case errors.Is(err, api.ErrInvitationCooldown):
 			return Result{State: Cooling}
-		case errors.Is(err, mongo.ErrNoDocuments):
+		case errors.Is(err, api.ErrNotFound):
 			return Result{State: InvalidIssuer, Cause: err}
 		default:
 			return Result{State: StorageUnavailable, Cause: err}

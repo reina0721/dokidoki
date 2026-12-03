@@ -6,21 +6,14 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	settings "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
 )
 
 // FactorRepository performs the conditional writes that pair proof consumption
-// with the account revision observed by the use case. Its methods own the Mongo
-// session whenever multiple documents must change together.
-type FactorRepository interface {
-	Session(context.Context, string, string) (store.FactorAccount, error)
-	ClaimTOTP(context.Context, string, string, time.Time, int, time.Duration) (store.TOTPDevice, error)
-	ClaimEmail(context.Context, bool, string, string, time.Time, int, time.Duration) (store.EmailChallenge, error)
-	ConsumeEmail(context.Context, bool, store.EmailChallenge) error
-	ResetTOTP(context.Context, store.VerifiedTOTP, int64) error
-	CompleteTOTPLogin(context.Context, string, string, store.VerifiedTOTP, func() time.Time) error
-}
+// with the account revision observed by the use case. Its provider owns the transaction
+// whenever several records must change together.
+type FactorRepository = api.FactorRepository
 
 type Service struct {
 	Audit  audit.Recorder

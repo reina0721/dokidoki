@@ -13,17 +13,10 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/action"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/maillocale"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/proof"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
 )
 
-type Repository interface {
-	ValidEmail(string) bool
-	Session(context.Context, string, string) (store.FactorAccount, error)
-	ReserveEmail(context.Context, store.EmailReservationInput, func() time.Time, func(store.EmailChallenge, time.Time) (int, int, bool)) (func(context.Context) error, error)
-}
-type DeliveryRepository interface {
-	ReserveDelivery(context.Context, store.EmailReservationInput, func() time.Time, func(store.EmailChallenge, time.Time) (int, int, bool)) (*store.DeliveryReservation, error)
-}
+type Repository = api.EmailRepository
+type DeliveryRepository = api.DeliveryRepository
 
 type Templates interface {
 	RenderMail(language maillocale.Choice, scenario, code string, ttl time.Duration, effectiveExpiry bool) (api.Email, error)
@@ -115,8 +108,8 @@ func (s *Sender) SendCode(ctx context.Context, in action.Input, bound bool) (res
 		resp.Code = action.MailerMissing
 		return resp
 	}
-	reservation := store.EmailReservationInput{Bound: bound, Owner: owner, Email: in.Email, Purpose: in.Purpose, Actor: in.UUID, Code: code}
-	receipt, err := s.reserve(ctx, reservation, func(previous store.EmailChallenge, now time.Time) (int, int, bool) {
+	reservation := api.EmailReservationInput{Bound: bound, Owner: owner, Email: in.Email, Purpose: in.Purpose, Actor: in.UUID, Code: code}
+	receipt, err := s.reserve(ctx, reservation, func(previous api.EmailChallenge, now time.Time) (int, int, bool) {
 		resp.Cooling, resp.MaxSends, resp.MaxAttempts = false, false, false
 		sends, attempts := sendCounts(previous, now, limits, &resp)
 		return sends, attempts, !resp.Cooling && !resp.MaxSends && !resp.MaxAttempts
