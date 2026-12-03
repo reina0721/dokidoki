@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
-	"github.com/reina0721/dokidoki/backend/contracts/transport"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
 	settings "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
 )
@@ -73,7 +73,7 @@ func (s *Service) VerifyLoginTOTP(ctx context.Context, uuid, token, proof string
 			event.Object = audit.Ref("account", uuid)
 		} else {
 			event.Outcome = audit.WriteFailure(err)
-			if transport.Failure(err) == transport.BusinessFailure {
+			if fault.Classify(err) == fault.Rejected {
 				event.Outcome = audit.Denied
 			}
 		}
