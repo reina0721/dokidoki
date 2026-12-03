@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/internal/relations"
 	"math"
 	"net/http"
 
@@ -48,9 +49,9 @@ type Guard interface {
 }
 type Actions interface {
 	Target(context.Context, int64) (string, error)
-	Follow(context.Context, string, string, int64, bool) FeedReply
-	Stats(context.Context, int64) FeedReply
-	List(context.Context, string, string, int64, int64, int64, bool) FeedReply
+	Follow(context.Context, string, string, int64, bool) relations.Change
+	Stats(context.Context, int64) relations.Totals
+	List(context.Context, string, string, int64, int64, int64, bool) relations.Page
 }
 
 func RegisterFollow(out transport.Routes, s Actions, auth Guard, cookies Cookies, codec JSON) error {
@@ -84,7 +85,9 @@ func RegisterFollow(out transport.Routes, s Actions, auth Guard, cookies Cookies
 		if !ok {
 			return nil, false
 		}
-		return func() { codec.Write(w, s.Follow(r.Context(), actor.UUID, cookies.Read(r).Token, uid, false)) }, true
+		return func() {
+			codec.Write(w, renderChange(r.Context(), s.Follow(r.Context(), actor.UUID, cookies.Read(r).Token, uid, false)))
+		}, true
 	})
 	if err := addRoute(out, "POST", "/feed/following", transport.CookieMutation(following)); err != nil {
 		return err
@@ -97,6 +100,6 @@ func RegisterFollow(out transport.Routes, s Actions, auth Guard, cookies Cookies
 		}
 		target, _ := followUID(body["unfollowingUid"])
 		c := cookies.Read(r)
-		codec.Write(w, s.Follow(r.Context(), c.UUID, c.Token, target, true))
+		codec.Write(w, renderChange(r.Context(), s.Follow(r.Context(), c.UUID, c.Token, target, true)))
 	})
 }

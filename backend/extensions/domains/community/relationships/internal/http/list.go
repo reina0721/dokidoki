@@ -30,7 +30,7 @@ func communityPageSize(q url.Values, cookies Cookies) int64 {
 func RegisterLists(out transport.Routes, s Actions, cookies Cookies, codec JSON) error {
 	if err := addRoute(out, "GET", "/feed/stats", func(w http.ResponseWriter, r *http.Request) {
 		uid, _ := cookies.DecimalPrefix(r.URL.Query().Get("targetUid"))
-		codec.Write(w, s.Stats(r.Context(), uid))
+		codec.Write(w, renderTotals(s.Stats(r.Context(), uid)))
 	}); err != nil {
 		return err
 	}
@@ -40,7 +40,7 @@ func RegisterLists(out transport.Routes, s Actions, cookies Cookies, codec JSON)
 			uid, _ := cookies.DecimalPrefix(q.Get("targetUid"))
 			page, _ := cookies.DecimalPrefix(q.Get("page"))
 			c := cookies.Read(r)
-			codec.Write(w, s.List(r.Context(), c.UUID, c.Token, uid, page, communityPageSize(q, cookies), fans))
+			codec.Write(w, renderPage(s.List(r.Context(), c.UUID, c.Token, uid, page, communityPageSize(q, cookies), fans)))
 		}
 	}
 	if err := addRoute(out, "GET", "/feed/following/list", list(false)); err != nil {
