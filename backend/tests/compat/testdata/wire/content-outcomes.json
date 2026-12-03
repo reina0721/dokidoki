@@ -1,0 +1,602 @@
+{
+  "blocking empty list": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "78"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":true,\"message\":\"获取黑名单成功，长度为零\",\"result\":[]}\n"
+  },
+  "blocking invalid regex": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "93"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"添加正则表达式请求载荷不合法\",\"unsafeRegex\":false}\n"
+  },
+  "blocking self": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "70"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"屏蔽用户失败，不能屏蔽自己\"}\n"
+  },
+  "blocking unsafe regex": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "128"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"添加正则表达式失败，用户输入了一个不安全的正则表达式\",\"unsafeRegex\":true}\n"
+  },
+  "comments invalid ballot": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "64"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"评论投票失败，参数异常\"}\n"
+  },
+  "comments no count": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "97"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":true,\"message\":\"获取视频评论列表成功，长度为零\",\"videoCommentList\":[]}\n"
+  },
+  "danmaku empty": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "61"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":true,\"message\":\"弹幕列表为空\",\"danmaku\":[]}\n"
+  },
+  "favorites bad optional field": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "76"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"创建收藏夹失败，数据存储时出错\"}\n"
+  },
+  "favorites empty": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "63"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":true,\"message\":\"收藏夹列表为空\",\"result\":[]}\n"
+  },
+  "feed absent group": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "132"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"获取动态内容失败，查询动态分组中的用户失败\",\"isLonely\":{\"noUserInFeedGroup\":true}}\n"
+  },
+  "feed no following": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "123"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":true,\"message\":\"你没有关注任何用户\",\"isLonely\":{\"noFollowing\":true},\"result\":{\"count\":0,\"content\":[]}}\n"
+  },
+  "groups empty": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "66"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":true,\"message\":\"获取动态分组成功\",\"result\":[]}\n"
+  },
+  "groups over limit": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "114"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"创建动态分组失败，一次性添加的 UID 太多了\",\"tooManyUidInOnce\":true}\n"
+  },
+  "groups unknown membership": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "187"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"向一个动态分组中添加新的 UID失败，更新的动态列表不存在或者不是由当前用户创建\",\"tooManyUidInOnce\":false,\"isOverload\":false}\n"
+  },
+  "history empty": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "69"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":true,\"message\":\"用户的浏览历史为空\",\"result\":[]}\n"
+  },
+  "history owner mismatch": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "187"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"更新或创建用户浏览历史时出错，更新历史记录的目标用户与当前登录用户不一致，不允许更新其他用户的历史记录！\"}\n"
+  },
+  "relations missing follower page": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "79"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"获取关注列表失败：目标用户不存在\"}\n"
+  },
+  "relations self": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "79"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"关注用户失败：不能自己关注自己。\"}\n"
+  },
+  "relations zero stats": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "91"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":true,\"message\":\"获取关注统计成功\",\"followingCount\":0,\"followerCount\":0}\n"
+  },
+  "tags empty": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "74"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":true,\"message\":\"获取视频 TAG 的结果为空\",\"result\":[]}\n"
+  },
+  "video absent": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "121"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"视频页 - 未获取到视频\",\"isBlocked\":false,\"isBlockedByOther\":false,\"isHidden\":false}\n"
+  },
+  "video exists false": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "87"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"获取视频信息错误，视频不存在\",\"exist\":false}\n"
+  },
+  "video no visible tag matches": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "93"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":true,\"message\":\"通过 TAG ID 搜索未找到视频\",\"videosCount\":0,\"videos\":[]}\n"
+  },
+  "video pending empty": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "112"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"获取待审核视频列表失败，视频数量为 0\",\"videosCount\":0,\"videos\":[]}\n"
+  },
+  "votes absent cancel": {
+    "status": 200,
+    "header": {
+      "Access-Control-Allow-Credentials": [
+        "true"
+      ],
+      "Access-Control-Allow-Origin": [
+        "https://reader.example"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Length": [
+        "73"
+      ],
+      "Content-Type": [
+        "application/json; charset=utf-8"
+      ],
+      "Vary": [
+        "Origin"
+      ]
+    },
+    "body": "{\"success\":false,\"message\":\"取消视频点踩失败，用户未点踩\"}\n"
+  }
+}
