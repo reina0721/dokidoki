@@ -38,11 +38,7 @@
       "requires": [
         {
           "name": "mongo.adapters",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Indexes"
         }
       ]
@@ -76,11 +72,7 @@
       "requires": [
         {
           "name": "mongo.database",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "database"
         }
       ]
@@ -98,38 +90,22 @@
       "requires": [
         {
           "name": "mongo.database",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Database"
         },
         {
           "name": "mongo.adapters",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Documents"
         },
         {
           "name": "profiles.read",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Profiles"
         },
         {
           "name": "blocking.visibility",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Blocking"
         }
       ]
@@ -140,103 +116,59 @@
       "requires": [
         {
           "name": "videos.read",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Videos"
         },
         {
           "name": "accounts.subject",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Accounts"
         },
         {
           "name": "relationships.following",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Following"
         },
         {
           "name": "blocking.visibility",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Blocking"
         },
         {
           "name": "history.watch",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.History"
         },
         {
           "name": "votes.summary",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Votes"
         },
         {
           "name": "elasticvideo.search",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Search"
         },
         {
           "name": "sessionguard.cookies",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Cookies"
         },
         {
           "name": "webpolicy.json",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.JSON"
         },
         {
           "name": "admission.policy",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "optional": true,
           "fallback": "empty",
           "to": "in.Admission"
         },
         {
           "name": "time.clock",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "optional": true,
           "fallback": "empty",
           "to": "in.Clock"
@@ -267,161 +199,93 @@
       "requires": [
         {
           "name": "mongo.database",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Database"
         },
         {
           "name": "mongo.adapters",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Documents"
         },
         {
           "name": "transaction.within",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Transactions"
         },
         {
           "name": "accounts.subject",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Accounts"
         },
         {
           "name": "profiles.read",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Profiles"
         },
         {
           "name": "videos.read",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.ReviewQueue"
         },
         {
           "name": "tags.snapshot",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Tags"
         },
         {
           "name": "elasticvideo.write",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Index"
         },
         {
           "name": "validation.dto",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Validation"
         },
         {
           "name": "telemetry.logger",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Logger"
         },
         {
           "name": "sessionguard.decisions",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Guard"
         },
         {
           "name": "sessionguard.cookies",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Cookies"
         },
         {
           "name": "webpolicy.json",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.JSON"
         },
         {
           "name": "audit.recorder",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "optional": true,
           "fallback": "empty",
           "to": "in.Audit"
         },
         {
           "name": "mongo.sequence",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "optional": true,
           "fallback": "empty",
           "to": "in.Sequence"
         },
         {
           "name": "time.clock",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "optional": true,
           "fallback": "empty",
           "to": "in.Clock"
         },
         {
           "name": "videos.index-intents",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.IndexIntents"
         }
       ],
@@ -445,65 +309,37 @@
       "requires": [
         {
           "name": "sessionguard.decisions",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Guard"
         },
         {
           "name": "accounts.subject",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Identity"
         },
         {
           "name": "sessionguard.cookies",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Cookies"
         },
         {
           "name": "webpolicy.json",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.JSON"
         },
         {
           "name": "images.video-cover",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.CoverImages"
         },
         {
           "name": "cfstream.create",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Stream"
         },
         {
           "name": "admission.policy",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "optional": true,
           "fallback": "empty",
           "to": "in.Admission"
@@ -565,11 +401,7 @@
       "requires": [
         {
           "name": "mongo.database",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Database"
         }
       ],
@@ -589,20 +421,12 @@
       "requires": [
         {
           "name": "videos.index-intents",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.IndexIntents"
         },
         {
           "name": "elasticvideo.write",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Index"
         }
       ],
@@ -620,56 +444,32 @@
       "requires": [
         {
           "name": "videos.index-intents",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.IndexIntents"
         },
         {
           "name": "mongo.database",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Database"
         },
         {
           "name": "mongo.adapters",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Documents"
         },
         {
           "name": "transaction.within",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Transactions"
         },
         {
           "name": "elasticvideo.write",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Index"
         },
         {
           "name": "time.wait",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "optional": true,
           "fallback": "empty",
           "to": "in.Wait"
@@ -690,20 +490,12 @@
       "requires": [
         {
           "name": "videos.index-intents",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.IndexIntents"
         },
         {
           "name": "mongo.database",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Database"
         }
       ],

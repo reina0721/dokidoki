@@ -39,11 +39,16 @@ func (w *writer) receiverSignatures() {
 	}
 }
 
-func outputType(unit validate.Unit, index int) scan.Type {
-	if unit.Named == nil {
-		return unit.Register.Results[index]
+func outputType(unit validate.Unit, name string, major uint16) (scan.Type, error) {
+	for i, cap := range unit.Declaration.Provides {
+		if cap.Name == name && cap.Version.Major == major {
+			if unit.Named == nil {
+				return legacyResult(unit, i), nil
+			}
+			return unit.Named.Outputs[cap.From].Type, nil
+		}
 	}
-	return unit.Named.Outputs[unit.Declaration.Provides[index].From].Type
+	return scan.Type{}, fmt.Errorf("unit %s: no typed provider for %s@%d", unit.Declaration.ID, name, major)
 }
 
 func (w *writer) contributionView(slot spi.Contribution, owner string) string {
@@ -101,18 +106,19 @@ func (w *writer) namedCall(plan validate.Plan, unit validate.Unit, leaf string) 
 			continue // Optional unselected inputs retain their field's typed zero.
 		}
 		provider := plan.Units[owner]
-		index := slices.IndexFunc(provider.Declaration.Provides, func(cap spi.Capability) bool {
-			return cap.Name == need.Name && cap.Version.Major == need.Range.Major
-		})
-		if index < 0 {
-			return fmt.Errorf("unit %s: %s has no provider output for %s", d.ID, need.To, key)
+		typ, err := outputType(provider, need.Name, need.Range.Major)
+		if err != nil {
+			return fmt.Errorf("unit %s: %s: %w", d.ID, need.To, err)
 		}
 		if !declaredErr {
-			w.line("var err error")
+			w.line("var readErr error")
 			declaredErr = true
 		}
-		w.line("%s, err = assemble.Require[%s](s,%q,%d)", target(need.To), w.ref(outputType(provider, index)), need.Name, need.Range.Major)
-		w.line("if err != nil { return err }")
+		w.reads = true
+		w.line("%s = read[%s](s,&readErr,%q,%d)", target(need.To), w.ref(typ), need.Name, need.Range.Major)
+	}
+	if declaredErr {
+		w.line("if readErr != nil { return readErr }")
 	}
 	call := fmt.Sprintf("%s.%s(%s)", leaf, d.Register, receiver)
 	if len(d.Provides) == 0 {

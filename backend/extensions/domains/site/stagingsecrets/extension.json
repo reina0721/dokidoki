@@ -22,38 +22,26 @@
         {
           "to": "in.Secrets",
           "name": "awssecrets.read",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Decisions",
           "name": "sessionguard.decisions",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.JSON",
           "name": "webpolicy.json",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Audit",
           "name": "audit.recorder",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": "1.0",
           "optional": true,
           "fallback": "empty"
         },
-        {"to": "in.Admission", "name":"admission.policy","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
+        {"to": "in.Admission", "name":"admission.policy","range":"1.0","optional":true,"fallback":"empty"}
       ],
       "contributes": [
         {

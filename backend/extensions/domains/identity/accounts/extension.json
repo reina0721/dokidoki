@@ -20,7 +20,7 @@
       "register": "BindPasswords",
       "load": "LoadPasswords",
       "config": ["ACCOUNTS_BCRYPT_COST", "ACCOUNTS_BCRYPT_MAX_IN_FLIGHT"],
-      "requires": [{ "to": "in.Observer", "name": "telemetry.observe", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "empty" }],
+      "requires": [{ "to": "in.Observer", "name": "telemetry.observe", "range": "1.0", "optional": true, "fallback": "empty" }],
       "provides": [{"from": "result", "name": "accounts.passwords", "version": "1.0.0"}]
     },
     {
@@ -44,11 +44,7 @@
         {
           "to": "in.Indexes",
           "name": "mongo.adapters",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         }
       ],
       "contributes": [
@@ -69,20 +65,12 @@
         {
           "to": "in.Database",
           "name": "mongo.database",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Documents",
           "name": "mongo.adapters",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         }
       ],
       "provides": [
@@ -110,22 +98,14 @@
         {
           "to": "in.Database",
           "name": "mongo.database",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Transactions",
           "name": "transaction.within",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
-        {"to": "in.Sequence", "name":"mongo.sequence","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
+        {"to": "in.Sequence", "name":"mongo.sequence","range":"1.0","optional":true,"fallback":"empty"}
       ],
       "provides": [
         {
@@ -167,59 +147,39 @@
         {
           "to": "in.Credentials",
           "name": "accounts.credentials",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Transactions",
           "name": "transaction.within",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Proofs",
           "name": "verification.proof",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Invitations",
           "name": "invitations.claim",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Profiles",
           "name": "profiles.seed",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Audit",
           "name": "audit.recorder",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": "1.0",
           "optional": true,
           "fallback": "empty"
         },
-        { "to": "in.Passwords", "name": "accounts.passwords", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "empty" },
-        { "to": "in.Admission", "name": "admission.policy", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "empty" },
-        { "to": "in.Clock", "name": "time.clock", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" },
-        { "to": "in.Random", "name": "random.strings", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" }
+        { "to": "in.Passwords", "name": "accounts.passwords", "range": "1.0", "optional": true, "fallback": "empty" },
+        { "to": "in.Admission", "name": "admission.policy", "range": "1.0", "optional": true, "fallback": "empty" },
+        { "to": "in.Clock", "name": "time.clock", "range": "1.0", "optional": true, "fallback": "local" },
+        { "to": "in.Random", "name": "random.strings", "range": "1.0", "optional": true, "fallback": "local" }
       ],
       "provides": [
         {
@@ -236,68 +196,44 @@
         {
           "to": "in.Registration",
           "name": "accounts.registration",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Credentials",
           "name": "accounts.credentials",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Subjects",
           "name": "accounts.subject",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Proofs",
           "name": "verification.proof",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Cookies",
           "name": "sessionguard.cookies",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.JSON",
           "name": "webpolicy.json",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Audit",
           "name": "audit.recorder",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": "1.0",
           "optional": true,
           "fallback": "empty"
         },
-        { "to": "in.Passwords", "name": "accounts.passwords", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "empty" },
-        { "to": "in.Admission", "name": "admission.policy", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "empty" },
-        { "to": "in.Clock", "name": "time.clock", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" },
-        { "to": "in.Random", "name": "random.strings", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" }
+        { "to": "in.Passwords", "name": "accounts.passwords", "range": "1.0", "optional": true, "fallback": "empty" },
+        { "to": "in.Admission", "name": "admission.policy", "range": "1.0", "optional": true, "fallback": "empty" },
+        { "to": "in.Clock", "name": "time.clock", "range": "1.0", "optional": true, "fallback": "local" },
+        { "to": "in.Random", "name": "random.strings", "range": "1.0", "optional": true, "fallback": "local" }
       ],
       "contributes": [
         {

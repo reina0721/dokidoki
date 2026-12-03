@@ -15,11 +15,7 @@
         {
           "to": "in.Indexes",
           "name": "mongo.adapters",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         }
       ],
       "contributes": [
@@ -40,11 +36,7 @@
         {
           "to": "db",
           "name": "mongo.database",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         }
       ],
       "provides": [
@@ -67,69 +59,41 @@
         {
           "to": "in.Database",
           "name": "mongo.database",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Transactions",
           "name": "transaction.within",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Subjects",
           "name": "accounts.subject",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Issuer",
           "name": "accounts.issuer",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Decisions",
           "name": "sessionguard.decisions",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Cookies",
           "name": "sessionguard.cookies",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.JSON",
           "name": "webpolicy.json",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
-        {"to": "in.Admission", "name":"admission.policy","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},
-        { "to": "in.Clock", "name": "time.clock", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" },
-        { "to": "in.Random", "name": "random.strings", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" }
+        {"to": "in.Admission", "name":"admission.policy","range":"1.0","optional":true,"fallback":"empty"},
+        { "to": "in.Clock", "name": "time.clock", "range": "1.0", "optional": true, "fallback": "local" },
+        { "to": "in.Random", "name": "random.strings", "range": "1.0", "optional": true, "fallback": "local" }
       ],
       "contributes": [
         {

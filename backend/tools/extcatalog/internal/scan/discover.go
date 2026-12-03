@@ -1,6 +1,7 @@
 package scan
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -26,10 +28,6 @@ type Inputs struct {
 	Profile            spi.Profile
 	Leaves             []Leaf
 	Conditions         []string
-}
-type ExtensionFile struct {
-	spi.Manifest
-	Build string `json:"build,omitempty"`
 }
 
 func Module(root string) (string, error) {
@@ -145,6 +143,13 @@ func Discover(root, extensions, profile string, platforms Platforms, reverse boo
 				return fmt.Errorf("%s: invalid build condition: %w", rel, e)
 			}
 			spec.Build = constraintText(expr)
+		}
+		// Named bindings are joined by protocol key. The author's array order
+		// has no role in emitted assignments or receiver creation.
+		if spec.Format == spi.NamedFormat {
+			for i := range spec.Units {
+				sortNamedRoles(&spec.Units[i])
+			}
 		}
 		wanted := map[string]bool{}
 		for _, u := range spec.Units {
@@ -310,6 +315,20 @@ func Discover(root, extensions, profile string, platforms Platforms, reverse boo
 	}
 	sort.Strings(result.Conditions)
 	return result, nil
+}
+
+func sortNamedRoles(d *spi.Declaration) {
+	slices.SortFunc(d.Provides, func(a, b spi.Capability) int {
+		return cmp.Or(strings.Compare(a.Name, b.Name), cmp.Compare(a.Version.Major, b.Version.Major))
+	})
+	slices.SortFunc(d.Requires, func(a, b spi.Need) int {
+		return cmp.Or(strings.Compare(a.Name, b.Name), cmp.Compare(a.Range.Major, b.Range.Major))
+	})
+	slotOrder := func(a, b spi.Contribution) int {
+		return cmp.Or(strings.Compare(a.Slot, b.Slot), cmp.Compare(a.Major, b.Major))
+	}
+	slices.SortFunc(d.Contributes, slotOrder)
+	slices.SortFunc(d.Accepts, slotOrder)
 }
 
 func goSource(name string) bool {

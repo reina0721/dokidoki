@@ -19,8 +19,9 @@ import (
 )
 
 type Type struct {
-	Code    string
-	Imports map[string]string
+	Code       string
+	Imports    map[string]string
+	References []string `json:"-"`
 }
 type Function struct {
 	Name            string
@@ -47,6 +48,7 @@ type Source struct {
 	Aliases             map[string]Type   `json:"-"`
 	RecordIssues        map[string]string `json:"-"`
 	Methods             map[string]Method `json:"-"`
+	Definitions         map[string]Type   `json:"-"`
 	// A named local type has a complete visible method set unless embedding
 	// or an underlying named interface could supply additional methods.
 	CompleteMethods map[string]bool `json:"-"`
@@ -122,6 +124,7 @@ func reference(expr ast.Expr, leaf string, imports map[string]string) (Type, err
 		case *ast.Ident:
 			if types.Universe.Lookup(n.Name) == nil {
 				n.Name = add(leaf) + "." + n.Name
+				result.References = append(result.References, n.Name)
 			}
 		case *ast.SelectorExpr:
 			qualifier, ok := n.X.(*ast.Ident)
@@ -133,6 +136,7 @@ func reference(expr ast.Expr, leaf string, imports map[string]string) (Type, err
 				return fmt.Errorf("cannot resolve type qualifier %s", qualifier.Name)
 			}
 			qualifier.Name = add(p)
+			result.References = append(result.References, qualifier.Name+"."+n.Sel.Name)
 		case *ast.StarExpr:
 			return visit(n.X)
 		case *ast.ArrayType:
@@ -307,6 +311,18 @@ func (s Symbols) source(file string, rel string, leaf string, wanted map[string]
 				for _, spec := range n.Specs {
 					named := spec.(*ast.TypeSpec)
 					recordName := typePrefix + named.Name.Name
+					if namedBindings {
+						underlying, err := reference(named.Type, leaf, imports)
+						if err != nil || named.TypeParams != nil {
+							underlying.Code = formatNode(named)
+						} else if named.Assign.IsValid() {
+							underlying.Code = "= " + underlying.Code
+						}
+						if out.Definitions == nil {
+							out.Definitions = make(map[string]Type)
+						}
+						out.Definitions[recordName] = underlying
+					}
 					if namedBindings && !named.Assign.IsValid() && named.TypeParams == nil {
 						var fields *ast.FieldList
 						complete := true

@@ -111,7 +111,6 @@ func PlanFor(input scan.Inputs, region scan.Region) (Plan, error) {
 				mismatch("missing registration symbol " + d.Register)
 				continue
 			}
-			expected := len(d.Requires) + len(d.Contributes) + len(d.Accepts)
 			if d.ConfigSource != "" {
 				source, ok := symbols[d.ConfigSource]
 				if sourceOwner != "" {
@@ -138,7 +137,6 @@ func PlanFor(input scan.Inputs, region scan.Region) (Plan, error) {
 			}
 			scoped := false
 			if d.Load != "" {
-				expected++
 				loader, ok := symbols[d.Load]
 				section := reflect.TypeFor[configport.Section]()
 				scoped = len(loader.Params) == 2 && loader.Params[1].Code == scan.Alias(section.PkgPath())+"."+section.Name()
@@ -157,26 +155,7 @@ func PlanFor(input scan.Inputs, region scan.Region) (Plan, error) {
 				p.Units[d.ID] = Unit{Declaration: d, Import: leaf.Import, Register: register, ScopedConfig: scoped, Named: named}
 				continue
 			}
-			var fields []scan.Field
-			if len(d.Requires) > 1 && len(register.Params) > 0 {
-				last := register.Params[len(register.Params)-1]
-				candidate := records.fields[strings.TrimPrefix(last.Code, "*")]
-				grouped := expected - len(d.Requires) + 1
-				sinkType := reflect.TypeFor[spi.UnitSink]()
-				hasUnitSink := register.Params[0].Code == scan.Alias(sinkType.PkgPath())+"."+sinkType.Name()
-				if len(candidate) == len(d.Requires) && (len(register.Params) == grouped || len(register.Params) == grouped+1 && (len(register.Params) != expected || hasUnitSink)) {
-					fields = candidate
-					expected = grouped
-				}
-			}
-			sink := len(register.Params) == expected+1
-			if !sink && len(register.Params) != expected {
-				mismatch("register parameters do not match declared inputs")
-			}
-			if len(register.Results) != len(d.Provides)+1 || register.Results[len(register.Results)-1].Code != "error" {
-				mismatch("register results do not match declared capabilities and final error")
-			}
-			p.Units[d.ID] = Unit{Declaration: d, Import: leaf.Import, Register: register, Sink: sink, ScopedConfig: scoped, DependencyFields: fields}
+			p.Units[d.ID] = legacyUnit(d, leaf.Import, register, scoped, records, mismatch)
 		}
 		if len(m.Units) > 0 {
 			p.Manifests = append(p.Manifests, m)

@@ -40,10 +40,11 @@ func printFailure(w io.Writer, err error) {
 
 func run(ctx context.Context, args []string) (result error) {
 	if len(args) == 0 {
-		return errors.New("usage: extcatalog generate|check|config|template -root module-dir -profile name")
+		return errors.New("usage: extcatalog generate|check|describe|config|template -root module-dir -profile name")
 	}
 	mode := args[0]
-	if mode != "generate" && mode != "check" && mode != "config" && mode != "template" {
+	inspect := mode == "config" || mode == "describe"
+	if mode != "generate" && mode != "check" && !inspect && mode != "template" {
 		return fmt.Errorf("unknown command %q", mode)
 	}
 	flags := flag.NewFlagSet("extcatalog "+mode, flag.ContinueOnError)
@@ -90,7 +91,7 @@ func run(ctx context.Context, args []string) (result error) {
 		id = ":assemble-template"
 	} else if id == "" {
 		return errors.New("missing -profile")
-	} else if mode != "config" {
+	} else if !inspect {
 		defer func() {
 			if result == nil {
 				return
@@ -107,7 +108,7 @@ func run(ctx context.Context, args []string) (result error) {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	var cache string
-	if mode != "config" {
+	if !inspect {
 		hash := sha256.Sum256([]byte(filepath.ToSlash(filepath.Clean(*extensions)) + "/" + id))
 		cache, err = scan.DirectPath(root, filepath.Join(".cache", "extcatalog", fmt.Sprintf("%x", hash[:12])))
 		if err != nil {
@@ -157,8 +158,8 @@ func run(ctx context.Context, args []string) (result error) {
 			return err
 		}
 	}
-	if mode == "config" {
-		return writeConfigInventory(os.Stdout, input, target)
+	if inspect {
+		return writeInventory(os.Stdout, input, target, mode)
 	}
 	expected, err := emit.Generate(input, p, target)
 	if err != nil {
@@ -176,7 +177,7 @@ func run(ctx context.Context, args []string) (result error) {
 
 // Inspect the same selected declarations and signatures used to generate the
 // target. Never start a profile or load its environment to describe its keys.
-func writeConfigInventory(w io.Writer, input scan.Inputs, target scan.Target) error {
+func writeInventory(w io.Writer, input scan.Inputs, target scan.Target, mode string) error {
 	region := scan.Region{Active: map[string]bool{"": true}}
 	for _, condition := range input.Conditions {
 		region.Active[condition] = target.Allows(condition)
@@ -187,6 +188,11 @@ func writeConfigInventory(w io.Writer, input scan.Inputs, target scan.Target) er
 	}
 	if plan.Diagnostic != "" {
 		return fmt.Errorf("profile %q: %s", input.Profile.ID, plan.Diagnostic)
+	}
+	encoder := json.NewEncoder(w)
+	encoder.SetIndent("", "  ")
+	if mode == "describe" {
+		return encoder.Encode(plan.Manifests)
 	}
 	type entry struct {
 		Owner   string   `json:"owner"`
@@ -208,8 +214,6 @@ func writeConfigInventory(w io.Writer, input scan.Inputs, target scan.Target) er
 		}
 		entries = append(entries, entry{id, u.Import, reader, keys})
 	}
-	encoder := json.NewEncoder(w)
-	encoder.SetIndent("", "  ")
 	return encoder.Encode(entries)
 }
 

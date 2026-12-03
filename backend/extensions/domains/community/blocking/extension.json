@@ -14,11 +14,7 @@
       "requires": [
         {
           "name": "mongo.adapters",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Indexes"
         }
       ],
@@ -39,29 +35,17 @@
       "requires": [
         {
           "name": "mongo.database",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Database"
         },
         {
           "name": "accounts.subject",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Accounts"
         },
         {
           "name": "telemetry.observe",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "optional": true,
           "fallback": "empty",
           "to": "in.Observer"
@@ -81,123 +65,71 @@
       "requires": [
         {
           "name": "mongo.database",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Database"
         },
         {
           "name": "transaction.within",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Transactions"
         },
         {
           "name": "accounts.subject",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Accounts"
         },
         {
           "name": "accounts.session-lock",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.SessionLock"
         },
         {
           "name": "profiles.read",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Profiles"
         },
         {
           "name": "tags.block-list",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Tags"
         },
         {
           "name": "mongo.adapters",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Documents"
         },
         {
           "name": "patterncheck.classifier",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Patterns"
         },
         {
           "name": "sessionguard.cookies",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Cookies"
         },
         {
           "name": "webpolicy.json",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.JSON"
         },
         {
           "name": "telemetry.observe",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "optional": true,
           "fallback": "empty",
           "to": "in.Observer"
         },
         {
           "name": "admission.policy",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "optional": true,
           "fallback": "empty",
           "to": "in.Admission"
         },
         {
           "name": "time.clock",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "optional": true,
           "fallback": "empty",
           "to": "in.Clock"

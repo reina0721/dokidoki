@@ -3,6 +3,7 @@ package compat_test
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -55,7 +56,7 @@ func TestGeneratedHTTPObservation(t *testing.T) {
 		src := filepath.Join(source, "extensions", p)
 		var manifest spi.Manifest
 		var units []spi.Declaration
-		if err := json.Unmarshal(read(filepath.Join(dst, "extension.json")), &manifest); err != nil {
+		if err := manifestfile.Read(filepath.Join(dst, "extension.json"), &manifest); err != nil {
 			t.Fatal(err)
 		}
 		if err := json.Unmarshal(read(filepath.Join(src, "observation_units.json")), &units); err != nil {

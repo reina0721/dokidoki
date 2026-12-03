@@ -19,12 +19,12 @@
       "requires": [
         {
           "name": "telemetry.logger",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": "1.0",
           "to": "in.Logger"
         },
         {
           "name": "telemetry.observe",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": "1.0",
           "optional": true,
           "fallback": "empty",
           "to": "in.Observer"
@@ -66,12 +66,12 @@
       "requires": [
         {
           "name": "telemetry.logger",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": "1.0",
           "to": "in.Logger"
         },
         {
           "name": "telemetry.metrics",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": "1.0",
           "to": "in.Handler"
         }
       ],
@@ -92,12 +92,12 @@
       "requires": [
         {
           "name": "telemetry.logger",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": "1.0",
           "to": "in.Logger"
         },
         {
           "name": "telemetry.level-control",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": "1.0",
           "to": "in.Control"
         }
       ],

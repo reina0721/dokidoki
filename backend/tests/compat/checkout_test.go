@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -92,18 +93,14 @@ func copyFile(src, dst string) error {
 }
 
 func jsonFile[T any](path string, edit func(*T) error) error {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
 	var value T
-	if err = json.Unmarshal(data, &value); err != nil {
+	if err := manifestfile.Read(path, &value); err != nil {
 		return err
 	}
-	if err = edit(&value); err != nil {
+	if err := edit(&value); err != nil {
 		return err
 	}
-	data, err = json.MarshalIndent(value, "", "  ")
+	data, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
 		return err
 	}

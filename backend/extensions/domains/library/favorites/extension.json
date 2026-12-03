@@ -24,11 +24,7 @@
       "requires": [
         {
           "name": "mongo.adapters",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Indexes"
         }
       ]
@@ -50,87 +46,51 @@
       "requires": [
         {
           "name": "mongo.database",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Database"
         },
         {
           "name": "mongo.adapters",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Documents"
         },
         {
           "name": "transaction.within",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Transactions"
         },
         {
           "name": "accounts.subject",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Accounts"
         },
         {
           "name": "sessionguard.cookies",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Cookies"
         },
         {
           "name": "webpolicy.json",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.JSON"
         },
         {
           "name": "admission.policy",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "optional": true,
           "fallback": "empty",
           "to": "in.Admission"
         },
         {
           "name": "mongo.sequence",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "optional": true,
           "fallback": "empty",
           "to": "in.Sequence"
         },
         {
           "name": "time.clock",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "optional": true,
           "fallback": "empty",
           "to": "in.Clock"

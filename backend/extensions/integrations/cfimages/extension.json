@@ -32,26 +32,26 @@
       "requires": [
         {
           "name": "outboundhttp.client",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": "1.0",
           "to": "in.Client"
         },
         {
           "name": "dependency.channels",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": "1.0",
           "optional": true,
           "fallback": "empty",
           "to": "in.Channels"
         },
         {
           "name": "time.clock",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": "1.0",
           "optional": true,
           "fallback": "empty",
           "to": "in.Clock"
         },
         {
           "name": "random.bytes",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": "1.0",
           "optional": true,
           "fallback": "empty",
           "to": "in.Random"

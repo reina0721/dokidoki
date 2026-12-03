@@ -18,7 +18,7 @@
       "requires": [
         {
           "name": "telemetry.observe",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": "1.0",
           "optional": true,
           "fallback": "empty",
           "to": "in.Observer"

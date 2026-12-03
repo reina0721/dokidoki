@@ -1,5 +1,7 @@
 # 新增扩展
 
+生产叶使用 manifest format 2。每项 `requires`、`contributes`、`accepts` 用 `to` 指向注册入参或其导出字段，每项 `provides` 用 `from` 指向具名结果或其导出字段。生命周期和配置分别写 `unitSink` 与 `settings`，loader 同时标明 `loadMode`。单端口可以直接绑定整个参数；多端口使用按字段赋值的 Go 结构。单一兼容版本可写成 `"range":"1.0"`。运行 `go.ps1 run ./tools/extcatalog describe -profile serverfull` 可查看该目标选中单元的完整版本区间和所有绑定端点。发行仍需 generate、check 及 Go 编译。[动态流输入](domains/community/feed/extension.go) · [同型输出](system/primitives/extension.go) · [完整映射和诊断](../../docs/architecture-upgrade/community-evolution/binding-design.md)
+
 每个叶目录持有自己的 `extension.json` 和 `extension.go`。从[问候路由声明](domains/site/greeting/extension.json)、[注册函数](domains/site/greeting/extension.go)和[实际处理函数](domains/site/greeting/internal/http.go)开始。声明写明稳定 ID、端口版本、必需能力和贡献槽。提供者可在自己的 `api/` 发布输出类型，也可直接提供标准库类型（如遥测的 `*slog.Logger`），消费方在本叶构造器声明所需的窄接口。生成的发行包导入双方并校验赋值，叶之间直接导入其他叶的包（含 `api/`）会触发守卫。私有实现放在各叶的 `internal/`。[提供者示例](system/mongo/api/setup.go) · [生成绑定](catalog/serverfull/catalog_gen.go) · [导入守卫](../tests/arch/imports_test.go)
 
 | 新增内容 | 落位和活模板 |

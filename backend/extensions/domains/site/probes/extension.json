@@ -20,7 +20,7 @@
         {
           "to": "in.Observer",
           "name": "telemetry.observe",
-          "range": { "major": 1, "minMinor": 0, "maxMinor": 0 },
+          "range": "1.0",
           "optional": true,
           "fallback": "empty"
         }
@@ -53,7 +53,7 @@
       "id": "domains.probes.require-primary",
       "register": "RequirePrimary",
       "requires": [
-        { "to": "in.Primary", "name": "mongo.primary-probe", "range": { "major": 1, "minMinor": 0, "maxMinor": 0 } }
+        { "to": "in.Primary", "name": "mongo.primary-probe", "range": "1.0" }
       ],
       "contributes": [
         { "to": "in.Probes", "slot": "transport.http.probes", "major": 1, "ids": ["mongo.primary"] }

@@ -37,7 +37,7 @@ func TestConfigInventoryUsesSelectedRulesWithoutReadingValues(t *testing.T) {
 		t.Fatal(err)
 	}
 	var report bytes.Buffer
-	if err := writeConfigInventory(&report, input, scan.Target{OS: "linux", Arch: "amd64"}); err != nil {
+	if err := writeInventory(&report, input, scan.Target{OS: "linux", Arch: "amd64"}, "config"); err != nil {
 		t.Fatal(err)
 	}
 	var entries []struct {

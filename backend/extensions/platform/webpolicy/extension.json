@@ -23,30 +23,26 @@
         {
           "to": "in.Logger",
           "name": "telemetry.logger",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Observer",
           "name": "telemetry.observe",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": "1.0",
           "optional": true,
           "fallback": "empty"
         },
         {
           "to": "in.Responses",
           "name": "webpolicy.response-observation",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": "1.0",
           "optional": true,
           "fallback": "empty"
         },
         {
           "to": "in.RequestSource",
           "name": "webpolicy.request-source",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": "1.0",
           "optional": true, "fallback": "empty"
         }
       ],
@@ -70,7 +66,7 @@
       "loadMode": "section",
       "id": "platform.webpolicy.admission", "register": "BindAdmissionClock", "load": "LoadAdmission",
       "config": ["ADMISSION_LOGIN_POLICY", "ADMISSION_REGISTER_POLICY", "ADMISSION_MAIL_POLICY", "ADMISSION_SIGNING_POLICY", "ADMISSION_TRUSTED_PROXIES", "ADMISSION_ALLOWED_ORIGINS", "ADMISSION_ENFORCE_ORIGIN"],
-      "requires": [{"to": "in.Observer", "name":"telemetry.observe","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"},{"to": "in.Clock", "name":"time.clock","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}],
+      "requires": [{"to": "in.Observer", "name":"telemetry.observe","range":"1.0","optional":true,"fallback":"empty"},{"to": "in.Clock", "name":"time.clock","range":"1.0","optional":true,"fallback":"empty"}],
       "provides": [{"from": "result.Policy", "name":"admission.policy","version":"1.0.0"},{"from": "result.RequestSource", "name":"webpolicy.request-source","version":"1.0.0"}]
     },
     {

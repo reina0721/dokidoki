@@ -34,8 +34,8 @@ func (d Declaration) validateBindings(format int) error {
 		return fmt.Errorf("unsupported manifest format %d", format)
 	}
 
-	inputs := bindingEndpoints{format: format}
-	outputs := bindingEndpoints{format: format}
+	inputs := newBindingEndpoints(format, len(d.Requires)+len(d.Contributes)+len(d.Accepts)+2)
+	outputs := newBindingEndpoints(format, len(d.Provides))
 	if d.UnitSink != "" {
 		if err := inputs.add("unitSink", "", 0, d.UnitSink); err != nil {
 			return err
@@ -73,17 +73,45 @@ func (d Declaration) validateBindings(format int) error {
 type bindingEndpoints struct {
 	format    int
 	root      string
-	roles     map[string]string // protocol role to selector
-	selectors map[string]string // selector to protocol role
+	short     [12]bindingEntry
+	count     int
+	roles     map[bindingRole]string
+	selectors map[string]bindingRole
 }
 
-func (b *bindingEndpoints) add(role, key string, major uint16, selector string) error {
+type bindingEntry struct {
+	role     bindingRole
+	selector string
+}
+
+func newBindingEndpoints(format, size int) bindingEndpoints {
+	b := bindingEndpoints{format: format}
+	if format == NamedFormat && size > len(b.short) {
+		b.roles = make(map[bindingRole]string, size)
+		b.selectors = make(map[string]bindingRole, size)
+	}
+	return b
+}
+
+type bindingRole struct {
+	kind, key string
+	major     uint16
+}
+
+// Format diagnostics only on a rejected binding. Most calls validate the
+// unchanged catalog as part of preflight.
+func (r bindingRole) String() string {
+	if r.key == "" {
+		return r.kind
+	}
+	return fmt.Sprintf("%s %s@%d", r.kind, r.key, r.major)
+}
+
+func (b *bindingEndpoints) add(kind, key string, major uint16, selector string) error {
 	if b.format == Format && selector == "" {
 		return nil
 	}
-	if key != "" {
-		role = fmt.Sprintf("%s %s@%d", role, key, major)
-	}
+	role := bindingRole{kind, key, major}
 	if b.format == Format {
 		return fmt.Errorf("%s selector %q requires manifest format 2", role, selector)
 	}
@@ -96,22 +124,42 @@ func (b *bindingEndpoints) add(role, key string, major uint16, selector string) 
 	}
 	if b.root == "" {
 		b.root = root
-		b.roles = make(map[string]string)
-		b.selectors = make(map[string]string)
 	}
-	if prior, ok := b.roles[role]; ok {
-		return fmt.Errorf("%s bound more than once, to %q and %q", role, prior, selector)
+	priorSelector, priorRole := "", bindingRole{}
+	whole := false
+	if b.roles != nil {
+		priorSelector = b.roles[role]
+		priorRole = b.selectors[selector]
+		_, whole = b.selectors[root]
+	} else {
+		for _, entry := range b.short[:b.count] {
+			if entry.role == role {
+				priorSelector = entry.selector
+			}
+			if entry.selector == selector {
+				priorRole = entry.role
+			}
+			whole = whole || entry.selector == root
+		}
 	}
-	if prior, ok := b.selectors[selector]; ok {
-		return fmt.Errorf("%s selector %q already bound by %s", role, selector, prior)
+	if priorSelector != "" {
+		return fmt.Errorf("%s bound more than once, to %q and %q", role, priorSelector, selector)
+	}
+	if priorRole.kind != "" {
+		return fmt.Errorf("%s selector %q already bound by %s", role, selector, priorRole)
 	}
 	if root != b.root {
 		return fmt.Errorf("%s selector %q uses root %q, expected %q", role, selector, root, b.root)
 	}
-	if _, whole := b.selectors[root]; (whole || !record) && len(b.selectors) != 0 {
+	if (whole || !record) && b.count != 0 {
 		return fmt.Errorf("%s selector %q mixes a whole value and fields of %q", role, selector, root)
 	}
-	b.roles[role] = selector
-	b.selectors[selector] = role
+	if b.roles != nil {
+		b.roles[role] = selector
+		b.selectors[selector] = role
+	} else {
+		b.short[b.count] = bindingEntry{role, selector}
+	}
+	b.count++
 	return nil
 }

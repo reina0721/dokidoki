@@ -15,11 +15,7 @@
         {
           "to": "in.Indexes",
           "name": "mongo.adapters",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         }
       ],
       "contributes": [
@@ -40,20 +36,12 @@
         {
           "to": "in.RoleSource",
           "name": "accounts.role-source",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Database",
           "name": "mongo.database",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         }
       ],
       "provides": [
@@ -71,100 +59,64 @@
         {
           "to": "in.Database",
           "name": "mongo.database",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Transactions",
           "name": "transaction.within",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.RoleSource",
           "name": "accounts.role-source",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.RoleWriter",
           "name": "accounts.roles",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.ProfileProjection",
           "name": "profiles.read",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Decisions",
           "name": "sessionguard.decisions",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Cookies",
           "name": "sessionguard.cookies",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.JSON",
           "name": "webpolicy.json",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Validator",
           "name": "validation.dto",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Audit",
           "name": "audit.recorder",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": "1.0",
           "optional": true,
           "fallback": "empty"
         },
         {
           "to": "in.Observer",
           "name": "telemetry.observe",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": "1.0",
           "optional": true,
           "fallback": "empty"
         },
-        { "to": "in.Clock", "name": "time.clock", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" },
-        { "to": "in.RandomBytes", "name": "random.bytes", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" }
+        { "to": "in.Clock", "name": "time.clock", "range": "1.0", "optional": true, "fallback": "local" },
+        { "to": "in.RandomBytes", "name": "random.bytes", "range": "1.0", "optional": true, "fallback": "local" }
       ],
       "contributes": [
         {

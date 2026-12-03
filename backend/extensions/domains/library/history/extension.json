@@ -24,11 +24,7 @@
       "requires": [
         {
           "name": "mongo.adapters",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Indexes"
         }
       ]
@@ -46,29 +42,17 @@
       "requires": [
         {
           "name": "mongo.database",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Database"
         },
         {
           "name": "mongo.adapters",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Documents"
         },
         {
           "name": "mongo.stable-key",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "optional": true,
           "fallback": "empty",
           "to": "in.StableKeys"
@@ -92,116 +76,68 @@
       "requires": [
         {
           "name": "mongo.database",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Database"
         },
         {
           "name": "mongo.adapters",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Documents"
         },
         {
           "name": "accounts.subject",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Accounts"
         },
         {
           "name": "profiles.read",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Profiles"
         },
         {
           "name": "videos.history-lookup",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Videos"
         },
         {
           "name": "validation.dto",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Validation"
         },
         {
           "name": "sessionguard.cookies",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.Cookies"
         },
         {
           "name": "webpolicy.json",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "to": "in.JSON"
         },
         {
           "name": "telemetry.observe",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "optional": true,
           "fallback": "empty",
           "to": "in.Observer"
         },
         {
           "name": "admission.policy",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "optional": true,
           "fallback": "empty",
           "to": "in.Admission"
         },
         {
           "name": "mongo.stable-key",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "optional": true,
           "fallback": "empty",
           "to": "in.StableKeys"
         },
         {
           "name": "time.clock",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "optional": true,
           "fallback": "empty",
           "to": "in.Clock"

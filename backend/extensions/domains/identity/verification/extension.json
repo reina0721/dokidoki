@@ -41,38 +41,26 @@
         {
           "to": "in.Database",
           "name": "mongo.database",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Transactions",
           "name": "transaction.within",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Factors",
           "name": "account.factor",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Audit",
           "name": "audit.recorder",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": "1.0",
           "optional": true,
           "fallback": "empty"
         },
-        { "to": "in.Clock", "name": "time.clock", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" }
+        { "to": "in.Clock", "name": "time.clock", "range": "1.0", "optional": true, "fallback": "local" }
       ],
       "provides": [
         {
@@ -89,11 +77,7 @@
         {
           "to": "r",
           "name": "verification.runtime",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         }
       ],
       "provides": [
@@ -119,7 +103,7 @@
         {
           "to": "in.Renderer",
           "name": "expression.renderer",
-          "range": { "major": 1, "minMinor": 0, "maxMinor": 0 },
+          "range": "1.0",
           "optional": true,
           "fallback": "local"
         }
@@ -144,39 +128,27 @@
         {
           "to": "in.Runtime",
           "name": "verification.runtime",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Templates",
           "name": "verification.templates",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Mailer",
           "name": "mail.delivery",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Logger",
           "name": "telemetry.logger",
-          "range": { "major": 1, "minMinor": 0, "maxMinor": 0 },
+          "range": "1.0",
           "optional": true,
           "fallback": "silent"
         },
-        { "to": "in.Waiter", "name": "time.wait", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" },
-        {"to": "in.Statements", "name":"verification.delivery-statements","range":{"major":1,"minMinor":0,"maxMinor":0}}
+        { "to": "in.Waiter", "name": "time.wait", "range": "1.0", "optional": true, "fallback": "local" },
+        {"to": "in.Statements", "name":"verification.delivery-statements","range":"1.0"}
       ],
       "provides": [
         {
@@ -193,52 +165,32 @@
         {
           "to": "in.Proofs",
           "name": "verification.proof",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Runtime",
           "name": "verification.runtime",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Sender",
           "name": "verification.mail",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.JSON",
           "name": "webpolicy.json",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Cookies",
           "name": "sessionguard.cookies",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
-        { "to": "in.Passwords", "name": "accounts.passwords", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "empty" },
-        { "to": "in.Admission", "name": "admission.policy", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "empty" },
-        { "to": "in.Random", "name": "random.strings", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" },
-        { "to": "in.RandomBytes", "name": "random.bytes", "range": {"major": 1, "minMinor": 0, "maxMinor": 0}, "optional": true, "fallback": "local" }
+        { "to": "in.Passwords", "name": "accounts.passwords", "range": "1.0", "optional": true, "fallback": "empty" },
+        { "to": "in.Admission", "name": "admission.policy", "range": "1.0", "optional": true, "fallback": "empty" },
+        { "to": "in.Random", "name": "random.strings", "range": "1.0", "optional": true, "fallback": "local" },
+        { "to": "in.RandomBytes", "name": "random.bytes", "range": "1.0", "optional": true, "fallback": "local" }
       ],
       "contributes": [
         {
@@ -266,11 +218,7 @@
         {
           "to": "in.Indexes",
           "name": "mongo.adapters",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         }
       ],
       "contributes": [
@@ -311,11 +259,7 @@
         {
           "to": "db",
           "name": "mongo.database",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         }
       ],
       "provides": [
@@ -343,20 +287,12 @@
         {
           "to": "in.Statements",
           "name": "verification.delivery-statements",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          }
+          "range": "1.0"
         },
         {
           "to": "in.Clock",
           "name": "time.clock",
-          "range": {
-            "major": 1,
-            "minMinor": 0,
-            "maxMinor": 0
-          },
+          "range": "1.0",
           "optional": true,
           "fallback": "empty"
         }

@@ -4,11 +4,11 @@
     "id":"domains.avatars.http","register":"BindHTTP",
     "contributes":[{"to": "in.Routes", "slot":"transport.http.routes","major":1,"ids":["GET /user/avatar/preUpload"]}],
     "requires":[
-      {"to": "in.Subjects", "name":"accounts.subject","range":{"major":1,"minMinor":0,"maxMinor":0}},
-      {"to": "in.Images", "name":"images.avatar","range":{"major":1,"minMinor":0,"maxMinor":0}},
-      {"to": "in.Cookies", "name":"sessionguard.cookies","range":{"major":1,"minMinor":0,"maxMinor":0}},
-      {"to": "in.JSON", "name":"webpolicy.json","range":{"major":1,"minMinor":0,"maxMinor":0}},
-      {"to": "in.Admission", "name":"admission.policy","range":{"major":1,"minMinor":0,"maxMinor":0},"optional":true,"fallback":"empty"}
+      {"to": "in.Subjects", "name":"accounts.subject","range":"1.0"},
+      {"to": "in.Images", "name":"images.avatar","range":"1.0"},
+      {"to": "in.Cookies", "name":"sessionguard.cookies","range":"1.0"},
+      {"to": "in.JSON", "name":"webpolicy.json","range":"1.0"},
+      {"to": "in.Admission", "name":"admission.policy","range":"1.0","optional":true,"fallback":"empty"}
     ]
   }]
 }

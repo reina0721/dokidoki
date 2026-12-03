@@ -16,12 +16,12 @@
       "requires": [
         {
           "name": "mongo.database",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": "1.0",
           "to": "in.Database"
         },
         {
           "name": "transaction.within",
-          "range": {"major": 1, "minMinor": 0, "maxMinor": 0},
+          "range": "1.0",
           "to": "in.Transactor"
         }
       ],

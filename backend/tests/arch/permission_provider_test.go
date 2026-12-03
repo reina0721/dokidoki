@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 	"net"
 	"os"
 	"path/filepath"
@@ -68,16 +69,12 @@ func permissionCounts(t *testing.T, root string) map[string]int {
 }
 func editPermissionJSON[T any](t *testing.T, path string, edit func(*T)) {
 	t.Helper()
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var v T
-	if err = json.Unmarshal(b, &v); err != nil {
+	if err := manifestfile.Read(path, &v); err != nil {
 		t.Fatal(err)
 	}
 	edit(&v)
-	b, err = json.MarshalIndent(v, "", "  ")
+	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		t.Fatal(err)
 	}
