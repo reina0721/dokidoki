@@ -14,7 +14,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/probes/internal"
-	"github.com/reina0721/dokidoki/backend/kernel/host"
 )
 
 type check struct {
@@ -87,17 +86,8 @@ type HTTPInputs struct {
 }
 
 func BindHTTP(in HTTPInputs) error {
-	state := internal.NewReadiness(in.Checks.check, in.Settings.RequireHostReady, in.Observer)
-	if err := in.Units.Add(host.Unit{ID: "domains.probes.http", Init: func(_ context.Context, scope host.ResourceScope, _ host.TaskScope) error {
-		ready := host.Readiness(scope)
-		if ready == nil {
-			return errors.New("host readiness unavailable during initialization")
-		}
-		state.Attach(ready)
-		return nil
-	}, Start: func(_ context.Context, _ host.ResourceScope, tasks host.TaskScope) error {
-		return tasks.Go("readiness checks", false, state.Run)
-	}}); err != nil {
+	state, err := internal.AttachReadiness(in.Units, in.Checks.check, in.Settings.RequireHostReady, in.Observer)
+	if err != nil {
 		return err
 	}
 	return registerRoutes(in.Routes, state.Check)

@@ -4,10 +4,9 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"time"
-)
 
-const probeBudget = 2 * time.Second
+	"github.com/reina0721/dokidoki/backend/extensions/domains/site/probes/internal/readiness"
+)
 
 func Live(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
@@ -17,7 +16,7 @@ func Ready(ping func(context.Context) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
-		ctx, cancel := context.WithTimeout(req.Context(), probeBudget)
+		ctx, cancel := context.WithTimeout(req.Context(), readiness.Budget)
 		defer cancel()
 		if ping(ctx) != nil || ctx.Err() != nil {
 			w.WriteHeader(http.StatusServiceUnavailable)
