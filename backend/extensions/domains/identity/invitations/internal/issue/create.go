@@ -9,8 +9,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
-	"github.com/reina0721/dokidoki/backend/contracts/transport"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/store"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
@@ -22,11 +20,28 @@ type Accounts struct {
 	Admission admission.Policy
 }
 
-func (s *Accounts) CreateInvitation(ctx context.Context, uid int64, token string) http.Reply {
-	cooling := false
-	result := http.Reply{Cooling: &cooling, Message: "生成邀请码失败，非法用户！"}
+type State uint8
+
+const (
+	InvalidIssuer State = iota
+	OriginDenied
+	NewAccountCooling
+	Cooling
+	RandomUnavailable
+	CollisionsExhausted
+	StorageUnavailable
+	Issued
+)
+
+type Result struct {
+	State      State
+	Cause      error
+	Invitation store.Invitation
+}
+
+func (s *Accounts) CreateInvitation(ctx context.Context, uid int64, token string) Result {
 	if token == "" || uid < 0 || uid > 1<<53-1 {
-		return result
+		return Result{State: InvalidIssuer}
 	}
 	var allowed func() bool
 	if s.Admission != nil {
@@ -39,35 +54,27 @@ func (s *Accounts) CreateInvitation(ctx context.Context, uid int64, token string
 	for range 5 {
 		code, err := invitationCode(random)
 		if err != nil {
-			result.Message = "生成邀请码失败，生成不重复的新邀请码失败"
-			transport.ReportResult(ctx, transport.Failure(err))
-			return result
+			return Result{State: RandomUnavailable, Cause: err}
 		}
 		invite, err := s.Store.CreateInvitation(ctx, uid, token, code, clock.Now(s.Clock).UnixMilli(), allowed)
 		switch {
 		case err == nil:
-			result.Success = true
-			result.Message = "生成邀请码成功"
-			result.Invitation = invite
+			return Result{State: Issued, Invitation: invite}
 		case errors.Is(err, store.ErrOriginDenied):
-			transport.ReportResult(ctx, transport.BusinessFailure)
+			return Result{State: OriginDenied}
 		case mongo.IsDuplicateKeyError(err):
 			continue
 		case errors.Is(err, store.ErrNewAccountCooldown):
-			cooling = true
-			result.Success = true
-			result.Message = "生成邀请码失败，未超出邀请码生成期限，正在冷却中（用户第一次创建邀请码）"
+			return Result{State: NewAccountCooling}
 		case errors.Is(err, store.ErrInvitationCooldown):
-			cooling = true
-			result.Success = true
-			result.Message = "生成邀请码失败，未超出邀请码生成期限，正在冷却中"
-		case !errors.Is(err, mongo.ErrNoDocuments):
-			result.Message = "生成邀请码失败，存储邀请码时出错"
+			return Result{State: Cooling}
+		case errors.Is(err, mongo.ErrNoDocuments):
+			return Result{State: InvalidIssuer, Cause: err}
+		default:
+			return Result{State: StorageUnavailable, Cause: err}
 		}
-		return result
 	}
-	result.Message = "生成邀请码失败，生成不重复的新邀请码失败"
-	return result
+	return Result{State: CollisionsExhausted}
 }
 
 func invitationCode(random entropy.Generator) (string, error) {

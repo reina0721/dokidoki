@@ -19,7 +19,7 @@ func TestIssueRejectsMalformedIdentityBeforeQuota(t *testing.T) {
 		token string
 	}{{3, ""}, {-1, "issued"}, {1 << 53, "issued"}} {
 		r := s.CreateInvitation(t.Context(), tc.uid, tc.token)
-		if r.Success || r.Cooling == nil || *r.Cooling || r.Message != "生成邀请码失败，非法用户！" {
+		if r.State != InvalidIssuer {
 			t.Fatal(r)
 		}
 	}
@@ -59,11 +59,11 @@ func TestInvitationGenerationUsesOriginalAlphabetAndWeeklyBoundary(t *testing.T)
 		}
 		return "B00B", nil
 	})
-	if s.CreateInvitation(ctx, 3, "session").Success || issuer.locks != 0 {
+	if s.CreateInvitation(ctx, 3, "session").State != RandomUnavailable || issuer.locks != 0 {
 		t.Fatal("entropy failure touched issuer")
 	}
 	fail = false
-	if !s.CreateInvitation(ctx, 3, "session").Success || issuer.locks != 1 {
+	if s.CreateInvitation(ctx, 3, "session").State != Issued || issuer.locks != 1 {
 		t.Fatal("exact-week invitation rejected")
 	}
 	row := db.Collection("user-invitation-codes")
@@ -73,7 +73,7 @@ func TestInvitationGenerationUsesOriginalAlphabetAndWeeklyBoundary(t *testing.T)
 	}
 	s.Clock = invitationWall{w.at.Add(-time.Millisecond)}
 	r := s.CreateInvitation(ctx, 3, "session")
-	if !r.Success || r.Cooling == nil || !*r.Cooling {
+	if r.State != NewAccountCooling {
 		t.Fatal("rewind skipped cooldown")
 	}
 }
