@@ -220,11 +220,9 @@ func (p parkedWatch) Shared(ctx context.Context, o watch.Observation, seal func(
 	}
 	return ok, err
 }
-func TestWatchProcessChild(t *testing.T) {
-	name := os.Getenv("DOKIDOKI_WATCH_CHILD_DB")
-	if name == "" {
-		t.Skip("child process only")
-	}
+
+func runWatchProcessChild(t *testing.T, name string) {
+	t.Helper()
 	id, err := bson.ObjectIDFromHex(strings.TrimPrefix(name, "dokidoki_test_"))
 	if err != nil || "dokidoki_test_"+id.Hex() != name {
 		t.Fatal("child requires parent test database")
@@ -244,7 +242,12 @@ func TestWatchProcessChild(t *testing.T) {
 	fmt.Println("WATCH_ACKNOWLEDGED")
 	<-t.Context().Done()
 }
+
 func TestWatchCrashBeforeAndAfterConfirmation(t *testing.T) {
+	if name := os.Getenv("DOKIDOKI_WATCH_CHILD_DB"); name != "" {
+		runWatchProcessChild(t, name)
+		return
+	}
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	src := mongoadapters.ForDatabase(db)
 	w := Writer{Database: src, Docs: src}
@@ -259,7 +262,7 @@ func TestWatchCrashBeforeAndAfterConfirmation(t *testing.T) {
 			}
 			deadline, done := context.WithTimeout(t.Context(), 20*time.Second)
 			defer done()
-			cmd := exec.CommandContext(deadline, exe, "-test.run=^TestWatchProcessChild$", "-test.v")
+			cmd := exec.CommandContext(deadline, exe, "-test.run=^TestWatchCrashBeforeAndAfterConfirmation$", "-test.v")
 			cmd.Env = append(os.Environ(), "DOKIDOKI_WATCH_CHILD_PHASE="+tc.phase, "DOKIDOKI_WATCH_CHILD_DB="+db.Name())
 			pipe, err := cmd.StdoutPipe()
 			if err != nil {
