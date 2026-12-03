@@ -26,16 +26,17 @@ func TestSiteReplacesImageGrantProviderAndCancels(t *testing.T) {
 	var mode string
 	entered, cancelled := make(chan struct{}), make(chan struct{})
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var q request
+		var message struct{ Kind, Subject, Name string }
 		if r.Method != "POST" || r.URL.Path != "/grant-image" {
 			t.Errorf("unexpected image protocol %s %s", r.Method, r.URL.Path)
 			http.NotFound(w, r)
 			return
 		}
-		if err := json.NewDecoder(r.Body).Decode(&q); err != nil {
+		if err := json.NewDecoder(r.Body).Decode(&message); err != nil {
 			t.Error(err)
 			return
 		}
+		q := request{message.Kind, message.Subject}
 		mu.Lock()
 		attempts = append(attempts, q)
 		current := mode
@@ -52,7 +53,10 @@ func TestSiteReplacesImageGrantProviderAndCancels(t *testing.T) {
 		case "reject":
 			w.WriteHeader(http.StatusServiceUnavailable)
 		default:
-			if err := json.NewEncoder(w).Encode(struct{ URL, Filename string }{"https://images.invalid/" + q.Kind, q.Kind + "-" + q.Subject}); err != nil {
+			if message.Name == "" {
+				message.Name = q.Kind + "-" + q.Subject
+			}
+			if err := json.NewEncoder(w).Encode(struct{ URL, Filename string }{"https://images.invalid/" + q.Kind, message.Name}); err != nil {
 				t.Error(err)
 			}
 		}

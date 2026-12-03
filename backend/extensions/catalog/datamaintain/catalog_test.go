@@ -16,7 +16,7 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(g.Units) != 24 {
+	if len(g.Units) != 28 {
 		t.Fatalf("unexpected maintenance selection %d", len(g.Units))
 	}
 	run := "system.mongomaintenance.run"
@@ -44,7 +44,7 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 	slices.Sort(indexes)
 	slices.Sort(repairs)
 	slices.Sort(reports)
-	if len(indexes) != 12 || len(slices.Compact(indexes)) != 12 || !slices.Equal(repairs, []string{"accounts.uid", "comments.floor", "videos.id"}) || !slices.Equal(reports, []string{"accounts", "comments", "verification", "videos"}) {
+	if len(indexes) != 12 || len(slices.Compact(indexes)) != 12 || !slices.Equal(repairs, []string{"accounts.uid", "comments.floor", "videos.id"}) || !slices.Equal(reports, []string{"accounts", "assets", "comments", "verification", "videos"}) {
 		t.Fatal("maintenance coverage changed")
 	}
 	full := serverfull.Catalog().Profile

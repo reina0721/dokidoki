@@ -10,8 +10,10 @@ var ownerID = regexp.MustCompile("^[a-z][a-z0-9-]{0,49}$")
 
 // Validate applies the selected owner's configuration before starting its job.
 type Retention struct {
-	ID       string
-	Version  int
+	ID      string
+	Version int
+	// Explicit reports only run when selected by their ID.
+	Explicit bool
 	Validate func() error
 	Count    func(context.Context, time.Time) ([]Tally, error)
 }

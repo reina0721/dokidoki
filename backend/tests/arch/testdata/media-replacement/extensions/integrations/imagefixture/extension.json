@@ -39,6 +39,11 @@
           "name": "images.group-cover",
           "version": "1.0.0",
           "from": "ports.GroupCover"
+        },
+        {
+          "name": "images.planned",
+          "version": "1.0.0",
+          "from": "ports.Planned"
         }
       ]
     }

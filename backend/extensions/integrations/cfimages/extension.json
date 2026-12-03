@@ -2,7 +2,11 @@
   "format": 2,
   "id": "integrations.cfimages",
   "version": "1.0.0",
-  "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
   "units": [
     {
       "id": "integrations.cfimages.sign",
@@ -29,6 +33,11 @@
           "name": "images.group-cover",
           "version": "1.0.0",
           "from": "result.GroupCover"
+        },
+        {
+          "from": "result.Planned",
+          "name": "images.planned",
+          "version": "1.0.0"
         }
       ],
       "requires": [

@@ -1,0 +1,94 @@
+{
+  "format": 2,
+  "id": "domains.assets",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.assets.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "to": "db",
+          "name": "mongo.database",
+          "range": "1.0"
+        }
+      ],
+      "provides": [
+        {
+          "from": "out.Journal",
+          "name": "assets.journal",
+          "version": "1.0.0"
+        },
+        {
+          "from": "out.References",
+          "name": "assets.references",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.assets.avatars",
+      "register": "BindAvatar",
+      "requires": [
+        {
+          "to": "in.Adapter",
+          "name": "images.planned",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Journal",
+          "name": "assets.journal",
+          "range": "1.0"
+        }
+      ],
+      "provides": [
+        {
+          "from": "avatar",
+          "name": "assets.avatar",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.assets.inventory",
+      "register": "RegisterReport",
+      "requires": [
+        {
+          "to": "in.Pool",
+          "name": "mongo.database",
+          "range": "1.0"
+        },
+        {
+          "name": "assets.uses-profiles",
+          "range": "1.0",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "assets.uses-feedgroups",
+          "range": "1.0",
+          "to": "in.Groups"
+        },
+        {
+          "name": "assets.uses-videos",
+          "range": "1.0",
+          "to": "in.Videos"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Reports",
+          "slot": "maintenance.retention",
+          "major": 1,
+          "ids": [
+            "assets"
+          ]
+        }
+      ]
+    }
+  ]
+}

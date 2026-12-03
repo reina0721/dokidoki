@@ -87,6 +87,8 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 		"domains.accounts.setup",
 		"domains.accounts.store",
 		"domains.accounts.subject",
+		"domains.assets.avatars",
+		"domains.assets.store",
 		"domains.avatars.http",
 		"domains.blocking.content-policy",
 		"domains.blocking.http",
@@ -268,13 +270,13 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 		{"domains.danmaku.http", "videos.posting-author@1", "domains.videos.subject"},
 		{"domains.votes.write-store", "accounts.session-lock@1", "domains.accounts.store"},
 		{"domains.profiles.operations", "blocking.relations@1", "domains.blocking.relations"},
-		{"domains.avatars.http", "images.avatar@1", "integrations.cfimages.sign"},
+		{"domains.avatars.http", "assets.avatar@1", "domains.assets.avatars"},
 		{"domains.feedgroups.http", "images.group-cover@1", "integrations.cfimages.sign"},
 		{"domains.videos.transfers", "images.video-cover@1", "integrations.cfimages.sign"},
 		{"domains.profiles.operations", "relationships.following@1", "domains.relationships.read"},
 		{"domains.relationships.pages", "profiles.relationship-privacy@1", "domains.profiles.relationship-privacy"},
-		{"domains.relationships.http","relationships.changes@1","domains.relationships.changes"},
-		{"domains.relationships.list-http","relationships.pages@1","domains.relationships.pages"},
+		{"domains.relationships.http", "relationships.changes@1", "domains.relationships.changes"},
+		{"domains.relationships.list-http", "relationships.pages@1", "domains.relationships.pages"},
 		{"domains.feed.http", "relationships.feed-authors@1", "domains.relationships.read"},
 		{"domains.feed.http", "feedgroups.authors@1", "domains.feedgroups.authors"},
 		{"domains.feed.http", "feed.content-page@1", "domains.feedmongo.read"},
@@ -310,7 +312,7 @@ func TestFullPrimitiveConsumers(t *testing.T) {
 		capability, provider string
 		consumers            []string
 	}{
-						{"random.bytes@1", "system.primitives.random", []string{
+		{"random.bytes@1", "system.primitives.random", []string{
 			"domains.feedgroups.http",
 			"domains.rbac.http",
 			"domains.verification.http",

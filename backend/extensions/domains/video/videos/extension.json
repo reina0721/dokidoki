@@ -605,6 +605,24 @@
           "from": "out"
         }
       ]
+    },
+    {
+      "id": "domains.videos.asset-uses",
+      "register": "BindAssetInspection",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "assets.uses-videos",
+          "version": "1.0.0",
+          "from": "reader"
+        }
+      ]
     }
   ]
 }

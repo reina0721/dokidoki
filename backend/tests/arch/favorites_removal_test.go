@@ -214,7 +214,7 @@ func TestFavoritesPhysicalRemoval(t *testing.T) {
 	// All video and tag factories can be omitted on both sides of this cut.
 	thin := slices.DeleteFunc(slices.Clone(full.Selected), func(id string) bool {
 		switch id {
-		case "domains.avatars.http", "domains.feed.http", "domains.feedmongo.read", "domains.feedgroups.http", "domains.stagingsecrets.http":
+		case "domains.assets.avatars", "domains.assets.covers", "domains.assets.streams", "domains.avatars.http", "domains.feed.http", "domains.feedmongo.read", "domains.feedgroups.http", "domains.stagingsecrets.http":
 			return true
 		}
 		for _, owner := range []string{"domains.videos.", "domains.tags.", "domains.comments.", "domains.danmaku.", "domains.votes.", "integrations.cfimages.", "integrations.cfstream.", "integrations.elasticvideo."} {

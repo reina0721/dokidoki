@@ -140,6 +140,24 @@
           "from": "result"
         }
       ]
+    },
+    {
+      "id": "domains.feedgroups.asset-uses",
+      "register": "BindAssetInspection",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "assets.uses-feedgroups",
+          "version": "1.0.0",
+          "from": "reader"
+        }
+      ]
     }
   ]
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
+	"strconv"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/identity"
@@ -29,6 +30,26 @@ func (p *Profiles) saveProfile(ctx context.Context, uuid string, uid int64, patc
 	if err != nil {
 		return nil, err
 	}
+	value, updatesAvatar := patch["avatar"]
+	name, _ := value.(string)
+	if !updatesAvatar || p.References == nil {
+		return p.writeProfile(ctx, uuid, uid, patch)
+	}
+	var saved profile.Fields
+	err = p.Tx.Within(ctx, func(tx context.Context) error {
+		var err error
+		saved, err = p.writeProfile(tx, uuid, uid, patch)
+		if err != nil {
+			return err
+		}
+		return p.References.Attach(tx, strconv.FormatInt(uid, 10), "avatar", "profile/"+uuid, "avatar", name)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return saved, nil
+}
+func (p *Profiles) writeProfile(ctx context.Context, uuid string, uid int64, patch profile.Fields) (profile.Fields, error) {
 	row, err := oneProfile(p.Adapter.Documents(p.Database.Database(), "user-infos").FindOneAndUpdate(ctx, bson.M{"UUID": uuid, "uid": uid}, bson.M{"$set": patch, "$inc": bson.M{"_publicDetailRevision": int64(1)}, "$setOnInsert": bson.M{"createDateTime": clock.Now(p.Clock).UnixMilli()}}, options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)))
 	delete(row, "_publicDetailRevision")
 	if mongo.IsDuplicateKeyError(err) {

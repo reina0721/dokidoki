@@ -8,6 +8,9 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 )
@@ -22,7 +25,12 @@ type GroupCover interface {
 	GroupCover(context.Context, string) (string, string, error)
 }
 
+type Planned interface {
+	PlanImage(context.Context, string, string) (string, time.Time, time.Time, error)
+	SignImage(context.Context, string, time.Time) (string, error)
+}
 type Ports struct {
+	Planned    Planned
 	Avatar     Avatar
 	VideoCover VideoCover
 	GroupCover GroupCover
@@ -37,7 +45,7 @@ func Load(ctx context.Context, s config.Section) (string, error) {
 	return endpoint, ctx.Err()
 }
 func Bind(in Inputs) (ports Ports, err error) {
-	return Ports{Avatar: avatar{in}, VideoCover: video{in}, GroupCover: group{in}}, nil
+	return Ports{Planned: &planner{Inputs: in}, Avatar: avatar{in}, VideoCover: video{in}, GroupCover: group{in}}, nil
 }
 
 type avatar struct{ Inputs }
@@ -55,7 +63,10 @@ func (s group) GroupCover(ctx context.Context, owner string) (string, string, er
 }
 
 func (s Inputs) grant(ctx context.Context, kind, subject string) (string, string, error) {
-	body, err := json.Marshal(struct{ Kind, Subject string }{kind, subject})
+	return s.sign(ctx, kind, subject, "")
+}
+func (s Inputs) sign(ctx context.Context, kind, subject, name string) (string, string, error) {
+	body, err := json.Marshal(struct{ Kind, Subject, Name string }{kind, subject, name})
 	if err != nil {
 		return "", "", err
 	}
@@ -74,4 +85,44 @@ func (s Inputs) grant(ctx context.Context, kind, subject string) (string, string
 	var grant struct{ URL, Filename string }
 	err = json.NewDecoder(resp.Body).Decode(&grant)
 	return grant.URL, grant.Filename, err
+}
+
+type planner struct {
+	Inputs
+	counts [3]atomic.Uint64
+}
+
+func (p *planner) PlanImage(ctx context.Context, purpose, owner string) (string, time.Time, time.Time, error) {
+	var kind string
+	var index int
+	switch purpose {
+	case "avatar":
+		kind = "avatar"
+	case "group-cover":
+		kind = "group"
+		index = 1
+	case "video-cover":
+		kind = "video"
+		index = 2
+	default:
+		return "", time.Time{}, time.Time{}, errors.New("unknown image purpose")
+	}
+	name := kind + "-" + owner
+	if n := p.counts[index].Add(1); n > 1 {
+		name += "~" + strconv.FormatUint(n, 10)
+	}
+	now := time.Now().UTC()
+	return name, now, now.Add(10 * time.Minute), ctx.Err()
+}
+func (p *planner) SignImage(ctx context.Context, name string, _ time.Time) (string, error) {
+	base, _, _ := strings.Cut(name, "~")
+	kind, owner, ok := strings.Cut(base, "-")
+	if !ok {
+		return "", errors.New("invalid fixture name")
+	}
+	url, received, err := p.sign(ctx, kind, owner, name)
+	if err == nil && received != name {
+		return "", errors.New("unexpected provider name")
+	}
+	return url, err
 }
