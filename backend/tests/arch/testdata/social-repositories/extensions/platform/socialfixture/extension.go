@@ -206,7 +206,7 @@ type Providers struct {
 	Guard         Services
 	Posting       Services
 	Blocking      Services
-	Images        Services
+	CoverIssuer   Services
 }
 
 func Register() (ports Providers, err error) {

@@ -26,7 +26,7 @@ Windows PowerShell 在 `backend` 目录运行 `.\tools\go.ps1 run ./cmd/server`�
 | `MONGODB_MAX_POOL_SIZE`、`MONGODB_TIMEOUT` | 默认连接池上限 100，操作、连接及服务器选择超时 8s。普通查询优先从节点，授权检查和事务走主节点。 |
 | `SERVER_ENV`、`SERVER_HOST`、`SERVER_PORT`、`LOG_LEVEL` | 默认环境 dev，监听端口 30000，日志级别 info。 |
 | `CORS_ALLOWED_ORIGINS`、`SERVER_ROOT_URL` | 跨域前端和控制台可用逗号分隔列出完整 Origin，含非默认端口。未设清单时允许同源 HTTPS、根域及子域的 HTTPS 请求；开发模式另接受 localhost 和回环地址。 |
-| `AWS_SECRET_REGION`、`AWS_SECRET_ACCESS_KEY`、`AWS_SECRET_ACCESS_SECRET`、`AWS_SECRET_NAME` | 控制台机密读取接口在 dev/prod 使用。缺少 AWS 配置时该接口返回失败，其他模块可运行。 |
+| `AWS_SECRET_REGION`、`AWS_SECRET_ACCESS_KEY`、`AWS_SECRET_ACCESS_SECRET`、`AWS_STAGING_BACKEND_SECRET_ID` | AWS 适配在 dev/prod 将控制台逻辑资源映射至物理机密，旧 AWS_SECRET_NAME 仍可提供同一标识。 |
 | `SMTP_ENDPOINT`、`SMTP_PORT`、`SMTP_USER_NAME`、`SMTP_PASSWORD`、`DOKIDOKI_EMAIL_SENDER_ADDRESS` | 验证邮件使用 STARTTLS。选中 SMTP 后，非空标准发件地址优先；省略或留空时，可沿用所有同后缀非空值一致的旧地址。 |
 | `CF_IMAGES_ENDPOINT_URL`、`CF_IMAGES_TOKEN` | 签发头像、视频封面和动态分组封面的直传地址，有效期 660 秒。 |
 | `CF_STREAM_TUS_ENDPOINT_URL`、`CF_STREAM_TOKEN` | 为视频创建 TUS 上传地址，客户端向返回的 `Location` 分片上传。 |

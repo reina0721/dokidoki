@@ -209,7 +209,7 @@ func runProtocol(t *testing.T, f *archiveFixture, owner string) outboundSide {
 			}
 		}
 		caller := run.Binding["integrations.protocolprobe.run"]
-		if caller["images.avatar@1"] != "integrations.cfimages.sign" || caller["media.resumable-upload@1"] != "integrations.cfstream.create" || caller["video-search.candidates@1"] != "integrations.elasticvideo.index" || caller["video-search.projection@1"] != "integrations.elasticvideo.index" {
+		if caller["images.planned@1"] != "integrations.cfimages.sign" || caller["media.resumable-upload@1"] != "integrations.cfstream.create" || caller["video-search.candidates@1"] != "integrations.elasticvideo.index" || caller["video-search.projection@1"] != "integrations.elasticvideo.index" {
 			t.Fatal("missing actual media owners", caller)
 		}
 		transportResource := "idle HTTP connections"
@@ -343,7 +343,7 @@ func TestPlatformSubstituteOutbound(t *testing.T) {
 	}
 	consumers := func() map[string]string {
 		result := map[string]string{}
-		for _, rel := range []string{"extensions/integrations/cfimages", "extensions/integrations/cfstream", "extensions/integrations/elasticvideo", "extensions/domains/identity/avatars", "extensions/domains/community/feedgroups", "extensions/domains/video/videos", "contracts", "extensions/integrations/protocolprobe", "cmd/protocolprobe", "tests/mediafull"} {
+		for _, rel := range []string{"extensions/integrations/cfimages", "extensions/integrations/cfstream", "extensions/integrations/elasticvideo", "extensions/domains/identity/avatars", "extensions/domains/library/assets", "extensions/domains/community/feedgroups", "extensions/domains/video/videos", "contracts", "extensions/integrations/protocolprobe", "cmd/protocolprobe", "tests/mediafull"} {
 			for path, sum := range archiveHashes(t, filepath.Join(f.dir, rel), func(string) bool { return true }) {
 				result[rel+"/"+path] = sum
 			}

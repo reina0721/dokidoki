@@ -362,7 +362,7 @@ RBAC 拒绝正文为纯文本。HTTP 403 使用 `用户 {身份} 在访问 {路�
 | `regex` | 各表达式独立做不区分大小写的匹配，以 `$nor` 排除任一命中。 |
 
 - 首页 `GET /video/home` 使用 BootstrapHint，在 `uploaderUUID` 上做屏蔽/隐藏、`videoTagList.tagId` 上做标签过滤、`title` 上做关键字及正则过滤。筛选已公开视频后，源码先取至多 100 条，再按上传时间降序排列，不能据此承诺全库最新 100 条。
-- `GET /video/danmaku` 使用 BootstrapHint，在弹幕 `UUID` 和 `text` 上应用用户与文本规则。`GET /video/comment` 使用会话凭证，在评论 `UUID` 和 `text` 上应用同类规则，列表与总数共用过滤条件。三个调用点直接展开构造器返回的过滤阶段，匿名读取使用空管道，有效凭证和空屏蔽表仍可返回反向屏蔽标记。评论列表在 UUID 与 token 齐全时先行校验，无效则返回失败及空列表。详情、发言等服务另行检查屏蔽方向。
+- `GET /video/danmaku` 使用 BootstrapHint，在弹幕 `UUID` 和 `text` 上应用用户与文本规则。`GET /video/comment` 使用会话凭证，在评论 `UUID` 和 `text` 上应用同类规则，列表与总数共用过滤条件。视频首页、评论和弹幕各自的私有读取适配组合筛选及分页条件，匿名读取使用空管道，有效凭证和空屏蔽表仍可返回反向屏蔽标记。评论列表在 UUID 与 token 齐全时先行校验，无效则返回失败及空列表。详情、发言等服务另行检查屏蔽方向。
 - 列表按 `operatorUUID + type` 查询，按创建时间降序，分页前另行计数。用户型关联 `user-infos.UUID`，标签型将 `value` 转数值后关联 `video-tags.tagId`。删除规则时写入 `unblocklists` 并删除原记录。新增的长度检查为关键字、正则各不超过 30 个 JS 字符单元，另做正则安全检查。新增前拒绝条件为已有数量 **大于** 500（屏蔽/隐藏各自）、200（关键字）、100（标签）、3（正则）。阈值当次仍可新增，对外设限调整须单独确认。
 
 ## 外部服务与运行配置
@@ -371,11 +371,13 @@ RBAC 拒绝正文为纯文本。HTTP 403 使用 `用户 {身份} 在访问 {路�
 
 | 外部服务 | 请求及返回行为 |
 |---|---|
-| Cloudflare Stream | `POST /video/tus` 使用 Upload-Length 的十进制前缀（不可解析为文本 NaN）和原 Upload-Metadata，不读 JSON。适配器携带 Bearer 与 Tus-Resumable: 1.0.0 创建上传，成功向客户端返回 Location 与文本 true。RBAC 提前拒绝走独立分支；令牌/上游失败返回 500 文本 Internal Server Error，不发无效 Location。后续分片上传由客户端直连。 |
-| Cloudflare Images | 直传请求携带 Bearer、multipart 的 id、660 秒后的 UTC RFC3339 expiry。读取 success 与 result.uploadURL，并按不同上传场景生成名称：avatar-{uid}、video-cover-{uid}、feed-group-cover-{uuid} 前缀后接随机串和毫秒。头像返回顶层 userAvatarUploadSignedUrl / userAvatarFilename 或失败 JSON；视频及动态分组封面使用 result.signedUrl / fileName，有认证与签发失败的不同分支。 |
+| Cloudflare Stream | 站点经资产签发用例向 media.resumable-upload 创建上传。原 POST /video/tus 沿用十进制长度前缀、文本 NaN、原 Upload-Metadata、成功 Location 和 true、失败 500 文本及原 RBAC 分支。客户端向目的地续传，供应商完成上传时返回的 stream-media-id 由网页接收。业务预约保留服务端签发结果与尚未关联的媒体标识。 |
+| Cloudflare Images | images.planned 按旧规则先分配 avatar-{uid}、video-cover-{uid} 或 feed-group-cover-{uuid} 的随机名称与 660 秒有效期。资产用例持久化预约后，适配器通过 Bearer 和 multipart id、expiry 为同一名称签发。头像继续返回 userAvatarUploadSignedUrl / userAvatarFilename，封面继续返回 result.signedUrl / fileName。签发结果与实际上传、可播状态分别记录。 |
 | Elasticsearch | 节点缺省 HTTPS，可配置多个节点并绑定既有索引/别名。审核在 Mongo 事务内更改可见性，调用 ES 同步后提交；删除同样先在事务中归档/删除，再同步索引、提交。使用 videoId 对应文档标识。关键词搜索先从索引读取候选、去重，再用 Mongo 核验公开可见性。按标签搜索直接查 Mongo。 |
 | R2 | 固定 TS 源码中有 S3 兼容的 PUT 预签名帮助函数（1–604800 秒，默认 3600）。当前 Go 发行没有对应适配或路由，网页头像与封面通过 Images 上传。 |
-| AWS Secrets Manager | 只在 `SERVER_ENV=dev/prod` 创建客户端。机密接口通过授权后调用 `GetSecretValue(SecretId=AWS_SECRET_NAME)`，解析 `SecretString`，成功载荷为 `result.envs` 键值对象，服务失败载荷为 `result: {}`。 |
+| AWS Secrets Manager | 站点按会话与运行环境读取逻辑资源 console.staging-backend。选中的 AWS 适配器在 dev/prod 创建客户端，将该逻辑资源映射到部署指定的物理 SecretId 并调用 GetSecretValue。HTTP 继续把合法 JSON 对象放入 result.envs，旧失败形状与文案按情形保留。 |
+
+serverfull 将头像、分组封面、视频封面与流创建交给 [资产叶](../backend/extensions/domains/library/assets/extension.json)。资料写入、分组编辑和投稿在原生业务事务中更新引用。历史外链、默认封面及无法关联的流继续沿用原路由。运维运行 data-maintenance 的显式 assets 报告，核对未决签发、过期、已追踪引用与存量写者。[命令与权限](../backend/cmd/README.md) · [资产请求、写入与盘点](../backend/tests/compat/asset_lifecycle_test.go)
 
 固定 TS 源码里可见跳过搜索 TLS 证书验证和 Cloudflare 的“两项同时为空”判断。Go 的 HTTPS 节点使用可信根验证，Cloudflare 的 endpoint、token 缺任一项即失败；测试仅走本地上游。Mongo 删除从锁定的完整文档归档，保留原字段。生产 CA、节点权限、索引映射与云服务可用性需按实际部署核对。[ES 传输](../backend/extensions/integrations/elasticvideo/internal/transport/nodes.go) · [图片签发](../backend/extensions/integrations/cfimages/internal/client/direct_upload.go) · [完整文档锁定](../backend/extensions/domains/video/videos/internal/persistence/review_lock.go)
 
@@ -413,10 +415,10 @@ RBAC 拒绝正文为纯文本。HTTP 403 使用 `用户 {身份} 在访问 {路�
 | 账户和输入工作量 | `ACCOUNTS_BCRYPT_COST`、`ACCOUNTS_BCRYPT_MAX_IN_FLIGHT`、`VALIDATION_DTO_OBSERVE_BUDGET`、`TAG_SEARCH_QUERY_TIMEOUT` | 新写入的密码成本默认 8。DTO 可设置耗时观察阈值，标签查询可设置调用方等待期限。[密码成本](architecture-upgrade/foundation-review/evidence/10-identity.md) · [输入工作量](architecture-upgrade/foundation-review/evidence/10-input-work.md) |
 | 运行观测 | `TELEMETRY_ZIPKIN_URL`、`TELEMETRY_TRACE_SAMPLE_RATIO`、`TELEMETRY_TRUSTED_PEERS`、`TELEMETRY_TRACE_ORIGINS`、`TELEMETRY_METRICS_LISTEN` | 前四项归实例观测单元。导出默认关闭，启用时默认采样比为 0.1。入站按可信直连 CIDR、出站按显式 origin 决定 W3C 传播。最后一项归独立指标监听，默认关闭，启用须指定数字环回地址及端口。 |
 | Elasticsearch | `ELASTICSEARCH_CLUSTER_HOST`、`ELASTICSEARCH_ADMIN_USERNAME`、`ELASTICSEARCH_ADMIN_PASSWORD`、`ELASTICSEARCH_VIDEO_INDEX` | 视频审核、删除、关键词搜索消费。分权部署成套配置 `ELASTICSEARCH_READ_USERNAME`、`ELASTICSEARCH_READ_PASSWORD`、`ELASTICSEARCH_WRITE_USERNAME` 和 `ELASTICSEARCH_WRITE_PASSWORD`。可指定唯一物理索引或别名；未指定时解析已有命名模式，多目标须显式选择，空集群使用 search-dokidoki-video-elasticsearch。旧 TS 模板的 Kibana 键不属于当前 Go 配置。 |
-| 依赖通道 | `DEPENDENCY_CFIMAGES_POLICY`、`DEPENDENCY_CFSTREAM_POLICY`、`DEPENDENCY_ELASTICVIDEO_POLICY`、`DEPENDENCY_AWSSECRETS_POLICY`、`DEPENDENCY_SMTP_POLICY` | `system.dependency.channels` 按实例和通道隔离逻辑调用。每项为 JSON 对象，可指定 Go duration 格式的总预算 `timeout`、整数 `maxInFlight`，或组合指定连续失败数 `failures` 和熔断持续时间 `openFor`。默认空配置保留既有行为，取消、故障或拒绝均不触发额外投递。 |
+| 依赖通道 | `IMAGE_SIGNING_DEPENDENCY_POLICY`、`VIDEO_UPLOAD_DEPENDENCY_POLICY`、`VIDEO_INDEX_DEPENDENCY_POLICY`、`SECRET_READ_DEPENDENCY_POLICY`、`EMAIL_DELIVERY_DEPENDENCY_POLICY` | 五个适配器各自在私有配置段读取自己的策略，由共享门控按操作隔离。JSON 可提供 timeout、maxInFlight 或成对的 failures/openFor。兼容期旧部署依次使用 DEPENDENCY_CFIMAGES_POLICY、DEPENDENCY_CFSTREAM_POLICY、DEPENDENCY_ELASTICVIDEO_POLICY、DEPENDENCY_AWSSECRETS_POLICY、DEPENDENCY_SMTP_POLICY。同一策略的旧新键按解析后的时长、并发和熔断值比较，显式空字符串表示零策略。 |
 | Stream / Images | `CF_STREAM_TUS_ENDPOINT_URL`、`CF_STREAM_TOKEN`、`CF_IMAGES_ENDPOINT_URL`、`CF_IMAGES_TOKEN` | 各通道使用各自的 endpoint/token。服务端创建上传只在配置端点的同源范围内携带凭据跳转，跨源按该端点原有失败格式返回；成功创建的上传 URL 与 Location 仍可指向供应商的独立上传域。R2 的 endpoint 和密钥仅属旧参考工程。 |
 | SMTP | `SMTP_ENDPOINT`、`SMTP_PORT`、`SMTP_USER_NAME`、`SMTP_PASSWORD`、`DOKIDOKI_EMAIL_SENDER_ADDRESS` | 发件地址独立于登录名。SMTP 在私有输入中选择非空标准键，再回退到已选中的 `*_EMAIL_SENDER_ADDRESS`。配置源只向该后缀输入返回一致的非空值，发生冲突时不选取任一旧地址。未配置完整时邮件投递失败；模板示例给出端口 587。 |
-| AWS | `AWS_SECRET_REGION`、`AWS_SECRET_ACCESS_KEY`、`AWS_SECRET_ACCESS_SECRET`、`AWS_SECRET_NAME` | 机密读取仅对 dev/prod 配置身份，区域和显式访问凭据归 awssecrets，机密名和是否允许读取归 stagingsecrets。 |
+| AWS | `AWS_SECRET_REGION`、`AWS_SECRET_ACCESS_KEY`、`AWS_SECRET_ACCESS_SECRET`、`AWS_STAGING_BACKEND_SECRET_ID` | 区域、凭据及物理资源名全部归 AWS 适配。旧 AWS_SECRET_NAME 是资源名别名，新旧同时存在须相等。stagingsecrets 只读取 SERVER_ENV 并请求逻辑资源。 |
 | 持久安全审计 | `AUDIT_DATABASE`、`AUDIT_RETENTION_DAYS`、`AUDIT_READER_USER`、`AUDIT_READER_ROLE`、`AUDIT_JOURNAL_PATH`、`AUDIT_JOURNAL_CAPACITY` | 前五项用于显式启用。容量缺省 10000 条。只读主体和角色由部署预配；确认记录按本部署的天数到期，待补投记录存于实例独占的持久目录。全部留空时沿用原发行行为。 |
 | 私有调级 | `LOG_CONTROL_LISTEN`、`LOG_CONTROL_SERVER_CERT`、`LOG_CONTROL_SERVER_KEY`、`LOG_CONTROL_CLIENT_CA` | 仅显式配置后监听环回地址，客户端以专用 CA 签发的证书证明身份。每次变更均需取得审计确认，到期恢复启动级别。证书材料与其他监听独立。 |
 | 普通邮箱验证码 | `GENERAL_EMAIL_VERIFICATION_CODE_DAILY_MAX_CREATE_ATTEMPTS`, `GENERAL_EMAIL_VERIFICATION_CODE_DAILY_MAX_VERIFIER_ATTEMPTS`, `GENERAL_EMAIL_VERIFICATION_CODE_COOLINGDOWN_SECONDS`, `GENERAL_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS` | 默认连续发送 3 次、连续验证 5 次、发送冷却 55 秒、有效期 1800000 毫秒。 |
