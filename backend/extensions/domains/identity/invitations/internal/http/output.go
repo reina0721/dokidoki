@@ -5,7 +5,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/issue"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/query"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/store"
 )
 
 type Reply struct {
@@ -22,7 +21,7 @@ func issueReply(ctx context.Context, r issue.Result) Reply {
 	out := Reply{Cooling: &cooling, Message: "生成邀请码失败，非法用户！"}
 	switch r.State {
 	case issue.Issued:
-		out.Success, out.Invitation, out.Message = true, r.Invitation, "生成邀请码成功"
+		out.Success, out.Invitation, out.Message = true, invitation(r.Invitation), "生成邀请码成功"
 	case issue.OriginDenied:
 		transport.ReportResult(ctx, transport.BusinessFailure)
 	case issue.NewAccountCooling:
@@ -57,11 +56,11 @@ func availabilityReply(state query.Availability) Reply {
 func listReply(r query.List) Reply {
 	switch r.State {
 	case query.Listed:
-		return Reply{Success: true, Message: "已成功获取邀请码列表", Invitation: r.Rows}
+		return Reply{Success: true, Message: "已成功获取邀请码列表", Invitation: projectRows(r.Rows, projectListItem)}
 	case query.ListDenied:
-		return Reply{Message: "获取自己的邀请码失败，非法用户！", Invitation: []store.InvitationListItem{}}
+		return Reply{Message: "获取自己的邀请码失败，非法用户！", Invitation: []invitationListItem{}}
 	default:
-		return Reply{Message: "获取自己的邀请码失败，请求时出错！", Invitation: []store.InvitationListItem{}}
+		return Reply{Message: "获取自己的邀请码失败，请求时出错！", Invitation: []invitationListItem{}}
 	}
 }
 func assigneeReply(r query.Assignee) Reply {
