@@ -19,6 +19,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 
 	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
+	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 )
 
 // Both experiments use a private copy of the product and its generator. Only
@@ -312,12 +313,8 @@ func TestPlatformRemoveNativeHTTP(t *testing.T) {
 	f.platformDependencies("minimal", "extensions/system/http", "extensions/platform/webpolicy", "extensions/system/mongo", "extensions/domains")
 	var caps []string
 	for _, rel := range []string{"system/memory", "platform/memorycheck", "platform/driver", "integrations/report"} {
-		b, err := os.ReadFile(filepath.Join(f.dir, "extensions", rel, "extension.json"))
-		if err != nil {
-			t.Fatal(err)
-		}
 		var m spi.Manifest
-		if err = json.Unmarshal(b, &m); err != nil {
+		if err := manifestfile.Read(filepath.Join(f.dir, "extensions", rel, "extension.json"), &m); err != nil {
 			t.Fatal(err)
 		}
 		for _, u := range m.Units {

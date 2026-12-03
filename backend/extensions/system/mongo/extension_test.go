@@ -2,7 +2,6 @@ package mongo_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"maps"
 	"os"
@@ -17,6 +16,7 @@ import (
 	extension "github.com/reina0721/dokidoki/backend/extensions/system/mongo"
 	"github.com/reina0721/dokidoki/backend/extensions/system/mongo/api"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
+	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -34,12 +34,8 @@ func (s *section) Lookup(k string) (string, bool) {
 }
 
 func TestLoadUsesOnlyDeclaredFieldsAndPreservesConfig(t *testing.T) {
-	raw, err := os.ReadFile("extension.json")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var manifest spi.Manifest
-	if err = json.Unmarshal(raw, &manifest); err != nil {
+	if err := manifestfile.Read("extension.json", &manifest); err != nil {
 		t.Fatal(err)
 	}
 	fields := slices.Clone(manifest.Units[0].Config)

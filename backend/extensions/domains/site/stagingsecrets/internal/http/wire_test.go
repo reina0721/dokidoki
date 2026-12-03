@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/stagingsecrets/internal/read"
-	web "github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/api"
+	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/wiretest"
 )
 
 type materialReader struct {
@@ -50,7 +50,7 @@ func TestConsoleSecretHTTPSProjection(t *testing.T) {
 	} {
 		t.Run(tc.label, func(t *testing.T) {
 			input := &materialReader{configured: tc.active, raw: tc.raw, failure: tc.failure}
-			server := httptest.NewTLSServer(Handler(read.New(tc.env, tc.name, input), &secretIdentity{allowed: true}, web.JSON{}))
+			server := httptest.NewTLSServer(Handler(read.New(tc.env, tc.name, input), &secretIdentity{allowed: true}, wiretest.JSON(t)))
 			defer server.Close()
 			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+"/secret/getStgEnvBackEndSecret", nil)
 			if err != nil {

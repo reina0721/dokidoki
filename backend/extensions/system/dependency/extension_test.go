@@ -2,9 +2,7 @@ package dependency
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -16,6 +14,7 @@ import (
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
+	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 )
 
 type section map[string]string
@@ -92,12 +91,11 @@ func TestChannelSettingsAreStrictAndErrorsRevealOnlyTheKey(t *testing.T) {
 }
 
 func TestManifestMatchesConsumedPolicies(t *testing.T) {
-	raw, err := os.ReadFile("extension.json")
-	if err != nil {
+	var m spi.Manifest
+	if err := manifestfile.Read("extension.json", &m); err != nil {
 		t.Fatal(err)
 	}
-	var m spi.Manifest
-	if err := json.Unmarshal(raw, &m); err != nil || len(m.Units) != 1 {
+	if len(m.Units) != 1 {
 		t.Fatal("invalid channel manifest")
 	}
 	var keys recordingSection
