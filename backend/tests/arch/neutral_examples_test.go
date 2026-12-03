@@ -87,7 +87,7 @@ func pass(input string) string {return input}
 		case *ast.GenDecl:
 			for _, v := range decl.Specs {
 				if sp, ok := v.(*ast.TypeSpec); ok {
-					portDeclaration(all, owner, neutral, filename, sp.Name.Name, info.Defs[sp.Name].Type(), sp, info, flow, false)
+					portDeclaration(all, owner, neutral, filename, sp.Name.Name, info.Defs[sp.Name].Type(), sp, info, flow, false, false)
 				}
 			}
 		case *ast.FuncDecl:
@@ -97,7 +97,7 @@ func pass(input string) string {return input}
 				pkg = product + "/" + owner + "/internal/store"
 				private = nativeAdapter(pkg)
 			}
-			portDeclaration(all, owner, pkg, filename, fn.Name(), fn.Type(), decl, info, flow, private)
+			portDeclaration(all, owner, pkg, filename, fn.Name(), fn.Type(), decl, info, flow, private, false)
 		}
 	}
 	check := func(symbol, rule, part string, want bool) {

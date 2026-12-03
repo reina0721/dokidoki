@@ -249,9 +249,16 @@ func portSymbol(fn *types.Func) string {
 	return fn.Name()
 }
 
-func portDeclaration(issues portIssues, owner, pkg, file, symbol string, typ types.Type, node ast.Node, info *types.Info, flow operatorFlow, native bool) {
+func portDeclaration(issues portIssues, owner, pkg, file, symbol string, typ types.Type, node ast.Node, info *types.Info, flow operatorFlow, native, embedded bool) {
+	signatureEnd := node.End()
+	if fn, ok := node.(*ast.FuncDecl); ok {
+		signatureEnd = fn.Type.End()
+	}
 	if !native {
 		for _, d := range nativeTypes(typ) {
+			if embedded && strings.HasPrefix(d, "go.mongodb.org/mongo-driver/") {
+				continue
+			}
 			issues.add(owner, file, symbol, "native signature", d)
 		}
 	}
@@ -302,6 +309,9 @@ func portDeclaration(issues portIssues, owner, pkg, file, symbol string, typ typ
 				break
 			}
 			if obj := info.Uses[x]; obj != nil && obj.Pkg() != nil && vendorSDK(obj.Pkg().Path()) {
+				if embedded && x.Pos() <= signatureEnd && strings.HasPrefix(obj.Pkg().Path(), "go.mongodb.org/mongo-driver/") {
+					break
+				}
 				issues.add(owner, file, symbol, "native use", obj.Pkg().Path()+"."+obj.Name())
 			}
 		case *ast.KeyValueExpr:
@@ -349,6 +359,8 @@ func scanNeutralPorts(t *testing.T, root string, g gateInventory) portIssues {
 	files := token.NewFileSet()
 	imp := archiveImports(pkgs, files)
 	issues := portIssues{}
+	abi := embeddedSignatures(t, root)
+	var independent []string
 	for _, p := range pkgs {
 		owner, ok := neutralScope(p.ImportPath)
 		if !ok || !under(p.ImportPath, product) {
@@ -357,7 +369,7 @@ func scanNeutralPorts(t *testing.T, root string, g gateInventory) portIssues {
 		info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{}}
 		var input []*ast.File
 		for _, name := range p.GoFiles {
-			f, err := parser.ParseFile(files, filepath.Join(p.Dir, name), nil, 0)
+			f, err := parser.ParseFile(files, filepath.Join(p.Dir, name), nil, parser.ParseComments)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -372,13 +384,17 @@ func scanNeutralPorts(t *testing.T, root string, g gateInventory) portIssues {
 		for _, f := range input {
 			maps.Copy(valid, nativeRegistrations(g, p.ImportPath, info, f))
 		}
+		embedded := embeddingTypes(g, p.ImportPath, info, input, valid, abi[p.ImportPath])
+		if len(embedded) > 0 {
+			independent = append(independent, p.ImportPath)
+		}
 		for _, f := range input {
 			rel := path.Join(strings.TrimPrefix(p.ImportPath, product+"/"), filepath.Base(files.Position(f.Pos()).Filename))
 			for _, d := range f.Decls {
 				switch decl := d.(type) {
 				case *ast.FuncDecl:
 					fn := directCall(info, decl.Name)
-					portDeclaration(issues, owner, p.ImportPath, rel, portSymbol(fn), fn.Type(), decl, info, flow, nativeAdapter(p.ImportPath) || valid[fn.Name()])
+					portDeclaration(issues, owner, p.ImportPath, rel, portSymbol(fn), fn.Type(), decl, info, flow, nativeAdapter(p.ImportPath) || valid[fn.Name()], embedded[fn.Name()] && nativeEmbeddingFile(f))
 				case *ast.GenDecl:
 					if decl.Tok == token.IMPORT {
 						continue
@@ -387,11 +403,11 @@ func scanNeutralPorts(t *testing.T, root string, g gateInventory) portIssues {
 						switch x := sp.(type) {
 						case *ast.TypeSpec:
 							obj := info.Defs[x.Name]
-							portDeclaration(issues, owner, p.ImportPath, rel, x.Name.Name, obj.Type(), x.Type, info, flow, nativeAdapter(p.ImportPath) || valid[x.Name.Name])
+							portDeclaration(issues, owner, p.ImportPath, rel, x.Name.Name, obj.Type(), x.Type, info, flow, nativeAdapter(p.ImportPath) || valid[x.Name.Name], embedded[x.Name.Name] && nativeEmbeddingFile(f))
 						case *ast.ValueSpec:
 							for _, id := range x.Names {
 								if id.Name != "_" {
-									portDeclaration(issues, owner, p.ImportPath, rel, id.Name, info.Defs[id].Type(), x, info, flow, nativeAdapter(p.ImportPath))
+									portDeclaration(issues, owner, p.ImportPath, rel, id.Name, info.Defs[id].Type(), x, info, flow, nativeAdapter(p.ImportPath), false)
 								}
 							}
 						}
@@ -400,5 +416,6 @@ func scanNeutralPorts(t *testing.T, root string, g gateInventory) portIssues {
 			}
 		}
 	}
+	checkEmbeddingClosures(t, root, independent)
 	return issues
 }
