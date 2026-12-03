@@ -15,6 +15,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups"
+	groupapi "github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/favorites"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history"
@@ -26,6 +27,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos"
 	videoapi "github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes"
+	voteapi "github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/api"
 )
 
 // The source-less registration signatures were published for external embedding.
@@ -56,6 +58,7 @@ var (
 		transport.Routes, favorites.Database, favorites.Documents, transaction.Transactor,
 		favorites.Accounts, favorites.Cookies, favorites.JSON, admission.Policy,
 	) error = favorites.BindPolicyHTTP
+	_ func(feedgroups.Database) (groupapi.Authors, error) = feedgroups.RegisterAuthors
 	_ func(transport.Routes, feedgroups.Ports) error = feedgroups.RegisterHTTP
 	_ func(
 		transport.Routes, feedgroups.Database, transaction.Transactor, feedgroups.Accounts,
@@ -114,6 +117,7 @@ var (
 		videos.Cookies, videos.Codec, audit.Recorder, videos.Sequence,
 		clock.Source,
 	) error = videos.BindManagementSources
+	_ func(votes.Database, votes.Accounts) (voteapi.Reader, error) = votes.RegisterSummary
 	_ func(transport.Routes, votes.Ports) error = votes.RegisterHTTP
 )
 

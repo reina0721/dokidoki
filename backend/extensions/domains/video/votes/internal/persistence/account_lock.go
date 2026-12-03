@@ -2,7 +2,7 @@ package persistence
 
 import (
 	"context"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/internal/ballot"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/api"
 )
 
 type SessionLock interface {
@@ -15,7 +15,7 @@ func (v Ledger) lockAccount(ctx context.Context, uuid, token string) (int64, fun
 		return 0, nil, lockError(err)
 	}
 	if uid < 1 {
-		return 0, nil, ballot.ErrMissingUID
+		return 0, nil, api.ErrMissingUID
 	}
 	return uid, restore, nil
 }

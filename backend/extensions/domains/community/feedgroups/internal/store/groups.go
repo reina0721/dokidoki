@@ -18,7 +18,6 @@ type Accounts interface {
 	}, error)
 }
 type FeedGroups struct {
-
 	Clock    clock.Source
 	Database Database
 	Accounts Accounts

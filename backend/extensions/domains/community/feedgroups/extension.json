@@ -10,7 +10,7 @@
   "units": [
     {
       "id": "domains.feedgroups.authors",
-      "register": "RegisterAuthors",
+      "register": "BindAuthors",
       "requires": [
         {
           "name": "mongo.database",
@@ -28,17 +28,12 @@
     },
     {
       "id": "domains.feedgroups.http",
-      "register": "BindSourcesHTTP",
+      "register": "RegisterStoreHTTP",
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "feedgroups.repository",
           "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "transaction.within",
-          "range": "1.0",
-          "to": "in.Transactions"
+          "to": "in.Repository"
         },
         {
           "name": "accounts.subject",
@@ -85,13 +80,6 @@
           "to": "in.Admission"
         },
         {
-          "name": "time.clock",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Clock"
-        },
-        {
           "name": "random.bytes",
           "range": "1.0",
           "optional": true,
@@ -115,6 +103,41 @@
             "GET /feed/getFeedGroupList"
           ],
           "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.feedgroups.repository",
+      "register": "BindRepository",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "accounts.subject",
+          "range": "1.0",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Clock"
+        }
+      ],
+      "provides": [
+        {
+          "name": "feedgroups.repository",
+          "version": "1.0.0",
+          "from": "result"
         }
       ]
     }

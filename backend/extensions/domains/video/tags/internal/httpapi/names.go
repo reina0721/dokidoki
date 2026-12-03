@@ -1,8 +1,10 @@
 package httpapi
 
 import (
+	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 // The old HTTP decoder accepted all ObjectID JSON forms recognized by the driver.
@@ -13,11 +15,37 @@ func (id *objectID) UnmarshalJSON(raw []byte) error {
 		*id = ""
 		return nil
 	}
-	var parsed bson.ObjectID
-	if err := parsed.UnmarshalJSON(raw); err != nil {
+	var encoded string
+	var value [12]byte
+	switch {
+	case len(raw) >= 2 && raw[0] == '"':
+		encoded = string(raw[1 : len(raw)-1])
+		if encoded == "" {
+			*id = objectID(hex.EncodeToString(value[:]))
+			return nil
+		}
+	case len(raw) == len(value):
+		*id = objectID(hex.EncodeToString(raw))
+		return nil
+	default:
+		var envelope struct {
+			ID *string `json:"$oid"`
+		}
+		if err := json.Unmarshal(raw, &envelope); err != nil {
+			return err
+		}
+		if envelope.ID == nil {
+			return errors.New("missing tag identifier")
+		}
+		encoded = *envelope.ID
+	}
+	if len(encoded) != hex.EncodedLen(len(value)) {
+		return errors.New("invalid tag identifier length")
+	}
+	if _, err := hex.Decode(value[:], []byte(encoded)); err != nil {
 		return err
 	}
-	*id = objectID(parsed.Hex())
+	*id = objectID(hex.EncodeToString(value[:]))
 	return nil
 }
 

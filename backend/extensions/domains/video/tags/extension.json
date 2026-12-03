@@ -10,17 +10,12 @@
   "units": [
     {
       "id": "domains.tags.projections",
-      "register": "BindProjections",
+      "register": "BindSnapshots",
       "provides": [
-        {
-          "name": "tags.block-list",
-          "version": "1.0.0",
-          "from": "result.BlockList"
-        },
         {
           "name": "tags.snapshot",
           "version": "1.0.0",
-          "from": "result.Snapshots"
+          "from": "result"
         }
       ]
     },
@@ -47,21 +42,12 @@
     },
     {
       "id": "domains.tags.http",
-      "register": "BindSourcesHTTP",
-      "load": "LoadSearch",
-      "config": [
-        "TAG_SEARCH_QUERY_TIMEOUT"
-      ],
+      "register": "RegisterStoreHTTP",
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "tags.repository",
           "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "transaction.within",
-          "range": "1.0",
-          "to": "in.Transactions"
+          "to": "in.Repository"
         },
         {
           "name": "sessionguard.decisions",
@@ -82,20 +68,6 @@
           "name": "webpolicy.json",
           "range": "1.0",
           "to": "in.JSON"
-        },
-        {
-          "name": "telemetry.observe",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Observer"
-        },
-        {
-          "name": "time.clock",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Clock"
         }
       ],
       "contributes": [
@@ -109,9 +81,7 @@
           ],
           "to": "in.Routes"
         }
-      ],
-      "settings": "in.Settings",
-      "loadMode": "section"
+      ]
     },
     {
       "id": "domains.tags.index-inspections",
@@ -133,6 +103,49 @@
           "to": "in.Reader"
         }
       ]
+    },
+    {
+      "id": "domains.tags.repository",
+      "register": "BindRepository",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "telemetry.observe",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Observer"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Clock"
+        }
+      ],
+      "provides": [
+        {
+          "name": "tags.repository",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ],
+      "load": "LoadSearch",
+      "config": [
+        "TAG_SEARCH_QUERY_TIMEOUT"
+      ],
+      "settings": "in.Settings",
+      "loadMode": "section"
     }
   ]
 }

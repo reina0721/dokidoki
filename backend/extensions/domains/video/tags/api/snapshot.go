@@ -1,13 +1,6 @@
 // Package api describes the two read capabilities owned by video tags.
 package api
 
-import "go.mongodb.org/mongo-driver/v2/bson"
-
-// BlockList provides the Mongo join for an individual row in the block list.
-type BlockList interface {
-	BlockTagLookup() bson.M
-}
-
 // IDs on the snapshot boundary use their hexadecimal representation.
 type TagName = struct {
 	ID                string

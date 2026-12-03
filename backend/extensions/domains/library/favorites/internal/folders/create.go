@@ -4,7 +4,7 @@ import (
 	"context"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/library/favorites/api"
 	"unicode/utf16"
 )
 
@@ -27,20 +27,17 @@ const (
 
 type Creation struct {
 	Outcome Outcome
-	Folder  bson.M
+	Folder  *api.Folder
 }
 type Listing struct {
 	Outcome Outcome
-	Folders []map[string]any
+	Folders []api.Folder
 }
 
 type Accounts interface {
 	ValidSession(context.Context, Subject, string) (bool, error)
 }
-type Folders interface {
-	CreateFavorites(context.Context, bson.M) (bson.M, error)
-	ListFavorites(context.Context, int64) ([]map[string]any, error)
-}
+type Folders = api.Repository
 type Service struct {
 	Clock    clock.Source
 	Policy   admission.Policy
@@ -61,13 +58,20 @@ func (s Service) CreateFolder(ctx context.Context, uid int64, token string, fiel
 		return Creation{Outcome: SessionRejected}
 	}
 	now := clock.Now(s.Clock).UnixMilli()
-	doc := bson.M{"_id": bson.NewObjectID(), "__v": 0, "creator": uid, "editor": bson.A{}, "favoritesTitle": title, "favoritesVisibility": -1, "favoritesCreateDateTime": now, "createDateTime": now, "editDateTime": now}
-	for _, key := range []string{"favoritesCover", "favoritesBio"} {
-		if v, ok := fields[key]; ok {
-			if _, ok := v.(string); v != nil && !ok {
-				return Creation{Outcome: FieldInvalid}
+	input := api.NewFolder{Creator: uid, At: now, Title: title}
+	for _, field := range []struct {
+		key string
+		out *api.OptionalText
+	}{{"favoritesCover", &input.Cover}, {"favoritesBio", &input.Bio}} {
+		if v, ok := fields[field.key]; ok {
+			field.out.Present = true
+			if v != nil {
+				text, valid := v.(string)
+				if !valid {
+					return Creation{Outcome: FieldInvalid}
+				}
+				field.out.Value = &text
 			}
-			doc[key] = v
 		}
 	}
 	if v := fields["favoritesVisibility"]; v != nil {
@@ -75,12 +79,12 @@ func (s Service) CreateFolder(ctx context.Context, uid int64, token string, fiel
 		if !ok {
 			return Creation{Outcome: FieldInvalid}
 		}
-		doc["favoritesVisibility"] = n
+		input.Visibility = &n
 	}
 	if !admission.AllowOrigin(ctx, s.Policy, admission.Guarded) {
 		return Creation{Outcome: OriginRejected}
 	}
-	row, err := s.Store.CreateFavorites(ctx, doc)
+	row, err := s.Store.Save(ctx, input)
 	if err != nil {
 		return Creation{Outcome: StoreFailed}
 	}

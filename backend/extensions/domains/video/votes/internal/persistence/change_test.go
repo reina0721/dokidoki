@@ -2,7 +2,8 @@ package persistence
 
 import (
 	"errors"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/internal/ballot"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/api"
+
 	"sync"
 	"testing"
 	"time"
@@ -28,10 +29,10 @@ func TestOppositeVotesSerializeAndRestoreAccountLockAndVoteClock(t *testing.T) {
 	if _, err := db.Collection("user-auths").InsertOne(ctx, bson.M{"UUID": "viewer", "uid": 7, "token": "valid", "_blockWriteLock": bson.M{"original": true}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := l.ChangeVideoVote(ctx, 8, "viewer", "old", false, false); !errors.Is(err, ballot.ErrInvalidSession) {
+	if _, err := l.ChangeVideoVote(ctx, 8, "viewer", "old", false, false); !errors.Is(err, api.ErrInvalidSession) {
 		t.Fatal(err)
 	}
-	if _, err := l.ChangeVideoVote(ctx, 8, "nobody", "valid", false, false); !errors.Is(err, ballot.ErrMissingUID) {
+	if _, err := l.ChangeVideoVote(ctx, 8, "nobody", "valid", false, false); !errors.Is(err, api.ErrMissingUID) {
 		t.Fatal(err)
 	}
 	if _, err := db.Collection(upvotes).InsertMany(ctx, []any{
@@ -40,7 +41,7 @@ func TestOppositeVotesSerializeAndRestoreAccountLockAndVoteClock(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := l.ChangeVideoVote(ctx, 8, "viewer", "valid", false, false); n != 2 || !errors.Is(err, ballot.ErrExists) {
+	if n, err := l.ChangeVideoVote(ctx, 8, "viewer", "valid", false, false); n != 2 || !errors.Is(err, api.ErrExists) {
 		t.Fatal(n, err)
 	}
 	if err := db.Collection(upvotes).FindOne(ctx, bson.M{"videoId": 8, "UUID": "viewer", "upvoteTime": 21, "editDateTime": 21, "invalidFlag": false}).Err(); err != nil {
@@ -72,7 +73,7 @@ func TestOppositeVotesSerializeAndRestoreAccountLockAndVoteClock(t *testing.T) {
 	group.Wait()
 	close(results)
 	for err := range results {
-		if err != nil && !errors.Is(err, ballot.ErrExists) {
+		if err != nil && !errors.Is(err, api.ErrExists) {
 			t.Fatal(err)
 		}
 	}

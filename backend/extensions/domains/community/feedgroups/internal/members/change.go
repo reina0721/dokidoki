@@ -2,18 +2,17 @@ package members
 
 import (
 	"context"
-	"github.com/google/uuid"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/internal/store"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
+
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/api"
+
 	"io"
 )
 
 type Store interface {
 	Create(context.Context, string, string, string, string, []float64) error
-	Members(context.Context, string, string, []float64, bool) (bson.M, error)
+	ChangeMembers(context.Context, string, string, []float64, bool) (*api.Group, error)
 }
 type Actions struct {
 	Store  Store
@@ -46,7 +45,7 @@ const (
 
 type Change struct {
 	State State
-	Group bson.M
+	Group *api.Group
 	Err   error
 }
 
@@ -54,23 +53,23 @@ func (s Actions) Change(ctx context.Context, action Action, owner string, in Inp
 	if len(in.IDs) > 50 {
 		return Change{State: TooManyIDs}
 	}
-	var group bson.M
+	var group *api.Group
 	var err error
 	if action == Create {
-		id, errID := uuid.NewRandomFromReader(entropy.Reader(s.Random))
+		key, errID := entropy.UUIDv4(s.Random)
 		if errID != nil {
 			return Change{State: UUIDFailed, Err: errID}
 		}
-		err = s.Store.Create(ctx, owner, id.String(), in.Name, in.Cover, in.IDs)
+		err = s.Store.Create(ctx, owner, key, in.Name, in.Cover, in.IDs)
 	} else {
-		group, err = s.Store.Members(ctx, owner, in.ID, in.IDs, action == Remove)
+		group, err = s.Store.ChangeMembers(ctx, owner, in.ID, in.IDs, action == Remove)
 	}
 	switch {
-	case fault.Is(err, store.ErrGroupMembers):
+	case fault.Is(err, api.ErrMembers):
 		return Change{State: InvalidMembers}
-	case fault.Is(err, mongo.ErrNoDocuments):
+	case fault.Is(err, api.ErrMissing):
 		return Change{State: GroupMissing}
-	case fault.Is(err, store.ErrGroupCapacity):
+	case fault.Is(err, api.ErrCapacity):
 		return Change{State: GroupFull}
 	case err != nil:
 		return Change{State: WriteFailed, Err: err}

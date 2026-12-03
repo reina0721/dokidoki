@@ -69,7 +69,7 @@ func (h Handler) respond(w http.ResponseWriter, r *http.Request, subject Subject
 	case GroupList:
 		rows := h.List(r.Context(), subject.UUID)
 		reply := GroupList.Reply("成功", true)
-		reply.Result = rows.Rows
+		reply.Result = presentGroups(rows.Rows)
 		if rows.Err != nil {
 			reply = GroupList.Reply("时出错，未知原因", false).Failed(rows.Err)
 		}
@@ -116,7 +116,7 @@ func (h Handler) members(ctx context.Context, action FeedGroupAction, owner stri
 			return action.Reply("成功。", true)
 		}
 		out := action.Reply("成功", true)
-		out.Group = r.Group
+		out.Group = presentGroup(r.Group)
 		return out
 	default:
 		return action.Reply("时出错：未知原因。", false).Failed(r.Err)
@@ -138,7 +138,7 @@ func (h Handler) review(ctx context.Context, action FeedGroupAction, owner strin
 		return action.Reply("失败，更新失败", false)
 	case review.Applied:
 		out := action.Reply("成功", true)
-		out.Group = r.Group
+		out.Group = presentGroup(r.Group)
 		return out
 	case review.Reviewed:
 		return GroupApprove.Reply("成功", false).Completed()

@@ -25,12 +25,6 @@ type Store struct {
 	Tx            transaction.Transactor
 }
 
-type BlockProjection struct{}
-
-func (BlockProjection) BlockTagLookup() bson.M {
-	return bson.M{"$lookup": bson.M{"from": "video-tags", "localField": "tagIdInt", "foreignField": "tagId", "as": "item"}}
-}
-
 func (s Store) Search(ctx context.Context, pattern string) (rows []api.TagSnapshot, err error) {
 	if s.SearchTimeout > 0 {
 		var cancel context.CancelFunc

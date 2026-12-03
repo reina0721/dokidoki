@@ -6,7 +6,7 @@ func (s Service) Folders(ctx context.Context, uid int64, token string) Listing {
 	if !s.signed(ctx, uid, token) {
 		return Listing{Outcome: SessionRejected}
 	}
-	rows, err := s.Store.ListFavorites(ctx, uid)
+	rows, err := s.Store.Folders(ctx, uid)
 	if err != nil {
 		return Listing{Outcome: ListFailed}
 	}

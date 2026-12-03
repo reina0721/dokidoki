@@ -2,7 +2,7 @@ package persistence
 
 import (
 	"errors"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/internal/ballot"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/api"
 )
 
 func lockError(err error) error {
@@ -10,9 +10,9 @@ func lockError(err error) error {
 	if errors.As(err, &why) {
 		switch why.AccountLockReason() {
 		case "user":
-			return ballot.ErrMissingUID
+			return api.ErrMissingUID
 		case "session":
-			return ballot.ErrInvalidSession
+			return api.ErrInvalidSession
 		}
 	}
 	return err

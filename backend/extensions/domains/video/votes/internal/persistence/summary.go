@@ -60,3 +60,9 @@ func (v Viewer) ViewerUID(ctx context.Context, uuid string) (int64, error) {
 	}
 	return uid, err
 }
+
+// Reader joins the two operations used to compute a vote summary.
+type Reader struct {
+	Votes
+	Viewer
+}

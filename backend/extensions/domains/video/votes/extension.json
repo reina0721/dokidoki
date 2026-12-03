@@ -10,17 +10,12 @@
   "units": [
     {
       "id": "domains.votes.summary",
-      "register": "BindSummary",
+      "register": "SelectSummary",
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "votes.read-store",
           "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "accounts.subject",
-          "range": "1.0",
-          "to": "in.Accounts"
+          "to": "store"
         }
       ],
       "provides": [
@@ -54,22 +49,12 @@
     },
     {
       "id": "domains.votes.http",
-      "register": "BindTimedHTTP",
+      "register": "RegisterStoreHTTP",
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "votes.write-store",
           "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "transaction.within",
-          "range": "1.0",
-          "to": "in.Transactions"
-        },
-        {
-          "name": "accounts.session-lock",
-          "range": "1.0",
-          "to": "in.SessionLock"
+          "to": "in.Store"
         },
         {
           "name": "sessionguard.decisions",
@@ -85,13 +70,6 @@
           "name": "webpolicy.json",
           "range": "1.0",
           "to": "in.JSON"
-        },
-        {
-          "name": "time.clock",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Clock"
         }
       ],
       "contributes": [
@@ -126,6 +104,64 @@
           "name": "mongo.maintenance-reader",
           "range": "1.0",
           "to": "in.Reader"
+        }
+      ]
+    },
+    {
+      "id": "domains.votes.read-store",
+      "register": "BindVoteReader",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "accounts.subject",
+          "range": "1.0",
+          "to": "in.Accounts"
+        }
+      ],
+      "provides": [
+        {
+          "name": "votes.read-store",
+          "version": "1.0.0",
+          "from": "reader"
+        }
+      ]
+    },
+    {
+      "id": "domains.votes.write-store",
+      "register": "BindVoteWriter",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "accounts.session-lock",
+          "range": "1.0",
+          "to": "in.SessionLock"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Clock"
+        }
+      ],
+      "provides": [
+        {
+          "name": "votes.write-store",
+          "version": "1.0.0",
+          "from": "writer"
         }
       ]
     }

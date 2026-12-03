@@ -3,7 +3,7 @@ package folders
 import (
 	"context"
 	"errors"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/library/favorites/api"
 	"strings"
 	"testing"
 )
@@ -13,15 +13,15 @@ type auth bool
 func (a auth) ValidSession(context.Context, Subject, string) (bool, error) { return bool(a), nil }
 
 type capture struct {
-	doc bson.M
+	doc *api.NewFolder
 	err error
 }
 
-func (c *capture) CreateFavorites(_ context.Context, doc bson.M) (bson.M, error) {
-	c.doc = doc
-	return doc, c.err
+func (c *capture) Save(_ context.Context, doc api.NewFolder) (*api.Folder, error) {
+	c.doc = &doc
+	return &api.Folder{}, c.err
 }
-func (c *capture) ListFavorites(context.Context, int64) ([]map[string]any, error) { return nil, c.err }
+func (c *capture) Folders(context.Context, int64) ([]api.Folder, error) { return nil, c.err }
 func TestCreateFieldValidationAndDefaults(t *testing.T) {
 	c := &capture{}
 	s := Service{Accounts: auth(true), Store: c}
@@ -32,9 +32,7 @@ func TestCreateFieldValidationAndDefaults(t *testing.T) {
 		}
 	}
 	r := s.CreateFolder(t.Context(), 5, "t", map[string]any{"favoritesTitle": strings.Repeat("🌟", 99) + "x", "favoritesBio": nil})
-	bio, exists := c.doc["favoritesBio"]
-	_, cover := c.doc["favoritesCover"]
-	if r.Outcome != Created || c.doc["creator"] != int64(5) || c.doc["favoritesVisibility"] != -1 || !exists || bio != nil || cover {
+	if r.Outcome != Created || c.doc.Creator != 5 || c.doc.Visibility != nil || !c.doc.Bio.Present || c.doc.Bio.Value != nil || c.doc.Cover.Present {
 		t.Fatal(r)
 	}
 	c.err = errors.New("write unavailable")

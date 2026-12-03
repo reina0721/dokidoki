@@ -4,12 +4,11 @@ import (
 	"context"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/api"
 )
 
 type Store interface {
-	Edit(context.Context, string, string, string, string) (bson.M, error)
+	Update(context.Context, string, string, string, string) (*api.Group, error)
 	DeleteOwned(context.Context, string, string) error
 	Approve(context.Context, string) (acknowledged, changed bool, err error)
 	AdminDelete(context.Context, string) (acknowledged, changed bool, err error)
@@ -25,13 +24,13 @@ var deleteAction = audit.Define("feedgroup.delete")
 
 func (s Commands) Change(ctx context.Context, action Action, owner string, in Input) Change {
 	var err error
-	var group bson.M
+	var group *api.Group
 	switch action {
 	case Edit:
-		group, err = s.Store.Edit(ctx, owner, in.ID, in.Name, in.Cover)
+		group, err = s.Store.Update(ctx, owner, in.ID, in.Name, in.Cover)
 		if err != nil {
 
-			if fault.Is(err, mongo.ErrNoDocuments) {
+			if fault.Is(err, api.ErrMissing) {
 				return Change{State: Missing}
 			}
 			return Change{State: WriteFailed, Err: err}
@@ -90,7 +89,7 @@ const (
 
 type Change struct {
 	State                 State
-	Group                 bson.M
+	Group                 *api.Group
 	Err                   error
 	Acknowledged, Changed bool
 }

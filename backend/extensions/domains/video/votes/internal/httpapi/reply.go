@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"errors"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/internal/ballot"
 )
 
@@ -28,13 +29,13 @@ func Render(result ballot.Result) Reply {
 	if result.Err != nil {
 		reason := "未知错误"
 		switch {
-		case errors.Is(result.Err, ballot.ErrMissingUID):
+		case errors.Is(result.Err, api.ErrMissingUID):
 			reason = "获取用户 UID 失败"
-		case errors.Is(result.Err, ballot.ErrInvalidSession):
+		case errors.Is(result.Err, api.ErrInvalidSession):
 			reason = "用户校验未通过"
-		case errors.Is(result.Err, ballot.ErrAbsent):
+		case errors.Is(result.Err, api.ErrAbsent):
 			reason = "用户未" + label
-		case errors.Is(result.Err, ballot.ErrExists):
+		case errors.Is(result.Err, api.ErrExists):
 			reason = "用户已" + label
 		}
 		return Reply{Message: operation + "失败，" + reason}

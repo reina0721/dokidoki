@@ -31,7 +31,7 @@
     },
     {
       "id": "domains.favorites.http",
-      "register": "BindSourcesHTTP",
+      "register": "RegisterStoreHTTP",
       "contributes": [
         {
           "slot": "transport.http.routes",
@@ -45,19 +45,9 @@
       ],
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "favorites.repository",
           "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "mongo.adapters",
-          "range": "1.0",
-          "to": "in.Documents"
-        },
-        {
-          "name": "transaction.within",
-          "range": "1.0",
-          "to": "in.Transactions"
+          "to": "in.Store"
         },
         {
           "name": "accounts.subject",
@@ -108,6 +98,34 @@
           "name": "mongo.maintenance-reader",
           "range": "1.0",
           "to": "in.Reader"
+        }
+      ]
+    },
+    {
+      "id": "domains.favorites.repository",
+      "register": "BindRepository",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Documents"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        }
+      ],
+      "provides": [
+        {
+          "name": "favorites.repository",
+          "version": "1.0.0",
+          "from": "result"
         }
       ]
     }

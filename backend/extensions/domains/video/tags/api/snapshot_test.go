@@ -9,7 +9,7 @@ import (
 )
 
 func TestSnapshotPreservesSubmittedNamesAndIDs(t *testing.T) {
-	_, snapshots, err := tags.RegisterProjections()
+	snapshots, err := tags.BindSnapshots()
 	if err != nil {
 		t.Fatal(err)
 	}

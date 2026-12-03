@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"errors"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/api"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/principals"
 	"strings"
@@ -9,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/internal/ballot"
+
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/internal/persistence"
 	"github.com/reina0721/dokidoki/backend/tests/compat/fixtures"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testsupport"
@@ -114,7 +115,7 @@ func TestVideoVoteRoutesMongo(t *testing.T) {
 	wg.Wait()
 	close(errs)
 	for err := range errs {
-		if err != nil && !errors.Is(err, ballot.ErrExists) {
+		if err != nil && !errors.Is(err, api.ErrExists) {
 			t.Fatal(err)
 		}
 	}

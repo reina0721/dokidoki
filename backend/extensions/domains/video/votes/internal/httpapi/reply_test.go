@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/api"
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/internal/ballot"
@@ -21,8 +22,8 @@ func TestCancelledVoteUsesZeroCountAndRepeatedVoteOmitsBothCounts(t *testing.T) 
 		want string
 	}{
 		{nil, `{"success":true,"message":"取消视频点踩成功","videoDownvoteCount":0}`},
-		{ballot.ErrAbsent, `{"success":false,"message":"取消视频点踩失败，用户未点踩"}`},
-		{ballot.ErrExists, `{"success":false,"message":"取消视频点踩失败，用户已点踩"}`},
+		{api.ErrAbsent, `{"success":false,"message":"取消视频点踩失败，用户未点踩"}`},
+		{api.ErrExists, `{"success":false,"message":"取消视频点踩失败，用户已点踩"}`},
 	} {
 		out := ballot.Ballot{Store: store{test.err}}.Change(t.Context(), 2, "actor", "proof", ballot.Down, ballot.Cancel)
 		data, err := json.Marshal(httpapi.Render(out))

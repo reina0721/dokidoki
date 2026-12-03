@@ -2,21 +2,21 @@ package list
 
 import (
 	"context"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/api"
 )
 
 type Store interface {
-	List(context.Context, string) ([]bson.M, error)
+	Groups(context.Context, string) ([]api.Group, error)
 }
 type Query struct{ Store Store }
 
 type Groups struct {
-	Rows []bson.M
+	Rows []api.Group
 	Err  error
 }
 
 func (s Query) List(ctx context.Context, owner string) Groups {
-	rows, err := s.Store.List(ctx, owner)
+	rows, err := s.Store.Groups(ctx, owner)
 	if err != nil {
 		return Groups{Err: err}
 	}

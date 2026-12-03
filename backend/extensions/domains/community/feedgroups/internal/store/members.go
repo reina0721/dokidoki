@@ -2,14 +2,14 @@ package store
 
 import (
 	"context"
-	"errors"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/api"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-var ErrGroupMembers = errors.New("unresolved feed group member")
-var ErrGroupCapacity = errors.New("feed group at capacity")
+var ErrGroupMembers = api.ErrMembers
+var ErrGroupCapacity = api.ErrCapacity
 
 // resolveMembers performs one indexed query, then restores the requested order.
 func (g *FeedGroups) resolveMembers(ctx context.Context, uids []float64) ([]string, error) {

@@ -5,7 +5,8 @@ import (
 	"errors"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/internal/ballot"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/api"
+
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -44,7 +45,7 @@ func (v Ledger) ChangeVideoVote(ctx context.Context, videoID int64, uuid, token 
 				return err
 			}
 			if updated.MatchedCount == 0 {
-				return ballot.ErrAbsent
+				return api.ErrAbsent
 			}
 		} else {
 			activeCount, err := coll.CountDocuments(tx, active, options.Count().SetLimit(1))
@@ -91,7 +92,7 @@ func (v Ledger) ChangeVideoVote(ctx context.Context, videoID int64, uuid, token 
 		return restore()
 	})
 	if err == nil && alreadyActive {
-		return count, ballot.ErrExists
+		return count, api.ErrExists
 	}
 	return count, err
 }
