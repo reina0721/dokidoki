@@ -60,7 +60,7 @@ func (f Filter) FilterBrowsingHistory(ctx context.Context, uid int64, title stri
 			}
 			return historicalJSON(v)
 		}
-		cards = append(cards, api.Card{ObjectID: field("_id"), Anchor: field("anchor"), Category: field("category"), Description: field("description"), Duration: field("duration"), ID: field("id"), Image: field("image"), LastUpdated: field("lastUpdateDateTime"), Title: field("title"), UID: field("uid"), UploadDate: field("uploadDate"), Uploader: field("uploader"), UploaderID: field("uploaderId"), VideoID: field("videoId"), Watched: field("watchedCount")})
+		cards = append(cards, api.Card{RecordID: field("_id"), Anchor: field("anchor"), Category: field("category"), Description: field("description"), Duration: field("duration"), ID: field("id"), Image: field("image"), LastUpdated: field("lastUpdateDateTime"), Title: field("title"), UID: field("uid"), UploadDate: field("uploadDate"), Uploader: field("uploader"), UploaderID: field("uploaderId"), VideoID: field("videoId"), Watched: field("watchedCount")})
 	}
 	return cards, nil
 }

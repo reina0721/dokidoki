@@ -57,6 +57,9 @@ type IndexSource struct {
 type ApplyIndex func(context.Context, IndexSource, bool) error
 
 type PublicationStore interface {
+	// ReceiptContext provides a cancellable context for independent intent writes.
+	// The result is true when a successful change confirms the outer commit.
+	ReceiptContext(context.Context) (context.Context, bool)
 	SaveVideoUpload(context.Context, int64, string, Submission) (int64, error)
 	ChangeIndex(context.Context, int64, int64, string, Change, ApplyIndex) (changed bool, err error)
 }

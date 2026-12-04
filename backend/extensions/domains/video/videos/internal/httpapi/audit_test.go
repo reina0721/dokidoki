@@ -52,6 +52,10 @@ type moderationStore struct {
 	writeErr, readErr        error
 }
 
+func (*moderationStore) ReceiptContext(ctx context.Context) (context.Context, bool) {
+	return ctx, false
+}
+
 func (s *moderationStore) ChangeIndex(ctx context.Context, _, _ int64, _ string, change publication.Change, apply publication.ApplyIndex) (bool, error) {
 	s.transactions++
 	// Run the user callback twice, as an eligible transaction retry can do.

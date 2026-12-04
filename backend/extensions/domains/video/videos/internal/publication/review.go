@@ -44,11 +44,7 @@ func (s Service) Review(ctx context.Context, uid int64, token string, requested 
 	// store that owns the outer commit can acknowledge its durable generation.
 	bookCtx, ownsCommit := ctx, false
 	if s.Intents != nil {
-		if scope, ok := s.Writes.(interface {
-			IndexCompletionContext(context.Context) (context.Context, bool)
-		}); ok {
-			bookCtx, ownsCommit = scope.IndexCompletionContext(ctx)
-		}
+		bookCtx, ownsCommit = s.Writes.ReceiptContext(ctx)
 	}
 	change := Approve
 	if remove {

@@ -5,7 +5,7 @@ import "encoding/json"
 // Card is the fixed history search projection. Individual stored fields can be
 // absent or explicitly null; legacy numeric and identifier encodings are retained.
 type Card = struct {
-	ObjectID    json.RawMessage
+	RecordID    json.RawMessage
 	Anchor      json.RawMessage
 	Category    json.RawMessage
 	Description json.RawMessage

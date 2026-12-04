@@ -51,7 +51,7 @@ func renderList(r history.Listing) reply {
 }
 
 type historyCard struct {
-	ObjectID    json.RawMessage `json:"_id,omitempty"`
+	RecordID    json.RawMessage `json:"_id,omitempty"`
 	Anchor      json.RawMessage `json:"anchor,omitempty"`
 	Category    json.RawMessage `json:"category,omitempty"`
 	Description json.RawMessage `json:"description,omitempty"`

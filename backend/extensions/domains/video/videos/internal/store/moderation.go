@@ -34,9 +34,9 @@ func indexSource(row map[string]any) publication.IndexSource {
 	return source
 }
 
-// IndexCompletionContext preserves the request cause and cancellation but keeps
+// ReceiptContext preserves the request cause and cancellation but keeps
 // durable bookkeeping and truth reads outside an embedding's uncommitted session.
-func (w Writer) IndexCompletionContext(ctx context.Context) (context.Context, bool) {
+func (w Writer) ReceiptContext(ctx context.Context) (context.Context, bool) {
 	session := mongo.SessionFromContext(ctx)
 	if session == nil {
 		return ctx, true
