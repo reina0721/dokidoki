@@ -35,7 +35,7 @@ func TestRelationshipPageReplacesJoinedProfiles(t *testing.T) {
 		if alt {
 			chosen = append(chosen, "domains.relationshipfixture.pages")
 		} else {
-			chosen = append(chosen, "domains.relationshipfixture.subjects", "system.mongo.pool", "domains.relationships.pages")
+			chosen = append(chosen, "domains.relationshipfixture.subjects", "system.database.pool", "domains.relationships.pages")
 		}
 		writeRemovalProfile(f, shape, chosen)
 		for _, mode := range []string{"generate", "check"} {
@@ -119,7 +119,7 @@ func TestRelationshipPageReplacesJoinedProfiles(t *testing.T) {
 	}
 	f.remove("extensions/domains/community/relationships/persistence.go")
 	f.remove("extensions/domains/community/relationships/internal/store")
-	f.remove("extensions/system/mongo")
+	f.remove("extensions/system/database")
 	profile(true)
 	poison := filepath.Join(f.dir, "extensions/domains/community/relationships/old_store.go")
 	writeRemovalFile(t, poison, []byte("package relationships\nimport _ \""+product+"/extensions/domains/community/relationships/internal/store\"\n"))
@@ -134,7 +134,7 @@ func TestRelationshipPageReplacesJoinedProfiles(t *testing.T) {
 	alternate := build("file")
 	deps := string(f.command("alternate deps", "go", []string{"list", "-deps", "-test", "./cmd/" + shape}, 0))
 	info := string(f.command("alternate modules", "go", []string{"version", "-m", alternate}, 0))
-	for _, term := range []string{"relationships/internal/store", "go.mongodb.org/mongo-driver/", "extensions/system/mongo"} {
+	for _, term := range []string{"relationships/internal/store", "go.mongodb.org/mongo-driver/", "extensions/system/database"} {
 		if strings.Contains(deps, term) || strings.Contains(info, term) {
 			t.Fatal("deleted dependency retained", term)
 		}

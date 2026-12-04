@@ -59,7 +59,7 @@ func run() error {
 		}
 	}
 	plan, err := assemble.Build(context.Background(), catalog, func(context.Context, []string) (map[string]string, error) {
-		return map[string]string{"SERVER_TLS_MODE": "proxy", "MONGODB_NAME": "isolated", "MONGODB_URI": "mongodb://127.0.0.1:1"}, nil
+		return map[string]string{"SERVER_TLS_MODE": "proxy", "DATABASE_NAME": "isolated", "DATABASE_URI": "mongodb://127.0.0.1:1"}, nil
 	})
 	if err != nil {
 		return err

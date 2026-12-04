@@ -46,8 +46,11 @@ func TestGeneratedMailLocalePolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeRemovalFile(t, path, append(raw, '\n'))
+	f.remove("extensions/integrations/maildelivery")
+	f.startCold()
 	regenerateRemovalProfile(f, "serverfull")
 	f.catalog("check", "serverfull", 0)
+	f.platformDependencies("server", "extensions/integrations/maildelivery")
 	out := f.databaseTest("mail language isolation and expiry version rollback", "maillocale")
 	if !bytes.Contains(out, []byte("--- PASS: TestMailLocaleAcrossInstancesAndVersionRollback ")) {
 		t.Fatal("generated HTTP mail fixture did not run")

@@ -36,7 +36,7 @@ func TestHistoryFilterReplacesBothJoinedOwners(t *testing.T) {
 		if alt {
 			chosen = append(chosen, "domains.historyfixture.search")
 		} else {
-			chosen = append(chosen, "system.mongo.pool", "domains.history.filter")
+			chosen = append(chosen, "system.database.pool", "domains.history.filter")
 		}
 		writeRemovalProfile(f, shape, chosen)
 		for _, mode := range []string{"generate", "check"} {
@@ -126,11 +126,11 @@ func TestHistoryFilterReplacesBothJoinedOwners(t *testing.T) {
 	for _, rel := range []string{"persistence.go", "setup.go", "index_maintenance.go", "internal/store"} {
 		f.remove("extensions/domains/library/history/" + rel)
 	}
-	f.remove("extensions/system/mongo")
+	f.remove("extensions/system/database")
 	alternate := build("file", true)
 	deps := string(f.command("independent deps", "go", []string{"list", "-deps", "-test", "./cmd/" + shape}, 0))
 	binary := string(f.command("independent modules", "go", []string{"version", "-m", alternate}, 0))
-	for _, term := range []string{"history/internal/store", "go.mongodb.org/mongo-driver/", "extensions/system/mongo"} {
+	for _, term := range []string{"history/internal/store", "go.mongodb.org/mongo-driver/", "extensions/system/database"} {
 		if strings.Contains(deps, term) || strings.Contains(binary, term) {
 			t.Fatal("retained native code", term)
 		}
