@@ -1,0 +1,54 @@
+{
+  "format": 2,
+  "id": "domains.assets.adapter.sqlite",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.assets.adapter.sqlite.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.boundary",
+          "range": "1.0",
+          "to": "in.Boundary"
+        }
+      ],
+      "provides": [
+        {
+          "from": "out.Journal",
+          "name": "assets.journal",
+          "version": "1.0.0"
+        },
+        {
+          "from": "out.References",
+          "name": "assets.references",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.assets.adapter.sqlite.setup",
+      "register": "RegisterSetups",
+      "contributes": [
+        {
+          "to": "s",
+          "slot": "sqlite.setup",
+          "major": 1,
+          "ids": [
+            "assets"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -271,6 +271,45 @@
           ]
         }
       ]
+    },
+    {
+      "id": "domains.profiles.adapter.mongo.community-setup",
+      "register": "RegisterCommunitySetup",
+      "requires": [
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Indexes"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "mongo.setup",
+          "major": 1,
+          "ids": [
+            "profiles.community-v1"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.adapter.mongo.community-source",
+      "register": "BindCommunitySource",
+      "provides": [
+        {
+          "name": "profiles.community-source",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ]
     }
   ]
 }

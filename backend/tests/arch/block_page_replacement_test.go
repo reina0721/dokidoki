@@ -27,13 +27,12 @@ func TestBlockPageSharesNativeEmbeddingAndBuildsIndependent(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeRemovalFile(t, filepath.Join(f.dir, "cmd/blockreader/main.go"), bytes.ReplaceAll(raw, []byte("catalog/testshape"), []byte("catalog/blockreader")))
-	const tag = "dokidoki_independent_store"
 	catalog := func(alt bool) {
 		selected := []string{"system.config.source", "system.http.accept", "system.telemetry.logger", "platform.sessionguard.cookies", "platform.webpolicy.json", "domains.feedfixture.sessions", "domains.blocking.list-http"}
 		if alt {
 			selected = append(selected, "domains.feedfixture.block-pages")
 		} else {
-			selected = append(selected, "domains.blocking.mongo-list", "system.mongo.pool", "system.mongo.adapters")
+			selected = append(selected, "domains.blocking.adapter.mongo.list", "domains.profiles.adapter.mongo.community-source", "domains.profiles.adapter.mongo.community-setup", "domains.tags.adapter.mongo.block-documents", "system.mongo.pool", "system.mongo.adapters")
 		}
 		slices.Sort(selected)
 		b, err := json.Marshal(spi.Profile{Format: 1, ID: "blockreader", Selected: selected})
@@ -43,9 +42,6 @@ func TestBlockPageSharesNativeEmbeddingAndBuildsIndependent(t *testing.T) {
 		writeRemovalFile(t, filepath.Join(f.dir, "extensions/catalog/blockreader/profile.json"), b)
 		for _, mode := range []string{"generate", "check"} {
 			args := []string{mode, "-root", f.dir, "-profile", "blockreader"}
-			if alt {
-				args = append(args, "-tags", tag)
-			}
 			f.command(mode+" blockreader", f.tool, args, 0)
 		}
 	}
@@ -91,12 +87,9 @@ func TestBlockPageSharesNativeEmbeddingAndBuildsIndependent(t *testing.T) {
 		{"type=tag", "ok", ok("1", `{"_id":9,"createDateTime":10,"tag":{"_id":71,"tagId":71,"tagNameList":[]},"type":"tag","value":"71"}`)},
 		{"type=regex", "ok", `{"success":true,"message":"获取黑名单成功，长度为零","result":[]}`},
 	}
-	build := func(name string, tags ...string) string {
+	build := func(name string) string {
 		path := filepath.Join(f.binDir, exeName(name))
 		args := []string{"build", "-mod=readonly", "-p=3", "-o", path}
-		if len(tags) > 0 {
-			args = append(args, "-tags", strings.Join(tags, ","))
-		}
 		f.command("compile "+name, "go", append(args, "./cmd/blockreader"), 0)
 		return path
 	}
@@ -104,18 +97,15 @@ func TestBlockPageSharesNativeEmbeddingAndBuildsIndependent(t *testing.T) {
 	native := build("block-native")
 	env := []string{"MONGODB_URI=" + os.Getenv("DOKIDOKI_TEST_MONGODB_URI"), "MONGODB_NAME=" + db.Name()}
 	baseline := serveReadShape(t, native, env, "/block/list", cases)
-	f.remove("extensions/domains/community/blocking/internal/store")
+	f.remove("extensions/domains/community/blocking/adapters/mongo")
+	f.remove("extensions/domains/community/blocking/internal/store/mongo")
 	f.remove("extensions/system/mongo")
 	catalog(true)
-	invalid := f.command("unqualified native embedding still needs its removed source", "go", []string{"list", "-mod=readonly", "-deps", "./cmd/blockreader"}, 1)
-	if !bytes.Contains(invalid, []byte("blocking/internal/store")) && !bytes.Contains(invalid, []byte("build constraints exclude")) {
-		t.Fatal("missing diagnosed native registration", string(invalid))
-	}
 	f.startCold()
-	deps := string(f.command("independent block closure", "go", []string{"list", "-mod=readonly", "-deps", "-test", "-tags", tag, "./cmd/blockreader"}, 0))
-	fresh := build("block-neutral", tag)
+	deps := string(f.command("independent block closure", "go", []string{"list", "-mod=readonly", "-deps", "-test", "./cmd/blockreader"}, 0))
+	fresh := build("block-neutral")
 	mods := string(f.command("block linked modules", "go", []string{"version", "-m", fresh}, 0))
-	for _, removed := range []string{"blocking/internal/store", "blocking/internal/store/visibility", "go.mongodb.org/mongo-driver/"} {
+	for _, removed := range []string{"blocking/internal/store/mongo", "blocking/adapters/mongo", "go.mongodb.org/mongo-driver/"} {
 		if strings.Contains(deps, removed) || strings.Contains(mods, removed) {
 			t.Fatal("deleted dependency survived", removed)
 		}

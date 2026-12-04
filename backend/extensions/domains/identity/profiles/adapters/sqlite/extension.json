@@ -233,6 +233,38 @@
           "from": "reader"
         }
       ]
+    },
+    {
+      "id": "domains.profiles.adapter.sqlite.community-setup",
+      "register": "RegisterCommunitySetup",
+      "contributes": [
+        {
+          "slot": "sqlite.setup",
+          "major": 1,
+          "ids": [
+            "profiles-community-v1"
+          ],
+          "to": "sink"
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.adapter.sqlite.community-source",
+      "register": "BindCommunitySource",
+      "provides": [
+        {
+          "name": "profiles.community-source",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ],
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ]
     }
   ]
 }

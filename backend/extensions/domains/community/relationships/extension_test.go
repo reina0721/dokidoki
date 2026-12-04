@@ -50,3 +50,20 @@ func assertRelationshipRoutes(t *testing.T, register func(*routeIDs, *passGuard)
 		}
 	}
 }
+
+func TestBoundRelationshipServicesRetainFeedRoutes(t *testing.T) {
+	assertRelationshipRoutes(t, func(out *routeIDs, guard *passGuard) error {
+		changes, err := BindChanges(ChangesInputs{})
+		if err != nil {
+			return err
+		}
+		pages, err := BindPages(PagesInputs{})
+		if err != nil {
+			return err
+		}
+		if err = RegisterMutations(HTTPInputs{Routes: out, Changes: changes, Guard: guard}); err != nil {
+			return err
+		}
+		return RegisterLists(ListInputs{Routes: out, Pages: pages})
+	})
+}

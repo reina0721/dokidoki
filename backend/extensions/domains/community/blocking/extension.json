@@ -9,27 +9,6 @@
   },
   "units": [
     {
-      "id": "domains.blocking.setup",
-      "register": "RegisterSetup",
-      "requires": [
-        {
-          "name": "mongo.adapters",
-          "range": "1.0",
-          "to": "in.Indexes"
-        }
-      ],
-      "contributes": [
-        {
-          "slot": "mongo.setup",
-          "major": 1,
-          "ids": [
-            "block"
-          ],
-          "to": "in.Setups"
-        }
-      ]
-    },
-    {
       "id": "domains.blocking.http",
       "register": "RegisterActions",
       "requires": [
@@ -75,34 +54,13 @@
       ]
     },
     {
-      "id": "domains.blocking.index-inspections",
-      "register": "RegisterIndexInspections",
-      "contributes": [
-        {
-          "to": "in.Out",
-          "slot": "maintenance.inspect",
-          "major": 1,
-          "ids": [
-            "blocking"
-          ]
-        }
-      ],
-      "requires": [
-        {
-          "name": "mongo.maintenance-reader",
-          "range": "1.0",
-          "to": "in.Reader"
-        }
-      ]
-    },
-    {
       "id": "domains.blocking.mutations",
       "register": "BindMutations",
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "blocking.rule-writes",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Writes"
         },
         {
           "name": "transaction.within",
@@ -118,11 +76,6 @@
           "name": "accounts.session-lock",
           "range": "1.0",
           "to": "in.SessionLock"
-        },
-        {
-          "name": "mongo.adapters",
-          "range": "1.0",
-          "to": "in.Documents"
         },
         {
           "name": "admission.policy",
@@ -184,43 +137,13 @@
       ]
     },
     {
-      "id": "domains.blocking.mongo-list",
-      "register": "BindMongoList",
-      "requires": [
-        {
-          "name": "mongo.database",
-          "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "mongo.adapters",
-          "range": "1.0",
-          "to": "in.Documents"
-        },
-        {
-          "name": "telemetry.observe",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Observer"
-        }
-      ],
-      "provides": [
-        {
-          "name": "blocking.list-page",
-          "version": "1.0.0",
-          "from": "reader"
-        }
-      ]
-    },
-    {
       "id": "domains.blocking.content-policy",
       "register": "BindContentPolicy",
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "blocking.stored-rules",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Rules"
         },
         {
           "name": "accounts.subject",
@@ -240,24 +163,6 @@
           "name": "blocking.content-policy",
           "version": "1.0.0",
           "from": "policy"
-        }
-      ]
-    },
-    {
-      "id": "domains.blocking.relations",
-      "register": "BindRelations",
-      "provides": [
-        {
-          "name": "blocking.relations",
-          "version": "1.0.0",
-          "from": "result"
-        }
-      ],
-      "requires": [
-        {
-          "name": "mongo.database",
-          "range": "1.0",
-          "to": "in.Database"
         }
       ]
     }

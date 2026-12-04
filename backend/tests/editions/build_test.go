@@ -16,7 +16,7 @@ import (
 // The source staging helper follows real embed declarations, so a copied
 // acceptance checkout carries the same selected units as the main workspace.
 //
-//go:embed testdata/*/*.json
+//go:embed testdata/mongo/*.json testdata/sqlite/*.json
 var releaseProfiles embed.FS
 
 const module = "github.com/reina0721/dokidoki/backend"

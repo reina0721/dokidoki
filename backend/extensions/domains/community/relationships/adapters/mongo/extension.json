@@ -1,0 +1,76 @@
+{
+  "format": 2,
+  "id": "domains.relationships.adapter.mongo",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.relationships.adapter.mongo.read",
+      "register": "BindRead",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "relationships.following",
+          "version": "1.0.0",
+          "from": "result.Following"
+        },
+        {
+          "name": "relationships.feed-authors",
+          "version": "1.0.0",
+          "from": "result.FeedAuthors"
+        }
+      ]
+    },
+    {
+      "id": "domains.relationships.adapter.mongo.writes",
+      "register": "BindWrites",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "relationships.edge-writes",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.relationships.adapter.mongo.list",
+      "register": "BindList",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "profiles.community-source",
+          "range": "1.0",
+          "to": "in.Profiles"
+        }
+      ],
+      "provides": [
+        {
+          "name": "relationships.edge-page",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    }
+  ]
+}

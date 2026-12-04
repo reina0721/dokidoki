@@ -42,7 +42,7 @@ func TestStorageMigrationInventory(t *testing.T) {
 		if !ok || !valid {
 			t.Fatalf("invalid migration inventory path %q", row)
 		}
-		if batch != "2" && batch != "3" && !under(file, "extensions/domains/library/favorites") {
+		if batch != "2" && batch != "3" && batch != "4" && !under(file, "extensions/domains/library/favorites") {
 			permitted[key] = true
 		}
 	}
@@ -59,17 +59,21 @@ func TestStorageMigrationInventory(t *testing.T) {
 			selected[id] = true
 		}
 	}
-	editions, err := filepath.Glob(filepath.Join(root, "tests/editions/testdata/*/*.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, file := range editions {
-		var p spi.Profile
-		if err := manifestfile.Read(file, &p); err != nil {
-			t.Fatal(err)
+	// The other testdata directories contain executable witnesses and extension
+	// manifests. Only the two edition directories contain release profiles.
+	for _, engine := range []string{"mongo", "sqlite"} {
+		editions, err := filepath.Glob(filepath.Join(root, "tests/editions/testdata", engine, "*.json"))
+		if err != nil || len(editions) == 0 {
+			t.Fatalf("%s release profiles unavailable: %v", engine, err)
 		}
-		for _, id := range p.Selected {
-			selected[id] = true
+		for _, file := range editions {
+			var p spi.Profile
+			if err := manifestfile.Read(file, &p); err != nil {
+				t.Fatal(err)
+			}
+			for _, id := range p.Selected {
+				selected[id] = true
+			}
 		}
 	}
 	rootBindings := map[string]map[string]bool{}

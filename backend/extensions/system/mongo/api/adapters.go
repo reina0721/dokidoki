@@ -43,3 +43,8 @@ func (Adapters) EnsureReadIndex(ctx context.Context, c *mongo.Collection, fields
 func (Adapters) EnsureReadProjection(ctx context.Context, db *mongo.Database, name, source string, fields ...string) error {
 	return projections.Ensure(ctx, db, name, source, fields...)
 }
+
+// EnsureBooleanReadProjection restricts both rows and fields in the owner's view.
+func (Adapters) EnsureBooleanReadProjection(ctx context.Context, db *mongo.Database, name, source, field string, value bool, fields ...string) error {
+	return projections.EnsureBool(ctx, db, name, source, field, value, fields...)
+}

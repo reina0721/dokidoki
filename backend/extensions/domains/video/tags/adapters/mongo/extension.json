@@ -1,0 +1,35 @@
+{
+  "format": 2,
+  "id": "domains.tags.adapter.mongo",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.tags.adapter.mongo.block-documents",
+      "register": "Bind",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Documents"
+        }
+      ],
+      "provides": [
+        {
+          "name": "tags.block-documents",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    }
+  ]
+}

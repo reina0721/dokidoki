@@ -1,0 +1,146 @@
+{
+  "format": 2,
+  "id": "domains.blocking.adapter.sqlite",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.blocking.adapter.sqlite.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "sqlite.setup",
+          "major": 1,
+          "ids": [
+            "blocking"
+          ],
+          "to": "sink"
+        }
+      ]
+    },
+    {
+      "id": "domains.blocking.adapter.sqlite.index-inspections",
+      "register": "RegisterIndexInspections",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "in.Database"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "blocking"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    },
+    {
+      "id": "domains.blocking.adapter.sqlite.writes",
+      "register": "BindWrites",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.boundary",
+          "range": "1.0",
+          "to": "in.Boundary"
+        }
+      ],
+      "provides": [
+        {
+          "name": "blocking.rule-writes",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.blocking.adapter.sqlite.rules",
+      "register": "BindRules",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "blocking.stored-rules",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.blocking.adapter.sqlite.relations",
+      "register": "BindRelations",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "blocking.relations",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.blocking.adapter.sqlite.list",
+      "register": "BindList",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "profiles.community-source",
+          "range": "1.0",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "tags.block-documents",
+          "range": "1.0",
+          "to": "in.Tags"
+        },
+        {
+          "name": "telemetry.observe",
+          "range": "1.0",
+          "to": "in.Observer",
+          "optional": true,
+          "fallback": "empty"
+        }
+      ],
+      "provides": [
+        {
+          "name": "blocking.list-page",
+          "version": "1.0.0",
+          "from": "reader"
+        }
+      ]
+    }
+  ]
+}

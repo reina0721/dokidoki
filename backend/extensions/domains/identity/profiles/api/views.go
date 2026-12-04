@@ -68,3 +68,5 @@ type UploaderCheck interface {
 }
 
 type RoleIdentitySource interface{ RoleIdentitySourceV1() string }
+
+type CommunitySource interface{ CommunityProfileSourceV1() string }

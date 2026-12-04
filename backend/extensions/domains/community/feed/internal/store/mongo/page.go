@@ -1,0 +1,83 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feed/internal/source"
+
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feed/api"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
+)
+
+type Database interface{ Database() *mongo.Database }
+type reader struct {
+	Database Database
+	source.Names
+}
+
+func New(db Database, names source.Names) api.Reader { return reader{Database: db, Names: names} }
+
+// Each selected value can be absent, explicitly null or a historical BSON value.
+func optional(doc map[string]any, key string) json.Marshaler {
+	value, present := doc[key]
+	if !present {
+		return nil
+	}
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return invalidValue{err}
+	}
+	return json.RawMessage(raw)
+}
+
+type invalidValue struct{ cause error }
+
+func (v invalidValue) MarshalJSON() ([]byte, error) { return nil, v.cause }
+
+func (r reader) Page(ctx context.Context, authors []string, page, size int64) (api.ContentPage, error) {
+	skip, err := source.Offset(page, size)
+	if err != nil {
+		return api.ContentPage{}, err
+	}
+	fields := bson.M{"videoId": 1, "title": 1, "image": 1, "uploadDate": 1, "watchedCount": 1, "uploaderId": 1, "duration": 1, "description": 1, "editDateTime": 1, "uploader": "$profile.username", "uploaderNickname": "$profile.userNickname"}
+	// Count before dropping missing authors. Page boundaries precede unwind and the per-page sort.
+	rows := bson.A{bson.M{"$lookup": bson.M{"from": r.Profiles, "localField": "uploaderUUID", "foreignField": "UUID", "as": "profile"}}, bson.M{"$skip": skip}, bson.M{"$limit": size}, bson.M{"$unwind": "$profile"}, bson.M{"$sort": bson.M{"uploadDate": -1}}, bson.M{"$project": fields}}
+	pipe := mongo.Pipeline{
+		bson.D{{Key: "$match", Value: bson.M{"uploaderUUID": bson.M{"$in": authors}}}},
+		bson.D{{Key: "$facet", Value: bson.M{"count": bson.A{bson.M{"$count": "n"}}, "rows": rows}}},
+	}
+	videos := r.Database.Database().Collection(r.Videos, options.Collection().SetReadPreference(readpref.Primary()))
+	cur, err := videos.Aggregate(ctx, pipe)
+	if err != nil {
+		return api.ContentPage{}, err
+	}
+	defer cur.Close(ctx)
+	if !cur.Next(ctx) {
+		if err := cur.Err(); err != nil {
+			return api.ContentPage{}, err
+		}
+		return api.ContentPage{}, mongo.ErrNoDocuments
+	}
+	var records struct {
+		Count []struct{ N int64 }
+		Rows  []map[string]any
+	}
+	if err := cur.Decode(&records); err != nil {
+		return api.ContentPage{}, err
+	}
+	result := api.ContentPage{Cards: make([]api.Card, 0, len(records.Rows))}
+	if len(records.Count) > 0 {
+		result.Count = records.Count[0].N
+	}
+	for _, row := range records.Rows {
+		result.Cards = append(result.Cards, api.Card{
+			ID: optional(row, "_id"), Description: optional(row, "description"), Duration: optional(row, "duration"), EditedAt: optional(row, "editDateTime"), Image: optional(row, "image"), Title: optional(row, "title"),
+			UploadedAt: optional(row, "uploadDate"), Uploader: optional(row, "uploader"), UploaderID: optional(row, "uploaderId"), UploaderNickname: optional(row, "uploaderNickname"), VideoID: optional(row, "videoId"), WatchedCount: optional(row, "watchedCount"),
+		})
+	}
+	return result, nil
+}

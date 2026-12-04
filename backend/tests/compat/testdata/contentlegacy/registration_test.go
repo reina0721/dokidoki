@@ -15,7 +15,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups"
-	groupapi "github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/favorites"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history"
@@ -33,13 +32,8 @@ import (
 // The source-less registration signatures were published for external embedding.
 // These type assignments pin the historical argument types as well as their order.
 var (
-	_ func(transport.Routes, blocking.Dependencies) error = blocking.RegisterHTTP
-	_ func(
-		transport.Routes, blocking.Database, transaction.Transactor, blocking.Accounts,
-		blocking.SessionLock, blocking.Profiles, blocking.Tags, blocking.Adapters,
-		blocking.Patterns, blocking.Cookies, blocking.JSON, telemetry.Observer,
-		admission.Policy,
-	) error = blocking.BindHTTP
+	_ func(blocking.ActionInputs) error                                                                                      = blocking.RegisterActions
+	_ func(blocking.ListInputs) error                                                                                        = blocking.RegisterListHTTP
 	_ func(comments.Database, comments.Documents, comments.CommentFilter, comments.ProfileLookup) (commentapi.Reader, error) = comments.RegisterRead
 	_ func(transport.Routes, comments.Ports) error                                                                           = comments.RegisterHTTP
 	_ func(
@@ -51,18 +45,8 @@ var (
 	_ func(danmaku.Database, danmaku.Documents, danmaku.Visibility) (danmakuapi.Reader, error) = danmaku.RegisterRead
 	_ func(transport.Routes, danmaku.Ports) error                                              = danmaku.RegisterHTTP
 	_ func(favorites.RouteInputs) error                                                        = favorites.RegisterStoreHTTP
-	_ func(feedgroups.Database) (groupapi.Authors, error)                                      = feedgroups.RegisterAuthors
-	_ func(transport.Routes, feedgroups.Ports) error                                           = feedgroups.RegisterHTTP
-	_ func(
-		transport.Routes, feedgroups.Database, transaction.Transactor, feedgroups.Accounts,
-		feedgroups.Signer, feedgroups.Guard, feedgroups.Cookies, feedgroups.JSON,
-		feedgroups.Validator, audit.Recorder,
-	) error = feedgroups.BindHTTP
-	_ func(
-		transport.Routes, feedgroups.Database, transaction.Transactor, feedgroups.Accounts,
-		feedgroups.Signer, feedgroups.Guard, feedgroups.Cookies, feedgroups.JSON,
-		feedgroups.Validator, audit.Recorder, admission.Policy,
-	) error = feedgroups.BindAdmission
+	_ func(feedgroups.StoreInputs) (feedgroups.Repository, error)                              = feedgroups.BindRepository
+	_ func(feedgroups.RouteInputs) error                                                       = feedgroups.RegisterStoreHTTP
 	_ func(
 		transport.Routes, history.Database, history.Documents, history.Accounts,
 		history.Profiles, history.Videos, history.Validator, history.Cookies,
@@ -78,12 +62,8 @@ var (
 		history.Profiles, history.Videos, history.Validator, history.Cookies,
 		history.JSON, telemetry.Observer, admission.Policy,
 	) error = history.BindPolicyHTTP
-	_ func(transport.Routes, relationships.Dependencies) error = relationships.RegisterHTTP
-	_ func(
-		transport.Routes, relationships.Database, transaction.Transactor, relationships.Accounts,
-		relationships.SessionLock, relationships.Profiles, relationships.Privacy, relationships.Guard,
-		relationships.Cookies, relationships.JSON, admission.Policy,
-	) error = relationships.BindHTTP
+	_ func(relationships.HTTPInputs) error        = relationships.RegisterMutations
+	_ func(relationships.ListInputs) error        = relationships.RegisterLists
 	_ func(transport.Routes, tags.HTTPDeps) error = tags.RegisterHTTP
 	_ func(
 		tags.SearchSettings, transport.Routes, tags.Database, transaction.Transactor,

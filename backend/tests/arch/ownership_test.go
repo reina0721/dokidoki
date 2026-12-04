@@ -196,10 +196,13 @@ func TestSelectedResourceOwnership(t *testing.T) {
 				if name == "sequence-values" {
 					return true
 				}
-				if previous, found := collections[name]; found && previous.Owner != owner {
+				// Collection ownership belongs to the business leaf. Its versioned
+				// export and its writer can be separate selected registration units.
+				resourceOwner := leaf(owner)
+				if previous, found := collections[name]; found && previous.Owner != resourceOwner {
 					t.Error(architectureDiagnostic(pos, name, "use the collection owner's narrow projection or write port; other owner "+previous.Owner+" at "+previous.File))
 				} else {
-					collections[name] = ownershipUse{owner, file}
+					collections[name] = ownershipUse{resourceOwner, file}
 				}
 				return true
 			})

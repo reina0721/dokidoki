@@ -26,22 +26,19 @@ func TestRelationshipPageReplacesJoinedProfiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeRemovalFile(t, filepath.Join(f.dir, "cmd", shape, "main.go"), bytes.ReplaceAll(raw, []byte("/catalog/testshape"), []byte("/catalog/"+shape)))
-	const tag = "dokidoki_independent_store"
 	profile := func(alt bool) {
 		chosen := []string{"system.config.source", "system.telemetry.logger", "system.http.accept", "domains.relationships.list-http", "platform.webpolicy.json", "platform.sessionguard.cookies"}
-		flags := []string{}
 		if !alt {
 			requireMissingStoreBeforeIO(t, f, shape, chosen, "domains.relationships.list-http", "relationships.pages")
 		}
 		if alt {
 			chosen = append(chosen, "domains.relationshipfixture.pages")
-			flags = append(flags, "-tags", tag)
 		} else {
-			chosen = append(chosen, "domains.relationshipfixture.subjects", "system.mongo.pool", "domains.relationships.pages")
+			chosen = append(chosen, "domains.relationshipfixture.subjects", "system.mongo.pool", "system.mongo.adapters", "domains.relationships.pages", "domains.relationships.adapter.mongo.list", "domains.profiles.adapter.mongo.community-source", "domains.profiles.adapter.mongo.community-setup")
 		}
 		writeRemovalProfile(f, shape, chosen)
 		for _, mode := range []string{"generate", "check"} {
-			f.command(mode+" "+shape, f.tool, append([]string{mode, "-root", f.dir, "-profile", shape}, flags...), 0)
+			f.command(mode+" "+shape, f.tool, []string{mode, "-root", f.dir, "-profile", shape}, 0)
 		}
 	}
 	build := func(name string, flags ...string) string {
@@ -115,22 +112,19 @@ func TestRelationshipPageReplacesJoinedProfiles(t *testing.T) {
 		return serveReadRequests(t, exe, environ, requests)
 	}
 	original := read(native, env)
-	filter := bson.M{"command.aggregate": "followings", "command.pipeline.1.$facet.rows.0.$lookup.from": "user-infos"}
+	filter := bson.M{"command.aggregate": "followings", "command.pipeline.1.$facet.rows.0.$lookup.from": "profile_community_v1"}
 	if n, err := db.Collection("system.profile").CountDocuments(ctx, filter); err != nil || n != 4 {
 		t.Fatalf("expected one joined query per admitted page, got %d: %v", n, err)
 	}
-	f.remove("extensions/domains/community/relationships/internal/store")
+	f.remove("extensions/domains/community/relationships/adapters/mongo")
+	f.remove("extensions/domains/community/relationships/internal/store/mongo")
 	f.remove("extensions/system/mongo")
 	profile(true)
-	broken := string(f.command("default still needs its native source", "go", []string{"list", "-deps", "./cmd/" + shape}, 1))
-	if !strings.Contains(broken, "relationships/internal/store") && !strings.Contains(broken, "build constraints exclude") {
-		t.Fatal(broken)
-	}
 	f.startCold()
-	alternate := build("file", "-tags", tag)
-	deps := string(f.command("alternate deps", "go", []string{"list", "-deps", "-test", "-tags", tag, "./cmd/" + shape}, 0))
+	alternate := build("file")
+	deps := string(f.command("alternate deps", "go", []string{"list", "-deps", "-test", "./cmd/" + shape}, 0))
 	info := string(f.command("alternate modules", "go", []string{"version", "-m", alternate}, 0))
-	for _, term := range []string{"relationships/internal/store", "go.mongodb.org/mongo-driver/", "extensions/system/mongo"} {
+	for _, term := range []string{"relationships/internal/store/mongo", "relationships/adapters/mongo", "go.mongodb.org/mongo-driver/", "extensions/system/mongo"} {
 		if strings.Contains(deps, term) || strings.Contains(info, term) {
 			t.Fatal("deleted dependency retained", term)
 		}

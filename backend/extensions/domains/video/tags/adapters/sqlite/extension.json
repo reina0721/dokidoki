@@ -1,0 +1,44 @@
+{
+  "format": 2,
+  "id": "domains.tags.adapter.sqlite",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.tags.adapter.sqlite.block-setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "sqlite.setup",
+          "major": 1,
+          "ids": [
+            "tags"
+          ],
+          "to": "sink"
+        }
+      ]
+    },
+    {
+      "id": "domains.tags.adapter.sqlite.block-documents",
+      "register": "Bind",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "tags.block-documents",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    }
+  ]
+}

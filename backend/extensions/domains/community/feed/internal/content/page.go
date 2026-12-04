@@ -2,20 +2,12 @@ package content
 
 import (
 	"context"
-	"encoding/json"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feed/api"
 )
 
-type Card = struct {
-	ID, Description, Duration, EditedAt, Image, Title                         json.Marshaler
-	UploadedAt, Uploader, UploaderID, UploaderNickname, VideoID, WatchedCount json.Marshaler
-}
-type ContentPage = struct {
-	Count int64
-	Cards []Card
-}
-type Reader interface {
-	Page(context.Context, []string, int64, int64) (ContentPage, error)
-}
+type Card = api.Card
+type ContentPage = api.ContentPage
+type Reader = api.Reader
 
 type Following interface {
 	FollowingAuthors(context.Context, string) ([]string, error)

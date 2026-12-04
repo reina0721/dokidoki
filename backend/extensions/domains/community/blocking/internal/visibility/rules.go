@@ -1,0 +1,67 @@
+package visibility
+
+import (
+	"errors"
+	"math"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/rules"
+)
+
+type contentBlockRules struct {
+	authors  []*string
+	tags     []float64
+	keywords []string
+	regexes  []*string
+}
+
+// regexWork measures the stored input envelope, not PCRE match time. The old
+// write condition accepts one insertion when the existing count equals Limit.
+func (r *contentBlockRules) regexWork() string {
+	limit, _ := rules.Limit(rules.BlockRegex)
+	if int64(len(r.regexes)) > limit+1 {
+		return "over"
+	}
+	class := "within"
+	for _, raw := range r.regexes {
+		if raw == nil {
+			class = "unknown"
+			continue
+		}
+		if !rules.FitsBlockText(*raw) {
+			return "over"
+		}
+	}
+	return class
+}
+
+// Stored tag values may have a signed decimal integer prefix; invalid numbers
+// remain NaN instead of being confused with tag ID zero.
+var tagPrefix = regexp.MustCompile(`^[+-]?[0-9]+`)
+
+func (r *contentBlockRules) add(kind rules.BlockKind, value *string) error {
+	switch kind {
+	case rules.BlockUser, rules.BlockHide:
+		r.authors = append(r.authors, value)
+	case rules.BlockKeyword:
+		if value == nil {
+			return errors.New("block keyword is missing a text value")
+		}
+		r.keywords = append(r.keywords, regexp.QuoteMeta(*value))
+	case rules.BlockRegex:
+		r.regexes = append(r.regexes, value)
+	case rules.BlockTag:
+		tag := float64(-1)
+		if value != nil {
+			n, err := strconv.ParseFloat(tagPrefix.FindString(strings.TrimSpace(*value)), 64)
+			if err != nil {
+				n = math.NaN()
+			}
+			tag = n
+		}
+		r.tags = append(r.tags, tag)
+	}
+	return nil
+}

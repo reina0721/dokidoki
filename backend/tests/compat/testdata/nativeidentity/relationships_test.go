@@ -3,7 +3,7 @@ package nativeidentity_test
 import (
 	"testing"
 
-	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships"
+	relationships "github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/adapters/mongo"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/api"
 )
 

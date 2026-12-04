@@ -1,0 +1,90 @@
+{
+  "format": 2,
+  "id": "domains.feedgroups.adapter.sqlite",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.feedgroups.adapter.sqlite.authors",
+      "register": "BindAuthors",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "feedgroups.authors",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.feedgroups.adapter.sqlite.asset-uses",
+      "register": "BindAssetInspection",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "assets.uses-feedgroups",
+          "version": "1.0.0",
+          "from": "reader"
+        }
+      ]
+    },
+    {
+      "id": "domains.feedgroups.adapter.sqlite.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "to": "sink",
+          "slot": "sqlite.setup",
+          "major": 1,
+          "ids": [
+            "feedgroups"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.feedgroups.adapter.sqlite.records",
+      "register": "BindRecords",
+      "requires": [
+        {
+          "to": "in.Database",
+          "name": "sqlite.database",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Transactions",
+          "name": "transaction.within",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Boundary",
+          "name": "transaction.boundary",
+          "range": "1.0"
+        }
+      ],
+      "provides": [
+        {
+          "name": "feedgroups.records",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    }
+  ]
+}

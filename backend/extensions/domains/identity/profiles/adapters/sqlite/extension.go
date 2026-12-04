@@ -93,3 +93,11 @@ type InspectionInputs struct {
 func RegisterIndexInspections(in InspectionInputs) error {
 	return in.Out.AddInspection((store.Store{DB: in.Database}).Inspection())
 }
+
+func RegisterCommunitySetup(sink SetupSink) error {
+	return sink.AddSetup(Setup{ID: "profiles-community-v1", Version: 1, Statements: store.CommunitySchema()})
+}
+
+func BindCommunitySource(db Database) (result api.CommunitySource, err error) {
+	return store.Store{DB: db}, nil
+}

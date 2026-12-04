@@ -1,0 +1,51 @@
+{
+  "format": 2,
+  "id": "domains.videos.adapter.mongo",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.videos.adapter.mongo.feed-setup",
+      "register": "RegisterFeedSetup",
+      "contributes": [
+        {
+          "slot": "mongo.setup",
+          "major": 1,
+          "ids": [
+            "videos.feed-v1"
+          ],
+          "to": "in.Setups"
+        }
+      ],
+      "requires": [
+        {
+          "to": "in.Exports",
+          "name": "mongo.adapters",
+          "range": "1.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.adapter.mongo.feed-source",
+      "register": "BindFeedSource",
+      "provides": [
+        {
+          "from": "result",
+          "name": "videos.feed-source",
+          "version": "1.0.0"
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ]
+    }
+  ]
+}

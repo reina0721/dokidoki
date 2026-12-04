@@ -9,24 +9,6 @@
   },
   "units": [
     {
-      "id": "domains.feedgroups.authors",
-      "register": "BindAuthors",
-      "requires": [
-        {
-          "name": "mongo.database",
-          "range": "1.0",
-          "to": "db"
-        }
-      ],
-      "provides": [
-        {
-          "name": "feedgroups.authors",
-          "version": "1.0.0",
-          "from": "result"
-        }
-      ]
-    },
-    {
       "id": "domains.feedgroups.http",
       "register": "RegisterStoreHTTP",
       "requires": [
@@ -111,14 +93,9 @@
       "register": "BindRepository",
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "feedgroups.records",
           "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "transaction.within",
-          "range": "1.0",
-          "to": "in.Transactions"
+          "to": "in.Records"
         },
         {
           "name": "accounts.subject",
@@ -143,24 +120,6 @@
           "name": "feedgroups.repository",
           "version": "1.0.0",
           "from": "result"
-        }
-      ]
-    },
-    {
-      "id": "domains.feedgroups.asset-uses",
-      "register": "BindAssetInspection",
-      "requires": [
-        {
-          "name": "mongo.database",
-          "range": "1.0",
-          "to": "db"
-        }
-      ],
-      "provides": [
-        {
-          "name": "assets.uses-feedgroups",
-          "version": "1.0.0",
-          "from": "reader"
         }
       ]
     }

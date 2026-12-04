@@ -15,6 +15,17 @@ import (
 // Ensure verifies the existing definition even after a simultaneous creation.
 // A collection or a broader view at the expected name is a startup failure.
 func Ensure(ctx context.Context, db *mongo.Database, name, source string, fields ...string) error {
+	return install(ctx, db, name, source, nil, fields)
+}
+
+// EnsureBool exposes a field projection of rows matching a fixed boolean fact.
+func EnsureBool(ctx context.Context, db *mongo.Database, name, source, field string, value bool, fields ...string) error {
+	if field == "" || strings.ContainsAny(field, ".$\x00") {
+		return errors.New("invalid read projection predicate")
+	}
+	return install(ctx, db, name, source, mongo.Pipeline{{{Key: "$match", Value: bson.D{{Key: field, Value: value}}}}}, fields)
+}
+func install(ctx context.Context, db *mongo.Database, name, source string, prefix mongo.Pipeline, fields []string) error {
 	if db == nil || name == "" || source == "" || name == source || len(fields) == 0 {
 		return errors.New("invalid read projection")
 	}
@@ -30,7 +41,7 @@ func Ensure(ctx context.Context, db *mongo.Database, name, source string, fields
 	if !seen["_id"] {
 		project = append(project, bson.E{Key: "_id", Value: 0})
 	}
-	pipeline := mongo.Pipeline{{{Key: "$project", Value: project}}}
+	pipeline := append(prefix, bson.D{{Key: "$project", Value: project}})
 	lookup := func() (bool, error) {
 		list, err := db.ListCollectionSpecifications(ctx, bson.D{{Key: "name", Value: name}})
 		if err != nil || len(list) == 0 {

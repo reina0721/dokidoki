@@ -1,0 +1,153 @@
+{
+  "format": 2,
+  "id": "domains.blocking.adapter.mongo",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.blocking.adapter.mongo.setup",
+      "register": "RegisterSetup",
+      "requires": [
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Indexes"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "mongo.setup",
+          "major": 1,
+          "ids": [
+            "block"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.blocking.adapter.mongo.index-inspections",
+      "register": "RegisterIndexInspections",
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "blocking"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.maintenance-reader",
+          "range": "1.0",
+          "to": "in.Reader"
+        }
+      ]
+    },
+    {
+      "id": "domains.blocking.adapter.mongo.writes",
+      "register": "BindWrites",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "blocking.rule-writes",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.blocking.adapter.mongo.rules",
+      "register": "BindRules",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "blocking.stored-rules",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.blocking.adapter.mongo.relations",
+      "register": "BindRelations",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "blocking.relations",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.blocking.adapter.mongo.list",
+      "register": "BindList",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "profiles.community-source",
+          "range": "1.0",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "tags.block-documents",
+          "range": "1.0",
+          "to": "in.Tags"
+        },
+        {
+          "name": "telemetry.observe",
+          "range": "1.0",
+          "to": "in.Observer",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Documents"
+        }
+      ],
+      "provides": [
+        {
+          "name": "blocking.list-page",
+          "version": "1.0.0",
+          "from": "reader"
+        }
+      ]
+    }
+  ]
+}

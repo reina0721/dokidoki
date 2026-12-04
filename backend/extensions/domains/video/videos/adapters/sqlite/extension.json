@@ -1,0 +1,44 @@
+{
+  "format": 2,
+  "id": "domains.videos.adapter.sqlite",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.videos.adapter.sqlite.feed-setup",
+      "register": "RegisterFeedSetup",
+      "contributes": [
+        {
+          "slot": "sqlite.setup",
+          "major": 1,
+          "ids": [
+            "videos-feed-v1"
+          ],
+          "to": "sink"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.adapter.sqlite.feed-source",
+      "register": "BindFeedSource",
+      "provides": [
+        {
+          "from": "result",
+          "name": "videos.feed-source",
+          "version": "1.0.0"
+        }
+      ],
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ]
+    }
+  ]
+}

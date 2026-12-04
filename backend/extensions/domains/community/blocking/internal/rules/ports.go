@@ -3,6 +3,7 @@ package rules
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/api"
 )
 
 type Subject = struct {
@@ -13,13 +14,7 @@ type Identity interface {
 	ValidSession(context.Context, Subject, string) (bool, error)
 }
 type Pattern interface{ Classify(string) (bool, bool) }
-type BlockMutation struct {
-	Kind            BlockKind
-	Remove          bool
-	TargetUID       float64
-	Value           string
-	MaxBeforeInsert int64
-}
+type BlockMutation = api.BlockMutation
 
 var (
 	ErrBlockUserMissing = errors.New("account UID missing")

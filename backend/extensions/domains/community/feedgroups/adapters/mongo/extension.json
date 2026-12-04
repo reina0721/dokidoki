@@ -1,0 +1,97 @@
+{
+  "format": 2,
+  "id": "domains.feedgroups.adapter.mongo",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.feedgroups.adapter.mongo.authors",
+      "register": "BindAuthors",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "feedgroups.authors",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.feedgroups.adapter.mongo.asset-uses",
+      "register": "BindAssetInspection",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "assets.uses-feedgroups",
+          "version": "1.0.0",
+          "from": "reader"
+        }
+      ]
+    },
+    {
+      "id": "domains.feedgroups.adapter.mongo.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "to": "in.Sink",
+          "slot": "mongo.setup",
+          "major": 1,
+          "ids": [
+            "feedgroups"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "to": "in.Indexes",
+          "name": "mongo.adapters",
+          "range": "1.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.feedgroups.adapter.mongo.records",
+      "register": "BindRecords",
+      "requires": [
+        {
+          "to": "in.Database",
+          "name": "mongo.database",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Transactions",
+          "name": "transaction.within",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Boundary",
+          "name": "transaction.boundary",
+          "range": "1.0"
+        }
+      ],
+      "provides": [
+        {
+          "name": "feedgroups.records",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    }
+  ]
+}

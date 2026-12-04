@@ -6,8 +6,6 @@ import (
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 )
 
 type identityFailure struct{ err error }
@@ -21,9 +19,9 @@ func (i identityFailure) ValidSession(context.Context, struct {
 func (i identityFailure) HintUUID(context.Context, int64, string) (string, error) { return "", i.err }
 
 func TestVisibilityReturnsViewerQueryErrorsAndAnonymousFacts(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 0)
+	ctx := t.Context()
 	failure := errors.New("viewer lookup unavailable")
-	v, err := blocking.BindContentPolicy(blocking.VisibilityInputs{Database: mongoadapters.ForDatabase(db), Accounts: identityFailure{failure}})
+	v, err := blocking.BindContentPolicy(blocking.VisibilityInputs{Accounts: identityFailure{failure}})
 	if err != nil {
 		t.Fatal(err)
 	}

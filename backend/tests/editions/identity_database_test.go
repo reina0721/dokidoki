@@ -9,10 +9,12 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/reina0721/dokidoki/backend/tests/editions/testdata/communityfacts"
 	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
 )
 
 type identityAction struct {
+	Community             *communityfacts.Request
 	Action, Email, Invite string
 	Paths                 []string
 }
@@ -23,6 +25,7 @@ type receiptState struct {
 }
 type identityFact struct{ Object, Outcome string }
 type identityState struct {
+	Community                          communityfacts.State
 	Facts                              []identityFact
 	UID, Counter, ClaimUID, Issuer     int64
 	UUID, Token, Hint, Code, ClaimUUID string
@@ -96,7 +99,7 @@ func identitySQL(t *testing.T) identityDatabase {
 	return identityDatabase{Writer: settings, Reader: []string{"SQLITE_PATH=" + path, "SQLITE_MODE=reader"}, Confirm: settings, invoke: func(a identityAction) identityState {
 		t.Helper()
 		dsn := path
-		if a.Action == "read" || a.Action == "audit" {
+		if a.Action == "read" || a.Action == "audit" || a.Community != nil && a.Community.Op == "state" {
 			dsn = "file:" + filepath.ToSlash(path) + "?mode=ro"
 		}
 		db, err := sql.Open("sqlite", dsn)
@@ -104,6 +107,9 @@ func identitySQL(t *testing.T) identityDatabase {
 			t.Fatal(err)
 		}
 		defer db.Close()
+		if a.Community != nil {
+			return identityState{Community: communitySQL(t, db, *a.Community)}
+		}
 		exec := func(q string, args ...any) {
 			t.Helper()
 			if _, err := db.Exec(q, args...); err != nil {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking"
+	blockmongo "github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/adapters/mongo"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos"
@@ -32,7 +33,11 @@ func TestRulesReachThreeNativeReadModels(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
 	native := mongoadapters.ForDatabase(db)
 	m := new(meter)
-	policy, err := blocking.BindContentPolicy(blocking.VisibilityInputs{Database: native, Accounts: principals.New(t, native), Observer: m})
+	rules, err := blockmongo.BindRules(native)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy, err := blocking.BindContentPolicy(blocking.VisibilityInputs{Rules: rules, Accounts: principals.New(t, native), Observer: m})
 	if err != nil {
 		t.Fatal(err)
 	}

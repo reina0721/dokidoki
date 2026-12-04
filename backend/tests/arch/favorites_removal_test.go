@@ -82,6 +82,7 @@ func checkRemovalProfile(f *archiveFixture, id string, selected []string, favori
 		"domains.greeting.http": true, "domains.profiles.http": true, "domains.accounts.http": true,
 		"domains.history.http": true, "domains.history.setup": true, "domains.history.filter": true, "domains.history.filter-http": true,
 		"domains.favorites.adapter.mongo.repository": favorites, "domains.tags.projections": false,
+		"domains.tags.adapter.mongo.block-documents": true, "domains.profiles.adapter.mongo.community-source": true, "domains.profiles.adapter.mongo.community-setup": true,
 		"domains.videos.read-http": false, "domains.videos.management-http": false, "domains.videos.transfers": false,
 		"domains.videos.setup": false, "domains.tags.setup": false, "domains.comments.setup": false, "domains.votes.setup": false,
 	} {
@@ -211,10 +212,12 @@ func TestFavoritesPhysicalRemoval(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The history and block-list repositories own their complete queries.
-	// All video and tag factories can be omitted on both sides of this cut.
+	// The block list still uses the tag owner’s narrow document reader.
 	thin := slices.DeleteFunc(slices.Clone(full.Selected), func(id string) bool {
 		switch id {
-		case "domains.assets.avatars", "domains.assets.covers", "domains.assets.streams", "domains.avatars.http", "domains.feed.http", "domains.feedmongo.read", "domains.feedgroups.http", "domains.stagingsecrets.http":
+		case "domains.tags.adapter.mongo.block-documents":
+			return false
+		case "domains.assets.avatars", "domains.assets.covers", "domains.assets.streams", "domains.avatars.http", "domains.feed.http", "domains.feed.adapter.mongo.read", "domains.feedgroups.http", "domains.stagingsecrets.http":
 			return true
 		}
 		for _, owner := range []string{"domains.videos.", "domains.tags.", "domains.comments.", "domains.danmaku.", "domains.votes.", "integrations.cfimages.", "integrations.cfstream.", "integrations.elasticvideo."} {

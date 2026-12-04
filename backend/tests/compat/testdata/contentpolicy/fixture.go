@@ -3,13 +3,18 @@ package contentpolicy
 
 import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking"
+	blockmongo "github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/adapters/mongo"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/api"
 	"testing"
 )
 
-func New(t testing.TB, db blocking.Database, identity blocking.Identity) api.ContentPolicy {
+func New(t testing.TB, db blockmongo.Database, identity blocking.Identity) api.ContentPolicy {
 	t.Helper()
-	policy, err := blocking.BindContentPolicy(blocking.VisibilityInputs{Database: db, Accounts: identity})
+	rules, err := blockmongo.BindRules(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy, err := blocking.BindContentPolicy(blocking.VisibilityInputs{Rules: rules, Accounts: identity})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -22,6 +23,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
 	"go.mongodb.org/mongo-driver/v2/bson"
+	_ "modernc.org/sqlite"
 )
 
 type feedScenario struct{ query, token, want string }
@@ -199,26 +201,36 @@ func TestFeedReplacesMongoReadModelAndDropsDriver(t *testing.T) {
 	}
 	writeRemovalFile(t, file, source)
 	consumers := filepath.Join(f.dir, "extensions/domains/community/feed")
-	hash := func() map[string]string { return archiveHashes(t, consumers, func(string) bool { return true }) }
+	hash := func() map[string]string {
+		return archiveHashes(t, consumers, func(path string) bool {
+			return !strings.HasPrefix(path, "adapters/") && !strings.HasPrefix(path, "internal/store/")
+		})
+	}
 	before := hash()
 	build := func(name string) string {
 		path := filepath.Join(f.binDir, exeName(name))
 		f.command("build "+name, "go", []string{"build", "-mod=readonly", "-p=3", "-o", path, "./cmd/feedreader"}, 0)
 		return path
 	}
-	selectReader("domains.feedmongo.read", "system.mongo.pool")
+	selectReader("domains.feed.adapter.mongo.read", "domains.videos.adapter.mongo.feed-source", "domains.videos.adapter.mongo.feed-setup", "domains.profiles.adapter.mongo.community-source", "domains.profiles.adapter.mongo.community-setup", "system.mongo.adapters", "system.mongo.pool")
 	nativeDeps := string(f.command("native Go closure", "go", []string{"list", "-mod=readonly", "-deps", "./cmd/feedreader"}, 0))
-	if !strings.Contains(nativeDeps, "domains/community/feedmongo") || !strings.Contains(nativeDeps, "go.mongodb.org/mongo-driver/") {
+	if !strings.Contains(nativeDeps, "domains/community/feed/adapters/mongo") || !strings.Contains(nativeDeps, "go.mongodb.org/mongo-driver/") {
 		t.Fatal("baseline has no native store")
 	}
 	native := build("native")
 	nativeEnv := []string{"MONGODB_URI=" + os.Getenv("DOKIDOKI_TEST_MONGODB_URI"), "MONGODB_NAME=" + db.Name()}
 	want := serveFeedShape(t, native, nativeEnv)
-	n, err := db.Collection("system.profile").CountDocuments(ctx, bson.M{"command.aggregate": "videos", "command.pipeline.1.$facet.rows.0.$lookup.from": "user-infos"})
+	n, err := db.Collection("system.profile").CountDocuments(ctx, bson.M{"command.aggregate": "video_feed_public_v1", "command.pipeline.1.$facet.rows.0.$lookup.from": "profile_community_v1"})
 	if err != nil || n != 5 {
 		t.Fatal("one joined page aggregation per admitted data lookup", n, err)
 	}
-	f.remove("extensions/domains/community/feedmongo")
+	for _, p := range []string{
+		"extensions/domains/community/feed/adapters/mongo", "extensions/domains/community/feed/internal/store/mongo",
+		"extensions/domains/video/videos/adapters/mongo", "extensions/domains/video/videos/internal/store/mongo/feed",
+		"extensions/domains/identity/profiles/adapters/mongo", "extensions/domains/identity/profiles/internal/store/mongo",
+	} {
+		f.remove(p)
+	}
 	f.remove("extensions/system/mongo")
 	selectReader("domains.feedfixture.pages")
 	poison := filepath.Join(f.dir, "cmd/feedreader/old_reader.go")
@@ -231,13 +243,46 @@ func TestFeedReplacesMongoReadModelAndDropsDriver(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.startCold()
+	selectReader("system.sqlite.pool", "domains.feed.adapter.sqlite.read", "domains.videos.adapter.sqlite.feed-source", "domains.videos.adapter.sqlite.feed-setup", "domains.profiles.adapter.sqlite.setup", "domains.profiles.adapter.sqlite.community-source", "domains.profiles.adapter.sqlite.community-setup")
+	relational := build("sqlite")
+	sqlPath := filepath.Join(f.binDir, "feed.sqlite")
+	sqlEnv := []string{"SQLITE_PATH=" + sqlPath}
+	// The selected writer installs its own schemas before independent seeding.
+	serveReadRequests(t, relational, sqlEnv, nil)
+	conn, err := sql.Open("sqlite", sqlPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, v := range rows {
+		data, err := json.Marshal(map[string]any{"_id": v.ID, "videoId": v.VideoID, "uploadDate": v.Date, "title": v.Title})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := conn.ExecContext(ctx, "INSERT INTO videos(kvid,uploader_uuid,pending_review,compat_ordinal,doc_json) VALUES(?,?,?,?,?)", v.VideoID, v.Owner, v.Pending, i+1, string(data)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := conn.ExecContext(ctx, `INSERT INTO profiles(uuid,uid,username,doc_json) VALUES('visible',1,'Shown','{"UUID":"visible","uid":1,"username":"Shown","signature":"private"}')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got := serveFeedShape(t, relational, append(sqlEnv, "SQLITE_MODE=reader")); !slices.Equal(got, want) || !maps.Equal(before, hash()) {
+		t.Fatal("relational reader changed the admitted feed response")
+	}
+	sqlDeps := string(f.command("relational test closure", "go", []string{"list", "-mod=readonly", "-deps", "-test", "./cmd/feedreader"}, 0))
+	if !strings.Contains(sqlDeps, "domains/community/feed/adapters/sqlite") || !strings.Contains(sqlDeps, "modernc.org/sqlite") || strings.Contains(sqlDeps, "go.mongodb.org/mongo-driver/") {
+		t.Fatal("unexpected relational dependency closure")
+	}
+	selectReader("domains.feedfixture.pages")
 	deps := string(f.command("file reader test closure", "go", []string{"list", "-mod=readonly", "-deps", "-test", "./cmd/feedreader"}, 0))
 	if !strings.Contains(deps, "community/feedfixture") {
 		t.Fatal("missing selected file reader")
 	}
 	alternate := build("file")
 	info := string(f.command("read linked modules", "go", []string{"version", "-m", alternate}, 0))
-	for _, removed := range []string{"community/feedmongo", "extensions/system/mongo", "go.mongodb.org/mongo-driver/"} {
+	for _, removed := range []string{"community/feed/adapters/mongo", "community/feed/internal/store/mongo", "community/feedmongo", "extensions/system/mongo", "go.mongodb.org/mongo-driver/"} {
 		if strings.Contains(deps, removed) || strings.Contains(info, removed) {
 			t.Fatal("alternate retains", removed)
 		}

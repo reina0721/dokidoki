@@ -16,12 +16,12 @@ func TestSocialRepositoriesAfterNativeRemoval(t *testing.T) {
 	const tag = "dokidoki_independent_store"
 	const profile = "socialreplacement"
 	owners := []string{"video/comments", "video/danmaku", "video/votes", "video/tags", "library/favorites", "community/feedgroups"}
-	paths := []string{"./extensions/domains/video/comments", "./extensions/domains/video/danmaku", "./extensions/domains/video/votes", "./extensions/domains/video/tags", "./extensions/domains/library/favorites/adapters/mongo", "./extensions/domains/community/feedgroups", "./extensions/system/mongo"}
+	paths := []string{"./extensions/domains/video/comments", "./extensions/domains/video/danmaku", "./extensions/domains/video/votes", "./extensions/domains/video/tags", "./extensions/domains/library/favorites/adapters/mongo", "./extensions/domains/community/feedgroups/adapters/mongo", "./extensions/system/mongo"}
 	native := string(f.command("default native closure", "go", append([]string{"list", "-mod=readonly", "-deps"}, paths...), 0))
 	forbidden := []string{"go.mongodb.org/mongo-driver/", product + "/extensions/system/mongo"}
 	for _, owner := range owners {
 		dir := "extensions/domains/" + owner + "/internal/"
-		if owner == "library/favorites" {
+		if owner == "library/favorites" || owner == "community/feedgroups" {
 			dir += "store/mongo"
 			adapter := "extensions/domains/" + owner + "/adapters/mongo"
 			forbidden = append(forbidden, product+"/"+adapter)

@@ -61,3 +61,13 @@ type ExportInputs struct {
 func RegisterReadExports(in ExportInputs) error {
 	return in.Setups.AddSetup(Setup{ID: "profiles.read-exports", Order: 21, Suborder: 1, Ensure: func(ctx context.Context, db *driver.Database) error { return store.EnsureExports(ctx, db, in.Indexes) }})
 }
+
+func RegisterCommunitySetup(in ExportInputs) error {
+	return in.Setups.AddSetup(Setup{ID: "profiles.community-v1", Order: 22, Ensure: func(ctx context.Context, db *driver.Database) error {
+		return store.EnsureCommunity(ctx, db, in.Indexes)
+	}})
+}
+
+func BindCommunitySource(db Database) (result api.CommunitySource, err error) {
+	return store.SenderFacts{Database: db}, nil
+}

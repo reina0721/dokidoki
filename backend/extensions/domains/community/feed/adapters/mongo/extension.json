@@ -1,0 +1,40 @@
+{
+  "format": 2,
+  "id": "domains.feed.adapter.mongo",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.feed.adapter.mongo.read",
+      "register": "Bind",
+      "provides": [
+        {
+          "from": "result",
+          "name": "feed.content-page",
+          "version": "1.0.0"
+        }
+      ],
+      "requires": [
+        {
+          "to": "in.Database",
+          "name": "mongo.database",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Videos",
+          "name": "videos.feed-source",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Profiles",
+          "name": "profiles.community-source",
+          "range": "1.0"
+        }
+      ]
+    }
+  ]
+}

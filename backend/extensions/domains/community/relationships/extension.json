@@ -9,36 +9,13 @@
   },
   "units": [
     {
-      "id": "domains.relationships.read",
-      "register": "BindRead",
-      "requires": [
-        {
-          "name": "mongo.database",
-          "range": "1.0",
-          "to": "db"
-        }
-      ],
-      "provides": [
-        {
-          "name": "relationships.following",
-          "version": "1.0.0",
-          "from": "result.Following"
-        },
-        {
-          "name": "relationships.feed-authors",
-          "version": "1.0.0",
-          "from": "result.FeedAuthors"
-        }
-      ]
-    },
-    {
       "id": "domains.relationships.changes",
       "register": "BindChanges",
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "relationships.edge-writes",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Writes"
         },
         {
           "name": "transaction.within",
@@ -120,9 +97,9 @@
       "register": "BindPages",
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "relationships.edge-page",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Reader"
         },
         {
           "name": "accounts.subject",
@@ -133,6 +110,11 @@
           "name": "profiles.relationship-privacy",
           "range": "1.0",
           "to": "in.Privacy"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
         }
       ],
       "provides": [

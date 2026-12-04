@@ -45,7 +45,7 @@ func joinedViewReplacement(t *testing.T, model string) {
 			if model == "profile" {
 				selected = append(selected, "domains.profiles.adapter.mongo.composite", "domains.accounts.adapter.mongo.profile-source", "domains.accounts.adapter.mongo.read-exports", "domains.invitations.adapter.mongo.records", "domains.invitations.adapter.mongo.read-exports")
 			} else {
-				selected = append(selected, "domains.videos.read", "domains.blocking.content-policy")
+				selected = append(selected, "domains.videos.read", "domains.blocking.content-policy", "domains.blocking.adapter.mongo.rules")
 			}
 		}
 		slices.Sort(selected)
@@ -123,7 +123,7 @@ func joinedViewReplacement(t *testing.T, model string) {
 	line := string(f.command("native view owners", "go", []string{"list", "-deps", "./cmd/readviews"}, 0))
 	paths := []string{"extensions/domains/identity/profiles/internal/store/mongo", "extensions/domains/identity/profiles/adapters/mongo"}
 	if model == "video" {
-		paths = []string{"extensions/domains/video/videos/internal/persistence", "extensions/domains/community/blocking/internal/store/visibility"}
+		paths = []string{"extensions/domains/video/videos/internal/persistence", "extensions/domains/community/blocking/internal/store/mongo"}
 	}
 	for _, name := range append(slices.Clone(paths), "mongo-driver/") {
 		if !strings.Contains(line, name) {
@@ -153,7 +153,7 @@ func joinedViewReplacement(t *testing.T, model string) {
 	deps := string(f.command("independent read views closure", "go", append(list, "./cmd/readviews"), 0))
 	independent := build("independent-readviews", tags...)
 	mods := string(f.command("linked view modules", "go", []string{"version", "-m", independent}, 0))
-	for _, deleted := range []string{"profiles/internal/store", "videos/internal/persistence", "blocking/internal/store/visibility", "go.mongodb.org/mongo-driver/"} {
+	for _, deleted := range []string{"profiles/internal/store", "videos/internal/persistence", "blocking/internal/store/mongo", "go.mongodb.org/mongo-driver/"} {
 		if strings.Contains(deps, deleted) || strings.Contains(mods, deleted) {
 			t.Fatal("deleted owner survived", deleted)
 		}
