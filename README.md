@@ -2,6 +2,8 @@
 
 当前完整发行由三个 Go 模块和四类扩展组成。查找能力所有者、现有接线、待实施批次及门禁，见[底座审阅总览](docs/architecture-upgrade/foundation-review/README.md)。HTTP 请求、响应和 BSON 字段见[接口与数据契约](docs/distill-spec.md)。
 
+审阅能力边界时，可以从[当前设计](docs/architecture-upgrade/capability-semantics/README.md)进入，或在[固定的源码和历史归档](https://github.com/reina0721/dokidoki/tree/e82dc0a549695549b03bd27789f343b90a937462/docs/architecture-upgrade)核对源码链接和行号。基础专题第 10、11 批另有两条指向本机缓存的链接。已归档的[查询测试记录](docs/architecture-upgrade/capability-semantics/evidence/foundation-review/10/input-query-tests.txt)和[数据库测试记录](docs/architecture-upgrade/capability-semantics/evidence/foundation-review/11/mongo-tests.txt)给出了对应旧版的独立复跑结果及其覆盖范围；当时的原始日志未随版本发布。
+
 离线索引诊断、序列修复和灾备复核使用独立 `data-maintenance` 命令。该发行读专属 Mongo 凭据，输出只含分类与数量的 JSON。视频索引恢复由 `video-index-worker` 消费持久记录，`video-index-ops` 提供积压查询与人工重放。[数据维护入口](backend/cmd/README.md) · [隔离演练配置](backend/tools/recoverydrill/isolated.example.json)
 
 ## 运行

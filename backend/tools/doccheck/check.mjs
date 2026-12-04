@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parsers } from './dependencies.mjs';
+import { evidenceRevision, historicalDocument, openEvidence } from './archive.mjs';
 
 const toolDir = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -37,9 +38,7 @@ const textOf = tokens => tokens.map(token => {
   return '';
 }).join('');
 
-function readMarkdown(filename) {
-  if (documents.has(filename)) return documents.get(filename);
-  const source = fs.readFileSync(filename, 'utf8');
+function parseMarkdown(source) {
   const tokens = md.parse(source, {});
   const slugger = new GithubSlugger();
   const ids = new Set();
@@ -70,9 +69,16 @@ function readMarkdown(filename) {
     if (t.type === 'heading_open') ids.add(slugger.slug(textOf(tokens[i + 1].children || [])));
     visit([t], blockLine);
   }
-  const result = { source, ids, links };
-  documents.set(filename, result);
-  return result;
+  return { source, ids, links };
+}
+
+function readMarkdown(filename, snapshot) {
+  const key = snapshot ? evidenceRevision + ':' + filename : filename;
+  if (!documents.has(key)) {
+    const source = snapshot ? snapshot.read(display(filename)) : fs.readFileSync(filename, 'utf8');
+    documents.set(key, parseMarkdown(source));
+  }
+  return documents.get(key);
 }
 
 const names = git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '*.md']).split('\0').filter(Boolean);
@@ -105,9 +111,14 @@ function fileStatus(filename) {
   }
   return null;
 }
+const recordsRevision = '0769dc4ae2f60c260df05e68c0ef9a75cf0663f3';
+const localRecordPrefix = 'backend/.cache/architecture-evidence/';
+let evidenceTree, recordsTree;
 for (const file of files) {
   const { source, links, ids } = readMarkdown(file);
   const from = display(file);
+  if (historicalDocument(from)) evidenceTree ??= openEvidence(root);
+  const historical = historicalDocument(from) && evidenceTree.unchanged(from, source);
   treeHash.update(from).update('\0').update(source.replaceAll('\r\n', '\n')).update('\0');
   const row = { source: from, local: 0, withFragment: 0, checkoutOnly: 0, external: 0, markdownHeadings: ids.size };
   for (const { target, line } of links) {
@@ -152,14 +163,28 @@ for (const file of files) {
         issues.push({from,line,to,fragment,reason:'refresh-verified-reference-paths'});
       }
     }
-    const missing = fileStatus(filename);
+    // Archive-to-archive links resolve in the pinned revision. The design index
+    // still links its other topic pages in the current edition.
+    const design = 'docs/architecture-upgrade/capability-semantics/';
+    let snapshot = historical && !checkoutTarget(to) && !(from.startsWith(design) && to.startsWith(design)) ? evidenceTree : null;
+    let checked = filename;
+    if (snapshot && to.startsWith(localRecordPrefix)) {
+      // These historical reports linked locally generated records. Their preserved
+      // copies identify the exact revision and scope of the independent reruns.
+      checked = path.join(root, design, 'evidence', to.slice(localRecordPrefix.length));
+      recordsTree ??= openEvidence(root, recordsRevision);
+      snapshot = recordsTree;
+    }
+    const checkedPath = display(checked);
+    const missing = snapshot ? snapshot.status(checkedPath) : fileStatus(checked);
     if (missing) { issues.push({ from, line, to, fragment, reason: missing }); continue; }
     if (fragment) {
-      const markdown = fs.statSync(filename).isDirectory() ? path.join(filename, 'README.md') : filename;
-      if (/\.md$/i.test(markdown) && fs.existsSync(markdown)) {
-        if (!readMarkdown(markdown).ids.has(fragment)) issues.push({ from, line, to, fragment, reason: 'missing-markdown-anchor' });
-      } else if (/^L[1-9]\d*(?:-L[1-9]\d*)?$/.test(fragment) && fs.statSync(filename).isFile()) {
-        const max = fs.readFileSync(filename, 'utf8').split(/\r?\n/).length;
+      const directory = snapshot ? snapshot.directory(checkedPath) : fs.statSync(checked).isDirectory();
+      const markdown = directory ? path.join(checked, 'README.md') : checked;
+      if (/\.md$/i.test(markdown) && (snapshot ? snapshot.file(display(markdown)) : fs.existsSync(markdown))) {
+        if (!readMarkdown(markdown, snapshot).ids.has(fragment)) issues.push({ from, line, to, fragment, reason: 'missing-markdown-anchor' });
+      } else if (/^L[1-9]\d*(?:-L[1-9]\d*)?$/.test(fragment) && (snapshot ? snapshot.file(checkedPath) : fs.statSync(checked).isFile())) {
+        const max = (snapshot ? snapshot.read(checkedPath) : fs.readFileSync(checked, 'utf8')).split(/\r?\n/).length;
         const lines = fragment.match(/\d+/g).map(Number);
         if (lines.some(n => n > max) || (lines.length > 1 && lines[1] < lines[0])) issues.push({ from, line, to, fragment, reason: 'invalid-source-line' });
       } else issues.push({ from, line, to, fragment, reason: 'unverified-non-markdown-anchor' });
@@ -182,7 +207,7 @@ const report = {
   scope: 'Git-tracked and non-ignored repository Markdown plus local AGENTS when present. Optional reference checkouts are read-only and verified against pinned revisions.',
   parser: 'markdown-it and github-slugger from the checked-in lockfile; exact path component case. External URLs are counted, not fetched.',
   scopeHash: 'SHA-256 over each sorted UTF-8 relative POSIX path, NUL, UTF-8 text normalized to LF, NUL.',
-  scopeSha256: treeHash.digest('hex'), documentCount: rows.length, totals, issues, localCheckoutTargets, rows
+  evidenceRevision, recordsRevision, scopeSha256: treeHash.digest('hex'), documentCount: rows.length, totals, issues, localCheckoutTargets, rows
 };
 fs.writeFileSync(path.join(evidence, 'documentation-links.json'), JSON.stringify(report, null, 2) + '\n');
 process.stdout.write(JSON.stringify({ documents: rows.length, ...totals, issues: issues.length, sha256: report.scopeSha256 }) + '\n');
