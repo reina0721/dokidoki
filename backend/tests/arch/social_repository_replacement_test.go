@@ -34,6 +34,11 @@ func TestSocialRepositoriesAfterNativeRemoval(t *testing.T) {
 			t.Fatal("missing positive default dependency control", item)
 		}
 	}
+	// This release uses an ordinary persistence binding. Remove it along with its
+	// separately registered preparation and maintenance hooks in the isolated checkout.
+	for _, file := range []string{"persistence.go", "setup.go", "index_maintenance.go"} {
+		f.remove("extensions/domains/library/favorites/" + file)
+	}
 	f.remove("extensions/system/mongo")
 	if err := testcheckout.Copy(f.dir, filepath.Join(f.root, "tests/arch/testdata/social-repositories")); err != nil {
 		t.Fatal(err)

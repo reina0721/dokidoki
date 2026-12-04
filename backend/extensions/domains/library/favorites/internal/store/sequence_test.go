@@ -1,6 +1,7 @@
 package store
 
 import (
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -11,7 +12,7 @@ import (
 func TestCounterAndFolderRollbackTogether(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	d := mongoadapters.ForDatabase(db)
-	s := Store{Database: d, Docs: d, Tx: d}
+	s := New(dbconn.New(d.Database), d)
 	if err := EnsureIndex(d)(ctx, db); err != nil {
 		t.Fatal(err)
 	}

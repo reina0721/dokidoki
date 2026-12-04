@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/favorites"
@@ -14,7 +15,7 @@ func TestFoldersReadRetainsExplicitNullAndExactIdentifier(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	source := mongoadapters.ForDatabase(db)
 	var repo api.Repository
-	repo, err := favorites.BindRepository(favorites.StoreInputs{Database: source, Documents: source, Transactions: source})
+	repo, err := favorites.BindRepository(favorites.StoreInputs{Database: dbconn.New(source.Database), Transactions: source})
 	if err != nil {
 		t.Fatal(err)
 	}

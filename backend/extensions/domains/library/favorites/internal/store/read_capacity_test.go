@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
@@ -23,7 +24,7 @@ func TestFavoritesReadCapacity(t *testing.T) {
 	if err := EnsureIndex(struct{ Indexes }{a})(f.Context, f.DB); err != nil {
 		t.Fatal(err)
 	}
-	reader := Store{Database: a, Docs: a}
+	reader := New(dbconn.New(a.Database), nil)
 	read := func(ctx context.Context) (readplan.Result, error) {
 		rows, err := reader.ListFavorites(ctx, 0)
 		return readplan.Result{Rows: rows}, err

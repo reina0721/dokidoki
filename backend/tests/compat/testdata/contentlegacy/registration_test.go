@@ -34,16 +34,10 @@ var (
 		blocking.Patterns, blocking.Cookies, blocking.JSON, telemetry.Observer,
 		admission.Policy,
 	) error = blocking.BindHTTP
-	_ func(
-		transport.Routes, favorites.Database, favorites.Documents, transaction.Transactor,
-		favorites.Accounts, favorites.Cookies, favorites.JSON,
-	) error = favorites.RegisterHTTP
-	_ func(
-		transport.Routes, favorites.Database, favorites.Documents, transaction.Transactor,
-		favorites.Accounts, favorites.Cookies, favorites.JSON, admission.Policy,
-	) error = favorites.BindPolicyHTTP
-	_ func(feedgroups.Database) (groupapi.Authors, error) = feedgroups.RegisterAuthors
-	_ func(transport.Routes, feedgroups.Ports) error      = feedgroups.RegisterHTTP
+	_ func(favorites.RouteInputs) error                         = favorites.RegisterStoreHTTP
+	_ func(favorites.StoreInputs) (favorites.Repository, error) = favorites.BindRepository
+	_ func(feedgroups.Database) (groupapi.Authors, error)       = feedgroups.RegisterAuthors
+	_ func(transport.Routes, feedgroups.Ports) error            = feedgroups.RegisterHTTP
 	_ func(
 		transport.Routes, feedgroups.Database, transaction.Transactor, feedgroups.Accounts,
 		feedgroups.Signer, feedgroups.Guard, feedgroups.Cookies, feedgroups.JSON,

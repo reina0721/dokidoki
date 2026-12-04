@@ -106,14 +106,9 @@
       "register": "BindRepository",
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0",
           "to": "in.Database"
-        },
-        {
-          "name": "mongo.adapters",
-          "range": "1.0",
-          "to": "in.Documents"
         },
         {
           "name": "transaction.within",
