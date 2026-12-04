@@ -13,10 +13,6 @@ import (
 	"go.mongodb.org/mongo-driver/v2/x/mongo/driver/drivertest"
 )
 
-type monitoredDB struct{ database *mongo.Database }
-
-func (d monitoredDB) Database() *mongo.Database { return d.database }
-
 func TestIdentityQueries(t *testing.T) {
 	var commands []bson.Raw
 	deployment := drivertest.NewMockDeployment()
@@ -34,7 +30,7 @@ func TestIdentityQueries(t *testing.T) {
 	}
 	defer client.Disconnect(context.Background())
 	account := principals.New(t, mongoadapters.Database{DB: client.Database("dokidoki")})
-	store := Roles{DB: monitoredDB{client.Database("dokidoki")}}
+	store := Roles{DB: mongoadapters.ForDatabase(client.Database("dokidoki")).Connection()}
 	addBatch := func(batch bson.A) {
 		deployment.AddResponses(bson.D{
 			{Key: "ok", Value: 1},

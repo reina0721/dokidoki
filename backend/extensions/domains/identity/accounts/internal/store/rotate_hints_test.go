@@ -18,7 +18,7 @@ func (c fixedWall) Now() time.Time { return c.at }
 func TestRotateHintsGenerationFailureRollsBackFlushedBatch(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
 	adapter := mongoadapters.ForDatabase(db)
-	repo := store.New(adapter, adapter)
+	repo := store.New(adapter.Connection(), adapter)
 	users := db.Collection("user-auths")
 	rows := make([]any, 201)
 	for i := range rows {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
@@ -27,7 +28,7 @@ func (s *Challenges) ReserveEmail(ctx context.Context, in store.EmailReservation
 // commits. Joining an enclosing transaction would allow SMTP before commit.
 func (s *Challenges) ReserveDelivery(ctx context.Context, in store.EmailReservationInput, now func() time.Time,
 	counts func(store.EmailChallenge, time.Time) (int, int, bool)) (*store.DeliveryReservation, error) {
-	if s == nil || s.Statements == nil || s.Tx == nil || s.DB == nil || s.DB.Database() == nil {
+	if s == nil || s.Statements == nil || s.Tx == nil || s.DB == nil || dbconn.Database(s.DB) == nil {
 		return nil, errors.New("verification delivery storage unavailable")
 	}
 	return s.reserve(ctx, in, now, counts, bson.NewObjectID())

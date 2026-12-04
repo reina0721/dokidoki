@@ -3,10 +3,11 @@ package store
 import (
 	"context"
 	"errors"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/api"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/api"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -27,7 +28,7 @@ func (s *Store) CreateInvitation(ctx context.Context, uid int64, token, code str
 		if created > cutoff {
 			return api.ErrNewAccountCooldown
 		}
-		recent := s.Database.Database().Collection(invitations).FindOne(tx, bson.M{"creatorUid": uid, "generationDateTime": bson.M{"$gt": cutoff}},
+		recent := dbconn.Database(s.Database).Collection(invitations).FindOne(tx, bson.M{"creatorUid": uid, "generationDateTime": bson.M{"$gt": cutoff}},
 			options.FindOne().SetProjection(bson.M{"_id": 1})).Err()
 		if recent == nil {
 			return api.ErrInvitationCooldown
@@ -36,7 +37,7 @@ func (s *Store) CreateInvitation(ctx context.Context, uid int64, token, code str
 			return recent
 		}
 		invite = Invitation{CreatorUID: uid, CreatorUUID: issuer, Code: code, Generated: now, Edited: now, Created: now}
-		if _, err = s.Database.Database().Collection(invitations).InsertOne(tx, invite); err != nil {
+		if _, err = dbconn.Database(s.Database).Collection(invitations).InsertOne(tx, invite); err != nil {
 			return err
 		}
 		return restore()

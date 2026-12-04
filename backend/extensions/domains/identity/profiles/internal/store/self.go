@@ -3,45 +3,36 @@ package store
 import (
 	"context"
 	"errors"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/identity"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/profile"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
-type Source interface{ Database() *mongo.Database }
-type AccountProjection interface {
-	ProfileSourceCollection() string
-	SelfProfileSource(uuid, token string) (mongo.Pipeline, bson.M)
-	BootstrapProfileSource(uid int64, hint string) (mongo.Pipeline, bson.M)
-	ReviewProfileSource(blocked bool) (mongo.Pipeline, bson.M)
-	LookupPublicProfile(context.Context, int64) (map[string]any, error)
-}
-type InvitationProjection interface{ InvitationProfileProjection() mongo.Pipeline }
+type Source = dbconn.Connection
 type AssetReferences interface {
 	Attach(ctx context.Context, owner, purpose, entity, slot, name string) error
 }
 type Profiles struct {
-	References  AssetReferences
-	Tx          transaction.Transactor
-	Clock       clock.Source
-	Adapter     Documents
-	Database    Source
-	Accounts    identity.Accounts
-	Blocking    identity.Blocking
-	Following   identity.Following
-	AuthFields  AccountProjection
-	Invitations InvitationProjection
+	References AssetReferences
+	Tx         transaction.Transactor
+	Clock      clock.Source
+
+	Database  Source
+	Accounts  identity.Accounts
+	Blocking  identity.Blocking
+	Following identity.Following
 }
 
 func (p *Profiles) accounts() *mongo.Collection {
-	return p.Adapter.Documents(p.Database.Database(), p.AuthFields.ProfileSourceCollection(), options.Collection().SetReadPreference(readpref.Primary()))
+	return (dbconn.Adapters{}).Documents(dbconn.Database(p.Database), profileAccountCollection, options.Collection().SetReadPreference(readpref.Primary()))
 }
 
 func profileProjection(names string) bson.M {
@@ -69,7 +60,7 @@ func oneProfile(result *mongo.SingleResult) (profile.Fields, error) {
 }
 
 func (p *Profiles) profileRows(ctx context.Context, c *mongo.Collection, pipeline bson.A) ([]profile.Fields, error) {
-	return p.Adapter.AggregateRows(ctx, c, pipeline, p.Adapter.SimpleCollation())
+	return (dbconn.Adapters{}).AggregateRows(ctx, c, pipeline, (dbconn.Adapters{}).SimpleCollation())
 }
 
 const profileBasic = "username userNickname avatar userBannerImage signature"
@@ -91,7 +82,7 @@ func (p *Profiles) privateProfile(ctx context.Context, source mongo.Pipeline, pr
 		stages = append(stages, joinProfile("user-settings", "UUID", "settings", true)...)
 		profileFrom(project, "settings", profileUI)
 	} else {
-		for _, stage := range p.Invitations.InvitationProfileProjection() {
+		for _, stage := range invitationProfileProjection() {
 			stages = append(stages, stage)
 		}
 		project["invitationCode"] = "$invitation.invitationCode"
@@ -114,7 +105,7 @@ func (p *Profiles) Self(ctx context.Context, uuid, token string) (profile.Fields
 	if uuid == "" || token == "" {
 		return nil, errors.Join(profile.ErrMissing, mongo.ErrNoDocuments)
 	}
-	stages, fields := p.AuthFields.SelfProfileSource(uuid, token)
+	stages, fields := selfProfileSource(uuid, token)
 	return p.privateProfile(ctx, stages, fields, false)
 }
 
@@ -122,6 +113,6 @@ func (p *Profiles) Bootstrap(ctx context.Context, uid int64, hint string) (profi
 	if uid < 0 || uid > (1<<53-1) || hint == "" {
 		return nil, errors.Join(profile.ErrMissing, mongo.ErrNoDocuments)
 	}
-	stages, fields := p.AuthFields.BootstrapProfileSource(uid, hint)
+	stages, fields := bootstrapProfileSource(uid, hint)
 	return p.privateProfile(ctx, stages, fields, true)
 }

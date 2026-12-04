@@ -19,7 +19,7 @@ import (
 func TestRestartReviewAndLateSMTPFactsAreFenced(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	adapter := mongoadapters.ForDatabase(db)
-	l := New(adapter)
+	l := New(adapter.Connection())
 	if err := l.Prepare(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +31,7 @@ func TestRestartReviewAndLateSMTPFactsAreFenced(t *testing.T) {
 	if err := adapter.Within(ctx, func(tx context.Context) error { return l.Reserve(tx, db, id, false, expected) }); err != nil {
 		t.Fatal(err)
 	}
-	restarted := New(adapter)
+	restarted := New(adapter.Connection())
 	get := func(want int) []Item {
 		t.Helper()
 		items, err := restarted.Pending(ctx, expected, "")
@@ -120,7 +120,7 @@ func TestRestartReviewAndLateSMTPFactsAreFenced(t *testing.T) {
 
 func TestReviewPagesHaveStableOrderAndOnlyFixedFields(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
-	l := New(mongoadapters.ForDatabase(db))
+	l := New(mongoadapters.ForDatabase(db).Connection())
 	if err := l.Prepare(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +188,7 @@ func TestPreparePreservesExistingScanIndexAndRejectsUnapprovedExpiry(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := New(mongoadapters.ForDatabase(db))
+	l := New(mongoadapters.ForDatabase(db).Connection())
 	if err = l.Prepare(ctx); err != nil {
 		t.Fatal(err)
 	}

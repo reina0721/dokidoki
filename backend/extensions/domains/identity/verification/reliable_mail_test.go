@@ -75,7 +75,11 @@ func newReceiptFixture(t *testing.T, reliable bool, mailer api.Mailer) *receiptF
 		t.Fatal(err)
 	}
 	account := &verificationtest.Account{UUID: "bound-owner", Token: "verified-session", Email: "bound@example.test", Method: "email"}
-	runtime, err := RegisterRuntime(Settings{}, adapter, adapter, account)
+	factors, err := BindFactorStorage(FactorStorageInputs{Database: adapter.Connection(), Transactions: adapter, Factors: account})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime, err := BindRuntimeClock(RuntimeInputs{Repository: factors})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,16 +96,16 @@ func newReceiptFixture(t *testing.T, reliable bool, mailer api.Mailer) *receiptF
 	}
 	var sender *Sender
 	if reliable {
-		statements, err := RegisterDeliveryStatements(adapter)
+		delivery, err := BindDeliveryStore(MailStorageInputs{Database: adapter.Connection(), Transactions: adapter})
 		if err != nil {
 			t.Fatal(err)
 		}
-		sender, err = BindReliableMail(units, MailSettings{}, runtime, templates, mailer, nil, nil, statements)
+		sender, err = BindMailSender(MailInputs{Units: units, Runtime: runtime, Templates: templates, Mailer: legacyDelivery(mailer, true), Storage: delivery})
 		if err != nil {
 			t.Fatal(err)
 		}
 	} else {
-		sender, err = BindMailWait(units, MailSettings{}, runtime, templates, mailer, nil, nil)
+		sender, err = BindMail(units, MailSettings{}, runtime, templates, mailer, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -1,48 +1,30 @@
-//go:build !dokidoki_independent_store
-
 package profiles
 
 import (
-	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
-	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/identity"
-
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/store"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 )
 
-type Database = store.Source
+type Connection = dbconn.Connection
 
-func RegisterSeed(database Database) (result api.Registration, err error) {
+func RegisterSeed(database Connection) (result api.Registration, err error) {
 	return store.Registration{Database: database}, nil
 }
 
-func RegisterNames(database Database) (result api.Names, err error) {
+func RegisterNames(database Connection) (result api.Names, err error) {
 	return store.Names{Database: database}, nil
 }
 
 type ReadInputs struct {
-	Database  Database
-	Documents Documents
+	Database Connection
 }
 
-func RegisterRelationshipPrivacy(database Database) (result api.RelationshipPrivacy, err error) {
+func RegisterRelationshipPrivacy(database Connection) (result api.RelationshipPrivacy, err error) {
 	return store.RelationshipPrivacy{Database: database}, nil
 }
 
-type Documents = store.Documents
 type Accounts = identity.Accounts
-type Bootstrap = identity.Bootstrap
 type Blocking = identity.Blocking
 type Following = identity.Following
-type AccountProjection = store.AccountProjection
-type InvitationProjection = store.InvitationProjection
-type Decisions = httpapi.Decisions
-type Cookies = httpapi.Cookies
-type JSON = httpapi.JSON
-
-func RegisterHTTP(out transport.Routes, database Database, documents Documents, subjects Accounts, hints Bootstrap, blocking Blocking, following Following, accounts AccountProjection, invitations InvitationProjection, decisions Decisions, cookies Cookies, codec JSON, names api.Names) error {
-	records := &store.Profiles{Database: database, Adapter: documents, Accounts: subjects, Blocking: blocking, Following: following, AuthFields: accounts, Invitations: invitations}
-	in := RouteInputs{Routes: out, Operations: records, Subjects: subjects, Bootstrap: hints, Decisions: decisions, Cookies: cookies, JSON: codec, Names: names}
-	return handlers(in, store.Composite{Records: records}).Register(out)
-}

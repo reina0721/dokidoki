@@ -2,11 +2,11 @@ package session
 
 import (
 	"context"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/security"
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/security"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/store"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
@@ -29,7 +29,7 @@ func TestLogoutAuditRequiresCommittedSessionMatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	capture := new(auditCapture)
-	s := Accounts{Store: store.New(mongoadapters.ForDatabase(db), nil), Audit: capture}
+	s := Accounts{Store: store.New(mongoadapters.ForDatabase(db).Connection(), nil), Audit: capture}
 	for _, tc := range []struct {
 		token string
 		want  audit.Outcome

@@ -5,19 +5,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-type testDatabase struct{ db *mongo.Database }
-
-func (d testDatabase) Database() *mongo.Database { return d.db }
-
 func TestProfileSeedUsesTheRegistrationTransaction(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
-	seed := Registration{Database: testDatabase{db}}
+	seed := Registration{Database: mongoadapters.ForDatabase(db).Connection()}
 	if err := seed.Seed(ctx, "outside", 1, "outside", nil, 100); err == nil {
 		t.Fatal("accepted a profile write outside registration")
 	}

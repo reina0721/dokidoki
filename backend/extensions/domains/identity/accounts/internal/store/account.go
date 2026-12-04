@@ -3,13 +3,15 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
+
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
-	"strings"
 )
 
 type document struct {
@@ -29,7 +31,7 @@ type document struct {
 	Version         int      `bson:"__v" json:"-"`
 }
 
-type Database interface{ Database() *mongo.Database }
+type Database = dbconn.Connection
 
 type Store struct {
 	db Database
@@ -40,7 +42,7 @@ func New(db Database, tx transaction.Transactor) *Store {
 	return &Store{db: db, tx: tx}
 }
 func (s *Store) accounts() *mongo.Collection {
-	return s.db.Database().Collection("user-auths", options.Collection().SetReadPreference(readpref.Primary()))
+	return dbconn.Database(s.db).Collection("user-auths", options.Collection().SetReadPreference(readpref.Primary()))
 }
 
 func (s *Store) EmailExists(ctx context.Context, email string) (bool, error) {
@@ -74,7 +76,7 @@ func (s *Store) NextUID(ctx context.Context) (int64, error) {
 		UID int64 `bson:"sequenceValue"`
 	}
 	opts := options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)
-	err := s.db.Database().Collection("sequence-values").FindOneAndUpdate(ctx,
+	err := dbconn.Database(s.db).Collection("sequence-values").FindOneAndUpdate(ctx,
 		bson.M{"_id": "user"}, bson.M{"$inc": bson.M{"sequenceValue": 1}}, opts).Decode(&next)
 	return next.UID, err
 }

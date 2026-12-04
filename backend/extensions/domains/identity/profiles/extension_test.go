@@ -1,5 +1,3 @@
-//go:build !dokidoki_independent_store
-
 package profiles
 
 import (
@@ -32,7 +30,10 @@ func (r *routeCapture) AddRoute(v transport.Route) error {
 func TestBindingContributesEachOperationWithoutReadingStorage(t *testing.T) {
 	out := &routeCapture{seen: map[string]bool{}}
 	bind := func() error {
-		return RegisterHTTP(out, nil, nil, nil, nil, nil, nil, nil, nil, deferredGuard{}, nil, nil, nil)
+		if err := BindRoutes(RouteInputs{Routes: out, Decisions: deferredGuard{}}); err != nil {
+			return err
+		}
+		return BindViewRoutes(ViewInputs{Routes: out, Decisions: deferredGuard{}})
 	}
 	if err := bind(); err != nil || len(out.seen) != 14 {
 		t.Fatalf("operations %v, error %v", out.seen, err)

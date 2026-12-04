@@ -3,16 +3,17 @@ package store
 import (
 	"context"
 	"errors"
+	"testing"
+
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
-	"testing"
 )
 
 func TestSenderAndUploaderReturnFactsWithoutNativeNoRow(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	adapter := mongoadapters.ForDatabase(db)
-	p := SenderFacts{Database: adapter, Adapter: adapter}
+	p := SenderFacts{Database: adapter.Connection()}
 	if row, err := p.CommentSender(ctx, 7); row != nil || err != nil {
 		t.Fatal(row, err)
 	}

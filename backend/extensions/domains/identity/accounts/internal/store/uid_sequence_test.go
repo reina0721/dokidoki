@@ -13,7 +13,7 @@ import (
 func TestUIDAllocatorsShareOneCounterInTheirTransactions(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	source := mongoadapters.ForDatabase(db)
-	stores := []*Store{New(source, source), New(source, source)}
+	stores := []*Store{New(source.Connection(), source), New(source.Connection(), source)}
 	rollback := errors.New("undo")
 	if _, err := db.Collection("user-auths").InsertOne(ctx, bson.M{"uid": int64(900)}); err != nil {
 		t.Fatal(err)

@@ -1,5 +1,3 @@
-//go:build !dokidoki_independent_store
-
 package profiles
 
 import (
@@ -10,19 +8,17 @@ import (
 )
 
 type CompositeInputs struct {
-	Database  store.Source
-	Documents store.Documents
+	Database Connection
 }
 
 func BindComposite(in CompositeInputs) (result api.Composite, err error) {
-	return store.Composite{Records: store.NewProfileReads(&store.Profiles{Database: in.Database, Adapter: in.Documents})}, nil
+	return store.Composite{Records: &store.Profiles{Database: in.Database}}, nil
 }
 
 type OperationInputs struct {
 	References   store.AssetReferences
 	Transactions transaction.Transactor
-	Database     store.Source
-	Documents    store.Documents
+	Database     Connection
 	Subjects     Accounts
 	Blocking     Blocking
 	Following    Following
@@ -30,7 +26,7 @@ type OperationInputs struct {
 }
 
 func BindOperations(in OperationInputs) (result Operations, err error) {
-	return struct{ Operations }{store.NewProfileReads(&store.Profiles{References: in.References, Tx: in.Transactions, Clock: in.Clock, Database: in.Database, Adapter: in.Documents, Accounts: in.Subjects, Blocking: in.Blocking, Following: in.Following})}, nil
+	return struct{ Operations }{&store.Profiles{References: in.References, Tx: in.Transactions, Clock: in.Clock, Database: in.Database, Accounts: in.Subjects, Blocking: in.Blocking, Following: in.Following}}, nil
 }
 
 type senderView interface{ api.CommentSender }
@@ -41,6 +37,6 @@ type PublicOutputs struct {
 }
 
 func BindPublic(in ReadInputs) (out PublicOutputs, err error) {
-	p := store.SenderFacts{Database: in.Database, Adapter: in.Documents}
+	p := store.SenderFacts{Database: in.Database}
 	return PublicOutputs{struct{ senderView }{p}, struct{ api.UploaderCheck }{p}}, nil
 }

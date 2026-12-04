@@ -33,7 +33,7 @@ func TestProofResponseNeverReadsUsedExpiredOrUnrelatedFields(t *testing.T) {
 		}
 	}}
 	ctx, db := mongotest.MongoDatabaseWithMonitor(t, 0, monitor)
-	s := Challenges{DB: mongoadapters.ForDatabase(db)}
+	s := Challenges{DB: mongoadapters.ForDatabase(db).Connection()}
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	for _, bound := range []bool{false, true} {
 		col, key := s.challenges(bound)

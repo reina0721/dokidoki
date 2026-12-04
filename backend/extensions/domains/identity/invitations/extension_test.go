@@ -1,7 +1,6 @@
 package invitations
 
 import (
-	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -36,5 +35,4 @@ func TestInvitationContributesOnlyItsUniqueKeyInLegacyGroup(t *testing.T) {
 	}
 }
 
-// The original embedding signature remains available to callers with default sources.
-var _ func(transport.Routes, Dependencies) error = RegisterHTTP
+var _ func(HTTPInputs) error = BindSources

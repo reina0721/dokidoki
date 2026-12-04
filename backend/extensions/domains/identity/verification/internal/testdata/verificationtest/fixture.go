@@ -16,6 +16,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/mongo/factor"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/proof"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
@@ -28,7 +29,7 @@ type Fixture struct {
 }
 
 type backend interface {
-	Database() *mongo.Database
+	Connection() dbconn.Connection
 	Within(context.Context, func(context.Context) error) error
 	store.Indexes
 }
@@ -41,7 +42,7 @@ func New[T backend](t *testing.T, adapt func(*mongo.Database) T) (*Fixture, *mon
 		t.Fatal(err)
 	}
 	account := &Account{}
-	r := factor.New(mongoFixture, mongoFixture, account)
+	r := factor.New(mongoFixture.Connection(), mongoFixture, account)
 	p := proof.New(r, settings.Verification{})
 	capture := &MailCapture{}
 	m := &email.Sender{Service: p, Challenges: r, Mailer: capture, Templates: mailcopy.New()}

@@ -1,5 +1,3 @@
-//go:build !dokidoki_independent_store
-
 package verification
 
 import (
@@ -9,26 +7,25 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/mongo/factor"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/mongo/statement"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 )
 
 type AccountState = store.Accounts
-type Database = store.Database
+type Connection = dbconn.Connection
 
 type FactorStorageInputs struct {
-	Database     Database
+	Database     Connection
 	Transactions transaction.Transactor
 	Factors      AccountState
+	Waiter       clock.Waiter
 }
 
 func BindFactorStorage(in FactorStorageInputs) (repo api.FactorStorage, err error) {
-	return factor.New(in.Database, in.Transactions, in.Factors), nil
-}
-func RegisterRuntime(cfg Settings, db Database, tx transaction.Transactor, accounts AccountState) (*Runtime, error) {
-	return BindRuntimeClock(RuntimeInputs{Settings: cfg, Repository: factor.New(db, tx, accounts)})
+	return factor.New(in.Database, in.Transactions, in.Factors).WithDelivery(in.Waiter, nil), nil
 }
 
 type MailStorageInputs struct {
-	Database     Database
+	Database     Connection
 	Transactions transaction.Transactor
 	Waiter       clock.Waiter
 }

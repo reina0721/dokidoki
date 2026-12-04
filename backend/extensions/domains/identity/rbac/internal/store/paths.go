@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -12,7 +13,7 @@ import (
 func (r *RBAC) CreatePath(ctx context.Context, path RBACPath) (RBACPath, error) {
 	version := 0
 	path.Version = &version
-	_, err := r.DB.Database().Collection(rbacPaths).InsertOne(ctx, path)
+	_, err := dbconn.Database(r.DB).Collection(rbacPaths).InsertOne(ctx, path)
 	path.Version = nil // Creation returns the public projection, while lists include stored metadata.
 	return path, err
 }
@@ -25,12 +26,12 @@ func (r *RBAC) DeletePath(ctx context.Context, path string) error {
 func (r *RBAC) DeletePathMatched(ctx context.Context, path string) (bool, error) {
 	var matched bool
 	err := r.Tx.Within(ctx, func(tx context.Context) error {
-		res, err := r.DB.Database().Collection(rbacPaths).DeleteOne(tx, bson.M{"apiPath": path})
+		res, err := dbconn.Database(r.DB).Collection(rbacPaths).DeleteOne(tx, bson.M{"apiPath": path})
 		if err != nil {
 			return err
 		}
 		matched = res.DeletedCount > 0
-		err = r.DB.Database().Collection(rbacRoles).FindOne(tx, bson.M{"apiPathPermissions": path}, options.FindOne().SetProjection(bson.M{"_id": 1})).Err()
+		err = dbconn.Database(r.DB).Collection(rbacRoles).FindOne(tx, bson.M{"apiPathPermissions": path}, options.FindOne().SetProjection(bson.M{"_id": 1})).Err()
 		if errors.Is(err, mongo.ErrNoDocuments) {
 			return nil
 		}

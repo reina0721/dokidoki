@@ -11,6 +11,7 @@ import (
 	"time"
 
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	settings "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 )
@@ -88,7 +89,7 @@ func TestMailExpiryWarningsAtStartup(t *testing.T) {
 				log = slog.New(slog.NewJSONHandler(&buf, nil))
 			}
 			cfg := Settings{Email: settings.CodeLimits{TTL: tc.generalTTL}, FactorEmail: settings.CodeLimits{TTL: tc.factorTTL}}
-			p, err := RegisterRuntime(cfg, nil, nil, nil)
+			p, err := BindRuntimeClock(RuntimeInputs{Settings: cfg, Repository: struct{ api.FactorStorage }{}})
 			if err != nil {
 				t.Fatal(err)
 			}

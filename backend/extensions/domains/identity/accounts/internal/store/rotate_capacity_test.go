@@ -62,7 +62,7 @@ func TestHintRotationBoundedBatchesAndCancellation(t *testing.T) {
 	}}
 	ctx, db := mongotest.MongoDatabaseWithMonitor(t, 30*time.Second, monitor)
 	adapter := mongoadapters.ForDatabase(db)
-	repo := store.New(adapter, adapter)
+	repo := store.New(adapter.Connection(), adapter)
 	coll := db.Collection("user-auths")
 	rows := make([]bson.M, n)
 	for i := range rows {
@@ -144,7 +144,7 @@ func TestHintRotationUsesCollectionFindAndUpdateOnly(t *testing.T) {
 		pwd := rand.Text()
 		run(bson.D{{Key: "createUser", Value: tc.user}, {Key: "pwd", Value: pwd}, {Key: "roles", Value: bson.A{bson.M{"role": tc.role, "db": name}}}})
 		a := mongoadapters.ForDatabase(rs.Client(t, name, tc.user, pwd).Database(name))
-		repo := store.New(a, a)
+		repo := store.New(a.Connection(), a)
 		got, err := repo.RotateHintsWith(ctx, func() (string, error) { return "updated", nil }, fixedWall{time.UnixMilli(3)})
 		if !tc.allowed {
 			var server mongo.ServerError

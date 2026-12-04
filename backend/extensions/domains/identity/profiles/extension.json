@@ -35,7 +35,7 @@
       "requires": [
         {
           "to": "database",
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0"
         }
       ]
@@ -53,7 +53,7 @@
       "requires": [
         {
           "to": "database",
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0"
         }
       ]
@@ -64,7 +64,7 @@
       "requires": [
         {
           "to": "database",
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0"
         }
       ],
@@ -197,14 +197,9 @@
       ],
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0",
           "to": "in.Database"
-        },
-        {
-          "name": "mongo.adapters",
-          "range": "1.0",
-          "to": "in.Documents"
         }
       ]
     },
@@ -220,14 +215,9 @@
       ],
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0",
           "to": "in.Database"
-        },
-        {
-          "name": "mongo.adapters",
-          "range": "1.0",
-          "to": "in.Documents"
         },
         {
           "name": "accounts.subject",
@@ -278,14 +268,9 @@
       ],
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0",
           "to": "in.Database"
-        },
-        {
-          "name": "mongo.adapters",
-          "range": "1.0",
-          "to": "in.Documents"
         }
       ]
     },
@@ -347,7 +332,7 @@
       "register": "BindAssetInspection",
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0",
           "to": "db"
         }

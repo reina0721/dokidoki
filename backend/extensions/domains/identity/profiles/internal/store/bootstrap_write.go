@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/profile"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
@@ -15,7 +16,7 @@ func (Registration) NormalizeUsername(name string) string { return profile.Norma
 
 // Seed writes the two profile documents on the transaction opened by registration.
 func (s Registration) Seed(tx context.Context, uuid string, uid int64, username string, nickname *string, created int64) error {
-	db := s.Database.Database()
+	db := dbconn.Database(s.Database)
 	session := mongo.SessionFromContext(tx)
 	if db == nil || session == nil || !session.TransactionRunning() || session.Client() != db.Client() {
 		return errors.New("profile initialization requires the registration transaction")

@@ -241,7 +241,7 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 		{"domains.rbac.path-proof", "rbac.path@1", "domains.rbac.path"},
 		{"domains.rbac.path", "rbac.effective-paths@1", "domains.rbac.effective-paths"},
 		{"domains.rbac.http", "rbac.repository@1", "domains.rbac.repository"},
-		{"domains.videos.publication", "mongo.database@1", "system.mongo.pool"},
+		{"domains.videos.publication", "database.connection@1", "system.mongo.pool"},
 		{"domains.videos.management-http", "videos.index-intents@1", "domains.videos.index-intents"},
 		{"domains.videos.index-preparation", "video-search.projection@1", "integrations.videosearch.index"},
 		{"domains.probes.require-writer", "storage.write-readiness@1", "system.mongo.readiness"},
@@ -359,7 +359,7 @@ func TestFullPrimitiveConsumers(t *testing.T) {
 			"system.auditstore.sink",
 		}},
 		{"time.wait@1", "system.primitives.clock", []string{
-			"domains.verification.committed-delivery",
+			"domains.verification.committed-delivery", "domains.verification.factor-storage",
 		}},
 	} {
 		var actual []string

@@ -1,20 +1,20 @@
 package store
 
 import (
+	"testing"
+
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
-	"testing"
 )
 
 func TestAccountProjectionsBoundEachReadToItsDeclaredFields(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	adapter := mongoadapters.ForDatabase(db)
-	reader := NewProfileReads(&Profiles{Database: adapter, Adapter: adapter})
-	accounts := reader.AuthFields
+	reader := &Profiles{Database: adapter.Connection()}
 	uid := int64(7)
-	collection := accounts.ProfileSourceCollection()
+	collection := profileAccountCollection
 	_, err := db.Collection(collection).InsertOne(ctx, bson.M{
 		"UUID": "actor", "uid": uid, "token": "session", "email": nil, "emailLowerCase": "member@example.test",
 		"passwordHashHash": "stored", "userDataBootstrapHint": "hint", "roles": bson.A{"blocked"}, "totalCount": 3,
@@ -49,20 +49,20 @@ func TestAccountProjectionsBoundEachReadToItsDeclaredFields(t *testing.T) {
 		}
 		return rows[0]
 	}
-	self, fields := accounts.SelfProfileSource("actor", "session")
+	self, fields := selfProfileSource("actor", "session")
 	check("self source", query(self), "_id", "uid", "UUID", "email", "roles", "userDataBootstrapHint")
 	selfRow := query(append(self, bson.D{{Key: "$project", Value: fields}}))
 	check("self result", selfRow, "_id", "uid", "uuid", "email", "roles", "userDataBootstrapHint")
 	if selfRow["email"] != nil || selfRow["uuid"] != "actor" {
 		t.Fatal("private profile lost explicit null or UUID alias")
 	}
-	bootstrap, fields := accounts.BootstrapProfileSource(uid, "hint")
+	bootstrap, fields := bootstrapProfileSource(uid, "hint")
 	check("bootstrap", query(append(bootstrap, bson.D{{Key: "$project", Value: fields}})), "_id", "uid", "uuid", "roles", "userDataBootstrapHint")
 	for _, blocked := range []bool{false, true} {
-		reviews, fields := accounts.ReviewProfileSource(blocked)
+		reviews, fields := reviewProfileSource(blocked)
 		check("review", query(append(reviews, bson.D{{Key: "$project", Value: fields}})), "_id", "uid", "UUID", "email", "roles", "totalCount")
 	}
-	public, err := accounts.LookupPublicProfile(ctx, uid)
+	public, err := reader.lookupPublicProfile(ctx, uid)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,6 @@ func TestAccountProjectionsBoundEachReadToItsDeclaredFields(t *testing.T) {
 
 func TestInvitationProfileJoinOnlyExposesCodeAndPreservesMissingRow(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
-	s := sources{}
 	profiles := db.Collection("fixture-profiles")
 	if _, err := profiles.InsertMany(ctx, []bson.M{{"UUID": "assignee"}, {"UUID": "missing"}}); err != nil {
 		t.Fatal(err)
@@ -81,7 +80,7 @@ func TestInvitationProfileJoinOnlyExposesCodeAndPreservesMissingRow(t *testing.T
 	}); err != nil {
 		t.Fatal(err)
 	}
-	cursor, err := profiles.Aggregate(ctx, s.InvitationProfileProjection())
+	cursor, err := profiles.Aggregate(ctx, invitationProfileProjection())
 	if err != nil {
 		t.Fatal(err)
 	}

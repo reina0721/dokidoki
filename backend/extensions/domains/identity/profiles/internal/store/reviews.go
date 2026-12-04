@@ -7,19 +7,20 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/profile"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/review"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 func (p *Profiles) Reviews(ctx context.Context, q review.Query) ([]profile.Fields, int64, error) {
-	source, fields := p.AuthFields.ReviewProfileSource(q.BlockedOnly)
+	source, fields := reviewProfileSource(q.BlockedOnly)
 	base := accountStages(source)
 	base = append(base, joinProfile("user-infos", "UUID", "profile", true)...)
 	countPipeline := append(bson.A{}, base...)
 	rowsPipeline := append(bson.A{}, base...)
 	profileFrom(fields, "profile", "username userNickname")
 	if !q.BlockedOnly {
-		for _, stage := range p.Invitations.InvitationProfileProjection() {
+		for _, stage := range invitationProfileProjection() {
 			rowsPipeline = append(rowsPipeline, stage)
 		}
 		fields["invitationCode"] = "$invitation.invitationCode"
@@ -59,7 +60,7 @@ func (p *Profiles) Reviews(ctx context.Context, q review.Query) ([]profile.Field
 }
 
 func (p *Profiles) Approve(ctx context.Context, uuid string) error {
-	res, err := p.Database.Database().Collection("user-infos").UpdateOne(ctx, bson.M{"UUID": uuid}, bson.M{"$set": bson.M{"isUpdatedAfterReview": false, "editDateTime": clock.Now(p.Clock).UnixMilli()}})
+	res, err := dbconn.Database(p.Database).Collection("user-infos").UpdateOne(ctx, bson.M{"UUID": uuid}, bson.M{"$set": bson.M{"isUpdatedAfterReview": false, "editDateTime": clock.Now(p.Clock).UnixMilli()}})
 	if err == nil && res.MatchedCount == 0 {
 		return errors.Join(profile.ErrMissing, mongo.ErrNoDocuments)
 	}

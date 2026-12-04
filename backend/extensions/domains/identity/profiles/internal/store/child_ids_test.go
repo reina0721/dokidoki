@@ -1,16 +1,17 @@
 package store
 
 import (
+	"testing"
+
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
-	"testing"
 )
 
 func TestStoredChildIDsPreserveProvidedGenerateAndAdminOmission(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	source := mongoadapters.ForDatabase(db)
-	p := &Profiles{Database: source, Adapter: source}
+	p := &Profiles{Database: source.Connection()}
 	const hex = "ABCDEF0123456789ABCDEF01"
 	explicit, err := bson.ObjectIDFromHex(hex)
 	if err != nil {

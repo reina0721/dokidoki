@@ -5,18 +5,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
-type testPool struct{ db *mongo.Database }
-
-func (p testPool) Database() *mongo.Database { return p.db }
-
 func TestClaimRequiresUniquePendingDeviceAndOnlyChargesChosenTicket(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
-	s := Devices{DB: testPool{db}}
+	s := Devices{DB: mongoadapters.ForDatabase(db).Connection()}
 	now := time.UnixMilli(1000000000000)
 	for _, id := range []string{"uri-one", "uri-one", "uri-two"} {
 		if err := s.SavePendingTOTP(ctx, "owner", "fixture-secret", id, now.UnixMilli()); err != nil {

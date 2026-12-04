@@ -16,7 +16,7 @@ import (
 func TestMissingAccountIsAProviderNeutralReasonAndRetainsTheNativeCause(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	native := mongoadapters.ForDatabase(db)
-	repo := store.New(native, native)
+	repo := store.New(native.Connection(), native)
 	uid := int64(42)
 	valid := api.Subject{UID: &uid}
 	err := native.Within(ctx, func(tx context.Context) error { return repo.SetRoles(tx, valid, []string{"user"}, 1) })

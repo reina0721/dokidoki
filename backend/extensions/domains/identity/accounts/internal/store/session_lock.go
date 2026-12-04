@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"errors"
+
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -31,7 +33,7 @@ func (s *Store) LockSession(ctx context.Context, uuid, token string) (int64, fun
 	if err := s.requireTransaction(ctx); err != nil {
 		return 0, nil, err
 	}
-	accounts := s.db.Database().Collection("user-auths")
+	accounts := dbconn.Database(s.db).Collection("user-auths")
 	filter := bson.M{"UUID": uuid, "token": token}
 	var previous struct {
 		UID  int64         `bson:"uid"`

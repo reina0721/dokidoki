@@ -36,7 +36,7 @@ func count(t *testing.T, col *mongo.Collection, where bson.M, want int64) {
 func TestReliableReservationAndStatementCommitOrAbortTogether(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	adapter := mongoadapters.ForDatabase(db)
-	ledger := statement.New(adapter)
+	ledger := statement.New(adapter.Connection())
 	if err := ledger.Prepare(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestReliableReservationAndStatementCommitOrAbortTogether(t *testing.T) {
 	wall := func() time.Time { return now }
 	for _, bound := range []bool{false, true} {
 		in := store.EmailReservationInput{Bound: bound, Owner: "private-owner", Email: "private@example.test", Purpose: "private-purpose", Actor: "private-actor", Code: "003781"}
-		ch := &Challenges{DB: adapter, Tx: adapter, Statements: ledger}
+		ch := &Challenges{DB: adapter.Connection(), Tx: adapter, Statements: ledger}
 		c, _ := ch.challenges(bound)
 		stmts := db.Collection(statement.Collection)
 		kind := "general"
@@ -133,7 +133,7 @@ func TestReliableReservationAndStatementCommitOrAbortTogether(t *testing.T) {
 func TestReceiptRestoreProtectsGenerationProofAttemptsAndLegacyBSON(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	adapter := mongoadapters.ForDatabase(db)
-	l := statement.New(adapter)
+	l := statement.New(adapter.Connection())
 	if err := l.Prepare(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestReceiptRestoreProtectsGenerationProofAttemptsAndLegacyBSON(t *testing.T
 		t.Fatal(err)
 	}
 	now := time.Now().UTC().Truncate(time.Millisecond)
-	ch := Challenges{DB: adapter, Tx: adapter, Statements: l}
+	ch := Challenges{DB: adapter.Connection(), Tx: adapter, Statements: l}
 	c, _ := ch.challenges(false)
 	input := store.EmailReservationInput{Owner: "history@example.test", Email: "history@example.test", Code: "001010", Purpose: "login"}
 	before, err := c.InsertOne(ctx, bson.D{{Key: "emailLowerCase", Value: input.Owner}, {Key: "email", Value: input.Email}, {Key: "verificationCreatedDate", Value: now.Add(-time.Hour).UnixMilli()}, {Key: "extraLegacyField", Value: "old-private-data"}})

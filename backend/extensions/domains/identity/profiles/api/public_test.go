@@ -13,7 +13,7 @@ import (
 func TestPublicIdentitiesRecognizeLegacyNumericUID(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	source := mongoadapters.ForDatabase(db)
-	out, err := profiles.BindPublic(profiles.ReadInputs{Database: source, Documents: source})
+	out, err := profiles.BindPublic(profiles.ReadInputs{Database: source.Connection()})
 	if err != nil {
 		t.Fatal(err)
 	}

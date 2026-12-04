@@ -1,26 +1,20 @@
-//go:build !dokidoki_independent_store
-
 package accounts
 
 import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/store"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 )
 
-func BindSubject(db Database) (subjects api.Subjects, err error) {
+func BindSubject(db Connection) (subjects api.Subjects, err error) {
 	return store.New(db, nil), nil
 }
 
-type Database = store.Database
-
-func RegisterStore(db Database, tx transaction.Transactor) (api.CredentialStore, api.Factors, api.Bootstrap, api.Roles, api.SessionLock, api.InvitationIssuer, error) {
-	result, err := BindStore(StoreInputs{Database: db, Transactions: tx})
-	return result.Credentials, result.Factors, result.Bootstrap, result.Roles, result.SessionLock, result.InvitationIssuer, err
-}
+type Connection = dbconn.Connection
 
 type StoreInputs struct {
-	Database     Database
+	Database     Connection
 	Transactions transaction.Transactor
 }
 

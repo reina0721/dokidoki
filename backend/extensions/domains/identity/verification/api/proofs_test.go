@@ -19,7 +19,11 @@ func (emailAccounts) FactorByEmail(context.Context, string) (string, string, str
 }
 
 func TestProofCapabilityUsesPrivateAccountState(t *testing.T) {
-	runtime, err := verification.RegisterRuntime(verification.Settings{}, nil, nil, emailAccounts{})
+	storage, err := verification.BindFactorStorage(verification.FactorStorageInputs{Factors: emailAccounts{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime, err := verification.BindRuntimeClock(verification.RuntimeInputs{Repository: storage})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -23,7 +23,7 @@ func repository(t *testing.T, db *mongo.Database) *RBAC {
 	t.Helper()
 	src := mongoadapters.Database{DB: db}
 	acct := principals.New(t, mongoadapters.Database{DB: db})
-	return &RBAC{DB: src, Tx: src, Grants: acct.Roles}
+	return &RBAC{DB: src.Connection(), Tx: src, Grants: acct.Roles}
 }
 func TestRBACMongoContract(t *testing.T) {
 	ctx, db := rbacTestDB(t)

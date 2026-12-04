@@ -2,10 +2,12 @@ package store
 
 import (
 	"context"
+	"time"
+
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
-	"time"
 )
 
 func rbacSearchFilter(search RBACSearch, role bool) bson.M {
@@ -69,11 +71,11 @@ func listRBAC[T any](ctx context.Context, collection *mongo.Collection, search R
 
 func (r *RBAC) ListPaths(ctx context.Context, search RBACSearch) ([]RBACPath, int64, error) {
 	join := bson.M{"from": rbacRoles, "localField": "apiPath", "foreignField": "apiPathPermissions", "as": "assigned"}
-	return listRBAC[RBACPath](ctx, r.DB.Database().Collection(rbacPaths), search, false, r.Observer, join,
+	return listRBAC[RBACPath](ctx, dbconn.Database(r.DB).Collection(rbacPaths), search, false, r.Observer, join,
 		bson.M{"$set": bson.M{"isAssignedOnce": bson.M{"$gt": bson.A{bson.M{"$size": "$assigned"}, 0}}}}, bson.M{"$unset": "assigned"})
 }
 
 func (r *RBAC) ListRoles(ctx context.Context, search RBACSearch) ([]RBACRole, int64, error) {
 	join := bson.M{"from": rbacPaths, "localField": "apiPathPermissions", "foreignField": "apiPath", "as": "apiPathList"}
-	return listRBAC[RBACRole](ctx, r.DB.Database().Collection(rbacRoles), search, true, r.Observer, join)
+	return listRBAC[RBACRole](ctx, dbconn.Database(r.DB).Collection(rbacRoles), search, true, r.Observer, join)
 }

@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"errors"
+
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/api"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
@@ -19,7 +21,7 @@ func (s *Store) Available(ctx context.Context, code string) (bool, error) {
 	return err == nil && !inv.Disabled && inv.Assignee == nil, err
 }
 func (s *Store) Claim(ctx context.Context, code string, uid int64, uuid string, at int64) (bool, error) {
-	db := s.Database.Database()
+	db := dbconn.Database(s.Database)
 	session := mongo.SessionFromContext(ctx)
 	if session == nil || !session.TransactionRunning() {
 		return false, errors.New("active invitation transaction required")

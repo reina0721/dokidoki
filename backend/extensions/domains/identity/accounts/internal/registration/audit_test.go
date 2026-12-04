@@ -9,9 +9,9 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/credentials"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 type registrationAuditFixture struct {
@@ -67,7 +67,7 @@ func TestRegistrationAuditsOnceAfterTransactionResult(t *testing.T) {
 		want audit.Outcome
 	}{
 		{"committed", nil, audit.Succeeded},
-		{"uncertain", mongo.CommandError{Labels: []string{"UnknownTransactionCommitResult"}}, audit.Unconfirmed},
+		{"uncertain", transaction.ErrCommitUnconfirmed, audit.Unconfirmed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := &registrationAuditFixture{result: tc.err}

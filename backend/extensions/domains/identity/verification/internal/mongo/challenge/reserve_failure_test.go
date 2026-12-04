@@ -41,7 +41,7 @@ func TestReserveEmailOnlyRetriesDriverDuplicateKeys(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tx := &failedTransactions{err: tc.err}
-			service := &Challenges{DB: mongoadapters.ForDatabase(db), Tx: tx}
+			service := &Challenges{DB: mongoadapters.ForDatabase(db).Connection(), Tx: tx}
 			restore, err := service.ReserveEmail(t.Context(), store.EmailReservationInput{Owner: "sample"}, time.Now, nil)
 			if restore != nil || err == nil || tx.calls != tc.calls {
 				t.Fatal("wrong retry disposition", tx.calls)
@@ -62,7 +62,7 @@ func TestDuplicateReservationWaitUsesCallingDeadline(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	calls := 0
-	s := Challenges{DB: mongoadapters.ForDatabase(db), Tx: tx, Waiter: waitFunc(func(c context.Context, d time.Duration) error {
+	s := Challenges{DB: mongoadapters.ForDatabase(db).Connection(), Tx: tx, Waiter: waitFunc(func(c context.Context, d time.Duration) error {
 		calls++
 		if c != ctx || d != time.Millisecond {
 			t.Fatal("wrong wait boundary")

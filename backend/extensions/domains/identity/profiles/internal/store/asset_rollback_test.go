@@ -31,7 +31,7 @@ func TestProfileReferenceFailureAbortsVisibleUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	failure := &failReference{err: errors.New("injected reference store failure")}
-	p := Profiles{Database: adapter, Adapter: adapter, Tx: adapter, References: failure}
+	p := Profiles{Database: adapter.Connection(), Tx: adapter, References: failure}
 	got, err := p.SaveUpdatedProfile(ctx, "actor", 17, profile.Fields{"avatar": "new", "username": "new"})
 	if !errors.Is(err, failure.err) || got != nil || !failure.sameSession {
 		t.Fatal("uncommitted command projected success", got, err)

@@ -3,9 +3,10 @@ package store
 import (
 	"context"
 	"errors"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
@@ -19,7 +20,7 @@ func (p RelationshipPrivacy) RelationshipPrivacy(ctx context.Context, uuid strin
 			Visibility string `bson:"visibilitiesType"`
 		} `bson:"userPrivaryVisibilitiesSetting"`
 	}
-	collection := p.Database.Database().Collection("user-settings", options.Collection().SetReadPreference(readpref.Primary()))
+	collection := dbconn.Database(p.Database).Collection("user-settings", options.Collection().SetReadPreference(readpref.Primary()))
 	err := collection.FindOne(ctx, bson.M{"UUID": uuid}, options.FindOne().SetProjection(bson.M{"userPrivaryVisibilitiesSetting": 1})).Decode(&settings)
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return nil, missingPrivacy{err}

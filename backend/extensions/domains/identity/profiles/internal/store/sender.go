@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"errors"
+
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -10,11 +12,10 @@ import (
 
 type SenderFacts struct {
 	Database Source
-	Adapter  Documents
 }
 
 func (p SenderFacts) CommentSender(ctx context.Context, uid int64) (map[string]any, error) {
-	row, err := oneProfile(p.Adapter.Documents(p.Database.Database(), "user-infos").FindOne(ctx, bson.M{"uid": uid}, options.FindOne().SetProjection(profileProjection("username userNickname avatar userBannerImage signature gender"))))
+	row, err := oneProfile((dbconn.Adapters{}).Documents(dbconn.Database(p.Database), "user-infos").FindOne(ctx, bson.M{"uid": uid}, options.FindOne().SetProjection(profileProjection("username userNickname avatar userBannerImage signature gender"))))
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return nil, nil
 	}
@@ -29,7 +30,7 @@ func (p SenderFacts) CommentSender(ctx context.Context, uid int64) (map[string]a
 }
 
 func (p SenderFacts) HasUploader(ctx context.Context, uuid string) (bool, error) {
-	err := p.Database.Database().Collection("user-infos").FindOne(ctx, bson.M{"UUID": uuid}, options.FindOne().SetProjection(bson.M{"_id": 1})).Err()
+	err := dbconn.Database(p.Database).Collection("user-infos").FindOne(ctx, bson.M{"UUID": uuid}, options.FindOne().SetProjection(bson.M{"_id": 1})).Err()
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return false, nil
 	}

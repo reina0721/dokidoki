@@ -2,14 +2,15 @@
 package principals
 
 import (
+	"testing"
+
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	accounts "github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
-	"testing"
 )
 
 type Backend interface {
-	accounts.Database
+	Connection() accounts.Connection
 	transaction.Transactor
 }
 
@@ -23,13 +24,13 @@ type Access struct {
 
 func New(t *testing.T, base Backend) Access {
 	t.Helper()
-	sub, err := accounts.BindSubject(base)
+	sub, err := accounts.BindSubject(base.Connection())
 	if err != nil {
 		t.Fatal(err)
 	}
-	creds, factors, _, grants, locks, _, err := accounts.RegisterStore(base, base)
+	ports, err := accounts.BindStore(accounts.StoreInputs{Database: base.Connection(), Transactions: base})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Access{Subjects: sub, SessionLock: locks, Roles: grants, Factors: factors, CredentialStore: creds}
+	return Access{Subjects: sub, SessionLock: ports.SessionLock, Roles: ports.Roles, Factors: ports.Factors, CredentialStore: ports.Credentials}
 }

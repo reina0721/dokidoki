@@ -6,6 +6,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/identifier"
+	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/event"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -29,7 +30,7 @@ func TestIdentityQueries(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer client.Disconnect(context.Background())
-	store := New(fixtureDatabase{client.Database("dokidoki")}, nil)
+	store := New(mongoadapters.ForDatabase(client.Database("dokidoki")).Connection(), nil)
 	addBatch := func(batch bson.A) {
 		deployment.AddResponses(bson.D{
 			{Key: "ok", Value: 1},
@@ -88,7 +89,3 @@ func TestIdentityQueries(t *testing.T) {
 		t.Fatal("invalid subjects triggered database queries")
 	}
 }
-
-type fixtureDatabase struct{ db *mongo.Database }
-
-func (f fixtureDatabase) Database() *mongo.Database { return f.db }

@@ -303,7 +303,7 @@
       "requires": [
         {
           "to": "db",
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0"
         }
       ],
@@ -349,7 +349,7 @@
       "requires": [
         {
           "to": "in.Database",
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0"
         },
         {
@@ -361,6 +361,13 @@
           "to": "in.Factors",
           "name": "account.factor",
           "range": "1.0"
+        },
+        {
+          "to": "in.Waiter",
+          "name": "time.wait",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local"
         }
       ],
       "provides": [
@@ -377,7 +384,7 @@
       "requires": [
         {
           "to": "in.Database",
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0"
         },
         {

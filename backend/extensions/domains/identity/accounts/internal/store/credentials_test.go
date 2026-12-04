@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
+	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -13,7 +14,7 @@ import (
 
 func TestCredentialChangesRequireTheOriginalSessionAndLoginState(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
-	s := New(fixtureDatabase{db}, nil)
+	s := New(mongoadapters.ForDatabase(db).Connection(), nil)
 	uid := int64(0)
 	previous := api.Credentials{UUID: "actor", UID: &uid, Email: "Member@example.test", EmailLower: "member@example.test", Password: "old-hash", Token: "old-token", Hint: "old-hint", Factor: "email"}
 	if _, err := s.accounts().InsertOne(ctx, document(previous)); err != nil {
@@ -72,7 +73,7 @@ func TestCredentialChangesRequireTheOriginalSessionAndLoginState(t *testing.T) {
 
 func TestConcurrentEmailAndPasswordChangesCommitOneCredentialSnapshot(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
-	store := New(fixtureDatabase{db}, nil)
+	store := New(mongoadapters.ForDatabase(db).Connection(), nil)
 	uid := int64(7)
 	original := api.Credentials{
 		UUID: "actor", UID: &uid, Email: "Actor@example.test", EmailLower: "actor@example.test",

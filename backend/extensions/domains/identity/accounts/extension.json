@@ -90,7 +90,7 @@
       "requires": [
         {
           "to": "db",
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0"
         }
       ],
@@ -108,7 +108,7 @@
       "requires": [
         {
           "to": "in.Database",
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0"
         },
         {

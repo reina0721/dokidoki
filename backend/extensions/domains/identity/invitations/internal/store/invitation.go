@@ -2,9 +2,9 @@ package store
 
 import (
 	"context"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 )
 
 type Invitation struct {
@@ -34,7 +34,7 @@ type InvitationListItem struct {
 
 const invitations = "user-invitation-codes"
 
-type Database interface{ Database() *mongo.Database }
+type Database = dbconn.Connection
 type Issuer interface {
 	LockIssuer(context.Context, int64, string) (string, int64, func() error, error)
 }

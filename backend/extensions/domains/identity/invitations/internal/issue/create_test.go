@@ -3,13 +3,14 @@ package issue
 import (
 	"context"
 	"errors"
+	"testing"
+	"time"
+
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/store"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
-	"testing"
-	"time"
 )
 
 func TestIssueRejectsMalformedIdentityBeforeQuota(t *testing.T) {
@@ -43,7 +44,7 @@ func TestInvitationGenerationUsesOriginalAlphabetAndWeeklyBoundary(t *testing.T)
 	native := mongoadapters.ForDatabase(db)
 	w := invitationWall{time.Unix(1780000000, 0)}
 	issuer := &invitationIssuer{created: w.at.Add(-7 * 24 * time.Hour).UnixMilli()}
-	s := Accounts{Store: &store.Store{Database: native, Tx: native, Issuer: issuer}, Clock: w}
+	s := Accounts{Store: &store.Store{Database: native.Connection(), Tx: native, Issuer: issuer}, Clock: w}
 	fail := true
 	draws := 0
 	s.Random = entropy.GenerateFunc(func(alphabet string, n int) (string, error) {

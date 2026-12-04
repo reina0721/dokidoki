@@ -2,19 +2,16 @@ package store
 
 import (
 	"context"
+	"testing"
+
+	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"testing"
 )
-
-type nativeDB struct{ db *mongo.Database }
-
-func (n nativeDB) Database() *mongo.Database { return n.db }
 
 func TestClaimUsesCallerTransactionAndRefusesDisallowedRows(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
-	s := Store{Database: nativeDB{db}}
+	s := Store{Database: mongoadapters.ForDatabase(db).Connection()}
 	for _, record := range []bson.M{{"invitationCode": "KIRA-0000-0001", "disabled": true}, {"invitationCode": "KIRA-0000-0002", "disabled": false, "assignee": int64(5)}} {
 		if _, err := db.Collection(invitations).InsertOne(ctx, record); err != nil {
 			t.Fatal(err)

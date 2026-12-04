@@ -3,34 +3,20 @@ package identitystorageembed_test
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
 	"slices"
 	"testing"
 	"time"
 
-	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
-	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts"
 	acct "github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification"
-	verify "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/mongo"
-)
-
-var (
-	_ func(accounts.Database, transaction.Transactor) (acct.CredentialStore, acct.Factors, acct.Bootstrap, acct.Roles, acct.SessionLock, acct.InvitationIssuer, error)                                         = accounts.RegisterStore
-	_ func(transport.Routes, invitations.Dependencies) error                                                                                                                                                   = invitations.RegisterHTTP
-	_ func(verification.Settings, verification.Database, transaction.Transactor, verification.AccountState) (*verification.Runtime, error)                                                                     = verification.RegisterRuntime
-	_ func(verification.Database) (*verification.DeliveryStatements, error)                                                                                                                                    = verification.RegisterDeliveryStatements
-	_ func(spi.UnitSink, verification.MailSettings, *verification.Runtime, *verification.Templates, verify.Mailer, *slog.Logger, clock.Waiter) (*verification.Sender, error)                                   = verification.BindMailWait
-	_ func(spi.UnitSink, verification.MailSettings, *verification.Runtime, *verification.Templates, verify.Mailer, *slog.Logger, clock.Waiter, *verification.DeliveryStatements) (*verification.Sender, error) = verification.BindReliableMail
 )
 
 type routes []string
@@ -54,23 +40,31 @@ func (wait) Wait(ctx context.Context, _ time.Duration) error { return ctx.Err() 
 func TestHistoricalIdentityEmbeddingSelectsOneAccountPoolAndReceiptMode(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, time.Minute)
 	pool := mongoadapters.ForDatabase(db)
-	_, factors, _, roles, _, _, err := accounts.RegisterStore(pool, pool)
+	account, err := accounts.BindStore(accounts.StoreInputs{Database: pool.Connection(), Transactions: pool})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err = pool.Within(ctx, func(tx context.Context) error {
-		return roles.SetRoles(tx, acct.Subject{UUID: "unknown"}, []string{"reader"}, 1)
+		return account.Roles.SetRoles(tx, acct.Subject{UUID: "unknown"}, []string{"reader"}, 1)
 	}); !acct.IsMissing(err) || !errors.Is(err, mongo.ErrNoDocuments) {
 		t.Fatal("native and semantic absence", err)
 	}
 	var paths routes
-	if err = invitations.RegisterHTTP(&paths, invitations.Dependencies{DB: pool, Tx: pool, Guard: guard{}}); err != nil {
+	repo, err := invitations.BindRepository(invitations.RepositoryInputs{Database: pool.Connection(), Transactions: pool, Issuer: account.InvitationIssuer})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = invitations.BindSources(invitations.HTTPInputs{Routes: &paths, Repository: repo, Decisions: guard{}}); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(paths, []string{"POST /user/createInvitationCode", "GET /user/myInvitationCode", "POST /user/checkInvitationCode", "GET /user/getUserByInvitationCode"}) {
 		t.Fatal(paths)
 	}
-	runtime, err := verification.RegisterRuntime(verification.Settings{}, pool, pool, factors)
+	factors, err := verification.BindFactorStorage(verification.FactorStorageInputs{Database: pool.Connection(), Transactions: pool, Factors: account.Factors, Waiter: wait{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime, err := verification.BindRuntimeClock(verification.RuntimeInputs{Repository: factors})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +73,7 @@ func TestHistoricalIdentityEmbeddingSelectsOneAccountPoolAndReceiptMode(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = verification.BindMailWait(&sink, verification.MailSettings{}, runtime, templates, nil, nil, wait{}); err != nil {
+	if _, err = verification.BindMail(&sink, verification.MailSettings{}, runtime, templates, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err = sink.Init(ctx, nil, nil); err != nil {
@@ -93,11 +87,15 @@ func TestHistoricalIdentityEmbeddingSelectsOneAccountPoolAndReceiptMode(t *testi
 		}
 	}
 	haveReceipts(false)
-	ledger, err := verification.RegisterDeliveryStatements(pool)
+	ledger, err := verification.BindReceiptReview(pool.Connection())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = verification.BindReliableMail(&sink, verification.MailSettings{}, runtime, templates, nil, nil, wait{}, ledger); err != nil {
+	delivery, err := verification.BindDeliveryStore(verification.MailStorageInputs{Database: pool.Connection(), Transactions: pool, Waiter: wait{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = verification.BindMailSender(verification.MailInputs{Units: &sink, Runtime: runtime, Templates: templates, Storage: delivery}); err != nil {
 		t.Fatal(err)
 	}
 	if err = sink.Init(ctx, nil, nil); err != nil {
