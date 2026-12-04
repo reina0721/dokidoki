@@ -57,10 +57,3 @@ func BindPasswords(in PasswordInputs) (result *Passwords, err error) {
 	}
 	return &Passwords{work: work}, nil
 }
-
-func RegisterPasswords(cfg PasswordSettings, observer telemetry.Observer) (*Passwords, error) {
-	return BindPasswords(PasswordInputs{
-		Settings: cfg,
-		Observer: observer,
-	})
-}

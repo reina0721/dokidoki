@@ -5,7 +5,7 @@ import (
 	"context"
 	"errors"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/mongo/statement"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	"testing"
 	"time"
 )
@@ -38,11 +38,11 @@ func TestAcknowledgementRequiresBoundRevisionAndReadCutoff(t *testing.T) {
 }
 
 type listed struct {
-	rows []statement.Item
+	rows []api.Receipt
 	err  error
 }
 
-func (l listed) Pending(context.Context, time.Time, string) ([]statement.Item, error) {
+func (l listed) Pending(context.Context, time.Time, string) ([]api.Receipt, error) {
 	return l.rows, l.err
 }
 func (listed) Acknowledge(context.Context, string, time.Time, int64) (bool, error) {
@@ -51,7 +51,7 @@ func (listed) Acknowledge(context.Context, string, time.Time, int64) (bool, erro
 
 func TestListWireOwnsReceiptKeysAndEmptyList(t *testing.T) {
 	stamp := time.Date(2025, 1, 1, 1, 2, 3, 123456000, time.UTC)
-	item := statement.Item{ID: "a", Kind: "factor", Outcome: "reserved", Restoration: "pending", ReservedAt: stamp, Revision: 3}
+	item := api.Receipt{ID: "a", Kind: "factor", Outcome: "reserved", Restoration: "pending", ReservedAt: stamp, Revision: 3}
 	const header = `{"action":"list","before":"2025-01-01T01:02:03.123456Z",`
 	for _, tt := range []struct {
 		name   string
@@ -59,7 +59,7 @@ func TestListWireOwnsReceiptKeysAndEmptyList(t *testing.T) {
 		body   string
 		failed bool
 	}{
-		{"one", listed{rows: []statement.Item{item}}, header + `"items":[{"id":"a","kind":"factor","outcome":"reserved","restoration":"pending","reservedAt":"2025-01-01T01:02:03.123456Z","revision":3}]}`, false},
+		{"one", listed{rows: []api.Receipt{item}}, header + `"items":[{"id":"a","kind":"factor","outcome":"reserved","restoration":"pending","reservedAt":"2025-01-01T01:02:03.123456Z","revision":3}]}`, false},
 		{"empty", listed{}, header + `"items":[]}`, false},
 		{"failure", listed{err: errors.New("private")}, header + `"failure":"operation_failed"}`, true},
 	} {

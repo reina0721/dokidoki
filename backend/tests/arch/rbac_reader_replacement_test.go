@@ -26,32 +26,25 @@ func TestEffectiveRoleReadReplacesMongoWithoutCachingRevocations(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeRemovalFile(t, filepath.Join(f.dir, "cmd", shape, "main.go"), bytes.ReplaceAll(raw, []byte("/catalog/testshape"), []byte("/catalog/"+shape)))
-	const tag = "dokidoki_independent_store"
 	build := func(name string, alt bool) string {
 		chosen := []string{"system.config.source", "system.telemetry.logger", "system.http.accept", "platform.webpolicy.json", "platform.sessionguard", "domains.rbac.path", "domains.rbac.path-proof", "domains.stagingsecrets.http", "domains.rbacfixture.access"}
-		flags := []string{}
 		if !alt {
 			requireMissingStoreBeforeIO(t, f, shape, chosen, "domains.rbac.path", "rbac.effective-paths")
 		}
 		if alt {
 			chosen = append(chosen, "domains.rbacfixture.file")
-			flags = append(flags, "-tags", tag)
 		} else {
-			chosen = append(chosen, "system.mongo.pool", "domains.rbac.effective-paths")
+			chosen = append(chosen, "system.mongo.pool", "system.mongo.adapters", "domains.accounts.adapter.mongo.store", "domains.accounts.adapter.mongo.read-exports", "domains.rbac.adapter.mongo.effective-paths")
 		}
 		writeRemovalProfile(f, shape, chosen)
 		for _, mode := range []string{"generate", "check"} {
-			f.command(mode+" "+shape, f.tool, append([]string{mode, "-root", f.dir, "-profile", shape}, flags...), 0)
+			f.command(mode+" "+shape, f.tool, []string{mode, "-root", f.dir, "-profile", shape}, 0)
 		}
 		if alt {
-			broken := string(f.command("removed native role read", "go", []string{"list", "-deps", "./cmd/" + shape}, 1))
-			if !strings.Contains(broken, "rbac/internal/store") && !strings.Contains(broken, "build constraints exclude") {
-				t.Fatal(broken)
-			}
 			f.startCold()
 		}
 		exe := filepath.Join(f.binDir, exeName(name))
-		args := append([]string{"build", "-mod=readonly", "-p=3", "-o", exe}, flags...)
+		args := []string{"build", "-mod=readonly", "-p=3", "-o", exe}
 		f.command(name, "go", append(args, "./cmd/"+shape), 0)
 		return exe
 	}
@@ -94,7 +87,7 @@ func TestEffectiveRoleReadReplacesMongoWithoutCachingRevocations(t *testing.T) {
 	native := build("native", false)
 	env := []string{"MONGODB_URI=" + os.Getenv("DOKIDOKI_TEST_MONGODB_URI"), "MONGODB_NAME=" + db.Name()}
 	original := serveReadRequests(t, native, env, cases(func() { grantNative(false) }))
-	records, err := db.Collection("system.profile").Find(ctx, bson.M{"command.aggregate": "user-auths"})
+	records, err := db.Collection("system.profile").Find(ctx, bson.M{"command.aggregate": "account_rbac_members_v1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,11 +107,11 @@ func TestEffectiveRoleReadReplacesMongoWithoutCachingRevocations(t *testing.T) {
 			}
 		}
 	}
-	f.remove("extensions/domains/identity/rbac/internal/store")
-	f.remove("extensions/domains/identity/rbac/internal/mongo")
+	f.remove("extensions/domains/identity/rbac/internal/store/mongo")
+	f.remove("extensions/domains/identity/rbac/adapters/mongo")
 	f.remove("extensions/system/mongo")
 	file := build("file", true)
-	deps := string(f.command("file deps", "go", []string{"list", "-deps", "-test", "-tags", tag, "./cmd/" + shape}, 0))
+	deps := string(f.command("file deps", "go", []string{"list", "-deps", "-test", "./cmd/" + shape}, 0))
 	binary := string(f.command("file modules", "go", []string{"version", "-m", file}, 0))
 	for _, term := range []string{"rbac/internal/store", "rbac/internal/mongo", "go.mongodb.org/mongo-driver/", "extensions/system/mongo"} {
 		if strings.Contains(deps, term) || strings.Contains(binary, term) {

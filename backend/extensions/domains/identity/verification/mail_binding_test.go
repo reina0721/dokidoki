@@ -11,9 +11,14 @@ import (
 	"time"
 
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	settings "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 )
+
+type prepared struct{ api.DeliveryRepository }
+
+func (prepared) Prepare(context.Context) error { return nil }
 
 type mailSection map[string]string
 
@@ -49,7 +54,7 @@ func TestMailExpiryCopyConfig(t *testing.T) {
 		}
 		requireFieldError(err)
 		sink := new(unitSink)
-		port, err := BindMail(sink, MailSettings{ExpiryCopy: tc.fields[key]}, nil, nil, nil, nil)
+		port, err := BindMailSender(MailInputs{Units: sink, Settings: MailSettings{ExpiryCopy: tc.fields[key]}})
 		requireFieldError(err)
 		if port != nil || sink.unit.ID != "" {
 			t.Fatal("invalid settings published a sender or a lifecycle unit")
@@ -88,12 +93,12 @@ func TestMailExpiryWarningsAtStartup(t *testing.T) {
 				log = slog.New(slog.NewJSONHandler(&buf, nil))
 			}
 			cfg := Settings{Email: settings.CodeLimits{TTL: tc.generalTTL}, FactorEmail: settings.CodeLimits{TTL: tc.factorTTL}}
-			p, err := RegisterRuntime(cfg, nil, nil, nil)
+			p, err := BindRuntimeClock(RuntimeInputs{Settings: cfg, Repository: struct{ api.FactorStorage }{}})
 			if err != nil {
 				t.Fatal(err)
 			}
 			sink := new(unitSink)
-			sender, err := BindMail(sink, MailSettings{ExpiryCopy: tc.version}, p, new(Templates), nil, log)
+			sender, err := BindMailSender(MailInputs{Units: sink, Settings: MailSettings{ExpiryCopy: tc.version}, Runtime: p, Templates: new(Templates), Logger: log, Storage: prepared{}})
 			if err != nil || sender == nil || buf.Len() != 0 || sink.unit.ID != "domains.verification.mail" {
 				t.Fatal("binding must publish the sender without issuing startup diagnostics", err)
 			}

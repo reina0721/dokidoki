@@ -9,34 +9,18 @@
   },
   "units": [
     {
-      "id": "domains.invitations.setup",
-      "register": "RegisterSetups",
-      "requires": [
-        {
-          "to": "in.Indexes",
-          "name": "mongo.adapters",
-          "range": "1.0"
-        }
-      ],
-      "contributes": [
-        {
-          "to": "in.Setups",
-          "slot": "mongo.setup",
-          "major": 1,
-          "ids": [
-            "invitations"
-          ]
-        }
-      ]
-    },
-    {
       "id": "domains.invitations.claim",
       "register": "BindClaim",
       "requires": [
         {
-          "to": "db",
-          "name": "mongo.database",
-          "range": "1.0"
+          "name": "invitations.records",
+          "range": "1.0",
+          "to": "in.Records"
+        },
+        {
+          "name": "transaction.boundary",
+          "range": "1.0",
+          "to": "in.Boundary"
         }
       ],
       "provides": [
@@ -52,9 +36,9 @@
       "register": "BindRepository",
       "requires": [
         {
-          "to": "in.Database",
-          "name": "mongo.database",
-          "range": "1.0"
+          "name": "invitations.records",
+          "range": "1.0",
+          "to": "in.Records"
         },
         {
           "to": "in.Transactions",
@@ -137,27 +121,6 @@
             "POST /user/checkInvitationCode",
             "GET /user/getUserByInvitationCode"
           ]
-        }
-      ]
-    },
-    {
-      "id": "domains.invitations.index-inspections",
-      "register": "RegisterIndexInspections",
-      "contributes": [
-        {
-          "to": "in.Out",
-          "slot": "maintenance.inspect",
-          "major": 1,
-          "ids": [
-            "invitations"
-          ]
-        }
-      ],
-      "requires": [
-        {
-          "name": "mongo.maintenance-reader",
-          "range": "1.0",
-          "to": "in.Reader"
         }
       ]
     }

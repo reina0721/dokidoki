@@ -121,6 +121,106 @@
           ]
         }
       ]
+    },
+    {
+      "id": "domains.accounts.adapter.sqlite.credential-setup",
+      "register": "RegisterCredentialSetup",
+      "contributes": [
+        {
+          "slot": "sqlite.setup",
+          "major": 1,
+          "ids": [
+            "accounts-v3-credentials"
+          ],
+          "to": "sink"
+        }
+      ]
+    },
+    {
+      "id": "domains.accounts.adapter.sqlite.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "to": "in.Database",
+          "name": "sqlite.database",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Transactions",
+          "name": "transaction.within",
+          "range": "1.0"
+        },
+        {
+          "name": "transaction.boundary",
+          "range": "1.0",
+          "to": "in.Boundary"
+        }
+      ],
+      "provides": [
+        {
+          "from": "result.Credentials",
+          "name": "accounts.credentials",
+          "version": "1.0.0"
+        },
+        {
+          "from": "result.Factors",
+          "name": "account.factor",
+          "version": "1.0.0"
+        },
+        {
+          "from": "result.Bootstrap",
+          "name": "accounts.bootstrap",
+          "version": "1.0.0"
+        },
+        {
+          "from": "result.Roles",
+          "name": "accounts.roles",
+          "version": "1.0.0"
+        },
+        {
+          "from": "result.SessionLock",
+          "name": "accounts.session-lock",
+          "version": "1.0.0"
+        },
+        {
+          "from": "result.InvitationIssuer",
+          "name": "accounts.issuer",
+          "version": "1.0.0"
+        },
+        {
+          "name": "accounts.role-membership-source",
+          "version": "1.0.0",
+          "from": "result.Membership"
+        },
+        {
+          "name": "accounts.uid-sequence",
+          "version": "1.0.0",
+          "from": "result.UIDs"
+        },
+        {
+          "name": "accounts.session-rotation",
+          "version": "1.0.0",
+          "from": "result.Rotation"
+        }
+      ]
+    },
+    {
+      "id": "domains.accounts.adapter.sqlite.profile-source",
+      "register": "BindProfileSource",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "accounts.profile-source",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
     }
   ]
 }

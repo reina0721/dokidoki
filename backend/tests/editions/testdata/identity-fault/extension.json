@@ -1,0 +1,9 @@
+{
+  "format":2,"id":"system.identityfault","version":"1.0.0",
+  "spi":{"major":1,"minMinor":0,"maxMinor":0},
+  "units":[{
+    "id":"system.identityfault.registration","register":"Bind",
+    "requires":[{"to":"source","name":"transaction.within","range":"1.0"}],
+    "provides":[{"from":"result","name":"identityfault.registration-ack","version":"1.0.0"}]
+  }]
+}

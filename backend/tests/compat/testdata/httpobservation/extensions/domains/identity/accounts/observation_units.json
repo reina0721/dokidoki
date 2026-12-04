@@ -38,6 +38,11 @@
         "name": "rbac.path",
         "version": "1.0.0",
         "from": "result.Permission"
+      },
+      {
+        "name": "accounts.session-rotation",
+        "version": "1.0.0",
+        "from": "result.Rotation"
       }
     ]
   }

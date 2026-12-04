@@ -20,12 +20,8 @@ func (s *Sender) reserve(ctx context.Context, in api.EmailReservationInput, coun
 	}}, nil
 }
 
-type classifiedMailer interface {
-	SendVerificationResult(context.Context, string, string, string) (string, error)
-}
-
 func (s *Sender) send(ctx context.Context, to string, mail api.Email) (string, error) {
-	if sender, ok := s.Mailer.(classifiedMailer); s.Deliveries != nil && ok {
+	if sender := s.Classified; sender != nil {
 		state, err := sender.SendVerificationResult(ctx, to, mail.Subject, mail.HTML)
 		if err == nil {
 			return "accepted", nil

@@ -27,7 +27,7 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 		{runner, "maintenance.checkpoints@1", checkpoints},
 		{runner, "transaction.boundary@1", "system.mongo.pool"},
 		{checkpoints, "mongo.database@1", "system.mongo.pool"},
-		{"domains.accounts.repair", "mongo.repair-step@1", "system.maintenance.adapter.mongo.repair-step"},
+		{"domains.accounts.adapter.mongo.repair", "mongo.repair-step@1", "system.maintenance.adapter.mongo.repair-step"},
 	} {
 		if got := g.Providers[edge.consumer][edge.port]; got != edge.provider {
 			t.Errorf("%s requires %s from %s, got %s", edge.consumer, edge.port, edge.provider, got)

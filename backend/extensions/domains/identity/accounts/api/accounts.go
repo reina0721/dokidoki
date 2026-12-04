@@ -69,3 +69,10 @@ type CredentialStore interface {
 	SetEmail(context.Context, Credentials, string, int64) error
 	SetPassword(context.Context, Credentials, string, string, string, int64) error
 }
+
+type UIDSequence interface {
+	NextUID(context.Context) (int64, error)
+}
+type SessionRotation interface {
+	LogoutMatched(context.Context, string, string, string, string, int64) (bool, error)
+}

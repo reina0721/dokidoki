@@ -2,8 +2,8 @@
   "format": 1,
   "id": "maildeliveryops",
   "selected": [
+    "domains.verification.adapter.mongo.delivery-statements",
     "domains.verification.delivery-ops",
-    "domains.verification.delivery-statements",
     "system.config.source",
     "system.mongo.pool",
     "system.primitives.clock"

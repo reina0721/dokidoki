@@ -6,7 +6,7 @@ import (
 )
 
 type Mailer interface {
-	SendVerification(context.Context, string, string, string) error
+	SendVerificationResult(context.Context, string, string, string) (string, error)
 }
 
 func Register() (Mailer, error) { return &state.Deliveries, nil }

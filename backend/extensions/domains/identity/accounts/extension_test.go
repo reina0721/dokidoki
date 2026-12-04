@@ -15,6 +15,3 @@ func TestIdentifierRegistration(t *testing.T) {
 		t.Fatal("incorrect account DTO rule", err)
 	}
 }
-
-// The original embedding signature remains available to callers with default sources.
-var _ func(RegistrationDependencies) (Registration, error) = RegisterRegistration

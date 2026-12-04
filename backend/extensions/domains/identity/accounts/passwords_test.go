@@ -30,7 +30,7 @@ func TestPasswordPolicyConfiguration(t *testing.T) {
 			}
 		}
 	}
-	if _, err := RegisterPasswords(PasswordSettings{Cost: 32}, nil); err == nil {
+	if _, err := BindPasswords(PasswordInputs{Settings: PasswordSettings{Cost: 32}}); err == nil {
 		t.Fatal("direct embedding accepted invalid cost")
 	}
 }

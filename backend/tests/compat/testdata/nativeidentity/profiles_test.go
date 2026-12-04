@@ -5,14 +5,14 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
 )
 
-var _ func(transport.Routes, profiles.Database, profiles.Documents, profiles.Accounts, profiles.Bootstrap, profiles.Blocking, profiles.Following, profiles.AccountProjection, profiles.InvitationProjection, profiles.Decisions, profiles.Cookies, profiles.JSON, api.Names) error = profiles.RegisterHTTP
-
-func TestProfileEmbedding(t *testing.T) {
+func TestProfileRouteComposition(t *testing.T) {
 	capture := profileRoutes{}
-	if err := profiles.RegisterHTTP(capture, nil, nil, nil, nil, nil, nil, nil, nil, nativeGuard{}, nil, nil, nil); err != nil || len(capture) != 14 {
+	if err := profiles.BindRoutes(profiles.RouteInputs{Routes: capture, Decisions: nativeGuard{}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := profiles.BindViewRoutes(profiles.ViewInputs{Routes: capture, Decisions: nativeGuard{}}); err != nil || len(capture) != 14 {
 		t.Fatalf("profile route registration: %v, %v", capture, err)
 	}
 }

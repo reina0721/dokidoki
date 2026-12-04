@@ -11,6 +11,7 @@ import (
 // Unused methods deliberately fail if an asserted request ever reaches them.
 type fixtureAccount struct {
 	api.CredentialStore
+	api.SessionRotation
 	api.Subjects
 	api.Registration
 	Proofs
@@ -37,6 +38,7 @@ type FixturePermission interface {
 type FixtureAccountsOutputs struct {
 	Registration api.Registration
 	Credentials  api.CredentialStore
+	Rotation     api.SessionRotation
 	Subjects     api.Subjects
 	Proofs       Proofs
 	Permission   FixturePermission
@@ -44,5 +46,5 @@ type FixtureAccountsOutputs struct {
 
 func FixtureAccounts(in *observationinputs.Instance) (result FixtureAccountsOutputs, err error) {
 	a := &fixtureAccount{src: in}
-	return FixtureAccountsOutputs{Registration: a, Credentials: a, Subjects: a, Proofs: a, Permission: a}, nil
+	return FixtureAccountsOutputs{Registration: a, Credentials: a, Rotation: a, Subjects: a, Proofs: a, Permission: a}, nil
 }

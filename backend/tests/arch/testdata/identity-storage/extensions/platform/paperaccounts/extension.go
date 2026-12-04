@@ -42,6 +42,8 @@ func (grants) Protect(_ bool, _ func(http.ResponseWriter), _ func(http.ResponseW
 
 type Outputs struct {
 	Accounts account.CredentialStore
+	UIDs     account.UIDSequence
+	Rotation account.SessionRotation
 	Tx       transaction.Transactor
 	Claims   invite.Claims
 	Profiles accounts.Profiles
@@ -62,7 +64,10 @@ func Bind() (out Outputs, err error) {
 		return out, err
 	}
 	g := grants{}
-	return Outputs{s, s, s, s, &factorStore{consumed: map[string]bool{}}, s, g, g}, nil
+	return Outputs{
+		Accounts: s, UIDs: s, Rotation: s, Tx: s, Claims: s, Profiles: s,
+		Factors: &factorStore{consumed: map[string]bool{}}, Invites: s, Sessions: g, Guard: g,
+	}, nil
 }
 
 type txKey struct{}
@@ -162,4 +167,16 @@ func (s *factorStore) ConsumeEmail(ctx context.Context, _ bool, row verify.Email
 }
 func (s *factorStore) AccountByEmail(ctx context.Context, email string) (verify.FactorAccount, error) {
 	return verify.FactorAccount{UUID: "local", Email: email, Type: "email"}, ctx.Err()
+}
+
+func (s *store) LogoutMatched(ctx context.Context, uuid, token, next, hint string, at int64) (matched bool, err error) {
+	err = s.Within(ctx, func(tx context.Context) error {
+		row := s.tx(tx)
+		if row.UUID == uuid && row.Token == token {
+			row.Token = next
+			matched = true
+		}
+		return nil
+	})
+	return matched, err
 }

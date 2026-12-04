@@ -1,0 +1,98 @@
+{
+  "format": 2,
+  "id": "domains.invitations.adapter.mongo",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.invitations.adapter.mongo.setup",
+      "register": "RegisterSetups",
+      "requires": [
+        {
+          "to": "in.Indexes",
+          "name": "mongo.adapters",
+          "range": "1.0"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Setups",
+          "slot": "mongo.setup",
+          "major": 1,
+          "ids": [
+            "invitations"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.invitations.adapter.mongo.index-inspections",
+      "register": "RegisterIndexInspections",
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "invitations"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.maintenance-reader",
+          "range": "1.0",
+          "to": "in.Reader"
+        }
+      ]
+    },
+    {
+      "id": "domains.invitations.adapter.mongo.records",
+      "register": "BindRecords",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "invitations.records",
+          "version": "1.0.0",
+          "from": "out.Records"
+        },
+        {
+          "name": "invitations.profile-links",
+          "version": "1.0.0",
+          "from": "out.Links"
+        }
+      ]
+    },
+    {
+      "id": "domains.invitations.adapter.mongo.read-exports",
+      "register": "RegisterExports",
+      "requires": [
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Views"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Setups",
+          "slot": "mongo.setup",
+          "major": 1,
+          "ids": [
+            "invitations-profile-links"
+          ]
+        }
+      ]
+    }
+  ]
+}

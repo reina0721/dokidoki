@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
+	"encoding/hex"
 	chi "github.com/go-chi/chi/v5"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/api"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/guardtest"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/wiretest"
-	"github.com/reina0721/dokidoki/backend/tests/support/validationtest"
 )
 
 type rbacHTTPStore struct {
@@ -37,16 +37,16 @@ func (s *rbacHTTPStore) CreateRole(_ context.Context, in api.RBACRole) (api.RBAC
 	s.role = in
 	return in, nil
 }
-func (s *rbacHTTPStore) DeletePath(_ context.Context, path string) error {
+func (s *rbacHTTPStore) RemovePath(_ context.Context, path string) (api.Deletion, error) {
 	s.deleted = path
 	if path == "/assigned" {
-		return api.ErrRBACAssigned
+		return api.DeletionUnconfirmed, api.ErrRBACAssigned
 	}
-	return nil
+	return api.DeletionUnconfirmed, nil
 }
-func (s *rbacHTTPStore) DeleteRole(_ context.Context, role string) error {
+func (s *rbacHTTPStore) RemoveRole(_ context.Context, role string) (api.Deletion, error) {
 	s.deleted = role
-	return nil
+	return api.DeletionUnconfirmed, nil
 }
 func (s *rbacHTTPStore) ListPaths(_ context.Context, search api.RBACSearch) ([]api.RBACPath, int64, error) {
 	s.query = search
@@ -200,7 +200,7 @@ func (r routeSink) AddRoute(v transport.Route) error {
 }
 func testHandler(t *testing.T, repo Repository, auth guardtest.Identity) Handler {
 	t.Helper()
-	return New(repo, guardtest.Auth(t, auth), guardtest.Cookies(t), wiretest.JSON(t), validationtest.Validator())
+	return New(repo, guardtest.Auth(t, auth), guardtest.Cookies(t), wiretest.JSON(t), testColors{})
 }
 func install(t *testing.T, r chi.Router, repo Repository, identity guardtest.Identity) {
 	t.Helper()
@@ -241,4 +241,14 @@ func TestRBACCreatesUseVersionFourAndRejectShortEntropyBeforeWriting(t *testing.
 	if s.role.Name != "original" || s.path.Path != "/original" || s.path.UUID != id || s.role.UUID != id || s.role.Created != 321 || s.path.Edited != 321 {
 		t.Fatal("persisted method, UUID, or timestamp differs")
 	}
+}
+
+type testColors struct{}
+
+func (testColors) ValidHexColor(v string) bool {
+	if !strings.HasPrefix(v, "#") {
+		return false
+	}
+	_, err := hex.DecodeString(v[1:])
+	return err == nil
 }

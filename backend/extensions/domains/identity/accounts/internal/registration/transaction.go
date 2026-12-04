@@ -12,7 +12,7 @@ var ErrInvitationUnavailable = errors.New("invitation unavailable")
 func (s *Accounts) Persist(ctx context.Context, record api.Credentials, name string, nickname *string, code string) (int64, error) {
 	var uid int64
 	err := s.Tx.Within(ctx, func(tx context.Context) error {
-		next, err := s.Store.NextUID(tx)
+		next, err := s.UIDs.NextUID(tx)
 		if err != nil {
 			return err
 		}

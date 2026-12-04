@@ -12,14 +12,14 @@ import (
 // consumer. Adding unrelated methods to the private implementation is harmless.
 var _ func(*verification.Runtime) (api.Proofs, error) = verification.RegisterProof
 
-type emailAccounts struct{ verification.AccountState }
+type emailAccounts struct{ api.FactorStorage }
 
-func (emailAccounts) FactorByEmail(context.Context, string) (string, string, string, string, string, error) {
-	return "user", "user@example.test", "user@example.test", "email", "", nil
+func (emailAccounts) AccountByEmail(context.Context, string) (api.FactorAccount, error) {
+	return api.FactorAccount{UUID: "user", Email: "user@example.test", EmailLower: "user@example.test", Type: "email"}, nil
 }
 
 func TestProofCapabilityUsesPrivateAccountState(t *testing.T) {
-	runtime, err := verification.RegisterRuntime(verification.Settings{}, nil, nil, emailAccounts{})
+	runtime, err := verification.BindRuntimeClock(verification.RuntimeInputs{Repository: emailAccounts{}})
 	if err != nil {
 		t.Fatal(err)
 	}

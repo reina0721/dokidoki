@@ -13,10 +13,6 @@ type Signer = httpapi.Signer
 type Cookies = httpapi.Cookies
 type JSON = httpapi.JSON
 
-func RegisterHTTP(out transport.Routes, identity Identity, images Signer, cookies Cookies, codec JSON) error {
-	return BindHTTP(HTTPInputs{Routes: out, Subjects: identity, Images: images, Cookies: cookies, JSON: codec})
-}
-
 type HTTPInputs struct {
 	Routes    transport.Routes
 	Subjects  Identity

@@ -1,0 +1,238 @@
+{
+  "format": 2,
+  "id": "domains.profiles.adapter.sqlite",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.profiles.adapter.sqlite.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "to": "sink",
+          "slot": "sqlite.setup",
+          "major": 1,
+          "ids": [
+            "profiles"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.adapter.sqlite.seed",
+      "register": "BindSeed",
+      "provides": [
+        {
+          "from": "result",
+          "name": "profiles.seed",
+          "version": "1.0.0"
+        }
+      ],
+      "requires": [
+        {
+          "to": "in.Database",
+          "name": "sqlite.database",
+          "range": "1.0"
+        },
+        {
+          "name": "transaction.boundary",
+          "range": "1.0",
+          "to": "in.Boundary"
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.adapter.sqlite.names",
+      "register": "RegisterNames",
+      "provides": [
+        {
+          "from": "result",
+          "name": "profiles.names",
+          "version": "1.0.0"
+        }
+      ],
+      "requires": [
+        {
+          "to": "database",
+          "name": "sqlite.database",
+          "range": "1.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.adapter.sqlite.relationship-privacy",
+      "register": "RegisterRelationshipPrivacy",
+      "requires": [
+        {
+          "to": "database",
+          "name": "sqlite.database",
+          "range": "1.0"
+        }
+      ],
+      "provides": [
+        {
+          "from": "result",
+          "name": "profiles.relationship-privacy",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.adapter.sqlite.index-inspections",
+      "register": "RegisterIndexInspections",
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "profiles"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "in.Database"
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.adapter.sqlite.composite",
+      "register": "BindComposite",
+      "provides": [
+        {
+          "name": "profiles.composite-views",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ],
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "accounts.profile-source",
+          "range": "1.0",
+          "to": "in.AccountFacts"
+        },
+        {
+          "name": "invitations.profile-links",
+          "range": "1.0",
+          "to": "in.Invitations"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.adapter.sqlite.operations",
+      "register": "BindOperations",
+      "provides": [
+        {
+          "name": "profiles.operations",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ],
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "accounts.subject",
+          "range": "1.0",
+          "to": "in.Subjects"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "to": "in.Blocking"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "to": "in.Following"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "to": "in.Clock"
+        },
+        {
+          "name": "assets.references",
+          "range": "1.0",
+          "to": "in.References"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "accounts.profile-source",
+          "range": "1.0",
+          "to": "in.AccountFacts"
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.adapter.sqlite.public",
+      "register": "BindPublic",
+      "provides": [
+        {
+          "name": "profiles.comment-sender",
+          "version": "1.0.0",
+          "from": "out.Sender"
+        },
+        {
+          "name": "profiles.uploader-check",
+          "version": "1.0.0",
+          "from": "out.Uploader"
+        },
+        {
+          "name": "profiles.role-identity-source",
+          "version": "1.0.0",
+          "from": "out.RoleIdentity"
+        }
+      ],
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "database"
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.adapter.sqlite.asset-uses",
+      "register": "BindAssetInspection",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "assets.uses-profiles",
+          "version": "1.0.0",
+          "from": "reader"
+        }
+      ]
+    }
+  ]
+}

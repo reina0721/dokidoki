@@ -43,7 +43,7 @@ func joinedViewReplacement(t *testing.T, model string) {
 		} else {
 			selected = append(selected, "system.mongo.pool", "system.mongo.adapters")
 			if model == "profile" {
-				selected = append(selected, "domains.profiles.composite")
+				selected = append(selected, "domains.profiles.adapter.mongo.composite", "domains.accounts.adapter.mongo.profile-source", "domains.accounts.adapter.mongo.read-exports", "domains.invitations.adapter.mongo.records", "domains.invitations.adapter.mongo.read-exports")
 			} else {
 				selected = append(selected, "domains.videos.read", "domains.blocking.content-policy")
 			}
@@ -56,7 +56,7 @@ func joinedViewReplacement(t *testing.T, model string) {
 		writeRemovalFile(t, filepath.Join(f.dir, "extensions/catalog/readviews/profile.json"), data)
 		for _, mode := range []string{"generate", "check"} {
 			args := []string{mode, "-root", f.dir, "-profile", "readviews"}
-			if alt {
+			if alt && model == "video" {
 				args = append(args, "-tags", tag)
 			}
 			f.command(mode+" readviews", f.tool, args, 0)
@@ -121,7 +121,7 @@ func joinedViewReplacement(t *testing.T, model string) {
 	}
 	catalog(false)
 	line := string(f.command("native view owners", "go", []string{"list", "-deps", "./cmd/readviews"}, 0))
-	paths := []string{"extensions/domains/identity/profiles/internal/store"}
+	paths := []string{"extensions/domains/identity/profiles/internal/store/mongo", "extensions/domains/identity/profiles/adapters/mongo"}
 	if model == "video" {
 		paths = []string{"extensions/domains/video/videos/internal/persistence", "extensions/domains/community/blocking/internal/store/visibility"}
 	}
@@ -137,13 +137,21 @@ func joinedViewReplacement(t *testing.T, model string) {
 		f.remove(path)
 	}
 	catalog(true)
-	negative := f.command("default native embedding still requires its owner", "go", []string{"list", "-deps", "./cmd/readviews"}, 1)
-	if !bytes.Contains(negative, []byte("internal/store")) && !bytes.Contains(negative, []byte("build constraints exclude")) && !bytes.Contains(negative, []byte("internal/persistence")) {
-		t.Fatalf("missing native compile diagnosis: %s", negative)
+	var tags []string
+	if model == "video" {
+		negative := f.command("legacy video wrapper still requires its owner", "go", []string{"list", "-deps", "./cmd/readviews"}, 1)
+		if !bytes.Contains(negative, []byte("internal/persistence")) && !bytes.Contains(negative, []byte("build constraints exclude")) && !bytes.Contains(negative, []byte("internal/store")) {
+			t.Fatal("missing compile diagnosis")
+		}
+		tags = []string{tag}
 	}
 	f.startCold()
-	deps := string(f.command("independent read views closure", "go", []string{"list", "-tags", tag, "-deps", "-test", "./cmd/readviews"}, 0))
-	independent := build("independent-readviews", tag)
+	list := []string{"list", "-deps", "-test"}
+	if len(tags) > 0 {
+		list = append(list, "-tags", tags[0])
+	}
+	deps := string(f.command("independent read views closure", "go", append(list, "./cmd/readviews"), 0))
+	independent := build("independent-readviews", tags...)
 	mods := string(f.command("linked view modules", "go", []string{"version", "-m", independent}, 0))
 	for _, deleted := range []string{"profiles/internal/store", "videos/internal/persistence", "blocking/internal/store/visibility", "go.mongodb.org/mongo-driver/"} {
 		if strings.Contains(deps, deleted) || strings.Contains(mods, deleted) {

@@ -1,0 +1,122 @@
+{
+  "format": 2,
+  "id": "domains.rbac.adapter.mongo",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.rbac.adapter.mongo.setup",
+      "register": "RegisterSetup",
+      "requires": [
+        {
+          "to": "in.Indexes",
+          "name": "mongo.adapters",
+          "range": "1.0"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Setups",
+          "slot": "mongo.setup",
+          "major": 1,
+          "ids": [
+            "rbac"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.rbac.adapter.mongo.effective-paths",
+      "register": "OpenPath",
+      "requires": [
+        {
+          "to": "in.Database",
+          "name": "mongo.database",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Accounts",
+          "name": "accounts.role-membership-source",
+          "range": "1.0"
+        }
+      ],
+      "provides": [
+        {
+          "name": "rbac.effective-paths",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.rbac.adapter.mongo.repository",
+      "register": "BindRepository",
+      "requires": [
+        {
+          "to": "in.Database",
+          "name": "mongo.database",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Transactions",
+          "name": "transaction.within",
+          "range": "1.0"
+        },
+        {
+          "to": "in.RoleWriter",
+          "name": "accounts.roles",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Observer",
+          "name": "telemetry.observe",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Accounts",
+          "name": "accounts.role-membership-source",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Profiles",
+          "name": "profiles.role-identity-source",
+          "range": "1.0"
+        }
+      ],
+      "provides": [
+        {
+          "from": "result",
+          "name": "rbac.repository",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.rbac.adapter.mongo.index-inspections",
+      "register": "RegisterIndexInspections",
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "rbac"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.maintenance-reader",
+          "range": "1.0",
+          "to": "in.Reader"
+        }
+      ]
+    }
+  ]
+}

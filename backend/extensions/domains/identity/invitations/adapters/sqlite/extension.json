@@ -1,0 +1,70 @@
+{
+  "format": 2,
+  "id": "domains.invitations.adapter.sqlite",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.invitations.adapter.sqlite.setup",
+      "register": "RegisterSetups",
+      "contributes": [
+        {
+          "to": "s",
+          "slot": "sqlite.setup",
+          "major": 1,
+          "ids": [
+            "invitations"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.invitations.adapter.sqlite.index-inspections",
+      "register": "RegisterIndexInspections",
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "invitations"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "in.Database"
+        }
+      ]
+    },
+    {
+      "id": "domains.invitations.adapter.sqlite.records",
+      "register": "BindRecords",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "invitations.records",
+          "version": "1.0.0",
+          "from": "out.Records"
+        },
+        {
+          "name": "invitations.profile-links",
+          "version": "1.0.0",
+          "from": "out.Links"
+        }
+      ]
+    }
+  ]
+}

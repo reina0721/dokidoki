@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -85,6 +86,29 @@ func prepare(ctx context.Context, db *sql.DB, items []api.Setup, writable bool) 
 	return tx.Commit()
 }
 
+// SQLite stores persistent view definitions in sqlite_schema with a normalized
+// CREATE VIEW prefix. Verify the full restricted SELECT on every open, even
+// when a migration's version and checksum are already recorded.
+var viewDefinition = regexp.MustCompile(`(?is)^CREATE\s+VIEW\s+(?:IF\s+NOT\s+EXISTS\s+)?(.+)$`)
+
+func verifyReadExports(ctx context.Context, tx *sql.Tx, statements []string) error {
+	for _, statement := range statements {
+		sqlText := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(statement), ";"))
+		match := viewDefinition.FindStringSubmatch(sqlText)
+		if match == nil {
+			continue
+		}
+		var exists bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='view' AND sql=?)`, "CREATE VIEW "+match[1]).Scan(&exists); err != nil {
+			return err
+		}
+		if !exists {
+			return errors.New("stored read projection differs from the registered definition")
+		}
+	}
+	return nil
+}
+
 func prepareItem(ctx context.Context, tx *sql.Tx, item api.Setup, writable bool) error {
 	data, _ := json.Marshal(item.Statements)
 	hash := sha256.Sum256(data)
@@ -96,7 +120,7 @@ func prepareItem(ctx context.Context, tx *sql.Tx, item api.Setup, writable bool)
 		if version != item.Version || sum != stored {
 			return errors.New("registered schema definition differs from stored version or digest")
 		}
-		return nil
+		return verifyReadExports(ctx, tx, item.Statements)
 	}
 	if !errors.Is(err, sql.ErrNoRows) || !writable {
 		return err
@@ -105,6 +129,9 @@ func prepareItem(ctx context.Context, tx *sql.Tx, item api.Setup, writable bool)
 		if _, err := tx.ExecContext(ctx, statement); err != nil {
 			return err
 		}
+	}
+	if err := verifyReadExports(ctx, tx, item.Statements); err != nil {
+		return err
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO dokidoki_schema(id,version,digest) VALUES(?,?,?)`, item.ID, item.Version, sum)
 	return err

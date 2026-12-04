@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/reina0721/dokidoki/backend/contracts/transport"
+
 	"os"
 	"strings"
 	"testing"
@@ -18,14 +18,14 @@ type unitSink struct{ unit host.Unit }
 func (s *unitSink) Add(u host.Unit) error { s.unit = u; return nil }
 func TestTemplateUnitChecksEachInstance(t *testing.T) {
 	sink := &unitSink{}
-	first, err := RegisterTemplates(sink)
+	first, err := BindTemplates(TemplateInputs{Units: sink})
 	if err != nil || sink.unit.ID != "domains.verification.templates" {
 		t.Fatal(err)
 	}
 	if err := sink.unit.Init(t.Context(), nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	second, err := RegisterTemplates(sink)
+	second, err := BindTemplates(TemplateInputs{Units: sink})
 	if err != nil || first.library.Load() == second.library.Load() {
 		t.Fatal("shared template instance", err)
 	}
@@ -116,7 +116,7 @@ func TestTemplateCapabilityUsesOnlyItsInitializedScope(t *testing.T) {
 
 func TestStandaloneTemplateViewIsInitializedOnceAndSafeForConcurrentMail(t *testing.T) {
 	sink := new(unitSink)
-	port, err := RegisterTemplates(sink)
+	port, err := BindTemplates(TemplateInputs{Units: sink})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,6 +135,3 @@ func TestStandaloneTemplateViewIsInitializedOnceAndSafeForConcurrentMail(t *test
 		})
 	}
 }
-
-// The original embedding signature remains available to callers with default sources.
-var _ func(transport.Routes, State, *Runtime, *Sender, JSON, Cookies) error = RegisterHTTP

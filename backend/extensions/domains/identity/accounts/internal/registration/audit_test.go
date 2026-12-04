@@ -71,7 +71,7 @@ func TestRegistrationAuditsOnceAfterTransactionResult(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := &registrationAuditFixture{result: tc.err}
-			s := Accounts{Store: f, Invitations: f, Profiles: f, Proofs: f, Tx: f, Audit: f}
+			s := Accounts{Store: f, UIDs: f, Invitations: f, Profiles: f, Proofs: f, Tx: f, Audit: f}
 			in := api.RegistrationInput{Email: "private@example.test", PasswordHash: "private", VerificationCode: "000001"}
 			r := s.Register(t.Context(), in)
 			if (r.State == api.AccountRegistered) != (tc.err == nil) || f.attempts != 2 || len(f.events) != 1 || f.eventInTransaction {
@@ -131,7 +131,7 @@ func TestRegistrationSourcesRemainStableAcrossTransactionAttempts(t *testing.T) 
 			return strings.Repeat(alphabet[len(draws)-1:len(draws)], n), nil
 		})
 		wall := registrationWall{time.UnixMilli(789)}
-		s := Accounts{Store: f, Invitations: f, Proofs: f, Profiles: f, Tx: f, Random: random, Clock: wall}
+		s := Accounts{Store: f, UIDs: f, Invitations: f, Proofs: f, Profiles: f, Tx: f, Random: random, Clock: wall}
 		r := s.Register(t.Context(), api.RegistrationInput{Email: "user@example.test", PasswordHash: "proof", VerificationCode: "000001"})
 		if len(draws) != 3 || draws[0] != 24 || draws[1] != 64 || draws[2] != 64 || (r.State == api.AccountRegistered) == failure {
 			t.Fatal("incorrect account credential generation")

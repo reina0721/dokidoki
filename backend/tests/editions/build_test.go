@@ -47,7 +47,7 @@ func buildRelease(t *testing.T, edition string) string {
 	return buildEditionCommand(t, edition, "server", "serverfull", filepath.Join("testdata", edition, "profile.json"), []string{"extensions/domains/library/favorites", "extensions/domains/site/probes", "extensions/domains/library/favorites/adapters/" + edition, "extensions/system/" + edition})
 }
 
-func buildEditionCommand(t *testing.T, edition, command, profile, source string, need []string) string {
+func buildEditionCommand(t *testing.T, edition, command, profile, source string, need []string, stage ...func(*testing.T, string)) string {
 	t.Helper()
 	root := filepath.Join("..", "..")
 	dir := t.TempDir()
@@ -76,6 +76,9 @@ func buildEditionCommand(t *testing.T, edition, command, profile, source string,
 	}
 	if err := os.WriteFile(filepath.Join(dir, "extensions", "catalog", profile, "profile.json"), cfg, 0600); err != nil {
 		t.Fatal(err)
+	}
+	for _, prepare := range stage {
+		prepare(t, dir)
 	}
 	goCommand(t, dir, work, "run", "-mod=readonly", "./tools/extcatalog", "generate", "-profile", profile)
 	goCommand(t, dir, work, "run", "-mod=readonly", "./tools/extcatalog", "check", "-profile", profile, "-reverse")

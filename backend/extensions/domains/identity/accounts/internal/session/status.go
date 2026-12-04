@@ -53,20 +53,13 @@ func (s *Accounts) Logout(ctx context.Context, uuid, token string) security.Sess
 		}
 		at := clock.Now(s.Clock).UnixMilli()
 		event.Outcome = audit.Unconfirmed
-		if reporter, ok := s.Store.(interface {
-			LogoutMatched(context.Context, string, string, string, string, int64) (bool, error)
-		}); ok {
-			var matched bool
-			matched, err = reporter.LogoutMatched(ctx, uuid, token, newToken, hint, at)
-			if matched && err == nil {
-				event.Actor = audit.UUID(uuid)
-				event.Object = audit.Ref("account", uuid)
-				event.Outcome = audit.Succeeded
-			} else if err == nil {
-				event.Outcome = audit.Unchanged
-			}
-		} else {
-			err = s.Store.Logout(ctx, uuid, token, newToken, hint, at)
+		matched, err := s.Rotation.LogoutMatched(ctx, uuid, token, newToken, hint, at)
+		if matched && err == nil {
+			event.Actor = audit.UUID(uuid)
+			event.Object = audit.Ref("account", uuid)
+			event.Outcome = audit.Succeeded
+		} else if err == nil {
+			event.Outcome = audit.Unchanged
 		}
 		if err != nil {
 			event.Outcome = audit.WriteFailure(err)

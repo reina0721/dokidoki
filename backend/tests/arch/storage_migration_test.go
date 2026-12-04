@@ -8,7 +8,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-
 	"strconv"
 	"strings"
 	"testing"
@@ -43,7 +42,7 @@ func TestStorageMigrationInventory(t *testing.T) {
 		if !ok || !valid {
 			t.Fatalf("invalid migration inventory path %q", row)
 		}
-		if batch != "2" && !under(file, "extensions/domains/library/favorites") {
+		if batch != "2" && batch != "3" && !under(file, "extensions/domains/library/favorites") {
 			permitted[key] = true
 		}
 	}

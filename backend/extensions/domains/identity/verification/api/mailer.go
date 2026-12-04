@@ -10,3 +10,8 @@ type Email struct{ Subject, HTML string }
 type Mailer interface {
 	SendVerification(ctx context.Context, recipient, subject, html string) error
 }
+
+// ClassifiedMailer reports the transport stage confirmed by the sender.
+type ClassifiedMailer interface {
+	SendVerificationResult(context.Context, string, string, string) (string, error)
+}

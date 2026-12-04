@@ -14,7 +14,7 @@ import (
 
 type Commands interface {
 	CreateRole(context.Context, api.RBACRole) (api.RBACRole, error)
-	DeleteRole(context.Context, string) error
+	RemoveRole(context.Context, string) (api.Deletion, error)
 	SetPermissions(context.Context, string, string, []string, int64) (api.RBACRole, error)
 }
 
@@ -42,20 +42,8 @@ func CreateRole(s Commands, ctx context.Context, actor string, in Input, wall cl
 }
 
 func DeleteRole(s Commands, ctx context.Context, _ string, in Input) result.Decision {
-	outcome := audit.Unconfirmed
-	var err error
-	if repository, ok := s.(interface {
-		DeleteRoleMatched(context.Context, string) (bool, error)
-	}); ok {
-		var matched bool
-		matched, err = repository.DeleteRoleMatched(ctx, in.Name)
-		outcome = audit.Unchanged
-		if matched {
-			outcome = audit.Succeeded
-		}
-	} else {
-		err = s.DeleteRole(ctx, in.Name)
-	}
+	deleted, err := s.RemoveRole(ctx, in.Name)
+	outcome := result.Deleted(deleted)
 	if err != nil {
 		return result.Decision{Disposition: audit.WriteFailure(err), Cause: err, Code: result.RoleDeleteFailed}
 	}

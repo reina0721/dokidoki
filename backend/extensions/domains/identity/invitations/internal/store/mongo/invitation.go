@@ -1,0 +1,35 @@
+package store
+
+import (
+	"go.mongodb.org/mongo-driver/v2/mongo"
+)
+
+type Invitation struct {
+	Version      int    `bson:"__v"`
+	CreatorUUID  string `bson:"creatorUUID"`
+	CreatorUID   int64  `bson:"creatorUid"`
+	Code         string `bson:"invitationCode"`
+	Generated    int64  `bson:"generationDateTime"`
+	Pending      bool   `bson:"isPending"`
+	Disabled     bool   `bson:"disabled"`
+	Assignee     *int64 `bson:"assignee,omitempty"`
+	AssigneeUUID string `bson:"assigneeUUID,omitempty"`
+	Used         *int64 `bson:"usedDateTime,omitempty"`
+	Created      int64  `bson:"createDateTime"`
+	Edited       int64  `bson:"editDateTime"`
+}
+
+type InvitationListItem struct {
+	ID         any    `bson:"_id"`
+	CreatorUID int64  `bson:"creatorUid"`
+	Code       string `bson:"invitationCode"`
+	Generated  int64  `bson:"generationDateTime"`
+	Pending    bool   `bson:"isPending"`
+	Assignee   *int64 `bson:"assignee,omitempty"`
+	Used       *int64 `bson:"usedDateTime,omitempty"`
+}
+
+const invitations = "user-invitation-codes"
+
+type Database interface{ Database() *mongo.Database }
+type Store struct{ Database Database }

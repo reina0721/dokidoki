@@ -19,7 +19,7 @@ func (s *sink) AddRoute(r transport.Route) error {
 func NilAccounts(t *testing.T, json accounts.JSON) http.Handler {
 	t.Helper()
 	s := new(sink)
-	if err := accounts.RegisterHTTP(s, accounts.HTTPDependencies{JSON: json}); err != nil {
+	if err := accounts.BindHTTPSources(accounts.HTTPInputs{Routes: s, JSON: json}); err != nil {
 		t.Fatal(err)
 	}
 	if s.login == nil {

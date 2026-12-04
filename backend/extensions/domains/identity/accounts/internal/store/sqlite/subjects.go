@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"math"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
@@ -156,3 +157,5 @@ func (s Subjects) ProfileAccount(ctx context.Context, subject api.Subject, token
 	err = run.QueryRowContext(ctx, query, args...).Scan(&uuid, &uid)
 	return uuid, uid, normalizeMissing(err)
 }
+
+func (missingAccount) Is(err error) bool { return err == transaction.ErrNotFound }

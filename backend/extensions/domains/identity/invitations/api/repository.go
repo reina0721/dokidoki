@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"regexp"
 )
@@ -49,4 +50,18 @@ type Repository interface {
 	Invitation(context.Context, string) (Invitation, error)
 	MyInvitations(context.Context, int64) ([]InvitationListItem, error)
 	CreateInvitation(context.Context, int64, string, string, int64, func() bool) (Invitation, error)
+}
+
+// Records contains the operations on invitations used by issuance, registration
+// and the profile read model. Identity locking belongs to the account owner.
+type Records interface {
+	Invitation(context.Context, string) (Invitation, error)
+	MyInvitations(context.Context, int64) ([]InvitationListItem, error)
+	IssuedSince(context.Context, int64, int64) (bool, error)
+	InsertInvitation(context.Context, Invitation) error
+	Claim(context.Context, string, int64, string, int64) (bool, error)
+}
+type ProfileLinks interface {
+	ProfileInvitationSourceV1() string
+	ProfileInvitationCodes(context.Context, []string) (map[string][]json.RawMessage, error)
 }

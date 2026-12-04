@@ -15,19 +15,25 @@ import (
 
 func TestIdentityStorageReplacedAcrossProofRegistrationAndInvitation(t *testing.T) {
 	f := platformCheckout(t, "identity-transaction-replacement")
-	const tag = "dokidoki_independent_store"
 	const shape = "identitystore"
 	if err := testcheckout.Copy(f.dir, filepath.Join(f.root, "tests/arch/testdata/identity-storage")); err != nil {
 		t.Fatal(err)
 	}
 	const base = "extensions/domains/identity/"
-	paths := []string{"accounts/internal/store", "accounts/internal/mongo", "invitations/internal/store", "invitations/internal/mongo", "verification/internal/store", "verification/internal/mongo"}
-	native := f.command("native owner closure", "go", []string{"list", "-deps", "./" + base + "accounts", "./" + base + "invitations", "./" + base + "verification"}, 0)
-	for _, p := range paths {
-		if !bytes.Contains(native, []byte(product+"/"+base+p)) {
-			t.Fatal("missing native control", p)
+	var paths []string
+	for _, leaf := range []string{"accounts", "invitations", "verification"} {
+		for _, engine := range []string{"mongo", "sqlite"} {
+			registration := base + leaf + "/adapters/" + engine
+			private := base + leaf + "/internal/store/" + engine
+			native := f.command("native "+leaf+" "+engine+" closure", "go", []string{"list", "-deps", "./" + registration}, 0)
+			if !bytes.Contains(native, []byte(product+"/"+private)) {
+				t.Fatal("missing native control", private)
+			}
+			paths = append(paths, registration, private)
 		}
-		f.remove(base + p)
+	}
+	for _, p := range paths {
+		f.remove(p)
 	}
 
 	// A selected runtime with no storage owner must fail during assembly, before
@@ -47,13 +53,13 @@ func TestIdentityStorageReplacedAcrossProofRegistrationAndInvitation(t *testing.
 		t.Fatal(err)
 	}
 	writeRemovalFile(t, path, raw)
-	f.command("generate incomplete identity", f.tool, []string{"generate", "-root", f.dir, "-profile", shape, "-tags", tag}, 0)
-	reject := f.command("check incomplete identity", f.tool, []string{"check", "-root", f.dir, "-profile", shape, "-tags", tag}, 1)
+	f.command("generate incomplete identity", f.tool, []string{"generate", "-root", f.dir, "-profile", shape}, 0)
+	reject := f.command("check incomplete identity", f.tool, []string{"check", "-root", f.dir, "-profile", shape}, 1)
 	if !bytes.Contains(reject, []byte("verification.factor-storage")) {
 		t.Fatal("failed check did not identify the absent factor owner", string(reject))
 	}
 	bad := filepath.Join(f.binDir, exeName("incompleteidentity"))
-	f.command("compile incomplete identity", "go", []string{"build", "-p=3", "-mod=readonly", "-tags", tag, "-o", bad, "./cmd/" + shape}, 0)
+	f.command("compile incomplete identity", "go", []string{"build", "-p=3", "-mod=readonly", "-o", bad, "./cmd/" + shape}, 0)
 	rejected := f.command("reject incomplete identity before lifecycle", bad, nil, 2)
 	if !bytes.Contains(rejected, []byte("verification.factor-storage")) {
 		t.Fatal("unexpected assembly error", string(rejected))
@@ -63,12 +69,12 @@ func TestIdentityStorageReplacedAcrossProofRegistrationAndInvitation(t *testing.
 	}
 	writeRemovalFile(t, path, selected)
 	for _, mode := range []string{"generate", "check"} {
-		f.command(mode+" independent identity", f.tool, []string{mode, "-root", f.dir, "-profile", shape, "-tags", tag}, 0)
+		f.command(mode+" independent identity", f.tool, []string{mode, "-root", f.dir, "-profile", shape}, 0)
 	}
 	f.startCold()
 	exe := filepath.Join(f.binDir, exeName(shape))
-	f.command("cold independent identity", "go", []string{"build", "-p=3", "-mod=readonly", "-tags", tag, "-o", exe, "./cmd/" + shape}, 0)
-	deps := f.command("independent identity closure", "go", []string{"list", "-tags", tag, "-deps", "./cmd/" + shape}, 0)
+	f.command("cold independent identity", "go", []string{"build", "-p=3", "-mod=readonly", "-o", exe, "./cmd/" + shape}, 0)
+	deps := f.command("independent identity closure", "go", []string{"list", "-deps", "./cmd/" + shape}, 0)
 	image, err := os.ReadFile(exe)
 	if err != nil {
 		t.Fatal(err)

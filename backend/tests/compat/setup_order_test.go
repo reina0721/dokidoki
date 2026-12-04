@@ -10,11 +10,14 @@ import (
 func verifySetupOrder(t *testing.T, executed []state.Setup) {
 	t.Helper()
 	want := []state.Setup{
-		{Owner: "domains.rbac.setup", ID: "rbac", Order: 10, Suborder: 0},
-		{Owner: "domains.accounts.setup", ID: "accounts", Order: 20, Suborder: 0},
-		{Owner: "domains.profiles.setup", ID: "profiles", Order: 20, Suborder: 1},
-		{Owner: "domains.invitations.setup", ID: "invitations", Order: 20, Suborder: 2},
-		{Owner: "domains.verification.setup", ID: "factors", Order: 30, Suborder: 0},
+		{Owner: "domains.rbac.adapter.mongo.setup", ID: "rbac", Order: 10, Suborder: 0},
+		{Owner: "domains.accounts.adapter.mongo.setup", ID: "accounts", Order: 20, Suborder: 0},
+		{Owner: "domains.profiles.adapter.mongo.setup", ID: "profiles", Order: 20, Suborder: 1},
+		{Owner: "domains.invitations.adapter.mongo.setup", ID: "invitations", Order: 20, Suborder: 2},
+		{Owner: "domains.accounts.adapter.mongo.read-exports", ID: "accounts.read-exports", Order: 21, Suborder: 0},
+		{Owner: "domains.profiles.adapter.mongo.read-exports", ID: "profiles.read-exports", Order: 21, Suborder: 1},
+		{Owner: "domains.invitations.adapter.mongo.read-exports", ID: "invitations-profile-links", Order: 21, Suborder: 2},
+		{Owner: "domains.verification.adapter.mongo.setup", ID: "factors", Order: 30, Suborder: 0},
 		{Owner: "domains.blocking.setup", ID: "block", Order: 40, Suborder: 0},
 		{Owner: "domains.videos.setup", ID: "video-management", Order: 50, Suborder: 0},
 		{Owner: "domains.tags.setup", ID: "video-tag", Order: 60, Suborder: 0},

@@ -83,3 +83,12 @@ func (s Service) Exists(ctx context.Context, uid int64, valid bool) Outcome {
 	}
 	return out
 }
+
+// Operations combines public, moderation, and settings commands consumed by the transport.
+type Operations interface {
+	Store
+	Settings(context.Context, string) (Fields, error)
+	SaveSettings(context.Context, string, int64, Fields) error
+	Approve(context.Context, string) error
+	SaveProfile(context.Context, string, int64, Fields) (Fields, error)
+}

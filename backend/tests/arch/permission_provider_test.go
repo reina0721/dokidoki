@@ -103,16 +103,16 @@ func TestFullProfileRequiresPathPermissionBeforeIO(t *testing.T) {
 			before := stamp(leaf + "/extension.json")
 			// Keep all protected route consumers and all other RBAC units in both scenarios.
 			if mode == "removed" {
-				for _, name := range []string{"permission.go", "path.go", "internal/store/path_permission.go"} {
-					f.remove(leaf + "/" + name)
-				}
+				f.remove(leaf + "/permission.go")
 				editPermissionJSON(t, filepath.Join(f.dir, leaf, "extension.json"), func(m *spi.Manifest) {
 					m.Units = slices.DeleteFunc(m.Units, func(u spi.Declaration) bool {
-						return u.ID == "domains.rbac.path" || u.ID == "domains.rbac.effective-paths"
+						return u.ID == "domains.rbac.path" || u.ID == "domains.rbac.adapter.mongo.effective-paths"
 					})
 				})
 				editPermissionJSON(t, filepath.Join(f.dir, "extensions/catalog/serverfull/profile.json"), func(p *spi.Profile) {
-					p.Selected = slices.DeleteFunc(p.Selected, func(id string) bool { return id == "domains.rbac.path" || id == "domains.rbac.effective-paths" })
+					p.Selected = slices.DeleteFunc(p.Selected, func(id string) bool {
+						return id == "domains.rbac.path" || id == "domains.rbac.adapter.mongo.effective-paths"
+					})
 				})
 			}
 			if mode == "incompatible" {

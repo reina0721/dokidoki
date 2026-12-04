@@ -1,0 +1,120 @@
+{
+  "format": 2,
+  "id": "domains.rbac.adapter.sqlite",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.rbac.adapter.sqlite.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "to": "sink",
+          "slot": "sqlite.setup",
+          "major": 1,
+          "ids": [
+            "rbac"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.rbac.adapter.sqlite.effective-paths",
+      "register": "OpenPath",
+      "requires": [
+        {
+          "to": "in.Database",
+          "name": "sqlite.database",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Accounts",
+          "name": "accounts.role-membership-source",
+          "range": "1.0"
+        }
+      ],
+      "provides": [
+        {
+          "name": "rbac.effective-paths",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.rbac.adapter.sqlite.repository",
+      "register": "BindRepository",
+      "requires": [
+        {
+          "to": "in.Database",
+          "name": "sqlite.database",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Transactions",
+          "name": "transaction.within",
+          "range": "1.0"
+        },
+        {
+          "to": "in.RoleWriter",
+          "name": "accounts.roles",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Observer",
+          "name": "telemetry.observe",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Boundary",
+          "name": "transaction.boundary",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Accounts",
+          "name": "accounts.role-membership-source",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Profiles",
+          "name": "profiles.role-identity-source",
+          "range": "1.0"
+        }
+      ],
+      "provides": [
+        {
+          "from": "result",
+          "name": "rbac.repository",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.rbac.adapter.sqlite.index-inspections",
+      "register": "RegisterIndexInspections",
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "rbac"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "in.Reader"
+        }
+      ]
+    }
+  ]
+}

@@ -2,8 +2,8 @@
   "format": 1,
   "id": "serverfull",
   "selected": [
-    "domains.accounts.setup",
-    "domains.accounts.subject",
+    "domains.accounts.adapter.mongo.setup",
+    "domains.accounts.adapter.mongo.subject",
     "domains.favorites.adapter.mongo.repository",
     "domains.favorites.adapter.mongo.setup",
     "domains.favorites.http",

@@ -51,6 +51,16 @@
           "name": "sessionguard.decisions",
           "version": "1.0.0",
           "from": "out.Guard"
+        },
+        {
+          "name": "accounts.uid-sequence",
+          "version": "1.0.0",
+          "from": "out.UIDs"
+        },
+        {
+          "name": "accounts.session-rotation",
+          "version": "1.0.0",
+          "from": "out.Rotation"
         }
       ]
     },

@@ -3,7 +3,7 @@ package principals
 
 import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
-	accounts "github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts"
+	accounts "github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/adapters/mongo"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"testing"
 )
@@ -27,9 +27,9 @@ func New(t *testing.T, base Backend) Access {
 	if err != nil {
 		t.Fatal(err)
 	}
-	creds, factors, _, grants, locks, _, err := accounts.RegisterStore(base, base)
+	store, err := accounts.BindStore(accounts.StoreInputs{Database: base, Transactions: base})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Access{Subjects: sub, SessionLock: locks, Roles: grants, Factors: factors, CredentialStore: creds}
+	return Access{Subjects: sub, SessionLock: store.SessionLock, Roles: store.Roles, Factors: store.Factors, CredentialStore: store.Credentials}
 }

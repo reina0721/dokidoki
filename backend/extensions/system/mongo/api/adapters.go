@@ -4,6 +4,7 @@ import (
 	"context"
 	documents "github.com/reina0721/dokidoki/backend/extensions/system/mongo/internal/bson"
 	"github.com/reina0721/dokidoki/backend/extensions/system/mongo/internal/indexes"
+	"github.com/reina0721/dokidoki/backend/extensions/system/mongo/internal/projections"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -36,4 +37,9 @@ func (Adapters) EnsureIndexes(ctx context.Context, c *mongo.Collection, unique b
 // EnsureReadIndex only supplies a performance index. The read path can run without it.
 func (Adapters) EnsureReadIndex(ctx context.Context, c *mongo.Collection, fields ...string) error {
 	return indexes.EnsureReadIndex(ctx, c, fields...)
+}
+
+// EnsureReadProjection attaches a read-only, versioned field export to its source.
+func (Adapters) EnsureReadProjection(ctx context.Context, db *mongo.Database, name, source string, fields ...string) error {
+	return projections.Ensure(ctx, db, name, source, fields...)
 }

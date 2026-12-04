@@ -92,10 +92,6 @@ func (m mailTemplates) RenderMail(language maillocale.Choice, scenario, code str
 	return library.RenderMail(language, scenario, code, ttl, effectiveExpiry)
 }
 
-func RegisterTemplates(out spi.UnitSink) (*Templates, error) {
-	return BindTemplates(TemplateInputs{Units: out})
-}
-
 type TemplateInputs struct {
 	Units    spi.UnitSink
 	Renderer expression.Renderer
@@ -125,16 +121,6 @@ func BindTemplates(in TemplateInputs) (result *Templates, err error) {
 }
 
 type Sender struct{ sender *email.Sender }
-
-func RegisterMail(p *Runtime, t *Templates, m api.Mailer) (*Sender, error) {
-	return &Sender{&email.Sender{Service: p.use, Challenges: p.repo, Templates: mailTemplates{t}, Mailer: m}}, nil
-}
-
-func RegisterHTTP(out transport.Routes, state State, p *Runtime, s *Sender, j JSON, c Cookies) error {
-	return BindHTTPSources(HTTPInputs{
-		Routes: out, Proofs: state, Runtime: p, Sender: s, JSON: j, Cookies: c,
-	})
-}
 
 type HTTPInputs struct {
 	Routes      transport.Routes

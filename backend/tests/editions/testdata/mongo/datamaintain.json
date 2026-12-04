@@ -2,9 +2,9 @@
   "format": 1,
   "id": "datamaintain",
   "selected": [
-    "domains.accounts.index-inspections",
-    "domains.accounts.repair",
-    "domains.accounts.retention",
+    "domains.accounts.adapter.mongo.index-inspections",
+    "domains.accounts.adapter.mongo.repair",
+    "domains.accounts.adapter.mongo.retention",
     "system.config.source",
     "system.maintenance.adapter.mongo.checkpoints",
     "system.maintenance.adapter.mongo.repair-step",

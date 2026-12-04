@@ -3,6 +3,7 @@ package sqlite
 
 import (
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	store "github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/store/sqlite"
@@ -38,5 +39,38 @@ func BindSubjects(db Database) (subjects api.Subjects, err error) {
 	if db == nil {
 		return nil, errors.New("accounts require a database")
 	}
+	return store.Subjects{DB: db}, nil
+}
+
+func RegisterCredentialSetup(sink SetupSink) error {
+	return sink.AddSetup(Setup{ID: "accounts-v3-credentials", Version: 1, Statements: store.CredentialSchema()})
+}
+
+type StoreInputs struct {
+	Database     Database
+	Transactions transaction.Transactor
+	Boundary     store.Joined
+}
+type StoreOutputs struct {
+	UIDs             api.UIDSequence
+	Rotation         api.SessionRotation
+	Membership       api.RoleMembershipSource
+	Credentials      api.CredentialStore
+	Factors          api.Factors
+	Bootstrap        api.Bootstrap
+	Roles            api.Roles
+	SessionLock      api.SessionLock
+	InvitationIssuer api.InvitationIssuer
+}
+
+func BindStore(in StoreInputs) (result StoreOutputs, err error) {
+	if in.Database == nil || in.Transactions == nil || in.Boundary == nil {
+		return result, errors.New("accounts require a database and transaction boundary")
+	}
+	s := store.Store{Subjects: store.Subjects{DB: in.Database}, Transactions: in.Transactions, Boundary: in.Boundary}
+	return StoreOutputs{UIDs: s, Rotation: s, Membership: s, Credentials: s, Factors: s, Bootstrap: s, Roles: s, SessionLock: s, InvitationIssuer: s}, nil
+}
+
+func BindProfileSource(db Database) (result api.ProfileSource, err error) {
 	return store.Subjects{DB: db}, nil
 }

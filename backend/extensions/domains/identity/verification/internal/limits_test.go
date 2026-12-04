@@ -15,7 +15,7 @@ type section map[string]string
 
 func (s section) Lookup(k string) (string, bool) { v, ok := s[k]; return v, ok }
 func TestVerificationConfig(t *testing.T) {
-	values := section{"MONGODB_NAME": "test", "MONGODB_URI": "mongodb://localhost", "GENERAL_2FA_EMAIL_VERIFICATION_CODE_COOLINGDOWN_SECONDS": "32", "GENERAL_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS": "90000", "GENERAL_2FA_TOTP_VERIFICATION_CODE_MAX_VERIFIER_COOLINGDOWN_MILLISECONDS": "3600000", "TOTP_ADDITIONAL_WINDOWS": "0"}
+	values := section{"GENERAL_2FA_EMAIL_VERIFICATION_CODE_COOLINGDOWN_SECONDS": "32", "GENERAL_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS": "90000", "GENERAL_2FA_TOTP_VERIFICATION_CODE_MAX_VERIFIER_COOLINGDOWN_MILLISECONDS": "3600000", "TOTP_ADDITIONAL_WINDOWS": "0"}
 	v, err := Load(t.Context(), values)
 
 	if err != nil || v.Email.Creates != 3 || v.FactorEmail.Creates != 5 || v.Email.TTL != 90*time.Second || v.FactorEmail.Cooldown != 32*time.Second || v.TOTPLock != time.Hour || v.TOTPWindow != 1 {

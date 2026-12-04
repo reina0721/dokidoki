@@ -9,27 +9,6 @@
   },
   "units": [
     {
-      "id": "domains.accounts.retention",
-      "register": "RegisterRetention",
-      "contributes": [
-        {
-          "to": "in.Reports",
-          "slot": "maintenance.retention",
-          "major": 1,
-          "ids": [
-            "accounts"
-          ]
-        }
-      ],
-      "requires": [
-        {
-          "name": "mongo.maintenance-reader",
-          "range": "1.0",
-          "to": "in.Reader"
-        }
-      ]
-    },
-    {
       "settings": "in.Settings",
       "loadMode": "section",
       "id": "domains.accounts.passwords",
@@ -67,93 +46,6 @@
           "ids": [
             "uid"
           ]
-        }
-      ]
-    },
-    {
-      "id": "domains.accounts.setup",
-      "register": "RegisterSetups",
-      "requires": [
-        {
-          "to": "in.Indexes",
-          "name": "mongo.adapters",
-          "range": "1.0"
-        }
-      ],
-      "contributes": [
-        {
-          "to": "in.Setups",
-          "slot": "mongo.setup",
-          "major": 1,
-          "ids": [
-            "accounts"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "domains.accounts.subject",
-      "register": "BindSubject",
-      "requires": [
-        {
-          "to": "db",
-          "name": "mongo.database",
-          "range": "1.0"
-        }
-      ],
-      "provides": [
-        {
-          "from": "subjects",
-          "name": "accounts.subject",
-          "version": "1.0.0"
-        }
-      ]
-    },
-    {
-      "id": "domains.accounts.store",
-      "register": "BindStore",
-      "requires": [
-        {
-          "to": "in.Database",
-          "name": "mongo.database",
-          "range": "1.0"
-        },
-        {
-          "to": "in.Transactions",
-          "name": "transaction.within",
-          "range": "1.0"
-        }
-      ],
-      "provides": [
-        {
-          "from": "result.Credentials",
-          "name": "accounts.credentials",
-          "version": "1.0.0"
-        },
-        {
-          "from": "result.Factors",
-          "name": "account.factor",
-          "version": "1.0.0"
-        },
-        {
-          "from": "result.Bootstrap",
-          "name": "accounts.bootstrap",
-          "version": "1.0.0"
-        },
-        {
-          "from": "result.Roles",
-          "name": "accounts.roles",
-          "version": "1.0.0"
-        },
-        {
-          "from": "result.SessionLock",
-          "name": "accounts.session-lock",
-          "version": "1.0.0"
-        },
-        {
-          "from": "result.InvitationIssuer",
-          "name": "accounts.issuer",
-          "version": "1.0.0"
         }
       ]
     },
@@ -220,6 +112,11 @@
           "range": "1.0",
           "optional": true,
           "fallback": "local"
+        },
+        {
+          "name": "accounts.uid-sequence",
+          "range": "1.0",
+          "to": "in.UIDs"
         }
       ],
       "provides": [
@@ -298,6 +195,11 @@
           "range": "1.0",
           "optional": true,
           "fallback": "local"
+        },
+        {
+          "name": "accounts.session-rotation",
+          "range": "1.0",
+          "to": "in.Rotation"
         }
       ],
       "contributes": [
@@ -314,48 +216,6 @@
             "GET /user/logout",
             "POST /user/update/password",
             "POST /user/forgot/password"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "domains.accounts.index-inspections",
-      "register": "RegisterIndexInspections",
-      "contributes": [
-        {
-          "to": "in.Out",
-          "slot": "maintenance.inspect",
-          "major": 1,
-          "ids": [
-            "accounts"
-          ]
-        }
-      ],
-      "requires": [
-        {
-          "name": "mongo.maintenance-reader",
-          "range": "1.0",
-          "to": "in.Reader"
-        }
-      ]
-    },
-    {
-      "id": "domains.accounts.repair",
-      "register": "RegisterRepair",
-      "requires": [
-        {
-          "name": "mongo.repair-step",
-          "range": "1.0",
-          "to": "in.Native"
-        }
-      ],
-      "contributes": [
-        {
-          "to": "in.Out",
-          "slot": "maintenance.repair",
-          "major": 1,
-          "ids": [
-            "accounts.uid"
           ]
         }
       ]

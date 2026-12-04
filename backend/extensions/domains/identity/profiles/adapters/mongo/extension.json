@@ -1,0 +1,276 @@
+{
+  "format": 2,
+  "id": "domains.profiles.adapter.mongo",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.profiles.adapter.mongo.setup",
+      "register": "RegisterSetups",
+      "requires": [
+        {
+          "to": "in.Indexes",
+          "name": "mongo.adapters",
+          "range": "1.0"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Setups",
+          "slot": "mongo.setup",
+          "major": 1,
+          "ids": [
+            "profiles"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.adapter.mongo.seed",
+      "register": "RegisterSeed",
+      "provides": [
+        {
+          "from": "result",
+          "name": "profiles.seed",
+          "version": "1.0.0"
+        }
+      ],
+      "requires": [
+        {
+          "to": "database",
+          "name": "mongo.database",
+          "range": "1.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.adapter.mongo.names",
+      "register": "RegisterNames",
+      "provides": [
+        {
+          "from": "result",
+          "name": "profiles.names",
+          "version": "1.0.0"
+        }
+      ],
+      "requires": [
+        {
+          "to": "database",
+          "name": "mongo.database",
+          "range": "1.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.adapter.mongo.relationship-privacy",
+      "register": "RegisterRelationshipPrivacy",
+      "requires": [
+        {
+          "to": "database",
+          "name": "mongo.database",
+          "range": "1.0"
+        }
+      ],
+      "provides": [
+        {
+          "from": "result",
+          "name": "profiles.relationship-privacy",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.adapter.mongo.index-inspections",
+      "register": "RegisterIndexInspections",
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "profiles"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.maintenance-reader",
+          "range": "1.0",
+          "to": "in.Reader"
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.adapter.mongo.composite",
+      "register": "BindComposite",
+      "provides": [
+        {
+          "name": "profiles.composite-views",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Documents"
+        },
+        {
+          "name": "accounts.profile-source",
+          "range": "1.0",
+          "to": "in.AccountFacts"
+        },
+        {
+          "name": "invitations.profile-links",
+          "range": "1.0",
+          "to": "in.Invitations"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.adapter.mongo.operations",
+      "register": "BindOperations",
+      "provides": [
+        {
+          "name": "profiles.operations",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Documents"
+        },
+        {
+          "name": "accounts.subject",
+          "range": "1.0",
+          "to": "in.Subjects"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "to": "in.Blocking"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "to": "in.Following"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "to": "in.Clock"
+        },
+        {
+          "name": "assets.references",
+          "range": "1.0",
+          "to": "in.References"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "accounts.profile-source",
+          "range": "1.0",
+          "to": "in.AccountFacts"
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.adapter.mongo.public",
+      "register": "BindPublic",
+      "provides": [
+        {
+          "name": "profiles.comment-sender",
+          "version": "1.0.0",
+          "from": "out.Sender"
+        },
+        {
+          "name": "profiles.uploader-check",
+          "version": "1.0.0",
+          "from": "out.Uploader"
+        },
+        {
+          "name": "profiles.role-identity-source",
+          "version": "1.0.0",
+          "from": "out.RoleIdentity"
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Documents"
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.adapter.mongo.asset-uses",
+      "register": "BindAssetInspection",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "assets.uses-profiles",
+          "version": "1.0.0",
+          "from": "reader"
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.adapter.mongo.read-exports",
+      "register": "RegisterReadExports",
+      "requires": [
+        {
+          "to": "in.Indexes",
+          "name": "mongo.adapters",
+          "range": "1.0"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Setups",
+          "slot": "mongo.setup",
+          "major": 1,
+          "ids": [
+            "profiles.read-exports"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -64,3 +64,22 @@ var (
 	ErrRBACReference = errors.New("RBAC reference does not exist")
 	ErrAbsent        = errors.New("RBAC subject or role is absent")
 )
+
+// Deletion records the acknowledgement available from a storage operation.
+type Deletion uint8
+
+const (
+	DeletionUnconfirmed Deletion = iota
+	DeletionUnchanged
+	DeletionMatched
+)
+
+func DeleteResult(matched bool, err error) (Deletion, error) {
+	if err != nil {
+		return DeletionUnconfirmed, err
+	}
+	if matched {
+		return DeletionMatched, nil
+	}
+	return DeletionUnchanged, nil
+}

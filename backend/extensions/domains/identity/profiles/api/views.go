@@ -66,3 +66,5 @@ type CommentSender interface {
 type UploaderCheck interface {
 	HasUploader(context.Context, string) (bool, error)
 }
+
+type RoleIdentitySource interface{ RoleIdentitySourceV1() string }

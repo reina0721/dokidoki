@@ -27,6 +27,7 @@ type Proof interface {
 	VerifyEmail(context.Context, string, string, string) error
 }
 type Accounts struct {
+	UIDs        api.UIDSequence
 	Clock       clock.Source
 	Random      entropy.Generator
 	Admission   admission.Policy

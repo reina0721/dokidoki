@@ -24,22 +24,8 @@ type Proofs interface {
 }
 type Invitations = registration.Invitations
 type Profiles = registration.Profiles
-type RegistrationDependencies struct {
-	Store       api.CredentialStore
-	Tx          transaction.Transactor
-	Proofs      Proofs
-	Invitations Invitations
-	Profiles    Profiles
-}
-
-func RegisterRegistration(deps RegistrationDependencies) (Registration, error) {
-	return BindRegistrationSources(RegistrationInputs{
-		Credentials: deps.Store, Transactions: deps.Tx, Proofs: deps.Proofs,
-		Invitations: deps.Invitations, Profiles: deps.Profiles,
-	})
-}
-
 type RegistrationInputs struct {
+	UIDs         api.UIDSequence
 	Credentials  api.CredentialStore
 	Transactions transaction.Transactor
 	Proofs       Proofs
@@ -53,25 +39,13 @@ type RegistrationInputs struct {
 }
 
 func BindRegistrationSources(in RegistrationInputs) (result Registration, err error) {
-	return &registration.Accounts{Clock: in.Clock, Random: in.Random, Passwords: in.Passwords.accountWork(), Admission: in.Admission, Audit: in.Audit, Store: in.Credentials, Tx: in.Transactions, Proofs: in.Proofs, Invitations: in.Invitations, Profiles: in.Profiles}, nil
+	return &registration.Accounts{UIDs: in.UIDs, Clock: in.Clock, Random: in.Random, Passwords: in.Passwords.accountWork(), Admission: in.Admission, Audit: in.Audit, Store: in.Credentials, Tx: in.Transactions, Proofs: in.Proofs, Invitations: in.Invitations, Profiles: in.Profiles}, nil
 }
 
 type Cookies = endpoint.CookiePolicy
 type JSON = endpoint.JSON
-type HTTPDependencies struct {
-	Registration Registration
-	Store        api.CredentialStore
-	Subjects     api.Subjects
-	Proofs       Proofs
-	Cookies      Cookies
-	JSON         JSON
-}
-
-func RegisterHTTP(routes transport.Routes, deps HTTPDependencies) error {
-	return BindHTTPSources(HTTPInputs{Routes: routes, Registration: deps.Registration, Credentials: deps.Store, Subjects: deps.Subjects, Proofs: deps.Proofs, Cookies: deps.Cookies, JSON: deps.JSON})
-}
-
 type HTTPInputs struct {
+	Rotation     api.SessionRotation
 	Routes       transport.Routes
 	Registration Registration
 	Credentials  api.CredentialStore
@@ -87,7 +61,7 @@ type HTTPInputs struct {
 }
 
 func BindHTTPSources(in HTTPInputs) error {
-	sessions := &session.Accounts{Clock: in.Clock, Random: in.Random, Passwords: in.Passwords.accountWork(), Admission: in.Admission, Audit: in.Audit, Store: in.Credentials, Identity: in.Subjects, Proofs: in.Proofs}
+	sessions := &session.Accounts{Rotation: in.Rotation, Clock: in.Clock, Random: in.Random, Passwords: in.Passwords.accountWork(), Admission: in.Admission, Audit: in.Audit, Store: in.Credentials, Identity: in.Subjects, Proofs: in.Proofs}
 	changes := &credentials.Accounts{Clock: in.Clock, Random: in.Random, Passwords: in.Passwords.accountWork(), Admission: in.Admission, Audit: in.Audit, Store: in.Credentials, Proofs: in.Proofs}
 	return endpoint.Register(in.Routes, endpoint.Actions{RegistrationAction: in.Registration, Sessions: sessions, Changes: changes}, in.Cookies, in.JSON)
 }

@@ -14,7 +14,7 @@ import (
 
 type Commands interface {
 	CreatePath(context.Context, api.RBACPath) (api.RBACPath, error)
-	DeletePath(context.Context, string) error
+	RemovePath(context.Context, string) (api.Deletion, error)
 }
 
 type Input struct {
@@ -42,21 +42,8 @@ func CreatePath(s Commands, ctx context.Context, actor string, in Input, wall cl
 }
 
 func DeletePath(s Commands, ctx context.Context, _ string, in Input) result.Decision {
-	resp := result.Decision{}
-	var err error
-	resp.Disposition = audit.Unconfirmed
-	if repository, ok := s.(interface {
-		DeletePathMatched(context.Context, string) (bool, error)
-	}); ok {
-		var matched bool
-		matched, err = repository.DeletePathMatched(ctx, in.Path)
-		resp.Disposition = audit.Unchanged
-		if matched {
-			resp.Disposition = audit.Succeeded
-		}
-	} else {
-		err = s.DeletePath(ctx, in.Path)
-	}
+	deleted, err := s.RemovePath(ctx, in.Path)
+	resp := result.Decision{Disposition: result.Deleted(deleted)}
 	switch {
 	case fault.Is(err, api.ErrRBACAssigned):
 		resp.Disposition = audit.Denied

@@ -1,51 +1,34 @@
-//go:build !dokidoki_independent_store
-
 package invitations
 
 import (
-	"context"
+	"errors"
+
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/api"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/store"
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/issue"
 )
 
-type Issuer interface {
-	LockIssuer(context.Context, int64, string) (string, int64, func() error, error)
-}
-type Database = store.Database
-type Preparation = struct {
-	ID       string
-	Order    int
-	Suborder int
-	Ensure   func(context.Context, *mongo.Database) error
-}
-type SetupSink interface{ AddSetup(Preparation) error }
-type Indexes interface {
-	EnsureUniqueFields(context.Context, *mongo.Collection, ...string) error
-}
-
-type SetupInputs struct {
-	Setups  SetupSink
-	Indexes Indexes
-}
-
-func RegisterSetups(in SetupInputs) error {
-	return in.Setups.AddSetup(Preparation{ID: "invitations", Order: 20, Suborder: 2, Ensure: func(ctx context.Context, db *mongo.Database) error {
-		return in.Indexes.EnsureUniqueFields(ctx, db.Collection("user-invitation-codes"), "invitationCode")
-	}})
-}
-
 type RepositoryInputs struct {
-	Database     Database
+	Records      api.Records
 	Transactions transaction.Transactor
-	Issuer       Issuer
+	Issuer       issue.Issuer
 }
 
 func BindRepository(in RepositoryInputs) (result api.Repository, err error) {
-	return &store.Store{Database: in.Database, Tx: in.Transactions, Issuer: in.Issuer}, nil
+	if in.Records == nil || in.Transactions == nil || in.Issuer == nil {
+		return nil, errors.New("missing invitation issuance dependency")
+	}
+	return &issue.Repository{Records: in.Records, Transactions: in.Transactions, Issuer: in.Issuer}, nil
 }
 
-func BindClaim(db Database) (claims api.Claims, err error) {
-	return &store.Store{Database: db}, nil
+type ClaimInputs struct {
+	Records  api.Records
+	Boundary transaction.Boundary
+}
+
+func BindClaim(in ClaimInputs) (claims api.Claims, err error) {
+	if in.Records == nil || in.Boundary == nil {
+		return nil, errors.New("missing invitation claim dependency")
+	}
+	return issue.Claims{Records: in.Records, Boundary: in.Boundary}, nil
 }

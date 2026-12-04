@@ -11,9 +11,9 @@ var Deliveries MailCapture
 
 type MailCapture struct{ Count atomic.Int32 }
 
-func (m *MailCapture) SendVerification(context.Context, string, string, string) error {
+func (m *MailCapture) SendVerificationResult(context.Context, string, string, string) (string, error) {
 	m.Count.Add(1)
-	return nil
+	return "accepted", nil
 }
 
 type Route struct{ Owner, OperationOwner, Name, Key, ID string }

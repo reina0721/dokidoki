@@ -1,0 +1,216 @@
+{
+  "format": 2,
+  "id": "domains.accounts.adapter.mongo",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.accounts.adapter.mongo.retention",
+      "register": "RegisterRetention",
+      "contributes": [
+        {
+          "to": "in.Reports",
+          "slot": "maintenance.retention",
+          "major": 1,
+          "ids": [
+            "accounts"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.maintenance-reader",
+          "range": "1.0",
+          "to": "in.Reader"
+        }
+      ]
+    },
+    {
+      "id": "domains.accounts.adapter.mongo.setup",
+      "register": "RegisterSetups",
+      "requires": [
+        {
+          "to": "in.Indexes",
+          "name": "mongo.adapters",
+          "range": "1.0"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Setups",
+          "slot": "mongo.setup",
+          "major": 1,
+          "ids": [
+            "accounts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.accounts.adapter.mongo.subject",
+      "register": "BindSubject",
+      "requires": [
+        {
+          "to": "db",
+          "name": "mongo.database",
+          "range": "1.0"
+        }
+      ],
+      "provides": [
+        {
+          "from": "subjects",
+          "name": "accounts.subject",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.accounts.adapter.mongo.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "to": "in.Database",
+          "name": "mongo.database",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Transactions",
+          "name": "transaction.within",
+          "range": "1.0"
+        }
+      ],
+      "provides": [
+        {
+          "from": "result.Credentials",
+          "name": "accounts.credentials",
+          "version": "1.0.0"
+        },
+        {
+          "from": "result.Factors",
+          "name": "account.factor",
+          "version": "1.0.0"
+        },
+        {
+          "from": "result.Bootstrap",
+          "name": "accounts.bootstrap",
+          "version": "1.0.0"
+        },
+        {
+          "from": "result.Roles",
+          "name": "accounts.roles",
+          "version": "1.0.0"
+        },
+        {
+          "from": "result.SessionLock",
+          "name": "accounts.session-lock",
+          "version": "1.0.0"
+        },
+        {
+          "from": "result.InvitationIssuer",
+          "name": "accounts.issuer",
+          "version": "1.0.0"
+        },
+        {
+          "name": "accounts.role-membership-source",
+          "version": "1.0.0",
+          "from": "result.Membership"
+        },
+        {
+          "name": "accounts.uid-sequence",
+          "version": "1.0.0",
+          "from": "result.UIDs"
+        },
+        {
+          "name": "accounts.session-rotation",
+          "version": "1.0.0",
+          "from": "result.Rotation"
+        }
+      ]
+    },
+    {
+      "id": "domains.accounts.adapter.mongo.index-inspections",
+      "register": "RegisterIndexInspections",
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "accounts"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.maintenance-reader",
+          "range": "1.0",
+          "to": "in.Reader"
+        }
+      ]
+    },
+    {
+      "id": "domains.accounts.adapter.mongo.repair",
+      "register": "RegisterRepair",
+      "requires": [
+        {
+          "name": "mongo.repair-step",
+          "range": "1.0",
+          "to": "in.Native"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "maintenance.repair",
+          "major": 1,
+          "ids": [
+            "accounts.uid"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.accounts.adapter.mongo.profile-source",
+      "register": "BindProfileSource",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "accounts.profile-source",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.accounts.adapter.mongo.read-exports",
+      "register": "RegisterReadExports",
+      "requires": [
+        {
+          "to": "in.Indexes",
+          "name": "mongo.adapters",
+          "range": "1.0"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Setups",
+          "slot": "mongo.setup",
+          "major": 1,
+          "ids": [
+            "accounts.read-exports"
+          ]
+        }
+      ]
+    }
+  ]
+}

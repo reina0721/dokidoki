@@ -1,68 +1,73 @@
-//go:build !dokidoki_independent_store
-
 package profiles
 
 import (
 	"context"
-
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/identity"
-
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/store"
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/profile"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/review"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/settings"
 )
 
-type Setup = struct {
-	ID       string
-	Order    int
-	Suborder int
-	Ensure   func(context.Context, *mongo.Database) error
+type Operations = profile.Operations
+type RouteInputs struct {
+	Routes     transport.Routes
+	Operations Operations
+	Subjects   identity.Accounts
+	Bootstrap  identity.Bootstrap
+	Decisions  httpapi.Decisions
+	Cookies    httpapi.Cookies
+	JSON       httpapi.JSON
+	Names      api.Names
+	Audit      audit.Recorder
+	Admission  admission.Policy
+	Clock      clock.Source
+	Random     entropy.Generator
 }
-type SetupSink interface{ AddSetup(Setup) error }
-type Indexes = store.Indexes
-type Database = store.Source
-
-type SetupInputs struct {
-	Setups  SetupSink
-	Indexes Indexes
-}
-
-func RegisterSetups(in SetupInputs) error {
-	return in.Setups.AddSetup(Setup{ID: "profiles", Order: 20, Suborder: 1, Ensure: store.Ensure(in.Indexes)})
-}
-
-func RegisterSeed(database Database) (result api.Registration, err error) {
-	return store.Registration{Database: database}, nil
+type reviewRecords struct {
+	review.Mutations
+	views api.Composite
 }
 
-func RegisterNames(database Database) (result api.Names, err error) {
-	return store.Names{Database: database}, nil
+func (r reviewRecords) Reviews(ctx context.Context, q review.Query) ([]profile.Fields, int64, error) {
+	rows, count, err := r.views.ReviewPage(ctx, q)
+	if rows == nil || err != nil {
+		return nil, count, err
+	}
+	out := make([]profile.Fields, len(rows))
+	for i, row := range rows {
+		out[i] = profile.RowFields(row)
+	}
+	return out, count, nil
+}
+func handlers(in RouteInputs, views api.Composite) httpapi.Handlers {
+	profiles := profile.Service{Clock: in.Clock, Views: views, Store: in.Operations, Accounts: in.Subjects, Names: in.Names}
+	h := httpapi.Handlers{Audit: in.Audit, Policy: in.Admission, Profile: profiles, Settings: settings.Service{Clock: in.Clock, Policy: in.Admission, Store: in.Operations, Accounts: in.Subjects},
+		Review:    review.Service{Clock: in.Clock, Random: in.Random, Store: reviewRecords{in.Operations, views}, Accounts: in.Subjects, Names: profiles, Bootstrap: in.Bootstrap},
+		Decisions: in.Decisions, Cookies: in.Cookies, JSON: in.JSON}
+	return h
 }
 
-type ReadInputs struct {
-	Database  Database
-	Documents Documents
+func BindRoutes(in RouteInputs) error { return handlers(in, nil).RegisterOperations(in.Routes) }
+
+type ViewInputs struct {
+	Routes    transport.Routes
+	Views     api.Composite
+	Decisions httpapi.Decisions
+	Cookies   httpapi.Cookies
+	JSON      httpapi.JSON
+	Audit     audit.Recorder
+	Admission admission.Policy
 }
 
-func RegisterRelationshipPrivacy(database Database) (result api.RelationshipPrivacy, err error) {
-	return store.RelationshipPrivacy{Database: database}, nil
-}
-
-type Documents = store.Documents
-type Accounts = identity.Accounts
-type Bootstrap = identity.Bootstrap
-type Blocking = identity.Blocking
-type Following = identity.Following
-type AccountProjection = store.AccountProjection
-type InvitationProjection = store.InvitationProjection
-type Decisions = httpapi.Decisions
-type Cookies = httpapi.Cookies
-type JSON = httpapi.JSON
-
-func RegisterHTTP(out transport.Routes, database Database, documents Documents, subjects Accounts, hints Bootstrap, blocking Blocking, following Following, accounts AccountProjection, invitations InvitationProjection, decisions Decisions, cookies Cookies, codec JSON, names api.Names) error {
-	records := &store.Profiles{Database: database, Adapter: documents, Accounts: subjects, Blocking: blocking, Following: following, AuthFields: accounts, Invitations: invitations}
-	in := RouteInputs{Routes: out, Operations: records, Subjects: subjects, Bootstrap: hints, Decisions: decisions, Cookies: cookies, JSON: codec, Names: names}
-	return handlers(in, store.Composite{Records: records}).Register(out)
+func BindViewRoutes(in ViewInputs) error {
+	h := httpapi.Handlers{Policy: in.Admission, Audit: in.Audit, Decisions: in.Decisions, Cookies: in.Cookies, JSON: in.JSON,
+		Profile: profile.Service{Views: in.Views}, Review: review.Service{Store: reviewRecords{views: in.Views}}}
+	return h.RegisterViews(in.Routes)
 }
