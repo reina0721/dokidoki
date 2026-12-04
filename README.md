@@ -22,20 +22,22 @@ Windows PowerShell 在 `backend` 目录运行 `.\tools\go.ps1 run ./cmd/server`�
 
 | 配置 | 用途 |
 |---|---|
-| `MONGODB_NAME` | 数据库名称。写入涉及多份文档的 RBAC 操作使用副本集或分片集群事务。 |
-| `MONGODB_CLUSTER_HOST`、`MONGODB_USERNAME`、`MONGODB_PASSWORD` | 沿用已有部署凭据，认证库为 admin。可选 `MONGODB_PROTOCOL=mongodb+srv`。也可用完整的 `MONGODB_URI` 取代这些连接参数。 |
-| `MONGODB_TLS_CA_BASE64`、`MONGODB_TLS_CERT_BASE64`、`MONGODB_TLS_KEY_BASE64` | 双向 TLS 的 CA、客户端证书及密钥，三项同时配置。 |
-| `MONGODB_MAX_POOL_SIZE`、`MONGODB_TIMEOUT` | 默认连接池上限 100，操作、连接及服务器选择超时 8s。普通查询优先从节点，授权检查和事务走主节点。 |
+| `DATABASE_NAME` | 数据库名称。写入涉及多份文档的 RBAC 操作使用副本集或分片集群事务。 |
+| `DATABASE_URI`、`DATABASE_USERNAME`、`DATABASE_PASSWORD` | 可使用完整 URI。沿用旧部署的分项连接时，保留真实驱动参数 `MONGODB_CLUSTER_HOST` 和可选的 `MONGODB_PROTOCOL`，认证库沿用 admin。 |
+| `DATABASE_TLS_CA_BASE64`、`DATABASE_TLS_CERT_BASE64`、`DATABASE_TLS_KEY_BASE64` | 双向 TLS 的 CA、客户端证书及密钥，三项同时配置。 |
+| `DATABASE_MAX_POOL_SIZE`、`DATABASE_TIMEOUT` | 默认连接池上限 100，操作、连接及服务器选择超时 8s。普通查询优先从节点，授权检查和事务走主节点。 |
 | `SERVER_ENV`、`SERVER_HOST`、`SERVER_PORT`、`LOG_LEVEL` | 默认环境 dev，监听端口 30000，日志级别 info。 |
 | `CORS_ALLOWED_ORIGINS`、`SERVER_ROOT_URL` | 跨域前端和控制台可用逗号分隔列出完整 Origin，含非默认端口。未设清单时允许同源 HTTPS、根域及子域的 HTTPS 请求；开发模式另接受 localhost 和回环地址。 |
-| `AWS_SECRET_REGION`、`AWS_SECRET_ACCESS_KEY`、`AWS_SECRET_ACCESS_SECRET`、`AWS_STAGING_BACKEND_SECRET_ID` | AWS 适配在 dev/prod 将控制台逻辑资源映射至物理机密，旧 AWS_SECRET_NAME 仍可提供同一标识。 |
-| `SMTP_ENDPOINT`、`SMTP_PORT`、`SMTP_USER_NAME`、`SMTP_PASSWORD`、`DOKIDOKI_EMAIL_SENDER_ADDRESS` | 验证邮件使用 STARTTLS。选中 SMTP 后，非空标准发件地址优先；省略或留空时，可沿用所有同后缀非空值一致的旧地址。 |
-| `CF_IMAGES_ENDPOINT_URL`、`CF_IMAGES_TOKEN` | 签发头像、视频封面和动态分组封面的直传地址，有效期 660 秒。 |
-| `CF_STREAM_TUS_ENDPOINT_URL`、`CF_STREAM_TOKEN` | 为视频创建 TUS 上传地址，客户端向返回的 `Location` 分片上传。 |
-| `ELASTICSEARCH_CLUSTER_HOST`、`ELASTICSEARCH_ADMIN_USERNAME`、`ELASTICSEARCH_ADMIN_PASSWORD` | 关键词搜索和审核使用的节点及凭据。节点以逗号分隔，默认 HTTPS。自建 CA 需加入系统信任。分权部署成套配置 `ELASTICSEARCH_READ_USERNAME`、`ELASTICSEARCH_READ_PASSWORD`、`ELASTICSEARCH_WRITE_USERNAME` 和 `ELASTICSEARCH_WRITE_PASSWORD`。[账号作用域与轮换](docs/architecture-upgrade/foundation-review/evidence/10-credential-rotation.md) |
-| `ELASTICSEARCH_VIDEO_INDEX` | 指定单一视频索引或别名。省略时自动查找 `search-*-video-elasticsearch`，有多个匹配时需指定名称。自动查找需要读取索引元数据的权限。 |
+| `SECRET_LOCATION`、`SECRET_ACCESS_ID`、`SECRET_ACCESS_KEY`、`SECRET_RESOURCE_BINDINGS` | 将逻辑资源映射至物理机密，例如 `{"console.staging-backend":"physical-id"}`。控制台域在 dev/prod 允许该路由。只配原单个 ID 的站点沿用旧映射。 |
+| `MAIL_DELIVERY_HOST`、`MAIL_DELIVERY_PORT`、`MAIL_DELIVERY_USER`、`MAIL_DELIVERY_PASSWORD`、`MAIL_FROM_ADDRESS` | 验证邮件使用 STARTTLS。选中 SMTP 后，非空标准发件地址优先；省略或留空时，可沿用所有同后缀非空值一致的旧地址。 |
+| `IMAGE_UPLOAD_ENDPOINT`、`IMAGE_UPLOAD_BEARER_TOKEN` | 签发头像、视频封面和动态分组封面的直传地址，有效期 660 秒。 |
+| `VIDEO_UPLOAD_ENDPOINT`、`VIDEO_UPLOAD_BEARER_TOKEN` | 为视频创建 TUS 上传地址，客户端向返回的 `Location` 分片上传。 |
+| `VIDEO_SEARCH_ENDPOINTS`、`VIDEO_SEARCH_SHARED_USER`、`VIDEO_SEARCH_SHARED_PASSWORD` | 关键词搜索和审核使用的节点及凭据。节点以逗号分隔，默认 HTTPS。自建 CA 需加入系统信任。分权部署成套配置 `VIDEO_SEARCH_READ_USER`、`VIDEO_SEARCH_READ_PASSWORD`、`VIDEO_SEARCH_WRITE_USER` 和 `VIDEO_SEARCH_WRITE_PASSWORD`。[账号作用域与轮换](docs/architecture-upgrade/foundation-review/evidence/10-credential-rotation.md) |
+| `VIDEO_SEARCH_TARGET` | 指定单一视频索引或别名。省略时自动查找 `search-*-video-elasticsearch`，有多个匹配时需指定名称。自动查找需要读取索引元数据的权限。 |
 
-完整发行在开始监听前完成 12 项 Mongo 准备，覆盖身份、社区、视频和个人资料库等数据所有者。唯一索引及序列修复由各叶提交；实际执行的顺序及同级子序见[准备顺序验收](backend/tests/compat/setup_order_test.go)。发现已有索引定义或数据冲突时返回集合与字段信息。连接已有 MongoDB 时可沿用现存账号、会话、验证器和角色分配。注册、凭据更新和角色管理需要支持事务的 MongoDB 部署。
+升级时可以继续只用旧键，也可并列填写等值的新旧输入。选中的 loader 遇到矛盾会在启动前报告字段与 owner，凭据值不会写入诊断。`PREVIOUS_` 开头的名字仅用于描述受限配置段。回退到旧二进制前保留对应旧环境键。[配置兼容表](docs/architecture-upgrade/capability-semantics/07-process-config.md) · [部署示例](backend/.env.example)
+
+完整发行在开始监听前完成 12 项 `database.setup` 准备，覆盖身份、社区、视频和个人资料库等数据所有者。唯一索引及序列修复由各叶提交；实际执行的顺序及同级子序见[准备顺序验收](backend/tests/compat/setup_order_test.go)。发现已有索引定义或数据冲突时返回集合与字段信息。连接已有 MongoDB 时可沿用现存账号、会话、验证器和角色分配。注册、凭据更新和角色管理需要支持事务的 MongoDB 部署。
 
 ## 接入后端扩展
 

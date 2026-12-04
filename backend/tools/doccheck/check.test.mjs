@@ -55,3 +55,33 @@ test('unchanged evidence resolves at its revision and an edited or new page must
   fs.writeFileSync(path.join(fixture, 'New.md'), '[pool](backend/extensions/system/mongo/extension.json)\n');
   assert.deepEqual(check(1).map(issue => [issue.from, issue.reason]), [['New.md', 'missing-target']]);
 });
+
+test('same-repository permalinks verify the revision, object kind, exact case and line range', t => {
+  const cache = path.resolve(tool, '../../.cache');
+  fs.mkdirSync(cache, {recursive: true});
+  const dir = fs.mkdtempSync(path.join(cache, 'doccheck-permalink-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const git = (...args) => execFileSync('git', args, {cwd: dir, encoding: 'utf8'}).trim();
+  git('init', '--quiet');
+  fs.mkdirSync(path.join(dir, 'src'));
+  fs.writeFileSync(path.join(dir, 'src/original.go'), 'package original\n\nconst marker = 1\n');
+  git('add', 'src');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=reader@localhost', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'source');
+  const ref = git('rev-parse', 'HEAD');
+  fs.rmSync(path.join(dir, 'src'), {recursive: true});
+  const base = 'https://github.com/reina0721/dokidoki/';
+  const cases = [
+    ['blob/' + ref + '/src/original.go#L1-L3', null],
+    ['tree/' + ref + '/src', null],
+    ['blob/' + ref + '/src/original.go#L4', 'invalid-source-line'],
+    ['blob/' + ref + '/src/Original.go', 'path-case-mismatch'],
+    ['tree/' + ref + '/src/original.go', 'archive-object-kind'],
+    ['blob/' + ref + '/src/missing.go', 'missing-target'],
+    ['blob/' + 'f'.repeat(40) + '/src/original.go', 'missing-archive-revision'],
+  ];
+  fs.writeFileSync(path.join(dir, 'README.md'), cases.map(([link]) => '[source](' + base + link + ')').join('\n\n'));
+  const result = spawnSync(process.execPath, [path.join(tool, 'check.mjs'), '--root', dir], {encoding: 'utf8'});
+  assert.equal(result.status, 1, result.stderr);
+  const report = JSON.parse(fs.readFileSync(path.join(dir, 'backend/.cache/architecture-evidence/ci/documentation-links.json'), 'utf8'));
+  assert.deepEqual(report.issues.map(x => x.reason), cases.map(x => x[1]).filter(Boolean));
+});

@@ -4,7 +4,7 @@
 
 ## 叶子如何接入
 
-一个叶子提交 `extension.json`、薄 `extension.go` 和实现/测试。声明描述 ID、扩展版本、支持的 SPI 版本、单元、提供或需要的能力、配置输入及注册符号。注册符号把已验证的配置与依赖传给私有构造器，向当前单元受限的 sink 提交贡献。accounts 的主体查询、注册编排和 HTTP 各有各自的依赖。独立发行可以单选 Mongo pool，完整站点通过单独的 readiness 单元和站点探针接入主库检查。构造器的输入输出通过 Go 编译器检查，生成器核对重复、未声明和声明但未提供的输出。[Mongo 单元声明](../../../backend/extensions/system/mongo/extension.json)
+一个叶子提交 `extension.json`、薄 `extension.go` 和实现/测试。声明描述 ID、扩展版本、支持的 SPI 版本、单元、提供或需要的能力、配置输入及注册符号。注册符号把已验证的配置与依赖传给私有构造器，向当前单元受限的 sink 提交贡献。accounts 的主体查询、注册编排和 HTTP 各有各自的依赖。独立发行可以单选 Mongo pool，完整站点通过单独的 readiness 单元和站点探针接入主库检查。构造器的输入输出通过 Go 编译器检查，生成器核对重复、未声明和声明但未提供的输出。[Mongo 单元声明](../../../backend/extensions/system/database/extension.json)
 
 现行 SPI 为 1.0，manifest/profile 的文件格式均为 1。Declaration 的 ConfigSource、Load、Config 描述配置输入，Provides/Requires 描述能力，Need.Fallback 随可选需求声明。After 与 AfterIfSelected 的缺项处理不同。Contributes/Accepts 指定 slot、major、贡献 ID，receiver 另有 Factory、Method、Identity，可指定 OwnedMethod 和 AfterContributors。发行 Profile 选择单元并可在 Providers 明确选择提供者。字段定义和金样见 [SPI 声明](../../../backend/contracts/spi/manifest.go)、[版本解析](../../../backend/contracts/spi/version.go)与 [v1 样本](../../../backend/contracts/spi/testdata)。
 
@@ -40,8 +40,8 @@ type Probes interface { AddProbe(Probe) error }
 | 路由 | 业务单元向 Routes 提交其 method/path、兼容操作 ID 与 handler；HTTP 私有 router 验参数模式合并冲突，保留方法协商。 | system.http 的 Register 在绑定期调用 Routes.Build，Start 在初始化屏障后监听。 |
 | 文本与 HTML 资源 | 资源单元向 `expression.resources@1` 的 `AddResource` 提交 `expression.Resource{ID, Load}`。接收者的 `ResourceID` 校验声明 ID，`AddOwnedResource` 记录贡献单元。每个资源 ID 在实例中唯一，词条键按资源隔离。 | `platform.expression.renderer` 声明 `afterContributors`，在 Init 加载并编译，所有资源成功后才发布视图。完整发行的 `domains.verification.templates` 初始化时调用 `Scope("verification.mail")`，只向邮件用例提供自己的渲染端口。[平台槽](../../../backend/extensions/platform/expression/extension.json) · [域绑定](../../../backend/extensions/domains/identity/verification/extension.go) |
 | 全局管线与局部 guard | platform/webpolicy 提交五个稳定 ID。Order 唯一；按 10 access-log、20 recovery、30 cors、40 head、50 request-timeout 排列。同 Order 或 ID 会报告冲突；Layer 没有 Before/After 字段。 | 先组全局链，然后绑定每个 route 的操作身份，最后执行该路由指定的 guard/DTO/action。空选集的非 HTTP 发行无此链。完整发行 golden 检查内置顺序，附加层需显式选择。 |
-| 就绪、事件、后台任务 | 可选的 system.mongo.readiness 生成 mongo.primary 检查。完整发行的 domains.probes.require-primary 将它提交给站点 probes，池可独立使用。probes 在 Init 取得宿主就绪函数，默认双读并记录比较结果。事件按主题、版本、队列和 overflow 策略订阅；任务由拥有它的单元登记。 | full 保留 Mongo primary 2 秒与既有 HTTP status/body。新健康详情可走运行时视角或其他形态，不改 /healthz、/readyz。 |
-| 第三方集成 | 云图片按三个最小签名接口供应 avatar、封面、分组封面；Stream、ES 的读写面、AWS 与 SMTP 各自持有配置和 adapter，基于需求选择。 | 出站 HTTP 借用系统提供的 http.Client 及其底层池，API 状态码、重试、权限、补偿决策仍由对应集成与领域处理。现有接口需要云端返回的结果，必须同步交还。 |
+| 就绪、事件、后台任务 | 可选的 system.database.readiness 生成 mongo.primary 检查。完整发行的 domains.probes.require-primary 将它提交给站点 probes，池可独立使用。probes 在 Init 取得宿主就绪函数，默认双读并记录比较结果。事件按主题、版本、队列和 overflow 策略订阅；任务由拥有它的单元登记。 | full 保留 Mongo primary 2 秒与既有 HTTP status/body。新健康详情可走运行时视角或其他形态，不改 /healthz、/readyz。 |
+| 第三方集成 | 资产域按头像与两类封面用途分配资源，图片签发只接收对象名和期限。视频上传、候选搜索、索引投影、逻辑机密与邮件投递按实际需要选择，每个上游保留自己的配置和协议。 | 出站 HTTP 借用系统提供的 http.Client 及其底层池，API 状态码、重试、权限、补偿决策仍由对应集成与领域处理。现有接口需要云端返回的结果，必须同步交还。 |
 
 ## 一次装配的可追踪输出
 

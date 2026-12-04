@@ -28,7 +28,7 @@
 | **L2 单批影响面** | 接口双方、涉及的选集、命令及该批改变的外部面。 | 执行相关包测试、受影响选集的生成/check、本机单架构命令构建、装配和相关 HTTP 或 CLI 子集。资源变更补取消、回滚、逆序和故障验证。注明实际运行用例及发行。 |
 | **L3 一次全量收官** | 所有批次完成后的同一候选树。普通与 race 在这一轮各执行一次；多目标制品审计也归本层。 | 普通 testgate 涵盖产品 tests/arch 及 tests/compat；race 涵盖 kernel、contracts、extensions 和 compat。复用结果，再做制品审计与文档校验。变更候选后标记原证据的有效范围，先定向修正，放行必须覆盖最终提交。 |
 
-以下在 backend 下使用仓库的 Go 工具链和工作区。版本来自 [go.mod](../../../backend/go.mod)，环境见 [go.env](../../../backend/tools/go.env) 与 [Taskfile](../../../backend/Taskfile.yml)。工作区缺失时，未来实施批先执行一次 `make prepare`；无参数的 workspace 只准备本地 go.work。带 check 参数时才枚举校验选集，受管源码由 extcatalog generate 生成。原始 go 命令应使用与 Taskfile 相同的 GOWORK（backend/.cache/go.work）。[工作区准备程序](../../../backend/tools/workspace/main.go)
+以下在 backend 下使用仓库的 Go 工具链和工作区。版本来自 [go.mod](../../../backend/go.mod)，环境见 [go.env](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/tools/go.env) 与 [Taskfile](../../../backend/Taskfile.yml)。工作区缺失时，未来实施批先执行一次 `make prepare`；无参数的 workspace 只准备本地 go.work。带 check 参数时才枚举校验选集，受管源码由 extcatalog generate 生成。原始 go 命令应使用与 Taskfile 相同的 GOWORK（backend/.cache/go.work）。[工作区准备程序](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/tools/workspace/main.go)
 
 **L1 示例**。从下列三个不同改动中只选相关一行。涉及真实池时使用专用副本集；改名后改用该批实际包路径。不要对全仓做空选择。
 
@@ -38,9 +38,9 @@ go test -count=1 ./extensions/assemble -run '^TestSectionsComeFromOneSnapshotBef
 go test -count=1 ./extensions/system/mongo/internal/pool -run '^TestSetupRollbackAndPublication$'
 ```
 
-新增确有消费者的注册包或私有实现包，也须在该批 L2 跑包级真实用例。例如注册包验证选入、重复项和具名输出，私有实现验证一个实际读写/失败边界。当前 testgate 会将 package-level skip 计为失败，不能留到 L3 才发现，也不应添加空测试来制造 pass。[事件校验用例](../../../backend/tools/testgate/main_test.go)
+新增确有消费者的注册包或私有实现包，也须在该批 L2 跑包级真实用例。例如注册包验证选入、重复项和具名输出，私有实现验证一个实际读写/失败边界。当前 testgate 会将 package-level skip 计为失败，不能留到 L3 才发现，也不应添加空测试来制造 pass。[事件校验用例](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/tools/testgate/main_test.go)
 
-**L2 示例**。以下对应搜索子批。受共享签名/生成器影响的发行以实际生成差异扩大集合。缺供给必须在 I/O 前报错；生成成功或编译成功不能替代正常装配与运行断言。[具名生成与检查](../../../backend/tools/extcatalog/main.go) · [装配](../../../backend/extensions/assemble/start.go) · [依赖闭包](../../../backend/tests/arch/closure_test.go)
+**L2 示例**。以下对应搜索子批。受共享签名/生成器影响的发行以实际生成差异扩大集合。缺供给必须在 I/O 前报错；生成成功或编译成功不能替代正常装配与运行断言。[具名生成与检查](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/tools/extcatalog/main.go) · [装配](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/assemble/start.go) · [依赖闭包](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/tests/arch/closure_test.go)
 
 ```bash
 for profile in serverfull videoindexworker; do
@@ -61,11 +61,11 @@ make release-audit
 make doccheck
 ```
 
-verify 包含工作区检查、vet 和普通 testgate；race 开启 CGO。两次 testgate 均逐模块以 `-count=1` 运行，拒绝 skip、fail、无用例或未配对的结束事件，分别写独立证据。普通产品集覆盖架构和兼容，race 的产品包范围不含 tests/arch。发布审计核对主机与 Linux amd64/arm64 的五个入口，minimal 另走空包闭包及空计划。避免在 verify 后再单独重复全量 arch、compat 或 go test ./...。[testgate 实际选择](../../../backend/tools/testgate/main.go) · [CI 依赖与发布步骤](../../../.github/workflows/backend.yml) · [制品工具](../../../backend/tools/localrelease)
+verify 包含工作区检查、vet 和普通 testgate；race 开启 CGO。两次 testgate 均逐模块以 `-count=1` 运行，拒绝 skip、fail、无用例或未配对的结束事件，分别写独立证据。普通产品集覆盖架构和兼容，race 的产品包范围不含 tests/arch。发布审计核对主机与 Linux amd64/arm64 的五个入口，minimal 另走空包闭包及空计划。避免在 verify 后再单独重复全量 arch、compat 或 go test ./...。[testgate 实际选择](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/tools/testgate/main.go) · [CI 依赖与发布步骤](../../../.github/workflows/backend.yml) · [制品工具](https://github.com/reina0721/dokidoki/tree/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/tools/localrelease)
 
 ## 回切判据
 
 - **保持现状**。稳定的状态、头、Cookie 顺序和实体字节对照旧版；Date、token、时间戳比较格式、持久对应关系及已定义容差。旧/新使用同输入但隔离测试库、journal 和上游会话。[HTTP 核验](06-http-compat.md)
 - **增量补齐**。证据记录 SHA、owner/字段、绑定、profile、命令与退出码。配置仅记录“缺失/显式空/已设”及合成输入。单次匿名请求无法证明已认证成功、未知提交或取消后释放。[配置与进程](07-process-config.md)
-- **局部重构**。发布阶段保留旧二进制与原始兼容配置。回切前暂停相关任务领取，等待 graph drain、journal 和租约到已知状态；保留 checkpoint、外部回执、主键及持久标识。真实数据修复另作逐项审计。[宿主排空](../../../backend/kernel/host/drain.go) · [维护运行器](../../../backend/extensions/system/mongomaintenance/internal/maintenance)
+- **局部重构**。发布阶段保留旧二进制与原始兼容配置。回切前暂停相关任务领取，等待 graph drain、journal 和租约到已知状态；保留 checkpoint、外部回执、主键及持久标识。真实数据修复另作逐项审计。[宿主排空](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/kernel/host/drain.go) · [维护运行器](https://github.com/reina0721/dokidoki/tree/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/system/mongomaintenance/internal/maintenance)
 - **全景预留**。以后有真实新引擎、上游或消费者时，再评估语义与运维代价。本轮只以原实现、真实消费者、具名接线和可验证行为为完成条件。

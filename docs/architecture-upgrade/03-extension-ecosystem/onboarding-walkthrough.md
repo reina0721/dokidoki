@@ -17,7 +17,7 @@ greeting 的四项 method/path 由现有清单逐项声明；RegisterHTTP 枚举
 
 | 单元 | 需要 | 产物、资源或贡献 |
 |---|---|---|
-| `system.mongo.pool` | 所选配置段、各域被动 setup 描述 | 预先绑定数据库访问器与事务端口，Init 创建 client、登记关闭，再 ping、setup，成功后发布可用句柄。独立 Mongo 使用者可只选池。完整发行选 readiness 及 require-primary，把同一个主库检查接到 HTTP。 |
+| `system.database.pool` | 所选配置段、各域被动 setup 描述 | 绑定时交付受限连接引用和事务端口。Init 创建 client、登记关闭并 ping，再以候选连接执行各叶准备，成功后发布连接。独立存储消费者可只选池。完整发行选 readiness 及 require-primary，把同一个主库检查接到 HTTP。 |
 | `domains.accounts.subject` | Mongo 读面 | 主体查询/会话证明，供 guard 和多个域复用。 |
 | `domains.profiles.seed`、`domains.invitations.claim` | Mongo 的同 client 持久化端口 | 只接显式 tx，分别写初始化资料/设置、条件更新邀请码；不反向依赖注册用例。 |
 | `domains.verification.proof` | 验证码 store、配置等该用例实际使用的端口 | 普通/绑定/设备 proof 的窄接口。邮件发送有独立单元，以便无发送场景不持 SMTP 实例。 |

@@ -18,7 +18,7 @@
 
 ## 代码依赖如何守住自治
 
-- **代码私有性。** 复杂扩展的存储、业务用例、私有配置、供应商实现放在本叶 `internal/` 下。叶的手写代码不能直接导入其他叶的根、api 或 internal，测试源码也受该规则约束。同一叶的实现包可以共享该叶的私有子包。协议所有者可在本叶 `api/` 定义输出类型，例如 Mongo 的 `Setup`。标准库已有合适类型时可以直接提供，例如 telemetry 的 `*slog.Logger`。[Mongo 准备项](../../../backend/extensions/system/mongo/api/setup.go) · [日志提供者](../../../backend/extensions/system/telemetry/extension.go)
+- **代码私有性。** 复杂扩展的存储、业务用例、私有配置、供应商实现放在本叶 `internal/` 下。叶的手写代码不能直接导入其他叶的根、api 或 internal，测试源码也受该规则约束。同一叶的实现包可以共享该叶的私有子包。协议所有者可在本叶 `api/` 定义输出类型，例如身份的业务 DTO。数据库准备沿用产品内的 `dbconn.Preparation`。标准库已有合适类型时可以直接提供，例如 telemetry 的 `*slog.Logger`。[候选连接与准备项](../../../backend/extensions/internal/dbconn/connection.go) · [日志提供者](../../../backend/extensions/system/telemetry/extension.go)
 - **物理删除的编译检查。** 跨叶调用通过生成的发行绑定。消费者以本地窄接口表示需要的行为，形态生成层同时引用在场双方的公开端口并做 Go 静态适配。若两端 DTO 是不同包的具名类型，仅复制字段不会使签名相等。优先用小动作、标准类型或明确可互换的结构别名；必要的领域值转换由所属适配器显式编写并测试。面对依赖强、同时更改同一业务不变量的实现，应重新评估同域归属。 [Go 类型同一性](https://go.dev/ref/spec#Type_identity)
 - **依赖图检查。** 对生产包、测试包和生成包分别核验。内核及协议的 import 按上表白名单，宿主入口不得直接引入业务实现。允许同时引用不同扩展公开契约的仅是经过验证的具体形态绑定层。检查也应覆盖嵌套模块、构建标签、测试夹具和 `internal/` 之外的脚本，防止出现在一个文件里维护全域路由、集合、类型或产品配置的旁路。 [导入边界测试](../../../backend/tests/arch/imports_test.go) · [编译闭包测试](../../../backend/tests/arch/closure_test.go) · [静态发现](discovery-and-build.md)
 - **独立运行验证。** 外部临时 Go 模块只导入 kernel，运行一个内存任务，由故障和正常停止两条路径检查顺序及回收；另一个临时消费方添加 contracts 和自己的资源扩展。两者均无需本站 .env、业务扩展、HTTP、Mongo 或云凭据。用 `go list -deps` 与 `go list -m all` 分别检查链接依赖和模块闭包，再在测试工作树实际拿走全部业务目录、主传输并重复验证。设计阶段的模块图或源码字符串搜索不能代替这组试验。

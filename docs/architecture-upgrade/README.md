@@ -29,12 +29,13 @@ backend/
 │   │   ├── dependency/{extension.go,internal/channel/}  所选外部集成的逻辑调用预算与故障隔离
 │   │   ├── auditstore/                       审计专库与本地补投
 │   │   ├── primitives/                       业务时钟、等待与安全随机
-│   │   ├── mongomaintenance/                 独立维护发行的检查、修复与保留报告
+│   │   ├── maintenance/                 独立维护发行的检查、修复与保留报告
 │   │   ├── telemetry/{extension.go,internal/logging/}
 │   │   ├── observability/{extension.go,internal/{metrics,tracing}/}
 │   │   ├── http/{extension.go,internal/{listener,router,negotiation,tls}/}
-│   │   ├── mongo/{extension.go,api/,internal/{pool,setup,session}/}
+│   │   ├── database/{extension.go,api/,internal/{pool,setup,session}/}
 │   │   └── outboundhttp/{extension.go,internal/pool/}
+│   ├── internal/dbconn/                     产品内连接引用及私有存储适配辅助
 │   ├── platform/
 │   │   ├── audit/                            安全事实与记录策略
 │   │   ├── expression/{extension.go,internal/catalog/}  按实例收集、编译和发布资源视图
@@ -69,8 +70,8 @@ backend/
 │   │       ├── probes/                       健康与就绪探针
 │   │       └── stagingsecrets/               控制台机密读取
 │   └── integrations/
-│       ├── cfimages/       cfstream/      elasticvideo/
-│       └── smtp/           awssecrets/
+│       ├── imageupload/    videoupload/    videosearch/
+│       └── maildelivery/   secretreader/
 ├── tests/{arch,compat}/                     架构红线与完整发行对外特征
 ├── tools/extcatalog/{main.go,internal/{scan,validate,emit}/}
 ├── .cache/                                  依赖、构建、工具与测试临时数据
@@ -81,7 +82,7 @@ docs/architecture-upgrade/                   架构与验收专题
 
 `extensions/domains/<业务大类>/<扩展名>/` 中的大类仅用于查找源码。每个叶目录在产品 Go 模块内独立持有 `extension.json`、`extension.go` 和实现。完整发行当前选中 40 个叶的 94 个单元，按声明 ID、能力依赖和接收者的贡献顺序装配。[serverfull 选集](../../backend/extensions/catalog/serverfull/profile.json) · [拓扑核对](../../backend/extensions/catalog/serverfull/catalog_test.go)
 
-`videos` 的入口只提交声明。读取、管理、上传传输、检索编排和持久化各有私有实现，索引客户端归 `elasticvideo`。`verification` 持有邮件布局、译文与语言别名，完整发行将其作为 `verification.mail` 资源交给 `platform.expression.renderer`。邮件用例通过 `verification.templates@1` 借用自己的视图。`greeting` 由薄入口、处理函数与特征测试组成。提供者可在本叶 `api/` 发布输出类型；消费叶在本地声明窄接口，由发行生成绑定校验赋值。私有实现放在本叶 `internal/`。
+`videos` 的入口只提交声明。读取、管理、上传传输、检索编排和持久化各有私有实现，索引客户端归 `videosearch`。`verification` 持有邮件布局、译文与语言别名，完整发行将其作为 `verification.mail` 资源交给 `platform.expression.renderer`。邮件用例通过 `verification.templates@1` 借用自己的视图。`greeting` 由薄入口、处理函数与特征测试组成。提供者可在本叶 `api/` 发布输出类型；消费叶在本地声明窄接口，由发行生成绑定校验赋值。私有实现放在本叶 `internal/`。
 
 接入任务入口、其他传输、配置热更新、指标与追踪、驱动观察、出站策略或持久事件时，按扩展位矩阵核对接入条件、协议所有者和验收方式。[扩展位矩阵](03-extension-ecosystem/extension-points.md)
 
@@ -114,3 +115,17 @@ docs/architecture-upgrade/                   架构与验收专题
 上一轮落地后的基础设施审计从当前工作树核对命名、协议和依赖守卫，并按实际消费者排出可回切的实施批次。[底座全景预览与交付状态](foundation-review/panorama.md) · [审阅总览](foundation-review/README.md) · [漂移对账](foundation-review/drift-ledger.md) · [分批实施](foundation-review/implementation.md)
 
 核对接口时，先查接口与数据契约，再对照 Go 实现、网页和控制台的实际调用。[接口与数据契约](../distill-spec.md) · [完整发行路由清单](../../backend/tests/compat/route_inventory_test.go)
+
+
+## 发行入口与具名能力
+
+| 选集 | 入口及部署职责 |
+|---|---|
+| [serverfull](../../backend/extensions/catalog/serverfull/profile.json) | [server](../../backend/cmd/server) 启动完整站点，消费 HTTP、数据库、业务域和选中的上游。 |
+| [minimal](../../backend/extensions/catalog/minimal/profile.json) | 空选集用于验证基础装配，无单独进程。 |
+| [datamaintain](../../backend/extensions/catalog/datamaintain/profile.json) | [data-maintenance](../../backend/cmd/data-maintenance) 调度各所有者的检查、修复和保留动作。 |
+| [videoindexworker](../../backend/extensions/catalog/videoindexworker/profile.json) | [video-index-worker](../../backend/cmd/video-index-worker) 从视频权威数据恢复应发布的投影。 |
+| [videoindexops](../../backend/extensions/catalog/videoindexops/profile.json) | [video-index-ops](../../backend/cmd/video-index-ops) 读取积压和提交人工重放。 |
+| [maildeliveryops](../../backend/extensions/catalog/maildeliveryops/profile.json) | [mail-delivery-ops](../../backend/cmd/mail-delivery-ops) 核查投递收据并认可指定版本。 |
+
+持久化叶将 database.connection 传给本叶私有存储，数据库宿主按 database.setup 的顺序运行被动准备。资产所有者分配图片对象名和到期时间，由 media.image-upload 签发地址。视频续传接入 media.resumable-upload，候选搜索及投影同步分别使用 video-search.candidates 和 video-search.projection。控制台携带逻辑资源读取 secrets.read，验证域通过 mail.delivery 接收确定或未确认的投递结果。[数据库清单](../../backend/extensions/system/database/extension.json) · [五个集成所有者](../../backend/extensions/integrations) · [新增扩展](../../backend/extensions/README.md)

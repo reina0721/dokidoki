@@ -6,7 +6,7 @@
 
 `HISTORY_WATCH_MODE=coalesce` 让同一主体、视频和当地自然日的重叠观看在写入确认后返回。切回 `sync` 时正常停止并排空站点，再以同步配置启动。原有行和显式浏览进度继续可读。共享出站连接池的空闲上限、单主机上限、拨号及响应头超时由 outboundhttp 的当前配置段控制。[观看模式](../extensions/domains/library/history/watch.go) · [传输池参数](../extensions/system/outboundhttp/internal/pool/settings.go)
 
-资产盘点复用 data-maintenance。设置 `MONGO_MAINTENANCE_MODE=retention` 和 `MONGO_MAINTENANCE_REPORT=assets`，新进程输出固定类别的计数、未决签发最老秒数及各来源的已扫描槽数。各来源以每页最多 128 个槽读取到末页，失败时整份报告返回错误，随后重新执行即可复核。该命令需要对 media-asset-reservations、media-asset-references、user-infos、feed-groups、videos、removed-videos 的 find 权限。使用仅供任务的只读身份，操作者消费 JSON 报表。默认保留报告继续输出原先四个所有者。现场发现未追踪的旧写者、未关联 TUS 或历史外链时保留记录供复核。回切先暂停新签发，原授权在原目的地按原期限完成，保留业务引用和账本供复核。[完整盘点与失权](../tools/retentionviews/asset_report_test.go) · [账户及资产寿命边界](../../docs/architecture-upgrade/community-evolution/media.md)
+资产盘点复用 data-maintenance。设置 `MAINTENANCE_MODE=retention` 和 `MAINTENANCE_REPORT=assets`，新进程输出固定类别的计数、未决签发最老秒数及各来源的已扫描槽数。各来源以每页最多 128 个槽读取到末页，失败时整份报告返回错误，随后重新执行即可复核。该命令需要对 media-asset-reservations、media-asset-references、user-infos、feed-groups、videos、removed-videos 的 find 权限。使用仅供任务的只读身份，操作者消费 JSON 报表。默认保留报告继续输出原先四个所有者。现场发现未追踪的旧写者、未关联 TUS 或历史外链时保留记录供复核。回切先暂停新签发，原授权在原目的地按原期限完成，保留业务引用和账本供复核。[完整盘点与失权](../tools/retentionviews/asset_report_test.go) · [账户及资产寿命边界](../../docs/architecture-upgrade/community-evolution/media.md)
 
 视频索引恢复有两个独立入口。`video-index-worker` 在自己的 Mongo 和 ES 身份下运行，持续核对在库视频、归档与历史修复记录，收到终止信号后停止领取并排空。`video-index-ops` 每次读取状态、登记一页库存或按 ID 重启一条进入人工处理的记录，运行后退出。两个发行复用同一个视频域账本。`status`、`manual` 可使用数据库只读账号。`manual` 按 KVID 分页给出人工项所需的业务键和错误分类。[工作进程](video-index-worker/main.go) · [运维命令](video-index-ops/main.go) · [工作进程选集](../extensions/catalog/videoindexworker/profile.json) · [运维选集](../extensions/catalog/videoindexops/profile.json)
 
@@ -25,3 +25,5 @@
 在专用可写 Mongo 副本集上设置 `DOKIDOKI_TEST_MONGODB_URI` 后，运行 `.\backend\tools\go.ps1 --task verify`。审计授权夹具还需本机 `mongod`，可通过 `DOKIDOKI_TEST_MONGOD_EXE` 指定。角色演练在新建的带认证副本集进行。五个命令的本地与 Linux 双架构构建入口为 `.\backend\tools\go.ps1 release`。
 
 同批执行组件、来源、许可证和漏洞检查时，运行 `.\backend\tools\go.ps1 --task release-audit`。[本地构建与供应链核验](../tools/localrelease/README.md)
+
+五个命令分别使用 serverfull、datamaintain、videoindexworker、videoindexops 和 maildeliveryops，minimal 用于验证空选集。维护进程通过 `system.maintenance.run` 消费具名检查、修复及保留动作。从旧部署滚动升级时保留旧拼写，新旧两组矛盾值会在配置阶段拒绝。数据维护的 inspect、plan、apply、verify 和 retention 沿用原操作权限和 JSON 输出。[维护清单](../extensions/system/maintenance/extension.json) · [五个入口的退出与配置](../../docs/architecture-upgrade/capability-semantics/07-process-config.md)

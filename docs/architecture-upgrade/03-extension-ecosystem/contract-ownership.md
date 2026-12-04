@@ -36,6 +36,6 @@
 
 ### 保证“移除目录”有工程意义
 
-不同叶之间的手写 import（含对方的 api）由 importViolation 拒绝。消费者声明本叶所需端口，提供者持有实现，由生成的 profile 同时引用两端，在编译期完成类型赋值。例：integrations.awssecrets.read 提供的 Client 满足 domains.stagingsecrets.http 所需的 Reader，绑定写入 Ports.Reader。两个不同包的具名 DTO 即使字段相同也不能直接作为方法参数互换；按协议采用共同的基础类型、类型别名，或在各自边界显式转换。生成器不会推断字段。按能力选择和物理移除仍需通过独立构建、行为测试。[导入守卫](../../../backend/tests/arch/imports_test.go) · [完整绑定](../../../backend/extensions/catalog/serverfull/catalog_gen.go) · [机密读取入口](../../../backend/extensions/domains/site/stagingsecrets/extension.go)
+不同叶之间的手写 import（含对方的 api）由 importViolation 拒绝。消费者声明本叶所需端口，提供者持有实现，由生成的 profile 同时引用两端，在编译期完成类型赋值。例：integrations.secretreader.read 提供的 Client 满足 domains.stagingsecrets.http 所需的 Reader，绑定写入 Ports.Reader。两个不同包的具名 DTO 即使字段相同也不能直接作为方法参数互换；按协议采用共同的基础类型、类型别名，或在各自边界显式转换。生成器不会推断字段。按能力选择和物理移除仍需通过独立构建、行为测试。[导入守卫](../../../backend/tests/arch/imports_test.go) · [完整绑定](../../../backend/extensions/catalog/serverfull/catalog_gen.go) · [机密读取入口](../../../backend/extensions/domains/site/stagingsecrets/extension.go)
 
 例：把外部签名服务替换为测试实现，只改发行绑定，avatar、视频、分组三个消费者的源码哈希必须不变。删除 greeting 时，测试 profile 不含其 import；保留它的 full 仍报告缺失 owner。删除产品所有域后，kernel 的状态消息及任务执行仍自足。

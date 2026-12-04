@@ -132,7 +132,7 @@
 
 ## Mongo 启动准备
 
-`mongo.setup@1` 的 12 项按 `(Order, Suborder)` 排列。原方案的十组把 order=20 的三项合计为一组。完整发行的运行时预期由 `TestReverseProductOverHTTP` 中的 `verifySetupOrder` 独立核对。U 表示全量唯一索引，N 表示普通索引，单个括号中的字段构成一项有序索引。[已执行回调的独立顺序](../../../backend/tests/compat/setup_order_test.go) · [贡献接收和连接注册](../../../backend/extensions/system/mongo/extension.go)
+`database.setup@1` 的 12 项按 `(Order, Suborder)` 排列。原方案的十组把 order=20 的三项合计为一组。完整发行的运行时预期由 `TestReverseProductOverHTTP` 中的 `verifySetupOrder` 独立核对。U 表示全量唯一索引，N 表示普通索引，单个括号中的字段构成一项有序索引。[已执行回调的独立顺序](../../../backend/tests/compat/setup_order_test.go) · [贡献接收和连接注册](../../../backend/extensions/system/database/extension.go)
 
 | Order/Suborder | ID | 实际集合、索引与启动写入 | 接管实现 |
 |---|---|---|---|
@@ -151,6 +151,6 @@
 
 ### 失败与重入
 
-`setup.Collection.AddSetup` 拒绝空 ID、空 Ensure、重复 ID 或重复的顺序与子顺序组合；Freeze 排序并封存。`Pool.Init` 以连接超时的三倍作为预算，登记 client 释放责任、Ping 主节点、顺序执行 setup，成功才发布数据库句柄。已完成的索引或序列写入不会随启动失败撤销，重启从头检查。[收集与运行](../../../backend/extensions/system/mongo/internal/setup/run.go) · [部分失败与发布测试](../../../backend/extensions/system/mongo/internal/pool/state_test.go)
+`setup.Collection.AddSetup` 拒绝空 ID、空 Ensure、重复 ID 或重复的顺序与子顺序组合；Freeze 排序并封存。`Pool.Init` 以连接超时的三倍作为预算，登记 client 释放责任、Ping 主节点、顺序执行 setup，成功才发布数据库句柄。已完成的索引或序列写入不会随启动失败撤销，重启从头检查。[收集与运行](../../../backend/extensions/system/database/internal/setup/run.go) · [部分失败与发布测试](../../../backend/extensions/system/database/internal/pool/state_test.go)
 
-索引按有序字段名识别，自定义名称可接受；比较忽略方向。唯一要求需已有 unique、非 sparse、无 partial filter、simple 或缺省 collation。遇到不兼容唯一索引或重复数据会报错，命名空间不存在（Mongo code 26）可继续创建。部署侧索引仍需到目标环境核对。[索引匹配](../../../backend/extensions/system/mongo/internal/indexes/ensure.go) · [存量 BSON 契约](../../distill-spec.md#mongodb-数据契约)
+索引按有序字段名识别，自定义名称可接受；比较忽略方向。唯一要求需已有 unique、非 sparse、无 partial filter、simple 或缺省 collation。遇到不兼容唯一索引或重复数据会报错，命名空间不存在（Mongo code 26）可继续创建。部署侧索引仍需到目标环境核对。[索引匹配](../../../backend/extensions/internal/dbconn/internal/indexes/ensure.go) · [存量 BSON 契约](../../distill-spec.md#mongodb-数据契约)

@@ -10,7 +10,7 @@
 
 | 选集与 unit | 绑定入口与输入 | 输出与插槽 |
 |---|---|---|
-| S [domains.greeting.http](../../../backend/extensions/domains/site/greeting/extension.json#L12) | [RegisterHTTP](../../../backend/extensions/domains/site/greeting/extension.go#L10) · 无能力输入 | 贡献 `transport.http.routes@1` out（4 项） |
+| S [domains.greeting.http](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/site/greeting/extension.json#L12) | [RegisterHTTP](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/site/greeting/extension.go#L10) · 无能力输入 | 贡献 `transport.http.routes@1` out（4 项） |
 
 该叶生产 Go 文件无 Mongo 驱动直接导入。第一张表列出其仍需保护的外部契约。
 
@@ -18,17 +18,17 @@
 
 | 选集与 unit | 绑定入口与输入 | 输出与插槽 |
 |---|---|---|
-| S [domains.probes.http](../../../backend/extensions/domains/site/probes/extension.json#L15) | [BindHTTP](../../../backend/extensions/domains/site/probes/extension.go#L88) · `telemetry.observe@1` → in.Observer（可选） | 贡献 `transport.http.routes@1` in.Routes（GET /healthz、GET /readyz）；收集 `transport.http.probes@1` in.Checks |
-| S [domains.probes.require-writer](../../../backend/extensions/domains/site/probes/extension.json#L53) | [RequireWriter](../../../backend/extensions/domains/site/probes/extension.go#L73) · `storage.write-readiness@1` → in.Writable | 贡献 `transport.http.probes@1` in.Probes（storage.write） |
+| S [domains.probes.http](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/site/probes/extension.json#L15) | [BindHTTP](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/site/probes/extension.go#L88) · `telemetry.observe@1` → in.Observer（可选） | 贡献 `transport.http.routes@1` in.Routes（GET /healthz、GET /readyz）；收集 `transport.http.probes@1` in.Checks |
+| S [domains.probes.require-writer](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/site/probes/extension.json#L53) | [RequireWriter](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/site/probes/extension.go#L73) · `storage.write-readiness@1` → in.Writable | 贡献 `transport.http.probes@1` in.Probes（storage.write） |
 
 该叶生产 Go 文件无 Mongo 驱动直接导入。第一张表列出其仍需保护的外部契约。
 
-**本叶清单未选作注册入口的根包装**。[Bind](../../../backend/extensions/domains/site/probes/extension.go#L96)、[RegisterHTTP](../../../backend/extensions/domains/site/probes/extension.go#L107)。仅此一条不能证明无其他嵌入调用；用正常选集、仓内调用和兼容测试分别判断删除或迁移。
+**本叶清单未选作注册入口的根包装**。[Bind](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/site/probes/extension.go#L96)、[RegisterHTTP](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/site/probes/extension.go#L107)。仅此一条不能证明无其他嵌入调用；用正常选集、仓内调用和兼容测试分别判断删除或迁移。
 
 ### site/stagingsecrets
 
 | 选集与 unit | 绑定入口与输入 | 输出与插槽 |
 |---|---|---|
-| S [domains.stagingsecrets.http](../../../backend/extensions/domains/site/stagingsecrets/extension.json#L14) | [BindAdmission](../../../backend/extensions/domains/site/stagingsecrets/extension.go#L39) · `secrets.read@1` → in.Secrets、`sessionguard.decisions@1` → in.Decisions、`webpolicy.json@1` → in.JSON、`audit.recorder@1` → in.Audit（可选）、`admission.policy@1` → in.Admission（可选） | 贡献 `transport.http.routes@1` in.Routes（GET /secret/getStgEnvBackEndSecret） |
+| S [domains.stagingsecrets.http](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/site/stagingsecrets/extension.json#L14) | [BindAdmission](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/site/stagingsecrets/extension.go#L39) · `secrets.read@1` → in.Secrets、`sessionguard.decisions@1` → in.Decisions、`webpolicy.json@1` → in.JSON、`audit.recorder@1` → in.Audit（可选）、`admission.policy@1` → in.Admission（可选） | 贡献 `transport.http.routes@1` in.Routes（GET /secret/getStgEnvBackEndSecret） |
 
 该叶生产 Go 文件无 Mongo 驱动直接导入。第一张表列出其仍需保护的外部契约。

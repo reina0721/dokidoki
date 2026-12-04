@@ -73,7 +73,7 @@ function parseMarkdown(source) {
 }
 
 function readMarkdown(filename, snapshot) {
-  const key = snapshot ? evidenceRevision + ':' + filename : filename;
+  const key = snapshot ? snapshot.revision + ':' + filename : filename;
   if (!documents.has(key)) {
     const source = snapshot ? snapshot.read(display(filename)) : fs.readFileSync(filename, 'utf8');
     documents.set(key, parseMarkdown(source));
@@ -111,6 +111,46 @@ function fileStatus(filename) {
   }
   return null;
 }
+// Same-repository permalinks are evidence about a specific Git object, even
+// when its old path has disappeared from the working tree.
+const permalink = /^https:\/\/github\.com\/reina0721\/dokidoki\/(blob|tree)\/([a-f0-9]{40})(?:\/([^?#]*))?(?:#(.*))?$/;
+const snapshots = new Map();
+function permalinkIssue(match) {
+  const [, kind, revision, rawPath = '', rawFragment = ''] = match;
+  let name, fragment;
+  try {
+    name = decodeURIComponent(rawPath);
+    fragment = decodeURIComponent(rawFragment);
+  } catch { return 'invalid-percent-encoding'; }
+  if (name && name.split('/').some(part => !part || part === '.' || part === '..' || part.includes('\\'))) return 'invalid-archive-path';
+  if (!snapshots.has(revision)) {
+    try { snapshots.set(revision, openEvidence(root, revision)); }
+    catch { snapshots.set(revision, null); }
+  }
+  const tree = snapshots.get(revision);
+  if (!tree) return 'missing-archive-revision';
+  const missing = tree.status(name);
+  if (missing) return missing;
+  if (kind === 'tree' ? !tree.directory(name) : !tree.file(name)) return 'archive-object-kind';
+  return fragmentIssue(path.join(root, name), fragment, tree);
+}
+
+function fragmentIssue(checked, fragment, snapshot) {
+  if (!fragment) return null;
+  const name = display(checked);
+  const directory = snapshot ? snapshot.directory(name) : fs.statSync(checked).isDirectory();
+  const markdown = directory ? path.join(checked, 'README.md') : checked;
+  if (/\.md$/i.test(markdown) && (snapshot ? snapshot.file(display(markdown)) : fs.existsSync(markdown))) {
+    return readMarkdown(markdown, snapshot).ids.has(fragment) ? null : 'missing-markdown-anchor';
+  }
+  const lines = /^L([1-9]\d*)(?:-L([1-9]\d*))?$/.exec(fragment);
+  if (!lines || directory) return 'unverified-non-markdown-anchor';
+  const source = snapshot ? snapshot.read(name) : fs.readFileSync(checked, 'utf8');
+  const count = source.replace(/\r?\n$/, '').split(/\r?\n/).length;
+  const start = Number(lines[1]), end = Number(lines[2] ?? lines[1]);
+  return start > end || end > count ? 'invalid-source-line' : null;
+}
+
 const recordsRevision = '0769dc4ae2f60c260df05e68c0ef9a75cf0663f3';
 const localRecordPrefix = 'backend/.cache/architecture-evidence/';
 let evidenceTree, recordsTree;
@@ -122,6 +162,14 @@ for (const file of files) {
   treeHash.update(from).update('\0').update(source.replaceAll('\r\n', '\n')).update('\0');
   const row = { source: from, local: 0, withFragment: 0, checkoutOnly: 0, external: 0, markdownHeadings: ids.size };
   for (const { target, line } of links) {
+    const archive = permalink.exec(target);
+    if (archive) {
+      row.local++;
+      if (archive[4]) row.withFragment++;
+      const reason = permalinkIssue(archive);
+      if (reason) issues.push({from, line, to: target, reason});
+      continue;
+    }
     if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(target)) { row.external++; continue; }
     row.local++;
     const hashAt = target.indexOf('#');
@@ -178,17 +226,8 @@ for (const file of files) {
     const checkedPath = display(checked);
     const missing = snapshot ? snapshot.status(checkedPath) : fileStatus(checked);
     if (missing) { issues.push({ from, line, to, fragment, reason: missing }); continue; }
-    if (fragment) {
-      const directory = snapshot ? snapshot.directory(checkedPath) : fs.statSync(checked).isDirectory();
-      const markdown = directory ? path.join(checked, 'README.md') : checked;
-      if (/\.md$/i.test(markdown) && (snapshot ? snapshot.file(display(markdown)) : fs.existsSync(markdown))) {
-        if (!readMarkdown(markdown, snapshot).ids.has(fragment)) issues.push({ from, line, to, fragment, reason: 'missing-markdown-anchor' });
-      } else if (/^L[1-9]\d*(?:-L[1-9]\d*)?$/.test(fragment) && (snapshot ? snapshot.file(checkedPath) : fs.statSync(checked).isFile())) {
-        const max = (snapshot ? snapshot.read(checkedPath) : fs.readFileSync(checked, 'utf8')).split(/\r?\n/).length;
-        const lines = fragment.match(/\d+/g).map(Number);
-        if (lines.some(n => n > max) || (lines.length > 1 && lines[1] < lines[0])) issues.push({ from, line, to, fragment, reason: 'invalid-source-line' });
-      } else issues.push({ from, line, to, fragment, reason: 'unverified-non-markdown-anchor' });
-    }
+    const reason = fragmentIssue(checked, fragment, snapshot);
+    if (reason) issues.push({from, line, to, fragment, reason});
   }
   rows.push(row);
   for (const k of Object.keys(totals)) totals[k] += row[k];

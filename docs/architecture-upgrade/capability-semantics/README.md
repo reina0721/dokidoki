@@ -1,6 +1,6 @@
 # 数据库与外部服务的能力边界
 
-**实施版。** 清查基线为 `origin/main@b5b21ea320bffaa4575b11cf595c19c86957f74f`，旧方向封存在英文分支 `archive/database-development-wrong-direction`。底账的数量及缺陷指该版本。以下四项决定约束实施与放行。
+**实施版。** 清查基线为 `origin/main@b5b21ea320bffaa4575b11cf595c19c86957f74f`，旧方向封存在英文分支 `archive/database-development-wrong-direction`。底账的数量及缺陷指该版本。以下四项决定约束实施与放行。审计底账的源码链接固定在取证时的提交。当前运行说明、命令和选集由项目指南维护。[当前目录与所有者](../README.md) · [扩展接线](../../../backend/extensions/README.md) · [五个进程](../../../backend/cmd/README.md)
 
 ## 建议审阅顺序
 
@@ -20,10 +20,10 @@
 
 ## 核心判断
 
-1. **产品确实只用一套 MongoDB。真正泄漏的是对它的访问权。** 43 个生产清单均已使用 v2，156 个声明都进入过六发行之一。四个原生能力合计有 95 个 requires，其中 91 个来自业务域，4 个来自系统。12 个单元向一个接收方提交带原生参数的 setup。把 `mongo.database` 改写成 `database.handle` 会让同一裸句柄换个名字继续穿过装配。建议取消这条公共通道，落实到现有查询、事务或维护动作的最小有类型操作。[真实公开类型](../../../backend/extensions/system/mongo/api/setup.go) · [全部边与计数](09-binding-ledger.md)
-2. **公共协议已有可复用部分。** `transaction.within`、`storage.write-readiness`、三个维护槽、`audit.sink` 都有真实中立消费者。污染藏在方法体、注释和导出壳里，如审计通过 `HasErrorLabel("UnknownTransactionCommitResult")` 判断未确认，历史摘要的字节算法与 BSON 的解释写在一起。建议在数据库私有层解释原生错误，在公共层表达“提交未确认”；历史键字节、检查点和落盘形状继续回读。[审计分类](../../../backend/contracts/infra/audit/event.go#L40) · [摘要](../../../backend/contracts/infra/naturalkey/digest.go) · [逐包底账](01-system-contracts.md)
-3. **集成目录正好五个，五个服务已提供六个有业务意义的输出能力。** 图片适配器替资产域决定头像/封面对象名，机密适配器认识站点的 `console.staging-backend`，共用依赖描述符和遥测出口还携带历史厂商标签。精简的是公开词汇和反向知识；请求、鉴权、确认、排序和错误顺序保留。HTTP 的 TUS 头、历史客户端字段及线上指标在各自边缘做明确兼容。[图片规划](../../../backend/extensions/integrations/cfimages/internal/naming/prefix.go) · [机密选择](../../../backend/extensions/integrations/awssecrets/extension.go) · [协议与策略](02-integrations-platform.md)
-4. **feed 的特殊之处在联合查询与物理所有权。** 现状是 22 个叶；feed 负责请求，feedmongo 单独提供读模型。它先过滤，计数分支保留缺失作者的候选，页分支在展开缺失资料前取页，然后做页内排序。合并公共读注册后保留这条查询的语义和独立选择能力，并把“整个叶只有一个单元”才能获准跨集合只读的旧规则换成逐操作证明。[物理投影](../../../backend/extensions/domains/community/feedmongo/internal/store/page.go#L44) · [旧规则](../../../backend/tests/arch/projection_ownership_test.go) · [域裁决](03-domain-ledger.md)
+1. **产品确实只用一套 MongoDB。真正泄漏的是对它的访问权。** 43 个生产清单均已使用 v2，156 个声明都进入过六发行之一。四个原生能力合计有 95 个 requires，其中 91 个来自业务域，4 个来自系统。12 个单元向一个接收方提交带原生参数的 setup。把 `mongo.database` 改写成 `database.handle` 会让同一裸句柄换个名字继续穿过装配。建议取消这条公共通道，落实到现有查询、事务或维护动作的最小有类型操作。[真实公开类型](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/system/mongo/api/setup.go) · [全部边与计数](09-binding-ledger.md)
+2. **公共协议已有可复用部分。** `transaction.within`、`storage.write-readiness`、三个维护槽、`audit.sink` 都有真实中立消费者。污染藏在方法体、注释和导出壳里，如审计通过 `HasErrorLabel("UnknownTransactionCommitResult")` 判断未确认，历史摘要的字节算法与 BSON 的解释写在一起。建议在数据库私有层解释原生错误，在公共层表达“提交未确认”；历史键字节、检查点和落盘形状继续回读。[审计分类](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/contracts/infra/audit/event.go#L40) · [摘要](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/contracts/infra/naturalkey/digest.go) · [逐包底账](01-system-contracts.md)
+3. **集成目录正好五个，五个服务已提供六个有业务意义的输出能力。** 图片适配器替资产域决定头像/封面对象名，机密适配器认识站点的 `console.staging-backend`，共用依赖描述符和遥测出口还携带历史厂商标签。精简的是公开词汇和反向知识；请求、鉴权、确认、排序和错误顺序保留。HTTP 的 TUS 头、历史客户端字段及线上指标在各自边缘做明确兼容。[图片规划](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/integrations/cfimages/internal/naming/prefix.go) · [机密选择](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/integrations/awssecrets/extension.go) · [协议与策略](02-integrations-platform.md)
+4. **feed 的特殊之处在联合查询与物理所有权。** 现状是 22 个叶；feed 负责请求，feedmongo 单独提供读模型。它先过滤，计数分支保留缺失作者的候选，页分支在展开缺失资料前取页，然后做页内排序。合并公共读注册后保留这条查询的语义和独立选择能力，并把“整个叶只有一个单元”才能获准跨集合只读的旧规则换成逐操作证明。[物理投影](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/community/feedmongo/internal/store/page.go#L44) · [旧规则](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/tests/arch/projection_ownership_test.go) · [域裁决](03-domain-ledger.md)
 5. **默认选集完整，标签构建才断链。** serverfull、datamaintain、maildeliveryops、videoindexops、videoindexworker、minimal 的正常选中数分别为 124、28、5、5、11、0。五个非空选集在另一 build region 只剩声明和错误诊断，Build 在读配置前返回。须修注册来源、物理闭包和依赖标签的测试，再重生成；保留有效的平台约束与通用生成器对非法外部输入的诊断。[六份逐项核查](05-catalog-architecture.md)
 6. **111 条路由的覆盖深度不同。** 匿名快照、冻结路由表和正式选集三者键集一致。会员快照另有 59 条，25 个具名结果用例只覆盖部分分支。稳定 header/body、动态 Date、五枚注册 Cookie 与对应数据行需分别验证。5 个命令也有不同输出、权限和退出语义，仅启动 server 不足以验收维护、收据和索引工作负载。[HTTP](06-http-compat.md) · [命令与配置](07-process-config.md)
 
