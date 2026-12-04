@@ -28,8 +28,8 @@ func unexpectedConfigSelector(owner, unit string, keys []string) string {
 		if !strings.Contains(key, "*") {
 			continue
 		}
-		if key == "*_EMAIL_SENDER_ADDRESS" && owner == "extensions/integrations/smtp" &&
-			unit == "integrations.smtp.delivery" && slices.Contains(keys, "DOKIDOKI_EMAIL_SENDER_ADDRESS") {
+		if key == "*_EMAIL_SENDER_ADDRESS" && owner == "extensions/integrations/maildelivery" &&
+			unit == "integrations.maildelivery.delivery" && slices.Contains(keys, "DOKIDOKI_EMAIL_SENDER_ADDRESS") {
 			continue
 		}
 		return key
@@ -68,8 +68,8 @@ func TestLegacyConfigSelectorOwnership(t *testing.T) {
 }
 
 func TestLegacyConfigSelectorExamples(t *testing.T) {
-	const owner = "extensions/integrations/smtp"
-	const unit = "integrations.smtp.delivery"
+	const owner = "extensions/integrations/maildelivery"
+	const unit = "integrations.maildelivery.delivery"
 	const key = "DOKIDOKI_EMAIL_SENDER_ADDRESS"
 	const alias = "*_EMAIL_SENDER_ADDRESS"
 	for _, tc := range []struct {
@@ -81,7 +81,7 @@ func TestLegacyConfigSelectorExamples(t *testing.T) {
 		{"exact keys need no exception", "extensions/system/http", "system.http", []string{"PRIVATE_KEY"}, ""},
 		{"missing canonical", owner, unit, []string{alias}, alias},
 		{"wrong leaf", "extensions/system/http", unit, []string{key, alias}, alias},
-		{"wrong unit in same leaf", owner, "integrations.smtp.other", []string{key, alias}, alias},
+		{"wrong unit in same leaf", owner, "integrations.maildelivery.other", []string{key, alias}, alias},
 		{"arbitrary secrets", owner, unit, []string{key, alias, "*_PASSWORD"}, "*_PASSWORD"},
 		{"wide wildcard", owner, unit, []string{"*"}, "*"},
 	} {

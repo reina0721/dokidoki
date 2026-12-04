@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"strings"
 	"testing"
@@ -16,8 +17,8 @@ import (
 
 type deliveryFunc func(context.Context, string, string, string) error
 
-func (f deliveryFunc) SendVerification(ctx context.Context, to, subject, html string) error {
-	return f(ctx, to, subject, html)
+func (f deliveryFunc) Deliver(ctx context.Context, m api.Message) (api.DeliveryResult, error) {
+	return api.DeliveryResult{}, f(ctx, m.Recipient, m.Subject, m.HTML)
 }
 
 func TestCancelledDeliveryRestoresOnlyItsOwnGeneration(t *testing.T) {

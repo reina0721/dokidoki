@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	smtpconfig "github.com/reina0721/dokidoki/backend/extensions/integrations/smtp/internal"
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/smtp/internal/delivery"
+	smtpconfig "github.com/reina0721/dokidoki/backend/extensions/integrations/maildelivery/internal"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/maildelivery/internal/delivery"
 )
 
 func TestVerificationCancellationDuringGreeting(t *testing.T) {
@@ -20,12 +20,12 @@ func TestVerificationCancellationDuringGreeting(t *testing.T) {
 	host, port, _ := net.SplitHostPort(listener.Addr().String())
 	recorder := &smtpRecorder{}
 	gate := &mailGate{}
-	mailer := delivery.NewGated(smtpconfig.SMTP{Host: host, Port: port, Username: "test", Password: "test", From: "a@example.test"}, recorder, gate)
+	mailer := delivery.NewGated(smtpconfig.Settings{Host: host, Port: port, Username: "test", Password: "test", From: "a@example.test"}, recorder, gate)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		done <- mailer.SendVerification(ctx, "b@example.test", "Verification", "code")
+		done <- mailer.Send(ctx, "b@example.test", "Verification", "code")
 	}()
 	conn, err := listener.Accept()
 	if err != nil {
@@ -49,10 +49,10 @@ func TestVerificationCancellationDuringGreeting(t *testing.T) {
 
 func TestExpiredVerificationIsCountedAsTimeout(t *testing.T) {
 	recorder := &smtpRecorder{}
-	mailer := delivery.NewObserved(smtpconfig.SMTP{Host: "127.0.0.1", Port: "1", Username: "test", Password: "test", From: "a@example.test"}, recorder)
+	mailer := delivery.NewObserved(smtpconfig.Settings{Host: "127.0.0.1", Port: "1", Username: "test", Password: "test", From: "a@example.test"}, recorder)
 	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
 	defer cancel()
-	if err := mailer.SendVerification(ctx, "b@example.test", "Verification", "content"); err == nil {
+	if err := mailer.Send(ctx, "b@example.test", "Verification", "content"); err == nil {
 		t.Fatal("expired SMTP delivery reported success")
 	}
 	recorder.check(t, 1, "timeout")
@@ -68,9 +68,9 @@ func TestChannelBudgetBeforeDATAIsAnUpstreamFailure(t *testing.T) {
 	host, port, _ := net.SplitHostPort(listener.Addr().String())
 	recorder := &smtpRecorder{}
 	gate := &mailGate{budget: 300 * time.Millisecond}
-	mailer := delivery.NewGated(smtpconfig.SMTP{Host: host, Port: port, Username: "test", Password: "test", From: "a@example.test"}, recorder, gate)
+	mailer := delivery.NewGated(smtpconfig.Settings{Host: host, Port: port, Username: "test", Password: "test", From: "a@example.test"}, recorder, gate)
 	done := make(chan error, 1)
-	go func() { done <- mailer.SendVerification(t.Context(), "b@example.test", "Verification", "code") }()
+	go func() { done <- mailer.Send(t.Context(), "b@example.test", "Verification", "code") }()
 	peer, err := listener.Accept()
 	if err != nil {
 		t.Fatal(err)

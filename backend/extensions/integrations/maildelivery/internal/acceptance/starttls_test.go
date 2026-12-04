@@ -21,8 +21,8 @@ import (
 	"testing"
 	"time"
 
-	smtpconfig "github.com/reina0721/dokidoki/backend/extensions/integrations/smtp/internal"
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/smtp/internal/delivery"
+	smtpconfig "github.com/reina0721/dokidoki/backend/extensions/integrations/maildelivery/internal"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/maildelivery/internal/delivery"
 	"github.com/reina0721/dokidoki/backend/kernel/operation"
 )
 
@@ -77,16 +77,16 @@ func sendVerificationOverStartTLS(t *testing.T, mode quitMode) {
 	if mode == expireQuit {
 		gate.budget = time.Second
 	}
-	mailer := delivery.NewGated(smtpconfig.SMTP{Host: host, Port: port, Username: "test", Password: "test", From: "DokiDoki <sender@example.test>"}, recorder, gate)
+	mailer := delivery.NewGated(smtpconfig.Settings{Host: host, Port: port, Username: "test", Password: "test", From: "DokiDoki <sender@example.test>"}, recorder, gate)
 	mailer.TLS.RootCAs = roots
 	subject := "DokiDoki · ログインの確認"
 	body := "<p lang=\"ja\">次のコードを入力して、DokiDoki にログインしてください。</p><b>003964</b>"
 	cause := operation.Info{Owner: "verification", Name: "send", CorrelationID: operation.NewCorrelationID()}
-	if err = mailer.SendVerification(operation.With(t.Context(), cause), "tester@example.test", subject, body); err == nil {
+	if err = mailer.Send(operation.With(t.Context(), cause), "tester@example.test", subject, body); err == nil {
 		t.Fatal("a rejected SMTP greeting reported success or retried delivery")
 	}
 	recorder.check(t, 1, "error")
-	if err = mailer.SendVerification(operation.With(t.Context(), cause), "tester@example.test", subject, body); err != nil {
+	if err = mailer.Send(operation.With(t.Context(), cause), "tester@example.test", subject, body); err != nil {
 		t.Fatal(err)
 	}
 	recorder.check(t, 2, "ok")
@@ -96,7 +96,7 @@ func sendVerificationOverStartTLS(t *testing.T, mode quitMode) {
 	if err = <-done; err != nil {
 		t.Fatal(err)
 	}
-	if err = mailer.SendVerification(context.Background(), "a@example.test\r\nBcc: x@example.test", subject, body); err == nil {
+	if err = mailer.Send(context.Background(), "a@example.test\r\nBcc: x@example.test", subject, body); err == nil {
 		t.Fatal("invalid recipient accepted")
 	}
 	recorder.check(t, 3, "error")

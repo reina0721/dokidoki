@@ -17,7 +17,7 @@ func TestSMTPAliasOnlyInSelectedOwnerInput(t *testing.T) {
 	const suffix = "_EMAIL_SENDER_ADDRESS"
 	const selector = "PREVIOUS_MAIL_FROM_SUFFIX"
 	const previous = "PREVIOUS_MAIL_FROM_ADDRESS"
-	const smtp = "integrations.smtp.delivery"
+	const smtp = "integrations.maildelivery.delivery"
 	c := serverfull.Catalog()
 	r, err := assemble.Resolve(c.Profile, c.Manifests)
 	if err != nil {
@@ -176,8 +176,8 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 		"domains.votes.summary",
 		"domains.votes.write-store",
 		"integrations.imageupload.sign",
+		"integrations.maildelivery.delivery",
 		"integrations.secretreader.read",
-		"integrations.smtp.delivery",
 		"integrations.videosearch.index",
 		"integrations.videoupload.create",
 		"platform.audit.log-control",
@@ -257,13 +257,13 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 		{"integrations.videosearch.index", "dependency.gates@1", "system.dependency.channels"},
 		{"domains.stagingsecrets.http", "secrets.read@1", "integrations.secretreader.read"},
 		{"integrations.secretreader.read", "dependency.gates@1", "system.dependency.channels"},
-		{"integrations.smtp.delivery", "dependency.gates@1", "system.dependency.channels"},
+		{"integrations.maildelivery.delivery", "dependency.gates@1", "system.dependency.channels"},
 		{"system.http.accept", "telemetry.observe@1", "system.observability.runtime"},
 		{"platform.webpolicy", "telemetry.observe@1", "system.observability.runtime"},
 		{"platform.webpolicy", "webpolicy.response-observation@1", "platform.webpolicy.json"},
 		{"system.outboundhttp.client", "telemetry.observe@1", "system.observability.runtime"},
 		{"system.mongo.pool", "telemetry.observe@1", "system.observability.runtime"},
-		{"integrations.smtp.delivery", "telemetry.observe@1", "system.observability.runtime"},
+		{"integrations.maildelivery.delivery", "telemetry.observe@1", "system.observability.runtime"},
 		{"domains.videos.transfers", "assets.video-stream@2", "domains.assets.streams"},
 		{"domains.videos.read-http", "video-search.candidates@1", "integrations.videosearch.index"},
 		{"domains.videos.management-http", "video-search.projection@1", "integrations.videosearch.index"},

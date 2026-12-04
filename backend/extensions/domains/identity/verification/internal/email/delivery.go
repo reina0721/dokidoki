@@ -20,30 +20,20 @@ func (s *Sender) reserve(ctx context.Context, in api.EmailReservationInput, coun
 	}}, nil
 }
 
-type classifiedMailer interface {
-	SendVerificationResult(context.Context, string, string, string) (string, error)
-}
-
 func (s *Sender) send(ctx context.Context, to string, mail api.Email) (string, error) {
-	if sender, ok := s.Mailer.(classifiedMailer); s.Deliveries != nil && ok {
-		state, err := sender.SendVerificationResult(ctx, to, mail.Subject, mail.HTML)
-		if err == nil {
-			return "accepted", nil
-		}
-		switch state {
-		case "pre_send", "rejected":
-			return state, err
-		default:
-			return "unknown", err
-		}
+	result, err := s.Mailer.Deliver(ctx, api.Message{Recipient: to, Subject: mail.Subject, HTML: mail.HTML})
+	if err == nil {
+		return "accepted", nil
 	}
-	if err := s.Mailer.SendVerification(ctx, to, mail.Subject, mail.HTML); err != nil {
+	switch result.Stage {
+	case "pre_send", "rejected":
+		return result.Stage, err
+	default:
 		return "unknown", err
 	}
-	return "accepted", nil
 }
 
-// SMTP is invoked only after the reservation transaction returns. Every live
+// Delivery starts only after the reservation transaction returns. Every live
 // sender error gets the original, full compensation budget before bookkeeping.
 func (s *Sender) deliver(ctx context.Context, to string, mail api.Email, receipt *api.DeliveryReservation) (error, error) {
 	state, sendErr := s.send(ctx, to, mail)

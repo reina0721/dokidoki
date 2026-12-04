@@ -127,7 +127,11 @@ func BindTemplates(in TemplateInputs) (result *Templates, err error) {
 type Sender struct{ sender *email.Sender }
 
 func RegisterMail(p *Runtime, t *Templates, m api.Mailer) (*Sender, error) {
-	return &Sender{&email.Sender{Service: p.use, Challenges: p.repo, Templates: mailTemplates{t}, Mailer: m}}, nil
+	return newSender(p, t, legacyDelivery(m, false)), nil
+}
+
+func newSender(p *Runtime, t *Templates, m api.Delivery) *Sender {
+	return &Sender{&email.Sender{Service: p.use, Challenges: p.repo, Templates: mailTemplates{t}, Mailer: m}}
 }
 
 func RegisterHTTP(out transport.Routes, state State, p *Runtime, s *Sender, j JSON, c Cookies) error {

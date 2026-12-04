@@ -179,7 +179,7 @@ func prepareCheckout(dir string) error {
 		}
 	}
 	if err = jsonFile(filepath.Join(extensions, "catalog", "serverfull", "profile.json"), func(p *spi.Profile) error {
-		index := slices.Index(p.Selected, "integrations.smtp.delivery")
+		index := slices.Index(p.Selected, "integrations.maildelivery.delivery")
 		if index < 0 {
 			return errors.New("site profile omits native SMTP")
 		}

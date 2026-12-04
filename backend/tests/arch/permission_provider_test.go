@@ -27,8 +27,8 @@ func countPermissionResources(t *testing.T, root string) {
 	for _, probe := range []permissionCounter{
 		{"extensions/system/http/internal/listener/server.go", "func New(", "listener"},
 		{"extensions/system/mongo/internal/pool/state.go", "func New(", "pool"},
-		{"extensions/integrations/smtp/internal/delivery/send.go", "func New(", "smtp"},
-		{"extensions/integrations/smtp/internal/client/connect.go", "func New(", "smtp-connect"},
+		{"extensions/integrations/maildelivery/internal/delivery/send.go", "func New(", "smtp"},
+		{"extensions/integrations/maildelivery/internal/client/connect.go", "func New(", "smtp-connect"},
 	} {
 		file := filepath.Join(root, probe.file)
 		b, err := os.ReadFile(file)

@@ -6,6 +6,6 @@
   "units": [{
     "id": "integrations.mailreceipt.delivery",
     "register": "Register",
-    "provides": [{"name": "mail.delivery", "version": "1.0.0"}]
+    "provides": [{"name": "mail.delivery", "version": "2.0.0"}]
   }]
 }

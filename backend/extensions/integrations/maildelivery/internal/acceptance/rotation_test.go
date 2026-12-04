@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	smtpconfig "github.com/reina0721/dokidoki/backend/extensions/integrations/smtp/internal"
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/smtp/internal/delivery"
+	smtpconfig "github.com/reina0721/dokidoki/backend/extensions/integrations/maildelivery/internal"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/maildelivery/internal/delivery"
 	"github.com/reina0721/dokidoki/backend/tests/support/credentialtest"
 )
 
@@ -42,10 +42,10 @@ func TestRotatedSMTPPasswordAuthorizesDataOnlyAfterSTARTTLS(t *testing.T) {
 	}()
 	host, port, _ := net.SplitHostPort(listener.Addr().String())
 	bind := func(password string) func() error {
-		m := delivery.New(smtpconfig.SMTP{Host: host, Port: port, Username: "delivery", Password: password, From: "sender@example.test"})
+		m := delivery.New(smtpconfig.Settings{Host: host, Port: port, Username: "delivery", Password: password, From: "sender@example.test"})
 		m.TLS.RootCAs = roots
 		return func() error {
-			return m.SendVerification(t.Context(), "tester@example.test", "DokiDoki fixture", "<b>003964</b>")
+			return m.Send(t.Context(), "tester@example.test", "DokiDoki fixture", "<b>003964</b>")
 		}
 	}
 	window.Exercise(t, bind(window.Old), bind(window.New))

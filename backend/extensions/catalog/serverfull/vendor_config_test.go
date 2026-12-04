@@ -20,7 +20,7 @@ func TestFullReleaseVendorConfigurationAliases(t *testing.T) {
 		{"integrations.videoupload.create", "VIDEO_UPLOAD_DEPENDENCY_POLICY", "DEPENDENCY_CFSTREAM_POLICY"},
 		{"integrations.videosearch.index", "VIDEO_INDEX_DEPENDENCY_POLICY", "DEPENDENCY_ELASTICVIDEO_POLICY"},
 		{"integrations.secretreader.read", "SECRET_READ_DEPENDENCY_POLICY", "DEPENDENCY_AWSSECRETS_POLICY"},
-		{"integrations.smtp.delivery", "EMAIL_DELIVERY_DEPENDENCY_POLICY", "DEPENDENCY_SMTP_POLICY"},
+		{"integrations.maildelivery.delivery", "EMAIL_DELIVERY_DEPENDENCY_POLICY", "DEPENDENCY_SMTP_POLICY"},
 		{"integrations.secretreader.read", "AWS_STAGING_BACKEND_SECRET_ID", "AWS_SECRET_NAME"},
 	}
 	base := map[string]string{"SERVER_ENV": "prod", "SERVER_TLS_MODE": "proxy", "MONGODB_URI": "mongodb://127.0.0.1:1", "MONGODB_NAME": "fixture",
@@ -83,15 +83,15 @@ func (b registeredBudgets) Open(d dependency.Descriptor, p dependency.Policy) (d
 func TestSelectedAdaptersOpenFiveOwnerBudgets(t *testing.T) {
 	cfg := map[string]string{"SERVER_ENV": "dev", "SERVER_TLS_MODE": "proxy", "MONGODB_URI": "mongodb://127.0.0.1:1", "MONGODB_NAME": "fixture"}
 	want, got := registeredBudgets{}, registeredBudgets{}
-	for i, v := range []struct{ purpose, label, key string }{
-		{"image.sign", "", "IMAGE_SIGNING_DEPENDENCY_POLICY"},
-		{"video.upload", "", "VIDEO_UPLOAD_DEPENDENCY_POLICY"},
-		{"video.index", "", "VIDEO_INDEX_DEPENDENCY_POLICY"},
-		{"secret.read", "", "SECRET_READ_DEPENDENCY_POLICY"},
-		{"mail.deliver", "smtp", "EMAIL_DELIVERY_DEPENDENCY_POLICY"},
+	for i, v := range []struct{ purpose, key string }{
+		{"image.sign", "IMAGE_SIGNING_DEPENDENCY_POLICY"},
+		{"video.upload", "VIDEO_UPLOAD_DEPENDENCY_POLICY"},
+		{"video.index", "VIDEO_INDEX_DEPENDENCY_POLICY"},
+		{"secret.read", "SECRET_READ_DEPENDENCY_POLICY"},
+		{"mail.deliver", "EMAIL_DELIVERY_DEPENDENCY_POLICY"},
 	} {
 		cfg[v.key] = fmt.Sprintf(`{"maxInFlight":%d}`, i+1)
-		want[dependency.Descriptor{Purpose: v.purpose, LegacyMetric: v.label}] = dependency.Policy{MaxInFlight: i + 1}
+		want[dependency.Descriptor{Purpose: v.purpose}] = dependency.Policy{MaxInFlight: i + 1}
 	}
 	c := serverfull.Catalog()
 	install := c.NewBindings

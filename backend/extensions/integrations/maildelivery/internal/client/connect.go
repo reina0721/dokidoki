@@ -6,13 +6,13 @@ import (
 	"net"
 	"time"
 
-	smtpconfig "github.com/reina0721/dokidoki/backend/extensions/integrations/smtp/internal"
+	smtpconfig "github.com/reina0721/dokidoki/backend/extensions/integrations/maildelivery/internal"
 	mail "github.com/wneessen/go-mail"
 )
 
 const Timeout = 15 * time.Second
 
-func New(ctx context.Context, c smtpconfig.SMTP, port int, tlsConfig *tls.Config) (*mail.Client, error) {
+func New(ctx context.Context, c smtpconfig.Settings, port int, tlsConfig *tls.Config) (*mail.Client, error) {
 	// go-mail's dial context ends after authentication. Keep cancellation active through DATA and QUIT.
 	dial := func(dialCtx context.Context, network, address string) (net.Conn, error) {
 		conn, err := new(net.Dialer).DialContext(dialCtx, network, address)

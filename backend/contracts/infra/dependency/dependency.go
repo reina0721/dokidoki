@@ -3,12 +3,6 @@ package dependency
 
 import "context"
 
-// Channels owns the state of the named adapters in one assembled instance.
-// Channel returns nil for names outside the selected provider's fixed vocabulary.
-type Channels interface {
-	Channel(string) Gate
-}
-
 // Gate admits one logical upstream operation, including its transport retries.
 // After successful admission, finish must run when the operation ends. Its
 // argument reports an upstream failure; caller cancellation is handled by the gate.

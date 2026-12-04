@@ -25,7 +25,7 @@ func (f *factory) Open(d port.Descriptor, p port.Policy) (port.Gate, error) {
 	if p.Timeout < 0 || p.OpenFor < 0 || p.MaxInFlight < 0 || (p.Failures == 0) != (p.OpenFor == 0) {
 		return nil, errors.New("invalid dependency budget")
 	}
-	if !port.ValidName(d.Purpose) || (d.LegacyMetric != "" && !port.ValidName(d.LegacyMetric)) {
+	if !port.ValidName(d.Purpose) {
 		return nil, errors.New("invalid dependency operation")
 	}
 	f.mu.Lock()
@@ -33,8 +33,8 @@ func (f *factory) Open(d port.Descriptor, p port.Policy) (port.Gate, error) {
 	if f.names[d.Purpose] || len(f.names) >= port.MaxOperations {
 		return nil, errors.New("duplicate dependency operation or capacity exceeded")
 	}
-	if r, ok := f.observer.(interface{ RegisterDependency(string, string) error }); ok {
-		if err := r.RegisterDependency(d.Purpose, d.LegacyMetric); err != nil {
+	if r, ok := f.observer.(interface{ RegisterDependency(string) error }); ok {
+		if err := r.RegisterDependency(d.Purpose); err != nil {
 			return nil, err
 		}
 	}

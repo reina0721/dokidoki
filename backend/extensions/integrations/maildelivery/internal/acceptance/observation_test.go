@@ -17,7 +17,7 @@ type smtpRecorder struct {
 }
 
 func (r *smtpRecorder) Start(ctx context.Context, name string) (context.Context, func(error)) {
-	if name != "smtp.send" {
+	if name != "mail.delivery" {
 		panic("unexpected SMTP span")
 	}
 	r.starts++
@@ -30,7 +30,7 @@ func (r *smtpRecorder) Record(ctx context.Context, s telemetry.Sample) {
 
 func (r *smtpRecorder) check(t *testing.T, count int, result string) {
 	t.Helper()
-	if r.starts != count || r.ends != count || r.sample.Signal != "smtp.send" || r.sample.Operation != "send" ||
+	if r.starts != count || r.ends != count || r.sample.Signal != "mail.delivery" || r.sample.Operation != "send" ||
 		r.sample.Outcome != result || r.sample.Duration < 0 || (r.lastError == nil) != (result == "ok") {
 		t.Fatalf("unexpected SMTP observation count=%d/%d outcome=%s", r.starts, r.ends, r.sample.Outcome)
 	}

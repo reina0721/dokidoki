@@ -41,7 +41,7 @@ type MailInputs struct {
 	Settings  MailSettings
 	Runtime   *Runtime
 	Templates *Templates
-	Mailer    api.Mailer
+	Mailer    api.Delivery
 	Logger    *slog.Logger
 	Storage   api.DeliveryStorage
 }
@@ -54,18 +54,15 @@ func BindMailSender(in MailInputs) (result *Sender, err error) {
 }
 
 func BindMail(out spi.UnitSink, cfg MailSettings, p *Runtime, t *Templates, m api.Mailer, log *slog.Logger) (*Sender, error) {
-	return bindMail(out, cfg, p, t, m, log, nil, nil)
+	return bindMail(out, cfg, p, t, legacyDelivery(m, false), log, nil, nil)
 }
 
-func bindMail(out spi.UnitSink, cfg MailSettings, p *Runtime, t *Templates, m api.Mailer, log *slog.Logger, challenges api.EmailRepository, delivery api.DeliveryStorage) (*Sender, error) {
+func bindMail(out spi.UnitSink, cfg MailSettings, p *Runtime, t *Templates, m api.Delivery, log *slog.Logger, challenges api.EmailRepository, delivery api.DeliveryStorage) (*Sender, error) {
 	cfg, err := cfg.normalized()
 	if err != nil {
 		return nil, err
 	}
-	sender, err := RegisterMail(p, t, m)
-	if err != nil {
-		return nil, err
-	}
+	sender := newSender(p, t, m)
 	if challenges != nil {
 		sender.sender.Challenges = challenges
 	}

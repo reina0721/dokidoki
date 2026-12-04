@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	smtpconfig "github.com/reina0721/dokidoki/backend/extensions/integrations/smtp/internal"
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/smtp/internal/delivery"
+	smtpconfig "github.com/reina0721/dokidoki/backend/extensions/integrations/maildelivery/internal"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/maildelivery/internal/delivery"
 )
 
 func TestSMTPResultUsesSingleAuthenticatedDataExchange(t *testing.T) {
@@ -51,9 +51,9 @@ func TestSMTPResultUsesSingleAuthenticatedDataExchange(t *testing.T) {
 			if tc.mode == expireQuit || tc.mode == expireFinal {
 				gate.budget = 300 * time.Millisecond
 			}
-			m := delivery.NewGated(smtpconfig.SMTP{Host: host, Port: port, Username: "fixture", Password: "test-secret", From: "sender@example.test"}, recorder, gate)
+			m := delivery.NewGated(smtpconfig.Settings{Host: host, Port: port, Username: "fixture", Password: "test-secret", From: "sender@example.test"}, recorder, gate)
 			m.TLS.RootCAs = roots
-			got, err := m.SendVerificationResult(t.Context(), "tester@example.test", "DokiDoki fixture", "<b>003964</b>")
+			got, err := m.Submit(t.Context(), "tester@example.test", "DokiDoki fixture", "<b>003964</b>")
 			if got != tc.outcome || (err == nil) != (got == "accepted") {
 				t.Fatalf("result %q, error present %v", got, err != nil)
 			}
@@ -104,8 +104,8 @@ func TestGreetingOutcomeBeforeAnyMessage(t *testing.T) {
 				accepted <- e
 			}()
 			host, port, _ := net.SplitHostPort(l.Addr().String())
-			m := delivery.New(smtpconfig.SMTP{Host: host, Port: port, Username: "test", Password: "fixture", From: "sender@example.test"})
-			outcome, err := m.SendVerificationResult(t.Context(), "tester@example.test", "fixture", "<b>body</b>")
+			m := delivery.New(smtpconfig.Settings{Host: host, Port: port, Username: "test", Password: "fixture", From: "sender@example.test"})
+			outcome, err := m.Submit(t.Context(), "tester@example.test", "fixture", "<b>body</b>")
 			if err == nil || outcome != tc.result {
 				t.Fatal("unexpected greeting evidence", outcome, err == nil)
 			}
@@ -118,25 +118,25 @@ func TestGreetingOutcomeBeforeAnyMessage(t *testing.T) {
 
 func TestResultBeforeNetworkAndOldErrorIdentity(t *testing.T) {
 	gate := &mailGate{deny: errors.New("synthetic admission failure")}
-	cfg := smtpconfig.SMTP{Host: "127.0.0.1", Port: "1", Username: "unused", Password: "unused", From: "sender@example.test"}
+	cfg := smtpconfig.Settings{Host: "127.0.0.1", Port: "1", Username: "unused", Password: "unused", From: "sender@example.test"}
 	m := delivery.NewGated(cfg, nil, gate)
 	for _, input := range [][3]string{{"bad\r\nBcc:x", "test", "body"}, {"to@example.test", "", "body"}, {"to@example.test", "test", ""}} {
-		result, err := m.SendVerificationResult(t.Context(), input[0], input[1], input[2])
+		result, err := m.Submit(t.Context(), input[0], input[1], input[2])
 		if result != "pre_send" || err == nil || gate.starts != 0 {
 			t.Fatal(result, gate.starts)
 		}
 	}
-	result, err := m.SendVerificationResult(t.Context(), "to@example.test", "test", "body")
+	result, err := m.Submit(t.Context(), "to@example.test", "test", "body")
 	if result != "pre_send" || err != gate.deny || gate.starts != 1 {
 		t.Fatal(result, gate.starts)
 	}
-	if err = m.SendVerification(t.Context(), "to@example.test", "test", "body"); err != gate.deny || gate.starts != 2 {
+	if err = m.Send(t.Context(), "to@example.test", "test", "body"); err != gate.deny || gate.starts != 2 {
 		t.Fatal("legacy error identity or attempt count changed")
 	}
 	expired, cancel := context.WithCancel(t.Context())
 	cancel()
 	m = delivery.New(cfg)
-	if result, err = m.SendVerificationResult(expired, "to@example.test", "test", "body"); result != "pre_send" || err == nil {
+	if result, err = m.Submit(expired, "to@example.test", "test", "body"); result != "pre_send" || err == nil {
 		t.Fatal(result)
 	}
 }

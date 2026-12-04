@@ -28,7 +28,7 @@ type Sender struct {
 	Deliveries DeliveryRepository
 	*proof.Service
 	Templates  Templates
-	Mailer     api.Mailer
+	Mailer     api.Delivery
 	ExpiryCopy string
 }
 

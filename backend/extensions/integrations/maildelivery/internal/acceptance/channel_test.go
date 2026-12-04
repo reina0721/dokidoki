@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/smtp"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/maildelivery"
 )
 
 type mailGate struct {
@@ -19,7 +19,7 @@ type mailGate struct {
 }
 
 func (g *mailGate) Open(d dependency.Descriptor, _ dependency.Policy) (dependency.Gate, error) {
-	if d.Purpose != "mail.deliver" || d.LegacyMetric != "smtp" {
+	if d.Purpose != "mail.deliver" {
 		panic("unexpected dependency channel")
 	}
 	return g, nil
@@ -43,18 +43,18 @@ func (g *mailGate) Begin(ctx context.Context) (context.Context, func(bool), erro
 
 func TestUnavailableSMTPIsRejectedBeforeTransport(t *testing.T) {
 	g := &mailGate{deny: errors.New("admission denied")}
-	disabled, err := smtp.BindChannels(smtp.Inputs{Settings: smtp.Settings{}, Gates: g})
+	disabled, err := maildelivery.BindChannels(maildelivery.Inputs{Settings: maildelivery.Settings{}, Gates: g})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := disabled.SendVerification(t.Context(), "to@example.test", "subject", "body"); err == nil || g.starts != 0 {
+	if _, err := disabled.Deliver(t.Context(), maildelivery.Message{"to@example.test", "subject", "body"}); err == nil || g.starts != 0 {
 		t.Fatal("missing credentials consumed admission")
 	}
-	sender, err := smtp.BindChannels(smtp.Inputs{Settings: smtp.Settings{Host: "127.0.0.1", Port: "1", Username: "test", Password: "synthetic", From: "from@example.test"}, Gates: g})
+	sender, err := maildelivery.BindChannels(maildelivery.Inputs{Settings: maildelivery.Settings{Host: "127.0.0.1", Port: "1", Username: "test", Password: "synthetic", From: "from@example.test"}, Gates: g})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := sender.SendVerification(t.Context(), "to@example.test", "subject", "body"); !errors.Is(err, g.deny) || g.starts != 1 || len(g.failed) != 0 {
+	if _, err := sender.Deliver(t.Context(), maildelivery.Message{"to@example.test", "subject", "body"}); !errors.Is(err, g.deny) || g.starts != 1 || len(g.failed) != 0 {
 		t.Fatal("admission rejection was lost")
 	}
 }

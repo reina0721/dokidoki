@@ -44,7 +44,7 @@ func TestScraperSeparatesInstancesAndDecodesFamilies(t *testing.T) {
 	first.Record(ctx, telemetry.Sample{Signal: "http.server", Operation: "GET", Outcome: "business_failure", Duration: 250 * time.Millisecond})
 	first.Active(ctx, "http.server", 1)
 	first.AddExport("dropped", 1800)
-	second.Record(ctx, telemetry.Sample{Signal: "smtp.send", Operation: "send", Outcome: "error", Duration: time.Second})
+	second.Record(ctx, telemetry.Sample{Signal: "mail.delivery", Operation: "send", Outcome: "error", Duration: time.Second})
 	s1, s2 := httptest.NewServer(first.Handler()), httptest.NewServer(second.Handler())
 	defer s1.Close()
 	defer s2.Close()
@@ -101,7 +101,7 @@ func TestMetricsRejectUnboundedAndCrossSignalLabels(t *testing.T) {
 	m := New()
 	ctx := t.Context()
 	m.Record(ctx, telemetry.Sample{Signal: "http.server", Operation: "POST", Outcome: "completed"})
-	m.Active(ctx, "mongo.checkout", 1)
+	m.Active(ctx, "database.checkout", 1)
 	m.AddExport("ok", 2)
 	for i := range 1000 {
 		value := fmt.Sprintf("private-input-%d", i)
@@ -111,10 +111,10 @@ func TestMetricsRejectUnboundedAndCrossSignalLabels(t *testing.T) {
 		m.Active(ctx, value, 1)
 		m.AddExport(value, 10)
 	}
-	m.Record(ctx, telemetry.Sample{Signal: "smtp.send", Operation: "read", Outcome: "ok"})
+	m.Record(ctx, telemetry.Sample{Signal: "mail.delivery", Operation: "read", Outcome: "ok"})
 	m.Record(ctx, telemetry.Sample{Signal: "http.client", Operation: "request", Outcome: "business_failure"})
 	m.Record(ctx, telemetry.Sample{Signal: "http.server", Operation: "POST", Outcome: "completed", Duration: -time.Nanosecond})
-	m.Active(ctx, "mongo.checkout", 42)
+	m.Active(ctx, "database.checkout", 42)
 	m.AddExport("ok", -1)
 	w := httptest.NewRecorder()
 	m.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics?private-query=1", nil))
@@ -209,10 +209,10 @@ func TestAllDeclaredMetricCombinations(t *testing.T) {
 	for _, v := range []struct{ signal, operations, outcomes string }{
 		{"http.server", "GET HEAD POST PUT PATCH DELETE OPTIONS CONNECT TRACE OTHER probe", "ok completed degraded business_failure client_error server_error timeout canceled panic write_error encode_error"},
 		{"http.client", "request", "success error canceled timeout server_error client_error"},
-		{"mongo.command", "startup probe read write other commit abort transaction.read transaction.write transaction.other", "ok error canceled timeout"},
-		{"mongo.pool", "checkout", "ok error timeout closed"},
-		{"smtp.send", "send", "ok error canceled timeout"},
-		{"dependency.gate", "cfimages cfstream elasticvideo awssecrets smtp", "limited open timeout failed ok canceled"},
+		{"database.command", "startup probe read write other commit abort transaction.read transaction.write transaction.other", "ok error canceled timeout"},
+		{"database.pool", "checkout", "ok error timeout closed"},
+		{"mail.delivery", "send", "ok error canceled timeout"},
+		{"dependency.gate", "image.sign video.upload video.index secret.read mail.deliver", "limited open timeout failed ok canceled"},
 		{"admission.rate", "login register mail signing", "allowed would_rate rate would_concurrency concurrency canceled"},
 		{"admission.origin", "login register mail signing credentials guarded secrets", "trusted absent would_cross cross"},
 		{"bcrypt.work", "hash compare", "ok mismatch error canceled timeout busy"},
@@ -228,7 +228,7 @@ func TestAllDeclaredMetricCombinations(t *testing.T) {
 	} {
 		for _, op := range strings.Fields(v.operations) {
 			if v.signal == "dependency.gate" {
-				if err := m.RegisterDependency(op, op); err != nil {
+				if err := m.RegisterDependency(op); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -237,7 +237,7 @@ func TestAllDeclaredMetricCombinations(t *testing.T) {
 			}
 		}
 	}
-	for _, signal := range []string{"http.server", "http.client", "mongo.checkout", "bcrypt.work", "storage.confirm"} {
+	for _, signal := range []string{"http.server", "http.client", "database.checkout", "bcrypt.work", "storage.confirm"} {
 		m.Active(t.Context(), signal, 1)
 	}
 	for _, out := range []string{"ok", "error", "dropped"} {
@@ -254,16 +254,16 @@ func TestAllDeclaredMetricCombinations(t *testing.T) {
 }
 func TestGateSelectorUsesOnlyRegisteredInstanceOperations(t *testing.T) {
 	a, b := New(), New()
-	if err := a.RegisterDependency("image.sign", "cfimages"); err != nil {
+	if err := a.RegisterDependency("image.sign"); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.RegisterDependency("mirror.sign", "cfimages"); err == nil {
+	if err := a.RegisterDependency("cfimages"); err == nil {
 		t.Fatal("duplicate export name")
 	}
-	if err := a.RegisterDependency("image.sign", "newname"); err == nil {
+	if err := a.RegisterDependency("image.sign"); err == nil {
 		t.Fatal("duplicate logical purpose")
 	}
-	if err := a.RegisterDependency("cloud.lookup", ""); err != nil {
+	if err := a.RegisterDependency("cloud.lookup"); err != nil {
 		t.Fatal(err)
 	}
 	for _, r := range []*Registry{a, b} {
@@ -296,5 +296,24 @@ func TestDiscardedBackingBytesHaveOneBoundedSeries(t *testing.T) {
 	rows := family.GetMetric()
 	if len(rows) != 1 || rows[0].Counter.GetValue() != 1088 || rows[0].Label[0].GetValue() != "video.detail" {
 		t.Fatal(rows)
+	}
+}
+
+func TestBackendSignalsKeepDeployedScrapeNames(t *testing.T) {
+	m := New()
+	for _, pair := range []struct{ signal, operation string }{{"database.command", "read"}, {"database.pool", "checkout"}, {"mail.delivery", "send"}} {
+		m.Record(t.Context(), telemetry.Sample{Signal: pair.signal, Operation: pair.operation, Outcome: "ok"})
+	}
+	m.Active(t.Context(), "database.checkout", 1)
+	w := httptest.NewRecorder()
+	m.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
+	scrape := w.Body.String()
+	for _, signal := range []string{"mongo.command", "mongo.pool", "smtp.send", "mongo.checkout"} {
+		if !strings.Contains(scrape, `signal="`+signal+`"`) {
+			t.Fatal("missing deployed signal", signal)
+		}
+	}
+	if strings.Contains(scrape, `signal="database.`) || strings.Contains(scrape, `signal="mail.delivery"`) {
+		t.Fatal("logical signal leaked into scrape")
 	}
 }

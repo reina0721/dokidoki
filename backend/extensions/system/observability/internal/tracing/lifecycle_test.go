@@ -35,7 +35,7 @@ func TestHostDrainsTheLastConsumerSpanBeforeReleasingTheCollector(t *testing.T) 
 		t.Fatal(err)
 	}
 	consumer := host.Unit{ID: "test.consumer", Quiesce: func(ctx context.Context) error {
-		_, end := observer.Start(ctx, "smtp.send")
+		_, end := observer.Start(ctx, "mail.delivery")
 		end(nil)
 		return nil
 	}}

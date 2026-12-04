@@ -10,28 +10,28 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
-	smtpconfig "github.com/reina0721/dokidoki/backend/extensions/integrations/smtp/internal"
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/smtp/internal/client"
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/smtp/internal/message"
+	smtpconfig "github.com/reina0721/dokidoki/backend/extensions/integrations/maildelivery/internal"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/maildelivery/internal/client"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/maildelivery/internal/message"
 	mail "github.com/wneessen/go-mail"
 )
 
-type SMTPMailer struct {
-	settings smtpconfig.SMTP
+type Mailer struct {
+	settings smtpconfig.Settings
 	TLS      *tls.Config
 	observer telemetry.Observer
 	gate     dependency.Gate
 }
 
-func New(c smtpconfig.SMTP) *SMTPMailer {
-	return &SMTPMailer{settings: c, TLS: &tls.Config{ServerName: c.Host, MinVersion: tls.VersionTLS12}}
+func New(c smtpconfig.Settings) *Mailer {
+	return &Mailer{settings: c, TLS: &tls.Config{ServerName: c.Host, MinVersion: tls.VersionTLS12}}
 }
 
-func NewObserved(c smtpconfig.SMTP, observer telemetry.Observer) *SMTPMailer {
+func NewObserved(c smtpconfig.Settings, observer telemetry.Observer) *Mailer {
 	return NewGated(c, observer, nil)
 }
 
-func NewGated(c smtpconfig.SMTP, observer telemetry.Observer, gate dependency.Gate) *SMTPMailer {
+func NewGated(c smtpconfig.Settings, observer telemetry.Observer, gate dependency.Gate) *Mailer {
 	m := New(c)
 	m.observer = observer
 	m.gate = gate
@@ -40,12 +40,12 @@ func NewGated(c smtpconfig.SMTP, observer telemetry.Observer, gate dependency.Ga
 
 var errObservedDelivery = errors.New("SMTP delivery failed")
 
-func (m *SMTPMailer) SendVerification(ctx context.Context, to, subject, html string) error {
-	_, err := m.SendVerificationResult(ctx, to, subject, html)
+func (m *Mailer) Send(ctx context.Context, to, subject, html string) error {
+	_, err := m.Submit(ctx, to, subject, html)
 	return err
 }
 
-func (m *SMTPMailer) SendVerificationResult(ctx context.Context, to, subject, html string) (result string, err error) {
+func (m *Mailer) Submit(ctx context.Context, to, subject, html string) (result string, err error) {
 	caller := ctx
 	var finish func(bool)
 	var attempted bool
@@ -61,7 +61,7 @@ func (m *SMTPMailer) SendVerificationResult(ctx context.Context, to, subject, ht
 	}()
 	if m.observer != nil {
 		var end func(error)
-		ctx, end = m.observer.Start(ctx, "smtp.send")
+		ctx, end = m.observer.Start(ctx, "mail.delivery")
 		started := time.Now()
 		defer func() {
 			// Preserve the real result for the sender. An accepted DATA remains
@@ -78,7 +78,7 @@ func (m *SMTPMailer) SendVerificationResult(ctx context.Context, to, subject, ht
 					status, failure = "error", errObservedDelivery
 				}
 			}
-			m.observer.Record(ctx, telemetry.Sample{Signal: "smtp.send", Operation: "send", Outcome: status, Duration: time.Since(started)})
+			m.observer.Record(ctx, telemetry.Sample{Signal: "mail.delivery", Operation: "send", Outcome: status, Duration: time.Since(started)})
 			end(failure)
 		}()
 	}

@@ -3,6 +3,7 @@ package verificationtest
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	"regexp"
 	"strings"
 	"sync"
@@ -68,4 +69,8 @@ func (m *MailCapture) SendVerification(_ context.Context, to string, subject, ht
 	m.To, m.Code = to, match[1]
 	m.Count++
 	return nil
+}
+
+func (m *MailCapture) Deliver(ctx context.Context, input api.Message) (api.DeliveryResult, error) {
+	return api.DeliveryResult{}, m.SendVerification(ctx, input.Recipient, input.Subject, input.HTML)
 }

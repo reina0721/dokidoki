@@ -7,7 +7,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
 )
 
-type SMTP struct {
+type Settings struct {
 	Budget   dependency.Policy
 	Host     string `env:"SMTP_ENDPOINT"`
 	Port     string `env:"SMTP_PORT"`
@@ -16,11 +16,11 @@ type SMTP struct {
 	From     string `env:"DOKIDOKI_EMAIL_SENDER_ADDRESS"`
 }
 
-func Load(ctx context.Context, s configport.Section) (SMTP, error) {
+func Load(ctx context.Context, s configport.Section) (Settings, error) {
 	if err := ctx.Err(); err != nil {
-		return SMTP{}, err
+		return Settings{}, err
 	}
-	var v SMTP
+	var v Settings
 	v.Host, _ = s.Lookup("SMTP_ENDPOINT")
 	v.Port, _ = s.Lookup("SMTP_PORT")
 	v.Username, _ = s.Lookup("SMTP_USER_NAME")

@@ -10,3 +10,11 @@ type Email struct{ Subject, HTML string }
 type Mailer interface {
 	SendVerification(ctx context.Context, recipient, subject, html string) error
 }
+
+type Message = struct{ Recipient, Subject, HTML string }
+
+// DeliveryResult is the observed result of this one attempt. An interrupted confirmation can be unknown.
+type DeliveryResult = struct{ Stage string }
+type Delivery interface {
+	Deliver(context.Context, Message) (DeliveryResult, error)
+}

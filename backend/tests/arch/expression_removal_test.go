@@ -30,12 +30,12 @@ func TestVerificationTemplatesRemainUsableAndRemovable(t *testing.T) {
 	if err := json.Unmarshal(profile, &site); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"platform.expression.renderer", "domains.verification.resources", "domains.verification.templates", "domains.verification.mail", "integrations.smtp.delivery"} {
+	for _, id := range []string{"platform.expression.renderer", "domains.verification.resources", "domains.verification.templates", "domains.verification.mail", "integrations.maildelivery.delivery"} {
 		if !slices.Contains(site.Selected, id) {
 			t.Fatal("missing release prerequisite", id)
 		}
 	}
-	site.Selected[slices.Index(site.Selected, "integrations.smtp.delivery")] = "integrations.mailreceipt.delivery"
+	site.Selected[slices.Index(site.Selected, "integrations.maildelivery.delivery")] = "integrations.mailreceipt.delivery"
 	const verificationLeaf = "extensions/domains/identity/verification"
 	golden, err := testcheckout.ReadFile(filepath.Join(f.root, verificationLeaf, "internal/mailcopy/testdata/verification-mail.golden.json"))
 	if err != nil {

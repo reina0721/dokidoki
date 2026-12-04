@@ -167,7 +167,7 @@
         {
           "to": "in.Mailer",
           "name": "mail.delivery",
-          "range": "1.0"
+          "range": "2.0"
         },
         {
           "to": "in.Logger",

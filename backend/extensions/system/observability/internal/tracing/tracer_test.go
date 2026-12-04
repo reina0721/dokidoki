@@ -83,8 +83,8 @@ func TestCollectorDecodesLocalAndPropagatedSpans(t *testing.T) {
 		t.Fatal("missing W3C propagation")
 	}
 	peerCtx := peer.Extract(t.Context(), "127.0.0.1:8500", header)
-	_, endPeer := peer.Start(peerCtx, "smtp.send")
-	_, endUnrelated := peer.Start(t.Context(), "mongo.transaction")
+	_, endPeer := peer.Start(peerCtx, "mail.delivery")
+	_, endUnrelated := peer.Start(t.Context(), "database.transaction")
 	_, endUnknown := outgoing.Start(serverCtx, "private-fixture-dynamic")
 	_, endProbe := outgoing.Start(t.Context(), "http.server")
 	endUnrelated(nil)

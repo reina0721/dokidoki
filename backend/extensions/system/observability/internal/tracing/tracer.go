@@ -99,6 +99,12 @@ func (t *Tracer) Start(ctx context.Context, name string) (context.Context, func(
 	if t.sdk == nil && len(t.peers) == 0 && len(t.origins) == 0 {
 		return ctx, ignoreEnd
 	}
+	switch name {
+	case "mail.delivery":
+		name = "smtp.send"
+	case "database.transaction":
+		name = "mongo.transaction"
+	}
 	var kind model.Kind
 	switch name {
 	case "http.server":

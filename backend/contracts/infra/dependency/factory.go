@@ -7,7 +7,7 @@ import (
 
 // Descriptor belongs to the selected adapter. The metrics exporter may retain a
 // previous operation label for its already-deployed dashboards.
-type Descriptor struct{ Purpose, LegacyMetric string }
+type Descriptor struct{ Purpose string }
 
 const MaxOperations = 64
 

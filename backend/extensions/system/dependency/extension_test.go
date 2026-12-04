@@ -29,7 +29,7 @@ type observation struct {
 
 func (o *observation) Record(_ context.Context, s telemetry.Sample) { o.samples = append(o.samples, s) }
 
-func provider(t *testing.T, env section, obs telemetry.Observer) port.Channels {
+func provider(t *testing.T, env section, obs telemetry.Observer) testGates {
 	t.Helper()
 	f, err := Register(Inputs{Observer: obs})
 	if err != nil {
@@ -302,7 +302,7 @@ func TestFactoryAcceptsOnlyBoundedDistinctPurposes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, d := range []port.Descriptor{{}, {Purpose: "GET /customer/999"}, {Purpose: "index.write", LegacyMetric: "bad/value"}} {
+	for _, d := range []port.Descriptor{{}, {Purpose: "GET /customer/999"}, {Purpose: "bad/value"}} {
 		if _, err = f.Open(d, port.Policy{}); err == nil {
 			t.Fatal("invalid operation accepted", d)
 		}

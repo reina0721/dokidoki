@@ -1,9 +1,9 @@
-package smtp
+package maildelivery
 
 import (
 	"context"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/smtp/internal/deployment"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/maildelivery/internal/deployment"
 )
 
 // LoadSelected translates only this unit's selected deployment inputs.

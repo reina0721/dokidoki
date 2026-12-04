@@ -19,7 +19,7 @@ func BindMailWait(out spi.UnitSink, cfg MailSettings, p *Runtime, t *Templates, 
 	if !ok {
 		return nil, errors.New("verification native wait source unavailable")
 	}
-	return bindMail(out, cfg, p, t, m, log, native.WithDelivery(wait, nil), nil)
+	return bindMail(out, cfg, p, t, legacyDelivery(m, false), log, native.WithDelivery(wait, nil), nil)
 }
 
 func BindReliableMail(out spi.UnitSink, cfg MailSettings, p *Runtime, t *Templates, m api.Mailer, log *slog.Logger, wait clock.Waiter, statements *DeliveryStatements) (*Sender, error) {
@@ -30,5 +30,5 @@ func BindReliableMail(out spi.UnitSink, cfg MailSettings, p *Runtime, t *Templat
 	if !ok {
 		return nil, errors.New("verification native receipt binding unavailable")
 	}
-	return bindMail(out, cfg, p, t, m, log, nil, native.WithDelivery(wait, statements))
+	return bindMail(out, cfg, p, t, legacyDelivery(m, true), log, nil, native.WithDelivery(wait, statements))
 }

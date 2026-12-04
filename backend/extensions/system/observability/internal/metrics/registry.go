@@ -53,6 +53,7 @@ func New() *Registry {
 func (m *Registry) Handler() http.Handler { return m.handler }
 
 func (m *Registry) Record(_ context.Context, s telemetry.Sample) {
+	s.Signal = exportSignal(s.Signal)
 	if s.Duration < 0 || !allowed(s) {
 		return
 	}
@@ -86,6 +87,7 @@ func (m *Registry) Active(_ context.Context, signal string, delta int64) {
 	if delta != -1 && delta != 1 {
 		return
 	}
+	signal = exportSignal(signal)
 	switch signal {
 	case "http.server", "http.client", "mongo.checkout", "bcrypt.work", "storage.confirm":
 		m.inflight.WithLabelValues(signal).Add(float64(delta))
@@ -102,6 +104,8 @@ func (m *Registry) AddExport(outcome string, count int64) {
 // dependencyExportName preserves deployed metric labels at the scrape boundary.
 func dependencyExportName(purpose string) string {
 	switch purpose {
+	case "mail.deliver":
+		return "smtp"
 	case "secret.read":
 		return "awssecrets"
 	case "video.index":
@@ -115,13 +119,11 @@ func dependencyExportName(purpose string) string {
 	}
 }
 
-func (m *Registry) RegisterDependency(purpose, legacy string) error {
-	if !dependency.ValidName(purpose) || (legacy != "" && !dependency.ValidName(legacy)) {
+func (m *Registry) RegisterDependency(purpose string) error {
+	if !dependency.ValidName(purpose) {
 		return errors.New("invalid dependency metric selector")
 	}
-	if legacy == "" {
-		legacy = dependencyExportName(purpose)
-	}
+	legacy := dependencyExportName(purpose)
 	m.labelsMu.Lock()
 	defer m.labelsMu.Unlock()
 	if _, exists := m.dependencyLabels[purpose]; exists || len(m.dependencyLabels) >= dependency.MaxOperations {
@@ -134,4 +136,20 @@ func (m *Registry) RegisterDependency(purpose, legacy string) error {
 	}
 	m.dependencyLabels[purpose] = legacy
 	return nil
+}
+
+// Exported metrics retain the names already used in scrapers and alert rules.
+func exportSignal(name string) string {
+	switch name {
+	case "database.command":
+		return "mongo.command"
+	case "database.pool":
+		return "mongo.pool"
+	case "database.checkout":
+		return "mongo.checkout"
+	case "mail.delivery":
+		return "smtp.send"
+	default:
+		return name
+	}
 }
