@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 )
 
 var ErrDisabled = errors.New("audit persistence disabled")
@@ -35,17 +36,8 @@ const (
 
 // WriteFailure preserves uncertainty when the database could not acknowledge a
 // commit. Wrapped provider errors remain private to the decision owner.
-func WriteFailure(err error) (result Outcome) {
-	defer func() {
-		if recover() != nil {
-			result = Failed
-		}
-	}()
-	type labeledError interface {
-		error
-		HasErrorLabel(string) bool
-	}
-	if labeled, ok := fault.As[labeledError](err); ok && labeled.HasErrorLabel("UnknownTransactionCommitResult") {
+func WriteFailure(err error) Outcome {
+	if fault.Is(err, transaction.ErrCommitUnconfirmed) {
 		return Unconfirmed
 	}
 	return Failed

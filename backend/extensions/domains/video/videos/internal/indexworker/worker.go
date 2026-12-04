@@ -4,6 +4,7 @@ package indexworker
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"sync"
 	"time"
 
@@ -30,7 +31,7 @@ type PageReader interface {
 	Page(context.Context) (Page, error)
 }
 
-var errLost = errors.New("video index repair claim superseded")
+var ErrClaimLost = errors.New("video index repair claim superseded")
 
 type worker struct {
 	settings  Settings
@@ -127,7 +128,7 @@ func (w *worker) loop(ctx context.Context) error {
 		claim, found, err := w.ledger.Claim(selection)
 		cancel()
 		if err == nil && found {
-			if err = w.attempt(ctx, claim); err == nil {
+			if err = RunClaim(ctx, w.settings.AttemptTimeout, w.ledger, w.restore, claim); err == nil {
 				continue
 			}
 		}
@@ -141,19 +142,20 @@ func (w *worker) loop(ctx context.Context) error {
 	return ctx.Err()
 }
 
-func (w *worker) attempt(ctx context.Context, c indexstate.Claim) error {
-	call, cancel := context.WithTimeout(ctx, w.settings.AttemptTimeout)
+// RunClaim fences and settles one attempt owned by the worker.
+func RunClaim(ctx context.Context, timeout time.Duration, ledger Ledger, restore Restorer, c indexstate.Claim) error {
+	call, cancel := context.WithTimeout(ctx, timeout)
 	touched := false
-	err := w.restore.RestoreIndex(call, c.ID, func(tx context.Context) error {
-		if err := w.ledger.Fence(tx, c.ID); err != nil {
+	err := restore.RestoreIndex(call, c.ID, func(tx context.Context) error {
+		if err := ledger.Fence(tx, c.ID); err != nil {
 			return err
 		}
-		ok, err := w.ledger.Owns(tx, c)
+		ok, err := ledger.Owns(tx, c)
 		if err != nil {
 			return err
 		}
 		if !ok {
-			return errLost
+			return ErrClaimLost
 		}
 		// The next instruction in RestoreIndex can perform external I/O,
 		// including in an attempt whose response or commit is lost.
@@ -166,21 +168,21 @@ func (w *worker) attempt(ctx context.Context, c indexstate.Claim) error {
 		return ctx.Err()
 	} // leave the durable claim for takeover
 
-	settle, done := context.WithTimeout(ctx, w.settings.AttemptTimeout)
+	settle, done := context.WithTimeout(ctx, timeout)
 	defer done()
 	matched := false
 	var storeErr error
 	switch {
 	case err == nil:
-		matched, storeErr = w.ledger.Finish(settle, c)
-	case !errors.Is(err, errLost):
-		matched, storeErr = w.ledger.Fail(settle, c, failure(err, touched, expired))
+		matched, storeErr = ledger.Finish(settle, c)
+	case !errors.Is(err, ErrClaimLost):
+		matched, storeErr = ledger.Fail(settle, c, failure(err, touched, expired))
 	}
 	if storeErr != nil {
 		return storeErr
 	}
 	if !matched && touched {
-		return w.ledger.Recheck(settle, c.ID)
+		return ledger.Recheck(settle, c.ID)
 	}
 	return nil
 }
@@ -192,7 +194,7 @@ func failure(err error, touched, expired bool) string {
 	}
 	classified := errors.As(err, &reason)
 	switch {
-	case classified && reason.IndexStorageFailure() == "uncertain":
+	case errors.Is(err, transaction.ErrCommitUnconfirmed) || classified && reason.IndexStorageFailure() == "uncertain":
 		return "uncertain"
 	case expired || errors.Is(err, context.DeadlineExceeded):
 		return "timeout"

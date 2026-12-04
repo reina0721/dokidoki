@@ -13,14 +13,9 @@
       "register": "BindPage",
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "mongo.adapters",
-          "range": "1.0",
-          "to": "in.Documents"
+          "to": "in.Connection"
         },
         {
           "name": "blocking.content-policy",
@@ -103,9 +98,9 @@
       "register": "BindStore",
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Connection"
         },
         {
           "name": "time.clock",

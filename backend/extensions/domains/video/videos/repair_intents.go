@@ -1,5 +1,3 @@
-//go:build !dokidoki_independent_store
-
 package videos
 
 import (
@@ -8,8 +6,8 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
-
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence/indexrepair"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/store/indexrepair"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 )
 
 type RepairSettings = indexrepair.Settings
@@ -49,8 +47,8 @@ func LoadIndexIntents(ctx context.Context, section config.Section) (RepairSettin
 }
 
 type IndexIntentsInputs struct {
-	Settings RepairSettings
-	Database Database
+	Settings   RepairSettings
+	Connection dbconn.Connection
 }
 
 type RepairOutputs struct {
@@ -62,6 +60,6 @@ type RepairOutputs struct {
 }
 
 func RegisterIndexIntents(in IndexIntentsInputs) (out RepairOutputs, err error) {
-	l := indexrepair.New(in.Database, in.Settings)
+	l := indexrepair.New(in.Connection, in.Settings)
 	return RepairOutputs{struct{ PublicationIntents }{l}, struct{ Preparation }{l}, struct{ IndexClaims }{l}, struct{ IndexOperator }{l}, struct{ IndexEnrollment }{l}}, nil
 }

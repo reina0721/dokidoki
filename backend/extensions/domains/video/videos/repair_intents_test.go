@@ -1,5 +1,3 @@
-//go:build !dokidoki_independent_store
-
 package videos
 
 import (
@@ -29,7 +27,7 @@ func TestDisabledIndexDoesNotRequireStorageAndRepairSettingsValidate(t *testing.
 	if err != nil || cfg.MaxAttempts != 8 {
 		t.Fatal(cfg, err)
 	}
-	ledger, err := RegisterIndexIntents(IndexIntentsInputs{Settings: cfg, Database: nil})
+	ledger, err := RegisterIndexIntents(IndexIntentsInputs{Settings: cfg, Connection: nil})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -55,9 +55,9 @@
       ],
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0",
-          "to": "database"
+          "to": "connection"
         }
       ]
     },
@@ -73,14 +73,9 @@
       ],
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "mongo.adapters",
-          "range": "1.0",
-          "to": "in.Documents"
+          "to": "in.Connection"
         },
         {
           "name": "blocking.content-policy",
@@ -380,9 +375,9 @@
       ],
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Connection"
         }
       ],
       "provides": [
@@ -510,14 +505,9 @@
       ],
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "mongo.adapters",
-          "range": "1.0",
-          "to": "in.Documents"
+          "to": "in.Connection"
         },
         {
           "name": "transaction.within",
@@ -553,14 +543,9 @@
       "register": "BindRestorer",
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "mongo.adapters",
-          "range": "1.0",
-          "to": "in.Documents"
+          "to": "in.Connection"
         },
         {
           "name": "transaction.within",
@@ -586,9 +571,9 @@
       "register": "BindInventory",
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Connection"
         },
         {
           "name": "videos.index-enrollment",
@@ -609,9 +594,9 @@
       "register": "BindAssetInspection",
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0",
-          "to": "db"
+          "to": "connection"
         }
       ],
       "provides": [

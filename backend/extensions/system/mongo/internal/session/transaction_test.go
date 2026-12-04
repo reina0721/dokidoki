@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"os"
 	"testing"
 
@@ -74,5 +75,19 @@ func TestWithinReusesExactTransactionAndRejectsOtherClient(t *testing.T) {
 	}
 	if n, err := coll.CountDocuments(t.Context(), bson.M{}); err != nil || n != 2 {
 		t.Fatal("commit missing", n, err)
+	}
+}
+
+func TestCommitResultPreservesDriverCauseAndUncertainty(t *testing.T) {
+	transient := mongo.CommandError{Code: 112, Labels: []string{"TransientTransactionError"}}
+	unknown := &mongo.CommandError{Code: 91, Message: "private message", Labels: []string{"UnknownTransactionCommitResult"}}
+	for _, cause := range []error{unknown, errors.Join(transient, unknown)} {
+		err := commitResult(cause)
+		if !errors.Is(err, transaction.ErrCommitUnconfirmed) || !errors.Is(err, unknown) || err.Error() != transaction.ErrCommitUnconfirmed.Error() {
+			t.Fatal("lost commit uncertainty, cause, or privacy")
+		}
+	}
+	if commitResult(nil) != nil || errors.Is(commitResult(transient), transaction.ErrCommitUnconfirmed) {
+		t.Fatal("misclassified completed transaction")
 	}
 }

@@ -36,15 +36,15 @@ func TestRulesReachThreeNativeReadModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	home, err := videos.RegisterRead(videos.ReadInputs{Database: native, Documents: native, Rules: policy})
+	home, err := videos.RegisterRead(videos.ReadInputs{Connection: native.Connection(), Rules: policy})
 	if err != nil {
 		t.Fatal(err)
 	}
-	discussion, err := comments.BindPage(comments.PageInputs{Database: native, Documents: native, Blocking: policy})
+	discussion, err := comments.BindPage(comments.PageInputs{Connection: native.Connection(), Blocking: policy})
 	if err != nil {
 		t.Fatal(err)
 	}
-	playback, err := danmaku.BindPage(danmaku.PageInputs{Database: native, Documents: native, Blocking: policy})
+	playback, err := danmaku.BindPage(danmaku.PageInputs{Connection: native.Connection(), Blocking: policy})
 	if err != nil {
 		t.Fatal(err)
 	}

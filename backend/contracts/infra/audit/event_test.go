@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"strings"
 	"testing"
 	"time"
@@ -13,14 +14,14 @@ type broken struct{}
 
 func (broken) Record(context.Context, Event) error { panic("private-provider") }
 
-type unknown struct{ panicOnLabel bool }
+type unknown struct{ panicOnMatch bool }
 
 func (unknown) Error() string { panic("unexpected formatting") }
-func (e unknown) HasErrorLabel(s string) bool {
-	if e.panicOnLabel {
-		panic("broken label")
+func (e unknown) Is(target error) bool {
+	if e.panicOnMatch {
+		panic("broken matcher")
 	}
-	return s == "UnknownTransactionCommitResult"
+	return target == transaction.ErrCommitUnconfirmed
 }
 
 func TestReceiptAndPrivateReferences(t *testing.T) {

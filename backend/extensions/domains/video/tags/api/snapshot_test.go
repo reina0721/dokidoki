@@ -3,9 +3,9 @@ package api_test
 import (
 	"testing"
 
+	"encoding/hex"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 func TestSnapshotPreservesSubmittedNamesAndIDs(t *testing.T) {
@@ -13,7 +13,7 @@ func TestSnapshotPreservesSubmittedNamesAndIDs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	legacyID := bson.NewObjectID().Hex()
+	legacyID := "0123456789abcdef01234567"
 	original := api.TagSnapshot{
 		TagID: 41, EditDateTime: 87,
 		TagNameList: []api.TagLanguage{{ID: legacyID, Lang: "ja", TagName: []api.TagName{
@@ -29,7 +29,7 @@ func TestSnapshotPreservesSubmittedNamesAndIDs(t *testing.T) {
 		t.Fatalf("name flags changed: %+v", name)
 	}
 	for _, id := range []string{got.ID, name.ID} {
-		if _, err := bson.ObjectIDFromHex(id); err != nil {
+		if value, err := hex.DecodeString(id); err != nil || len(value) != 12 {
 			t.Fatalf("missing generated identifier: %v", err)
 		}
 	}
