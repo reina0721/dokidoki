@@ -175,9 +175,9 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 		"domains.votes.summary",
 		"domains.votes.write-store",
 		"integrations.awssecrets.read",
-		"integrations.cfimages.sign",
 		"integrations.cfstream.create",
 		"integrations.elasticvideo.index",
+		"integrations.imageupload.sign",
 		"integrations.smtp.delivery",
 		"platform.audit.log-control",
 		"platform.audit.recorder",
@@ -251,7 +251,7 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 		{"domains.videos.management-http", "telemetry.logger@1", "system.telemetry.logger"},
 		{"system.http.metrics", "telemetry.metrics@1", "system.observability.runtime"},
 		{"system.dependency.channels", "telemetry.observe@1", "system.observability.runtime"},
-		{"integrations.cfimages.sign", "dependency.gates@1", "system.dependency.channels"},
+		{"integrations.imageupload.sign", "dependency.gates@1", "system.dependency.channels"},
 		{"integrations.cfstream.create", "dependency.gates@1", "system.dependency.channels"},
 		{"integrations.elasticvideo.index", "dependency.gates@1", "system.dependency.channels"},
 		{"domains.stagingsecrets.http", "secrets.read@1", "integrations.awssecrets.read"},
@@ -315,11 +315,12 @@ func TestFullPrimitiveConsumers(t *testing.T) {
 		consumers            []string
 	}{
 		{"random.bytes@1", "system.primitives.random", []string{
+			"domains.assets.avatars",
+			"domains.assets.covers",
 			"domains.assets.streams",
 			"domains.feedgroups.http",
 			"domains.rbac.http",
 			"domains.verification.http",
-			"integrations.cfimages.sign",
 		}},
 		{"random.strings@1", "system.primitives.random", []string{
 			"domains.accounts.http",
@@ -331,6 +332,8 @@ func TestFullPrimitiveConsumers(t *testing.T) {
 		{"time.clock@1", "system.primitives.clock", []string{
 			"domains.accounts.http",
 			"domains.accounts.registration",
+			"domains.assets.avatars",
+			"domains.assets.covers",
 			"domains.assets.streams",
 			"domains.blocking.mutations",
 			"domains.comments.write-store",
@@ -349,7 +352,6 @@ func TestFullPrimitiveConsumers(t *testing.T) {
 			"domains.videos.publication",
 			"domains.videos.read-http",
 			"domains.votes.write-store",
-			"integrations.cfimages.sign",
 			"platform.audit.recorder",
 			"platform.sessionguard.cookies",
 			"platform.webpolicy.admission",

@@ -1,4 +1,4 @@
-package cfimages_test
+package imageupload_test
 
 import (
 	"fmt"
@@ -7,8 +7,9 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/cfimages"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/imageupload"
 	"github.com/reina0721/dokidoki/backend/tests/support/credentialtest"
 )
 
@@ -27,12 +28,11 @@ func TestCredentialRotationUsesOnlyAuthorizedAccountEndpoint(t *testing.T) {
 	}))
 	defer srv.Close()
 	bind := func(token string) func() error {
-		bound, err := cfimages.BindSources(cfimages.Inputs{Settings: cfimages.Settings{Endpoint: srv.URL + "/images", Token: token}, Client: srv.Client()})
-		v := bound.VideoCover
+		v, err := imageupload.Bind(imageupload.Inputs{Settings: imageupload.Settings{Endpoint: srv.URL + "/images", Token: token}, Client: srv.Client()})
 		if err != nil {
 			t.Fatal("fixture registration failed")
 		}
-		return func() error { _, _, err := v.VideoCover(t.Context(), 11); return err }
+		return func() error { _, err := v.SignImage(t.Context(), "object", time.Now().Add(time.Minute)); return err }
 	}
 	window.Exercise(t, bind(window.Old), bind(window.New))
 	if total.Load() != 6 || accepted.Load() != 4 {

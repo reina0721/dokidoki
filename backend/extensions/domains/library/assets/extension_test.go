@@ -2,6 +2,7 @@ package assets_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -9,14 +10,11 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/api"
 )
 
-type caller struct{ purpose, owner string }
+type caller struct{ name string }
 
-func (c *caller) PlanImage(_ context.Context, purpose, owner string) (string, time.Time, time.Time, error) {
-	c.purpose, c.owner = purpose, owner
-	now := time.Unix(42, 0)
-	return "planned-" + purpose, now, now.Add(time.Minute), nil
-}
-func (*caller) SignImage(context.Context, string, time.Time) (string, error) {
+func (*caller) CheckImage(ctx context.Context) error { return ctx.Err() }
+func (c *caller) SignImage(_ context.Context, name string, _ time.Time) (string, error) {
+	c.name = name
 	return "destination", nil
 }
 
@@ -52,7 +50,11 @@ func TestImageBindingsNamespaceOwnerAndPurpose(t *testing.T) {
 	} {
 		b.issued = false
 		dest, name, err := tc.call()
-		if err != nil || dest != "destination" || name != "planned-"+tc.purpose || !b.issued || c.purpose != tc.purpose || b.row.Purpose != tc.purpose || c.owner != tc.owner || b.row.Owner != tc.owner {
+		prefix := tc.purpose + "-" + tc.owner + "-"
+		if tc.purpose == "group-cover" {
+			prefix = "feed-" + prefix
+		}
+		if err != nil || dest != "destination" || !strings.HasPrefix(name, prefix) || name != c.name || name != b.row.Name || !b.issued || b.row.Purpose != tc.purpose || b.row.Owner != tc.owner {
 			t.Fatal("binding diverged", tc.purpose, err)
 		}
 	}

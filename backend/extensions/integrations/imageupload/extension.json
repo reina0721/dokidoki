@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "id": "integrations.cfimages",
+  "id": "integrations.imageupload",
   "version": "1.0.0",
   "spi": {
     "major": 1,
@@ -9,8 +9,8 @@
   },
   "units": [
     {
-      "id": "integrations.cfimages.sign",
-      "register": "BindPlanned",
+      "id": "integrations.imageupload.sign",
+      "register": "Bind",
       "load": "Load",
       "config": [
         "IMAGE_SIGNING_DEPENDENCY_POLICY",
@@ -20,8 +20,8 @@
       ],
       "provides": [
         {
-          "from": "planned",
-          "name": "images.planned",
+          "from": "signer",
+          "name": "media.image-upload",
           "version": "1.0.0"
         }
       ],
@@ -37,20 +37,6 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Gates"
-        },
-        {
-          "name": "time.clock",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Clock"
-        },
-        {
-          "name": "random.bytes",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Random"
         }
       ],
       "settings": "in.Settings",

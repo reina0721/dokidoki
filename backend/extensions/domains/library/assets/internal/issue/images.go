@@ -3,6 +3,10 @@ package issue
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/internal/naming"
+	"io"
 	"strconv"
 	"strings"
 	"time"
@@ -11,23 +15,30 @@ import (
 )
 
 type Images struct {
+	Clock   clock.Source
+	Random  io.Reader
 	Adapter api.ImageAdapter
 	Journal api.Journal
 }
 
 func (s Images) AvatarUpload(ctx context.Context, uid int64) (string, string, error) {
-	return s.sign(ctx, "avatar", strconv.FormatInt(uid, 10))
+	return s.sign(ctx, "avatar", strconv.FormatInt(uid, 10), naming.Avatar(uid))
 }
 func (s Images) VideoCover(ctx context.Context, uid int64) (string, string, error) {
-	return s.sign(ctx, "video-cover", strconv.FormatInt(uid, 10))
+	return s.sign(ctx, "video-cover", strconv.FormatInt(uid, 10), naming.VideoCover(uid))
 }
 func (s Images) GroupCover(ctx context.Context, id string) (string, string, error) {
-	return s.sign(ctx, "group-cover", id)
+	return s.sign(ctx, "group-cover", id, naming.GroupCover(id))
 }
-func (s Images) sign(ctx context.Context, purpose, owner string) (string, string, error) {
-	name, now, expiry, err := s.Adapter.PlanImage(ctx, purpose, owner)
-	if err != nil {
+func (s Images) sign(ctx context.Context, purpose, owner, prefix string) (string, string, error) {
+	if err := s.Adapter.CheckImage(ctx); err != nil {
 		return "", "", err
+	}
+	now := clock.Now(s.Clock).UTC()
+	expiry := now.Add(660 * time.Second)
+	name, err := naming.Name(prefix, now, entropy.Reader(s.Random))
+	if err != nil {
+		return "", "", errors.New("Images direct upload unavailable")
 	}
 	if name == "" || len(name) > 512 || strings.ContainsAny(name, "/?#\\") || now.IsZero() || !expiry.After(now) {
 		return "", "", errors.New("invalid upload reservation")

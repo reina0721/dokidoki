@@ -99,12 +99,22 @@ func (m *Registry) AddExport(outcome string, count int64) {
 	}
 }
 
+// dependencyExportName preserves deployed metric labels at the scrape boundary.
+func dependencyExportName(purpose string) string {
+	switch purpose {
+	case "image.sign":
+		return "cfimages"
+	default:
+		return purpose
+	}
+}
+
 func (m *Registry) RegisterDependency(purpose, legacy string) error {
 	if !dependency.ValidName(purpose) || (legacy != "" && !dependency.ValidName(legacy)) {
 		return errors.New("invalid dependency metric selector")
 	}
 	if legacy == "" {
-		legacy = purpose
+		legacy = dependencyExportName(purpose)
 	}
 	m.labelsMu.Lock()
 	defer m.labelsMu.Unlock()

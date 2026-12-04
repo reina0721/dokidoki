@@ -203,13 +203,13 @@ func runProtocol(t *testing.T, f *archiveFixture, owner string) outboundSide {
 				run.RecorderCloses++
 			}
 		}
-		for _, id := range []string{"integrations.protocolprobe.run", "integrations.cfimages.sign", "integrations.cfstream.create", "integrations.elasticvideo.index"} {
+		for _, id := range []string{"integrations.protocolprobe.run", "integrations.imageupload.sign", "integrations.cfstream.create", "integrations.elasticvideo.index"} {
 			if run.Binding[id]["outboundhttp.client@1"] != owner {
 				t.Fatalf("%s: wrong transport binding: %v", id, run.Binding)
 			}
 		}
 		caller := run.Binding["integrations.protocolprobe.run"]
-		if caller["images.planned@1"] != "integrations.cfimages.sign" || caller["media.resumable-upload@1"] != "integrations.cfstream.create" || caller["video-search.candidates@1"] != "integrations.elasticvideo.index" || caller["video-search.projection@1"] != "integrations.elasticvideo.index" {
+		if caller["media.image-upload@1"] != "integrations.imageupload.sign" || caller["media.resumable-upload@1"] != "integrations.cfstream.create" || caller["video-search.candidates@1"] != "integrations.elasticvideo.index" || caller["video-search.projection@1"] != "integrations.elasticvideo.index" {
 			t.Fatal("missing actual media owners", caller)
 		}
 		transportResource := "idle HTTP connections"
@@ -311,7 +311,7 @@ func exerciseServerfullMedia(t *testing.T, f *archiveFixture, original []byte, s
 			side.ServerfullRoutes = strings.Split(v, ",")
 		}
 	}
-	for _, owner := range []string{"integrations.cfimages.sign", "integrations.cfstream.create", "integrations.elasticvideo.index"} {
+	for _, owner := range []string{"integrations.imageupload.sign", "integrations.cfstream.create", "integrations.elasticvideo.index"} {
 		if side.ServerfullBindings[owner]["outboundhttp.client@1"] != side.Owner {
 			t.Fatal("site binding mismatch", owner, side.ServerfullBindings)
 		}
@@ -332,7 +332,7 @@ func TestPlatformSubstituteOutbound(t *testing.T) {
 		t.Fatal(err)
 	}
 	profile := func(providers ...string) {
-		p := spi.Profile{Format: 1, ID: "probe", Selected: append(slices.Clone(providers), "integrations.cfimages.sign", "integrations.cfstream.create", "integrations.elasticvideo.index", "integrations.protocolprobe.run")}
+		p := spi.Profile{Format: 1, ID: "probe", Selected: append(slices.Clone(providers), "integrations.imageupload.sign", "integrations.cfstream.create", "integrations.elasticvideo.index", "integrations.protocolprobe.run")}
 		b, err := json.MarshalIndent(p, "", "  ")
 		if err != nil {
 			t.Fatal(err)
@@ -343,7 +343,7 @@ func TestPlatformSubstituteOutbound(t *testing.T) {
 	}
 	consumers := func() map[string]string {
 		result := map[string]string{}
-		for _, rel := range []string{"extensions/integrations/cfimages", "extensions/integrations/cfstream", "extensions/integrations/elasticvideo", "extensions/domains/identity/avatars", "extensions/domains/library/assets", "extensions/domains/community/feedgroups", "extensions/domains/video/videos", "contracts", "extensions/integrations/protocolprobe", "cmd/protocolprobe", "tests/mediafull"} {
+		for _, rel := range []string{"extensions/integrations/imageupload", "extensions/integrations/cfstream", "extensions/integrations/elasticvideo", "extensions/domains/identity/avatars", "extensions/domains/library/assets", "extensions/domains/community/feedgroups", "extensions/domains/video/videos", "contracts", "extensions/integrations/protocolprobe", "cmd/protocolprobe", "tests/mediafull"} {
 			for path, sum := range archiveHashes(t, filepath.Join(f.dir, rel), func(string) bool { return true }) {
 				result[rel+"/"+path] = sum
 			}
@@ -407,7 +407,7 @@ func TestPlatformSubstituteOutbound(t *testing.T) {
 	profile("system.outboundhttp.client", "system.recorder.client")
 	f.catalog("generate", "probe", 0)
 	diag := f.catalog("check", "probe", 1)
-	if !strings.Contains(diag, "outboundhttp.client@1") || !strings.Contains(diag, "system.recorder.client") || !strings.Contains(diag, "system.outboundhttp.client") || !strings.Contains(diag, "integrations.cfimages.sign") {
+	if !strings.Contains(diag, "outboundhttp.client@1") || !strings.Contains(diag, "system.recorder.client") || !strings.Contains(diag, "system.outboundhttp.client") || !strings.Contains(diag, "integrations.imageupload.sign") {
 		t.Fatal(diag)
 	}
 	writeMatrixEvidence(t, f.data.Case, struct {

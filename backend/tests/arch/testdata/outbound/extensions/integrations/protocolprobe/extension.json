@@ -21,7 +21,7 @@
           }
         },
         {
-          "name": "images.planned",
+          "name": "media.image-upload",
           "range": {
             "major": 1,
             "minMinor": 0,

@@ -10,6 +10,8 @@ import (
 )
 
 type ImageInputs struct {
+	Clock   clock.Source
+	Random  io.Reader
 	Adapter api.ImageAdapter
 	Journal api.Journal
 }
@@ -18,7 +20,7 @@ type Avatar interface {
 }
 
 func BindAvatar(in ImageInputs) (avatar Avatar, err error) {
-	return issue.Images{Adapter: in.Adapter, Journal: in.Journal}, nil
+	return issue.Images{Adapter: in.Adapter, Journal: in.Journal, Clock: in.Clock, Random: in.Random}, nil
 }
 
 type Covers struct {
@@ -31,7 +33,7 @@ type Covers struct {
 }
 
 func BindCovers(in ImageInputs) (out Covers, err error) {
-	svc := issue.Images{Adapter: in.Adapter, Journal: in.Journal}
+	svc := issue.Images{Adapter: in.Adapter, Journal: in.Journal, Clock: in.Clock, Random: in.Random}
 	return Covers{Group: svc, Video: svc}, nil
 }
 

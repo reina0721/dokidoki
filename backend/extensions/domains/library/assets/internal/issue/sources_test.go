@@ -1,13 +1,13 @@
-package client
+package issue
 
 import (
 	"bytes"
 	"context"
 	"encoding/hex"
 	"fmt"
-	"io"
-	"net/http"
-	"net/http/httptest"
+
+	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/api"
+
 	"strings"
 	"sync"
 	"testing"
@@ -24,18 +24,12 @@ type frozenTime struct{ moment time.Time }
 func (f frozenTime) Now() time.Time { return f.moment }
 
 func TestConcurrentIssuersKeepNamesDistinctAtOneMillisecond(t *testing.T) {
-	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		io.Copy(io.Discard, r.Body)
-		io.WriteString(w, `{"success":true,"result":{"uploadURL":"https://upload.example/issued"}}`)
-	}))
-	defer remote.Close()
-	cfg := Settings{Endpoint: remote.URL, Token: "test-token"}
 	fixed := frozenTime{time.UnixMilli(1700000000123)}
 	const workers, each = 4, 8
 	results := make(chan string, 2*workers*each)
 	var all sync.WaitGroup
 	for range 2 {
-		images := NewWithSources(cfg, remote.Client(), nil, fixed, nil)
+		images := Images{Adapter: &captureSign{}, Journal: discardJournal{}, Clock: fixed}
 		for range workers {
 			all.Add(1)
 			go func() {
@@ -73,32 +67,30 @@ func (c *reservationClock) Now() time.Time {
 	return c.now
 }
 
-type reservationGate struct{ completed []bool }
+type discardJournal struct{}
 
-func (g *reservationGate) Begin(ctx context.Context) (context.Context, func(bool), error) {
-	return ctx, func(failed bool) { g.completed = append(g.completed, failed) }, nil
+func (discardJournal) Reserve(context.Context, api.Reservation) error { return nil }
+func (discardJournal) Finish(context.Context, string, bool) error     { return nil }
+
+type form struct{ id, expiry string }
+type captureSign struct{ forms chan form }
+
+func (*captureSign) CheckImage(ctx context.Context) error { return ctx.Err() }
+func (s *captureSign) SignImage(_ context.Context, id string, expiry time.Time) (string, error) {
+	if s.forms != nil {
+		s.forms <- form{id, expiry.UTC().Format(time.RFC3339)}
+	}
+	return "https://upload.example/issued", nil
 }
 
 func TestReservationUsesOneInstantAndCompleteNonce(t *testing.T) {
 	clock := &reservationClock{now: time.Date(2025, 11, 2, 1, 55, 18, 237000000, time.FixedZone("local", -4*3600))}
-	type form struct{ id, expiry string }
 	forms := make(chan form, 4)
-	remote := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if err := r.ParseMultipartForm(1024); err != nil {
-			t.Error(err)
-			return
-		}
-		defer r.MultipartForm.RemoveAll()
-		forms <- form{r.FormValue("id"), r.FormValue("expiry")}
-		io.WriteString(w, `{"success":true,"result":{"uploadURL":"https://upload.example/issued"}}`)
-	}))
-	defer remote.Close()
 	nonce := make([]byte, 63) // Three full nonces and one short read.
 	for i := range nonce {
 		nonce[i] = byte(i)
 	}
-	gate := &reservationGate{}
-	images := NewWithSources(Settings{Endpoint: remote.URL, Token: "test-token"}, remote.Client(), gate, clock, bytes.NewReader(nonce))
+	images := Images{Adapter: &captureSign{forms}, Journal: discardJournal{}, Clock: clock, Random: bytes.NewReader(nonce)}
 	for i, tc := range []struct {
 		prefix string
 		issue  func(context.Context) (string, string, error)
@@ -118,15 +110,10 @@ func TestReservationUsesOneInstantAndCompleteNonce(t *testing.T) {
 		}
 		clock.now = clock.now.Add(-time.Hour)
 	}
-	if u, id, err := images.VideoCover(t.Context(), 1); err != errUploadUnavailable || u != "" || id != "" {
+	if u, id, err := images.VideoCover(t.Context(), 1); err == nil || u != "" || id != "" {
 		t.Fatal("partial entropy published a reservation", u, id, err)
 	}
-	if len(forms) != 0 || clock.reads != 4 || len(gate.completed) != 4 {
-		t.Fatal("extra reservation or time read", len(forms), clock.reads, gate.completed)
-	}
-	for _, failed := range gate.completed {
-		if failed {
-			t.Fatal("local entropy charged as upstream failure")
-		}
+	if len(forms) != 0 || clock.reads != 4 {
+		t.Fatal("extra reservation or time read", len(forms), clock.reads)
 	}
 }

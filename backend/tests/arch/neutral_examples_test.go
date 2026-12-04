@@ -137,7 +137,7 @@ func pass(input string) string {return input}
 }
 
 func TestVendorCapabilitiesAndHTTPNativeNeeds(t *testing.T) {
-	u := gateUnit{owner: "extensions/domains/site/illustration", file: "extensions/domains/site/illustration/extension.json", Declaration: spi.Declaration{ID: "fixture", Register: "Register", Provides: []spi.Capability{{Name: "images.planned"}, {Name: "cfstream.create"}}, Requires: []spi.Need{{Name: "mongo.database"}, {Name: "video.search"}}, Contributes: []spi.Contribution{{Slot: "transport.http.routes"}}}}
+	u := gateUnit{owner: "extensions/domains/site/illustration", file: "extensions/domains/site/illustration/extension.json", Declaration: spi.Declaration{ID: "fixture", Register: "Register", Provides: []spi.Capability{{Name: "media.image-upload"}, {Name: "cfstream.create"}}, Requires: []spi.Need{{Name: "mongo.database"}, {Name: "video.search"}}, Contributes: []spi.Contribution{{Slot: "transport.http.routes"}}}}
 	v := gateInventory{units: map[string]gateUnit{u.ID: u}}
 	issues := graphNeutralPorts(v)
 	if len(issues) != 2 {

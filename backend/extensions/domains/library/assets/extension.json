@@ -37,13 +37,27 @@
       "requires": [
         {
           "to": "in.Adapter",
-          "name": "images.planned",
+          "name": "media.image-upload",
           "range": "1.0"
         },
         {
           "to": "in.Journal",
           "name": "assets.journal",
           "range": "1.0"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
         }
       ],
       "provides": [
@@ -96,13 +110,27 @@
       "requires": [
         {
           "to": "in.Adapter",
-          "name": "images.planned",
+          "name": "media.image-upload",
           "range": "1.0"
         },
         {
           "to": "in.Journal",
           "name": "assets.journal",
           "range": "1.0"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
         }
       ],
       "provides": [

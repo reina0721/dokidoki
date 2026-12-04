@@ -8,7 +8,7 @@ import (
 
 // An image name is allocated before network I/O. The grant URL is only returned to the caller.
 type ImageAdapter interface {
-	PlanImage(context.Context, string, string) (name string, created, expires time.Time, err error)
+	CheckImage(context.Context) error
 	SignImage(context.Context, string, time.Time) (string, error)
 }
 

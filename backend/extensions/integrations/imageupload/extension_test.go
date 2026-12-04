@@ -1,4 +1,4 @@
-package cfimages_test
+package imageupload_test
 
 import (
 	"context"
@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/cfimages"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/imageupload"
 )
 
 type section struct {
@@ -24,21 +24,21 @@ func TestSettingsRemainScopedAndUntrimmed(t *testing.T) {
 	keys := []string{"CF_IMAGES_ENDPOINT_URL", "CF_IMAGES_TOKEN", "IMAGE_SIGNING_DEPENDENCY_POLICY", "DEPENDENCY_CFIMAGES_POLICY"}
 	for _, v := range []map[string]string{nil, {keys[0]: "https://stream.test"}, {keys[1]: " "}, {keys[0]: "  endpoint ", keys[1]: "  token "}} {
 		s := &section{values: v}
-		cfg, err := cfimages.Load(t.Context(), s)
+		cfg, err := imageupload.Load(t.Context(), s)
 		if err != nil || !slices.Equal(s.keys, keys) || cfg.Endpoint != v[keys[0]] || cfg.Token != v[keys[1]] {
 			t.Fatalf("settings or lookups changed: %v, keys %v", err, s.keys)
 		}
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := cfimages.Load(ctx, &section{}); !errors.Is(err, context.Canceled) {
+	if _, err := imageupload.Load(ctx, &section{}); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }
 
 func TestRegistrationLeavesBorrowedClientUnmodified(t *testing.T) {
 	borrowed := &http.Client{}
-	if _, err := cfimages.BindSources(cfimages.Inputs{Settings: cfimages.Settings{}, Client: borrowed}); err != nil {
+	if _, err := imageupload.Bind(imageupload.Inputs{Settings: imageupload.Settings{}, Client: borrowed}); err != nil {
 		t.Fatal(err)
 	}
 	if borrowed.Transport != nil || borrowed.Timeout != 0 || borrowed.Jar != nil || borrowed.CheckRedirect != nil {

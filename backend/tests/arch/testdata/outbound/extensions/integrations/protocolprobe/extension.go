@@ -16,7 +16,7 @@ import (
 )
 
 type PlannedImages interface {
-	PlanImage(context.Context, string, string) (string, time.Time, time.Time, error)
+	CheckImage(context.Context) error
 	SignImage(context.Context, string, time.Time) (string, error)
 }
 type Request = struct{ Length, Metadata string }
@@ -86,8 +86,11 @@ func Register(out spi.UnitSink, c *http.Client, images PlannedImages, stream Str
 			return nil
 		}
 		imageCtx, cancel := context.WithTimeout(ctx, timeout(mode))
-		id, issued, expires, err := images.PlanImage(imageCtx, "avatar", "17")
-		if err != nil || !strings.HasPrefix(id, "avatar-17-") || expires.Sub(issued) != 660*time.Second {
+		issued := time.Now().UTC()
+		id := fmt.Sprintf("avatar-17-%032x-%d", 1, issued.UnixMilli())
+		expires := issued.Add(660 * time.Second)
+		err := images.CheckImage(imageCtx)
+		if err != nil {
 			cancel()
 			return errors.New("unexpected planned avatar name or expiry")
 		}

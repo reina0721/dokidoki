@@ -33,7 +33,7 @@ func TestUploadRequestContracts(t *testing.T) {
 	}))
 	defer provider.Close()
 	adapter := New(Settings{Endpoint: provider.URL + "/images?account=local", Token: "images"}, provider.Client())
-	if url, id, err := adapter.VideoCover(t.Context(), 7); err == nil || url != "" || id != "" {
+	if url, err := adapter.SignImage(t.Context(), "object", time.Now().Add(660*time.Second)); err == nil || url != "" {
 		t.Fatal("accepted failed upstream response")
 	}
 	if calls.Load() != 1 {
@@ -53,7 +53,7 @@ func TestUploadConfigurationErrors(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			adapter := New(Settings{Endpoint: tc.endpoint, Token: tc.token}, nil)
-			if url, id, err := adapter.VideoCover(t.Context(), 7); err == nil || err.Error() != tc.want || url != "" || id != "" {
+			if url, err := adapter.SignImage(t.Context(), "object", time.Now().Add(660*time.Second)); err == nil || err.Error() != tc.want || url != "" {
 				t.Errorf("error = %v, want %q", err, tc.want)
 			}
 		})
@@ -96,7 +96,7 @@ func TestSlowReservationSeesCancellation(t *testing.T) {
 			}
 			defer cancel()
 			done := make(chan error, 1)
-			go func() { _, _, err := adapter.VideoCover(ctx, 7); done <- err }()
+			go func() { _, err := adapter.SignImage(ctx, "object", time.Now().Add(660*time.Second)); done <- err }()
 			select {
 			case <-entered:
 			case <-time.After(time.Until(deadline)):

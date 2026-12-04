@@ -16,7 +16,7 @@ import (
 // existing native settings and independently parsed, equivalent policy JSON.
 func TestFullReleaseVendorConfigurationAliases(t *testing.T) {
 	pairs := []struct{ owner, canonical, legacy string }{
-		{"integrations.cfimages.sign", "IMAGE_SIGNING_DEPENDENCY_POLICY", "DEPENDENCY_CFIMAGES_POLICY"},
+		{"integrations.imageupload.sign", "IMAGE_SIGNING_DEPENDENCY_POLICY", "DEPENDENCY_CFIMAGES_POLICY"},
 		{"integrations.cfstream.create", "VIDEO_UPLOAD_DEPENDENCY_POLICY", "DEPENDENCY_CFSTREAM_POLICY"},
 		{"integrations.elasticvideo.index", "VIDEO_INDEX_DEPENDENCY_POLICY", "DEPENDENCY_ELASTICVIDEO_POLICY"},
 		{"integrations.awssecrets.read", "SECRET_READ_DEPENDENCY_POLICY", "DEPENDENCY_AWSSECRETS_POLICY"},
@@ -77,7 +77,7 @@ func TestSelectedAdaptersOpenFiveOwnerBudgets(t *testing.T) {
 	cfg := map[string]string{"SERVER_ENV": "dev", "SERVER_TLS_MODE": "proxy", "MONGODB_URI": "mongodb://127.0.0.1:1", "MONGODB_NAME": "fixture"}
 	want, got := registeredBudgets{}, registeredBudgets{}
 	for i, v := range []struct{ purpose, label, key string }{
-		{"image.sign", "cfimages", "IMAGE_SIGNING_DEPENDENCY_POLICY"},
+		{"image.sign", "", "IMAGE_SIGNING_DEPENDENCY_POLICY"},
 		{"video.upload", "cfstream", "VIDEO_UPLOAD_DEPENDENCY_POLICY"},
 		{"video.index", "elasticvideo", "VIDEO_INDEX_DEPENDENCY_POLICY"},
 		{"secret.read", "awssecrets", "SECRET_READ_DEPENDENCY_POLICY"},
