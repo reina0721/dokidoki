@@ -1,4 +1,4 @@
-package ledger
+package store
 
 import (
 	"bytes"
@@ -86,7 +86,7 @@ func TestAbruptWriterExitPreservesDurableReceipt(t *testing.T) {
 		}
 		rel, err := filepath.Rel(os.TempDir(), dir)
 		if err != nil || rel == "." || !filepath.IsLocal(rel) {
-			t.Fatal("child is outside the disposable fixture")
+			t.Fatalf("child directory %q outside temporary root %q", dir, os.TempDir())
 		}
 		marker, err := os.ReadFile(filepath.Join(dir, "fixture.id"))
 		if err != nil || string(marker) != nonce {
@@ -106,10 +106,10 @@ func TestAbruptWriterExitPreservesDurableReceipt(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd.Env = append(testcheckout.BuildEnv(), "DOKIDOKI_AUDIT_FIXTURE_CHILD="+nonce)
-	err := cmd.Run()
+	output, err := cmd.CombinedOutput()
 	var status *exec.ExitError
 	if !errors.As(err, &status) || status.ExitCode() != 39 {
-		t.Fatal("child did not terminate after synchronous receipt")
+		t.Fatalf("receipt subprocess: %v: %s", err, output)
 	}
 	cfg := Settings{Database: "isolated", Journal: filepath.Join(dir, "retry.db"), Capacity: 2, Days: 30}
 	s := local(t, cfg, unavailable{}, nil)

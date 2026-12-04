@@ -11,32 +11,32 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
-	"github.com/reina0721/dokidoki/backend/extensions/system/auditstore/internal/ledger"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/system/auditstore/internal/store"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
-type Database interface{ Database() *mongo.Database }
+type Connection = dbconn.Connection
 
 type Inputs struct {
-	Units    spi.UnitSink
-	Settings Settings
-	Database Database
-	Logger   *slog.Logger
-	Observer telemetry.Observer
-	Clock    clock.Source
+	Units      spi.UnitSink
+	Settings   Settings
+	Connection Connection
+	Logger     *slog.Logger
+	Observer   telemetry.Observer
+	Clock      clock.Source
 }
 
 func BindClock(in Inputs) (sink audit.Sink, err error) {
-	storage := ledger.NewWithClock(in.Settings, in.Logger, in.Observer, in.Clock)
+	storage := store.NewWithClock(in.Settings, in.Logger, in.Observer, in.Clock)
 	unit := host.Unit{ID: "system.auditstore.sink"}
 	if in.Settings.Database != "" {
 		unit.InitBudget = 12 * time.Second
 		unit.Init = func(ctx context.Context, resources host.ResourceScope, _ host.TaskScope) error {
-			if in.Database == nil || in.Logger == nil {
+			if in.Connection == nil || in.Logger == nil {
 				return errors.New("audit storage dependencies unavailable")
 			}
-			if err := storage.Open(ctx, in.Database.Database()); err != nil {
+			if err := storage.Open(ctx, in.Connection); err != nil {
 				return err
 			}
 			if err := resources.Defer("audit journal", func(context.Context) error { return storage.Close() }); err != nil {

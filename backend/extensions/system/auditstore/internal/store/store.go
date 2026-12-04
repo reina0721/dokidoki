@@ -1,9 +1,10 @@
-package ledger
+package store
 
 import (
 	"context"
 	"errors"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"log/slog"
 	"sync"
 	"sync/atomic"
@@ -49,8 +50,8 @@ func NewWithClock(cfg Settings, log *slog.Logger, observer telemetry.Observer, s
 // Enabled reports the instance's configured policy without allocating a fact.
 func (s *Store) Enabled() bool { return s.settings.Database != "" }
 
-func (s *Store) Open(ctx context.Context, business *mongo.Database) error {
-	dest, err := setup(ctx, business, s.settings, s.clock)
+func (s *Store) Open(ctx context.Context, connection dbconn.Connection) error {
+	dest, err := setup(ctx, dbconn.Database(connection), s.settings, s.clock)
 	if err != nil {
 		return err
 	}

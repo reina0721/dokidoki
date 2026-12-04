@@ -7,10 +7,10 @@ import (
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
-	"github.com/reina0721/dokidoki/backend/extensions/system/auditstore/internal/ledger"
+	"github.com/reina0721/dokidoki/backend/extensions/system/auditstore/internal/store"
 )
 
-type Settings = ledger.Settings
+type Settings = store.Settings
 
 func Load(ctx context.Context, s config.Section) (Settings, error) {
 	var result Settings

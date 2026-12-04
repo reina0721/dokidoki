@@ -1,4 +1,4 @@
-package ledger
+package store
 
 import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
