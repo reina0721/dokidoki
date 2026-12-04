@@ -33,7 +33,7 @@ func TestBlockPageSharesNativeEmbeddingAndBuildsIndependent(t *testing.T) {
 		if alt {
 			selected = append(selected, "domains.feedfixture.block-pages")
 		} else {
-			selected = append(selected, "domains.blocking.mongo-list", "system.mongo.pool", "system.mongo.adapters")
+			selected = append(selected, "domains.blocking.list", "system.mongo.pool", "system.mongo.adapters")
 		}
 		slices.Sort(selected)
 		b, err := json.Marshal(spi.Profile{Format: 1, ID: "blockreader", Selected: selected})

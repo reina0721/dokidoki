@@ -184,8 +184,8 @@
       ]
     },
     {
-      "id": "domains.blocking.mongo-list",
-      "register": "BindMongoList",
+      "id": "domains.blocking.list",
+      "register": "BindList",
       "requires": [
         {
           "name": "mongo.database",

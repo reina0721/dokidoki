@@ -26,13 +26,13 @@ func BindMutations(in MutationInputs) (result Writes, err error) {
 	return &store.Blocks{DB: in.Database, Tx: in.Transactions, Accounts: in.Accounts, Locks: in.SessionLock, Adapters: in.Documents, Admission: in.Admission, Clock: in.Clock}, nil
 }
 
-type MongoListInputs struct {
+type ListReaderInputs struct {
 	Database  store.Database
 	Documents store.Adapters
 	Observer  telemetry.Observer
 }
 
-func BindMongoList(in MongoListInputs) (reader Lists, err error) {
+func BindList(in ListReaderInputs) (reader Lists, err error) {
 	query := &store.Blocks{DB: in.Database, Adapters: in.Documents, Observer: in.Observer, Profiles: store.ListJoins{}, Tags: store.ListJoins{}}
 	return query, nil
 }
