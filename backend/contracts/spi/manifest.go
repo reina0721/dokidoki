@@ -30,6 +30,7 @@ type Profile struct {
 type Declaration struct {
 	ID              string         `json:"id"`
 	Register        string         `json:"register"`
+	RegisterPackage string         `json:"registerPackage,omitempty" manifestMin:"2"`
 	Load            string         `json:"load,omitempty"`
 	ConfigSource    string         `json:"configSource,omitempty"`
 	UnitSink        string         `json:"unitSink,omitempty" manifestMin:"2"`

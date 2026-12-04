@@ -46,7 +46,7 @@ func PlanFor(input scan.Inputs, region scan.Region) (Plan, error) {
 		if !region.Active[leaf.Build] {
 			continue
 		}
-		symbols := map[string]scan.Function{}
+		symbolsByPackage := map[string]map[string]scan.Function{}
 		files := map[string]string{}
 		records := recordTypes{fields: map[string][]scan.Field{}, issues: map[string]string{}, aliases: map[string]scan.Type{},
 			methods: map[string]scan.Method{}, completeMethods: map[string]bool{}}
@@ -72,8 +72,11 @@ func PlanFor(input scan.Inputs, region scan.Region) (Plan, error) {
 				}
 				records.methods[key] = method
 			}
-			if dir == leaf.Path {
-				maps.Copy(symbols, src.Functions)
+			if len(src.Functions) > 0 {
+				if symbolsByPackage[dir] == nil {
+					symbolsByPackage[dir] = map[string]scan.Function{}
+				}
+				maps.Copy(symbolsByPackage[dir], src.Functions)
 			}
 		}
 		m := leaf.Manifest
@@ -84,6 +87,7 @@ func PlanFor(input scan.Inputs, region scan.Region) (Plan, error) {
 				continue
 			}
 			m.Units = append(m.Units, d)
+			symbols := symbolsByPackage[path.Join(leaf.Path, d.RegisterPackage)]
 			register, ok := symbols[d.Register]
 			mismatch := func(detail string) {
 				if p.Diagnostic == "" {
@@ -152,7 +156,7 @@ func PlanFor(input scan.Inputs, region scan.Region) (Plan, error) {
 				if err != nil {
 					abiMismatch(err.Error(), true)
 				}
-				p.Units[d.ID] = Unit{Declaration: d, Import: leaf.Import, Register: register, ScopedConfig: scoped, Named: named}
+				p.Units[d.ID] = Unit{Declaration: d, Import: path.Join(leaf.Import, d.RegisterPackage), Register: register, ScopedConfig: scoped, Named: named}
 				continue
 			}
 			p.Units[d.ID] = legacyUnit(d, leaf.Import, register, scoped, records, mismatch)

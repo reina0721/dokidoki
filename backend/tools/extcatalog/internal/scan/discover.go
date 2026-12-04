@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"go/token"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -151,7 +152,7 @@ func Discover(root, extensions, profile string, platforms Platforms, reverse boo
 				sortNamedRoles(&spec.Units[i])
 			}
 		}
-		wanted := map[string]bool{}
+		wantedByPackage := map[string]map[string]bool{"": {}}
 		for _, u := range spec.Units {
 			if err := u.ValidateBindings(spec.Format); err != nil {
 				return fmt.Errorf("%s: unit %s: %w", p, u.ID, err)
@@ -166,6 +167,11 @@ func Discover(root, extensions, profile string, platforms Platforms, reverse boo
 				return fmt.Errorf("unit %s collides with owner in %s and %s", u.ID, old, rel)
 			}
 			unique["unit:"+u.ID] = rel
+			wanted := wantedByPackage[u.RegisterPackage]
+			if wanted == nil {
+				wanted = map[string]bool{}
+				wantedByPackage[u.RegisterPackage] = wanted
+			}
 			for _, slot := range u.Accepts {
 				if slot.Factory != "" {
 					wanted[slot.Factory] = true
@@ -184,30 +190,38 @@ func Discover(root, extensions, profile string, platforms Platforms, reverse boo
 			}
 		}
 		leaf := Leaf{Path: filepath.ToSlash(rel), Import: module + "/" + filepath.ToSlash(rel), Build: spec.Build, Manifest: spec.Manifest}
-		entries, e := directory(rel)
-		if e != nil {
-			return e
-		}
-		foundEntry := false
-		for _, f := range entries {
-			if f.Name() == "extension.go" {
-				foundEntry = true
-			}
-			if f.IsDir() || !goSource(f.Name()) {
-				continue
-			}
-			file, e := DirectPath(root, filepath.Join(rel, f.Name()))
+		for _, child := range slices.Sorted(maps.Keys(wantedByPackage)) {
+			wanted := wantedByPackage[child]
+			pkgRel := filepath.Join(rel, child)
+			pkgImport := module + "/" + filepath.ToSlash(pkgRel)
+			entries, e := directory(pkgRel)
 			if e != nil {
 				return e
 			}
-			source, e := symbols.source(file, leaf.Path+"/"+f.Name(), leaf.Import, wanted, platforms, spec.Format == spi.NamedFormat)
-			if e != nil {
-				return e
+			foundEntry := false
+			for _, f := range entries {
+				if f.Name() == "extension.go" {
+					foundEntry = true
+				}
+				if f.IsDir() || !goSource(f.Name()) {
+					continue
+				}
+				file, e := DirectPath(root, filepath.Join(pkgRel, f.Name()))
+				if e != nil {
+					return e
+				}
+				source, e := symbols.source(file, filepath.ToSlash(filepath.Join(pkgRel, f.Name())), pkgImport, wanted, platforms, spec.Format == spi.NamedFormat)
+				if e != nil {
+					return e
+				}
+				if child != "" && source.Package == "main" {
+					return fmt.Errorf("%s: registerPackage must be importable", pkgRel)
+				}
+				leaf.Sources = append(leaf.Sources, source)
 			}
-			leaf.Sources = append(leaf.Sources, source)
-		}
-		if !foundEntry {
-			return fmt.Errorf("%s: missing extension.go", rel)
+			if !foundEntry {
+				return fmt.Errorf("%s: missing extension.go", pkgRel)
+			}
 		}
 		apiRoot, e := DirectPath(root, filepath.Join(rel, "api"))
 		if e != nil {
