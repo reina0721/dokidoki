@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/mongo/statement"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store/statement"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"

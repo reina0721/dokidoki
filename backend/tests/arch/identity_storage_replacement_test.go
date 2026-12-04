@@ -20,7 +20,7 @@ func TestIdentityStorageReplacedAcrossProofRegistrationAndInvitation(t *testing.
 		t.Fatal(err)
 	}
 	const base = "extensions/domains/identity/"
-	paths := []string{"accounts/internal/store", "accounts/internal/maintenance", "invitations/internal/store", "invitations/internal/maintenance", "verification/internal/store", "verification/internal/mongo", "verification/internal/maintenance"}
+	paths := []string{"accounts/internal/store", "accounts/internal/maintenance", "invitations/internal/store", "invitations/internal/maintenance", "verification/internal/store", "verification/internal/maintenance"}
 	native := f.command("native owner closure", "go", []string{"list", "-deps", "./" + base + "accounts", "./" + base + "invitations", "./" + base + "verification"}, 0)
 	for _, p := range paths {
 		if !bytes.Contains(native, []byte(product+"/"+base+p)) {

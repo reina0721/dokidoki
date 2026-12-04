@@ -4,9 +4,9 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/mongo/factor"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/mongo/statement"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store/factor"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store/statement"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 )
 

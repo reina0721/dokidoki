@@ -9,8 +9,8 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	settings "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/mongo/factor"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store/factor"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
