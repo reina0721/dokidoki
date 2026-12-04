@@ -1,8 +1,9 @@
-package ballot
+package api_test
 
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/internal/ballot"
 	"testing"
 )
 
@@ -29,7 +30,7 @@ func TestFailedDirectionKeepsOtherTotalAndMissingViewerCanRead(t *testing.T) {
 		}
 		return 0, false, failure
 	})
-	s := Summary{Accounts: missingAccount{}, Counts: counts}
+	s := ballot.Summary{Accounts: missingAccount{}, Counts: counts}
 	got, err := s.Votes(t.Context(), 17, "unknown")
 	if !errors.Is(err, failure) || got.Downvotes != 6 || got.Downvoted || got.Upvotes != 0 || calls != 2 {
 		t.Fatalf("partial count %+v, %v, calls=%d", got, err, calls)

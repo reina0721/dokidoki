@@ -12,8 +12,8 @@ import (
 func TestUploadBSONKeepsOrderedEmbeddedIDsAndFlags(t *testing.T) {
 	const previous = "00112233445566778899aabb"
 	f := false
-	sub := publication.Submission{Now: 70, Parts: []publication.Part{{ObjectID: previous}, {Title: "new"}}, Tags: []publication.TagSnapshot{{ID: previous, TagID: 7, EditDateTime: 70, TagNameList: []publication.TagLanguage{{ID: previous, Lang: "ja", TagName: []publication.TagName{{ID: previous, Name: "old", IsDefault: &f, IsOriginalTagName: &f}, {ID: previous, Name: "two", IsDefault: &f}}}}}}}
-	sub.Parts[1].ObjectID = NewPartID()
+	sub := publication.Submission{Now: 70, Parts: []publication.Part{{Key: previous}, {Title: "new"}}, Tags: []publication.TagSnapshot{{ID: previous, TagID: 7, EditDateTime: 70, TagNameList: []publication.TagLanguage{{ID: previous, Lang: "ja", TagName: []publication.TagName{{ID: previous, Name: "old", IsDefault: &f, IsOriginalTagName: &f}, {ID: previous, Name: "two", IsDefault: &f}}}}}}}
+	sub.Parts[1].Key = NewPartID()
 	doc, err := uploadDocument(sub)
 	if err != nil {
 		t.Fatal(err)
@@ -40,7 +40,7 @@ func TestUploadBSONKeepsOrderedEmbeddedIDsAndFlags(t *testing.T) {
 	parts := raw.Lookup("videoPart").Array()
 	first := parts.Index(0).Document()
 	check(first, "_id", "id", "videoPartTitle", "link", "editDateTime")
-	if first.Lookup("_id").ObjectID().Hex() != previous || parts.Index(1).Document().Lookup("_id").ObjectID().IsZero() || parts.Index(1).Document().Lookup("_id").ObjectID().Hex() != sub.Parts[1].ObjectID {
+	if first.Lookup("_id").ObjectID().Hex() != previous || parts.Index(1).Document().Lookup("_id").ObjectID().IsZero() || parts.Index(1).Document().Lookup("_id").ObjectID().Hex() != sub.Parts[1].Key {
 		t.Fatal(parts)
 	}
 	tag := raw.Lookup("videoTagList").Array().Index(0).Document()
@@ -53,7 +53,7 @@ func TestUploadBSONKeepsOrderedEmbeddedIDsAndFlags(t *testing.T) {
 	if names.Index(0).Document().Lookup("isOriginalTagName").Boolean() || tag.Lookup("_id").ObjectID().Hex() != previous {
 		t.Fatal(tag)
 	}
-	sub.Parts[0].ObjectID = "bad"
+	sub.Parts[0].Key = "bad"
 	if _, err := uploadDocument(sub); err == nil {
 		t.Fatal("accepted malformed ObjectID")
 	}

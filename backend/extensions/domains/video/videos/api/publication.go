@@ -7,10 +7,10 @@ import (
 )
 
 type Part struct {
-	ObjectID string
-	ID       *float64 `validate:"required"`
-	Title    string   `validate:"required"`
-	Link     string   `validate:"required"`
+	Key   string
+	ID    *float64 `validate:"required"`
+	Title string   `validate:"required"`
+	Link  string   `validate:"required"`
 }
 type TagName = struct {
 	ID                string

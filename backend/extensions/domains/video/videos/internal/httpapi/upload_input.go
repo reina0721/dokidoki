@@ -96,7 +96,7 @@ func (w uploadInput) submission() publication.Input {
 		Description: w.Description, Category: w.Category, Copyright: w.Copyright,
 		OriginalAuthor: w.OriginalAuthor, OriginalLink: w.OriginalLink, PushToFeed: w.PushToFeed, EnsureOriginal: w.EnsureOriginal}
 	for _, p := range w.Parts {
-		part := publication.Part{ObjectID: hexInput(p.ObjectID), ID: p.ID, Title: p.Title, Link: p.Link}
+		part := publication.Part{Key: hexInput(p.ObjectID), ID: p.ID, Title: p.Title, Link: p.Link}
 		in.Parts = append(in.Parts, part)
 	}
 	for _, t := range w.Tags {

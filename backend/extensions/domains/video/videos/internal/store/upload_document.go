@@ -64,7 +64,7 @@ func storedTag(tag publication.TagSnapshot) (bson.D, error) {
 func uploadDocument(v publication.Submission) (bson.M, error) {
 	parts := make(bson.A, 0, len(v.Parts))
 	for _, part := range v.Parts {
-		doc, err := embeddedID(part.ObjectID)
+		doc, err := embeddedID(part.Key)
 		if err != nil {
 			return nil, err
 		}
