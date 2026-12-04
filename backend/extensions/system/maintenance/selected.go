@@ -17,5 +17,6 @@ func LoadSelected(ctx context.Context, s config.Section) (MaintenanceSettings, e
 		return zero, err
 	}
 	out, err := Load(ctx, v)
+	out.InputFields = fields
 	return out, config.SourceError(err, fields)
 }

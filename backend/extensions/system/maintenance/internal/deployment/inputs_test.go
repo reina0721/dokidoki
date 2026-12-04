@@ -9,7 +9,7 @@ import (
 func TestSelectedInputRetainsOriginAndRejectsConflicts(t *testing.T) {
 	const current = "MAINTENANCE_REPAIR"
 	const previous = "PREVIOUS_" + current
-	const native = "MONGO_MAINTENANCE_REPAIR"
+	const native = current
 	input := config.Values{previous: "comments.floor"}
 	values, fields, err := Read(input)
 	if err != nil || values[native] != input[previous] || fields[native] != previous {

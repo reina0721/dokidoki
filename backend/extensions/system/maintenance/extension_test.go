@@ -3,6 +3,7 @@ package maintenance
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"testing"
 	"time"
 
@@ -46,5 +47,22 @@ func TestRegistrationSealsOnlySelectedOwnersBeforeStart(t *testing.T) {
 	out.err = nil
 	if err := BindMaintenance(Inputs{Units: out, Settings: MaintenanceSettings{Mode: "inspect"}, Inspections: indexes, Repairs: NewRepairs(), Reports: NewReports()}); err != nil {
 		t.Fatal("inspect registration acquired unrelated dependencies", err)
+	}
+}
+
+func TestUnknownMaintenanceActionKeepsTheSelectedInputSpelling(t *testing.T) {
+	for _, tc := range []struct{ mode, key string }{{"verify", "MAINTENANCE_REPAIR"}, {"retention", "MAINTENANCE_REPORT"}} {
+		for _, prefix := range []string{"", "PREVIOUS_"} {
+			key := prefix + tc.key
+			cfg, err := LoadSelected(t.Context(), config.Values{prefix + "MAINTENANCE_MODE": tc.mode, key: "unavailable-private-id"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = BindMaintenance(Inputs{Settings: cfg, Units: &capture{}, Inspections: NewInspections(), Repairs: NewRepairs(), Reports: NewReports()})
+			var field *config.FieldError
+			if !errors.As(err, &field) || field.Field != key || err.Error() != (&config.FieldError{Field: key}).Error() {
+				t.Fatal("unregistered action lost selected field or disclosed its value", err)
+			}
+		}
 	}
 }

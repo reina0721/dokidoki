@@ -14,10 +14,13 @@ import (
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 )
 
-type Settings struct{ Mode, Repair, Report string }
+type Settings struct {
+	Mode, Repair, Report string
+	InputFields          map[string]string
+}
 
 func Load(ctx context.Context, s config.Section) (Settings, error) {
-	const modeKey = "MONGO_MAINTENANCE_MODE"
+	const modeKey = "MAINTENANCE_MODE"
 	mode, set := s.Lookup(modeKey)
 	if !set {
 		mode = "inspect"
@@ -27,13 +30,13 @@ func Load(ctx context.Context, s config.Section) (Settings, error) {
 	default:
 		return Settings{}, &config.FieldError{Field: modeKey}
 	}
-	repair, _ := s.Lookup("MONGO_MAINTENANCE_REPAIR")
+	repair, _ := s.Lookup("MAINTENANCE_REPAIR")
 	if repair != "" && (mode == "inspect" || mode == "retention") {
-		return Settings{}, &config.FieldError{Field: "MONGO_MAINTENANCE_REPAIR"}
+		return Settings{}, &config.FieldError{Field: "MAINTENANCE_REPAIR"}
 	}
-	selection, _ := s.Lookup("MONGO_MAINTENANCE_REPORT")
+	selection, _ := s.Lookup("MAINTENANCE_REPORT")
 	if selection != "" && mode != "retention" {
-		return Settings{}, &config.FieldError{Field: "MONGO_MAINTENANCE_REPORT"}
+		return Settings{}, &config.FieldError{Field: "MAINTENANCE_REPORT"}
 	}
 	return Settings{Mode: mode, Repair: repair, Report: selection}, ctx.Err()
 }
@@ -60,7 +63,7 @@ func Job(cfg Settings, runner RepairRunner, inspections *Inspections, repairs *R
 	if cfg.Report != "" {
 		reportList = slices.DeleteFunc(reportList, func(r port.Retention) bool { return r.ID != cfg.Report })
 		if len(reportList) == 0 {
-			return host.Unit{}, &config.FieldError{Field: "MONGO_MAINTENANCE_REPORT"}
+			return host.Unit{}, &config.FieldError{Field: "MAINTENANCE_REPORT"}
 		}
 	} else {
 		reportList = slices.DeleteFunc(reportList, func(r port.Retention) bool { return r.Explicit })
@@ -77,7 +80,7 @@ func Job(cfg Settings, runner RepairRunner, inspections *Inspections, repairs *R
 	if cfg.Repair != "" {
 		repairList = slices.DeleteFunc(repairList, func(r port.Repair) bool { return r.ID != cfg.Repair })
 		if len(repairList) == 0 {
-			return host.Unit{}, &config.FieldError{Field: "MONGO_MAINTENANCE_REPAIR"}
+			return host.Unit{}, &config.FieldError{Field: "MAINTENANCE_REPAIR"}
 		}
 	}
 	if cfg.Mode != "inspect" && cfg.Mode != "retention" && runner == nil {

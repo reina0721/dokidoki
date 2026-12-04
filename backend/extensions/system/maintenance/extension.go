@@ -37,7 +37,7 @@ type Inputs struct {
 func BindMaintenance(in Inputs) error {
 	unit, err := maintenance.Job(in.Settings, in.Runner, in.Inspections, in.Repairs, in.Reports, os.Stdout)
 	if err != nil {
-		return err
+		return config.SourceError(err, in.Settings.InputFields)
 	}
 	return in.Units.Add(unit)
 }
