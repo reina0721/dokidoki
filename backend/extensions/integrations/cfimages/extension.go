@@ -2,6 +2,7 @@ package cfimages
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"io"
 	"net/http"
 
@@ -60,8 +61,17 @@ func BindSources(in Inputs) (result Outputs, err error) {
 	return Outputs{Planned: signer, Avatar: signer, VideoCover: signer, GroupCover: signer}, nil
 }
 
-// BindPlanned publishes the reservation-first signer used by the asset ledger.
-func BindPlanned(in Inputs) (planned api.Planned, err error) {
-	ports, err := BindSources(in)
-	return ports.Planned, err
+type SigningInputs struct {
+	Settings Settings
+	Client   *http.Client
+	Gates    dependency.Factory
+}
+
+// BindPlanned signs the asset owner's already committed ticket.
+func BindPlanned(in SigningInputs) (planned media.ImageIssuer, err error) {
+	gate, err := dependency.Open(in.Gates, dependency.Descriptor{Purpose: "image.sign", LegacyMetric: "cfimages"}, in.Settings.Budget)
+	if err != nil {
+		return nil, err
+	}
+	return client.NewWithGate(in.Settings, in.Client, gate), nil
 }

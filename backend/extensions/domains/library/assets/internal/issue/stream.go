@@ -3,6 +3,7 @@ package issue
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"io"
 	"strconv"
 
@@ -11,13 +12,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/api"
 )
 
-type Request = struct{ Length, Metadata string }
-type Grant = struct{ Location string }
-type StreamAdapter interface {
-	Reserve(context.Context, Request) (Grant, error)
-}
 type Streams struct {
-	Adapter StreamAdapter
 	Journal api.Journal
 	Clock   clock.Source
 	Random  io.Reader
@@ -25,28 +20,28 @@ type Streams struct {
 
 // The historical protocol reveals the media identity only to the browser after
 // upload. Location and client metadata are never treated as proof of ownership.
-func (s Streams) ReserveFor(ctx context.Context, owner int64, length, metadata string) (string, error) {
+func (s Streams) ReserveSession(ctx context.Context, owner int64, size *int64, open media.OpenSession) (media.Session, error) {
+	if open == nil || size != nil && *size < 0 {
+		return media.Session{}, errors.New("invalid session request")
+	}
 	id, err := entropy.UUIDv4(s.Random)
 	if err != nil {
-		return "", err
+		return media.Session{}, err
 	}
-	r := api.Reservation{ID: id, Owner: strconv.FormatInt(owner, 10), Purpose: "video-stream", Created: clock.Now(s.Clock)}
-	if n, err := strconv.ParseInt(length, 10, 64); err == nil && n >= 0 {
-		r.DeclaredBytes = &n
+	r := api.Reservation{ID: id, Owner: strconv.FormatInt(owner, 10), Purpose: "video-stream", Created: clock.Now(s.Clock), DeclaredBytes: size}
+	if err = s.Journal.Reserve(ctx, r); err != nil {
+		return media.Session{}, err
 	}
-	if err := s.Journal.Reserve(ctx, r); err != nil {
-		return "", err
-	}
-	grant, callErr := s.Adapter.Reserve(ctx, Request{length, metadata})
-	ok := callErr == nil && grant.Location != ""
-	if err := finish(ctx, s.Journal, r.ID, ok); err != nil {
-		return "", err
+	grant, callErr := open(ctx, media.UploadIntent{ReservationID: r.ID, Owner: r.Owner, Purpose: r.Purpose, DeclaredBytes: size})
+	issued := callErr == nil && grant.Destination != ""
+	if err = finish(ctx, s.Journal, id, issued); err != nil {
+		return media.Session{}, err
 	}
 	if callErr != nil {
-		return "", callErr
+		return media.Session{}, callErr
 	}
-	if !ok {
-		return "", errors.New("missing upload destination")
+	if !issued {
+		return media.Session{}, errors.New("missing upload destination")
 	}
-	return grant.Location, nil
+	return grant, nil
 }

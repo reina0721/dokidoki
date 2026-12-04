@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"fmt"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -72,19 +73,17 @@ func TestPlannedGrantSubmitsTheReservedNameAndExpiry(t *testing.T) {
 		fmt.Fprint(w, `{"success":true,"result":{"uploadURL":"https://upload.example/direct"}}`)
 	}))
 	defer server.Close()
-	signer, err := cfimages.BindPlanned(cfimages.Inputs{Settings: cfimages.Settings{Endpoint: server.URL, Token: "unit"}, Client: server.Client()})
+	signer, err := cfimages.BindPlanned(cfimages.SigningInputs{Settings: cfimages.Settings{Endpoint: server.URL, Token: "unit"}, Client: server.Client()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ purpose, prefix string }{{"avatar", "avatar-7"}, {"group-cover", "feed-group-cover-7"}, {"video-cover", "video-cover-7"}} {
-		name, created, expires, err := signer.PlanImage(t.Context(), tc.purpose, "7")
-		if err != nil || !regexp.MustCompile("^"+tc.prefix+"-[a-f0-9]{32}-[0-9]{13}$").MatchString(name) || expires.Sub(created) != 660*time.Second {
-			t.Fatalf("%s returned %q with lifetime %v: %v", tc.purpose, name, expires.Sub(created), err)
-		}
+		name := tc.prefix + "-chosen"
+		expires := time.Now().UTC().Truncate(time.Second).Add(660 * time.Second)
 		if len(submitted) != 0 {
 			t.Fatal("planning submitted an upstream request")
 		}
-		url, err := signer.SignImage(t.Context(), name, expires)
+		url, err := signer.IssueImage(t.Context(), media.ImageTicket{AssetName: name, ExpiresAt: expires})
 		if err != nil || url != "https://upload.example/direct" {
 			t.Fatal("grant", url, err)
 		}

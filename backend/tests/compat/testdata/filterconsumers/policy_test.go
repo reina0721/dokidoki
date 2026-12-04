@@ -11,9 +11,10 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking"
 	blockmongo "github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/adapters/mongo"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos"
+	profilemongo "github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/adapters/mongo"
+	comments "github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/adapters/mongo"
+	danmaku "github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/adapters/mongo"
+	videos "github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/adapters/mongo"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/principals"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
@@ -45,11 +46,25 @@ func TestRulesReachThreeNativeReadModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	discussion, err := comments.BindPage(comments.PageInputs{Database: native, Documents: native, Blocking: policy})
+	incoming, err := blockmongo.BindIncoming(native)
 	if err != nil {
 		t.Fatal(err)
 	}
-	playback, err := danmaku.BindPage(danmaku.PageInputs{Database: native, Documents: native, Blocking: policy})
+	authors, err := profilemongo.BindPublicAuthorSource(native)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = native.EnsureStringReadProjection(ctx, db, incoming.IncomingBlockSourceV1(), "blocklists", "type", "block", "operatorUUID", "value"); err != nil {
+		t.Fatal(err)
+	}
+	if err = native.EnsureReadProjection(ctx, db, authors.PublicAuthorSourceV1(), "user-infos", "UUID", "username", "userNickname", "avatar", "signature", "gender"); err != nil {
+		t.Fatal(err)
+	}
+	discussion, err := comments.BindPage(comments.PageInputs{Incoming: incoming, Profiles: authors, Database: native, Documents: native, Blocking: policy})
+	if err != nil {
+		t.Fatal(err)
+	}
+	playback, err := danmaku.BindPage(danmaku.PageInputs{Incoming: incoming, Database: native, Documents: native, Blocking: policy})
 	if err != nil {
 		t.Fatal(err)
 	}

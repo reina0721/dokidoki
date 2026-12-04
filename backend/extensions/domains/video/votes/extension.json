@@ -13,9 +13,14 @@
       "register": "SelectSummary",
       "requires": [
         {
+          "to": "in.Store",
           "name": "votes.read-store",
-          "range": "1.0",
-          "to": "store"
+          "range": "2.0"
+        },
+        {
+          "to": "in.Accounts",
+          "name": "accounts.subject",
+          "range": "1.0"
         }
       ],
       "provides": [
@@ -23,27 +28,6 @@
           "name": "votes.summary",
           "version": "1.0.0",
           "from": "result"
-        }
-      ]
-    },
-    {
-      "id": "domains.votes.setup",
-      "register": "RegisterSetup",
-      "requires": [
-        {
-          "name": "mongo.adapters",
-          "range": "1.0",
-          "to": "in.Indexes"
-        }
-      ],
-      "contributes": [
-        {
-          "slot": "mongo.setup",
-          "major": 1,
-          "ids": [
-            "video-vote"
-          ],
-          "to": "in.Setups"
         }
       ]
     },
@@ -87,57 +71,13 @@
       ]
     },
     {
-      "id": "domains.votes.index-inspections",
-      "register": "RegisterIndexInspections",
-      "contributes": [
-        {
-          "to": "in.Out",
-          "slot": "maintenance.inspect",
-          "major": 1,
-          "ids": [
-            "votes"
-          ]
-        }
-      ],
-      "requires": [
-        {
-          "name": "mongo.maintenance-reader",
-          "range": "1.0",
-          "to": "in.Reader"
-        }
-      ]
-    },
-    {
-      "id": "domains.votes.read-store",
-      "register": "BindVoteReader",
-      "requires": [
-        {
-          "name": "mongo.database",
-          "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "accounts.subject",
-          "range": "1.0",
-          "to": "in.Accounts"
-        }
-      ],
-      "provides": [
-        {
-          "name": "votes.read-store",
-          "version": "1.0.0",
-          "from": "reader"
-        }
-      ]
-    },
-    {
       "id": "domains.votes.write-store",
       "register": "BindVoteWriter",
       "requires": [
         {
-          "name": "mongo.database",
-          "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Facts",
+          "name": "votes.facts",
+          "range": "1.0"
         },
         {
           "name": "transaction.within",

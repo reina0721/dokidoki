@@ -17,26 +17,14 @@
           "version": "1.0.0",
           "from": "result"
         }
-      ]
-    },
-    {
-      "id": "domains.tags.setup",
-      "register": "RegisterSetup",
+      ],
       "requires": [
         {
-          "name": "mongo.adapters",
+          "name": "random.bytes",
           "range": "1.0",
-          "to": "in.Indexes"
-        }
-      ],
-      "contributes": [
-        {
-          "slot": "mongo.setup",
-          "major": 1,
-          "ids": [
-            "video-tag"
-          ],
-          "to": "in.Setups"
+          "to": "in.Entropy",
+          "optional": true,
+          "fallback": "empty"
         }
       ]
     },
@@ -84,39 +72,18 @@
       ]
     },
     {
-      "id": "domains.tags.index-inspections",
-      "register": "RegisterIndexInspections",
-      "contributes": [
-        {
-          "to": "in.Out",
-          "slot": "maintenance.inspect",
-          "major": 1,
-          "ids": [
-            "tags"
-          ]
-        }
-      ],
-      "requires": [
-        {
-          "name": "mongo.maintenance-reader",
-          "range": "1.0",
-          "to": "in.Reader"
-        }
-      ]
-    },
-    {
       "id": "domains.tags.repository",
       "register": "BindRepository",
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "tags.catalog-store",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Storage"
         },
         {
-          "name": "transaction.within",
+          "name": "tags.snapshot",
           "range": "1.0",
-          "to": "in.Transactions"
+          "to": "in.Snapshots"
         },
         {
           "name": "telemetry.observe",

@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "id": "datamaintain",
+  "selected": [
+    "domains.assets.adapter.mongo.inventory",
+    "domains.assets.inventory",
+    "domains.feedgroups.adapter.mongo.asset-uses",
+    "domains.profiles.adapter.mongo.asset-uses",
+    "domains.videos.adapter.mongo.asset-uses",
+    "system.config.source",
+    "system.maintenance.run",
+    "system.mongo.pool",
+    "system.primitives.clock"
+  ]
+}

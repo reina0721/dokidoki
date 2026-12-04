@@ -6,21 +6,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"net/http"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 )
 
-type UploadRequest = struct{ Length, Metadata string }
-type Grant = struct{ Location string }
 type Query = struct{ Keyword string }
 type Matches = struct{ IDs []int64 }
 type Document = struct {
 	VideoID                            int64
 	Title, Description, Category, Tags json.RawMessage
-}
-type Reservations interface {
-	Reserve(context.Context, UploadRequest) (Grant, error)
 }
 type Candidates interface {
 	Enabled() bool
@@ -36,7 +32,7 @@ type Inputs struct {
 	Client   *http.Client
 }
 type Ports struct {
-	Upload     Reservations
+	Upload     media.ResumableUpload
 	Candidates Candidates
 	Projection Projections
 }
@@ -75,10 +71,12 @@ func (p peer) call(ctx context.Context, path string, in, out any) error {
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
 }
-func (p peer) Reserve(ctx context.Context, in UploadRequest) (Grant, error) {
-	var out Grant
-	err := p.call(ctx, "/reserve", in, &out)
-	return out, err
+func (p peer) ForTUS(in media.TUSCreation) media.OpenSession {
+	return func(ctx context.Context, intent media.UploadIntent) (media.Session, error) {
+		var out struct{ Location string }
+		err := p.call(ctx, "/reserve", in, &out)
+		return media.Session{Destination: out.Location}, err
+	}
 }
 func (p peer) Candidates(ctx context.Context, in Query) (Matches, error) {
 	var out Matches

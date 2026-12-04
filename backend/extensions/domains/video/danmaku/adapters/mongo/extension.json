@@ -1,0 +1,63 @@
+{
+  "format": 2,
+  "id": "domains.danmaku.adapter.mongo",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.danmaku.adapter.mongo.read",
+      "register": "BindPage",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Documents"
+        },
+        {
+          "name": "blocking.content-policy",
+          "range": "1.0",
+          "to": "in.Blocking"
+        },
+        {
+          "name": "blocking.incoming-source",
+          "range": "1.0",
+          "to": "in.Incoming"
+        }
+      ],
+      "provides": [
+        {
+          "name": "danmaku.list",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.danmaku.adapter.mongo.write-store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        }
+      ],
+      "provides": [
+        {
+          "name": "danmaku.write-store",
+          "version": "1.0.0",
+          "from": "store"
+        }
+      ]
+    }
+  ]
+}

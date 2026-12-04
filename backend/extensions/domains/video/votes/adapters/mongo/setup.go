@@ -1,0 +1,27 @@
+package mongo
+
+import (
+	"context"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/internal/store/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+)
+
+type Preparation = struct {
+	ID       string
+	Order    int
+	Suborder int
+	Ensure   func(context.Context, *mongo.Database) error
+}
+type SetupSink interface{ AddSetup(Preparation) error }
+type Indexes = persistence.Indexes
+
+type SetupInputs struct {
+	Setups  SetupSink
+	Indexes Indexes
+}
+
+func RegisterSetup(in SetupInputs) error {
+	indexes := in.Indexes
+
+	return in.Setups.AddSetup(Preparation{ID: "video-vote", Order: 70, Ensure: func(ctx context.Context, db *mongo.Database) error { return persistence.Ensure(ctx, db, indexes) }})
+}

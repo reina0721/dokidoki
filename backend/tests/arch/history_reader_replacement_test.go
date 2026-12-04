@@ -28,7 +28,6 @@ func TestHistoryFilterReplacesBothJoinedOwners(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeRemovalFile(t, filepath.Join(f.dir, "cmd", shape, "main.go"), bytes.ReplaceAll(raw, []byte("/catalog/testshape"), []byte("/catalog/"+shape)))
-	const tag = "dokidoki_independent_store"
 	build := func(name string, alt bool) string {
 		chosen := []string{"system.config.source", "system.telemetry.logger", "system.http.accept", "platform.webpolicy.json", "platform.sessionguard.cookies", "domains.history.filter-http", "domains.historyfixture.subject"}
 		flags := []string{}
@@ -37,19 +36,14 @@ func TestHistoryFilterReplacesBothJoinedOwners(t *testing.T) {
 		}
 		if alt {
 			chosen = append(chosen, "domains.historyfixture.search")
-			flags = append(flags, "-tags", tag)
 		} else {
-			chosen = append(chosen, "system.mongo.pool", "system.mongo.adapters", "domains.history.filter")
+			chosen = append(chosen, "system.mongo.pool", "system.mongo.adapters", "domains.history.adapter.mongo.filter", "domains.videos.adapter.mongo.history-source", "domains.videos.adapter.mongo.history-setup", "domains.profiles.adapter.mongo.community-source", "domains.profiles.adapter.mongo.community-setup")
 		}
 		writeRemovalProfile(f, shape, chosen)
 		for _, mode := range []string{"generate", "check"} {
 			f.command(mode+" "+shape, f.tool, append([]string{mode, "-root", f.dir, "-profile", shape}, flags...), 0)
 		}
 		if alt {
-			broken := string(f.command("removed native source", "go", []string{"list", "-deps", "./cmd/" + shape}, 1))
-			if !strings.Contains(broken, "history/internal/store") && !strings.Contains(broken, "build constraints exclude") {
-				t.Fatal(broken)
-			}
 			f.startCold()
 		}
 		exe := filepath.Join(f.binDir, exeName(name))
@@ -117,14 +111,15 @@ func TestHistoryFilterReplacesBothJoinedOwners(t *testing.T) {
 	native := build("native", false)
 	env := []string{"MONGODB_URI=" + os.Getenv("DOKIDOKI_TEST_MONGODB_URI"), "MONGODB_NAME=" + db.Name()}
 	original := serveReadRequests(t, native, env, cases)
-	n, err := db.Collection("system.profile").CountDocuments(ctx, bson.M{"command.aggregate": "browsing-histories", "command.pipeline.2.$lookup.from": "videos", "command.pipeline.5.$lookup.from": "user-infos"})
+	n, err := db.Collection("system.profile").CountDocuments(ctx, bson.M{"command.aggregate": "browsing-histories", "command.pipeline.2.$lookup.from": "video_history_v1", "command.pipeline.5.$lookup.from": "profile_community_v1"})
 	if err != nil || n != 5 {
 		t.Fatalf("joined search count %d, want 5: %v", n, err)
 	}
-	f.remove("extensions/domains/library/history/internal/store")
+	f.remove("extensions/domains/library/history/adapters/mongo")
+	f.remove("extensions/domains/library/history/internal/store/mongo")
 	f.remove("extensions/system/mongo")
 	alternate := build("file", true)
-	deps := string(f.command("independent deps", "go", []string{"list", "-deps", "-test", "-tags", tag, "./cmd/" + shape}, 0))
+	deps := string(f.command("independent deps", "go", []string{"list", "-deps", "-test", "./cmd/" + shape}, 0))
 	binary := string(f.command("independent modules", "go", []string{"version", "-m", alternate}, 0))
 	for _, term := range []string{"history/internal/store", "go.mongodb.org/mongo-driver/", "extensions/system/mongo"} {
 		if strings.Contains(deps, term) || strings.Contains(binary, term) {

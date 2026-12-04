@@ -1,0 +1,95 @@
+{
+  "format": 2,
+  "id": "domains.votes.adapter.mongo",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.votes.adapter.mongo.setup",
+      "register": "RegisterSetup",
+      "requires": [
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Indexes"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "mongo.setup",
+          "major": 1,
+          "ids": [
+            "video-vote"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.votes.adapter.mongo.index-inspections",
+      "register": "RegisterIndexInspections",
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "votes"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.maintenance-reader",
+          "range": "1.0",
+          "to": "in.Reader"
+        }
+      ]
+    },
+    {
+      "id": "domains.votes.adapter.mongo.read-store",
+      "register": "BindVoteReader",
+      "requires": [
+        {
+          "to": "db",
+          "name": "mongo.database",
+          "range": "1.0"
+        }
+      ],
+      "provides": [
+        {
+          "name": "votes.read-store",
+          "version": "2.0.0",
+          "from": "reader"
+        }
+      ]
+    },
+    {
+      "id": "domains.votes.adapter.mongo.facts",
+      "register": "BindFacts",
+      "requires": [
+        {
+          "to": "in.Database",
+          "name": "mongo.database",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Boundary",
+          "name": "transaction.boundary",
+          "range": "1.0"
+        }
+      ],
+      "provides": [
+        {
+          "name": "votes.facts",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    }
+  ]
+}

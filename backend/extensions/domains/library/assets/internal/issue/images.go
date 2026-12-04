@@ -2,7 +2,12 @@ package issue
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
+	"io"
 	"strconv"
 	"strings"
 	"time"
@@ -11,7 +16,9 @@ import (
 )
 
 type Images struct {
-	Adapter api.ImageAdapter
+	Adapter media.ImageIssuer
+	Clock   clock.Source
+	Random  io.Reader
 	Journal api.Journal
 }
 
@@ -25,18 +32,29 @@ func (s Images) GroupCover(ctx context.Context, id string) (string, string, erro
 	return s.sign(ctx, "group-cover", id)
 }
 func (s Images) sign(ctx context.Context, purpose, owner string) (string, string, error) {
-	name, now, expiry, err := s.Adapter.PlanImage(ctx, purpose, owner)
+	if err := ctx.Err(); err != nil {
+		return "", "", err
+	}
+	prefix := purpose
+	if purpose == "group-cover" {
+		prefix = "feed-group-cover"
+	}
+	now := clock.Now(s.Clock).UTC()
+	expiry := now.Add(660 * time.Second)
+	var nonce [16]byte
+	_, err := io.ReadFull(entropy.Reader(s.Random), nonce[:])
+	name := prefix + "-" + owner + "-" + hex.EncodeToString(nonce[:]) + "-" + strconv.FormatInt(now.UnixMilli(), 10)
 	if err != nil {
 		return "", "", err
 	}
-	if name == "" || len(name) > 512 || strings.ContainsAny(name, "/?#\\") || now.IsZero() || !expiry.After(now) {
+	if owner == "" || len(name) > 512 || strings.ContainsAny(name, "/?#\\") || now.IsZero() || !expiry.After(now) {
 		return "", "", errors.New("invalid upload reservation")
 	}
 	r := api.Reservation{ID: name, Name: name, Owner: owner, Purpose: purpose, Created: now, Expires: expiry}
 	if err = s.Journal.Reserve(ctx, r); err != nil {
 		return "", "", err
 	}
-	destination, signErr := s.Adapter.SignImage(ctx, name, expiry)
+	destination, signErr := s.Adapter.IssueImage(ctx, media.ImageTicket{AssetName: name, ExpiresAt: expiry})
 	issued := signErr == nil && destination != ""
 	if err = finish(ctx, s.Journal, r.ID, issued); err != nil {
 		return "", "", err

@@ -27,7 +27,7 @@ func TestOfflineCommandAcceptsIndependentReadActionsWithoutDomains(t *testing.T)
 	copyFile("cmd/data-maintenance/main.go", "cmd/data-maintenance/main.go")
 	const profile = "datamaintain"
 	native := string(f.command("native maintenance dependencies", "go", []string{"list", "-deps", "./cmd/data-maintenance"}, 0))
-	if !strings.Contains(native, product+"/extensions/domains/library/history\n") {
+	if !strings.Contains(native, product+"/extensions/domains/library/history/adapters/mongo\n") {
 		t.Fatal("native history action missing from the control")
 	}
 	content, err := os.ReadFile(filepath.Join(f.dir, "extensions/catalog/datamaintain/profile.json"))
@@ -40,7 +40,7 @@ func TestOfflineCommandAcceptsIndependentReadActionsWithoutDomains(t *testing.T)
 	}
 	f.remove("extensions/domains")
 	regenerateRemovalProfile(f, profile)
-	if diagnostic := f.catalog("check", profile, 1); !strings.Contains(diagnostic, "domains.history.index-inspections") {
+	if diagnostic := f.catalog("check", profile, 1); !strings.Contains(diagnostic, "domains.history.adapter.mongo.index-inspections") {
 		t.Fatal("deleted native action escaped profile validation")
 	}
 	copyFile("tests/arch/testdata/maintenanceactions/extension.json", "extensions/platform/papertrail/extension.json")

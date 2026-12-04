@@ -16,6 +16,12 @@ func TestIdentityPackagesHaveNoNativeStorageClosure(t *testing.T) {
 func TestCommunityPackagesHaveNoNativeStorageClosure(t *testing.T) {
 	checkNeutralOwners(t, "community", "blocking", "relationships", "feedgroups", "feed")
 }
+func TestLibraryPackagesHaveNoNativeStorageClosure(t *testing.T) {
+	checkNeutralOwners(t, "library", "assets", "history", "favorites")
+}
+func TestInteractionPackagesHaveNoNativeStorageClosure(t *testing.T) {
+	checkNeutralOwners(t, "video", "comments", "danmaku", "votes", "tags")
+}
 func checkNeutralOwners(t *testing.T, group string, owners ...string) {
 	t.Helper()
 	root := projectRoot(t)
@@ -24,6 +30,9 @@ func checkNeutralOwners(t *testing.T, group string, owners ...string) {
 	var pure []string
 	for _, pkg := range input {
 		owner := leaf(strings.TrimPrefix(pkg, product+"/"))
+		if !slices.Contains(owners, path.Base(owner)) {
+			continue
+		}
 		rel := strings.TrimPrefix(pkg, product+"/"+owner)
 		if !under(strings.TrimPrefix(rel, "/"), "adapters") && !under(strings.TrimPrefix(rel, "/"), "internal/store/mongo") && !under(strings.TrimPrefix(rel, "/"), "internal/store/sqlite") {
 			pure = append(pure, pkg)

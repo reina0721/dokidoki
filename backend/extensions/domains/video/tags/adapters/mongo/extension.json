@@ -30,6 +30,71 @@
           "from": "result"
         }
       ]
+    },
+    {
+      "id": "domains.tags.adapter.mongo.setup",
+      "register": "RegisterSetup",
+      "requires": [
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Indexes"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "mongo.setup",
+          "major": 1,
+          "ids": [
+            "video-tag"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.tags.adapter.mongo.index-inspections",
+      "register": "RegisterIndexInspections",
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "tags"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.maintenance-reader",
+          "range": "1.0",
+          "to": "in.Reader"
+        }
+      ]
+    },
+    {
+      "id": "domains.tags.adapter.mongo.repository",
+      "register": "BindRepository",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        }
+      ],
+      "provides": [
+        {
+          "name": "tags.catalog-store",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
     }
   ]
 }

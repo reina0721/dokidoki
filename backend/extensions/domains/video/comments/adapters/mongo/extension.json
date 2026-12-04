@@ -1,0 +1,181 @@
+{
+  "format": 2,
+  "id": "domains.comments.adapter.mongo",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.comments.adapter.mongo.retention",
+      "register": "RegisterRetention",
+      "contributes": [
+        {
+          "to": "in.Reports",
+          "slot": "maintenance.retention",
+          "major": 1,
+          "ids": [
+            "comments"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.maintenance-reader",
+          "range": "1.0",
+          "to": "in.Reader"
+        }
+      ]
+    },
+    {
+      "id": "domains.comments.adapter.mongo.read",
+      "register": "BindPage",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Documents"
+        },
+        {
+          "name": "blocking.content-policy",
+          "range": "1.0",
+          "to": "in.Blocking"
+        },
+        {
+          "name": "telemetry.observe",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Observer"
+        },
+        {
+          "name": "blocking.incoming-source",
+          "range": "1.0",
+          "to": "in.Incoming"
+        },
+        {
+          "name": "profiles.public-author-source",
+          "range": "1.0",
+          "to": "in.Profiles"
+        }
+      ],
+      "provides": [
+        {
+          "name": "comments.list",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.comments.adapter.mongo.setup",
+      "register": "RegisterSetup",
+      "requires": [
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Indexes"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "mongo.setup",
+          "major": 1,
+          "ids": [
+            "video-comment"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.comments.adapter.mongo.index-inspections",
+      "register": "RegisterIndexInspections",
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "comments"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.maintenance-reader",
+          "range": "1.0",
+          "to": "in.Reader"
+        }
+      ]
+    },
+    {
+      "id": "domains.comments.adapter.mongo.repair",
+      "register": "RegisterRepair",
+      "requires": [
+        {
+          "name": "mongo.repair-step",
+          "range": "1.0",
+          "to": "in.Native"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "maintenance.repair",
+          "major": 1,
+          "ids": [
+            "comments.floor"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    },
+    {
+      "id": "domains.comments.adapter.mongo.write-store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Documents"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "profiles.comment-sender",
+          "range": "1.0",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Clock"
+        }
+      ],
+      "provides": [
+        {
+          "name": "comments.write-store",
+          "version": "1.0.0",
+          "from": "store"
+        }
+      ]
+    }
+  ]
+}

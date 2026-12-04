@@ -75,7 +75,7 @@ func TestLateIssueReplayAndConcurrentBusinessRollbackAreNonDestructive(t *testin
 		t.Fatal("unsolicited success created an asset")
 	}
 	for range 2 {
-		facts, err := s.Report().Count(ctx, now)
+		facts, err := s.Tallies(ctx, now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -94,7 +94,7 @@ func TestLateIssueReplayAndConcurrentBusinessRollbackAreNonDestructive(t *testin
 	if e := s.Finish(ctx, unsettled, false); e != nil {
 		t.Fatal(e)
 	}
-	facts, e := s.Report().Count(ctx, now)
+	facts, e := s.Tallies(ctx, now)
 	if e != nil {
 		t.Fatal(e)
 	}

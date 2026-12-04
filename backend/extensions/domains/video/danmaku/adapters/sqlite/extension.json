@@ -1,0 +1,77 @@
+{
+  "format": 2,
+  "id": "domains.danmaku.adapter.sqlite",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.danmaku.adapter.sqlite.read",
+      "register": "BindPage",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "blocking.content-policy",
+          "range": "1.0",
+          "to": "in.Blocking"
+        },
+        {
+          "name": "blocking.incoming-source",
+          "range": "1.0",
+          "to": "in.Incoming"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        }
+      ],
+      "provides": [
+        {
+          "name": "danmaku.list",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.danmaku.adapter.sqlite.write-store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "in.Database"
+        }
+      ],
+      "provides": [
+        {
+          "name": "danmaku.write-store",
+          "version": "1.0.0",
+          "from": "store"
+        }
+      ]
+    },
+    {
+      "id": "domains.danmaku.adapter.sqlite.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "sqlite.setup",
+          "major": 1,
+          "ids": [
+            "danmaku"
+          ],
+          "to": "sink"
+        }
+      ]
+    }
+  ]
+}

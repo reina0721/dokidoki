@@ -12,13 +12,9 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-func (s Store) Report() maintenance.Retention {
-	return maintenance.Retention{ID: "assets", Version: 1, Explicit: true, Count: s.count}
-}
-
 // Each bounded aggregation groups only our fixed vocabulary. No client-supplied
 // URL, owner, object name, or provider credential appears in an operator report.
-func (s Store) count(ctx context.Context, asOf time.Time) ([]maintenance.Tally, error) {
+func (s Store) Tallies(ctx context.Context, asOf time.Time) ([]maintenance.Tally, error) {
 	db := s.Pool.Database()
 	var facts []maintenance.Tally
 	for _, q := range []struct {
@@ -71,64 +67,7 @@ func (s Store) count(ctx context.Context, asOf time.Time) ([]maintenance.Tally, 
 	return append(facts, maintenance.Tally{Group: reservations, Class: "oldest-pending-age-seconds", Count: seconds}), nil
 }
 
-func (s Store) Inventory(profiles, groups, videos media.Reader) maintenance.Retention {
-	report := s.Report()
-	report.Count = func(ctx context.Context, asOf time.Time) ([]maintenance.Tally, error) {
-		facts, err := s.count(ctx, asOf)
-		if err != nil {
-			return nil, err
-		}
-		for _, source := range []struct {
-			id     string
-			reader media.Reader
-		}{{"profiles", profiles}, {"groups", groups}, {"videos", videos}} {
-			missing, scanned, err := scanInventory(ctx, source.reader, s.untracked)
-			if err != nil {
-				return nil, err
-			}
-			facts = append(facts, maintenance.Tally{Group: source.id, Class: "untracked", Count: missing}, maintenance.Tally{Group: source.id, Class: "scanned-slots", Count: scanned})
-		}
-		return facts, nil
-	}
-	return report
-}
-
-func scanInventory(ctx context.Context, source media.Reader, check func(context.Context, []media.Use) (int64, error)) (int64, int64, error) {
-	var scanned, missing int64
-	var failure error
-	err := source.AssetUses(ctx, media.MaxPage, func(page media.Page) error {
-		if failure != nil {
-			return failure
-		}
-		if failure = ctx.Err(); failure != nil {
-			return failure
-		}
-		if len(page.Uses) == 0 || len(page.Uses) > media.MaxPage || page.Offset != uint64(scanned) {
-			failure = errors.New("asset inventory reader repeated or skipped a page")
-			return failure
-		}
-		var count int64
-		count, failure = check(ctx, page.Uses)
-		if failure != nil {
-			return failure
-		}
-		scanned += int64(len(page.Uses))
-		missing += count
-		return nil
-	})
-	if err != nil {
-		return 0, 0, err
-	}
-	if failure != nil {
-		return 0, 0, failure
-	}
-	if err = ctx.Err(); err != nil {
-		return 0, 0, err
-	}
-	return missing, scanned, nil
-}
-
-func (s Store) untracked(ctx context.Context, uses []media.Use) (int64, error) {
+func (s Store) Untracked(ctx context.Context, uses []media.Use) (int64, error) {
 	type key struct{ Entity, Slot string }
 	keys := make(bson.A, 0, len(uses))
 	for _, u := range uses {

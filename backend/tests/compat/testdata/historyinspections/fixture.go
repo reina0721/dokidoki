@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history"
+	history "github.com/reina0721/dokidoki/backend/extensions/domains/library/history/adapters/mongo"
 )
 
 type capture []maintenance.Inspection

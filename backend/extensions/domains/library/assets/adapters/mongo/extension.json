@@ -38,37 +38,19 @@
     },
     {
       "id": "domains.assets.adapter.mongo.inventory",
-      "register": "RegisterReport",
+      "register": "BindInventory",
       "requires": [
         {
-          "to": "in.Pool",
+          "to": "db",
           "name": "mongo.database",
           "range": "1.0"
-        },
-        {
-          "name": "assets.uses-profiles",
-          "range": "1.0",
-          "to": "in.Profiles"
-        },
-        {
-          "name": "assets.uses-feedgroups",
-          "range": "1.0",
-          "to": "in.Groups"
-        },
-        {
-          "name": "assets.uses-videos",
-          "range": "1.0",
-          "to": "in.Videos"
         }
       ],
-      "contributes": [
+      "provides": [
         {
-          "to": "in.Reports",
-          "slot": "maintenance.retention",
-          "major": 1,
-          "ids": [
-            "assets"
-          ]
+          "from": "result",
+          "name": "assets.inventory-facts",
+          "version": "1.0.0"
         }
       ]
     }

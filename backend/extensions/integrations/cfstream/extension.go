@@ -2,6 +2,8 @@ package cfstream
 
 import (
 	"context"
+	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"net/http"
 
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
@@ -35,7 +37,7 @@ func Bind(in Inputs) (creator api.Creator, err error) {
 }
 
 // BindReservations supplies the provider-neutral capability used by the site.
-func BindReservations(in Inputs) (reservations api.Reservations, err error) {
+func BindReservations(in Inputs) (reservations media.ResumableUpload, err error) {
 	source, err := Bind(in)
 	if err != nil {
 		return nil, err
@@ -45,7 +47,12 @@ func BindReservations(in Inputs) (reservations api.Reservations, err error) {
 
 type reservationsView struct{ source api.Creator }
 
-func (v reservationsView) Reserve(ctx context.Context, request api.UploadRequest) (api.UploadGrant, error) {
-	location, err := v.source.Create(ctx, request.Length, request.Metadata)
-	return api.UploadGrant{Location: location}, err
+func (v reservationsView) ForTUS(request media.TUSCreation) media.OpenSession {
+	return func(ctx context.Context, intent media.UploadIntent) (media.Session, error) {
+		if intent.ReservationID == "" || intent.Owner == "" || intent.Purpose != "video-stream" {
+			return media.Session{}, errors.New("missing upload reservation")
+		}
+		loc, err := v.source.Create(ctx, request.Length, request.Metadata)
+		return media.Session{Destination: loc}, err
+	}
 }

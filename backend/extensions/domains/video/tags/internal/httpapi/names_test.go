@@ -3,22 +3,19 @@ package httpapi
 import (
 	"encoding/json"
 	"testing"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 func TestHistoricalTagIDForms(t *testing.T) {
-	for _, input := range []string{`null`, `""`, `"ABcd0123456789abcd012345"`, `{"$oid":"abcdef0123456789abcdef01"}`, `{"$oid":""}`, `{"$oid":null}`, `123456789012`, `"1234567890"`, `[]`, `"abcdef0123456789abcdef0g"`, `"\u0061bcdef0123456789abcdef01"`} {
-		var old bson.ObjectID
+	for _, tt := range []struct {
+		raw, want string
+		bad       bool
+	}{
+		{`null`, "", false}, {`""`, "000000000000000000000000", false}, {`"ABcd0123456789abcd012345"`, "abcd0123456789abcd012345", false}, {`{"$oid":"abcdef0123456789abcdef01"}`, "abcdef0123456789abcdef01", false}, {`{"$oid":""}`, "", true}, {`{"$oid":null}`, "", true}, {`123456789012`, "313233343536373839303132", false}, {`"1234567890"`, "", true}, {`[]`, "", true}, {`"abcdef0123456789abcdef0g"`, "", true}, {`"\u0061bcdef0123456789abcdef01"`, "", true},
+	} {
 		var got objectID
-		wantErr := json.Unmarshal([]byte(input), &old)
-		err := json.Unmarshal([]byte(input), &got)
-		want := old.Hex()
-		if input == "null" {
-			want = ""
-		}
-		if (err == nil) != (wantErr == nil) || err == nil && string(got) != want {
-			t.Errorf("input %s: got %q %v, historical %q %v", input, got, err, want, wantErr)
+		err := json.Unmarshal([]byte(tt.raw), &got)
+		if (err != nil) != tt.bad || err == nil && string(got) != tt.want {
+			t.Errorf("%s: %q, %v", tt.raw, got, err)
 		}
 	}
 }

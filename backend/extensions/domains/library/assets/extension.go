@@ -2,6 +2,7 @@ package assets
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"io"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
@@ -10,7 +11,9 @@ import (
 )
 
 type ImageInputs struct {
-	Adapter api.ImageAdapter
+	Adapter media.ImageIssuer
+	Clock   clock.Source
+	Random  io.Reader
 	Journal api.Journal
 }
 type Avatar interface {
@@ -18,7 +21,7 @@ type Avatar interface {
 }
 
 func BindAvatar(in ImageInputs) (avatar Avatar, err error) {
-	return issue.Images{Adapter: in.Adapter, Journal: in.Journal}, nil
+	return issue.Images{Adapter: in.Adapter, Journal: in.Journal, Clock: in.Clock, Random: in.Random}, nil
 }
 
 type Covers struct {
@@ -31,20 +34,19 @@ type Covers struct {
 }
 
 func BindCovers(in ImageInputs) (out Covers, err error) {
-	svc := issue.Images{Adapter: in.Adapter, Journal: in.Journal}
+	svc := issue.Images{Adapter: in.Adapter, Journal: in.Journal, Clock: in.Clock, Random: in.Random}
 	return Covers{Group: svc, Video: svc}, nil
 }
 
 type Streams interface {
-	ReserveFor(context.Context, int64, string, string) (string, error)
+	ReserveSession(context.Context, int64, *int64, media.OpenSession) (media.Session, error)
 }
 type StreamInputs struct {
-	Adapter issue.StreamAdapter
 	Journal api.Journal
 	Clock   clock.Source
 	Random  io.Reader
 }
 
 func BindStreams(in StreamInputs) (stream Streams, err error) {
-	return issue.Streams{Adapter: in.Adapter, Journal: in.Journal, Clock: in.Clock, Random: in.Random}, nil
+	return issue.Streams{Journal: in.Journal, Clock: in.Clock, Random: in.Random}, nil
 }

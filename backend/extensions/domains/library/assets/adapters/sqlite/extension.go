@@ -35,3 +35,9 @@ type Setups interface{ AddSetup(Setup) error }
 func RegisterSetups(s Setups) error {
 	return s.AddSetup(Setup{ID: "assets", Version: 1, Statements: store.Schema()})
 }
+
+type Database interface{ store.Database }
+
+func BindInventory(db Database) (result api.InventoryFacts, err error) {
+	return store.Store{DB: db}, nil
+}

@@ -1,7 +1,10 @@
 package assets_test
 
 import (
+	"bytes"
 	"context"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
+	"strings"
 	"testing"
 	"time"
 
@@ -9,16 +12,16 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/api"
 )
 
-type caller struct{ purpose, owner string }
+type caller struct{ ticket media.ImageTicket }
 
-func (c *caller) PlanImage(_ context.Context, purpose, owner string) (string, time.Time, time.Time, error) {
-	c.purpose, c.owner = purpose, owner
-	now := time.Unix(42, 0)
-	return "planned-" + purpose, now, now.Add(time.Minute), nil
-}
-func (*caller) SignImage(context.Context, string, time.Time) (string, error) {
+func (c *caller) IssueImage(_ context.Context, t media.ImageTicket) (string, error) {
+	c.ticket = t
 	return "destination", nil
 }
+
+type instant struct{}
+
+func (instant) Now() time.Time { return time.Unix(42, 0) }
 
 type book struct {
 	row    api.Reservation
@@ -33,7 +36,7 @@ func (b *book) Finish(_ context.Context, id string, ok bool) error {
 
 func TestImageBindingsNamespaceOwnerAndPurpose(t *testing.T) {
 	c, b := new(caller), new(book)
-	in := assets.ImageInputs{Adapter: c, Journal: b}
+	in := assets.ImageInputs{Adapter: c, Journal: b, Clock: instant{}, Random: bytes.NewReader(make([]byte, 48))}
 	avatar, err := assets.BindAvatar(in)
 	if err != nil {
 		t.Fatal(err)
@@ -52,7 +55,12 @@ func TestImageBindingsNamespaceOwnerAndPurpose(t *testing.T) {
 	} {
 		b.issued = false
 		dest, name, err := tc.call()
-		if err != nil || dest != "destination" || name != "planned-"+tc.purpose || !b.issued || c.purpose != tc.purpose || b.row.Purpose != tc.purpose || c.owner != tc.owner || b.row.Owner != tc.owner {
+		prefix := tc.purpose
+		if prefix == "group-cover" {
+			prefix = "feed-group-cover"
+		}
+		want := prefix + "-" + tc.owner + "-" + strings.Repeat("0", 32) + "-42000"
+		if err != nil || dest != "destination" || name != want || c.ticket.AssetName != want || !c.ticket.ExpiresAt.Equal(time.Unix(702, 0)) || !b.issued || b.row.Purpose != tc.purpose || b.row.Owner != tc.owner {
 			t.Fatal("binding diverged", tc.purpose, err)
 		}
 	}

@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "id": "datamaintain",
+  "selected": [
+    "domains.assets.adapter.sqlite.inventory",
+    "domains.assets.adapter.sqlite.setup",
+    "domains.assets.inventory",
+    "domains.feedgroups.adapter.sqlite.asset-uses",
+    "domains.feedgroups.adapter.sqlite.setup",
+    "domains.profiles.adapter.sqlite.asset-uses",
+    "domains.profiles.adapter.sqlite.setup",
+    "domains.videos.adapter.sqlite.asset-uses",
+    "domains.videos.adapter.sqlite.feed-setup",
+    "domains.videos.adapter.sqlite.inventory-setup",
+    "system.config.source",
+    "system.maintenance.run",
+    "system.primitives.clock",
+    "system.sqlite.pool"
+  ]
+}

@@ -141,6 +141,38 @@
           "from": "reader"
         }
       ]
+    },
+    {
+      "id": "domains.blocking.adapter.sqlite.incoming-source",
+      "register": "BindIncoming",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "blocking.incoming-source",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.blocking.adapter.sqlite.incoming-setup",
+      "register": "RegisterIncoming",
+      "contributes": [
+        {
+          "slot": "sqlite.setup",
+          "major": 1,
+          "ids": [
+            "blocking-incoming-v1"
+          ],
+          "to": "sink"
+        }
+      ]
     }
   ]
 }

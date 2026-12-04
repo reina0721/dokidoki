@@ -2,6 +2,7 @@ package playback
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/api"
 )
 
@@ -23,6 +24,7 @@ type Store interface {
 }
 type Reader = api.PageReader
 type Service struct {
+	Clock    clock.Source
 	Store    Store
 	Read     Reader
 	Accounts Accounts
@@ -56,6 +58,7 @@ func (s Service) mayPost(ctx context.Context, id float64, actor string) (int64, 
 }
 
 type Input struct {
+	Edited   int64 `json:"-"`
 	VideoID  *float64
 	Time     *float64
 	Text     string

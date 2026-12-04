@@ -95,7 +95,7 @@ func (r Reader) FilterBrowsingHistory(ctx context.Context, uid int64, title stri
 			}
 			for _, p := range d.People {
 				if p.UID == v.Author {
-					cards = append(cards, Card{ObjectID: raw(e.Object), Anchor: e.Anchor, Category: raw(e.Category), ID: raw(key), Image: v.Image, LastUpdated: raw(e.Updated), Title: raw(v.Title), UID: raw(uid), Uploader: raw(p.Name), UploaderID: raw(p.UID), VideoID: raw(v.ID)})
+					cards = append(cards, Card{WireID: raw(e.Object), Anchor: e.Anchor, Category: raw(e.Category), ID: raw(key), Image: v.Image, LastUpdated: raw(e.Updated), Title: raw(v.Title), UID: raw(uid), Uploader: raw(p.Name), UploaderID: raw(p.UID), VideoID: raw(v.ID)})
 				}
 			}
 		}
@@ -104,7 +104,7 @@ func (r Reader) FilterBrowsingHistory(ctx context.Context, uid int64, title stri
 }
 
 type Card = struct {
-	ObjectID    json.RawMessage
+	WireID    json.RawMessage
 	Anchor      json.RawMessage
 	Category    json.RawMessage
 	Description json.RawMessage

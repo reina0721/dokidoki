@@ -39,6 +39,64 @@
           "from": "result"
         }
       ]
+    },
+    {
+      "id": "domains.tags.adapter.sqlite.setup",
+      "register": "RegisterCatalogSetup",
+      "contributes": [
+        {
+          "slot": "sqlite.setup",
+          "major": 1,
+          "ids": [
+            "tags-catalog"
+          ],
+          "to": "sink"
+        }
+      ]
+    },
+    {
+      "id": "domains.tags.adapter.sqlite.index-inspections",
+      "register": "RegisterIndexInspections",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "in.Database"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "tags"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    },
+    {
+      "id": "domains.tags.adapter.sqlite.repository",
+      "register": "BindRepository",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        }
+      ],
+      "provides": [
+        {
+          "name": "tags.catalog-store",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
     }
   ]
 }

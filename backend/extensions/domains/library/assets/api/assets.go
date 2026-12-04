@@ -6,12 +6,6 @@ import (
 	"time"
 )
 
-// An image name is allocated before network I/O. The grant URL is only returned to the caller.
-type ImageAdapter interface {
-	PlanImage(context.Context, string, string) (name string, created, expires time.Time, err error)
-	SignImage(context.Context, string, time.Time) (string, error)
-}
-
 // Subject and entity use separate namespaces; for instance a numeric uploader ID and a profile UUID.
 type Reservation struct {
 	ID, Name, Owner, Purpose string

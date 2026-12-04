@@ -7,7 +7,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"slices"
+	"regexp"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -17,7 +18,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-// This peer accepts a JSON grant request. Its wire format and filenames differ from Cloudflare's multipart interface.
+// This peer accepts a JSON grant request. The site owns filenames across providers.
 func TestSiteReplacesImageGrantProviderAndCancels(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
 	type request struct{ Kind, Subject, Planned string }
@@ -83,14 +84,19 @@ func TestSiteReplacesImageGrantProviderAndCancels(t *testing.T) {
 		}
 		defer rs.Body.Close()
 		b, err := io.ReadAll(rs.Body)
+		if strings.Contains(want, "{name}") {
+			mu.Lock()
+			want = strings.ReplaceAll(want, "{name}", attempts[len(attempts)-1].Planned)
+			mu.Unlock()
+		}
 		if err != nil || rs.StatusCode != 200 || rs.Header.Get("Content-Type") != "application/json; charset=utf-8" || string(b) != want+"\n" {
 			t.Fatalf("%s: status=%d type=%q bytes=%q, want %q: %v", route, rs.StatusCode, rs.Header.Get("Content-Type"), b, want, err)
 		}
 	}
 	assertBytes(avatar, "expired", `{"success":false,"message":"上传失败，无法获取上传权限"}`)
-	assertBytes(avatar, "local", `{"success":true,"message":"准备开始上传头像","userAvatarUploadSignedUrl":"https://images.invalid/avatar","userAvatarFilename":"avatar-17"}`)
-	assertBytes("/video/cover/preUpload", "local", `{"message":"获取视频封面图上传预签名 URL 成功","result":{"fileName":"video-17","signedUrl":"https://images.invalid/video"},"success":true}`)
-	assertBytes("/feed/getFeedGroupCoverUploadSignedUrl", "local", `{"success":true,"message":"获取用于上传动态分组封面图的预签名 URL 成功","result":{"fileName":"group-actor","signedUrl":"https://images.invalid/group"}}`)
+	assertBytes(avatar, "local", `{"success":true,"message":"准备开始上传头像","userAvatarUploadSignedUrl":"https://images.invalid/avatar","userAvatarFilename":"{name}"}`)
+	assertBytes("/video/cover/preUpload", "local", `{"message":"获取视频封面图上传预签名 URL 成功","result":{"fileName":"{name}","signedUrl":"https://images.invalid/video"},"success":true}`)
+	assertBytes("/feed/getFeedGroupCoverUploadSignedUrl", "local", `{"success":true,"message":"获取用于上传动态分组封面图的预签名 URL 成功","result":{"fileName":"{name}","signedUrl":"https://images.invalid/group"}}`)
 	mu.Lock()
 	mode = "reject"
 	mu.Unlock()
@@ -133,8 +139,15 @@ func TestSiteReplacesImageGrantProviderAndCancels(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	want := []request{{"avatar", "17", "avatar-17"}, {"video", "17", "video-17"}, {"group", "actor", "group-actor"}, {"avatar", "17", "avatar-17~2"}, {"avatar", "17", "avatar-17~3"}, {"avatar", "17", "avatar-17~4"}}
-	if !slices.Equal(attempts, want) {
-		t.Fatalf("requests %v, want %v", attempts, want)
+	want := []request{{"avatar", "17", "avatar-17"}, {"video", "17", "video-cover-17"}, {"group", "actor", "feed-group-cover-actor"}, {"avatar", "17", "avatar-17"}, {"avatar", "17", "avatar-17"}, {"avatar", "17", "avatar-17"}}
+	if len(attempts) != len(want) {
+		t.Fatal(attempts)
+	}
+	seen := map[string]bool{}
+	for n, row := range attempts {
+		if row.Kind != want[n].Kind || row.Subject != want[n].Subject || !regexp.MustCompile("^"+want[n].Planned+"-[a-f0-9]{32}-[0-9]{13}$").MatchString(row.Planned) || seen[row.Planned] {
+			t.Fatal(n, row)
+		}
+		seen[row.Planned] = true
 	}
 }

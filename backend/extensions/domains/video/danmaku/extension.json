@@ -9,34 +9,6 @@
   },
   "units": [
     {
-      "id": "domains.danmaku.read",
-      "register": "BindPage",
-      "requires": [
-        {
-          "name": "mongo.database",
-          "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "mongo.adapters",
-          "range": "1.0",
-          "to": "in.Documents"
-        },
-        {
-          "name": "blocking.content-policy",
-          "range": "1.0",
-          "to": "in.Blocking"
-        }
-      ],
-      "provides": [
-        {
-          "name": "danmaku.list",
-          "version": "1.0.0",
-          "from": "result"
-        }
-      ]
-    },
-    {
       "id": "domains.danmaku.http",
       "register": "RegisterStoreHTTP",
       "requires": [
@@ -84,6 +56,13 @@
           "name": "webpolicy.json",
           "range": "1.0",
           "to": "in.JSON"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "to": "in.Clock",
+          "optional": true,
+          "fallback": "empty"
         }
       ],
       "contributes": [
@@ -95,31 +74,6 @@
             "GET /video/danmaku"
           ],
           "to": "in.Routes"
-        }
-      ]
-    },
-    {
-      "id": "domains.danmaku.write-store",
-      "register": "BindStore",
-      "requires": [
-        {
-          "name": "mongo.database",
-          "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "time.clock",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Clock"
-        }
-      ],
-      "provides": [
-        {
-          "name": "danmaku.write-store",
-          "version": "1.0.0",
-          "from": "store"
         }
       ]
     }

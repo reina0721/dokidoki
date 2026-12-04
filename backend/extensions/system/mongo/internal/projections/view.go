@@ -20,6 +20,14 @@ func Ensure(ctx context.Context, db *mongo.Database, name, source string, fields
 
 // EnsureBool exposes a field projection of rows matching a fixed boolean fact.
 func EnsureBool(ctx context.Context, db *mongo.Database, name, source, field string, value bool, fields ...string) error {
+	return ensureEqual(ctx, db, name, source, field, value, fields)
+}
+
+func EnsureString(ctx context.Context, db *mongo.Database, name, source, field, value string, fields ...string) error {
+	return ensureEqual(ctx, db, name, source, field, value, fields)
+}
+
+func ensureEqual(ctx context.Context, db *mongo.Database, name, source, field string, value any, fields []string) error {
 	if field == "" || strings.ContainsAny(field, ".$\x00") {
 		return errors.New("invalid read projection predicate")
 	}

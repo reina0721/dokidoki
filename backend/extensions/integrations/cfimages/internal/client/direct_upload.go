@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"io"
 	"net/http"
 	"time"
@@ -153,4 +154,8 @@ func (images *Images) authorize(ctx context.Context, name string, expires time.T
 		return "", errUploadUnavailable
 	}
 	return payload.Result.UploadURL, nil
+}
+
+func (images *Images) IssueImage(ctx context.Context, ticket media.ImageTicket) (string, error) {
+	return images.SignImage(ctx, ticket.AssetName, ticket.ExpiresAt)
 }

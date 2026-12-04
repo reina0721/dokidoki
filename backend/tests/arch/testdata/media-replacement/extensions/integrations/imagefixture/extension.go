@@ -6,19 +6,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"net/http"
-	"strconv"
 	"strings"
-	"sync/atomic"
-	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 )
 
-type Planned interface {
-	PlanImage(context.Context, string, string) (string, time.Time, time.Time, error)
-	SignImage(context.Context, string, time.Time) (string, error)
-}
 type Inputs struct {
 	Endpoint string
 	Client   *http.Client
@@ -28,8 +22,8 @@ func Load(ctx context.Context, s config.Section) (string, error) {
 	endpoint, _ := s.Lookup("IMAGE_FIXTURE_ENDPOINT")
 	return endpoint, ctx.Err()
 }
-func Bind(in Inputs) (planned Planned, err error) {
-	return &planner{Inputs: in}, nil
+func Bind(in Inputs) (planned media.ImageIssuer, err error) {
+	return in, nil
 }
 
 func (s Inputs) sign(ctx context.Context, kind, subject, name string) (string, string, error) {
@@ -54,42 +48,16 @@ func (s Inputs) sign(ctx context.Context, kind, subject, name string) (string, s
 	return grant.URL, grant.Filename, err
 }
 
-type planner struct {
-	Inputs
-	counts [3]atomic.Uint64
-}
-
-func (p *planner) PlanImage(ctx context.Context, purpose, owner string) (string, time.Time, time.Time, error) {
-	var kind string
-	var index int
-	switch purpose {
-	case "avatar":
-		kind = "avatar"
-	case "group-cover":
-		kind = "group"
-		index = 1
-	case "video-cover":
-		kind = "video"
-		index = 2
-	default:
-		return "", time.Time{}, time.Time{}, errors.New("unknown image purpose")
+func (p Inputs) IssueImage(ctx context.Context, ticket media.ImageTicket) (string, error) {
+	for _, item := range []struct{ prefix, kind string }{{"avatar-", "avatar"}, {"video-cover-", "video"}, {"feed-group-cover-", "group"}} {
+		if raw, ok := strings.CutPrefix(ticket.AssetName, item.prefix); ok {
+			before, _, _ := strings.Cut(raw, "-")
+			url, received, err := p.sign(ctx, item.kind, before, ticket.AssetName)
+			if err == nil && received != ticket.AssetName {
+				return "", errors.New("unexpected provider name")
+			}
+			return url, err
+		}
 	}
-	name := kind + "-" + owner
-	if n := p.counts[index].Add(1); n > 1 {
-		name += "~" + strconv.FormatUint(n, 10)
-	}
-	now := time.Now().UTC()
-	return name, now, now.Add(10 * time.Minute), ctx.Err()
-}
-func (p *planner) SignImage(ctx context.Context, name string, _ time.Time) (string, error) {
-	base, _, _ := strings.Cut(name, "~")
-	kind, owner, ok := strings.Cut(base, "-")
-	if !ok {
-		return "", errors.New("invalid fixture name")
-	}
-	url, received, err := p.sign(ctx, kind, owner, name)
-	if err == nil && received != name {
-		return "", errors.New("unexpected provider name")
-	}
-	return url, err
+	return "", errors.New("unknown test subject")
 }

@@ -101,3 +101,11 @@ func RegisterCommunitySetup(sink SetupSink) error {
 func BindCommunitySource(db Database) (result api.CommunitySource, err error) {
 	return store.Store{DB: db}, nil
 }
+
+func RegisterPublicAuthorSetup(sink SetupSink) error {
+	return sink.AddSetup(Setup{ID: "profiles-public-author-v1", Version: 1, Statements: store.PublicAuthorSchema()})
+}
+
+func BindPublicAuthorSource(db Database) (result api.PublicAuthorSource, err error) {
+	return store.Store{DB: db}, nil
+}

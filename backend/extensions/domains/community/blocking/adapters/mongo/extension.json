@@ -148,6 +148,45 @@
           "from": "reader"
         }
       ]
+    },
+    {
+      "id": "domains.blocking.adapter.mongo.incoming-source",
+      "register": "BindIncoming",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "blocking.incoming-source",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.blocking.adapter.mongo.incoming-setup",
+      "register": "RegisterIncoming",
+      "contributes": [
+        {
+          "slot": "mongo.setup",
+          "major": 1,
+          "ids": [
+            "blocking-incoming-v1"
+          ],
+          "to": "in.Setups"
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Exports"
+        }
+      ]
     }
   ]
 }

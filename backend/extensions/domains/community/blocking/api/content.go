@@ -10,6 +10,7 @@ type RuleSet = struct {
 	Expressions []*string
 }
 type ContentPolicy interface {
+	CompileContentText(RuleSet) (func(author, text *string) (visible bool, err error), error)
 	ForHint(context.Context, int64, string) (RuleSet, error)
 	ForSession(context.Context, string, string) (RuleSet, error)
 }

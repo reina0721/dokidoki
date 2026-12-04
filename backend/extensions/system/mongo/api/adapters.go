@@ -48,3 +48,8 @@ func (Adapters) EnsureReadProjection(ctx context.Context, db *mongo.Database, na
 func (Adapters) EnsureBooleanReadProjection(ctx context.Context, db *mongo.Database, name, source, field string, value bool, fields ...string) error {
 	return projections.EnsureBool(ctx, db, name, source, field, value, fields...)
 }
+
+// EnsureStringReadProjection restricts a versioned export to one owner-defined category.
+func (Adapters) EnsureStringReadProjection(ctx context.Context, db *mongo.Database, name, source, field, value string, fields ...string) error {
+	return projections.EnsureString(ctx, db, name, source, field, value, fields...)
+}

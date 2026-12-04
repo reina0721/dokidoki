@@ -310,6 +310,45 @@
           "to": "db"
         }
       ]
+    },
+    {
+      "id": "domains.profiles.adapter.mongo.public-author-setup",
+      "register": "RegisterPublicAuthorSetup",
+      "requires": [
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Indexes"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "mongo.setup",
+          "major": 1,
+          "ids": [
+            "profiles.public-author-v1"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.adapter.mongo.public-author-source",
+      "register": "BindPublicAuthorSource",
+      "provides": [
+        {
+          "name": "profiles.public-author-source",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ]
     }
   ]
 }

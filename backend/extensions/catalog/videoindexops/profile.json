@@ -2,8 +2,8 @@
   "format": 1,
   "id": "videoindexops",
   "selected": [
-    "domains.videos.index-intents",
-    "domains.videos.index-inventory",
+    "domains.videos.adapter.mongo.index-intents",
+    "domains.videos.adapter.mongo.index-inventory",
     "domains.videos.index-ops",
     "system.config.source",
     "system.mongo.pool"

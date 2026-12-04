@@ -3,7 +3,7 @@ package nativeidentity_test
 import (
 	"testing"
 
-	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history"
+	history "github.com/reina0721/dokidoki/backend/extensions/domains/library/history/adapters/mongo"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/api"
 )
 

@@ -1,6 +1,7 @@
 package assets_test
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -26,12 +27,11 @@ func (u *units) Add(v host.Unit) error { *u = append(*u, v); return nil }
 
 type signer struct{ url string }
 
-func (s signer) PlanImage(context.Context, string, string) (string, time.Time, time.Time, error) {
-	now := time.Now().Truncate(time.Millisecond)
-	return "group-file", now, now.Add(time.Hour), nil
-}
-func (s signer) SignImage(ctx context.Context, name string, expiry time.Time) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.url+"/"+name, nil)
+type instant struct{}
+
+func (instant) Now() time.Time { return time.Unix(42, 0) }
+func (s signer) IssueImage(ctx context.Context, ticket media.ImageTicket) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.url+"/"+ticket.AssetName, nil)
 	if err != nil {
 		return "", err
 	}
@@ -76,7 +76,7 @@ func TestGroupCoverCommitsBeforeSigningAndJoinsSlotMutations(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer witness.Close()
-	const filename = "group-file"
+	const filename = "feed-group-cover-owner-00000000000000000000000000000000-42000"
 	id := media.Fingerprint(filename)
 	var calls atomic.Int32
 	peer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -89,7 +89,7 @@ func TestGroupCoverCommitsBeforeSigningAndJoinsSlotMutations(t *testing.T) {
 		w.WriteHeader(http.StatusCreated)
 	}))
 	defer peer.Close()
-	covers, err := assets.BindCovers(assets.ImageInputs{Journal: store.Journal, Adapter: signer{peer.URL}})
+	covers, err := assets.BindCovers(assets.ImageInputs{Journal: store.Journal, Adapter: signer{peer.URL}, Clock: instant{}, Random: bytes.NewReader(make([]byte, 32))})
 	if err != nil {
 		t.Fatal(err)
 	}

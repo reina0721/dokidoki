@@ -16,12 +16,13 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(g.Units) != 31 {
+	if len(g.Units) != 32 {
 		t.Fatalf("unexpected maintenance selection %d", len(g.Units))
 	}
 	const runner = "system.maintenance.repair-runner"
 	const checkpoints = "system.maintenance.adapter.mongo.checkpoints"
 	for _, edge := range []struct{ consumer, port, provider string }{
+		{"domains.assets.inventory", "assets.inventory-facts@1", "domains.assets.adapter.mongo.inventory"},
 		{"system.maintenance.run", "maintenance.repair-runner@1", runner},
 		{"system.maintenance.run", "time.clock@1", "system.primitives.clock"},
 		{runner, "maintenance.checkpoints@1", checkpoints},

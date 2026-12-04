@@ -14,13 +14,27 @@
       "requires": [
         {
           "to": "in.Adapter",
-          "name": "images.planned",
+          "name": "media.image-upload",
           "range": "1.0"
         },
         {
           "to": "in.Journal",
           "name": "assets.journal",
           "range": "1.0"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "to": "in.Clock",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "to": "in.Random",
+          "optional": true,
+          "fallback": "empty"
         }
       ],
       "provides": [
@@ -37,13 +51,27 @@
       "requires": [
         {
           "to": "in.Adapter",
-          "name": "images.planned",
+          "name": "media.image-upload",
           "range": "1.0"
         },
         {
           "to": "in.Journal",
           "name": "assets.journal",
           "range": "1.0"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "to": "in.Clock",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "to": "in.Random",
+          "optional": true,
+          "fallback": "empty"
         }
       ],
       "provides": [
@@ -63,11 +91,6 @@
       "id": "domains.assets.streams",
       "register": "BindStreams",
       "requires": [
-        {
-          "name": "media.resumable-upload",
-          "range": "1.0",
-          "to": "in.Adapter"
-        },
         {
           "name": "assets.journal",
           "range": "1.0",
@@ -91,8 +114,44 @@
       "provides": [
         {
           "name": "assets.video-stream",
-          "version": "1.0.0",
+          "version": "2.0.0",
           "from": "stream"
+        }
+      ]
+    },
+    {
+      "id": "domains.assets.inventory",
+      "register": "RegisterReport",
+      "requires": [
+        {
+          "name": "assets.inventory-facts",
+          "range": "1.0",
+          "to": "in.Facts"
+        },
+        {
+          "name": "assets.uses-profiles",
+          "range": "1.0",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "assets.uses-feedgroups",
+          "range": "1.0",
+          "to": "in.Groups"
+        },
+        {
+          "name": "assets.uses-videos",
+          "range": "1.0",
+          "to": "in.Videos"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Reports",
+          "slot": "maintenance.retention",
+          "major": 1,
+          "ids": [
+            "assets"
+          ]
         }
       ]
     }

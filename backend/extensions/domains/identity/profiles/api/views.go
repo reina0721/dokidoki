@@ -70,3 +70,6 @@ type UploaderCheck interface {
 type RoleIdentitySource interface{ RoleIdentitySourceV1() string }
 
 type CommunitySource interface{ CommunityProfileSourceV1() string }
+
+// PublicAuthorSource identifies the versioned author fields readable by discussion pages.
+type PublicAuthorSource interface{ PublicAuthorSourceV1() string }

@@ -1,0 +1,122 @@
+{
+  "format": 2,
+  "id": "domains.history.adapter.mongo",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.history.adapter.mongo.setup",
+      "register": "RegisterSetups",
+      "contributes": [
+        {
+          "slot": "mongo.setup",
+          "major": 1,
+          "ids": [
+            "history"
+          ],
+          "to": "in.Setups"
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Indexes"
+        }
+      ]
+    },
+    {
+      "id": "domains.history.adapter.mongo.index-inspections",
+      "register": "RegisterIndexInspections",
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "history"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.maintenance-reader",
+          "range": "1.0",
+          "to": "in.Reader"
+        }
+      ]
+    },
+    {
+      "id": "domains.history.adapter.mongo.writer",
+      "register": "BindWriter",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Documents"
+        },
+        {
+          "name": "transaction.boundary",
+          "range": "1.0",
+          "to": "in.Boundary"
+        }
+      ],
+      "provides": [
+        {
+          "name": "history.writer",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.history.adapter.mongo.filter",
+      "register": "BindFilter",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "videos.history-source",
+          "range": "1.0",
+          "to": "in.Videos"
+        },
+        {
+          "name": "profiles.community-source",
+          "range": "1.0",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "telemetry.observe",
+          "range": "1.0",
+          "to": "in.Observer",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Documents"
+        }
+      ],
+      "provides": [
+        {
+          "name": "history.search",
+          "version": "1.0.0",
+          "from": "query"
+        }
+      ]
+    }
+  ]
+}

@@ -4,6 +4,7 @@ package watch
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/api"
 	"hash/maphash"
 	"strconv"
 	"strings"
@@ -14,11 +15,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 )
 
-type Observation struct {
-	UUID       string
-	UID, Video int64
-	At         time.Time
-}
+type Observation = api.Observation
 type Storage interface {
 	Write(context.Context, Observation) error
 	Shared(context.Context, Observation, func() bool) (bool, error)
@@ -39,11 +36,6 @@ type key struct {
 	uid, video, start, end int64
 }
 
-func (o Observation) Window() (int64, int64) {
-	at := o.At
-	start := time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, at.Location())
-	return start.UnixMilli(), start.AddDate(0, 0, 1).UnixMilli()
-}
 func day(o Observation) (key, bool) {
 	start, end := o.Window()
 	k := key{o.UUID, o.UID, o.Video, start, end}

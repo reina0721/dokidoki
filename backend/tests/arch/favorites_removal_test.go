@@ -80,11 +80,11 @@ func checkRemovalProfile(f *archiveFixture, id string, selected []string, favori
 	for unit, expected := range map[string]bool{
 		"domains.favorites.http": favorites, "domains.favorites.adapter.mongo.setup": favorites, "domains.matrixextra.http": extra,
 		"domains.greeting.http": true, "domains.profiles.http": true, "domains.accounts.http": true,
-		"domains.history.http": true, "domains.history.setup": true, "domains.history.filter": true, "domains.history.filter-http": true,
+		"domains.history.http": true, "domains.history.adapter.mongo.setup": true, "domains.history.adapter.mongo.filter": true, "domains.history.filter-http": true,
 		"domains.favorites.adapter.mongo.repository": favorites, "domains.tags.projections": false,
 		"domains.tags.adapter.mongo.block-documents": true, "domains.profiles.adapter.mongo.community-source": true, "domains.profiles.adapter.mongo.community-setup": true,
 		"domains.videos.read-http": false, "domains.videos.management-http": false, "domains.videos.transfers": false,
-		"domains.videos.setup": false, "domains.tags.setup": false, "domains.comments.setup": false, "domains.votes.setup": false,
+		"domains.videos.adapter.mongo.setup": false, "domains.tags.adapter.mongo.setup": false, "domains.comments.adapter.mongo.setup": false, "domains.votes.adapter.mongo.setup": false,
 	} {
 		if slices.Contains(plan.Invoked, unit) != expected {
 			f.t.Fatalf("%s: factory %s invocation must be %t", id, unit, expected)
@@ -215,7 +215,7 @@ func TestFavoritesPhysicalRemoval(t *testing.T) {
 	// The block list still uses the tag owner’s narrow document reader.
 	thin := slices.DeleteFunc(slices.Clone(full.Selected), func(id string) bool {
 		switch id {
-		case "domains.tags.adapter.mongo.block-documents":
+		case "domains.tags.adapter.mongo.block-documents", "domains.videos.adapter.mongo.history-source", "domains.videos.adapter.mongo.history-setup":
 			return false
 		case "domains.assets.avatars", "domains.assets.covers", "domains.assets.streams", "domains.avatars.http", "domains.feed.http", "domains.feed.adapter.mongo.read", "domains.feedgroups.http", "domains.stagingsecrets.http":
 			return true

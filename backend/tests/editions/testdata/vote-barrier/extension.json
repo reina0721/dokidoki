@@ -1,0 +1,8 @@
+{
+  "format":2,"id":"system.votebarrier","version":"1.0.0","spi":{"major":1,"minMinor":0,"maxMinor":0},
+  "units":[{
+    "id":"system.votebarrier.lock","register":"Bind","load":"Load","loadMode":"section","settings":"in.Endpoint","config":["VOTE_TEST_BARRIER"],
+    "requires":[{"name":"accounts.session-lock","range":"1.0","to":"in.Lock"}],
+    "provides":[{"name":"votebarrier.session-lock","version":"1.0.0","from":"result"}]
+  }]
+}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"net/http"
 	"os"
 	"slices"
@@ -14,16 +15,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 )
-
-type PlannedImages interface {
-	PlanImage(context.Context, string, string) (string, time.Time, time.Time, error)
-	SignImage(context.Context, string, time.Time) (string, error)
-}
-type Request = struct{ Length, Metadata string }
-type Grant = struct{ Location string }
-type Stream interface {
-	Reserve(context.Context, Request) (Grant, error)
-}
 
 type Query = struct{ Keyword string }
 type Candidates = struct{ IDs []int64 }
@@ -71,31 +62,29 @@ func checkIndex(ctx context.Context, reader Search, writer Index) error {
 	return search()
 }
 
-func Register(out spi.UnitSink, c *http.Client, images PlannedImages, stream Stream, reader Search, writer Index) error {
+func Register(out spi.UnitSink, c *http.Client, images media.ImageIssuer, stream media.ResumableUpload, reader Search, writer Index) error {
 	return out.Add(host.Unit{ID: "integrations.protocolprobe.run", Start: func(ctx context.Context, _ host.ResourceScope, _ host.TaskScope) error {
 		if c.Timeout != 0 {
 			return errors.New("provider changed the client timeout")
 		}
 		base := os.Getenv("LOCAL_UPSTREAM")
 		mode := os.Getenv("MEDIA_SCENARIO")
+		open := stream.ForTUS(media.TUSCreation{Length: "8", Metadata: "name ZmlsZQ=="})
+		intent := media.UploadIntent{ReservationID: "protocol-probe", Owner: "17", Purpose: "video-stream"}
 		if mode == "untrusted-tls" {
-			if _, err := stream.Reserve(ctx, Request{Length: "8", Metadata: "name ZmlsZQ=="}); err == nil || !strings.Contains(err.Error(), "certificate") {
+			if _, err := open(ctx, intent); err == nil || !strings.Contains(err.Error(), "certificate") {
 				return fmt.Errorf("untrusted TLS: %w", err)
 			}
 			fmt.Println("observed", mode)
 			return nil
 		}
 		imageCtx, cancel := context.WithTimeout(ctx, timeout(mode))
-		id, issued, expires, err := images.PlanImage(imageCtx, "avatar", "17")
-		if err != nil || !strings.HasPrefix(id, "avatar-17-") || expires.Sub(issued) != 660*time.Second {
-			cancel()
-			return errors.New("unexpected planned avatar name or expiry")
-		}
-		url, imageErr := images.SignImage(imageCtx, id, expires)
+		ticket := media.ImageTicket{AssetName: fmt.Sprintf("avatar-17-%032x-%d", 17, time.Now().UnixMilli()), ExpiresAt: time.Now().UTC().Add(660 * time.Second)}
+		url, imageErr := images.IssueImage(imageCtx, ticket)
 		cancel()
 		streamCtx, cancel := context.WithTimeout(ctx, timeout(mode))
-		grant, streamErr := stream.Reserve(streamCtx, Request{Length: "8", Metadata: "name ZmlsZQ=="})
-		loc := grant.Location
+		grant, streamErr := open(streamCtx, intent)
+		loc := grant.Destination
 		cancel()
 		switch mode {
 		case "success":

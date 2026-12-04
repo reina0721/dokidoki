@@ -49,6 +49,24 @@
           ]
         }
       ]
+    },
+    {
+      "id": "domains.assets.adapter.sqlite.inventory",
+      "register": "BindInventory",
+      "requires": [
+        {
+          "to": "db",
+          "name": "sqlite.database",
+          "range": "1.0"
+        }
+      ],
+      "provides": [
+        {
+          "from": "result",
+          "name": "assets.inventory-facts",
+          "version": "1.0.0"
+        }
+      ]
     }
   ]
 }

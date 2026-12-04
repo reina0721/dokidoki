@@ -1,0 +1,110 @@
+{
+  "format": 2,
+  "id": "domains.history.adapter.sqlite",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.history.adapter.sqlite.setup",
+      "register": "RegisterSetups",
+      "contributes": [
+        {
+          "slot": "sqlite.setup",
+          "major": 1,
+          "ids": [
+            "history"
+          ],
+          "to": "sink"
+        }
+      ]
+    },
+    {
+      "id": "domains.history.adapter.sqlite.index-inspections",
+      "register": "RegisterIndexInspections",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "in.Database"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "history"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    },
+    {
+      "id": "domains.history.adapter.sqlite.writer",
+      "register": "BindWriter",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "transaction.boundary",
+          "range": "1.0",
+          "to": "in.Boundary"
+        }
+      ],
+      "provides": [
+        {
+          "name": "history.writer",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.history.adapter.sqlite.filter",
+      "register": "BindFilter",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "videos.history-source",
+          "range": "1.0",
+          "to": "in.Videos"
+        },
+        {
+          "name": "profiles.community-source",
+          "range": "1.0",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "telemetry.observe",
+          "range": "1.0",
+          "to": "in.Observer",
+          "optional": true,
+          "fallback": "empty"
+        }
+      ],
+      "provides": [
+        {
+          "name": "history.search",
+          "version": "1.0.0",
+          "from": "query"
+        }
+      ]
+    }
+  ]
+}

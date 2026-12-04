@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/tests/editions/testdata/communityfacts"
+	"github.com/reina0721/dokidoki/backend/tests/editions/testdata/libraryfacts"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -19,6 +20,7 @@ import (
 
 type fact struct{ Object, Outcome string }
 type observation struct {
+	Library                            libraryfacts.State
 	Community                          communityfacts.State
 	Facts                              []fact
 	UID, Counter, ClaimUID, Issuer     int64
@@ -66,6 +68,7 @@ func TestIdentityWitness(t *testing.T) {
 	dec := json.NewDecoder(os.Stdin)
 	for {
 		var a struct {
+			Library               *libraryfacts.Request
 			Community             *communityfacts.Request
 			Action, Email, Invite string
 			Paths                 []string
@@ -74,6 +77,12 @@ func TestIdentityWitness(t *testing.T) {
 			return
 		} else if err != nil {
 			t.Fatal(err)
+		}
+		if a.Library != nil {
+			if err := enc.Encode(observation{Library: libraryMongo(t, db, *a.Library)}); err != nil {
+				t.Fatal(err)
+			}
+			continue
 		}
 		if a.Community != nil {
 			if err := enc.Encode(observation{Community: communityMongo(t, db, *a.Community)}); err != nil {

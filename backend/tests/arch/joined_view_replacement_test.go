@@ -45,7 +45,7 @@ func joinedViewReplacement(t *testing.T, model string) {
 			if model == "profile" {
 				selected = append(selected, "domains.profiles.adapter.mongo.composite", "domains.accounts.adapter.mongo.profile-source", "domains.accounts.adapter.mongo.read-exports", "domains.invitations.adapter.mongo.records", "domains.invitations.adapter.mongo.read-exports")
 			} else {
-				selected = append(selected, "domains.videos.read", "domains.blocking.content-policy", "domains.blocking.adapter.mongo.rules")
+				selected = append(selected, "domains.videos.adapter.mongo.read", "domains.blocking.content-policy", "domains.blocking.adapter.mongo.rules")
 			}
 		}
 		slices.Sort(selected)

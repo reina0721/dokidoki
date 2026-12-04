@@ -71,3 +71,13 @@ func RegisterCommunitySetup(in ExportInputs) error {
 func BindCommunitySource(db Database) (result api.CommunitySource, err error) {
 	return store.SenderFacts{Database: db}, nil
 }
+
+func RegisterPublicAuthorSetup(in ExportInputs) error {
+	return in.Setups.AddSetup(Setup{ID: "profiles.public-author-v1", Order: 22, Suborder: 1, Ensure: func(ctx context.Context, db *driver.Database) error {
+		return store.EnsurePublicAuthor(ctx, db, in.Indexes)
+	}})
+}
+
+func BindPublicAuthorSource(db Database) (result api.PublicAuthorSource, err error) {
+	return store.SenderFacts{Database: db}, nil
+}

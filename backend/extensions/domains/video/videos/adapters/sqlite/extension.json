@@ -39,6 +39,102 @@
           "to": "db"
         }
       ]
+    },
+    {
+      "id": "domains.videos.adapter.sqlite.history-setup",
+      "register": "RegisterHistorySetup",
+      "contributes": [
+        {
+          "slot": "sqlite.setup",
+          "major": 1,
+          "ids": [
+            "videos-history-v1"
+          ],
+          "to": "sink"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.adapter.sqlite.history-source",
+      "register": "BindHistorySource",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "videos.history-source",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.adapter.sqlite.subject",
+      "register": "RegisterSubject",
+      "provides": [
+        {
+          "name": "videos.posting-author",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ],
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "database"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.adapter.sqlite.posting-setup",
+      "register": "RegisterPostingSetup",
+      "contributes": [
+        {
+          "slot": "sqlite.setup",
+          "major": 1,
+          "ids": [
+            "videos-posting-v1"
+          ],
+          "to": "sink"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.adapter.sqlite.asset-uses",
+      "register": "BindAssetInspection",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "assets.uses-videos",
+          "version": "1.0.0",
+          "from": "reader"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.adapter.sqlite.inventory-setup",
+      "register": "RegisterInventorySetup",
+      "contributes": [
+        {
+          "slot": "sqlite.setup",
+          "major": 1,
+          "ids": [
+            "videos-inventory-v1"
+          ],
+          "to": "sink"
+        }
+      ]
     }
   ]
 }
