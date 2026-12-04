@@ -46,7 +46,7 @@ type InvitationIssuer interface {
 }
 
 // Credentials carries the values on which the credential compare-and-swap depends.
-// The BSON document and its storage tags are private to the account store.
+// The account store owns the persisted representation.
 type Credentials struct {
 	UUID                             string   `json:"-"`
 	UID                              *int64   `json:"-"`

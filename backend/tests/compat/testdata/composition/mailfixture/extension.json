@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "id": "integrations.smtpfixture",
+  "id": "integrations.mailfixture",
   "version": "1.0.0",
   "spi": {
     "major": 1,
@@ -9,7 +9,7 @@
   },
   "units": [
     {
-      "id": "integrations.smtpfixture.delivery",
+      "id": "integrations.mailfixture.delivery",
       "register": "Register",
       "provides": [
         {

@@ -1,4 +1,4 @@
-package smtpfixture
+package mailfixture
 
 import (
 	"context"

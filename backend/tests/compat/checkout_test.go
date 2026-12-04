@@ -120,7 +120,7 @@ func prepareCheckout(dir string) error {
 	if err = testcheckout.Copy(filepath.Join(extensions, "domains", "site", "contextfixture"), filepath.Join(fixture, "contextfixture")); err != nil {
 		return err
 	}
-	if err = testcheckout.Copy(filepath.Join(extensions, "integrations", "smtpfixture"), filepath.Join(fixture, "smtpfixture")); err != nil {
+	if err = testcheckout.Copy(filepath.Join(extensions, "integrations", "mailfixture"), filepath.Join(fixture, "mailfixture")); err != nil {
 		return err
 	}
 	for _, item := range []struct{ from, to, id, field, symbol string }{
@@ -183,7 +183,7 @@ func prepareCheckout(dir string) error {
 		if index < 0 {
 			return errors.New("site profile omits native SMTP")
 		}
-		p.Selected[index] = "integrations.smtpfixture.delivery"
+		p.Selected[index] = "integrations.mailfixture.delivery"
 		p.Selected = append(p.Selected, testUnit)
 		slices.Reverse(p.Selected)
 		return nil
