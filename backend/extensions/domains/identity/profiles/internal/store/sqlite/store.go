@@ -69,7 +69,7 @@ func (s Store) Seed(ctx context.Context, uuid string, uid int64, name string, ni
 	if err != nil {
 		return err
 	}
-	info := profile.Fields{"_id": newID(), "UUID": uuid, "uid": uid, "username": name, "label": []any{}, "userLinkedAccounts": []any{}, "isUpdatedAfterReview": true, "editDateTime": created, "createDateTime": created, "__v": 0}
+	info := profile.Fields{"_publicDetailRevision": int64(1), "_id": newID(), "UUID": uuid, "uid": uid, "username": name, "label": []any{}, "userLinkedAccounts": []any{}, "isUpdatedAfterReview": true, "editDateTime": created, "createDateTime": created, "__v": 0}
 	if nick != nil {
 		info["userNickname"] = *nick
 	}
@@ -78,6 +78,9 @@ func (s Store) Seed(ctx context.Context, uuid string, uid int64, name string, ni
 		return err
 	}
 	if _, err := run.ExecContext(ctx, "INSERT INTO profiles(uuid,uid,username,doc_json) VALUES(?,?,?,?)", uuid, uid, name, string(data)); err != nil {
+		return err
+	}
+	if err = recordAliases(ctx, run, uuid, true, nil); err != nil {
 		return err
 	}
 	opts := profile.Fields{"_id": newID(), "UUID": uuid, "uid": uid, "userPrivaryVisibilitiesSetting": []any{}, "userLinkedAccountsVisibilitiesSetting": []any{}, "editDateTime": created, "createDateTime": created, "__v": 0}
@@ -268,6 +271,16 @@ func (s Store) mutate(ctx context.Context, uuid string, uid int64, patch profile
 			}
 		}
 		maps.Copy(saved, patch)
+		if !settings {
+			var revision int64
+			if current, ok := saved["_publicDetailRevision"].(json.Number); ok {
+				revision, err = current.Int64()
+				if err != nil {
+					return err
+				}
+			}
+			saved["_publicDetailRevision"] = revision + 1
+		}
 		data, err := json.Marshal(saved)
 		if err != nil {
 			return err
@@ -277,11 +290,15 @@ func (s Store) mutate(ctx context.Context, uuid string, uid int64, patch profile
 		} else {
 			_, err = run.ExecContext(tx, "INSERT INTO profiles(uuid,uid,username,doc_json,revision) VALUES(?,?,?,?,1) ON CONFLICT(uid) DO UPDATE SET username=excluded.username,doc_json=excluded.doc_json,revision=profiles.revision+1", uuid, uid, saved["username"], string(data))
 		}
+		if err == nil && !settings {
+			return recordAliases(tx, run, uuid, missing, patch)
+		}
 		return markUnique(err)
 	})
 	if err != nil {
 		return nil, err
 	}
+	delete(saved, "_publicDetailRevision")
 	return saved, nil
 }
 func (s Store) write(ctx context.Context, uuid string, uid int64, patch profile.Fields) (profile.Fields, error) {

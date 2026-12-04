@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/internal/catalog"
 	_ "modernc.org/sqlite"
@@ -59,7 +60,7 @@ func TestSQLiteTagsMigrateBlockSourceAndRollBackDuplicateNamesAndCounter(t *test
 	}
 	ctx := t.Context()
 	h := catalogDB{db}
-	repo := catalog.Repository{Raw: Store{DB: h, Tx: h}, Snapshots: catalog.Snapshots{}}
+	repo := catalog.Repository{Raw: Store{DB: h, Tx: h}, Snapshots: catalog.Snapshots{IDs: testIDs(t)}}
 	old, err := repo.Search(ctx, "^先$")
 	if err != nil || len(old) != 1 || old[0].TagID != 50 || old[0].TagNameList[0].ID != "" || old[0].TagNameList[0].TagName[0].IsDefault == nil || *old[0].TagNameList[0].TagName[0].IsDefault {
 		t.Fatal(old, err)
@@ -122,4 +123,13 @@ func TestSQLiteTagsMigrateBlockSourceAndRollBackDuplicateNamesAndCounter(t *test
 	if _, err = submit("never"); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("missing counter inserted a tag", err)
 	}
+}
+
+func testIDs(t *testing.T) entropy.EmbeddedIDs {
+	t.Helper()
+	s, e := entropy.NewEmbeddedSequence(nil, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	return s
 }

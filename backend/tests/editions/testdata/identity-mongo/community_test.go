@@ -26,7 +26,7 @@ func communityMongo(t *testing.T, db *mongo.Database, a communityfacts.Request) 
 		}
 	}
 	switch a.Op {
-	case "seed":
+	case "seed", "seed-identities":
 		insert("rbac-roles", bson.M{"roleUuid": "community-role", "roleName": "community", "apiPathPermissions": a.Paths})
 		for i, name := range []string{"reader", "orphan", "second", "guest"} {
 			insert("user-auths", bson.M{"UUID": name, "uid": i + 1, "token": "session-" + name, "roles": bson.A{"community"}, "email": name + "@example.test", "emailLowerCase": name + "@example.test"})
@@ -35,6 +35,9 @@ func communityMongo(t *testing.T, db *mongo.Database, a communityfacts.Request) 
 			}
 		}
 		insert("user-settings", bson.M{"UUID": "reader", "uid": 1})
+		if a.Op == "seed-identities" {
+			break
+		}
 		insert("video-tags", bson.M{"_id": "tag-row", "tagId": 3, "tagName": "topic"})
 		for _, v := range []struct {
 			key     int

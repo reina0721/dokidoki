@@ -47,15 +47,19 @@ func LoadIndexOps(ctx context.Context, section config.Section) (IndexOpsSettings
 }
 
 type IndexOpsInputs struct {
-	Units        spi.UnitSink
-	Settings     IndexOpsSettings
-	IndexIntents IndexOperator
-	Inventory    IndexInventory
+	RestrictToReader func()
+	Units            spi.UnitSink
+	Settings         IndexOpsSettings
+	IndexIntents     IndexOperator
+	Inventory        IndexInventory
 }
 
 func BindIndexOps(in IndexOpsInputs) error {
 	if in.IndexIntents == nil || in.Inventory == nil {
 		return errors.New("video index operator dependencies unavailable")
+	}
+	if (in.Settings.Action == "status" || in.Settings.Action == "manual") && in.RestrictToReader != nil {
+		in.RestrictToReader()
 	}
 	unit, err := indexworker.Ops(in.Settings, in.IndexIntents, in.Inventory, os.Stdout)
 	if err != nil {

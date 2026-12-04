@@ -2,6 +2,8 @@ package editions_test
 
 import (
 	"bytes"
+	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -14,19 +16,27 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 type libraryMediaPeer struct {
-	server   *httptest.Server
-	mu       sync.Mutex
-	images   map[string][]byte
-	stream   []byte
-	declared int
+	secret  string
+	expires int64
+	server  *httptest.Server
+	mu      sync.Mutex
+	images  map[string][]byte
+	streams map[string]*testVideoUpload
+}
+
+type testVideoUpload struct {
+	data []byte
+	size int
+	id   string
 }
 
 func newLibraryMediaPeer(t *testing.T) *libraryMediaPeer {
 	t.Helper()
-	p := &libraryMediaPeer{images: map[string][]byte{}}
+	p := &libraryMediaPeer{secret: rand.Text(), expires: time.Now().Add(time.Hour).Unix(), images: map[string][]byte{}, streams: map[string]*testVideoUpload{}}
 	p.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p.mu.Lock()
 		defer p.mu.Unlock()
@@ -44,7 +54,7 @@ func newLibraryMediaPeer(t *testing.T) *libraryMediaPeer {
 				return
 			}
 			p.images[id] = nil
-			fmt.Fprintf(w, `{"success":true,"result":{"uploadURL":%q}}`, p.server.URL+"/images/"+id)
+			fmt.Fprintf(w, `{"success":true,"result":{"uploadURL":%q}}`, p.grant("/images/"+id))
 		case r.URL.Path == "/stream" && r.Method == "POST":
 			if !grant() || r.Header.Get("Tus-Resumable") != "1.0.0" {
 				http.Error(w, "invalid stream grant", 400)
@@ -55,12 +65,15 @@ func newLibraryMediaPeer(t *testing.T) *libraryMediaPeer {
 				http.Error(w, "bad length", 400)
 				return
 			}
-			p.declared = n
-			p.stream = nil
-			w.Header().Set("Location", p.server.URL+"/direct/video")
+			id := strconv.Itoa(len(p.streams) + 1)
+			path := "/direct/video/" + id
+			p.streams[path] = &testVideoUpload{size: n, id: "fixture-stream-" + id}
+			w.Header().Set("Location", p.grant(path))
 			w.WriteHeader(201)
 		case r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "":
 			http.Error(w, "credentials sent to data endpoint", 403)
+		case (strings.HasPrefix(r.URL.Path, "/images/") || strings.HasPrefix(r.URL.Path, "/direct/video/")) && (!hmac.Equal([]byte(r.URL.Query().Get("sig")), []byte(p.signature(r.URL.Path))) || r.URL.Query().Get("exp") != strconv.FormatInt(p.expires, 10) || time.Now().Unix() > p.expires):
+			http.Error(w, "invalid data signature", 403)
 		case strings.HasPrefix(r.URL.Path, "/images/") && r.Method == "POST":
 			key := strings.TrimPrefix(r.URL.Path, "/images/")
 			old, ok := p.images[key]
@@ -81,10 +94,15 @@ func newLibraryMediaPeer(t *testing.T) *libraryMediaPeer {
 			}
 			p.images[key] = b
 			fmt.Fprintf(w, `{"size":%d,"sha256":"%x"}`, len(b), sha256.Sum256(b))
-		case r.URL.Path == "/direct/video":
+		case strings.HasPrefix(r.URL.Path, "/direct/video/"):
+			stream, ok := p.streams[r.URL.Path]
+			if !ok {
+				w.WriteHeader(404)
+				return
+			}
 			w.Header().Set("Tus-Resumable", "1.0.0")
-			w.Header().Set("Upload-Offset", strconv.Itoa(len(p.stream)))
-			if p.declared == 0 {
+			w.Header().Set("Upload-Offset", strconv.Itoa(len(stream.data)))
+			if stream.size == 0 {
 				w.WriteHeader(404)
 				return
 			}
@@ -92,20 +110,20 @@ func newLibraryMediaPeer(t *testing.T) *libraryMediaPeer {
 				w.WriteHeader(200)
 				return
 			}
-			if r.Method != "PATCH" || r.Header.Get("Upload-Offset") != strconv.Itoa(len(p.stream)) {
+			if r.Method != "PATCH" || r.Header.Get("Upload-Offset") != strconv.Itoa(len(stream.data)) {
 				w.WriteHeader(409)
 				return
 			}
 			data, err := io.ReadAll(r.Body)
-			if err != nil || len(p.stream)+len(data) > p.declared {
+			if err != nil || len(stream.data)+len(data) > stream.size {
 				w.WriteHeader(400)
 				return
 			}
-			p.stream = append(p.stream, data...)
-			w.Header().Set("Upload-Offset", strconv.Itoa(len(p.stream)))
-			if len(p.stream) == p.declared {
-				w.Header().Set("Stream-Media-ID", "fixture-stream")
-				w.Header().Set("X-Content-SHA256", fmt.Sprintf("%x", sha256.Sum256(p.stream)))
+			stream.data = append(stream.data, data...)
+			w.Header().Set("Upload-Offset", strconv.Itoa(len(stream.data)))
+			if len(stream.data) == stream.size {
+				w.Header().Set("Stream-Media-ID", stream.id)
+				w.Header().Set("X-Content-SHA256", fmt.Sprintf("%x", sha256.Sum256(stream.data)))
 			}
 			w.WriteHeader(204)
 		default:
@@ -115,10 +133,22 @@ func newLibraryMediaPeer(t *testing.T) *libraryMediaPeer {
 	t.Cleanup(p.server.Close)
 	return p
 }
+func (p *libraryMediaPeer) signature(path string) string {
+	mac := hmac.New(sha256.New, []byte(p.secret))
+	fmt.Fprintf(mac, "%s\n%d", path, p.expires)
+	return hex.EncodeToString(mac.Sum(nil))
+}
+func (p *libraryMediaPeer) grant(path string) string {
+	return p.server.URL + path + "?exp=" + strconv.FormatInt(p.expires, 10) + "&sig=" + p.signature(path)
+}
+
+type mediaEvidence struct{ Avatar, Cover, Stream string }
+
 func (p *libraryMediaPeer) env() []string {
 	return []string{"CF_IMAGES_ENDPOINT_URL=" + p.server.URL + "/sign", "CF_IMAGES_TOKEN=edition-media", "CF_STREAM_TUS_ENDPOINT_URL=" + p.server.URL + "/stream", "CF_STREAM_TOKEN=edition-media"}
 }
-func libraryMedia(t *testing.T, s librarySite, db identityDatabase, p *libraryMediaPeer) string {
+func libraryMedia(t *testing.T, s librarySite, db identityDatabase, p *libraryMediaPeer) mediaEvidence {
+	var assets mediaEvidence
 	t.Helper()
 	for _, tc := range []struct{ path, kind string }{{"/user/avatar/preUpload", "avatar"}, {"/video/cover/preUpload", "video-cover"}, {"/feed/getFeedGroupCoverUploadSignedUrl", "feed-group-cover"}} {
 		grant := s.call(t, true, "GET", tc.path, nil, "reader")
@@ -131,11 +161,14 @@ func libraryMedia(t *testing.T, s librarySite, db identityDatabase, p *libraryMe
 			key = value[string](t, out["fileName"])
 			url = value[string](t, out["signedUrl"])
 		}
+		if tc.kind == "video-cover" {
+			assets.Cover = key
+		}
 		prefix := tc.kind + "-1-"
 		if tc.kind == "feed-group-cover" {
 			prefix = "feed-group-cover-reader-"
 		}
-		if !strings.HasPrefix(key, prefix) || url != p.server.URL+"/images/"+key {
+		if !strings.HasPrefix(key, prefix) || url != p.grant("/images/"+key) {
 			t.Fatal("asset grant", key, url)
 		}
 		// A valid 1x1 PNG, uploaded as a client multipart file to the returned URL.
@@ -194,11 +227,31 @@ func libraryMedia(t *testing.T, s librarySite, db identityDatabase, p *libraryMe
 			}
 		}
 	}
-	data := []byte("resumable data from an independent client")
+	assets.Avatar = db.library("state").Avatar
+	assets.Stream = transferVideoBytes(t, s, p, []byte("resumable data from an independent client"))
+	return assets
+}
+func transferVideoBytes(t *testing.T, s librarySite, p *libraryMediaPeer, data []byte) string {
+	t.Helper()
 	status, h, raw, err := s.request(t.Context(), "POST", "/video/tus", nil, "reader", http.Header{"Upload-Length": {strconv.Itoa(len(data))}, "Upload-Metadata": {"filename dm90ZS5tcDQ="}})
 	loc := h.Get("Location")
-	if err != nil || status != 200 || string(raw) != "true" || loc != p.server.URL+"/direct/video" {
+	if err != nil || status != 200 || string(raw) != "true" || !strings.HasPrefix(loc, p.server.URL+"/direct/video/") {
 		t.Fatalf("TUS grant %d %q %q %v", status, raw, loc, err)
+	}
+	bad, err := http.NewRequestWithContext(t.Context(), "HEAD", loc, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := bad.URL.Query()
+	query.Set("sig", "invalid")
+	bad.URL.RawQuery = query.Encode()
+	denied, err := p.server.Client().Do(bad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	denied.Body.Close()
+	if denied.StatusCode != 403 {
+		t.Fatal("tampered data grant accepted", denied.StatusCode)
 	}
 	send := func(method string, off int, chunk []byte, want int) http.Header {
 		req, err := http.NewRequestWithContext(t.Context(), method, loc, bytes.NewReader(chunk))
@@ -228,8 +281,8 @@ func libraryMedia(t *testing.T, s librarySite, db identityDatabase, p *libraryMe
 		t.Fatal(a)
 	}
 	done := send("PATCH", 9, data[9:], 204)
-	if done.Get("Upload-Offset") != strconv.Itoa(len(data)) || done.Get("Stream-Media-ID") != "fixture-stream" || done.Get("X-Content-SHA256") != fmt.Sprintf("%x", sha256.Sum256(data)) {
+	if done.Get("Upload-Offset") != strconv.Itoa(len(data)) || !strings.HasPrefix(done.Get("Stream-Media-ID"), "fixture-stream-") || done.Get("X-Content-SHA256") != fmt.Sprintf("%x", sha256.Sum256(data)) {
 		t.Fatal(done)
 	}
-	return db.library("state").Avatar
+	return done.Get("Stream-Media-ID")
 }

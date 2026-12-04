@@ -110,6 +110,7 @@
     "system.mongo.readiness",
     "system.outboundhttp.client",
     "system.primitives.clock",
+    "system.primitives.embedded-ids",
     "system.primitives.random",
     "system.telemetry.logger"
   ]

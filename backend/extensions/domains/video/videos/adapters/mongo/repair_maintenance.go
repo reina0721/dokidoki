@@ -2,7 +2,7 @@ package mongo
 
 import (
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
-	native "github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/mongo/maintenance"
+	native "github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/store/mongo/maintenance"
 )
 
 type RepairSink interface{ AddRepair(port.Repair) error }

@@ -11,8 +11,8 @@ import (
 func (s Service) videoUploadData(in Input, now int64) (Submission, bool) {
 	parts := slices.Clone(in.Parts)
 	for i := range parts {
-		if parts[i].ObjectID == "" {
-			parts[i].ObjectID = s.NewPartID()
+		if parts[i].WireID == "" {
+			parts[i].WireID = s.NewPartID()
 		}
 	}
 	tags := make([]TagSnapshot, 0, len(in.Tags))

@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "id": "datamaintain",
+  "selected": [
+    "domains.assets.adapter.mongo.inventory",
+    "domains.assets.inventory",
+    "domains.feedgroups.adapter.mongo.asset-uses",
+    "domains.profiles.adapter.mongo.asset-uses",
+    "domains.videos.adapter.mongo.asset-uses",
+    "domains.videos.adapter.mongo.index-inspections",
+    "domains.videos.adapter.mongo.repair",
+    "domains.videos.adapter.mongo.retention",
+    "system.config.source",
+    "system.maintenance.adapter.mongo.checkpoints",
+    "system.maintenance.adapter.mongo.repair-step",
+    "system.maintenance.repair-runner",
+    "system.maintenance.run",
+    "system.mongo.maintenance-reader",
+    "system.mongo.pool",
+    "system.primitives.clock"
+  ]
+}

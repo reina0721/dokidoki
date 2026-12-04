@@ -18,7 +18,7 @@ func TestVideoRepairReleaseBoundaries(t *testing.T) {
 	}{
 		{videoindexworker.Catalog(), "domains.videos.index-worker", map[string]string{
 			"videos.index-claims@1": "domains.videos.adapter.mongo.index-intents", "video-search.projection@1": "integrations.elasticvideo.index",
-			"videos.index-inventory@1": "domains.videos.adapter.mongo.index-inventory", "videos.index-restorer@1": "domains.videos.adapter.mongo.index-restorer",
+			"videos.index-inventory@1": "domains.videos.adapter.mongo.index-inventory", "videos.index-restorer@1": "domains.videos.index-restorer",
 			"time.wait@1": "system.primitives.clock",
 		}},
 		{videoindexops.Catalog(), "domains.videos.index-ops", map[string]string{

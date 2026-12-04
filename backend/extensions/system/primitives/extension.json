@@ -2,22 +2,65 @@
   "format": 2,
   "id": "system.primitives",
   "version": "1.0.0",
-  "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
   "units": [
     {
       "id": "system.primitives.clock",
       "register": "BindClock",
       "provides": [
-        {"name": "time.wait", "version": "1.0.0", "from": "result.Wait"},
-        {"name": "time.clock", "version": "1.0.0", "from": "result.Clock"}
+        {
+          "name": "time.wait",
+          "version": "1.0.0",
+          "from": "result.Wait"
+        },
+        {
+          "name": "time.clock",
+          "version": "1.0.0",
+          "from": "result.Clock"
+        }
       ]
     },
     {
       "id": "system.primitives.random",
       "register": "BindRandom",
       "provides": [
-        {"name": "random.bytes", "version": "1.0.0", "from": "result.Bytes"},
-        {"name": "random.strings", "version": "1.0.0", "from": "result.Strings"}
+        {
+          "name": "random.bytes",
+          "version": "1.0.0",
+          "from": "result.Bytes"
+        },
+        {
+          "name": "random.strings",
+          "version": "1.0.0",
+          "from": "result.Strings"
+        }
+      ]
+    },
+    {
+      "id": "system.primitives.embedded-ids",
+      "register": "BindEmbeddedIDs",
+      "requires": [
+        {
+          "to": "in.Clock",
+          "name": "time.clock",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Random",
+          "name": "random.bytes",
+          "range": "1.0"
+        }
+      ],
+      "provides": [
+        {
+          "from": "result",
+          "name": "wire.embedded-ids",
+          "version": "1.0.0"
+        }
       ]
     }
   ]

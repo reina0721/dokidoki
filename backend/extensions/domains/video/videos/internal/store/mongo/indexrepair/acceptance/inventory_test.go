@@ -1,0 +1,245 @@
+package acceptance_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/indexworker"
+	"testing"
+	"time"
+
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/store/mongo/indexrepair"
+	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
+	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+	"go.mongodb.org/mongo-driver/v2/bson"
+)
+
+type interruptEnroll struct {
+	inner interface {
+		Enroll(context.Context, int64) error
+	}
+	remaining int
+}
+
+type barrierEnroll struct {
+	inner interface {
+		Enroll(context.Context, int64) error
+	}
+	entered chan<- struct{}
+	release <-chan struct{}
+}
+
+func (e barrierEnroll) Enroll(ctx context.Context, id int64) error {
+	e.entered <- struct{}{}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-e.release:
+		return e.inner.Enroll(ctx, id)
+	}
+}
+
+func TestConcurrentInventoryAdvancesOneCheckpoint(t *testing.T) {
+	ctx, db := mongotest.MongoDatabase(t, 8*time.Second)
+	a := mongoadapters.ForDatabase(db)
+	l := indexrepair.New(a, indexrepair.Defaults())
+	if _, err := db.Collection("videos").InsertOne(ctx, bson.M{"videoId": 91}); err != nil {
+		t.Fatal(err)
+	}
+	entered, release := make(chan struct{}, 2), make(chan struct{})
+	scan := indexrepair.Inventory{DB: a, Work: barrierEnroll{l, entered, release}}
+	type result struct {
+		p   indexworker.Page
+		err error
+	}
+	out := make(chan result, 2)
+	for range 2 {
+		go func() { p, err := scan.Page(ctx); out <- result{p, err} }()
+	}
+	for range 2 {
+		select {
+		case <-entered:
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+	close(release)
+	advanced := 0
+	for range 2 {
+		r := <-out
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+		if r.p.Advanced {
+			advanced++
+		}
+	}
+	p, err := scan.Progress(ctx)
+	if advanced != 1 || err != nil || p.Revision != 1 || p.Source != "removed-videos" {
+		t.Fatal(advanced, p, err)
+	}
+	if err := db.Collection(indexrepair.WorkCollection).FindOne(ctx, bson.M{"_id": 91, "generation": int64(1)}).Err(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestManualPagesAreBoundedAndRedactHistoricalReason(t *testing.T) {
+	ctx, db := mongotest.MongoDatabase(t, 6*time.Second)
+	a := mongoadapters.ForDatabase(db)
+	l := indexrepair.New(a, indexrepair.Defaults())
+	var docs []any
+	for id := int64(1); id <= 35; id++ {
+		docs = append(docs, bson.M{"_id": id, "generation": 4, "attempts": 2, "state": "manual", "reason": "untrusted-history-sentinel"})
+	}
+	if _, err := db.Collection(indexrepair.WorkCollection).InsertMany(ctx, docs); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[int64]bool{}
+	var after int64
+	for _, count := range []int{32, 3} {
+		var out bytes.Buffer
+		u, err := indexworker.Ops(indexworker.OpsSettings{Action: "manual", ID: after}, l, indexrepair.Inventory{DB: a, Work: l}, &out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = u.Start(ctx, nil, nil); err != nil || bytes.Contains(out.Bytes(), []byte("sentinel")) {
+			t.Fatal("unexpected output", err)
+		}
+		var r report
+		if err = json.Unmarshal(out.Bytes(), &r); err != nil || r.Manual == nil || len(r.Manual.Items) != count {
+			t.Fatal(r, err)
+		}
+		for _, i := range r.Manual.Items {
+			if i.Reason != "unknown" || seen[i.ID] || i.ID <= after || i.Attempts != 2 {
+				t.Fatal(i)
+			}
+			seen[i.ID] = true
+		}
+		after = r.Manual.NextAfter
+	}
+	if len(seen) != 35 || after != 0 {
+		t.Fatal(len(seen), after)
+	}
+}
+
+func (e *interruptEnroll) Enroll(ctx context.Context, id int64) error {
+	if e.remaining == 0 {
+		return errors.New("interrupted page")
+	}
+	e.remaining--
+	return e.inner.Enroll(ctx, id)
+}
+
+func TestInventoryPersistsBoundedPagesAndCatchesOldWriters(t *testing.T) {
+	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
+	handle := mongoadapters.ForDatabase(db)
+	l := indexrepair.New(handle, indexrepair.Defaults())
+	scan := indexrepair.Inventory{DB: handle, Work: l}
+	var out bytes.Buffer
+	unit, err := indexworker.Ops(indexworker.OpsSettings{Action: "status"}, l, scan, &out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := unit.Start(ctx, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	var r report
+	if err := json.Unmarshal(out.Bytes(), &r); err != nil || r.Status == nil || r.Status.Inventory.Revision != 0 {
+		t.Fatal(out.String(), err)
+	}
+	names, err := db.ListCollectionNames(ctx, bson.M{})
+	if err != nil || len(names) != 0 {
+		t.Fatal("status created collections", names, err)
+	}
+	if err := l.Prepare(ctx); err != nil {
+		t.Fatal(err)
+	}
+	docs := make([]any, 0, 70)
+	for id := 1; id <= 66; id++ {
+		docs = append(docs, bson.M{"videoId": int32(id)})
+	}
+	docs = append(docs, bson.M{"videoId": 67.0}, bson.M{"videoId": 67.5}, bson.M{"videoId": bson.A{68}})
+	if _, err := db.Collection("videos").InsertMany(ctx, docs); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Collection("removed-videos").InsertOne(ctx, bson.M{"videoId": int64(100)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Collection(indexrepair.WorkCollection).InsertMany(ctx, []any{
+		bson.M{"_id": int64(108), "state": "clean", "generation": int64(19)},
+		bson.M{"_id": int64(109), "state": "manual", "generation": int64(9)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	broken := indexrepair.Inventory{DB: handle, Work: &interruptEnroll{inner: l, remaining: 2}}
+	if _, err := broken.Page(ctx); err == nil {
+		t.Fatal("expected interrupted partial page")
+	}
+	p, err := scan.Progress(ctx)
+	if err != nil || p.Revision != 0 {
+		t.Fatal(p, err)
+	}
+	first, err := scan.Page(ctx)
+	if err != nil || first.Examined != 64 || !first.Advanced {
+		t.Fatal(first, err)
+	}
+	if _, err = db.Collection("videos").InsertOne(ctx, bson.M{"videoId": int64(900)}); err != nil {
+		t.Fatal(err)
+	}
+	second := indexrepair.Inventory{DB: handle, Work: l}
+	next, err := second.Page(ctx)
+	if err != nil || next.Source != "videos" || next.Examined != 4 || next.Invalid != 1 {
+		t.Fatal(next, err)
+	}
+	p, err = scan.Progress(ctx)
+	if err != nil || p.Source != "removed-videos" || p.Revision != 2 || p.AdvancedAt == nil {
+		t.Fatal(p, err)
+	}
+	for n := 0; n < 8; n++ {
+		page, err := second.Page(ctx)
+		if err != nil || page.Examined > 64 {
+			t.Fatal(page, err)
+		}
+		if page.CycleComplete {
+			break
+		}
+		if n == 7 {
+			t.Fatal("cycle did not finish")
+		}
+	}
+	checkState := func(id int64, state string, generation int64) {
+		t.Helper()
+		if err := db.Collection(indexrepair.WorkCollection).FindOne(ctx, bson.M{"_id": id, "state": state, "generation": generation}).Err(); err != nil {
+			t.Fatalf("id %d: %v", id, err)
+		}
+	}
+	for _, id := range []int64{1, 2, 66, 67, 100} {
+		checkState(id, "waiting", 1)
+	}
+	checkState(108, "waiting", 20)
+	checkState(109, "manual", 9)
+	for range 2 {
+		if _, err := second.Page(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkState(900, "waiting", 1)
+	out.Reset()
+	run, err := indexworker.Ops(indexworker.OpsSettings{Action: "replay", ID: 109}, l, scan, &out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []bool{true, false} {
+		out.Reset()
+		if err := run.Start(ctx, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		var report report
+		if err := json.Unmarshal(out.Bytes(), &report); err != nil || report.Replayed == nil || *report.Replayed != want {
+			t.Fatal(out.String(), err)
+		}
+	}
+	checkState(109, "waiting", 10)
+}

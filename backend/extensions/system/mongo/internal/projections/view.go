@@ -50,6 +50,10 @@ func install(ctx context.Context, db *mongo.Database, name, source string, prefi
 		project = append(project, bson.E{Key: "_id", Value: 0})
 	}
 	pipeline := append(prefix, bson.D{{Key: "$project", Value: project}})
+	return verifyOrCreate(ctx, db, name, source, pipeline)
+}
+
+func verifyOrCreate(ctx context.Context, db *mongo.Database, name, source string, pipeline mongo.Pipeline) error {
 	lookup := func() (bool, error) {
 		list, err := db.ListCollectionSpecifications(ctx, bson.D{{Key: "name", Value: name}})
 		if err != nil || len(list) == 0 {
@@ -98,4 +102,14 @@ func install(ctx context.Context, db *mongo.Database, name, source string, prefi
 		return errors.New("read projection disappeared")
 	}
 	return err
+}
+
+// EnsureLegacyPayload exposes an established whole-document response under a
+// single payload column. Its only sibling is the key used for the owner join.
+func EnsureLegacyPayload(ctx context.Context, db *mongo.Database, name, source, key string) error {
+	if db == nil || name == "" || source == "" || name == source || key == "" || key == "_id" || key == "payload" || strings.ContainsAny(key, ".$\x00") {
+		return errors.New("invalid legacy payload projection")
+	}
+	project := bson.D{{Key: "_id", Value: 0}, {Key: key, Value: 1}, {Key: "payload", Value: "$$ROOT"}}
+	return verifyOrCreate(ctx, db, name, source, mongo.Pipeline{{{Key: "$project", Value: project}}})
 }

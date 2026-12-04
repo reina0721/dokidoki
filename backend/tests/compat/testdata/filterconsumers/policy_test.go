@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -11,12 +12,14 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking"
 	blockmongo "github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/adapters/mongo"
+	accounts "github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/adapters/mongo"
 	profilemongo "github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/adapters/mongo"
 	comments "github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/adapters/mongo"
 	danmaku "github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/adapters/mongo"
 	videos "github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/adapters/mongo"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/principals"
+	systemmongo "github.com/reina0721/dokidoki/backend/extensions/system/mongo"
+	mongoapi "github.com/reina0721/dokidoki/backend/extensions/system/mongo/api"
+	"github.com/reina0721/dokidoki/backend/kernel/host"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
@@ -30,19 +33,59 @@ func (m *meter) Record(_ context.Context, sample telemetry.Sample) {
 	m.samples = append(m.samples, sample)
 }
 
+type units []host.Unit
+
+func (u *units) Add(item host.Unit) error {
+	*u = append(*u, item)
+	return nil
+}
+
 func TestRulesReachThreeNativeReadModels(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
-	native := mongoadapters.ForDatabase(db)
+	setups := systemmongo.NewSetups()
+	docs := mongoapi.Adapters{}
+	profileSetups := profilemongo.ExportInputs{Setups: setups, Indexes: docs}
+	if err := profilemongo.RegisterPublicAuthorSetup(profileSetups); err != nil {
+		t.Fatal(err)
+	}
+	if err := profilemongo.RegisterVideoSetup(profileSetups); err != nil {
+		t.Fatal(err)
+	}
+	if err := profilemongo.RegisterVideoTagSetup(profilemongo.TagPayloadSetupInputs{Setups: setups, Indexes: docs}); err != nil {
+		t.Fatal(err)
+	}
+	if err := blockmongo.RegisterIncoming(blockmongo.IncomingInputs{Setups: setups, Exports: docs}); err != nil {
+		t.Fatal(err)
+	}
+	var registered units
+	cfg := mongoapi.Config{URI: os.Getenv("DOKIDOKI_TEST_MONGODB_URI"), Name: db.Name(), Timeout: 8 * time.Second, MaxPoolSize: 16}
+	pool, err := systemmongo.RegisterPool(systemmongo.PoolInputs{Units: &registered, Settings: cfg, Setups: setups})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, err := host.New(host.Plan{Units: registered}, host.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := app.Stop(context.Background()); err != nil {
+			t.Error(err)
+		}
+	})
+	native := pool.Database
+	subjects, err := accounts.BindSubject(native)
+	if err != nil {
+		t.Fatal(err)
+	}
 	m := new(meter)
 	rules, err := blockmongo.BindRules(native)
 	if err != nil {
 		t.Fatal(err)
 	}
-	policy, err := blocking.BindContentPolicy(blocking.VisibilityInputs{Rules: rules, Accounts: principals.New(t, native), Observer: m})
-	if err != nil {
-		t.Fatal(err)
-	}
-	home, err := videos.RegisterRead(videos.ReadInputs{Database: native, Documents: native, Rules: policy})
+	policy, err := blocking.BindContentPolicy(blocking.VisibilityInputs{Rules: rules, Accounts: subjects, Observer: m})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,17 +97,23 @@ func TestRulesReachThreeNativeReadModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = native.EnsureStringReadProjection(ctx, db, incoming.IncomingBlockSourceV1(), "blocklists", "type", "block", "operatorUUID", "value"); err != nil {
-		t.Fatal(err)
-	}
-	if err = native.EnsureReadProjection(ctx, db, authors.PublicAuthorSourceV1(), "user-infos", "UUID", "username", "userNickname", "avatar", "signature", "gender"); err != nil {
-		t.Fatal(err)
-	}
-	discussion, err := comments.BindPage(comments.PageInputs{Incoming: incoming, Profiles: authors, Database: native, Documents: native, Blocking: policy})
+	videoAuthors, err := profilemongo.BindVideoSource(native)
 	if err != nil {
 		t.Fatal(err)
 	}
-	playback, err := danmaku.BindPage(danmaku.PageInputs{Incoming: incoming, Database: native, Documents: native, Blocking: policy})
+	tagPayload, err := profilemongo.BindVideoTagPayload(native)
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, err := videos.RegisterRead(videos.ReadInputs{Database: native, Documents: docs, Rules: policy, Profiles: videoAuthors, Incoming: incoming, TagPayload: tagPayload, Boundary: pool.Boundary})
+	if err != nil {
+		t.Fatal(err)
+	}
+	discussion, err := comments.BindPage(comments.PageInputs{Incoming: incoming, Profiles: authors, Database: native, Documents: docs, Blocking: policy})
+	if err != nil {
+		t.Fatal(err)
+	}
+	playback, err := danmaku.BindPage(danmaku.PageInputs{Incoming: incoming, Database: native, Documents: docs, Blocking: policy})
 	if err != nil {
 		t.Fatal(err)
 	}

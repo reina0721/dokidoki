@@ -178,6 +178,26 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Observer"
+        },
+        {
+          "name": "profiles.video-source",
+          "range": "1.0",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "blocking.incoming-source",
+          "range": "1.0",
+          "to": "in.Incoming"
+        },
+        {
+          "name": "transaction.boundary",
+          "range": "1.0",
+          "to": "in.Boundary"
+        },
+        {
+          "name": "profiles.video-tag-payload",
+          "range": "1.0",
+          "to": "in.TagPayload"
         }
       ],
       "load": "LoadDetail",
@@ -248,6 +268,11 @@
           "name": "mongo.database",
           "range": "1.0",
           "to": "in.Database"
+        },
+        {
+          "to": "in.Boundary",
+          "name": "transaction.boundary",
+          "range": "1.0"
         }
       ],
       "provides": [
@@ -279,89 +304,6 @@
       ],
       "settings": "in.Settings",
       "loadMode": "section"
-    },
-    {
-      "id": "domains.videos.adapter.mongo.publication",
-      "register": "BindWriter",
-      "provides": [
-        {
-          "name": "videos.publication",
-          "version": "1.0.0",
-          "from": "result"
-        }
-      ],
-      "requires": [
-        {
-          "name": "mongo.database",
-          "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "mongo.adapters",
-          "range": "1.0",
-          "to": "in.Documents"
-        },
-        {
-          "name": "transaction.within",
-          "range": "1.0",
-          "to": "in.Transactions"
-        },
-        {
-          "name": "accounts.subject",
-          "range": "1.0",
-          "to": "in.Accounts"
-        },
-        {
-          "name": "time.clock",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Clock"
-        },
-        {
-          "name": "profiles.uploader-check",
-          "range": "1.0",
-          "to": "in.Profiles"
-        },
-        {
-          "name": "assets.references",
-          "range": "1.0",
-          "to": "in.References"
-        }
-      ]
-    },
-    {
-      "id": "domains.videos.adapter.mongo.index-restorer",
-      "register": "BindRestorer",
-      "requires": [
-        {
-          "name": "mongo.database",
-          "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "mongo.adapters",
-          "range": "1.0",
-          "to": "in.Documents"
-        },
-        {
-          "name": "transaction.within",
-          "range": "1.0",
-          "to": "in.Transactions"
-        },
-        {
-          "name": "video-search.projection",
-          "range": "1.0",
-          "to": "in.Index"
-        }
-      ],
-      "provides": [
-        {
-          "name": "videos.index-restorer",
-          "version": "1.0.0",
-          "from": "out"
-        }
-      ]
     },
     {
       "id": "domains.videos.adapter.mongo.index-inventory",
@@ -401,6 +343,42 @@
           "name": "assets.uses-videos",
           "version": "1.0.0",
           "from": "reader"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.adapter.mongo.publication-records",
+      "register": "BindRecords",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "database"
+        }
+      ],
+      "provides": [
+        {
+          "name": "videos.publication-records",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.adapter.mongo.authoritative",
+      "register": "BindAuthoritative",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "database"
+        }
+      ],
+      "provides": [
+        {
+          "name": "videos.authoritative-index",
+          "version": "1.0.0",
+          "from": "result"
         }
       ]
     }

@@ -81,3 +81,27 @@ func RegisterPublicAuthorSetup(in ExportInputs) error {
 func BindPublicAuthorSource(db Database) (result api.PublicAuthorSource, err error) {
 	return store.SenderFacts{Database: db}, nil
 }
+
+func RegisterVideoSetup(in ExportInputs) error {
+	return in.Setups.AddSetup(Setup{ID: "profiles.video-v1", Order: 22, Suborder: 2, Ensure: func(ctx context.Context, db *driver.Database) error {
+		return store.EnsureVideo(ctx, db, in.Indexes)
+	}})
+}
+
+func BindVideoSource(db Database) (result api.VideoSource, err error) {
+	return store.SenderFacts{Database: db}, nil
+}
+
+type TagPayloadSetupInputs struct {
+	Setups  SetupSink
+	Indexes store.LegacyPayload
+}
+
+func RegisterVideoTagSetup(in TagPayloadSetupInputs) error {
+	return in.Setups.AddSetup(Setup{ID: "profiles.video-tag-v1", Order: 22, Suborder: 3, Ensure: func(ctx context.Context, db *driver.Database) error {
+		return store.EnsureVideoTagPayload(ctx, db, in.Indexes)
+	}})
+}
+func BindVideoTagPayload(db Database) (result api.VideoTagPayload, err error) {
+	return store.SenderFacts{Database: db}, nil
+}

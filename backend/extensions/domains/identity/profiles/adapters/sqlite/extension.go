@@ -22,7 +22,10 @@ type Setup = struct {
 type SetupSink interface{ AddSetup(Setup) error }
 
 func RegisterSetup(sink SetupSink) error {
-	return sink.AddSetup(Setup{ID: "profiles", Version: 1, Statements: store.Schema()})
+	if err := sink.AddSetup(Setup{ID: "profiles", Version: 1, Statements: store.Schema()}); err != nil {
+		return err
+	}
+	return sink.AddSetup(Setup{ID: "profiles-wire-aliases-v1", Version: 1, Statements: store.AliasSchema()})
 }
 
 type Database interface{ store.Database }
@@ -107,5 +110,19 @@ func RegisterPublicAuthorSetup(sink SetupSink) error {
 }
 
 func BindPublicAuthorSource(db Database) (result api.PublicAuthorSource, err error) {
+	return store.Store{DB: db}, nil
+}
+
+func RegisterVideoSetup(sink SetupSink) error {
+	return sink.AddSetup(Setup{ID: "profiles-video-v1", Version: 1, Statements: store.VideoSchema()})
+}
+
+func BindVideoSource(db Database) (result api.VideoSource, err error) {
+	return store.Store{DB: db}, nil
+}
+func RegisterVideoTagSetup(sink SetupSink) error {
+	return sink.AddSetup(Setup{ID: "profiles-video-tag-v1", Version: 1, Statements: store.VideoTagPayloadSchema()})
+}
+func BindVideoTagPayload(db Database) (result api.VideoTagPayload, err error) {
 	return store.Store{DB: db}, nil
 }

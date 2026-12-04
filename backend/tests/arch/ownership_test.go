@@ -118,6 +118,11 @@ func TestSelectedResourceOwnership(t *testing.T) {
 	collections := map[string]ownershipUse{}
 	readers := map[string][]ownershipUse{}
 	configKey := regexp.MustCompile("^[A-Z][A-Z0-9_]+$")
+	shared, missing := videoLoaderOwnership(t, productionSemantics(t, root), readGateInventory(t, root))
+	for _, msg := range missing {
+		t.Error(msg)
+	}
+
 	for owner := range selected {
 		var manifest spi.Manifest
 		if err := manifestfile.Read(filepath.Join(root, owner, "extension.json"), &manifest); err != nil {
@@ -178,7 +183,7 @@ func TestSelectedResourceOwnership(t *testing.T) {
 				}
 				pos := set.PositionFor(lit.Pos(), false).String()
 				if fn.Sel.Name == "Lookup" {
-					if (configKey.MatchString(name) || strings.Contains(name, "*")) && !keys[name] {
+					if (configKey.MatchString(name) || strings.Contains(name, "*")) && !keys[name] && !shared[pos] {
 						t.Error(architectureDiagnostic(pos, name, "declare the configuration input in backend/"+owner+"/extension.json"))
 					}
 					return true

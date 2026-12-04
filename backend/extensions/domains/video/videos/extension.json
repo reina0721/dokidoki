@@ -145,18 +145,13 @@
           "to": "in.Clock"
         },
         {
-          "name": "videos.index-intents",
-          "range": "1.0",
-          "to": "in.IndexIntents"
-        },
-        {
           "name": "videos.card-views",
           "range": "1.0",
           "to": "in.ReviewQueue"
         },
         {
           "name": "videos.publication",
-          "range": "1.0",
+          "range": "2.0",
           "to": "in.Writes"
         }
       ],
@@ -310,11 +305,104 @@
           "name": "videos.index-inventory",
           "range": "1.0",
           "to": "in.Inventory"
+        },
+        {
+          "to": "in.RestrictToReader",
+          "name": "storage.restrict-to-reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
         }
       ],
       "unitSink": "in.Units",
       "settings": "in.Settings",
       "loadMode": "section"
+    },
+    {
+      "id": "domains.videos.index-restorer",
+      "register": "BindIndexRestorer",
+      "requires": [
+        {
+          "to": "in.Truth",
+          "name": "videos.authoritative-index",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Boundary",
+          "name": "transaction.boundary",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Index",
+          "name": "video-search.projection",
+          "range": "1.0"
+        }
+      ],
+      "provides": [
+        {
+          "name": "videos.index-restorer",
+          "version": "1.0.0",
+          "from": "out"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.publication",
+      "register": "BindPublication",
+      "requires": [
+        {
+          "name": "videos.publication-records",
+          "range": "1.0",
+          "to": "in.Records"
+        },
+        {
+          "name": "transaction.boundary",
+          "range": "1.0",
+          "to": "in.Boundary"
+        },
+        {
+          "name": "accounts.subject",
+          "range": "1.0",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "accounts.session-lock",
+          "range": "1.0",
+          "to": "in.Locks"
+        },
+        {
+          "name": "profiles.uploader-check",
+          "range": "1.0",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "assets.references",
+          "range": "1.0",
+          "to": "in.References"
+        },
+        {
+          "name": "videos.index-intents",
+          "range": "1.0",
+          "to": "in.Intents"
+        },
+        {
+          "name": "wire.embedded-ids",
+          "range": "1.0",
+          "to": "in.IDs"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "to": "in.Clock"
+        }
+      ],
+      "provides": [
+        {
+          "name": "videos.publication",
+          "version": "2.0.0",
+          "from": "result"
+        }
+      ]
     }
   ]
 }

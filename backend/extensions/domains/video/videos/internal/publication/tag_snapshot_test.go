@@ -32,7 +32,7 @@ func TestUploadCopiesSubmittedTagAndPartIdentity(t *testing.T) {
 	id := int64(99)
 	yes, no := true, false
 	author, link := "source", "url"
-	in := Input{Parts: []Part{{ObjectID: known, ID: &zero}, {ID: &one}}, Duration: &one, PushToFeed: &no, EnsureOriginal: &yes, OriginalAuthor: &author, OriginalLink: &link,
+	in := Input{Parts: []Part{{WireID: known, ID: &zero}, {ID: &one}}, Duration: &one, PushToFeed: &no, EnsureOriginal: &yes, OriginalAuthor: &author, OriginalLink: &link,
 		Tags: []SubmittedTag{{ID: known, TagID: &id, Names: []SubmittedLanguage{{Lang: "ja", Names: []SubmittedName{{ID: known, Name: "old", IsDefault: &no, IsOriginalTagName: &no}, {Name: "new", IsDefault: &yes}}}}}}}
 	snap := &snapshotRecorder{assigned: "ffeeddccbbaa009988776655"}
 	const generatedPart = "111122223333444455556666"
@@ -44,7 +44,7 @@ func TestUploadCopiesSubmittedTagAndPartIdentity(t *testing.T) {
 	if snap.seen.ID != known || snap.seen.TagID != 99 || snap.seen.EditDateTime != 70 {
 		t.Fatal(snap.seen)
 	}
-	if doc.Parts[0].ObjectID != known || doc.Parts[1].ObjectID != generatedPart || in.Parts[1].ObjectID != "" {
+	if doc.Parts[0].WireID != known || doc.Parts[1].WireID != generatedPart || in.Parts[1].WireID != "" {
 		t.Fatal(doc.Parts)
 	}
 	tag := doc.Tags[0]

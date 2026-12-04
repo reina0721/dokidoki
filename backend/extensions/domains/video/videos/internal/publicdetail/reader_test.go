@@ -28,7 +28,7 @@ type source struct {
 	started                chan call
 }
 
-func (s *source) PrivateView(ctx context.Context) bool { return false }
+func (s *source) PrivateView(ctx context.Context) (bool, error) { return false, nil }
 
 func (s *source) Revision(context.Context, int64) (Version, bool, error) {
 	n := s.revision.Load()

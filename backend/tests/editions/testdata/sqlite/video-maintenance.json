@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "id": "datamaintain",
+  "selected": [
+    "domains.assets.adapter.sqlite.inventory",
+    "domains.assets.adapter.sqlite.setup",
+    "domains.assets.inventory",
+    "domains.feedgroups.adapter.sqlite.asset-uses",
+    "domains.feedgroups.adapter.sqlite.setup",
+    "domains.profiles.adapter.sqlite.asset-uses",
+    "domains.profiles.adapter.sqlite.setup",
+    "domains.videos.adapter.sqlite.asset-uses",
+    "domains.videos.adapter.sqlite.feed-setup",
+    "domains.videos.adapter.sqlite.index-inspections",
+    "domains.videos.adapter.sqlite.inventory-setup",
+    "domains.videos.adapter.sqlite.publication-setup",
+    "domains.videos.adapter.sqlite.repair",
+    "domains.videos.adapter.sqlite.retention",
+    "system.config.source",
+    "system.maintenance.adapter.sqlite.checkpoints",
+    "system.maintenance.adapter.sqlite.setup",
+    "system.maintenance.repair-runner",
+    "system.maintenance.run",
+    "system.primitives.clock",
+    "system.sqlite.pool"
+  ]
+}

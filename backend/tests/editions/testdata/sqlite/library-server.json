@@ -113,6 +113,7 @@
     "system.http.accept",
     "system.outboundhttp.client",
     "system.primitives.clock",
+    "system.primitives.embedded-ids",
     "system.primitives.random",
     "system.sqlite.pool",
     "system.telemetry.logger"

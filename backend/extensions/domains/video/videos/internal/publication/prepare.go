@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
 	"log/slog"
 )
 
@@ -72,18 +73,18 @@ type Queue interface {
 	PendingVideoList(context.Context) ([]map[string]any, error)
 }
 
-// Intents belongs to the selected durable publication path. Fence uses the
-// video transaction. Intent, Confirm and Recheck use independently committed work.
+// Only the generation opened for this decision may finalize it. Both mutations
+// run in the same short transactions as the corresponding business validation.
 type Intents interface {
-	Fence(context.Context, int64) error
-	Intent(context.Context, int64) (int64, error)
-	Confirm(context.Context, int64, int64) (bool, error)
+	BeginReview(context.Context, int64, api.ReviewIntent) (int64, error)
+	GuardReview(context.Context, int64, int64) error
+	ConfirmReview(context.Context, int64, int64) error
+	ReviewCommitted(context.Context, int64, int64, string) (bool, error)
 	Recheck(context.Context, int64) error
 }
 
 type Service struct {
 	Audit      audit.Recorder
-	Intents    Intents
 	Clock      clock.Source
 	Writes     Store
 	Queue      Queue

@@ -20,11 +20,9 @@
       ],
       "requires": [
         {
-          "name": "random.bytes",
-          "range": "1.0",
-          "to": "in.Entropy",
-          "optional": true,
-          "fallback": "empty"
+          "to": "in.IDs",
+          "name": "wire.embedded-ids",
+          "range": "1.0"
         }
       ]
     },

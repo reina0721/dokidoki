@@ -42,7 +42,7 @@ func TestStorageMigrationInventory(t *testing.T) {
 		if !ok || !valid {
 			t.Fatalf("invalid migration inventory path %q", row)
 		}
-		if batch != "2" && batch != "3" && batch != "4" && batch != "5" && !under(file, "extensions/domains/library/favorites") {
+		if (batch == "1" || batch == "7" || batch == "8") && !under(file, "extensions/domains/library/favorites") {
 			permitted[key] = true
 		}
 	}

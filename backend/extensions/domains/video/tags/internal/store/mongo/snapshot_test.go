@@ -1,6 +1,7 @@
 package mongo
 
 import (
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/internal/catalog"
 	"testing"
 	"time"
@@ -18,7 +19,7 @@ func TestVideoTagSnapshotMongo(t *testing.T) {
 	if err := EnsureIndexes(port)(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	store := catalog.Repository{Raw: Store{DB: port, Tx: port}, Snapshots: catalog.Snapshots{}}
+	store := catalog.Repository{Raw: Store{DB: port, Tx: port}, Snapshots: catalog.Snapshots{IDs: testIDs(t)}}
 	id := bson.NewObjectID()
 	names := []api.TagLanguage{{Lang: "zh", TagName: []api.TagName{{ID: id.Hex(), Name: "星", IsDefault: new(false)}}}}
 	got, err := store.Create(ctx, names)
@@ -53,7 +54,7 @@ func TestConcurrentTagIDsRecoverFromImportedCollection(t *testing.T) {
 		bson.M{"lang": "ja", "tagName": bson.A{bson.M{"name": "先", "isDefault": true}}}}}); err != nil {
 		t.Fatal(err)
 	}
-	store := catalog.Repository{Raw: Store{DB: port, Tx: port}, Snapshots: catalog.Snapshots{}}
+	store := catalog.Repository{Raw: Store{DB: port, Tx: port}, Snapshots: catalog.Snapshots{IDs: testIDs(t)}}
 	type result struct {
 		id  int64
 		err error
@@ -76,4 +77,13 @@ func TestConcurrentTagIDsRecoverFromImportedCollection(t *testing.T) {
 	if !seen[51] || !seen[52] {
 		t.Fatalf("after restore got tag IDs %v", seen)
 	}
+}
+
+func testIDs(t *testing.T) entropy.EmbeddedIDs {
+	t.Helper()
+	s, e := entropy.NewEmbeddedSequence(nil, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	return s
 }

@@ -31,7 +31,7 @@ func communitySQL(t *testing.T, db *sql.DB, a communityfacts.Request) (s communi
 		}
 	}
 	switch a.Op {
-	case "seed":
+	case "seed", "seed-identities":
 		exec("INSERT INTO rbac_roles(uuid,name) VALUES('community-role','community')")
 		for i, path := range a.Paths {
 			exec("INSERT INTO rbac_role_paths(role_id,ordinal,path) SELECT row_id,?,? FROM rbac_roles WHERE name='community'", i, path)
@@ -44,6 +44,9 @@ func communitySQL(t *testing.T, db *sql.DB, a communityfacts.Request) (s communi
 			}
 		}
 		exec("INSERT INTO profile_settings(uuid,uid,doc_json) VALUES('reader',1,'{}')")
+		if a.Op == "seed-identities" {
+			break
+		}
 		exec("INSERT INTO video_tags(tag_key,tag_id,doc_json) VALUES(3,3,'{\"_id\":\"tag-row\",\"tagId\":3,\"tagName\":\"topic\"}')")
 		for _, v := range []struct {
 			key     int

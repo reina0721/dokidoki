@@ -2,9 +2,10 @@
   "format": 1,
   "id": "videoindexworker",
   "selected": [
+    "domains.videos.adapter.mongo.authoritative",
     "domains.videos.adapter.mongo.index-intents",
     "domains.videos.adapter.mongo.index-inventory",
-    "domains.videos.adapter.mongo.index-restorer",
+    "domains.videos.index-restorer",
     "domains.videos.index-worker",
     "integrations.elasticvideo.index",
     "system.config.source",

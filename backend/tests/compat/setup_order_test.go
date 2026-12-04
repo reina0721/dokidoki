@@ -19,6 +19,8 @@ func verifySetupOrder(t *testing.T, executed []state.Setup) {
 		{Owner: "domains.invitations.adapter.mongo.read-exports", ID: "invitations-profile-links", Order: 21, Suborder: 2},
 		{Owner: "domains.profiles.adapter.mongo.community-setup", ID: "profiles.community-v1", Order: 22, Suborder: 0},
 		{Owner: "domains.profiles.adapter.mongo.public-author-setup", ID: "profiles.public-author-v1", Order: 22, Suborder: 1},
+		{Owner: "domains.profiles.adapter.mongo.video-setup", ID: "profiles.video-v1", Order: 22, Suborder: 2},
+		{Owner: "domains.profiles.adapter.mongo.video-tag-setup", ID: "profiles.video-tag-v1", Order: 22, Suborder: 3},
 		{Owner: "domains.verification.adapter.mongo.setup", ID: "factors", Order: 30, Suborder: 0},
 		{Owner: "domains.blocking.adapter.mongo.setup", ID: "block", Order: 40, Suborder: 0},
 		{Owner: "domains.blocking.adapter.mongo.incoming-setup", ID: "blocking-incoming-v1", Order: 40, Suborder: 1},

@@ -38,54 +38,28 @@ func (s Service) Review(ctx context.Context, uid int64, token string, requested 
 		return resp
 	}
 	id := int64(requested)
-	attempted := false
-	var generation int64
-	// Direct embeddings can call Review inside a larger transaction. Only a
-	// store that owns the outer commit can acknowledge its durable generation.
-	bookCtx, ownsCommit := ctx, false
-	if s.Intents != nil {
-		if scope, ok := s.Writes.(interface {
-			IndexCompletionContext(context.Context) (context.Context, bool)
-		}); ok {
-			bookCtx, ownsCommit = scope.IndexCompletionContext(ctx)
-		}
-	}
 	change := Approve
 	if remove {
 		change = Remove
 	}
-	changed, err := s.Writes.ChangeIndex(ctx, id, uid, token, change, func(tx context.Context, source IndexSource, published bool) error {
-		if s.Intents != nil {
-			if err := s.Intents.Fence(tx, id); err != nil {
-				return err
-			}
-			// A retry may follow a completed repair or another request. Every
-			// outbound attempt needs its own independently durable generation.
-			next, err := s.Intents.Intent(bookCtx, id)
-			if err != nil {
-				return err
-			}
-			generation = next
-		}
-		attempted = true
-		return s.syncIndex(tx, id, source, published)
-	})
+	plan, err := s.Writes.PrepareModeration(ctx, id, uid, token, change)
+	var changed bool
 	if err == nil {
-		if s.Intents != nil && ownsCommit && generation != 0 {
-			confirmed, err := s.Intents.Confirm(bookCtx, id, generation)
-			if err == nil && !confirmed {
-				_ = s.Intents.Recheck(bookCtx, id)
-			}
+		err = s.syncIndex(ctx, id, plan.Proof.Source, !remove)
+		if err == nil {
+			changed, err = s.Writes.CommitModeration(ctx, id, uid, token, change, plan)
 		}
+		if err != nil {
+			s.reconcile(ctx, id)
+		}
+	}
+	if err == nil {
 		resp.State = Reviewed
 		resp.Decision = audit.Unchanged
 		if changed {
 			resp.Decision = audit.Succeeded
 		}
 		return resp
-	}
-	if attempted {
-		s.reconcile(bookCtx, id)
 	}
 	resp.Decision = audit.Failed
 	switch {

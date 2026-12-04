@@ -1,15 +1,20 @@
 package api_test
 
 import (
+	"encoding/hex"
 	"testing"
 
-	"encoding/hex"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/api"
 )
 
 func TestSnapshotPreservesSubmittedNamesAndIDs(t *testing.T) {
-	snapshots, err := tags.BindSnapshots(tags.ProjectionInputs{})
+	ids, err := entropy.NewEmbeddedSequence(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshots, err := tags.BindSnapshots(tags.ProjectionInputs{IDs: ids})
 	if err != nil {
 		t.Fatal(err)
 	}

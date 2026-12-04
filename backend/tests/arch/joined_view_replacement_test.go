@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"encoding/json"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
+	"github.com/reina0721/dokidoki/backend/extensions/assemble"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
+	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +21,58 @@ import (
 func TestProfileReaderSurvivesPhysicalRemoval(t *testing.T) { joinedViewReplacement(t, "profile") }
 
 func TestVideoReaderSurvivesPhysicalRemoval(t *testing.T) { joinedViewReplacement(t, "video") }
+
+func joinedViewUnits(model string, alt bool) []string {
+	selected := []string{"system.config.source", "system.http.accept", "system.telemetry.logger", "platform.sessionguard.cookies", "platform.webpolicy.json", "domains.feedfixture.view-support"}
+	if model == "profile" {
+		selected = append(selected, "domains.profiles.view-http")
+	} else {
+		selected = append(selected, "domains.videos.read-http")
+	}
+	if alt {
+		selected = append(selected, "domains.feedfixture.views")
+	} else {
+		selected = append(selected, "system.mongo.pool", "system.mongo.adapters")
+		if model == "profile" {
+			selected = append(selected, "domains.profiles.adapter.mongo.composite", "domains.accounts.adapter.mongo.profile-source", "domains.accounts.adapter.mongo.read-exports", "domains.invitations.adapter.mongo.records", "domains.invitations.adapter.mongo.read-exports")
+		} else {
+			selected = append(selected, "domains.videos.adapter.mongo.read", "domains.blocking.content-policy", "domains.blocking.adapter.mongo.rules",
+				"domains.blocking.adapter.mongo.incoming-source", "domains.blocking.adapter.mongo.incoming-setup",
+				"domains.profiles.adapter.mongo.video-source", "domains.profiles.adapter.mongo.video-setup",
+				"domains.profiles.adapter.mongo.video-tag-payload", "domains.profiles.adapter.mongo.video-tag-setup")
+		}
+	}
+	slices.Sort(selected)
+	return selected
+}
+
+// Exercise the real declarations without requiring a source-removal checkout.
+func TestJoinedReaderSourceBindings(t *testing.T) {
+	root := projectRoot(t)
+	var manifests []spi.Manifest
+	patterns := append(slices.Clone(registrationManifests), "tests/arch/testdata/feed-reader/extensions/domains/community/feedfixture/extension.json")
+	for _, pattern := range patterns {
+		files, err := filepath.Glob(filepath.Join(root, pattern))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range files {
+			var ext manifestfile.ExtensionFile
+			if err := manifestfile.Read(file, &ext); err != nil {
+				t.Fatal(err)
+			}
+			manifests = append(manifests, ext.Manifest)
+		}
+	}
+	for _, model := range []string{"profile", "video"} {
+		for _, alt := range []bool{false, true} {
+			profile := spi.Profile{Format: 1, ID: "readviews", Selected: joinedViewUnits(model, alt)}
+			if _, err := assemble.Resolve(profile, manifests); err != nil {
+				t.Fatalf("%s independent=%t: %v", model, alt, err)
+			}
+		}
+	}
+}
 
 func joinedViewReplacement(t *testing.T, model string) {
 	ctx, db := mongotest.MongoDatabase(t, 6*time.Minute)
@@ -30,25 +85,8 @@ func joinedViewReplacement(t *testing.T, model string) {
 		t.Fatal(err)
 	}
 	writeRemovalFile(t, filepath.Join(f.dir, "cmd/readviews/main.go"), bytes.ReplaceAll(main, []byte("catalog/testshape"), []byte("catalog/readviews")))
-	const tag = "dokidoki_independent_store"
 	catalog := func(alt bool) {
-		selected := []string{"system.config.source", "system.http.accept", "system.telemetry.logger", "platform.sessionguard.cookies", "platform.webpolicy.json", "domains.feedfixture.view-support"}
-		if model == "profile" {
-			selected = append(selected, "domains.profiles.view-http")
-		} else {
-			selected = append(selected, "domains.videos.read-http")
-		}
-		if alt {
-			selected = append(selected, "domains.feedfixture.views")
-		} else {
-			selected = append(selected, "system.mongo.pool", "system.mongo.adapters")
-			if model == "profile" {
-				selected = append(selected, "domains.profiles.adapter.mongo.composite", "domains.accounts.adapter.mongo.profile-source", "domains.accounts.adapter.mongo.read-exports", "domains.invitations.adapter.mongo.records", "domains.invitations.adapter.mongo.read-exports")
-			} else {
-				selected = append(selected, "domains.videos.adapter.mongo.read", "domains.blocking.content-policy", "domains.blocking.adapter.mongo.rules")
-			}
-		}
-		slices.Sort(selected)
+		selected := joinedViewUnits(model, alt)
 		data, err := json.Marshal(spi.Profile{Format: 1, ID: "readviews", Selected: selected})
 		if err != nil {
 			t.Fatal(err)
@@ -56,9 +94,6 @@ func joinedViewReplacement(t *testing.T, model string) {
 		writeRemovalFile(t, filepath.Join(f.dir, "extensions/catalog/readviews/profile.json"), data)
 		for _, mode := range []string{"generate", "check"} {
 			args := []string{mode, "-root", f.dir, "-profile", "readviews"}
-			if alt && model == "video" {
-				args = append(args, "-tags", tag)
-			}
 			f.command(mode+" readviews", f.tool, args, 0)
 		}
 	}
@@ -110,20 +145,25 @@ func joinedViewReplacement(t *testing.T, model string) {
 		{method: "GET", path: "/video/search?keyword=One", fragment: `"uploader":"Author"`},
 	}
 	cases = slices.DeleteFunc(cases, func(c readCase) bool { return strings.HasPrefix(c.path, "/user/") != (model == "profile") })
-	build := func(name string, tags ...string) string {
+	build := func(name string) string {
 		out := filepath.Join(f.binDir, exeName(name))
 		args := []string{"build", "-mod=readonly", "-o", out}
-		if len(tags) > 0 {
-			args = append(args, "-tags", tags[0])
-		}
 		f.command("build "+name, "go", append(args, "./cmd/readviews"), 0)
 		return out
 	}
 	catalog(false)
 	line := string(f.command("native view owners", "go", []string{"list", "-deps", "./cmd/readviews"}, 0))
-	paths := []string{"extensions/domains/identity/profiles/internal/store/mongo", "extensions/domains/identity/profiles/adapters/mongo"}
+	owners := []string{"identity/profiles"}
 	if model == "video" {
-		paths = []string{"extensions/domains/video/videos/internal/persistence", "extensions/domains/community/blocking/internal/store/mongo"}
+		owners = append(owners, "video/videos", "community/blocking")
+	} else {
+		owners = append(owners, "identity/accounts", "identity/invitations")
+	}
+	var paths []string
+	for _, owner := range owners {
+		for _, dir := range []string{"adapters/mongo", "internal/store/mongo"} {
+			paths = append(paths, "extensions/domains/"+owner+"/"+dir)
+		}
 	}
 	for _, name := range append(slices.Clone(paths), "mongo-driver/") {
 		if !strings.Contains(line, name) {
@@ -137,23 +177,21 @@ func joinedViewReplacement(t *testing.T, model string) {
 		f.remove(path)
 	}
 	catalog(true)
-	var tags []string
-	if model == "video" {
-		negative := f.command("legacy video wrapper still requires its owner", "go", []string{"list", "-deps", "./cmd/readviews"}, 1)
-		if !bytes.Contains(negative, []byte("internal/persistence")) && !bytes.Contains(negative, []byte("build constraints exclude")) && !bytes.Contains(negative, []byte("internal/store")) {
-			t.Fatal("missing compile diagnosis")
-		}
-		tags = []string{tag}
+	// Import a removed registration explicitly to prove that this checkout
+	// cannot accidentally satisfy it from the warmed module or build cache.
+	missing := product + "/" + paths[0]
+	poison := "cmd/readviews/removed_import.go"
+	writeRemovalFile(t, filepath.Join(f.dir, poison), []byte("package main\nimport _ "+strconv.Quote(missing)+"\n"))
+	negative := f.command("removed reader registration is unavailable", "go", []string{"list", "-mod=readonly", "-deps", "./cmd/readviews"}, 1)
+	if !bytes.Contains(negative, []byte(missing)) {
+		t.Fatalf("missing removed reader diagnostic for %s: %s", missing, negative)
 	}
+	f.remove(poison)
 	f.startCold()
-	list := []string{"list", "-deps", "-test"}
-	if len(tags) > 0 {
-		list = append(list, "-tags", tags[0])
-	}
-	deps := string(f.command("independent read views closure", "go", append(list, "./cmd/readviews"), 0))
-	independent := build("independent-readviews", tags...)
+	deps := string(f.command("independent read views closure", "go", []string{"list", "-deps", "-test", "./cmd/readviews"}, 0))
+	independent := build("independent-readviews")
 	mods := string(f.command("linked view modules", "go", []string{"version", "-m", independent}, 0))
-	for _, deleted := range []string{"profiles/internal/store", "videos/internal/persistence", "blocking/internal/store/mongo", "go.mongodb.org/mongo-driver/"} {
+	for _, deleted := range append(slices.Clone(paths), "extensions/system/mongo", "go.mongodb.org/mongo-driver/") {
 		if strings.Contains(deps, deleted) || strings.Contains(mods, deleted) {
 			t.Fatal("deleted owner survived", deleted)
 		}

@@ -349,6 +349,84 @@
           "to": "db"
         }
       ]
+    },
+    {
+      "id": "domains.profiles.adapter.mongo.video-setup",
+      "register": "RegisterVideoSetup",
+      "requires": [
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Indexes"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "mongo.setup",
+          "major": 1,
+          "ids": [
+            "profiles.video-v1"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.adapter.mongo.video-source",
+      "register": "BindVideoSource",
+      "provides": [
+        {
+          "name": "profiles.video-source",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.adapter.mongo.video-tag-setup",
+      "register": "RegisterVideoTagSetup",
+      "requires": [
+        {
+          "name": "mongo.adapters",
+          "range": "1.0",
+          "to": "in.Indexes"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "mongo.setup",
+          "major": 1,
+          "ids": [
+            "profiles.video-tag-v1"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.adapter.mongo.video-tag-payload",
+      "register": "BindVideoTagPayload",
+      "provides": [
+        {
+          "name": "profiles.video-tag-payload",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ],
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "db"
+        }
+      ]
     }
   ]
 }

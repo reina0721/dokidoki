@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "videoindexops",
+  "selected": [
+    "domains.videos.adapter.sqlite.index-intents",
+    "domains.videos.adapter.sqlite.index-inventory",
+    "domains.videos.adapter.sqlite.index-setup",
+    "domains.videos.index-ops",
+    "system.config.source",
+    "system.sqlite.pool"
+  ]
+}

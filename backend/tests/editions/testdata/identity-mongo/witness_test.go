@@ -12,6 +12,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/tests/editions/testdata/communityfacts"
 	"github.com/reina0721/dokidoki/backend/tests/editions/testdata/libraryfacts"
+	"github.com/reina0721/dokidoki/backend/tests/editions/testdata/videofacts"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -20,6 +21,7 @@ import (
 
 type fact struct{ Object, Outcome string }
 type observation struct {
+	Video                              videofacts.State
 	Library                            libraryfacts.State
 	Community                          communityfacts.State
 	Facts                              []fact
@@ -56,7 +58,7 @@ func TestIdentityWitness(t *testing.T) {
 	}
 	audit := replica.AuditAccess(t, name, "identity_audit")
 	enc := json.NewEncoder(os.Stdout)
-	if err := enc.Encode(map[string]any{"Writer": []string{"MONGODB_URI=" + audit.WriterURI, "MONGODB_NAME=" + name}, "Audit": []string{"AUDIT_DATABASE=identity_audit", "AUDIT_READER_USER=" + audit.ReaderUser, "AUDIT_READER_ROLE=" + audit.ReaderRole}, "Reader": env("reader", bson.A{"mail_read"}), "Confirm": env("confirmer", bson.A{"mail_confirm"})}); err != nil {
+	if err := enc.Encode(map[string]any{"Writer": []string{"MONGODB_URI=" + audit.WriterURI, "MONGODB_NAME=" + name}, "Audit": []string{"AUDIT_DATABASE=identity_audit", "AUDIT_READER_USER=" + audit.ReaderUser, "AUDIT_READER_ROLE=" + audit.ReaderRole}, "VideoReader": env("video_reader", bson.A{"read"}), "Reader": env("reader", bson.A{"mail_read"}), "Confirm": env("confirmer", bson.A{"mail_confirm"})}); err != nil {
 		t.Fatal(err)
 	}
 	insert := func(c string, d bson.M) {
@@ -68,6 +70,7 @@ func TestIdentityWitness(t *testing.T) {
 	dec := json.NewDecoder(os.Stdin)
 	for {
 		var a struct {
+			Video                 *videofacts.Request
 			Library               *libraryfacts.Request
 			Community             *communityfacts.Request
 			Action, Email, Invite string
@@ -77,6 +80,12 @@ func TestIdentityWitness(t *testing.T) {
 			return
 		} else if err != nil {
 			t.Fatal(err)
+		}
+		if a.Video != nil {
+			if err := enc.Encode(observation{Video: videoMongo(t, db, *a.Video)}); err != nil {
+				t.Fatal(err)
+			}
+			continue
 		}
 		if a.Library != nil {
 			if err := enc.Encode(observation{Library: libraryMongo(t, db, *a.Library)}); err != nil {
@@ -113,7 +122,11 @@ func TestIdentityWitness(t *testing.T) {
 				t.Fatal("operator membership", err)
 			}
 		case "audit":
-			rows, err := audit.Reader.Database("identity_audit").Collection("audit-facts").Find(ctx, bson.M{"action": "accounts.register"})
+			action := a.Email
+			if action == "" {
+				action = "accounts.register"
+			}
+			rows, err := audit.Reader.Database("identity_audit").Collection("audit-facts").Find(ctx, bson.M{"action": action})
 			if err != nil {
 				t.Fatal(err)
 			}

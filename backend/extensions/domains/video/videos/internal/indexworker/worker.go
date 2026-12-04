@@ -4,6 +4,7 @@ package indexworker
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"sync"
 	"time"
 
@@ -30,7 +31,7 @@ type PageReader interface {
 	Page(context.Context) (Page, error)
 }
 
-var errLost = errors.New("video index repair claim superseded")
+var ErrLost = errors.New("video index repair claim superseded")
 
 type worker struct {
 	settings  Settings
@@ -127,7 +128,7 @@ func (w *worker) loop(ctx context.Context) error {
 		claim, found, err := w.ledger.Claim(selection)
 		cancel()
 		if err == nil && found {
-			if err = w.attempt(ctx, claim); err == nil {
+			if err = Attempt(ctx, claim, w.settings.AttemptTimeout, w.ledger, w.restore); err == nil {
 				continue
 			}
 		}
@@ -141,64 +142,63 @@ func (w *worker) loop(ctx context.Context) error {
 	return ctx.Err()
 }
 
-func (w *worker) attempt(ctx context.Context, c indexstate.Claim) error {
-	call, cancel := context.WithTimeout(ctx, w.settings.AttemptTimeout)
+func Attempt(ctx context.Context, c indexstate.Claim, timeout time.Duration, l Ledger, r Restorer) error {
+	call, cancel := context.WithTimeout(ctx, timeout)
 	touched := false
-	err := w.restore.RestoreIndex(call, c.ID, func(tx context.Context) error {
-		if err := w.ledger.Fence(tx, c.ID); err != nil {
+	err := r.RestoreIndex(call, c.ID, func(tx context.Context) error {
+		if err := l.Fence(tx, c.ID); err != nil {
 			return err
 		}
-		ok, err := w.ledger.Owns(tx, c)
+		ok, err := l.Owns(tx, c)
 		if err != nil {
 			return err
 		}
 		if !ok {
-			return errLost
+			return ErrLost
 		}
-		// The next instruction in RestoreIndex can perform external I/O,
-		// including in an attempt whose response or commit is lost.
+		// The fenced snapshot has been validated. A pre-projection failure
+		// below still excludes an outbound attempt.
 		touched = true
 		return nil
 	})
+	var before beforeProjection
+	if errors.As(err, &before) {
+		touched = false
+	}
 	expired := errors.Is(call.Err(), context.DeadlineExceeded)
 	cancel()
 	if ctx.Err() != nil {
 		return ctx.Err()
 	} // leave the durable claim for takeover
 
-	settle, done := context.WithTimeout(ctx, w.settings.AttemptTimeout)
+	settle, done := context.WithTimeout(ctx, timeout)
 	defer done()
 	matched := false
 	var storeErr error
 	switch {
 	case err == nil:
-		matched, storeErr = w.ledger.Finish(settle, c)
-	case !errors.Is(err, errLost):
-		matched, storeErr = w.ledger.Fail(settle, c, failure(err, touched, expired))
+		matched, storeErr = l.Finish(settle, c)
+	case !errors.Is(err, ErrLost):
+		matched, storeErr = l.Fail(settle, c, Failure(err, touched, expired))
 	}
 	if storeErr != nil {
 		return storeErr
 	}
 	if !matched && touched {
-		return w.ledger.Recheck(settle, c.ID)
+		return l.Recheck(settle, c.ID)
 	}
 	return nil
 }
 
-func failure(err error, touched, expired bool) string {
-	var reason interface {
-		error
-		IndexStorageFailure() string
-	}
-	classified := errors.As(err, &reason)
+func Failure(err error, touched, expired bool) string {
 	switch {
-	case classified && reason.IndexStorageFailure() == "uncertain":
+	case errors.Is(err, transaction.ErrCommitUnknown):
 		return "uncertain"
 	case expired || errors.Is(err, context.DeadlineExceeded):
 		return "timeout"
 	case errors.Is(err, context.Canceled):
 		return "canceled"
-	case !touched || classified && reason.IndexStorageFailure() == "database":
+	case !touched:
 		return "database"
 	default:
 		return "upstream"

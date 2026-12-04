@@ -3,23 +3,17 @@ package catalog
 import (
 	"slices"
 
-	"encoding/hex"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/api"
-	"io"
 )
 
-type Snapshots struct{ Entropy io.Reader }
+type Snapshots struct{ IDs entropy.EmbeddedIDs }
 
 func (s Snapshots) snapshotID(id string) string {
 	if id != "" {
 		return id
 	}
-	var data [12]byte
-	if _, err := io.ReadFull(entropy.Reader(s.Entropy), data[:]); err != nil {
-		return ""
-	}
-	return hex.EncodeToString(data[:])
+	return s.IDs.NextEmbeddedID()
 }
 
 func copyFlag(flag *bool) *bool {

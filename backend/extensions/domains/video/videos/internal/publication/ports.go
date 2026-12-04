@@ -12,7 +12,7 @@ const (
 )
 
 type IndexSource = api.IndexSource
-type ApplyIndex = api.ApplyIndex
+type ReviewPlan = api.ReviewPlan
 type Store = api.PublicationStore
 
 var (

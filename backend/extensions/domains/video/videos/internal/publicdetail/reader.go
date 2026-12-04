@@ -24,7 +24,7 @@ var changed = errors.New("public video detail revision changed")
 var oversized = errors.New("public video detail exceeds the per-item budget")
 
 type Source interface {
-	PrivateView(context.Context) bool
+	PrivateView(context.Context) (bool, error)
 	Revision(context.Context, int64) (Version, bool, error)
 	Public(context.Context, int64, Version) ([]byte, bool, error)
 	Current(context.Context, int64) (map[string]any, bool, error)
@@ -174,7 +174,11 @@ func (r *Reader) fallback(ctx context.Context, id int64, primary bool) (map[stri
 	return r.Views.FindDetail(ctx, id)
 }
 func (r *Reader) FindDetail(ctx context.Context, id int64) (map[string]any, bool, error) {
-	if r.source.PrivateView(ctx) || !r.cfg.Selected(id) {
+	private, err := r.source.PrivateView(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	if private || !r.cfg.Selected(id) {
 		return r.fallback(ctx, id, false)
 	}
 	if r.cfg.Mode == "shadow" {

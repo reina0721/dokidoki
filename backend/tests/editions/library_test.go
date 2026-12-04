@@ -90,7 +90,7 @@ func TestLibraryServerEditions(t *testing.T) {
 			s, stop := start()
 			db.group("seed", "")
 			db.library("seed")
-			avatar := libraryMedia(t, s, db, peer)
+			avatar := libraryMedia(t, s, db, peer).Avatar
 			historyID, tagID := libraryCollections(t, s)
 			libraryVotes(t, s, db)
 			libraryDiscussion(t, s, db)

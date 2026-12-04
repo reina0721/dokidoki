@@ -12,10 +12,12 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/tests/editions/testdata/communityfacts"
 	"github.com/reina0721/dokidoki/backend/tests/editions/testdata/libraryfacts"
+	"github.com/reina0721/dokidoki/backend/tests/editions/testdata/videofacts"
 	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
 )
 
 type identityAction struct {
+	Video                 *videofacts.Request
 	Library               *libraryfacts.Request
 	Community             *communityfacts.Request
 	Action, Email, Invite string
@@ -28,6 +30,7 @@ type receiptState struct {
 }
 type identityFact struct{ Object, Outcome string }
 type identityState struct {
+	Video                              videofacts.State
 	Library                            libraryfacts.State
 	Community                          communityfacts.State
 	Facts                              []identityFact
@@ -38,8 +41,8 @@ type identityState struct {
 	Receipts                           []receiptState
 }
 type identityDatabase struct {
-	Writer, Reader, Confirm, Audit []string
-	invoke                         func(identityAction) identityState
+	Writer, Reader, VideoReader, Confirm, Audit []string
+	invoke                                      func(identityAction) identityState
 }
 
 func (d identityDatabase) state(email, invite string) identityState {
@@ -91,7 +94,7 @@ func identityStorage(t *testing.T, edition string) identityDatabase {
 		}
 		var s identityState
 		if err := dec.Decode(&s); err != nil {
-			t.Fatal(fmt.Sprintf("%+v %+v", action.Community, action.Library), "independent Mongo observation", err)
+			t.Fatal(fmt.Sprintf("%+v %+v %+v", action.Community, action.Library, action.Video), "independent Mongo observation", err)
 		}
 		return s
 	}
@@ -100,10 +103,10 @@ func identityStorage(t *testing.T, edition string) identityDatabase {
 func identitySQL(t *testing.T) identityDatabase {
 	path := filepath.Join(t.TempDir(), "identity.db")
 	settings := []string{"SQLITE_PATH=" + path}
-	return identityDatabase{Writer: settings, Reader: []string{"SQLITE_PATH=" + path, "SQLITE_MODE=reader"}, Confirm: settings, invoke: func(a identityAction) identityState {
+	return identityDatabase{Writer: settings, VideoReader: []string{"SQLITE_PATH=" + path, "SQLITE_MODE=reader"}, Reader: []string{"SQLITE_PATH=" + path, "SQLITE_MODE=reader"}, Confirm: settings, invoke: func(a identityAction) identityState {
 		t.Helper()
 		dsn := path
-		if a.Library != nil && a.Library.Op == "state" || a.Action == "read" || a.Action == "audit" || a.Community != nil && a.Community.Op == "state" {
+		if a.Video != nil && a.Video.Op == "state" || a.Library != nil && a.Library.Op == "state" || a.Action == "read" || a.Action == "audit" || a.Community != nil && a.Community.Op == "state" {
 			dsn = "file:" + filepath.ToSlash(path) + "?mode=ro"
 		}
 		db, err := sql.Open("sqlite", dsn)
@@ -111,6 +114,9 @@ func identitySQL(t *testing.T) identityDatabase {
 			t.Fatal(err)
 		}
 		defer db.Close()
+		if a.Video != nil {
+			return identityState{Video: videoSQL(t, db, *a.Video)}
+		}
 		if a.Library != nil {
 			return identityState{Library: librarySQL(t, db, *a.Library)}
 		}
@@ -142,7 +148,11 @@ func identitySQL(t *testing.T) identityDatabase {
 			}
 			exec("UPDATE account_role SET role_key='edition-operator' WHERE ordinal=0 AND account_key=(SELECT uuid FROM account_credentials WHERE email_lower=?)", a.Email)
 		case "audit":
-			rows, err := db.Query("SELECT object,outcome FROM audit_facts WHERE action='accounts.register'")
+			action := a.Email
+			if action == "" {
+				action = "accounts.register"
+			}
+			rows, err := db.Query("SELECT object,outcome FROM audit_facts WHERE action=?", action)
 			if err != nil {
 				t.Fatal(err)
 			}

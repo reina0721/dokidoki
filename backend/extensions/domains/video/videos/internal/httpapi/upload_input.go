@@ -7,7 +7,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/publication"
 )
 
-// The wire accepts the driver's historical ObjectID JSON spelling, including embedded IDs from prior searches.
+// The wire accepts the historical embedded ID JSON spelling, including embedded IDs from prior searches.
 type uploadID [12]byte
 
 func (id *uploadID) UnmarshalJSON(data []byte) error {
@@ -63,10 +63,10 @@ type uploadInput struct {
 	Tags           []tagInput  `json:"videoTagList"`
 }
 type partInput struct {
-	ObjectID *uploadID `json:"_id"`
-	ID       *float64  `json:"id"`
-	Title    string    `json:"videoPartTitle"`
-	Link     string    `json:"link"`
+	WireID *uploadID `json:"_id"`
+	ID     *float64  `json:"id"`
+	Title  string    `json:"videoPartTitle"`
+	Link   string    `json:"link"`
 }
 type tagInput struct {
 	ID        *uploadID       `json:"_id"`
@@ -96,7 +96,7 @@ func (w uploadInput) submission() publication.Input {
 		Description: w.Description, Category: w.Category, Copyright: w.Copyright,
 		OriginalAuthor: w.OriginalAuthor, OriginalLink: w.OriginalLink, PushToFeed: w.PushToFeed, EnsureOriginal: w.EnsureOriginal}
 	for _, p := range w.Parts {
-		part := publication.Part{ObjectID: hexInput(p.ObjectID), ID: p.ID, Title: p.Title, Link: p.Link}
+		part := publication.Part{WireID: hexInput(p.WireID), ID: p.ID, Title: p.Title, Link: p.Link}
 		in.Parts = append(in.Parts, part)
 	}
 	for _, t := range w.Tags {

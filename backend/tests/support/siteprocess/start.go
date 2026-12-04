@@ -28,6 +28,20 @@ func Start(t *testing.T, binary, dir string, settings []string) (*http.Client, s
 // drains the process once and can be used before reopening the same database.
 func StartWithReadiness(t *testing.T, binary, dir string, settings []string, status int) (*http.Client, string, func()) {
 	t.Helper()
+	p := StartControlled(t, binary, dir, settings, status)
+	return p.Client, p.URL, p.Stop
+}
+
+type Process struct {
+	Client     *http.Client
+	URL        string
+	Stop, Kill func()
+}
+
+// StartControlled also supports abrupt exit at a protocol barrier, without
+// treating the expected signal as a graceful-shutdown failure.
+func StartControlled(t *testing.T, binary, dir string, settings []string, status int) Process {
+	t.Helper()
 	socket, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -56,27 +70,39 @@ func StartWithReadiness(t *testing.T, binary, dir string, settings []string, sta
 		waitErr = cmd.Wait()
 		close(done)
 	}()
-	stop := sync.OnceFunc(func() {
-		client.CloseIdleConnections()
-		if err := testcheckout.Interrupt(cmd); err != nil {
+	var once sync.Once
+	stop := func() {
+		once.Do(func() {
+			client.CloseIdleConnections()
+			if err := testcheckout.Interrupt(cmd); err != nil {
+				select {
+				case <-done:
+				default:
+					t.Errorf("interrupt HTTP release: %v", err)
+					_ = cmd.Process.Kill()
+				}
+			}
 			select {
 			case <-done:
-			default:
-				t.Errorf("interrupt HTTP release: %v", err)
+				if waitErr != nil {
+					t.Errorf("HTTP release exit: %v", waitErr)
+				}
+			case <-time.After(30 * time.Second):
 				_ = cmd.Process.Kill()
+				<-done
+				t.Error("HTTP release did not drain within 30 seconds")
 			}
-		}
-		select {
-		case <-done:
-			if waitErr != nil {
-				t.Errorf("HTTP release exit: %v", waitErr)
+		})
+	}
+	kill := func() {
+		once.Do(func() {
+			if err := cmd.Process.Kill(); err != nil {
+				t.Error(err)
 			}
-		case <-time.After(30 * time.Second):
-			_ = cmd.Process.Kill()
 			<-done
-			t.Error("HTTP release did not drain within 30 seconds")
-		}
-	})
+			client.CloseIdleConnections()
+		})
+	}
 
 	t.Cleanup(stop)
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
@@ -91,7 +117,7 @@ func StartWithReadiness(t *testing.T, binary, dir string, settings []string, sta
 		if response, err := client.Do(req); err == nil {
 			response.Body.Close()
 			if response.StatusCode == status {
-				return client, url, stop
+				return Process{Client: client, URL: url, Stop: stop, Kill: kill}
 			}
 		}
 		select {

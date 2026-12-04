@@ -52,20 +52,19 @@ type moderationStore struct {
 	writeErr, readErr        error
 }
 
-func (s *moderationStore) ChangeIndex(ctx context.Context, _, _ int64, _ string, change publication.Change, apply publication.ApplyIndex) (bool, error) {
+func (s *moderationStore) PrepareModeration(context.Context, int64, int64, string, publication.Change) (publication.ReviewPlan, error) {
 	s.transactions++
-	// Run the user callback twice, as an eligible transaction retry can do.
-	for range 2 {
-		if err := apply(ctx, publication.IndexSource{}, change == publication.Approve); err != nil {
-			return false, err
-		}
-	}
-	if change == publication.Reconcile {
-		return false, nil
-	}
+	return publication.ReviewPlan{}, nil
+}
+func (s *moderationStore) CommitModeration(context.Context, int64, int64, string, publication.Change, publication.ReviewPlan) (bool, error) {
+	s.transactions++
 	return s.changed, s.writeErr
 }
-func (*moderationStore) Enabled() bool { return true }
+func (s *moderationStore) ReadAuthoritative(context.Context, int64) (publication.IndexSource, bool, error) {
+	return publication.IndexSource{}, false, nil
+}
+func (s *moderationStore) Recheck(context.Context, int64) error { return nil }
+func (*moderationStore) Enabled() bool                          { return true }
 func (s *moderationStore) Publish(context.Context, publication.Projection) error {
 	s.indexCalls++
 	return nil
@@ -101,9 +100,9 @@ func TestModerationAuditAfterRetriesAndCompensation(t *testing.T) {
 					t.Fatal("lost operation at the final decision")
 				}
 				if !tc.list {
-					wantCalls := 2
+					wantCalls := 1
 					if tc.err != nil {
-						wantCalls = 4
+						wantCalls = 2
 					}
 					if s.indexCalls != wantCalls {
 						t.Fatal("audit ran inside the retried or compensating operation")

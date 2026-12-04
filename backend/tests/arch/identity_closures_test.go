@@ -22,6 +22,10 @@ func TestLibraryPackagesHaveNoNativeStorageClosure(t *testing.T) {
 func TestInteractionPackagesHaveNoNativeStorageClosure(t *testing.T) {
 	checkNeutralOwners(t, "video", "comments", "danmaku", "votes", "tags")
 }
+func TestVideoPackagesHaveNoNativeStorageClosure(t *testing.T) {
+	checkNeutralOwners(t, "video", "videos")
+}
+
 func checkNeutralOwners(t *testing.T, group string, owners ...string) {
 	t.Helper()
 	root := projectRoot(t)

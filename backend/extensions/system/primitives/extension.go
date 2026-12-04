@@ -35,3 +35,12 @@ type RandomSources struct {
 func BindRandom() (result RandomSources, err error) {
 	return RandomSources{Strings: entropy.GenerateFunc(gonanoid.Generate), Bytes: rand.Reader}, nil
 }
+
+type IDInputs struct {
+	Clock  clock.Source
+	Random io.Reader
+}
+
+func BindEmbeddedIDs(in IDInputs) (result entropy.EmbeddedIDs, err error) {
+	return entropy.NewEmbeddedSequence(in.Clock, in.Random)
+}

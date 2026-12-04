@@ -2,6 +2,7 @@ package read
 
 import (
 	"context"
+	"encoding/json"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
@@ -10,6 +11,13 @@ import (
 
 func readVideoUID(value any) int64 {
 	switch n := value.(type) {
+	case json.Number:
+		if id, err := n.Int64(); err == nil {
+			return id
+		}
+		if id, err := n.Float64(); err == nil {
+			return int64(id)
+		}
 	case int32:
 		return int64(n)
 	case int64:

@@ -135,6 +135,283 @@
           "to": "sink"
         }
       ]
+    },
+    {
+      "id": "domains.videos.adapter.sqlite.index-intents",
+      "register": "RegisterIndexIntents",
+      "load": "LoadIndexIntents",
+      "config": [
+        "VIDEO_INDEX_REPAIR_HOLD",
+        "VIDEO_INDEX_REPAIR_LEASE",
+        "VIDEO_INDEX_REPAIR_BACKOFF",
+        "VIDEO_INDEX_REPAIR_MAX_BACKOFF",
+        "VIDEO_INDEX_REPAIR_MAX_ATTEMPTS"
+      ],
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "to": "in.Boundary",
+          "name": "transaction.boundary",
+          "range": "1.0"
+        }
+      ],
+      "provides": [
+        {
+          "name": "videos.index-intents",
+          "version": "1.0.0",
+          "from": "out.Publication"
+        },
+        {
+          "name": "videos.index-preparation",
+          "version": "1.0.0",
+          "from": "out.Prepare"
+        },
+        {
+          "name": "videos.index-claims",
+          "version": "1.0.0",
+          "from": "out.Work"
+        },
+        {
+          "name": "videos.index-operator",
+          "version": "1.0.0",
+          "from": "out.Operator"
+        },
+        {
+          "name": "videos.index-enrollment",
+          "version": "1.0.0",
+          "from": "out.Enroll"
+        }
+      ],
+      "settings": "in.Settings",
+      "loadMode": "section"
+    },
+    {
+      "id": "domains.videos.adapter.sqlite.index-inventory",
+      "register": "BindInventory",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "videos.index-enrollment",
+          "range": "1.0",
+          "to": "in.Enrollment"
+        },
+        {
+          "to": "in.Transactions",
+          "name": "transaction.within",
+          "range": "1.0"
+        }
+      ],
+      "provides": [
+        {
+          "name": "videos.index-inventory",
+          "version": "1.0.0",
+          "from": "out"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.adapter.sqlite.index-setup",
+      "register": "RegisterIndexSetup",
+      "contributes": [
+        {
+          "slot": "sqlite.setup",
+          "major": 1,
+          "ids": [
+            "videos-index-v1"
+          ],
+          "to": "sink"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.adapter.sqlite.index-inspections",
+      "register": "RegisterIndexInspections",
+      "requires": [
+        {
+          "to": "in.Database",
+          "name": "sqlite.database",
+          "range": "1.0"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "videos"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.adapter.sqlite.retention",
+      "register": "RegisterRetention",
+      "requires": [
+        {
+          "to": "in.Database",
+          "name": "sqlite.database",
+          "range": "1.0"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Reports",
+          "slot": "maintenance.retention",
+          "major": 1,
+          "ids": [
+            "videos"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.adapter.sqlite.repair",
+      "register": "RegisterRepair",
+      "requires": [
+        {
+          "to": "in.Database",
+          "name": "sqlite.database",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Boundary",
+          "name": "transaction.boundary",
+          "range": "1.0"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "maintenance.repair",
+          "major": 1,
+          "ids": [
+            "videos.id"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.adapter.sqlite.publication-records",
+      "register": "BindRecords",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "database"
+        }
+      ],
+      "provides": [
+        {
+          "name": "videos.publication-records",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.adapter.sqlite.authoritative",
+      "register": "BindAuthoritative",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "database"
+        }
+      ],
+      "provides": [
+        {
+          "name": "videos.authoritative-index",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.adapter.sqlite.read",
+      "register": "RegisterRead",
+      "provides": [
+        {
+          "name": "videos.card-views",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ],
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "blocking.content-policy",
+          "range": "1.0",
+          "to": "in.Rules"
+        },
+        {
+          "name": "telemetry.observe",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Observer"
+        },
+        {
+          "name": "profiles.video-source",
+          "range": "1.0",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "blocking.incoming-source",
+          "range": "1.0",
+          "to": "in.Incoming"
+        },
+        {
+          "name": "transaction.boundary",
+          "range": "1.0",
+          "to": "in.Boundary"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "profiles.video-tag-payload",
+          "range": "1.0",
+          "to": "in.TagPayload"
+        }
+      ],
+      "load": "LoadDetail",
+      "loadMode": "section",
+      "settings": "in.Settings",
+      "unitSink": "in.Units",
+      "config": [
+        "VIDEO_DETAIL_MODE",
+        "VIDEO_DETAIL_WRITER_EPOCH",
+        "VIDEO_DETAIL_PERCENT"
+      ]
+    },
+    {
+      "id": "domains.videos.adapter.sqlite.publication-setup",
+      "register": "RegisterPublicationSetup",
+      "contributes": [
+        {
+          "slot": "sqlite.setup",
+          "major": 1,
+          "ids": [
+            "videos-publication-v1"
+          ],
+          "to": "sink"
+        }
+      ]
     }
   ]
 }

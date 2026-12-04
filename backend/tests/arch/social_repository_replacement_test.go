@@ -13,25 +13,21 @@ import (
 
 func TestSocialRepositoriesAfterNativeRemoval(t *testing.T) {
 	f := platformCheckout(t, "six-social-repositories")
-	const tag = "dokidoki_independent_store"
 	const profile = "socialreplacement"
 	owners := []string{"video/comments", "video/danmaku", "video/votes", "video/tags", "library/favorites", "community/feedgroups"}
-	paths := []string{"./extensions/domains/video/comments", "./extensions/domains/video/danmaku", "./extensions/domains/video/votes", "./extensions/domains/video/tags", "./extensions/domains/library/favorites/adapters/mongo", "./extensions/domains/community/feedgroups/adapters/mongo", "./extensions/system/mongo"}
-	native := string(f.command("default native closure", "go", append([]string{"list", "-mod=readonly", "-deps"}, paths...), 0))
+	paths := []string{"./extensions/system/mongo"}
 	forbidden := []string{"go.mongodb.org/mongo-driver/", product + "/extensions/system/mongo"}
+	var removed []string
 	for _, owner := range owners {
-		dir := "extensions/domains/" + owner + "/internal/"
-		if owner == "library/favorites" || owner == "community/feedgroups" {
-			dir += "store/mongo"
-			adapter := "extensions/domains/" + owner + "/adapters/mongo"
-			forbidden = append(forbidden, product+"/"+adapter)
-			f.remove(adapter)
-		} else if strings.HasPrefix(owner, "video/") {
-			dir += "persistence"
-		} else {
-			dir += "store"
+		base := "extensions/domains/" + owner + "/"
+		paths = append(paths, "./"+base+"adapters/mongo")
+		for _, dir := range []string{"adapters/mongo", "internal/store/mongo"} {
+			removed = append(removed, base+dir)
+			forbidden = append(forbidden, product+"/"+base+dir)
 		}
-		forbidden = append(forbidden, product+"/"+dir)
+	}
+	native := string(f.command("selected native closure", "go", append([]string{"list", "-mod=readonly", "-deps"}, paths...), 0))
+	for _, dir := range removed {
 		f.remove(dir)
 	}
 	for _, item := range forbidden {
@@ -49,17 +45,17 @@ func TestSocialRepositoriesAfterNativeRemoval(t *testing.T) {
 	}
 	missing := slices.DeleteFunc(slices.Clone(selected), func(unit string) bool { return unit == "platform.socialfixture.providers" })
 	writeRemovalProfile(f, profile, missing)
-	f.command("generate rejected target", f.tool, []string{"generate", "-root", f.dir, "-profile", profile, "-tags", tag}, 0)
-	f.command("check missing replacement", f.tool, []string{"check", "-root", f.dir, "-profile", profile, "-tags", tag}, 1)
-	f.command("missing stores fail before configuration or I/O", "go", []string{"test", "-mod=readonly", "-tags", tag, "-count=1", "-run", "^TestMissingStoresRunNoFactories$", "./tests/socialreplacement"}, 0)
+	f.command("generate rejected target", f.tool, []string{"generate", "-root", f.dir, "-profile", profile}, 0)
+	f.command("check missing replacement", f.tool, []string{"check", "-root", f.dir, "-profile", profile}, 1)
+	f.command("missing stores fail before configuration or I/O", "go", []string{"test", "-mod=readonly", "-count=1", "-run", "^TestMissingStoresRunNoFactories$", "./tests/socialreplacement"}, 0)
 	writeRemovalProfile(f, profile, selected)
 	for _, mode := range []string{"generate", "check"} {
-		f.command(mode+" independent profile", f.tool, []string{mode, "-root", f.dir, "-profile", profile, "-tags", tag}, 0)
+		f.command(mode+" independent profile", f.tool, []string{mode, "-root", f.dir, "-profile", profile}, 0)
 	}
-	deps := string(f.command("replacement command closure", "go", []string{"list", "-mod=readonly", "-deps", "-test", "-tags", tag, "./tests/socialreplacement"}, 0))
+	deps := string(f.command("replacement command closure", "go", []string{"list", "-mod=readonly", "-deps", "-test", "./tests/socialreplacement"}, 0))
 	f.startCold()
 	exe := filepath.Join(f.binDir, exeName("socialreplacement.test"))
-	f.command("cold build selected HTTP product", "go", []string{"test", "-c", "-mod=readonly", "-p=3", "-tags", tag, "-o", exe, "./tests/socialreplacement"}, 0)
+	f.command("cold build selected HTTP product", "go", []string{"test", "-c", "-mod=readonly", "-p=3", "-o", exe, "./tests/socialreplacement"}, 0)
 	binary, err := os.ReadFile(exe)
 	if err != nil {
 		t.Fatal(err)

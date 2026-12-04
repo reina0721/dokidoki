@@ -12,7 +12,7 @@ func TestUploadDecodesObjectIDsAndOptionalTagFlags(t *testing.T) {
 		t.Fatal(err)
 	}
 	in := body.submission()
-	if len(in.Parts) != 2 || in.Parts[0].ObjectID != known || *in.Parts[0].ID != 0 || in.Parts[1].ObjectID != "" || len(in.Tags) != 1 || in.Tags[0].ID != known || *in.Tags[0].TagID != 99 || *in.OriginalAuthor != "source" || *in.OriginalLink != "url" {
+	if len(in.Parts) != 2 || in.Parts[0].WireID != known || *in.Parts[0].ID != 0 || in.Parts[1].WireID != "" || len(in.Tags) != 1 || in.Tags[0].ID != known || *in.Tags[0].TagID != 99 || *in.OriginalAuthor != "source" || *in.OriginalLink != "url" {
 		t.Fatal(in)
 	}
 	names := in.Tags[0].Names[0].Names

@@ -75,7 +75,7 @@ func fixture(t *testing.T) (Store, host) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	for _, stmt := range Schema() {
+	for _, stmt := range append(Schema(), AliasSchema()...) {
 		if _, err = db.Exec(stmt); err != nil {
 			t.Fatal(err)
 		}
@@ -195,5 +195,104 @@ func TestSQLiteReviewCountsBeforeInvitationExpansionFiltersAfterPaging(t *testin
 	rows, count, err = c.ReviewPage(ctx, api.ReviewQuery{Page: 1, Size: 5, Sort: "username", BlockedOnly: true})
 	if err != nil || count != 1 || len(rows) != 1 || rows[0].InvitationCode != nil {
 		t.Fatal("blocked list expanded invitations", len(rows), count, err)
+	}
+}
+
+func TestVideoProfileProofPreservesIdentityRevisionAndPublicFields(t *testing.T) {
+	s, h := fixture(t)
+	ctx := t.Context()
+	for _, stmt := range VideoSchema() {
+		if _, e := h.db.Exec(stmt); e != nil {
+			t.Fatal(e)
+		}
+	}
+	seed := func() {
+		t.Helper()
+		if err := h.Within(ctx, func(tx context.Context) error { return s.Seed(tx, "u", 1, "name", nil, 7) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seed()
+	proof := func() (string, int64, string) {
+		t.Helper()
+		var proof, raw string
+		var rev int64
+		if e := h.db.QueryRow("SELECT identity,revision,doc_json FROM profile_video_detail_v1 WHERE uuid='u'").Scan(&proof, &rev, &raw); e != nil {
+			t.Fatal(e)
+		}
+		return proof, rev, raw
+	}
+	id, rev, _ := proof()
+	if id == "" || rev != 1 {
+		t.Fatal(id, rev)
+	}
+	updated, e := s.SaveUpdatedProfile(ctx, "u", 1, profile.Fields{"userBannerImage": "banner", "signature": nil})
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, ok := updated["_publicDetailRevision"]; ok {
+		t.Fatal(updated)
+	}
+	next, nextRev, raw := proof()
+	if id != next || nextRev != 2 {
+		t.Fatal(next, nextRev)
+	}
+	var projected map[string]json.RawMessage
+	if e = json.Unmarshal([]byte(raw), &projected); e != nil || string(projected["signature"]) != "null" || string(projected["userBannerImage"]) != "\"banner\"" || projected["_publicDetailRevision"] != nil {
+		t.Fatal(projected, e)
+	}
+	if _, e = h.db.Exec("DELETE FROM profiles WHERE uuid='u'"); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = h.db.Exec("DELETE FROM profile_settings WHERE uuid='u'"); e != nil {
+		t.Fatal(e)
+	}
+	seed()
+	newID, rev, _ := proof()
+	if newID == id || rev != 1 {
+		t.Fatal(newID, rev)
+	}
+	if _, e = h.db.Exec(`INSERT INTO profiles(uuid,uid,doc_json) VALUES('legacy',2,'{"_id":"legacy","uid":2}')`); e != nil {
+		t.Fatal(e)
+	}
+	var legacy sql.NullString
+	if e = h.db.QueryRow("SELECT identity FROM profile_video_detail_v1 WHERE uuid='legacy'").Scan(&legacy); e != nil || legacy.Valid {
+		t.Fatal(legacy, e)
+	}
+}
+
+func TestLegacyTagPayloadPreservesUnknownFieldsAndAliasTypes(t *testing.T) {
+	s, h := fixture(t)
+	ctx := t.Context()
+	for _, stmt := range VideoTagPayloadSchema() {
+		if _, e := h.db.Exec(stmt); e != nil {
+			t.Fatal(e)
+		}
+	}
+	const old = "{\"_id\":\"123456789012345678901234\",\"uid\":7,\"olderUnlistedKey\":{\"number\":9007199254740993},\"_publicDetailRevision\":1}"
+	if _, e := h.db.Exec("INSERT INTO profiles(uuid,uid,doc_json) VALUES('legacy',7,?)", old); e != nil {
+		t.Fatal(e)
+	}
+	var raw string
+	if e := h.db.QueryRow("SELECT payload FROM profile_video_tag_payload_v1 WHERE uid=7").Scan(&raw); e != nil || raw != old {
+		t.Fatal(raw, e)
+	}
+	if e := h.Within(ctx, func(tx context.Context) error { return s.Seed(tx, "new", 8, "New", nil, 7) }); e != nil {
+		t.Fatal(e)
+	}
+	patch := profile.Fields{"label": []map[string]any{{"name": "one"}}}
+	if _, e := s.SaveUpdatedProfile(ctx, "new", 8, patch); e != nil {
+		t.Fatal(e)
+	}
+	if e := h.db.QueryRow("SELECT payload FROM profile_video_tag_payload_v1 WHERE uid=8").Scan(&raw); e != nil {
+		t.Fatal(e)
+	}
+	var row map[string]any
+	if e := json.Unmarshal([]byte(raw), &row); e != nil {
+		t.Fatal(e)
+	}
+	child := row["label"].([]any)[0].(map[string]any)
+	if row["id"] == nil || row["id"] != row["_id"] || child["id"] == nil || child["id"] != child["_id"] {
+		t.Fatal(row)
 	}
 }

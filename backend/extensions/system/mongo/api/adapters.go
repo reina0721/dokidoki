@@ -53,3 +53,7 @@ func (Adapters) EnsureBooleanReadProjection(ctx context.Context, db *mongo.Datab
 func (Adapters) EnsureStringReadProjection(ctx context.Context, db *mongo.Database, name, source, field, value string, fields ...string) error {
 	return projections.EnsureString(ctx, db, name, source, field, value, fields...)
 }
+
+func (Adapters) EnsureLegacyPayload(ctx context.Context, db *mongo.Database, name, source, key string) error {
+	return projections.EnsureLegacyPayload(ctx, db, name, source, key)
+}
