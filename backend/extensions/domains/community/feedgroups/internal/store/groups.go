@@ -2,15 +2,17 @@ package store
 
 import (
 	"context"
+
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
-type Database interface{ Database() *mongo.Database }
 type Accounts interface {
 	UIDs(context.Context, []float64) ([]struct {
 		UID  int64
@@ -25,13 +27,13 @@ type FeedGroups struct {
 	References AssetReferences
 
 	Clock    clock.Source
-	Database Database
+	Database dbconn.Connection
 	Accounts Accounts
 	Tx       transaction.Transactor
 }
 
 func (g *FeedGroups) collection() *mongo.Collection {
-	return g.Database.Database().Collection("feed-groups", options.Collection().SetReadPreference(readpref.Primary()))
+	return dbconn.Database(g.Database).Collection("feed-groups", options.Collection().SetReadPreference(readpref.Primary()))
 }
 func (g *FeedGroups) GroupAuthors(ctx context.Context, owner, group string) ([]string, error) {
 	var row struct {

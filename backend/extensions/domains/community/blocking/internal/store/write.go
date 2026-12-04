@@ -3,10 +3,12 @@ package store
 import (
 	"context"
 	"errors"
+
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
-
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/rules"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -29,7 +31,7 @@ func (s *Blocks) Write(ctx context.Context, uuid, token string, m rules.BlockMut
 			// The session lock and its preimage belong to this same transaction.
 			return rules.ErrBlockSession
 		}
-		live := s.DB.Database().Collection("blocklists")
+		live := dbconn.Database(s.DB).Collection("blocklists")
 		match := bson.M{"operatorUUID": uuid, "type": m.Kind, "value": value}
 		if m.Remove {
 			err = s.archive(tx, live, match, uuid, uid)

@@ -11,6 +11,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/principals"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
@@ -38,7 +39,7 @@ func TestCredentialRotationBetweenTargetReadAndRelationshipWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	locks := &lockBarrier{SessionLock: accounts, before: make(chan struct{}), resume: make(chan struct{})}
-	s := Feed{DB: native, Tx: native, Accounts: accounts, Locks: locks}
+	s := Feed{DB: native.Connection(), Tx: native, Accounts: accounts, Locks: locks}
 	done := make(chan error, 1)
 	go func() { done <- s.Change(ctx, "owner", "old", 2, false) }()
 	select {

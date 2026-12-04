@@ -1,4 +1,4 @@
-package api_test
+package acceptance_test
 
 import (
 	"errors"
@@ -6,18 +6,16 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/api"
+	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+
 	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 )
-
-type database struct{ db *mongo.Database }
-
-func (s database) Database() *mongo.Database { return s.db }
 
 func TestOwnedGroupDistinguishesEmptyAndMissingMemberLists(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
-	reader, err := feedgroups.RegisterAuthors(database{db})
+	reader, err := feedgroups.BindAuthors(mongoadapters.ForDatabase(db).Connection())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +28,7 @@ func TestOwnedGroupDistinguishesEmptyAndMissingMemberLists(t *testing.T) {
 		t.Fatal(members, err)
 	}
 	for _, request := range [][2]string{{"a", "absent"}, {"b", "empty"}} {
-		if _, err := reader.GroupAuthors(ctx, request[0], request[1]); !errors.Is(err, mongo.ErrNoDocuments) {
+		if _, err := reader.GroupAuthors(ctx, request[0], request[1]); !errors.Is(err, api.ErrMissing) {
 			t.Fatal(request, err)
 		}
 	}

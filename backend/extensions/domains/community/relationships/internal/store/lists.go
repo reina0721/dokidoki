@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/internal/relations"
+
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
@@ -96,9 +97,6 @@ func (f *Feed) List(ctx context.Context, target, viewer, token string, fans bool
 	fields := bson.M{"followingCreateTime": 1}
 	projectFrom(fields, "profile", "uid username userNickname avatar")
 	join := bson.M{"$lookup": bson.M{"from": "user-infos", "localField": subject, "foreignField": "UUID", "as": "profile"}}
-	if f.Profiles != nil {
-		join = f.Profiles.LookupByUUID(subject, "profile")
-	}
 	steps := bson.A{join,
 		bson.M{"$unwind": bson.M{"path": "$profile", "preserveNullAndEmptyArrays": true}}, bson.M{"$sort": bson.M{"followingCreateTime": -1}},
 		bson.M{"$skip": offset}, bson.M{"$limit": size}, bson.M{"$project": fields}}

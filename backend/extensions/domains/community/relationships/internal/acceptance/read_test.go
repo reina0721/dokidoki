@@ -1,4 +1,4 @@
-package api_test
+package acceptance_test
 
 import (
 	"slices"
@@ -8,6 +8,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/api"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
@@ -15,7 +16,8 @@ func TestReadCapabilitiesPreserveDuplicateAndMissingAuthors(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	var following api.Following
 	var feed api.FeedAuthors
-	following, feed, err := relationships.RegisterRead(mongoadapters.ForDatabase(db))
+	ports, err := relationships.BindRead(mongoadapters.ForDatabase(db).Connection())
+	following, feed = ports.Following, ports.FeedAuthors
 	if err != nil {
 		t.Fatal(err)
 	}

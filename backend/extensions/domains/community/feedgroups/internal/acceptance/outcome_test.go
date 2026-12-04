@@ -1,4 +1,4 @@
-package review_test
+package acceptance_test
 
 import (
 	"context"
@@ -18,6 +18,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/wiretest"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
@@ -48,7 +49,7 @@ func TestManagementWriteOutcomesFollowMongoAcknowledgement(t *testing.T) {
 	}
 	var events []audit.Event
 	var correlation string
-	commands := review.Commands{Store: &store.FeedGroups{Database: mongoadapters.ForDatabase(db)}, Audit: groupAudit(func(ctx context.Context, e audit.Event) error {
+	commands := review.Commands{Store: &store.FeedGroups{Database: mongoadapters.ForDatabase(db).Connection()}, Audit: groupAudit(func(ctx context.Context, e audit.Event) error {
 		info, _ := operation.From(ctx)
 		if info.CorrelationID != correlation || e.Actor != audit.UUID("moderator") || e.Object != audit.Ref("group", "reviewed") {
 			t.Fatal("group audit did not retain the verified actor, submitted object and request")

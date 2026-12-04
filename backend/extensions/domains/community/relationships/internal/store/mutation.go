@@ -11,6 +11,8 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/internal/relations"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -21,7 +23,6 @@ type Subject = struct {
 	UUID string
 	UID  *int64
 }
-type Database interface{ Database() *mongo.Database }
 type Accounts interface {
 	ProfileAccount(context.Context, Subject, string) (string, int64, error)
 	ValidSession(context.Context, Subject, string) (bool, error)
@@ -29,18 +30,16 @@ type Accounts interface {
 type SessionLock interface {
 	LockSession(context.Context, string, string) (int64, func() error, error)
 }
-type Profiles interface{ LookupByUUID(string, string) bson.M }
 type Privacy interface {
 	RelationshipPrivacy(context.Context, string) ([]struct{ Key, Visibility string }, error)
 }
 type Feed struct {
 	Clock     clock.Source
 	Admission admission.Policy
-	DB        Database
+	DB        dbconn.Connection
 	Tx        transaction.Transactor
 	Accounts  Accounts
 	Locks     SessionLock
-	Profiles  Profiles
 	Privacy   Privacy
 }
 
@@ -52,7 +51,7 @@ func sessionError(err error) error {
 	return err
 }
 func (f *Feed) primary(name string) *mongo.Collection {
-	return f.DB.Database().Collection(name, options.Collection().SetReadPreference(readpref.Primary()))
+	return dbconn.Database(f.DB).Collection(name, options.Collection().SetReadPreference(readpref.Primary()))
 }
 
 func (f *Feed) Target(ctx context.Context, uid int64) (string, error) {
@@ -90,7 +89,7 @@ func (f *Feed) Change(ctx context.Context, actor, token string, uid int64, remov
 		if allowRemoval != nil && !allowRemoval() {
 			return relations.ErrOriginDenied
 		}
-		c := f.DB.Database().Collection("followings")
+		c := dbconn.Database(f.DB).Collection("followings")
 		match := bson.M{"followerUuid": actor, "followingUuid": target}
 		now := clock.Now(f.Clock).UnixMilli()
 		if remove {
@@ -108,7 +107,7 @@ func (f *Feed) Change(ctx context.Context, actor, token string, uid int64, remov
 			record := rows[0]
 			record["unfollowingReasonType"], record["unfollowingDateTime"], record["unfollowingEditDateTime"], record["unfollowingCreateTime"] = "normal", now, now, now
 			record["__v"] = 0
-			if _, err := f.DB.Database().Collection("unfollowings").InsertOne(tx, record); err != nil {
+			if _, err := dbconn.Database(f.DB).Collection("unfollowings").InsertOne(tx, record); err != nil {
 				if mongo.IsDuplicateKeyError(err) {
 					return relations.ErrFollowArchive
 				}

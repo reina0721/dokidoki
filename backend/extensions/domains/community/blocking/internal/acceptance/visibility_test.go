@@ -1,4 +1,4 @@
-package api_test
+package acceptance_test
 
 import (
 	"context"
@@ -23,7 +23,7 @@ func (i identityFailure) HintUUID(context.Context, int64, string) (string, error
 func TestVisibilityReturnsViewerQueryErrorsAndAnonymousFacts(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	failure := errors.New("viewer lookup unavailable")
-	v, err := blocking.BindContentPolicy(blocking.VisibilityInputs{Database: mongoadapters.ForDatabase(db), Accounts: identityFailure{failure}})
+	v, err := blocking.BindContentPolicy(blocking.VisibilityInputs{Connection: mongoadapters.ForDatabase(db).Connection(), Accounts: identityFailure{failure}})
 	if err != nil {
 		t.Fatal(err)
 	}

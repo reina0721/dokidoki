@@ -2,17 +2,18 @@ package store
 
 import (
 	"errors"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 func TestGroupKeepsInsertAndHistoricalIDsAfterRepeatedEdits(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
-	g := FeedGroups{Database: mongoadapters.ForDatabase(db)}
+	g := FeedGroups{Database: mongoadapters.ForDatabase(db).Connection()}
 	for range 2 {
 		row, err := g.Edit(ctx, "owner", "sample", "group", "")
 		id, ok := row["_id"].(bson.ObjectID)
@@ -40,7 +41,7 @@ func TestConcurrentGroupClaimAcrossWritersHasOneOwner(t *testing.T) {
 	}
 	done := make(chan result, 2)
 	for _, owner := range []string{"first", "second"} {
-		g := FeedGroups{Database: source}
+		g := FeedGroups{Database: source.Connection()}
 		go func() { <-start; _, err := g.Edit(ctx, owner, "sample", "group", ""); done <- result{owner, err} }()
 	}
 	close(start)

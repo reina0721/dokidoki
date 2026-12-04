@@ -3,12 +3,14 @@ package store
 import (
 	"context"
 
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 func (f *Feed) IsFollowing(ctx context.Context, viewer, target string) (bool, error) {
-	n, err := f.DB.Database().Collection("followings").CountDocuments(ctx, bson.M{"followerUuid": viewer, "followingUuid": target}, options.Count().SetLimit(2))
+	n, err := dbconn.Database(f.DB).Collection("followings").CountDocuments(ctx, bson.M{"followerUuid": viewer, "followingUuid": target}, options.Count().SetLimit(2))
 	return n == 1, err
 }
 func (f *Feed) FollowingAuthors(ctx context.Context, owner string) ([]string, error) {

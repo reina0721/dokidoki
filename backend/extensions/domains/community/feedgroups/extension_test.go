@@ -18,7 +18,7 @@ type routes map[string]transport.Route
 func (s routes) AddRoute(r transport.Route) error { s[r.ID] = r; return nil }
 func TestGroupBindingRetainsItsNineWireOperations(t *testing.T) {
 	s := routes{}
-	if err := RegisterHTTP(s, Ports{Guard: dormantGuard{}}); err != nil || len(s) != 9 {
+	if err := RegisterStoreHTTP(RouteInputs{Routes: s, Guard: dormantGuard{}}); err != nil || len(s) != 9 {
 		t.Fatal(err, len(s))
 	}
 	for id, r := range s {

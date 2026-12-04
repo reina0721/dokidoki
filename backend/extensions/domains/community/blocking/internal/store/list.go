@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"math"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/list"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/rules"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
@@ -20,7 +22,8 @@ func (b *Blocks) List(ctx context.Context, uuid string, q list.BlockListQuery) (
 			telemetry.RecordWork(ctx, b.Observer, "page", telemetry.PageWindow(q.Page, q.PageSize, 100), time.Since(start))
 		}()
 	}
-	coll := b.Adapters.Documents(b.DB.Database(), "blocklists")
+	docs := dbconn.Adapters{}
+	coll := docs.Documents(dbconn.Database(b.DB), "blocklists")
 	own := bson.M{"operatorUUID": uuid, "type": q.Type}
 	count, err := coll.CountDocuments(ctx, own)
 	if err != nil {
@@ -37,29 +40,23 @@ func (b *Blocks) List(ctx context.Context, uuid string, q list.BlockListQuery) (
 	var join bson.M
 	switch q.Type {
 	case rules.BlockUser, rules.BlockHide:
-		join = b.Profiles.LookupByUUID("value", "item")
+		join = bson.M{"$lookup": bson.M{"from": "user-infos", "localField": "value", "foreignField": "UUID", "as": "item"}}
 		for _, k := range []string{"uid", "username", "userNickname", "avatar"} {
 			projection[k] = "$item." + k
 		}
 	case rules.BlockTag:
 		pipeline = append(pipeline, bson.M{"$addFields": bson.M{"tagIdInt": bson.M{"$toInt": "$value"}}})
-		join = b.Tags.BlockTagLookup()
+		join = blockTagLookup()
 		projection["tag"] = "$item"
 	}
 	if join != nil {
 		pipeline = append(pipeline, join, bson.M{"$unwind": bson.M{"path": "$item", "preserveNullAndEmptyArrays": true}})
 	}
-	rows, err := b.Adapters.AggregateRows(ctx, coll, append(pipeline, bson.M{"$project": projection}))
+	rows, err := docs.AggregateRows(ctx, coll, append(pipeline, bson.M{"$project": projection}))
 	return rows, count, err
 }
 
-// ListJoins is private to the default Mongo page provider. Historic Go embedders may supply their own two fragments.
-type ListJoins struct{}
-
-func (ListJoins) LookupByUUID(field, alias string) bson.M {
-	return bson.M{"$lookup": bson.M{"from": "user-infos", "localField": field, "foreignField": "UUID", "as": alias}}
-}
-func (ListJoins) BlockTagLookup() bson.M {
+func blockTagLookup() bson.M {
 	return bson.M{"$lookup": bson.M{"from": "video-tags", "localField": "tagIdInt", "foreignField": "tagId", "as": "item"}}
 }
 

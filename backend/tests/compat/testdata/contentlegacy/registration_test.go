@@ -2,62 +2,34 @@ package contentlegacy_test
 
 import (
 	"fmt"
-
 	"net/http"
 	"slices"
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
-
-	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups"
-	groupapi "github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/favorites"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history"
-
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos"
 	videoapi "github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
 )
 
-// The source-less registration signatures were published for external embedding.
-// These type assignments pin the historical argument types as well as their order.
+// Pin the registration signatures exercised by these HTTP consumers.
 var (
-	_ func(transport.Routes, blocking.Dependencies) error = blocking.RegisterHTTP
-	_ func(
-		transport.Routes, blocking.Database, transaction.Transactor, blocking.Accounts,
-		blocking.SessionLock, blocking.Profiles, blocking.Tags, blocking.Adapters,
-		blocking.Patterns, blocking.Cookies, blocking.JSON, telemetry.Observer,
-		admission.Policy,
-	) error = blocking.BindHTTP
+	_ func(blocking.ActionInputs) error                         = blocking.RegisterActions
+	_ func(blocking.ListInputs) error                           = blocking.RegisterListHTTP
 	_ func(favorites.RouteInputs) error                         = favorites.RegisterStoreHTTP
 	_ func(favorites.StoreInputs) (favorites.Repository, error) = favorites.BindRepository
-	_ func(feedgroups.Database) (groupapi.Authors, error)       = feedgroups.RegisterAuthors
-	_ func(transport.Routes, feedgroups.Ports) error            = feedgroups.RegisterHTTP
-	_ func(
-		transport.Routes, feedgroups.Database, transaction.Transactor, feedgroups.Accounts,
-		feedgroups.Signer, feedgroups.Guard, feedgroups.Cookies, feedgroups.JSON,
-		feedgroups.Validator, audit.Recorder,
-	) error = feedgroups.BindHTTP
-	_ func(
-		transport.Routes, feedgroups.Database, transaction.Transactor, feedgroups.Accounts,
-		feedgroups.Signer, feedgroups.Guard, feedgroups.Cookies, feedgroups.JSON,
-		feedgroups.Validator, audit.Recorder, admission.Policy,
-	) error = feedgroups.BindAdmission
-	_ func(history.MergeInputs) error                          = history.RegisterMerge
-	_ func(history.ListInputs) error                           = history.RegisterFilter
-	_ func(history.FilterSources) (history.Filtering, error)   = history.BindFilter
-	_ func(transport.Routes, relationships.Dependencies) error = relationships.RegisterHTTP
-	_ func(
-		transport.Routes, relationships.Database, transaction.Transactor, relationships.Accounts,
-		relationships.SessionLock, relationships.Profiles, relationships.Privacy, relationships.Guard,
-		relationships.Cookies, relationships.JSON, admission.Policy,
-	) error = relationships.BindHTTP
-	_ func(transport.Routes, videos.QueryDeps) error = videos.RegisterReadHTTP
+	_ func(feedgroups.RouteInputs) error                        = feedgroups.RegisterStoreHTTP
+	_ func(history.MergeInputs) error                           = history.RegisterMerge
+	_ func(history.ListInputs) error                            = history.RegisterFilter
+	_ func(history.FilterSources) (history.Filtering, error)    = history.BindFilter
+	_ func(relationships.HTTPInputs) error                      = relationships.RegisterMutations
+	_ func(relationships.ListInputs) error                      = relationships.RegisterLists
+	_ func(transport.Routes, videos.QueryDeps) error            = videos.RegisterReadHTTP
 	_ func(
 		transport.Routes, videoapi.Reader, videos.Subjects, videos.Following,
 		videos.BlockRelations, videos.History, videos.Votes, videos.SearchIndex,

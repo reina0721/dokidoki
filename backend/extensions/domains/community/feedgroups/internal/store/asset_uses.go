@@ -4,15 +4,17 @@ import (
 	"context"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-type AssetReader struct{ Database Database }
+type AssetReader struct{ Database dbconn.Connection }
 
 func (s AssetReader) AssetUses(ctx context.Context, limit int, visit media.Visit) error {
 	return media.ReadPages(ctx, limit, visit, func(emit func(media.Use) error) error {
-		cursor, err := s.Database.Database().Collection("feed-groups").Find(ctx, bson.M{"customCover": bson.M{"$type": "string", "$ne": ""}}, options.Find().SetProjection(bson.M{"feedGroupUuid": 1, "customCover": 1}).SetSort(bson.D{{Key: "_id", Value: 1}}).SetBatchSize(int32(limit)))
+		cursor, err := dbconn.Database(s.Database).Collection("feed-groups").Find(ctx, bson.M{"customCover": bson.M{"$type": "string", "$ne": ""}}, options.Find().SetProjection(bson.M{"feedGroupUuid": 1, "customCover": 1}).SetSort(bson.D{{Key: "_id", Value: 1}}).SetBatchSize(int32(limit)))
 		if err != nil {
 			return err
 		}

@@ -13,7 +13,7 @@
       "register": "BindRead",
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0",
           "to": "db"
         }
@@ -36,9 +36,9 @@
       "register": "BindChanges",
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Connection"
         },
         {
           "name": "transaction.within",
@@ -120,9 +120,9 @@
       "register": "BindPages",
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Connection"
         },
         {
           "name": "accounts.subject",

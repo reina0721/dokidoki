@@ -93,9 +93,9 @@
       "register": "BindMutations",
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Connection"
         },
         {
           "name": "transaction.within",
@@ -111,11 +111,6 @@
           "name": "accounts.session-lock",
           "range": "1.0",
           "to": "in.SessionLock"
-        },
-        {
-          "name": "mongo.adapters",
-          "range": "1.0",
-          "to": "in.Documents"
         },
         {
           "name": "admission.policy",
@@ -181,14 +176,9 @@
       "register": "BindList",
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "mongo.adapters",
-          "range": "1.0",
-          "to": "in.Documents"
+          "to": "in.Connection"
         },
         {
           "name": "telemetry.observe",
@@ -211,9 +201,9 @@
       "register": "BindContentPolicy",
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Connection"
         },
         {
           "name": "accounts.subject",
@@ -248,9 +238,9 @@
       ],
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Connection"
         }
       ]
     }

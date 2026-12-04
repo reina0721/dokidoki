@@ -16,6 +16,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/principals"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
@@ -32,7 +33,7 @@ func TestRulesReachThreeNativeReadModels(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
 	native := mongoadapters.ForDatabase(db)
 	m := new(meter)
-	policy, err := blocking.BindContentPolicy(blocking.VisibilityInputs{Database: native, Accounts: principals.New(t, native), Observer: m})
+	policy, err := blocking.BindContentPolicy(blocking.VisibilityInputs{Connection: native.Connection(), Accounts: principals.New(t, native), Observer: m})
 	if err != nil {
 		t.Fatal(err)
 	}

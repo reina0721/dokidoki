@@ -4,15 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/rules"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/principals"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
@@ -41,7 +42,7 @@ func TestBlockMutationsMongo(t *testing.T) {
 	}
 	native := mongoadapters.ForDatabase(db)
 	base := principals.New(t, native)
-	store := &Blocks{DB: native, Tx: native, Accounts: base, Locks: base}
+	store := &Blocks{DB: native.Connection(), Tx: native, Accounts: base, Locks: base}
 	user := rules.BlockMutation{Kind: rules.BlockUser, TargetUID: 6, MaxBeforeInsert: 500}
 	mutate := func(uuid, token string, m rules.BlockMutation, want error) {
 		t.Helper()
@@ -150,7 +151,7 @@ func TestAllBlockLimitsPermitOneInsertionAtEquality(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
 	native := mongoadapters.ForDatabase(db)
 	accounts := principals.New(t, native)
-	s := &Blocks{DB: native, Tx: native, Accounts: accounts, Locks: accounts}
+	s := &Blocks{DB: native.Connection(), Tx: native, Accounts: accounts, Locks: accounts}
 	if _, err := db.Collection("user-auths").InsertMany(ctx, []bson.M{
 		{"UUID": "owner", "uid": 1, "token": "live"},
 		{"UUID": "target", "uid": 2}, {"UUID": "another", "uid": 3},
