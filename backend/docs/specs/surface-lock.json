@@ -1,0 +1,1388 @@
+{
+  "schema": 1,
+  "httpRoutes": [
+    {
+      "route": "DELETE /api/v1/admin/comments/{commentId}",
+      "leaf": "extensions/domains/video/comments",
+      "unit": "domains.comments.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/feed-groups/{groupId}",
+      "leaf": "extensions/domains/community/feedgroups",
+      "unit": "domains.feedgroups.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/rbac/permissions/{permissionId}",
+      "leaf": "extensions/domains/identity/rbac",
+      "unit": "domains.rbac.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/rbac/roles/{roleId}",
+      "leaf": "extensions/domains/identity/rbac",
+      "unit": "domains.rbac.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/videos/{videoUuid}",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.http"
+    },
+    {
+      "route": "DELETE /api/v1/comments/{commentId}",
+      "leaf": "extensions/domains/video/comments",
+      "unit": "domains.comments.http"
+    },
+    {
+      "route": "DELETE /api/v1/comments/{commentId}/vote",
+      "leaf": "extensions/domains/video/comments",
+      "unit": "domains.comments.http"
+    },
+    {
+      "route": "DELETE /api/v1/me/blocks/{ruleId}",
+      "leaf": "extensions/domains/community/blocking",
+      "unit": "domains.blocking.http"
+    },
+    {
+      "route": "DELETE /api/v1/me/favorites/{favoriteId}",
+      "leaf": "extensions/domains/library/favorites",
+      "unit": "domains.favorites.http"
+    },
+    {
+      "route": "DELETE /api/v1/me/feed-groups/{groupId}",
+      "leaf": "extensions/domains/community/feedgroups",
+      "unit": "domains.feedgroups.http"
+    },
+    {
+      "route": "DELETE /api/v1/me/feed-groups/{groupId}/members/{uid}",
+      "leaf": "extensions/domains/community/feedgroups",
+      "unit": "domains.feedgroups.http"
+    },
+    {
+      "route": "DELETE /api/v1/me/following/{uid}",
+      "leaf": "extensions/domains/community/relationships",
+      "unit": "domains.relationships.http"
+    },
+    {
+      "route": "DELETE /api/v1/videos/{videoRef}/vote",
+      "leaf": "extensions/domains/video/votes",
+      "unit": "domains.votes.http"
+    },
+    {
+      "route": "DELETE /api/v1/videos/{videoUuid}",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.http"
+    },
+    {
+      "route": "GET /api/v1/accounts/availability",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.http"
+    },
+    {
+      "route": "GET /api/v1/admin/invitations/{code}",
+      "leaf": "extensions/domains/identity/invitations",
+      "unit": "domains.invitations.http"
+    },
+    {
+      "route": "GET /api/v1/admin/rbac/permissions",
+      "leaf": "extensions/domains/identity/rbac",
+      "unit": "domains.rbac.http"
+    },
+    {
+      "route": "GET /api/v1/admin/rbac/roles",
+      "leaf": "extensions/domains/identity/rbac",
+      "unit": "domains.rbac.http"
+    },
+    {
+      "route": "GET /api/v1/admin/secrets/{resource}",
+      "leaf": "extensions/domains/site/secrets",
+      "unit": "domains.secrets.http"
+    },
+    {
+      "route": "GET /api/v1/admin/users",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
+    },
+    {
+      "route": "GET /api/v1/admin/users/blocked",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
+    },
+    {
+      "route": "GET /api/v1/admin/users/{uid}/roles",
+      "leaf": "extensions/domains/identity/rbac",
+      "unit": "domains.rbac.http"
+    },
+    {
+      "route": "GET /api/v1/admin/videos/pending",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.http"
+    },
+    {
+      "route": "GET /api/v1/auth/2fa/status",
+      "leaf": "extensions/domains/identity/verification",
+      "unit": "domains.verification.http"
+    },
+    {
+      "route": "GET /api/v1/auth/session",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.http"
+    },
+    {
+      "route": "GET /api/v1/feed",
+      "leaf": "extensions/domains/community/feed",
+      "unit": "domains.feed.http"
+    },
+    {
+      "route": "GET /api/v1/invitations/{code}/availability",
+      "leaf": "extensions/domains/identity/invitations",
+      "unit": "domains.invitations.http"
+    },
+    {
+      "route": "GET /api/v1/me",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
+    },
+    {
+      "route": "GET /api/v1/me/2fa",
+      "leaf": "extensions/domains/identity/verification",
+      "unit": "domains.verification.http"
+    },
+    {
+      "route": "GET /api/v1/me/blocks",
+      "leaf": "extensions/domains/community/blocking",
+      "unit": "domains.blocking.http"
+    },
+    {
+      "route": "GET /api/v1/me/favorites",
+      "leaf": "extensions/domains/library/favorites",
+      "unit": "domains.favorites.http"
+    },
+    {
+      "route": "GET /api/v1/me/feed-groups",
+      "leaf": "extensions/domains/community/feedgroups",
+      "unit": "domains.feedgroups.http"
+    },
+    {
+      "route": "GET /api/v1/me/history",
+      "leaf": "extensions/domains/library/history",
+      "unit": "domains.history.http"
+    },
+    {
+      "route": "GET /api/v1/me/invitations",
+      "leaf": "extensions/domains/identity/invitations",
+      "unit": "domains.invitations.http"
+    },
+    {
+      "route": "GET /api/v1/me/settings",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
+    },
+    {
+      "route": "GET /api/v1/tags",
+      "leaf": "extensions/domains/video/tags",
+      "unit": "domains.tags.http"
+    },
+    {
+      "route": "GET /api/v1/tags/{tagId}",
+      "leaf": "extensions/domains/video/tags",
+      "unit": "domains.tags.http"
+    },
+    {
+      "route": "GET /api/v1/users/availability",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
+    },
+    {
+      "route": "GET /api/v1/users/{uid}",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
+    },
+    {
+      "route": "GET /api/v1/users/{uid}/followers",
+      "leaf": "extensions/domains/community/relationships",
+      "unit": "domains.relationships.http"
+    },
+    {
+      "route": "GET /api/v1/users/{uid}/following",
+      "leaf": "extensions/domains/community/relationships",
+      "unit": "domains.relationships.http"
+    },
+    {
+      "route": "GET /api/v1/users/{uid}/relationship-stats",
+      "leaf": "extensions/domains/community/relationships",
+      "unit": "domains.relationships.http"
+    },
+    {
+      "route": "GET /api/v1/videos",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.http"
+    },
+    {
+      "route": "GET /api/v1/videos/{videoRef}",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.http"
+    },
+    {
+      "route": "GET /api/v1/videos/{videoRef}/comments",
+      "leaf": "extensions/domains/video/comments",
+      "unit": "domains.comments.http"
+    },
+    {
+      "route": "GET /api/v1/videos/{videoRef}/danmaku",
+      "leaf": "extensions/domains/video/danmaku",
+      "unit": "domains.danmaku.http"
+    },
+    {
+      "route": "GET /healthz",
+      "leaf": "extensions/domains/site/probes",
+      "unit": "domains.probes.http"
+    },
+    {
+      "route": "GET /readyz",
+      "leaf": "extensions/domains/site/probes",
+      "unit": "domains.probes.http"
+    },
+    {
+      "route": "PATCH /api/v1/admin/users/{uid}/profile",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
+    },
+    {
+      "route": "PATCH /api/v1/me/email",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.http"
+    },
+    {
+      "route": "PATCH /api/v1/me/favorites/{favoriteId}",
+      "leaf": "extensions/domains/library/favorites",
+      "unit": "domains.favorites.http"
+    },
+    {
+      "route": "PATCH /api/v1/me/feed-groups/{groupId}",
+      "leaf": "extensions/domains/community/feedgroups",
+      "unit": "domains.feedgroups.http"
+    },
+    {
+      "route": "PATCH /api/v1/me/password",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.http"
+    },
+    {
+      "route": "PATCH /api/v1/me/profile",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
+    },
+    {
+      "route": "PATCH /api/v1/me/settings",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
+    },
+    {
+      "route": "POST /api/v1/admin/feed-groups/{groupId}/approve",
+      "leaf": "extensions/domains/community/feedgroups",
+      "unit": "domains.feedgroups.http"
+    },
+    {
+      "route": "POST /api/v1/admin/rbac/permissions",
+      "leaf": "extensions/domains/identity/rbac",
+      "unit": "domains.rbac.http"
+    },
+    {
+      "route": "POST /api/v1/admin/rbac/roles",
+      "leaf": "extensions/domains/identity/rbac",
+      "unit": "domains.rbac.http"
+    },
+    {
+      "route": "POST /api/v1/admin/users/{uid}/profile/approve",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
+    },
+    {
+      "route": "POST /api/v1/admin/users/{uid}/profile/clear",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
+    },
+    {
+      "route": "POST /api/v1/admin/videos/{videoUuid}/approve",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.http"
+    },
+    {
+      "route": "POST /api/v1/auth/login",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.http"
+    },
+    {
+      "route": "POST /api/v1/auth/logout",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.http"
+    },
+    {
+      "route": "POST /api/v1/auth/password-reset",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.http"
+    },
+    {
+      "route": "POST /api/v1/auth/register",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.http"
+    },
+    {
+      "route": "POST /api/v1/avatars/upload-sessions",
+      "leaf": "extensions/domains/identity/avatars",
+      "unit": "domains.avatars.http"
+    },
+    {
+      "route": "POST /api/v1/feed-groups/cover-upload-sessions",
+      "leaf": "extensions/domains/community/feedgroups",
+      "unit": "domains.feedgroups.http"
+    },
+    {
+      "route": "POST /api/v1/me/2fa/email",
+      "leaf": "extensions/domains/identity/verification",
+      "unit": "domains.verification.http"
+    },
+    {
+      "route": "POST /api/v1/me/2fa/email-codes",
+      "leaf": "extensions/domains/identity/verification",
+      "unit": "domains.verification.http"
+    },
+    {
+      "route": "POST /api/v1/me/2fa/email/disable",
+      "leaf": "extensions/domains/identity/verification",
+      "unit": "domains.verification.http"
+    },
+    {
+      "route": "POST /api/v1/me/2fa/totp",
+      "leaf": "extensions/domains/identity/verification",
+      "unit": "domains.verification.http"
+    },
+    {
+      "route": "POST /api/v1/me/2fa/totp/confirm",
+      "leaf": "extensions/domains/identity/verification",
+      "unit": "domains.verification.http"
+    },
+    {
+      "route": "POST /api/v1/me/2fa/totp/disable",
+      "leaf": "extensions/domains/identity/verification",
+      "unit": "domains.verification.http"
+    },
+    {
+      "route": "POST /api/v1/me/blocks",
+      "leaf": "extensions/domains/community/blocking",
+      "unit": "domains.blocking.http"
+    },
+    {
+      "route": "POST /api/v1/me/favorites",
+      "leaf": "extensions/domains/library/favorites",
+      "unit": "domains.favorites.http"
+    },
+    {
+      "route": "POST /api/v1/me/feed-groups",
+      "leaf": "extensions/domains/community/feedgroups",
+      "unit": "domains.feedgroups.http"
+    },
+    {
+      "route": "POST /api/v1/me/feed-groups/{groupId}/members",
+      "leaf": "extensions/domains/community/feedgroups",
+      "unit": "domains.feedgroups.http"
+    },
+    {
+      "route": "POST /api/v1/me/invitations",
+      "leaf": "extensions/domains/identity/invitations",
+      "unit": "domains.invitations.http"
+    },
+    {
+      "route": "POST /api/v1/tags",
+      "leaf": "extensions/domains/video/tags",
+      "unit": "domains.tags.http"
+    },
+    {
+      "route": "POST /api/v1/verification/email-codes",
+      "leaf": "extensions/domains/identity/verification",
+      "unit": "domains.verification.http"
+    },
+    {
+      "route": "POST /api/v1/videos",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.http"
+    },
+    {
+      "route": "POST /api/v1/videos/cover-upload-sessions",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.http"
+    },
+    {
+      "route": "POST /api/v1/videos/upload-sessions",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.http"
+    },
+    {
+      "route": "POST /api/v1/videos/{videoRef}/comments",
+      "leaf": "extensions/domains/video/comments",
+      "unit": "domains.comments.http"
+    },
+    {
+      "route": "POST /api/v1/videos/{videoRef}/danmaku",
+      "leaf": "extensions/domains/video/danmaku",
+      "unit": "domains.danmaku.http"
+    },
+    {
+      "route": "POST /api/v1/videos/{videoRef}/views",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.http"
+    },
+    {
+      "route": "PUT /api/v1/admin/rbac/roles/{roleId}/permissions",
+      "leaf": "extensions/domains/identity/rbac",
+      "unit": "domains.rbac.http"
+    },
+    {
+      "route": "PUT /api/v1/admin/users/{uid}/roles",
+      "leaf": "extensions/domains/identity/rbac",
+      "unit": "domains.rbac.http"
+    },
+    {
+      "route": "PUT /api/v1/comments/{commentId}/vote",
+      "leaf": "extensions/domains/video/comments",
+      "unit": "domains.comments.http"
+    },
+    {
+      "route": "PUT /api/v1/me/following/{uid}",
+      "leaf": "extensions/domains/community/relationships",
+      "unit": "domains.relationships.http"
+    },
+    {
+      "route": "PUT /api/v1/me/history/{targetType}/{targetId}",
+      "leaf": "extensions/domains/library/history",
+      "unit": "domains.history.http"
+    },
+    {
+      "route": "PUT /api/v1/videos/{videoRef}/vote",
+      "leaf": "extensions/domains/video/votes",
+      "unit": "domains.votes.http"
+    }
+  ],
+  "openAPIFiles": [
+    {
+      "leaf": "extensions/domains/community/blocking",
+      "sha256": "a0869cff76aa0715137a798fbd88238c4d68d5cd81ce2adef8edff006e3469fd"
+    },
+    {
+      "leaf": "extensions/domains/community/feed",
+      "sha256": "246b085372808bb57262136c317c882685a93529866a6f13ffa3e769615a5624"
+    },
+    {
+      "leaf": "extensions/domains/community/feedgroups",
+      "sha256": "9a7c37a319dc3d01c2796ba4035f89ec4bb84c0f6bf1ce8ef32242213d24fb53"
+    },
+    {
+      "leaf": "extensions/domains/community/relationships",
+      "sha256": "ae67a36b7828da641b8ab11cb40223fc09c250ed6934f61119d6c2c143ccb1f5"
+    },
+    {
+      "leaf": "extensions/domains/identity/accounts",
+      "sha256": "2c005923f4af2ab42d40d69feca975a0fff583409078303da153cc9550c00e16"
+    },
+    {
+      "leaf": "extensions/domains/identity/avatars",
+      "sha256": "ada7cfc86df394eb29e6f348d2cb17249eafd86c139796d8cbc26782f39ae68c"
+    },
+    {
+      "leaf": "extensions/domains/identity/invitations",
+      "sha256": "b848fae2273600d74c558e4322117e904853d12d0dea563861661a15fbcde1c8"
+    },
+    {
+      "leaf": "extensions/domains/identity/profiles",
+      "sha256": "4a65d62f9ea4f0053b31ff011409b1523fb38eb1d9d6c214744a0d4b90db6251"
+    },
+    {
+      "leaf": "extensions/domains/identity/rbac",
+      "sha256": "3efb42e21ba1706fa3d32d381de583127580a14572099fad65b346a49bc80505"
+    },
+    {
+      "leaf": "extensions/domains/identity/verification",
+      "sha256": "7eb8372941683238a2ec30b64c99c33cbbdff946f20d0ef8d3544e6450571534"
+    },
+    {
+      "leaf": "extensions/domains/library/favorites",
+      "sha256": "8a62d0f89265590b137962f2746fd28b923313af80cd4c97f14e651f653118b8"
+    },
+    {
+      "leaf": "extensions/domains/library/history",
+      "sha256": "28021845c7b7f2bb40510a3761ded958f2a381297aedea30eb1f0fb2edc36a4b"
+    },
+    {
+      "leaf": "extensions/domains/site/probes",
+      "sha256": "c86a6af53020cc3f8dc17920b51f1a652acdb30dc41d43ffe8e43d12bb1ec1da"
+    },
+    {
+      "leaf": "extensions/domains/site/secrets",
+      "sha256": "f5caa66e99a251275723c5db4e64fc180a06a465a3d69515c950b3dc6261a48b"
+    },
+    {
+      "leaf": "extensions/domains/video/comments",
+      "sha256": "3973b172d07b558e4a1f5740182782512d1e5e4ad2f290507e662a182bbed7b8"
+    },
+    {
+      "leaf": "extensions/domains/video/danmaku",
+      "sha256": "e0a8738a0af7d3d962394b91cc49fc62c08b0bbdac2fe4b66bde10acf6b80795"
+    },
+    {
+      "leaf": "extensions/domains/video/tags",
+      "sha256": "1f0d822ac072cedb526bcb3acb18bf3a46e5862be7586de0331893d74e8675b4"
+    },
+    {
+      "leaf": "extensions/domains/video/videos",
+      "sha256": "5fdb6ac905ecad6a346fdaec3ee7ebffec2d04ac2c5273fe2bb9d6d9bafa3981"
+    },
+    {
+      "leaf": "extensions/domains/video/votes",
+      "sha256": "5155ba44e5fe70b0cbe82471372c7619220255d8981253ee1ab4f15a732a70cd"
+    }
+  ],
+  "configUnits": [
+    {
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.passwords",
+      "keys": [
+        "ACCOUNTS_PASSWORD_MAX_IN_FLIGHT",
+        "ACCOUNTS_PASSWORD_MEMORY_KIB",
+        "ACCOUNTS_PASSWORD_THREADS",
+        "ACCOUNTS_PASSWORD_TIME"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/verification",
+      "unit": "domains.verification.delivery-ops",
+      "keys": [
+        "VERIFICATION_DELIVERY_ACTION",
+        "VERIFICATION_DELIVERY_BEFORE",
+        "VERIFICATION_DELIVERY_ID",
+        "VERIFICATION_DELIVERY_REVISION"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/verification",
+      "unit": "domains.verification.retention",
+      "keys": [
+        "GENERAL_2FA_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS",
+        "GENERAL_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/verification",
+      "unit": "domains.verification.runtime",
+      "keys": [
+        "GENERAL_2FA_EMAIL_VERIFICATION_CODE_COOLINGDOWN_SECONDS",
+        "GENERAL_2FA_EMAIL_VERIFICATION_CODE_DAILY_MAX_CREATE_ATTEMPTS",
+        "GENERAL_2FA_EMAIL_VERIFICATION_CODE_DAILY_MAX_VERIFIER_ATTEMPTS",
+        "GENERAL_2FA_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS",
+        "GENERAL_2FA_TOTP_VERIFICATION_CODE_DAILY_MAX_VERIFIER_ATTEMPTS",
+        "GENERAL_2FA_TOTP_VERIFICATION_CODE_MAX_VERIFIER_COOLINGDOWN_MILLISECONDS",
+        "GENERAL_EMAIL_VERIFICATION_CODE_COOLINGDOWN_SECONDS",
+        "GENERAL_EMAIL_VERIFICATION_CODE_DAILY_MAX_CREATE_ATTEMPTS",
+        "GENERAL_EMAIL_VERIFICATION_CODE_DAILY_MAX_VERIFIER_ATTEMPTS",
+        "GENERAL_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS",
+        "TOTP_ADDITIONAL_WINDOWS",
+        "TOTP_MAX_ADDITIONAL_WINDOWS"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/library/history",
+      "unit": "domains.history.watch",
+      "keys": [
+        "HISTORY_WATCH_MODE"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/site/probes",
+      "unit": "domains.probes.http",
+      "keys": [
+        "PROBES_REQUIRE_HOST_READY"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/tags",
+      "unit": "domains.tags.repository",
+      "keys": [
+        "TAG_SEARCH_QUERY_TIMEOUT"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.index-intents",
+      "keys": [
+        "VIDEO_INDEX_REPAIR_BACKOFF",
+        "VIDEO_INDEX_REPAIR_HOLD",
+        "VIDEO_INDEX_REPAIR_LEASE",
+        "VIDEO_INDEX_REPAIR_MAX_ATTEMPTS",
+        "VIDEO_INDEX_REPAIR_MAX_BACKOFF"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.index-ops",
+      "keys": [
+        "VIDEO_INDEX_REPAIR_ACTION",
+        "VIDEO_INDEX_REPAIR_ID"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.index-worker",
+      "keys": [
+        "VIDEO_INDEX_REPAIR_ATTEMPT_TIMEOUT",
+        "VIDEO_INDEX_REPAIR_INVENTORY_INTERVAL",
+        "VIDEO_INDEX_REPAIR_POLL"
+      ]
+    },
+    {
+      "leaf": "extensions/integrations/imageupload",
+      "unit": "integrations.imageupload.sign",
+      "keys": [
+        "IMAGE_SIGNING_DEPENDENCY_POLICY",
+        "IMAGE_UPLOAD_BEARER_TOKEN",
+        "IMAGE_UPLOAD_ENDPOINT"
+      ]
+    },
+    {
+      "leaf": "extensions/integrations/maildelivery",
+      "unit": "integrations.maildelivery.delivery",
+      "keys": [
+        "EMAIL_DELIVERY_DEPENDENCY_POLICY",
+        "MAIL_DELIVERY_HOST",
+        "MAIL_DELIVERY_PASSWORD",
+        "MAIL_DELIVERY_PORT",
+        "MAIL_DELIVERY_USER",
+        "MAIL_FROM_ADDRESS"
+      ]
+    },
+    {
+      "leaf": "extensions/integrations/secretreader",
+      "unit": "integrations.secretreader.read",
+      "keys": [
+        "SECRET_ACCESS_ID",
+        "SECRET_ACCESS_KEY",
+        "SECRET_LOCATION",
+        "SECRET_READ_DEPENDENCY_POLICY",
+        "SECRET_RESOURCE_BINDINGS"
+      ]
+    },
+    {
+      "leaf": "extensions/integrations/videosearch",
+      "unit": "integrations.videosearch.index",
+      "keys": [
+        "VIDEO_INDEX_DEPENDENCY_POLICY",
+        "VIDEO_SEARCH_ENDPOINTS",
+        "VIDEO_SEARCH_READ_PASSWORD",
+        "VIDEO_SEARCH_READ_USER",
+        "VIDEO_SEARCH_SHARED_PASSWORD",
+        "VIDEO_SEARCH_SHARED_USER",
+        "VIDEO_SEARCH_TARGET",
+        "VIDEO_SEARCH_WRITE_PASSWORD",
+        "VIDEO_SEARCH_WRITE_USER"
+      ]
+    },
+    {
+      "leaf": "extensions/integrations/videoupload",
+      "unit": "integrations.videoupload.create",
+      "keys": [
+        "VIDEO_UPLOAD_BEARER_TOKEN",
+        "VIDEO_UPLOAD_DEPENDENCY_POLICY",
+        "VIDEO_UPLOAD_ENDPOINT"
+      ]
+    },
+    {
+      "leaf": "extensions/platform/sessionguard",
+      "unit": "platform.sessionguard.cookies",
+      "keys": [
+        "SERVER_ENV",
+        "SERVER_ROOT_URL"
+      ]
+    },
+    {
+      "leaf": "extensions/platform/validation",
+      "unit": "platform.validation.dto",
+      "keys": [
+        "VALIDATION_DTO_OBSERVE_BUDGET"
+      ]
+    },
+    {
+      "leaf": "extensions/platform/webpolicy",
+      "unit": "platform.webpolicy",
+      "keys": [
+        "CORS_ALLOWED_ORIGINS",
+        "SERVER_ENV",
+        "SERVER_ROOT_URL"
+      ]
+    },
+    {
+      "leaf": "extensions/platform/webpolicy",
+      "unit": "platform.webpolicy.admission",
+      "keys": [
+        "ADMISSION_ALLOWED_ORIGINS",
+        "ADMISSION_ENFORCE_ORIGIN",
+        "ADMISSION_LOGIN_POLICY",
+        "ADMISSION_MAIL_POLICY",
+        "ADMISSION_REGISTER_POLICY",
+        "ADMISSION_SIGNING_POLICY",
+        "ADMISSION_TRUSTED_PROXIES"
+      ]
+    },
+    {
+      "leaf": "extensions/platform/webpolicy",
+      "unit": "platform.webpolicy.json",
+      "keys": [
+        "WEBPOLICY_LIST_ACTIVE",
+        "WEBPOLICY_LIST_WAITING"
+      ]
+    },
+    {
+      "leaf": "extensions/system/auditstore",
+      "unit": "system.auditstore.sink",
+      "keys": [
+        "AUDIT_DATABASE",
+        "AUDIT_JOURNAL_CAPACITY",
+        "AUDIT_JOURNAL_PATH",
+        "AUDIT_READER_ROLE",
+        "AUDIT_READER_USER",
+        "AUDIT_RETENTION_DAYS"
+      ]
+    },
+    {
+      "leaf": "extensions/system/database",
+      "unit": "system.database.pool",
+      "keys": [
+        "DATABASE_MAX_POOL_SIZE",
+        "DATABASE_NAME",
+        "DATABASE_PASSWORD",
+        "DATABASE_TIMEOUT",
+        "DATABASE_TLS_CA_BASE64",
+        "DATABASE_TLS_CERT_BASE64",
+        "DATABASE_TLS_KEY_BASE64",
+        "DATABASE_URI",
+        "DATABASE_USERNAME"
+      ]
+    },
+    {
+      "leaf": "extensions/system/http",
+      "unit": "system.http.accept",
+      "keys": [
+        "SERVER_ENV",
+        "SERVER_HOST",
+        "SERVER_PORT",
+        "SERVER_TLS_MODE",
+        "SSL_CERT",
+        "SSL_KEY"
+      ]
+    },
+    {
+      "leaf": "extensions/system/http",
+      "unit": "system.http.log-control",
+      "keys": [
+        "LOG_CONTROL_CLIENT_CA",
+        "LOG_CONTROL_LISTEN",
+        "LOG_CONTROL_SERVER_CERT",
+        "LOG_CONTROL_SERVER_KEY"
+      ]
+    },
+    {
+      "leaf": "extensions/system/http",
+      "unit": "system.http.metrics",
+      "keys": [
+        "TELEMETRY_METRICS_LISTEN"
+      ]
+    },
+    {
+      "leaf": "extensions/system/maintenance",
+      "unit": "system.maintenance.run",
+      "keys": [
+        "MAINTENANCE_MODE",
+        "MAINTENANCE_REPAIR",
+        "MAINTENANCE_REPORT"
+      ]
+    },
+    {
+      "leaf": "extensions/system/observability",
+      "unit": "system.observability.runtime",
+      "keys": [
+        "TELEMETRY_TRACE_ENDPOINT",
+        "TELEMETRY_TRACE_ORIGINS",
+        "TELEMETRY_TRACE_SAMPLE_RATIO",
+        "TELEMETRY_TRUSTED_PEERS"
+      ]
+    },
+    {
+      "leaf": "extensions/system/outboundhttp",
+      "unit": "system.outboundhttp.client",
+      "keys": [
+        "OUTBOUND_HTTP_CONNECTIONS_PER_HOST",
+        "OUTBOUND_HTTP_DIAL_TIMEOUT",
+        "OUTBOUND_HTTP_HEADER_TIMEOUT",
+        "OUTBOUND_HTTP_IDLE_CONNECTIONS",
+        "OUTBOUND_HTTP_IDLE_PER_HOST"
+      ]
+    },
+    {
+      "leaf": "extensions/system/telemetry",
+      "unit": "system.telemetry.logger",
+      "keys": [
+        "LOG_LEVEL"
+      ]
+    }
+  ],
+  "dbSetups": [
+    {
+      "leaf": "extensions/domains/community/blocking",
+      "unit": "domains.blocking.setup",
+      "ids": [
+        "block"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/feedgroups",
+      "unit": "domains.feedgroups.setup",
+      "ids": [
+        "feedgroups"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/relationships",
+      "unit": "domains.relationships.setup",
+      "ids": [
+        "relationships"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.setup",
+      "ids": [
+        "accounts"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/invitations",
+      "unit": "domains.invitations.setup",
+      "ids": [
+        "invitations"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.setup",
+      "ids": [
+        "profiles"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/rbac",
+      "unit": "domains.rbac.setup",
+      "ids": [
+        "rbac"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/verification",
+      "unit": "domains.verification.setup",
+      "ids": [
+        "factors"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/library/assets",
+      "unit": "domains.assets.setup",
+      "ids": [
+        "assets"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/library/favorites",
+      "unit": "domains.favorites.setup",
+      "ids": [
+        "favorites"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/library/history",
+      "unit": "domains.history.setup",
+      "ids": [
+        "history"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/comments",
+      "unit": "domains.comments.setup",
+      "ids": [
+        "video-comment"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/danmaku",
+      "unit": "domains.danmaku.setup",
+      "ids": [
+        "danmaku"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/tags",
+      "unit": "domains.tags.setup",
+      "ids": [
+        "video-tag"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.setup",
+      "ids": [
+        "video-management"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/votes",
+      "unit": "domains.votes.setup",
+      "ids": [
+        "video-vote"
+      ]
+    }
+  ],
+  "bsonModels": [
+    {
+      "leaf": "extensions/domains/community/blocking",
+      "pkg": "extensions/domains/community/blocking/internal/store",
+      "struct": "blockDoc",
+      "fields": [
+        "createDateTime",
+        "editDateTime",
+        "operatorUUID",
+        "operatorUid",
+        "ruleId",
+        "type",
+        "value"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/feedgroups",
+      "pkg": "extensions/domains/community/feedgroups/internal/store",
+      "struct": "groupDoc",
+      "fields": [
+        "createDateTime",
+        "customCover",
+        "editDateTime",
+        "feedGroupCreatorUuid",
+        "feedGroupName",
+        "feedGroupUuid",
+        "isUpdatedAfterReview",
+        "uuidList"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/accounts",
+      "pkg": "extensions/domains/identity/accounts/internal/store",
+      "struct": "document",
+      "fields": [
+        "UUID",
+        "__v",
+        "authenticatorType",
+        "editDateTime",
+        "email",
+        "emailLowerCase",
+        "passwordHashHash",
+        "passwordHint",
+        "passwordUpdateDateTime",
+        "roles",
+        "token",
+        "uid",
+        "userCreateDateTime",
+        "userDataBootstrapHint"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/accounts",
+      "pkg": "extensions/domains/identity/accounts/internal/store",
+      "struct": "sessionDoc",
+      "fields": [
+        "accountId",
+        "createdAt",
+        "expiresAt",
+        "lastSeenAt",
+        "revokedAt",
+        "sessionId",
+        "tokenHash",
+        "uid",
+        "userAgent"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/accounts",
+      "pkg": "extensions/domains/identity/accounts/internal/store",
+      "struct": "summaryDoc",
+      "fields": [
+        "UUID",
+        "email",
+        "roles",
+        "uid",
+        "userCreateDateTime"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/invitations",
+      "pkg": "extensions/domains/identity/invitations/internal/store",
+      "struct": "Invitation",
+      "fields": [
+        "assignee",
+        "assigneeUUID",
+        "createDateTime",
+        "creatorUUID",
+        "creatorUid",
+        "disabled",
+        "editDateTime",
+        "generationDateTime",
+        "invitationCode",
+        "invitationId",
+        "usedDateTime"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/profiles",
+      "pkg": "extensions/domains/identity/profiles/internal/store",
+      "struct": "privacyDoc",
+      "fields": [
+        "favorites",
+        "followers",
+        "following",
+        "history",
+        "linkedAccounts",
+        "website"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/profiles",
+      "pkg": "extensions/domains/identity/profiles/internal/store",
+      "struct": "profileDoc",
+      "fields": [
+        "UUID",
+        "avatar",
+        "createDateTime",
+        "editDateTime",
+        "gender",
+        "isUpdatedAfterReview",
+        "signature",
+        "uid",
+        "userBannerImage",
+        "userBirthday",
+        "userNickname",
+        "username"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/profiles",
+      "pkg": "extensions/domains/identity/profiles/internal/store",
+      "struct": "settingsDoc",
+      "fields": [
+        "UUID",
+        "coloredSidebar",
+        "dataSaverMode",
+        "devMode",
+        "editDateTime",
+        "flatAppearanceMode",
+        "locale",
+        "noRecentSearch",
+        "noRelatedVideos",
+        "noSearchRecommendations",
+        "noViewHistory",
+        "openInNewWindow",
+        "privacy",
+        "reducedMotion",
+        "sharpAppearanceMode",
+        "showCssDoodle",
+        "themeColor",
+        "themeColorCustom",
+        "themeType",
+        "timezone",
+        "uid",
+        "unitSystem",
+        "wallpaper"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/rbac",
+      "pkg": "extensions/domains/identity/rbac/internal/store",
+      "struct": "permissionDoc",
+      "fields": [
+        "apiPath",
+        "apiPathColor",
+        "apiPathDescription",
+        "apiPathType",
+        "apiPathUuid",
+        "createDateTime",
+        "creatorUuid",
+        "editDateTime",
+        "isAssignedOnce",
+        "lastEditorUuid"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/rbac",
+      "pkg": "extensions/domains/identity/rbac/internal/store",
+      "struct": "roleDoc",
+      "fields": [
+        "apiPathPermissions",
+        "createDateTime",
+        "creatorUuid",
+        "editDateTime",
+        "lastEditorUuid",
+        "roleColor",
+        "roleDescription",
+        "roleName",
+        "roleType",
+        "roleUuid"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/verification",
+      "pkg": "extensions/domains/identity/verification/internal/store",
+      "struct": "EmailChallenge",
+      "fields": [
+        "_id",
+        "lastVerifierAttemptDate",
+        "totalCreateTimesToday",
+        "totalVerifierTimesToday",
+        "used",
+        "verificationCode",
+        "verificationCreatedDate"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/verification",
+      "pkg": "extensions/domains/identity/verification/internal/store",
+      "struct": "FactorAccount",
+      "fields": [
+        "UUID",
+        "authenticatorType",
+        "email",
+        "emailLowerCase",
+        "passwordHashHash"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/verification",
+      "pkg": "extensions/domains/identity/verification/internal/store",
+      "struct": "TOTPDevice",
+      "fields": [
+        "UUID",
+        "_id",
+        "backupCodeHash",
+        "createDateTime",
+        "enabled",
+        "otpAuth",
+        "recoveryCodeHash",
+        "secret"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/library/favorites",
+      "pkg": "extensions/domains/library/favorites/internal/store",
+      "struct": "folderDoc",
+      "fields": [
+        "cover",
+        "createdAt",
+        "creator",
+        "description",
+        "favoritesId",
+        "ownerAccountId",
+        "title",
+        "updatedAt",
+        "visibility"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/library/history",
+      "pkg": "extensions/domains/library/history/internal/store",
+      "struct": "historyDoc",
+      "fields": [
+        "accountId",
+        "anchor",
+        "targetId",
+        "targetType",
+        "title",
+        "uid",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/comments",
+      "pkg": "extensions/domains/video/comments/internal/store",
+      "struct": "commentDoc",
+      "fields": [
+        "accountId",
+        "commentId",
+        "createdAt",
+        "downvotes",
+        "floor",
+        "text",
+        "uid",
+        "updatedAt",
+        "upvotes",
+        "videoId",
+        "videoUuid"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/danmaku",
+      "pkg": "extensions/domains/video/danmaku/internal/store",
+      "struct": "danmakuDoc",
+      "fields": [
+        "accountId",
+        "color",
+        "createdAt",
+        "danmakuId",
+        "enableRainbow",
+        "fontSize",
+        "mode",
+        "text",
+        "timeSeconds",
+        "uid",
+        "videoId",
+        "videoUuid"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/tags",
+      "pkg": "extensions/domains/video/tags/internal/store",
+      "struct": "localizedNameDoc",
+      "fields": [
+        "aliases",
+        "locale",
+        "primaryName"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/tags",
+      "pkg": "extensions/domains/video/tags/internal/store",
+      "struct": "tagDoc",
+      "fields": [
+        "createdAt",
+        "defaultLocale",
+        "names",
+        "tagId",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/videos",
+      "pkg": "extensions/domains/video/videos/internal/store",
+      "struct": "videoDoc",
+      "fields": [
+        "copyright",
+        "description",
+        "duration",
+        "editDateTime",
+        "image",
+        "originalAuthor",
+        "originalLink",
+        "pendingReview",
+        "status",
+        "tagIds",
+        "title",
+        "uploadDate",
+        "uploaderId",
+        "uploaderUUID",
+        "videoCategory",
+        "videoId",
+        "videoPart",
+        "videoUuid",
+        "watchedCount"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/videos",
+      "pkg": "extensions/domains/video/videos/internal/store",
+      "struct": "videoPartDoc",
+      "fields": [
+        "duration",
+        "id",
+        "link",
+        "videoPartTitle"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/videos",
+      "pkg": "extensions/domains/video/videos/internal/store/indexrepair",
+      "struct": "checkpoint",
+      "fields": [
+        "advancedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/videos",
+      "pkg": "extensions/domains/video/videos/internal/store/indexrepair",
+      "struct": "record",
+      "fields": [
+        "_id"
+      ]
+    },
+    {
+      "leaf": "extensions/system/auditstore",
+      "pkg": "extensions/system/auditstore/internal/store",
+      "struct": "document",
+      "fields": [
+        "_id",
+        "action",
+        "actor",
+        "confirmedAt",
+        "correlationId",
+        "expiresAt",
+        "object",
+        "occurredAt",
+        "outcome"
+      ]
+    },
+    {
+      "leaf": "extensions/system/auditstore",
+      "pkg": "extensions/system/auditstore/internal/store",
+      "struct": "grant",
+      "fields": [
+        "actions",
+        "resource"
+      ]
+    },
+    {
+      "leaf": "extensions/system/auditstore",
+      "pkg": "extensions/system/auditstore/internal/store",
+      "struct": "role",
+      "fields": [
+        "db",
+        "role"
+      ]
+    },
+    {
+      "leaf": "extensions/system/database",
+      "pkg": "extensions/system/database/internal/migrations",
+      "struct": "checkpoint",
+      "fields": [
+        "\u003cinline\u003e",
+        "_id",
+        "digest",
+        "fence",
+        "leaseUntil",
+        "owner",
+        "status",
+        "version"
+      ]
+    },
+    {
+      "leaf": "extensions/system/database",
+      "pkg": "extensions/system/database/internal/migrations",
+      "struct": "progress",
+      "fields": [
+        "changed",
+        "checked",
+        "cursor",
+        "invalid",
+        "pageAfter",
+        "pending",
+        "stage"
+      ]
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parsers } from './dependencies.mjs';
 import { openEvidence } from './archive.mjs';
+import { isIgnoredAgentRuntimePath, loadBudgets, validateGovernance } from './governance.mjs';
 
 const toolDir = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -13,20 +14,13 @@ if (args.length && !fixture) throw new Error('Unexpected doccheck argument');
 
 const root = fs.realpathSync(fixture ? args[1] : path.resolve(toolDir, '../../..'));
 const evidence = path.join(root, 'backend/.cache/architecture-evidence/ci');
-const git = (cwd, gitArgs) => execFileSync('git', gitArgs, {cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024}).trimEnd();
+const git = (cwd, gitArgs) => execFileSync('git', gitArgs, { cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }).trimEnd();
 
-const {MarkdownIt, Slugger: GithubSlugger} = await parsers(toolDir, path.resolve(toolDir, '../..'));
+const { MarkdownIt, Slugger: GithubSlugger } = await parsers(toolDir, path.resolve(toolDir, '../..'));
 const md = new MarkdownIt({ html: true });
 const documents = new Map();
 const posix = value => value.split(path.sep).join('/');
 const display = filename => posix(path.relative(root, filename));
-
-const governedBackendDoc = /^backend\/docs\/(?:README\.md|(?:architecture|specs|guides|plans|changelog)\/[a-z0-9][a-z0-9-]*\.md)$/;
-const governedColocatedDoc = /^(?:README\.md|AGENTS\.md|(?:web|console)\/README\.md|backend\/README\.md|backend\/(?:cmd|extensions)\/README\.md|backend\/(?:tools|tests)\/(?:[^/]+\/)*README\.md)$/;
-
-function locationIssue(relPath) {
-  return governedColocatedDoc.test(relPath) || governedBackendDoc.test(relPath) ? null : 'ungoverned-doc-location';
-}
 
 const textOf = tokens => tokens.map(token => {
   if (token.children) return textOf(token.children);
@@ -78,9 +72,13 @@ function readMarkdown(filename, snapshot) {
   return documents.get(key);
 }
 
-const names = git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '*.md']).split('\0').filter(Boolean);
+const names = git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '*.md'])
+  .split('\0')
+  .filter(Boolean)
+  .filter(p => !isIgnoredAgentRuntimePath(posix(p)));
 if (fs.existsSync(path.join(root, 'AGENTS.md'))) names.push('AGENTS.md');
 const files = [...new Set(names)].sort().map(p => path.join(root, p)).filter(p => fs.existsSync(p));
+const docBudgets = loadBudgets(toolDir);
 const treeHash = createHash('sha256');
 const issues = [];
 const localCheckoutTargets = [];
@@ -154,8 +152,7 @@ for (const file of files) {
   const { source, links, ids } = readMarkdown(file);
   const from = display(file);
   treeHash.update(from).update('\0').update(source.replaceAll('\r\n', '\n')).update('\0');
-  const placement = locationIssue(from);
-  if (placement) issues.push({ from, line: 1, reason: placement });
+  issues.push(...validateGovernance(root, from, source, docBudgets));
 
   const row = { source: from, local: 0, withFragment: 0, checkoutOnly: 0, external: 0, markdownHeadings: ids.size };
   for (const { target, line } of links) {
@@ -199,8 +196,8 @@ fs.mkdirSync(evidence, { recursive: true });
 const report = {
   schema: 2,
   gitHead: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
-  scope: 'Git-tracked and non-ignored repository Markdown under governed backend/docs partitions and colocated READMEs, plus optional local AGENTS.md.',
-  parser: 'markdown-it and github-slugger from the checked-in lockfile; exact path component case and offline Git object permalinks.',
+  scope: 'Git-tracked and non-ignored repository Markdown under governed backend/docs partitions, .agents skills/templates, and colocated READMEs, plus optional local AGENTS.md.',
+  parser: 'markdown-it and github-slugger from the checked-in lockfile; exact path component case, governance checks, and offline Git object permalinks.',
   scopeHash: 'SHA-256 over each sorted UTF-8 relative POSIX path, NUL, UTF-8 text normalized to LF, NUL.',
   scopeSha256: treeHash.digest('hex'),
   documentCount: rows.length,

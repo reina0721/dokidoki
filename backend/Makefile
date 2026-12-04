@@ -2,7 +2,7 @@
 TASK_VERSION := v3.54.0
 INSTALLER_REV := b5aef1c287a9be8038347a17646bdf4bc7185bce
 TASK := .cache/tools/task-$(TASK_VERSION)/task
-TARGETS := prepare check run test vet verify race release release-amd64 release-arm64 release-host release-audit doccheck
+TARGETS := prepare check run test vet verify race arch-static test-l1 gate-auto coord-check surface-check release release-amd64 release-arm64 release-host release-audit doccheck
 .PHONY: $(TARGETS)
 export GO
 

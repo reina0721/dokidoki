@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -67,5 +68,34 @@ func TestCollectAutoInputsNormalizesLeaves(t *testing.T) {
 	}
 	if strings.Join(inputs, ",") != strings.Join(want, ",") {
 		t.Fatalf("inputs = %v, want %v", inputs, want)
+	}
+}
+
+func TestOrthogonalSubprocessOutcomeNeverMasksTimeoutExitZero(t *testing.T) {
+	trappedTimeout := SubprocessOutcome{TimedOut: true, ExitCode: 0}
+	if !trappedTimeout.Failed() {
+		t.Fatal("expected timed-out process with exitCode=0 to be marked Failed")
+	}
+	facts := trappedTimeout.FormatFacts()
+	if !strings.Contains(facts, "timedOut=true") || !strings.Contains(facts, "exitCode=0") {
+		t.Fatalf("expected independent timeout and exitCode facts, got %q", facts)
+	}
+
+	nominal := SubprocessOutcome{ExitCode: 0}
+	if nominal.Failed() {
+		t.Fatalf("nominal exit 0 should not fail: %+v", nominal)
+	}
+}
+
+func TestCollectDescendantsAndTaskkillOrder(t *testing.T) {
+	raw := "100 1\n200 100\n201 100\n300 200\n999 50\n100 300\n"
+	rows := ParsePidPpidLines(raw)
+	desc := CollectDescendants(100, rows)
+	if !slices.Equal(desc, []int{200, 201, 300}) {
+		t.Fatalf("descendants = %v, want [200 201 300]", desc)
+	}
+	kills := TaskkillArgLists(100, desc)
+	if len(kills) != 4 || kills[0][1] != "100" || kills[3][1] != "300" {
+		t.Fatalf("unexpected taskkill invocation sequence: %v", kills)
 	}
 }

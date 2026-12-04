@@ -54,6 +54,15 @@ tasks:
   arch-static:
     deps: [prepare]
     cmds: ['{{.go_command}} run ./tools/testgate -tier=l1 -pkgs=./tests/arch']
+  gate-auto:
+    deps: [prepare]
+    cmds: ['{{.go_command}} run ./tools/testgate -tier=auto']
+  coord-check:
+    deps: [prepare]
+    cmds: ['{{.go_command}} run ./tools/taskcoord check']
+  surface-check:
+    deps: [prepare]
+    cmds: ['{{.go_command}} run ./tools/surfacecheck check']
   test-l1:
     deps: [prepare]
     cmds:
@@ -61,7 +70,7 @@ tasks:
       - '{{.go_command}} -C contracts test -count=1 ./...'
       - '{{.go_command}} run ./tools/testgate -tier=l1 -pkgs=./tests/arch'
   doccheck:
-    cmds: ['node --test tools/doccheck/check.test.mjs','node tools/doccheck/check.mjs']
+    cmds: ['node --test tools/doccheck/check.test.mjs tools/doccheck/governance.test.mjs','node tools/doccheck/check.mjs']
   release:
     deps: [prepare]
     cmds: ['{{.go_command}} run ./tools/localrelease -target all']
