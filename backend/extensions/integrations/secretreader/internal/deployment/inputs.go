@@ -7,7 +7,7 @@ import (
 func Read(s config.Section) (config.Values, map[string]string, error) {
 	values := config.Values{}
 	fields := map[string]string{}
-	for _, k := range []string{"SERVER_ENV", "SECRET_READ_DEPENDENCY_POLICY"} {
+	for _, k := range []string{"SECRET_READ_DEPENDENCY_POLICY"} {
 		if v, ok := s.Lookup(k); ok {
 			values[k] = v
 		}

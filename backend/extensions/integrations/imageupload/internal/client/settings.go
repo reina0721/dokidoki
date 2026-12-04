@@ -19,5 +19,6 @@ func Load(ctx context.Context, s configport.Section) (Settings, error) {
 	}
 	endpoint, _ := s.Lookup("CF_IMAGES_ENDPOINT_URL")
 	token, _ := s.Lookup("CF_IMAGES_TOKEN")
-	return Settings{Endpoint: endpoint, Token: token}, nil
+	budget, err := dependency.LoadPolicy(s, "IMAGE_SIGNING_DEPENDENCY_POLICY", "DEPENDENCY_CFIMAGES_POLICY")
+	return Settings{Endpoint: endpoint, Token: token, Budget: budget}, err
 }

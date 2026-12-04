@@ -13,11 +13,7 @@ import (
 type Settings = client.Settings
 
 func Load(ctx context.Context, s configport.Section) (Settings, error) {
-	cfg, err := client.Load(ctx, s)
-	if err == nil {
-		cfg.Budget, err = dependency.LoadPolicy(s, "VIDEO_UPLOAD_DEPENDENCY_POLICY", "DEPENDENCY_CFSTREAM_POLICY")
-	}
-	return cfg, err
+	return client.Load(ctx, s)
 }
 
 type Inputs struct {

@@ -19,5 +19,6 @@ func Load(ctx context.Context, s configport.Section) (Settings, error) {
 	}
 	endpoint, _ := s.Lookup("CF_STREAM_TUS_ENDPOINT_URL")
 	token, _ := s.Lookup("CF_STREAM_TOKEN")
-	return Settings{Endpoint: endpoint, Token: token}, nil
+	budget, err := dependency.LoadPolicy(s, "VIDEO_UPLOAD_DEPENDENCY_POLICY", "DEPENDENCY_CFSTREAM_POLICY")
+	return Settings{Endpoint: endpoint, Token: token, Budget: budget}, err
 }

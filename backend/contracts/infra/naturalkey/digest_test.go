@@ -20,7 +20,7 @@ func TestLegacyOrderedJSONDigests(t *testing.T) {
 	} {
 		b := Digest12(tc.parts...)
 		if got := hex.EncodeToString(b[:]); got != tc.want {
-			t.Fatalf("historical BSON prefix = %s, want %s", got, tc.want)
+			t.Fatalf("historical key fingerprint = %s, want %s", got, tc.want)
 		}
 	}
 }

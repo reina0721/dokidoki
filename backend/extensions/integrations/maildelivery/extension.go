@@ -13,11 +13,7 @@ import (
 type Settings = settings.Settings
 
 func Load(ctx context.Context, s configport.Section) (Settings, error) {
-	cfg, err := settings.Load(ctx, s)
-	if err == nil {
-		cfg.Budget, err = dependency.LoadPolicy(s, "EMAIL_DELIVERY_DEPENDENCY_POLICY", "DEPENDENCY_SMTP_POLICY")
-	}
-	return cfg, err
+	return settings.Load(ctx, s)
 }
 
 type Message = struct{ Recipient, Subject, HTML string }

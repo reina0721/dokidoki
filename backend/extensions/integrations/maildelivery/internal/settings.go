@@ -29,5 +29,7 @@ func Load(ctx context.Context, s configport.Section) (Settings, error) {
 	if v.From == "" {
 		v.From, _ = s.Lookup("*_EMAIL_SENDER_ADDRESS")
 	}
-	return v, nil
+	budget, err := dependency.LoadPolicy(s, "EMAIL_DELIVERY_DEPENDENCY_POLICY", "DEPENDENCY_SMTP_POLICY")
+	v.Budget = budget
+	return v, err
 }

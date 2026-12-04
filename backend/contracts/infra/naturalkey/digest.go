@@ -1,5 +1,5 @@
 // Package naturalkey preserves the ordered-string encoding used by historical
-// deterministic insert keys. Mongo owners convert the digest to a BSON ObjectID.
+// deterministic insert keys. The wire-compatible fingerprint is 12 bytes long.
 package naturalkey
 
 import (
