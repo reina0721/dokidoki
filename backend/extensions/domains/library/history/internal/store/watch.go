@@ -28,7 +28,11 @@ func (w Writer) RecordWatch(ctx context.Context, uuid string, uid, videoID int64
 }
 func (w Writer) Write(ctx context.Context, o watch.Observation) error {
 	match, update := watchDocuments(o)
-	result, err := w.Database.Database().Collection("video-watch-records").UpdateOne(ctx, match, update, options.UpdateOne().SetUpsert(true))
+	db, err := database(w.conn)
+	if err != nil {
+		return err
+	}
+	result, err := db.Collection("video-watch-records").UpdateOne(ctx, match, update, options.UpdateOne().SetUpsert(true))
 	if err == nil && !result.Acknowledged {
 		return errors.New("watch write was not acknowledged")
 	}
@@ -39,7 +43,11 @@ func (w Writer) Independent(ctx context.Context) bool { return mongo.SessionFrom
 // Every positive shared result refers to a primary majority-acknowledged write
 // or a pre-existing majority-visible fact satisfying the same inclusive day range.
 func (w Writer) Shared(ctx context.Context, o watch.Observation, seal func() bool) (bool, error) {
-	coll := w.Database.Database().Collection("video-watch-records", options.Collection().SetReadConcern(readconcern.Majority()).SetReadPreference(readpref.Primary()).SetWriteConcern(writeconcern.Majority()))
+	db, err := database(w.conn)
+	if err != nil {
+		return false, err
+	}
+	coll := db.Collection("video-watch-records", options.Collection().SetReadConcern(readconcern.Majority()).SetReadPreference(readpref.Primary()).SetWriteConcern(writeconcern.Majority()))
 	match, update := watchDocuments(o)
 	write, cancel := context.WithTimeout(ctx, 8*time.Second)
 	result, err := coll.UpdateOne(write, match, update, options.UpdateOne().SetUpsert(true))

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
@@ -10,22 +11,18 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type Profiles interface {
-	LookupByUID(localField, alias string) bson.M
-}
-type Videos interface{ HistoryLookup() bson.M }
 type Filter struct {
-	Observer telemetry.Observer
-	Database Database
-	Docs     Documents
-	Profiles Profiles
-	Videos   Videos
+	conn     dbconn.Connection
+	observer telemetry.Observer
 }
 
+func NewFilter(conn dbconn.Connection, observer telemetry.Observer) Filter {
+	return Filter{conn, observer}
+}
 func (f Filter) FilterBrowsingHistory(ctx context.Context, uid int64, title string) (cards []api.Card, err error) {
-	if f.Observer != nil {
+	if f.observer != nil {
 		start := time.Now()
-		defer func() { telemetry.RecordQueryWork(ctx, f.Observer, start, err) }()
+		defer func() { telemetry.RecordQueryWork(ctx, f.observer, start, err) }()
 	}
 	fields := bson.M{"uid": 1, "category": 1, "anchor": 1, "lastUpdateDateTime": 1}
 	fields["id"] = "$id_number"
@@ -35,13 +32,7 @@ func (f Filter) FilterBrowsingHistory(ctx context.Context, uid int64, title stri
 	fields["uploader"] = "$author.username"
 	fields["uploaderId"] = "$author.uid"
 	video := bson.M{"$lookup": bson.M{"from": "videos", "localField": "id_number", "foreignField": "videoId", "as": "video"}}
-	if f.Videos != nil {
-		video = f.Videos.HistoryLookup()
-	}
 	author := bson.M{"$lookup": bson.M{"from": "user-infos", "localField": "video.uploaderId", "foreignField": "uid", "as": "author"}}
-	if f.Profiles != nil {
-		author = f.Profiles.LookupByUID("video.uploaderId", "author")
-	}
 	pipeline := bson.A{
 		bson.M{"$match": bson.M{"uid": uid, "category": "video"}},
 		bson.M{"$set": bson.M{"id_number": bson.M{"$toInt": "$id"}}},
@@ -51,7 +42,12 @@ func (f Filter) FilterBrowsingHistory(ctx context.Context, uid int64, title stri
 		author,
 		bson.M{"$unwind": "$author"}, bson.M{"$sort": bson.M{"lastUpdateDateTime": -1}}, bson.M{"$project": fields},
 	}
-	rows, err := f.Docs.AggregateRows(ctx, f.Docs.Documents(f.Database.Database(), "browsing-histories"), pipeline, f.Docs.SimpleCollation())
+	db, err := database(f.conn)
+	if err != nil {
+		return nil, err
+	}
+	docs := dbconn.Adapters{}
+	rows, err := docs.AggregateRows(ctx, docs.Documents(db, "browsing-histories"), pipeline, docs.SimpleCollation())
 	if err != nil {
 		return nil, err
 	}

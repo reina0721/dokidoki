@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"os"
 	"os/exec"
 	"slices"
@@ -47,7 +48,7 @@ func watchHost(t testing.TB, s watch.Storage) (*watch.Buffer, *host.App) {
 func TestConcurrentHostsRollbackAndIndividualHistory(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	src := mongoadapters.ForDatabase(db)
-	w := Writer{Database: src, Docs: src}
+	w := NewWriter(dbconn.New(src.Database))
 	a, first := watchHost(t, w)
 	b, second := watchHost(t, w)
 	day := time.Date(2025, 7, 1, 12, 0, 0, 0, time.UTC)
@@ -234,7 +235,7 @@ func runWatchProcessChild(t *testing.T, name string) {
 	defer client.Disconnect(t.Context())
 	src := mongoadapters.ForDatabase(client.Database(name))
 	phase := os.Getenv("DOKIDOKI_WATCH_CHILD_PHASE")
-	b, _ := watchHost(t, parkedWatch{Writer: Writer{Database: src, Docs: src}, phase: phase})
+	b, _ := watchHost(t, parkedWatch{Writer: NewWriter(dbconn.New(src.Database)), phase: phase})
 	o := watch.Observation{UUID: phase, UID: 7, Video: 43, At: time.Unix(1781485200, 0).UTC()}
 	if err := b.Record(t.Context(), o); err != nil {
 		t.Fatal(err)
@@ -250,7 +251,7 @@ func TestWatchCrashBeforeAndAfterConfirmation(t *testing.T) {
 	}
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	src := mongoadapters.ForDatabase(db)
-	w := Writer{Database: src, Docs: src}
+	w := NewWriter(dbconn.New(src.Database))
 	for _, tc := range []struct {
 		phase, marker string
 		count         int64
@@ -322,7 +323,7 @@ func BenchmarkConfirmedDailyWatch(b *testing.B) {
 	}}
 	ctx, db := mongotest.MongoDatabaseWithMonitor(b, 0, monitor)
 	src := mongoadapters.ForDatabase(db)
-	w := Writer{Database: src, Docs: src}
+	w := NewWriter(dbconn.New(src.Database))
 	for _, mode := range []string{"sync", "coalesce"} {
 		for _, width := range []int{1, 32, 128} {
 			for _, keys := range []int{1, 32} {

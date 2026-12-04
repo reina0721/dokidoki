@@ -39,14 +39,9 @@
       ],
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0",
           "to": "in.Database"
-        },
-        {
-          "name": "mongo.adapters",
-          "range": "1.0",
-          "to": "in.Documents"
         },
         {
           "name": "telemetry.observe",
@@ -145,14 +140,9 @@
       "register": "BindFilter",
       "requires": [
         {
-          "name": "mongo.database",
+          "name": "database.connection",
           "range": "1.0",
           "to": "in.Database"
-        },
-        {
-          "name": "mongo.adapters",
-          "range": "1.0",
-          "to": "in.Documents"
         },
         {
           "name": "telemetry.observe",

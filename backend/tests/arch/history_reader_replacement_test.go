@@ -28,32 +28,34 @@ func TestHistoryFilterReplacesBothJoinedOwners(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeRemovalFile(t, filepath.Join(f.dir, "cmd", shape, "main.go"), bytes.ReplaceAll(raw, []byte("/catalog/testshape"), []byte("/catalog/"+shape)))
-	const tag = "dokidoki_independent_store"
 	build := func(name string, alt bool) string {
 		chosen := []string{"system.config.source", "system.telemetry.logger", "system.http.accept", "platform.webpolicy.json", "platform.sessionguard.cookies", "domains.history.filter-http", "domains.historyfixture.subject"}
-		flags := []string{}
 		if !alt {
 			requireMissingStoreBeforeIO(t, f, shape, chosen, "domains.history.filter-http", "history.search")
 		}
 		if alt {
 			chosen = append(chosen, "domains.historyfixture.search")
-			flags = append(flags, "-tags", tag)
 		} else {
-			chosen = append(chosen, "system.mongo.pool", "system.mongo.adapters", "domains.history.filter")
+			chosen = append(chosen, "system.mongo.pool", "domains.history.filter")
 		}
 		writeRemovalProfile(f, shape, chosen)
 		for _, mode := range []string{"generate", "check"} {
-			f.command(mode+" "+shape, f.tool, append([]string{mode, "-root", f.dir, "-profile", shape}, flags...), 0)
+			f.command(mode+" "+shape, f.tool, []string{mode, "-root", f.dir, "-profile", shape}, 0)
 		}
 		if alt {
+			poison := filepath.Join(f.dir, "extensions/domains/library/history/old_store.go")
+			writeRemovalFile(t, poison, []byte("package history\nimport _ \""+product+"/extensions/domains/library/history/internal/store\"\n"))
 			broken := string(f.command("removed native source", "go", []string{"list", "-deps", "./cmd/" + shape}, 1))
-			if !strings.Contains(broken, "history/internal/store") && !strings.Contains(broken, "build constraints exclude") {
+			if !strings.Contains(broken, "history/internal/store") {
 				t.Fatal(broken)
+			}
+			if err := os.Remove(poison); err != nil {
+				t.Fatal(err)
 			}
 			f.startCold()
 		}
 		exe := filepath.Join(f.binDir, exeName(name))
-		args := append([]string{"build", "-mod=readonly", "-p=3", "-o", exe}, flags...)
+		args := []string{"build", "-mod=readonly", "-p=3", "-o", exe}
 		f.command(name, "go", append(args, "./cmd/"+shape), 0)
 		return exe
 	}
@@ -121,10 +123,12 @@ func TestHistoryFilterReplacesBothJoinedOwners(t *testing.T) {
 	if err != nil || n != 5 {
 		t.Fatalf("joined search count %d, want 5: %v", n, err)
 	}
-	f.remove("extensions/domains/library/history/internal/store")
+	for _, rel := range []string{"persistence.go", "setup.go", "index_maintenance.go", "internal/store"} {
+		f.remove("extensions/domains/library/history/" + rel)
+	}
 	f.remove("extensions/system/mongo")
 	alternate := build("file", true)
-	deps := string(f.command("independent deps", "go", []string{"list", "-deps", "-test", "-tags", tag, "./cmd/" + shape}, 0))
+	deps := string(f.command("independent deps", "go", []string{"list", "-deps", "-test", "./cmd/" + shape}, 0))
 	binary := string(f.command("independent modules", "go", []string{"version", "-m", alternate}, 0))
 	for _, term := range []string{"history/internal/store", "go.mongodb.org/mongo-driver/", "extensions/system/mongo"} {
 		if strings.Contains(deps, term) || strings.Contains(binary, term) {

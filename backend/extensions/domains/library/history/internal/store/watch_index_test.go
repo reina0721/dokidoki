@@ -1,6 +1,7 @@
 package store
 
 import (
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -21,7 +22,7 @@ func TestExistingWatchDateIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	source := mongoadapters.ForDatabase(db)
-	reader := Writer{Database: source, Docs: source}
+	reader := NewWriter(dbconn.New(source.Database))
 	today := time.Date(2026, time.June, 15, 12, 0, 0, 0, time.UTC)
 	for _, moment := range []time.Time{today, today.Add(time.Hour)} {
 		if err := reader.RecordWatch(ctx, "viewer", 3, 10, moment); err != nil {

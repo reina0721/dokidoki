@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"strconv"
 	"testing"
 
@@ -29,7 +30,7 @@ func TestHistoryReadCapacity(t *testing.T) {
 	if err := a.EnsureUniqueFields(f.Context, f.DB.Collection("user-infos"), "uid"); err != nil {
 		t.Fatal(err)
 	}
-	reader := Filter{Database: a, Docs: a}
+	reader := NewFilter(dbconn.New(a.Database), nil)
 	read := func(ctx context.Context) (readplan.Result, error) {
 		rows, err := reader.FilterBrowsingHistory(ctx, 0, "^review$")
 		if err != nil {

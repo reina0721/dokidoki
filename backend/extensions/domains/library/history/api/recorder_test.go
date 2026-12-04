@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/kernel/host"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 	"testing"
 	"time"
 )
@@ -15,8 +17,8 @@ import (
 // leaves the caller free to refresh browsing history through the same recorder.
 func TestIndependentWritesAndCancellation(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
-	d := mongoadapters.ForDatabase(db)
-	rec, err := history.RegisterWatch(d, d)
+	bound, err := history.BindWatch(history.WatchInputs{Database: dbconn.New(func() *mongo.Database { return db }), Units: watchSink{}, Mode: "sync"})
+	rec := bound.Watch
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,3 +38,7 @@ func TestIndependentWritesAndCancellation(t *testing.T) {
 		t.Fatal(n, err)
 	}
 }
+
+type watchSink struct{}
+
+func (watchSink) Add(host.Unit) error { return nil }

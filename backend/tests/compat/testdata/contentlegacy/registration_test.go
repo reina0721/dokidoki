@@ -48,21 +48,9 @@ var (
 		feedgroups.Signer, feedgroups.Guard, feedgroups.Cookies, feedgroups.JSON,
 		feedgroups.Validator, audit.Recorder, admission.Policy,
 	) error = feedgroups.BindAdmission
-	_ func(
-		transport.Routes, history.Database, history.Documents, history.Accounts,
-		history.Profiles, history.Videos, history.Validator, history.Cookies,
-		history.JSON,
-	) error = history.RegisterHTTP
-	_ func(
-		transport.Routes, history.Database, history.Documents, history.Accounts,
-		history.Profiles, history.Videos, history.Validator, history.Cookies,
-		history.JSON, telemetry.Observer,
-	) error = history.BindHTTP
-	_ func(
-		transport.Routes, history.Database, history.Documents, history.Accounts,
-		history.Profiles, history.Videos, history.Validator, history.Cookies,
-		history.JSON, telemetry.Observer, admission.Policy,
-	) error = history.BindPolicyHTTP
+	_ func(history.MergeInputs) error                          = history.RegisterMerge
+	_ func(history.ListInputs) error                           = history.RegisterFilter
+	_ func(history.FilterSources) (history.Filtering, error)   = history.BindFilter
 	_ func(transport.Routes, relationships.Dependencies) error = relationships.RegisterHTTP
 	_ func(
 		transport.Routes, relationships.Database, transaction.Transactor, relationships.Accounts,
