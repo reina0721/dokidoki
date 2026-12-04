@@ -45,9 +45,10 @@ func selectionDigest(input scan.Inputs, region scan.Region, plan validate.Plan, 
 				}
 				typeMethods[receiver][key] = method
 			}
-			for name, fn := range src.Functions {
-				pkg := path.Join(input.Module, path.Dir(src.File))
-				functions[pkg+"."+name] = signature{when, fn}
+			if path.Dir(src.File) == leaf.Path {
+				for name, fn := range src.Functions {
+					functions[leaf.Import+"."+name] = signature{when, fn}
+				}
 			}
 		}
 	}

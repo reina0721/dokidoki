@@ -1,6 +1,6 @@
 # 数据库与外部服务的能力边界
 
-**审阅稿，基线 `origin/main@b5b21ea320bffaa4575b11cf595c19c86957f74f`。** 源码取证前已将上一轮 9 个提交保存到本地英文分支 `archive/database-development-wrong-direction`（`f788e341c313786c3d7618d8c43a7a1f96f6771d`），复核前另将中断的主工作区、集成和选集生成器改动分别封存到同前缀的英文分支（后缀为 `-main-wip`、`-upstream-wip`、`-catalog`）。随后将 main 复位并清理未跟踪文件，以已核对的基线源码取证。以下数字、行为与反例来自基线树；表中的目标名是需审批的设计。本次落盘范围为本专题，原实现及历史归档保持基线内容。
+**实施版。** 清查基线为 `origin/main@b5b21ea320bffaa4575b11cf595c19c86957f74f`，旧方向封存在英文分支 `archive/database-development-wrong-direction`。底账的数量及缺陷指该版本。以下四项决定约束实施与放行。
 
 ## 建议审阅顺序
 
@@ -32,19 +32,19 @@
 | 当前 | 建议（目录相对 backend/extensions） | 边界 |
 |---|---|---|
 | system/mongo、system.mongo.pool、system.mongo.readiness | system/database、system.database.pool、system.database.readiness | 保留 transaction.within 和 storage.write-readiness。连接、方言、候选句柄与发布操作仅在实现内。 |
-| mongo.database、mongo.adapters | 原键退役；按消费者提供如 favorites.folder-records、audit.destination | 对应既有操作的输入和返回可由 Go 静态赋值。不得提供匿名句柄、任意集合/过滤器或通用查询执行器。 |
-| mongo.setup、mongo.maintenance-reader、mongo.repair-step；system/mongomaintenance | 同叶私有附件经 database.bindings 装入候选实例；各 owner 提供固定检查/报告/修复，system/maintenance 的 system.maintenance.run 负责执行 | 管理动作与读站点分别选择。旧动作 ID、12 项排序及旧 checkpoint 原样验证。 |
+| mongo.database、mongo.adapters | database.connection；通用适配器能力退役 | 根注册将不透明连接传给自治仓储；原生访问仅在私有存储边界。 |
+| mongo.setup、mongo.maintenance-reader、mongo.repair-step；system/mongomaintenance | database.prepare、各领域既有维护检查/报告/修复槽；system/maintenance | 每叶拥有准备及维护动作，宿主调度并验证旧 12 项顺序、权限及检查点。 |
 | integrations/cfimages、cfstream、elasticvideo、awssecrets、smtp | 同一象限内原位更名为 imageupload、videoupload、videosearch、secretreader、maildelivery | 单元依次为 integrations.imageupload.sign、integrations.videoupload.create、integrations.videosearch.index、integrations.secretreader.read、integrations.maildelivery.delivery。仅在实际公共签名/语义有不兼容变化时提升能力 major。 |
 | domains/community/feedmongo 的 domains.feedmongo.read；domains.blocking.mongo-list | domains.feed.read / BindPage；domains.blocking.list / BindList | 保留 feed.content-page、blocking.list-page 及各自独立的 HTTP 单元。 |
 | MONGODB_URI、MONGO_MAINTENANCE_MODE、CF_IMAGES_ENDPOINT_URL 等 | DATABASE_URI、MAINTENANCE_MODE、IMAGE_UPLOAD_ENDPOINT 等 | 私有旧键翻译只为选中 owner 生效；声明、错误位置及存量脚本如何衔接以逐键表为准。[逐键对照](07-process-config.md) |
 
-## 审批项与工程边界
+## 四项实施决定
 
-| 请裁决 | 推荐选择与代价 |
+| 决定 | 工程依据与验收 |
 |---|---|
-| **Go 源码兼容窗口** | HTTP、五命令、旧配置和存量数据按原协议验收。对确实带原生类型的旧根签名及旧 import 路径批准分版迁移，旧嵌入方可固定原发行。若要求同一新源码同时保留全部旧签名，相关目录与签名清零必须延期。[外部调用证据](10-go-consumers.md) |
-| **同一池的私有实现如何供各叶使用** | 采用有真实消费者的用途端口，把与句柄不可分割的查询/索引实现深封于 database/internal，以逐操作所有权约束物理写入。业务叶保留策略、事务编排、错误和对外表达。Go 禁止兄弟叶 import 对方 internal。只为确有编译闭包要求的操作接受一个受限可选 v2 registerPackage，根包不静态引入未选查询。代价是改发现、指纹和少量有实际用途的入口，先用一个真实纵切证明。[可赋值签名与依赖方向](04-database-design.md) |
-| **配置与可观察输出的兼容期** | 公开清单使用能力字段，逐 owner 翻译旧键，一次快照，等值双给接受、冲突仅报字段，显式空按旧 loader 的特例处理。旧键独用、滚动双写配置与旧二进制回切都须通过，退场时间另行审批。线上旧指标值、HTTP JSON/文案/头与旧 CLI 可观测字段只在精确的出口兼容。代价是维护一套有范围的别名与黑盒断言。[字段与时序](07-process-config.md) |
-| **历史归档的可读性** | 源码物理搬迁前将不可改的归档链接固定在已核对的 Git 树，提供在固定提交中阅读的入口，并继续严格检查活文档。不能用旧产品目录的占位包维持链接。代价是文档校验工具需区分不可变证据和当前部署文档。[现有链接影响](05-catalog-architecture.md) |
+| **源代码 ABI** | 直接退役旧驱动参数、旧路径和存储条件标签。保留原夹具的可观察业务断言，对照 HTTP、五命令、老数据和旧部署。[调用底账](10-go-consumers.md) |
+| **业务叶自治** | 数据库宿主只管池、事务、写就绪与准备调度。业务查询、写入、索引与维护动作留在本叶，审计落盘留在 auditstore。沿用叶根具名注册。物理删叶后验证剩余选集及其编译闭包。[设计](04-database-design.md) |
+| **配置与可观察输出** | 用现有选集和一次快照，各叶 loader 局部双读。等值接受、冲突脱敏失败；旧指标和 CLI 字段在出口投影。原生连接专属设置保留其真实语义。[配置](07-process-config.md) |
+| **固定历史档案** | 按已核对的归档目录及 Git 版本验证，活文档跟随源码。源码搬迁后不留旧目录。[规程](05-catalog-architecture.md) |
 
-五种裁决的口径是：**保持现状**用于已有边界与行为；**增量补齐**用于证据、语义或约束尚缺一环；**局部重构**用于保留操作而移动归属或翻译；**重新设计**用于现有公共接口本身泄漏；**全景预留**只记录目前没有消费者的设想。实施不改变三模块与四象限，不新增数据库引擎、平行集成或 ORM。审批通过后才进入[分批实施](08-rollout-gates.md)。
+五种裁决的口径是：**保持现状**用于已有边界与行为；**增量补齐**用于证据、语义或约束尚缺一环；**局部重构**用于保留操作而移动归属或翻译；**重新设计**用于现有公共接口本身泄漏；**全景预留**只记录目前没有消费者的设想。实施不改变三模块与四象限，不新增数据库引擎、平行集成或 ORM。执行次序见[分批实施](08-rollout-gates.md)。

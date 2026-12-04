@@ -19,13 +19,13 @@
 ## 配置装配与别名解析
 
 1. 当前 Source 从工作目录读取 .env，文件缺失允许、解析失败只给安全错误。环境变量在 merge 中覆盖文件，Windows 键按其环境规则处理。assemble 先汇总**所选单元**声明的键交给 Source，Scope.Lookup 只能拿到当前 owner 的配置快照；存在且空串与缺失可区分。后缀选择仅在显式声明时归并非空匹配，不发布候选环境变量名和值。[采样](../../../backend/extensions/system/config/internal/source/dotenv.go) · [选择器](../../../backend/extensions/system/config/internal/section) · [收集与传值](../../../backend/extensions/assemble/start.go#L264) · [所选段](../../../backend/extensions/assemble/bind.go#L77)
-2. **局部重构**配置输入声明。在 v2 的向后兼容扩展中由 owner 注册包提供一个外部可调用的、无 I/O 的私有兼容描述入口（清单只写函数名），实际旧拼写和转换器留在该 owner 的 internal。extcatalog 对被选 unit 生成静态调用，核对目的字段属于其公开 section，再由 config 源将该单元的精确别名/已有受限后缀投影给 owner 兼容归并器。它输出**仅 canonical 键**的 section 及安全的诊断字段，不把历史拼写作为新的公共能力、公开清单、跨叶 API 或全域字典。每个实例启动时只采样一份私有环境源；不为每个 unit 复制整份环境，不让适配器自行 getenv。生成器拒绝同一 owner/目标的重复描述、无声明的目的键、未经允许的通配符和未选择 owner 的访问。[当前具名装配约束](05-catalog-architecture.md)
+2. **局部重构。** 使用既有清单选择和 Source/Section 传递。同一次环境与 .env 快照中，所选叶的 loader 读取该用途的新值及其旧值，保留存在位，完成语义解析与冲突检查。纯驱动限定字段保持精确含义。设备拼写与旧输出只在配置和命令边缘处理。装配器及生成器沿用现有 API 和元数据。[装配现状](05-catalog-architecture.md)
 3. **局部重构**等值判断。先对每一个已提供的新键/旧键执行该用途的解析。一个存在时保留它的存在位，另一个缺失时不能注入空串。双给时，字符串与凭据逐字比较，不 trim、不大小写折叠；数字、时间和预算按旧 loader 的有效值比较；老实现原本认定显式空无效的字段继续报错。冲突返回确定的 field 名，兼容模式允许旧脚本继续获得旧 owner/field；均不给时才沿原缺省路径。SMTP 多后缀、机密 JSON 映射、分权搜索、完整 URI/分项以及地址转换见下节专门规则。[既有预算等值解析](../../../backend/contracts/infra/dependency/policy.go) · [配置错误协议](../../../backend/contracts/infra/config/config.go)
 4. 稽核或输出配置目录只公布中立字段及其读者，迁移文档保存以下私有旧别名。加载错误的审计可报告用途、owner、field、错误类别。只有选中原适配的进程可读其兼容输入。保留每个部署的旧配置版本以便回退，不能把不可逆转换描述为两个拼写等价。
 
-**诊断由实际输入决定。** 仅使用旧键的部署沿用基线 CLI 的 owner/field 与首错顺序。实现应在归并器中留下受限来源标记（旧/新及静态允许的字段名），由命令的兼容显示层投影，不能让任意异常自报字段。仅新键非法或新旧冲突报新 owner 与 canonical 字段；旧键之间冲突仍按原有规则。先按现有来源规则合并进程环境与 .env，再按用途检查同时存在的两种拼写，不用环境枚举顺序决定赢家。例如旧 MONGO_MAINTENANCE_MODE 显式为空仍应失败；新旧均为 inspect 可启动；旧 inspect、新 apply 应在装配期失败、保留原数据且不执行修复。五个命令均应检验 stderr 中没有输入值。[安全配置错误](../../../backend/extensions/assemble/start.go#L139) · [维护配置](../../../backend/extensions/system/mongomaintenance/internal/maintenance/run.go)
+**诊断由实际输入决定。** 仅使用旧键的部署沿用基线 CLI 的 owner/field 与首错顺序。实现应在该叶 loader 的诊断中留下受限来源标记（旧/新及静态允许的字段名），由命令的兼容显示层投影，不能让任意异常自报字段。仅新键非法或新旧冲突报新 owner 与 canonical 字段；旧键之间冲突仍按原有规则。先按现有来源规则合并进程环境与 .env，再按用途检查同时存在的两种拼写，不用环境枚举顺序决定赢家。例如旧 MONGO_MAINTENANCE_MODE 显式为空仍应失败；新旧均为 inspect 可启动；旧 inspect、新 apply 应在装配期失败、保留原数据且不执行修复。五个命令均应检验 stderr 中没有输入值。[安全配置错误](../../../backend/extensions/assemble/start.go#L139) · [维护配置](../../../backend/extensions/system/mongomaintenance/internal/maintenance/run.go)
 
-**旧机密资源映射的归属。** 凭据、位置与端点的旧拼写由所选 provider 私有转换。仅两条旧站点资源别名需要产品知识：在 serverfull 的私有配置组合处，只有选中原站点/读者组合才将它们归入 SECRET_RESOURCE_BINDINGS 的 console.staging-backend 条目，送入选中读者的受限 section。域、数据库宿主、通用配置源以及 secretreader 的新根包/内部 SDK 均不用识别这个旧名与逻辑名的对应。新版 reader 只按输入映射表查找；正常的未绑定情形仍有明确返回。不能通过在公共 profile.json 或全局环境字典硬编码旧拼写来实现兼容。[现状证据与目标](02-integrations-platform.md)
+**旧机密资源的归属。** 站点域声明其需要的逻辑资源并在自身配置加载边缘处理历史站点标识，读者私有连接层持有凭据、位置与端点。选集继续以具名能力连接二者。通用读取器不分支识别站点业务常量。[业务与传输证据](02-integrations-platform.md)
 
 ## 全部配置选择器
 
@@ -93,11 +93,11 @@
 | [LOG_CONTROL_SERVER_CERT](../../../backend/extensions/system/http/extension.json#L88) | S | [赋值空](../../../backend/.env.example#L22) | 原名 · 保持 | 单独启用的私有监听；核验环回地址、服务端证书/私钥与客户端 CA，材料不入诊断。 |
 | [LOG_CONTROL_SERVER_KEY](../../../backend/extensions/system/http/extension.json#L89) | S | [赋值空](../../../backend/.env.example#L23) | 原名 · 保持 | 单独启用的私有监听；核验环回地址、服务端证书/私钥与客户端 CA，材料不入诊断。 |
 | [LOG_LEVEL](../../../backend/extensions/system/telemetry/extension.json#L12) | S | [赋值](../../../backend/.env.example#L9) | 原名 · 保持 | 缺失/空为 info；其他合法字符串为 debug、info、warn、error。 |
-| [MONGODB_CLUSTER_HOST](../../../backend/extensions/system/mongo/extension.json#L61) | SDMIW | — | `DATABASE_CLUSTER_HOST` · 迁移 | 分项模式必填，拒绝 @、/、?、#。 |
+| [MONGODB_CLUSTER_HOST](../../../backend/extensions/system/mongo/extension.json#L61) | SDMIW | — | 驱动分项地址 · 保留原部署拼写 | 分项模式必填，拒绝 @、/、?、#。 |
 | [MONGODB_MAX_POOL_SIZE](../../../backend/extensions/system/mongo/extension.json#L62) | SDMIW | [赋值](../../../backend/.env.example#L47) | `DATABASE_MAX_POOL_SIZE` · 迁移 | 缺省 100，须在 1..MaxUint32，保留原数字解析及溢出检查。 |
 | [MONGODB_NAME](../../../backend/extensions/system/mongo/extension.json#L63) | SDMIW | [赋值](../../../backend/.env.example#L45) | `DATABASE_NAME` · 迁移 | 必填非空；默写示例 dokidoki 会改变目标库。 |
 | [MONGODB_PASSWORD](../../../backend/extensions/system/mongo/extension.json#L64) | SDMIW | — | `DATABASE_PASSWORD` · 迁移 | 分项连接必填，诊断不写值。 |
-| [MONGODB_PROTOCOL](../../../backend/extensions/system/mongo/extension.json#L65) | SDMIW | — | `DATABASE_PROTOCOL` · 迁移 | 分项连接默认 mongodb，可选 mongodb+srv。 |
+| [MONGODB_PROTOCOL](../../../backend/extensions/system/mongo/extension.json#L65) | SDMIW | — | 驱动专属协议 · 保留原部署拼写 | 分项连接默认 mongodb，可选 mongodb+srv。 |
 | [MONGODB_TIMEOUT](../../../backend/extensions/system/mongo/extension.json#L66) | SDMIW | [赋值](../../../backend/.env.example#L48) | `DATABASE_TIMEOUT` · 迁移 | 缺省 8s，必须正，三倍初始化预算不能溢出。 |
 | [MONGODB_TLS_CA_BASE64](../../../backend/extensions/system/mongo/extension.json#L67) | SDMIW | — | `DATABASE_TLS_CA_BASE64` · 迁移 | CA、证书、私钥均空关闭；启用时完整校验 Base64 与证书配对。 |
 | [MONGODB_TLS_CERT_BASE64](../../../backend/extensions/system/mongo/extension.json#L68) | SDMIW | — | `DATABASE_TLS_CERT_BASE64` · 迁移 | CA、证书、私钥均空关闭；启用时完整校验 Base64 与证书配对。 |

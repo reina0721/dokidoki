@@ -16,12 +16,6 @@ func (d Declaration) ValidateBindings(format int) error {
 }
 
 func (d Declaration) validateBindings(format int) error {
-	if d.RegisterPackage != "" {
-		name := d.RegisterPackage
-		if format != NamedFormat || !token.IsIdentifier(name) || strings.HasPrefix(name, "_") || name == "internal" || name == "testdata" || name == "vendor" || name == "api" {
-			return fmt.Errorf("invalid registerPackage %q: expected a direct importable child of a v2 extension", name)
-		}
-	}
 	switch format {
 	case Format:
 		if d.LoadMode != "" {
