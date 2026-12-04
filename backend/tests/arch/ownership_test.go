@@ -6,6 +6,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -21,18 +22,34 @@ import (
 
 type ownershipUse struct{ Owner, File string }
 
-// An exact key explicitly names the input it reads. Suffixes also match
-// undeclared deployment keys, so each legacy exception needs an owner.
+func deploymentOwner(slot string) string {
+	for _, rule := range []struct{ prefix, owner string }{
+		{"PREVIOUS_CONNECTION_", "system.database.pool"}, {"PREVIOUS_DATABASE_", "system.database.pool"},
+		{"PREVIOUS_MAINTENANCE_", "system.maintenance.run"}, {"PREVIOUS_TELEMETRY_", "system.observability.runtime"},
+		{"PREVIOUS_EMAIL_DELIVERY_", "integrations.maildelivery.delivery"}, {"PREVIOUS_MAIL_", "integrations.maildelivery.delivery"},
+		{"PREVIOUS_IMAGE_", "integrations.imageupload.sign"}, {"PREVIOUS_VIDEO_INDEX_", "integrations.videosearch.index"},
+		{"PREVIOUS_VIDEO_SEARCH_", "integrations.videosearch.index"}, {"PREVIOUS_VIDEO_UPLOAD_", "integrations.videoupload.create"},
+		{"PREVIOUS_RESOURCE_BINDINGS", "integrations.secretreader.read"}, {"PREVIOUS_SECRET_", "integrations.secretreader.read"},
+	} {
+		if strings.HasPrefix(slot, rule.prefix) {
+			return rule.owner
+		}
+	}
+	return ""
+}
+
+// The deployed sender suffix is a private lookup under one selected slot.
 func unexpectedConfigSelector(owner, unit string, keys []string) string {
 	for _, key := range keys {
-		if !strings.Contains(key, "*") {
-			continue
+		if strings.Contains(key, "*") {
+			return key
 		}
-		if key == "*_EMAIL_SENDER_ADDRESS" && owner == "extensions/integrations/maildelivery" &&
-			unit == "integrations.maildelivery.delivery" && slices.Contains(keys, "DOKIDOKI_EMAIL_SENDER_ADDRESS") {
-			continue
+		if strings.HasPrefix(key, "PREVIOUS_") && (deploymentOwner(key) != unit || !slices.Contains(slices.Collect(maps.Values(previousSlot)), key)) {
+			return key
 		}
-		return key
+		if key == "PREVIOUS_MAIL_FROM_SUFFIX" && (owner != "extensions/integrations/maildelivery" || unit != "integrations.maildelivery.delivery" || !slices.Contains(keys, "MAIL_FROM_ADDRESS")) {
+			return key
+		}
 	}
 	return ""
 }
@@ -70,13 +87,14 @@ func TestLegacyConfigSelectorOwnership(t *testing.T) {
 func TestLegacyConfigSelectorExamples(t *testing.T) {
 	const owner = "extensions/integrations/maildelivery"
 	const unit = "integrations.maildelivery.delivery"
-	const key = "DOKIDOKI_EMAIL_SENDER_ADDRESS"
-	const alias = "*_EMAIL_SENDER_ADDRESS"
+	const key = "MAIL_FROM_ADDRESS"
+	const alias = "PREVIOUS_MAIL_FROM_SUFFIX"
 	for _, tc := range []struct {
 		name, owner, unit string
 		keys              []string
 		want              string
 	}{
+		{"wildcard in public declaration", owner, unit, []string{key, "*_EMAIL_SENDER_ADDRESS"}, "*_EMAIL_SENDER_ADDRESS"},
 		{"declared legacy sender", owner, unit, []string{key, alias}, ""},
 		{"exact keys need no exception", "extensions/system/http", "system.http", []string{"PRIVATE_KEY"}, ""},
 		{"missing canonical", owner, unit, []string{alias}, alias},
@@ -105,8 +123,12 @@ func TestSelectedResourceOwnership(t *testing.T) {
 			t.Fatal(err)
 		}
 		var proven map[string][]string
-		if register := projectionRegister(manifest); register != "" && bindsProjection(t, root, owner, register) {
-			proven = projectionReads(t, root, path.Join(owner, "internal/projection"))
+		if register := projectionRegister(manifest); register != "" {
+			for _, u := range manifest.Units {
+				if u.Register == register && len(u.Requires) == 1 && bindsProjection(t, root, owner, register, u.Requires[0].To) {
+					proven = projectionReads(t, root, path.Join(owner, "internal/projection"))
+				}
+			}
 		}
 		keys := map[string]bool{}
 		for _, unit := range manifest.Units {
@@ -159,7 +181,7 @@ func TestSelectedResourceOwnership(t *testing.T) {
 				}
 				pos := set.PositionFor(lit.Pos(), false).String()
 				if fn.Sel.Name == "Lookup" {
-					if (configKey.MatchString(name) || strings.Contains(name, "*")) && !keys[name] {
+					if (configKey.MatchString(name) || strings.Contains(name, "*")) && !keys[name] && !keys[previousSlot[name]] {
 						t.Error(architectureDiagnostic(pos, name, "declare the configuration input in backend/"+owner+"/extension.json"))
 					}
 					return true

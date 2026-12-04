@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -83,10 +84,31 @@ func retiredDependency(name string) bool {
 		under(name, product+"/internal") || under(name, product+"/extensions/system/legacy")
 }
 
+const deploymentPackage = "extensions/internal/deployment"
+
+func deploymentOperations(file string) []string {
+	switch file {
+	case "extensions/system/config/extension.go", "extensions/catalog/serverfull/config.go":
+		return []string{"Select"}
+	case "extensions/catalog/serverfull/run.go", "extensions/catalog/datamaintain/run.go", "extensions/catalog/videoindexops/run.go", "extensions/catalog/videoindexworker/run.go", "extensions/catalog/maildeliveryops/run.go":
+		return []string{"TerminalDiagnostics"}
+	case "extensions/catalog/serverfull/deployment_test.go", "extensions/catalog/serverfull/vendor_config_test.go":
+		return []string{"Select", "TerminalDiagnostics", "DiagnosticLocation"}
+	}
+	return nil
+}
+
 // Returns an actionable destination to include in the diagnostic.
 func importViolation(file, dep string, standard map[string]bool) string {
 	local := strings.TrimPrefix(dep, product+"/")
+	if pkg := path.Dir(file); !strings.HasSuffix(file, "_test.go") && (leaf(pkg) != "" || under(pkg, "contracts") || under(pkg, "kernel") || under(pkg, "extensions/internal/dbconn")) && vendorSDK(dep) && !ownsSDK(pkg, dep) {
+		return "keep " + dep + " in its private storage or provider implementation and inject a narrow operation"
+	}
 	switch {
+	case under(local, deploymentPackage) && !under(file, deploymentPackage) && len(deploymentOperations(file)) == 0:
+		return "consume selected capabilities; project deployment inputs only at the configuration source and terminal"
+	case under(file, deploymentPackage) && !standard[dep] && local != deploymentPackage:
+		return "keep the deployment compatibility table independent of product units"
 	case retiredDependency(dep):
 		return "declare the capability or contribution at the owning extension and bind it through the generated profile"
 	case under(file, "kernel"):
@@ -186,7 +208,7 @@ func auditSource(file string, data []byte, standard map[string]bool) ([]string, 
 			}
 		}
 	}
-	if under(file, "extensions/system/legacy") || under(file, "extensions") && !under(file, "extensions/assemble") && !under(file, "extensions/catalog") && leaf(path.Dir(file)) == "" {
+	if under(file, "extensions/system/legacy") || under(file, "extensions") && !under(file, "extensions/assemble") && !under(file, "extensions/catalog") && !under(file, "extensions/internal/dbconn") && !under(file, deploymentPackage) && leaf(path.Dir(file)) == "" {
 		note(syntax.Package, path.Dir(file), "keep each product source in the owning extension, beside its extension.json")
 	}
 	var firstAPI string
@@ -196,6 +218,27 @@ func auditSource(file string, data []byte, standard map[string]bool) ([]string, 
 			return nil, err
 		}
 		local := strings.TrimPrefix(dep, product+"/")
+		if local == deploymentPackage && !under(file, deploymentPackage) {
+			allowed := deploymentOperations(file)
+			name := "deployment"
+			if imp.Name != nil {
+				name = imp.Name.Name
+			}
+			if name == "." || name == "_" {
+				note(imp.Pos(), dep, "call the deployment edge through an explicit qualified operation")
+			}
+			ast.Inspect(syntax, func(n ast.Node) bool {
+				sel, ok := n.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				id, ok := sel.X.(*ast.Ident)
+				if ok && id.Obj == nil && id.Name == name && !slices.Contains(allowed, sel.Sel.Name) {
+					note(sel.Pos(), dep+"."+sel.Sel.Name, "use the operation owned by this configuration or terminal edge")
+				}
+				return true
+			})
+		}
 		if target := leaf(local); target != "" && under(local, target+"/api") && !generatedCatalog {
 			if firstAPI == "" {
 				firstAPI = target

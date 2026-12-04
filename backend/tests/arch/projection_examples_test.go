@@ -3,6 +3,8 @@ package arch_test
 import (
 	"go/ast"
 	"go/parser"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -131,5 +133,37 @@ func sink(any){}
 				}
 			}
 		})
+	}
+}
+
+func TestJoinedProjectionUsesItsBoundConnection(t *testing.T) {
+	root := projectRoot(t)
+	const owner = "extensions/domains/community/feed"
+	graph := readGateInventory(t, root)
+	unit, ok := graph.units["domains.feed.read"]
+	if !ok || len(unit.Requires) != 1 || !bindsProjection(t, root, owner, unit.Register, unit.Requires[0].To) {
+		t.Fatal("feed reader must use the registered connection")
+	}
+	for _, tc := range []struct {
+		body string
+		want bool
+	}{
+		{"return projection.New(in.Database), nil", true},
+		{"return projection.New(in.Other), nil", false},
+		{"return projection.New(in.Database), failure", false},
+		{"return projection.New(other.Database), nil", false},
+		{"projection:=in; return projection.New(in.Database),nil", false},
+	} {
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, owner), 0700); err != nil {
+			t.Fatal(err)
+		}
+		source := "package feed\nimport projection \"" + product + "/" + owner + "/internal/projection\"\nfunc Register(in Ports)(Page,error){" + tc.body + "}\n"
+		if err := os.WriteFile(filepath.Join(dir, owner, "extension.go"), []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if got := bindsProjection(t, dir, owner, "Register", "in.Database"); got != tc.want {
+			t.Errorf("%s: %v", tc.body, got)
+		}
 	}
 }

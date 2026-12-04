@@ -13,7 +13,7 @@ func TestMaintenanceHostUsesNeutralActions(t *testing.T) {
 	root := projectRoot(t)
 	out := goOutput(t, root, "list", "-mod=readonly", "-deps", "./extensions/system/maintenance/internal/maintenance", product+"/contracts/infra/maintenance")
 	for _, pkg := range strings.Fields(string(out)) {
-		if vendorSDK(pkg) || strings.HasSuffix(pkg, "/mongomaintenance/internal/migrations") {
+		if vendorSDK(pkg) || strings.HasSuffix(pkg, "/database/internal/migrations") {
 			t.Errorf("maintenance command host depends on native adapter %s", pkg)
 		}
 	}

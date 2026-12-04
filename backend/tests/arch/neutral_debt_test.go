@@ -4,53 +4,74 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/reina0721/dokidoki/backend/contracts/spi"
 )
 
+// Walk every named v2 endpoint as it is declared, including bindings that
+// are not selected in the full server edition.
 func graphNeutralPorts(g gateInventory) portIssues {
 	result := portIssues{}
 	for _, u := range g.declarations() {
-		route := false
-		for _, s := range u.Contributes {
-			route = route || s.Slot == "transport.http.routes"
-		}
-		check := func(role, key string) {
-			if term := supplier(key); term != "" {
-				result.add(u.owner, u.file, u.Register, "vendor "+role, key)
+		check := func(role string, names ...string) {
+			for _, name := range names {
+				if supplier(name) != "" {
+					result.add(u.owner, u.file, u.ID, "vendor "+role, name)
+				}
 			}
+		}
+		check("owner", u.owner, u.manifest)
+		check("unit", u.ID)
+		check("binding", u.Register, u.Load, u.ConfigSource, u.UnitSink, u.Settings, u.LoadMode)
+		check("ordering", u.After...)
+		check("ordering", u.AfterIfSelected...)
+		check("configuration", u.Config...)
+		route := false
+		for _, c := range u.Contributes {
+			route = route || c.Slot == "transport.http.routes"
 		}
 		for _, c := range u.Provides {
 			check("capability", c.Name)
-			if transitionalNative(c.Name) {
-				result.add(u.owner, u.file, u.ID, "storage transition provider", c.Name)
-			}
+			check("binding", c.From)
 		}
 		for _, n := range u.Requires {
 			check("requirement", n.Name)
-			if transitionalNative(n.Name) {
-				result.add(u.owner, u.file, u.ID, "storage transition consumer", n.Name)
-			}
-			if route && strings.HasPrefix(n.Name, "mongo.") {
+			check("binding", n.To, n.Fallback)
+			if route && (n.Name == "database.connection" || strings.HasPrefix(n.Name, "mongo.")) {
 				result.add(u.owner, u.file, u.ID, "raw HTTP requirement", n.Name)
 			}
 		}
-		for _, s := range u.Contributes {
-			check("contribution", s.Slot)
+		for _, slots := range [][]spi.Contribution{u.Accepts, u.Contributes} {
+			for _, c := range slots {
+				check("slot", c.Slot)
+				check("item", c.IDs...)
+				check("binding", c.Factory, c.Method, c.Identity, c.OwnedMethod, c.To)
+			}
 		}
-		for _, s := range u.Accepts {
-			check("collection", s.Slot)
+	}
+	for _, p := range g.profiles {
+		file := "extensions/catalog/" + p.ID + "/profile.json"
+		check := func(key string) {
+			if supplier(key) != "" {
+				result.add(p.ID, file, p.ID, "vendor selection", key)
+			}
+		}
+		check(p.ID)
+		for _, id := range p.Selected {
+			check(id)
+		}
+		for k, v := range p.Providers {
+			check(k)
+			check(v)
 		}
 	}
 	return result
 }
 
-func transitionalNative(name string) bool {
-	return name == "mongo.primary-probe" || name == "mongo.sequence" || name == "mongo.stable-key"
-}
-
 func TestNeutralPortsAndProviderNames(t *testing.T) {
 	root := projectRoot(t)
 	g := readGateInventory(t, root)
-	issues := scanNeutralPorts(t, root, g)
+	issues := scanNeutralPorts(t, root)
 	for k := range graphNeutralPorts(g) {
 		issues[k] = true
 	}

@@ -38,7 +38,7 @@ func projectionRegister(m spi.Manifest) string {
 	return register
 }
 
-func bindsProjection(t *testing.T, root, owner, register string) bool {
+func bindsProjection(t *testing.T, root, owner, register, targetInput string) bool {
 	t.Helper()
 	target := product + "/" + owner + "/internal/projection"
 	files, err := filepath.Glob(filepath.Join(root, owner, "*.go"))
@@ -80,7 +80,19 @@ func bindsProjection(t *testing.T, root, owner, register string) bool {
 					continue
 				}
 				source, ok := selector.X.(*ast.Ident)
-				if ok && source.Name == name && selector.Sel.Name == "New" {
+				if !ok || source.Obj != nil || source.Name != name || selector.Sel.Name != "New" || len(call.Args) != 1 {
+					continue
+				}
+				target, ok := call.Args[0].(*ast.SelectorExpr)
+				if !ok {
+					continue
+				}
+				input, ok := target.X.(*ast.Ident)
+				if !ok || len(f.Type.Params.List) != 1 || len(f.Type.Params.List[0].Names) != 1 || f.Type.Params.List[0].Names[0].Obj != input.Obj || targetInput != input.Name+"."+target.Sel.Name {
+					continue
+				}
+				end, ok := ret.Results[1].(*ast.Ident)
+				if ok && end.Name == "nil" && end.Obj == nil {
 					return true
 				}
 			}
