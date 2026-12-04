@@ -3,6 +3,7 @@ package transfers
 import (
 	"context"
 	"errors"
+	"strconv"
 	"testing"
 )
 
@@ -10,11 +11,10 @@ type lengthParser struct{}
 
 func (lengthParser) DecimalPrefix(s string) (int64, bool) { return 123, s == "123bytes" }
 
-type reservation func(context.Context, string, string) (string, error)
+type reservation func(context.Context, int64, UploadRequest) (string, error)
 
-func (f reservation) Reserve(ctx context.Context, in UploadRequest) (UploadGrant, error) {
-	loc, err := f(ctx, in.Length, in.Metadata)
-	return UploadGrant{Location: loc}, err
+func (f reservation) ReserveFor(ctx context.Context, owner int64, in UploadRequest) (string, error) {
+	return f(ctx, owner, in)
 }
 
 func TestReserveMakesOneRequestWithTheOriginalContextAndMetadata(t *testing.T) {
@@ -24,14 +24,18 @@ func TestReserveMakesOneRequestWithTheOriginalContextAndMetadata(t *testing.T) {
 			cancel()
 			const rawMetadata = "name ZXhhbXBsZQ==,expiry MQ=="
 			calls := 0
-			service := Stream{Numbers: lengthParser{}, Creator: reservation(func(got context.Context, length, metadata string) (string, error) {
+			service := Stream{Numbers: lengthParser{}, Owned: reservation(func(got context.Context, owner int64, request UploadRequest) (string, error) {
 				calls++
-				if got != ctx || length != tc.want || metadata != rawMetadata {
-					t.Fatalf("unexpected upstream arguments: %v %q %q", got.Err(), length, metadata)
+				length := "NaN"
+				if request.ByteCount != nil {
+					length = strconv.FormatInt(*request.ByteCount, 10)
+				}
+				if owner != 13 || got != ctx || length != tc.want || request.Metadata != rawMetadata {
+					t.Fatalf("unexpected upstream arguments: %v %q %q", got.Err(), length, request.Metadata)
 				}
 				return "", got.Err()
 			})}
-			if _, err := service.Reserve(ctx, tc.raw, rawMetadata); !errors.Is(err, context.Canceled) || calls != 1 {
+			if _, err := service.ReserveFor(ctx, new(int64(13)), tc.raw, rawMetadata); !errors.Is(err, context.Canceled) || calls != 1 {
 				t.Fatalf("calls %d, error %v", calls, err)
 			}
 		})

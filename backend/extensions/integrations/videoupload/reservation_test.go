@@ -1,4 +1,4 @@
-package cfstream_test
+package videoupload_test
 
 import (
 	"context"
@@ -12,7 +12,8 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/cfstream"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/videoupload"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/videoupload/api"
 )
 
 type reservationGate struct {
@@ -36,11 +37,14 @@ func (g *reservationGate) Begin(ctx context.Context) (context.Context, func(bool
 
 func reserve(t *testing.T, endpoint string, borrowed *http.Client, channels dependency.Factory) func(context.Context) (string, error) {
 	t.Helper()
-	creator, err := cfstream.Bind(cfstream.Inputs{Settings: cfstream.Settings{Endpoint: endpoint, Token: "fixture"}, Client: borrowed, Gates: channels})
+	creator, err := videoupload.Bind(videoupload.Inputs{Settings: videoupload.Settings{Endpoint: endpoint, Token: "fixture"}, Client: borrowed, Gates: channels})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return func(ctx context.Context) (string, error) { return creator.Create(ctx, "7", "") }
+	return func(ctx context.Context) (string, error) {
+		grant, err := creator.Reserve(ctx, api.UploadRequest{ByteCount: new(int64(7))})
+		return grant.Destination, err
+	}
 }
 
 func TestReservationOriginAndSingleChannelOutcome(t *testing.T) {

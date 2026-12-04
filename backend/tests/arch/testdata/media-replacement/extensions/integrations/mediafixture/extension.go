@@ -7,12 +7,16 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 )
 
-type UploadRequest = struct{ Length, Metadata string }
-type Grant = struct{ Location string }
+type UploadRequest = struct {
+	ByteCount *int64
+	Metadata  string
+}
+type Grant = struct{ Destination string }
 type Query = struct{ Keyword string }
 type Matches = struct{ IDs []int64 }
 type Document = struct {
@@ -76,9 +80,13 @@ func (p peer) call(ctx context.Context, path string, in, out any) error {
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 func (p peer) Reserve(ctx context.Context, in UploadRequest) (Grant, error) {
-	var out Grant
-	err := p.call(ctx, "/reserve", in, &out)
-	return out, err
+	length := "NaN"
+	if in.ByteCount != nil {
+		length = strconv.FormatInt(*in.ByteCount, 10)
+	}
+	var out struct{ Location string }
+	err := p.call(ctx, "/reserve", struct{ Length, Metadata string }{length, in.Metadata}, &out)
+	return Grant{Destination: out.Location}, err
 }
 func (p peer) Candidates(ctx context.Context, in Query) (Matches, error) {
 	var out Matches

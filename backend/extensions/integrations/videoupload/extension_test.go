@@ -1,4 +1,4 @@
-package cfstream_test
+package videoupload_test
 
 import (
 	"context"
@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/cfstream"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/videoupload"
 )
 
 type section struct {
@@ -24,21 +24,21 @@ func TestSettingsRemainScopedAndUntrimmed(t *testing.T) {
 	keys := []string{"CF_STREAM_TUS_ENDPOINT_URL", "CF_STREAM_TOKEN", "VIDEO_UPLOAD_DEPENDENCY_POLICY", "DEPENDENCY_CFSTREAM_POLICY"}
 	for _, v := range []map[string]string{nil, {keys[0]: "https://stream.test"}, {keys[1]: " "}, {keys[0]: "  endpoint ", keys[1]: "  token "}} {
 		s := &section{values: v}
-		cfg, err := cfstream.Load(t.Context(), s)
+		cfg, err := videoupload.Load(t.Context(), s)
 		if err != nil || !slices.Equal(s.keys, keys) || cfg.Endpoint != v[keys[0]] || cfg.Token != v[keys[1]] {
 			t.Fatalf("settings or lookups changed: %v, keys %v", err, s.keys)
 		}
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := cfstream.Load(ctx, &section{}); !errors.Is(err, context.Canceled) {
+	if _, err := videoupload.Load(ctx, &section{}); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }
 
 func TestRegistrationLeavesBorrowedClientUnmodified(t *testing.T) {
 	borrowed := &http.Client{}
-	if _, err := cfstream.Bind(cfstream.Inputs{Settings: cfstream.Settings{}, Client: borrowed}); err != nil {
+	if _, err := videoupload.Bind(videoupload.Inputs{Settings: videoupload.Settings{}, Client: borrowed}); err != nil {
 		t.Fatal(err)
 	}
 	if borrowed.Transport != nil || borrowed.Timeout != 0 || borrowed.Jar != nil || borrowed.CheckRedirect != nil {

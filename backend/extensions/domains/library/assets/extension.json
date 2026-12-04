@@ -152,7 +152,7 @@
       "requires": [
         {
           "name": "media.resumable-upload",
-          "range": "1.0",
+          "range": "2.0",
           "to": "in.Adapter"
         },
         {
@@ -178,7 +178,7 @@
       "provides": [
         {
           "name": "assets.video-stream",
-          "version": "1.0.0",
+          "version": "2.0.0",
           "from": "stream"
         }
       ]

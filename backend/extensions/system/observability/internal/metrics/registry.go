@@ -102,6 +102,8 @@ func (m *Registry) AddExport(outcome string, count int64) {
 // dependencyExportName preserves deployed metric labels at the scrape boundary.
 func dependencyExportName(purpose string) string {
 	switch purpose {
+	case "video.upload":
+		return "cfstream"
 	case "image.sign":
 		return "cfimages"
 	default:

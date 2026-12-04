@@ -1,8 +1,8 @@
 package api_test
 
 import (
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/cfstream"
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/cfstream/api"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/videoupload"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/videoupload/api"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -33,12 +33,13 @@ func TestCreatorForwardsMetadataAndRequiresSuccessfulLocation(t *testing.T) {
 				w.WriteHeader(tc.status)
 			}))
 			defer srv.Close()
-			var creator api.Creator
-			creator, err := cfstream.Bind(cfstream.Inputs{Settings: cfstream.Settings{Endpoint: srv.URL, Token: "unit"}, Client: srv.Client()})
+			var creator api.Reservations
+			creator, err := videoupload.Bind(videoupload.Inputs{Settings: videoupload.Settings{Endpoint: srv.URL, Token: "unit"}, Client: srv.Client()})
 			if err != nil {
 				t.Fatal(err)
 			}
-			loc, err := creator.Create(t.Context(), "42", "name ZmlsZQ==")
+			grant, err := creator.Reserve(t.Context(), api.UploadRequest{ByteCount: new(int64(42)), Metadata: "name ZmlsZQ=="})
+			loc := grant.Destination
 			if loc != tc.want || (err != nil) != (tc.want == "") || calls.Load() != 1 {
 				t.Fatalf("loc %q, err %v, calls %d", loc, err, calls.Load())
 			}

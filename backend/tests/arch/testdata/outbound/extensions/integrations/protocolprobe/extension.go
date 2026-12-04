@@ -19,8 +19,11 @@ type PlannedImages interface {
 	CheckImage(context.Context) error
 	SignImage(context.Context, string, time.Time) (string, error)
 }
-type Request = struct{ Length, Metadata string }
-type Grant = struct{ Location string }
+type Request = struct {
+	ByteCount *int64
+	Metadata  string
+}
+type Grant = struct{ Destination string }
 type Stream interface {
 	Reserve(context.Context, Request) (Grant, error)
 }
@@ -79,7 +82,7 @@ func Register(out spi.UnitSink, c *http.Client, images PlannedImages, stream Str
 		base := os.Getenv("LOCAL_UPSTREAM")
 		mode := os.Getenv("MEDIA_SCENARIO")
 		if mode == "untrusted-tls" {
-			if _, err := stream.Reserve(ctx, Request{Length: "8", Metadata: "name ZmlsZQ=="}); err == nil || !strings.Contains(err.Error(), "certificate") {
+			if _, err := stream.Reserve(ctx, Request{ByteCount: new(int64(8)), Metadata: "name ZmlsZQ=="}); err == nil || !strings.Contains(err.Error(), "certificate") {
 				return fmt.Errorf("untrusted TLS: %w", err)
 			}
 			fmt.Println("observed", mode)
@@ -97,8 +100,8 @@ func Register(out spi.UnitSink, c *http.Client, images PlannedImages, stream Str
 		url, imageErr := images.SignImage(imageCtx, id, expires)
 		cancel()
 		streamCtx, cancel := context.WithTimeout(ctx, timeout(mode))
-		grant, streamErr := stream.Reserve(streamCtx, Request{Length: "8", Metadata: "name ZmlsZQ=="})
-		loc := grant.Location
+		grant, streamErr := stream.Reserve(streamCtx, Request{ByteCount: new(int64(8)), Metadata: "name ZmlsZQ=="})
+		loc := grant.Destination
 		cancel()
 		switch mode {
 		case "success":

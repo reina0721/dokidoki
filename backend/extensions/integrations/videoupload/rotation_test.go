@@ -1,4 +1,4 @@
-package cfstream_test
+package videoupload_test
 
 import (
 	"net/http"
@@ -7,7 +7,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/cfstream"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/videoupload"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/videoupload/api"
 	"github.com/reina0721/dokidoki/backend/tests/support/credentialtest"
 )
 
@@ -27,11 +28,14 @@ func TestCredentialRotationUsesOnlyAuthorizedAccountEndpoint(t *testing.T) {
 	}))
 	defer srv.Close()
 	bind := func(token string) func() error {
-		v, err := cfstream.Bind(cfstream.Inputs{Settings: cfstream.Settings{Endpoint: srv.URL + "/stream", Token: token}, Client: srv.Client()})
+		v, err := videoupload.Bind(videoupload.Inputs{Settings: videoupload.Settings{Endpoint: srv.URL + "/stream", Token: token}, Client: srv.Client()})
 		if err != nil {
 			t.Fatal("fixture registration failed")
 		}
-		return func() error { _, err := v.Create(t.Context(), "12", ""); return err }
+		return func() error {
+			_, err := v.Reserve(t.Context(), api.UploadRequest{ByteCount: new(int64(12))})
+			return err
+		}
 	}
 	window.Exercise(t, bind(window.Old), bind(window.New))
 	if total.Load() != 6 || accepted.Load() != 4 {

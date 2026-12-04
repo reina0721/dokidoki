@@ -1,12 +1,12 @@
 {
   "format": 2,
-  "id": "integrations.cfstream",
+  "id": "integrations.videoupload",
   "version": "1.0.0",
   "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
   "units": [
     {
-      "id": "integrations.cfstream.create",
-      "register": "BindReservations",
+      "id": "integrations.videoupload.create",
+      "register": "Bind",
       "load": "Load",
       "config": [
         "VIDEO_UPLOAD_DEPENDENCY_POLICY",
@@ -17,7 +17,7 @@
       "provides": [
         {
           "name": "media.resumable-upload",
-          "version": "1.0.0",
+          "version": "2.0.0",
           "from": "reservations"
         }
       ],

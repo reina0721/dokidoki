@@ -38,7 +38,7 @@ func BindCovers(in ImageInputs) (out Covers, err error) {
 }
 
 type Streams interface {
-	ReserveFor(context.Context, int64, string, string) (string, error)
+	ReserveFor(context.Context, int64, issue.Request) (string, error)
 }
 type StreamInputs struct {
 	Adapter issue.StreamAdapter

@@ -24,7 +24,7 @@ func TestUploadRequestContracts(t *testing.T) {
 	}))
 	defer provider.Close()
 	adapter := New(Settings{Endpoint: provider.URL + "/tus?account=local", Token: "stream"}, provider.Client())
-	if location, err := adapter.Create(t.Context(), "NaN", ""); err == nil || location != "" {
+	if location, err := adapter.create(t.Context(), "NaN", ""); err == nil || location != "" {
 		t.Fatal("accepted failed upstream response")
 	}
 	if calls.Load() != 1 {
@@ -44,7 +44,7 @@ func TestUploadConfigurationErrors(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			adapter := New(Settings{Endpoint: tc.endpoint, Token: tc.token}, nil)
-			if location, err := adapter.Create(t.Context(), "NaN", ""); err == nil || err.Error() != tc.want || location != "" {
+			if location, err := adapter.create(t.Context(), "NaN", ""); err == nil || err.Error() != tc.want || location != "" {
 				t.Errorf("error = %v, want %q", err, tc.want)
 			}
 		})
@@ -83,7 +83,7 @@ func TestSlowReservationSeesCancellation(t *testing.T) {
 			}
 			defer cancel()
 			done := make(chan error, 1)
-			go func() { _, err := adapter.Create(ctx, "NaN", ""); done <- err }()
+			go func() { _, err := adapter.create(ctx, "NaN", ""); done <- err }()
 			select {
 			case <-entered:
 			case <-time.After(time.Until(deadline)):

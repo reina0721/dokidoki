@@ -3,7 +3,9 @@ package client
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/videoupload/api"
 	"net/http"
+	"strconv"
 
 	"github.com/go-resty/resty/v2"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
@@ -38,7 +40,16 @@ func NewWithGate(s Settings, borrowed *http.Client, gate dependency.Gate) *Strea
 	return adapter
 }
 
-func (s *Stream) Create(ctx context.Context, length, metadata string) (location string, operationErr error) {
+func (s *Stream) Reserve(ctx context.Context, in api.UploadRequest) (api.UploadGrant, error) {
+	length := "NaN"
+	if in.ByteCount != nil {
+		length = strconv.FormatInt(*in.ByteCount, 10)
+	}
+	location, err := s.create(ctx, length, in.Metadata)
+	return api.UploadGrant{Destination: location}, err
+}
+
+func (s *Stream) create(ctx context.Context, length, metadata string) (location string, operationErr error) {
 	if s.Endpoint == "" || s.Token == "" {
 		return "", errors.New("stream configuration is incomplete")
 	}
