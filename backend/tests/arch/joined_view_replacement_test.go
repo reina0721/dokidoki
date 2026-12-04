@@ -30,7 +30,6 @@ func joinedViewReplacement(t *testing.T, model string) {
 		t.Fatal(err)
 	}
 	writeRemovalFile(t, filepath.Join(f.dir, "cmd/readviews/main.go"), bytes.ReplaceAll(main, []byte("catalog/testshape"), []byte("catalog/readviews")))
-	const tag = "dokidoki_independent_store"
 	catalog := func(alt bool) {
 		selected := []string{"system.config.source", "system.http.accept", "system.telemetry.logger", "platform.sessionguard.cookies", "platform.webpolicy.json", "domains.feedfixture.view-support"}
 		if model == "profile" {
@@ -41,7 +40,7 @@ func joinedViewReplacement(t *testing.T, model string) {
 		if alt {
 			selected = append(selected, "domains.feedfixture.views")
 		} else {
-			selected = append(selected, "system.mongo.pool", "system.mongo.adapters")
+			selected = append(selected, "system.database.pool")
 			if model == "profile" {
 				selected = append(selected, "domains.profiles.composite")
 			} else {
@@ -56,9 +55,6 @@ func joinedViewReplacement(t *testing.T, model string) {
 		writeRemovalFile(t, filepath.Join(f.dir, "extensions/catalog/readviews/profile.json"), data)
 		for _, mode := range []string{"generate", "check"} {
 			args := []string{mode, "-root", f.dir, "-profile", "readviews"}
-			if alt {
-				args = append(args, "-tags", tag)
-			}
 			f.command(mode+" readviews", f.tool, args, 0)
 		}
 	}
@@ -110,12 +106,9 @@ func joinedViewReplacement(t *testing.T, model string) {
 		{method: "GET", path: "/video/search?keyword=One", fragment: `"uploader":"Author"`},
 	}
 	cases = slices.DeleteFunc(cases, func(c readCase) bool { return strings.HasPrefix(c.path, "/user/") != (model == "profile") })
-	build := func(name string, tags ...string) string {
+	build := func(name string) string {
 		out := filepath.Join(f.binDir, exeName(name))
 		args := []string{"build", "-mod=readonly", "-o", out}
-		if len(tags) > 0 {
-			args = append(args, "-tags", tags[0])
-		}
 		f.command("build "+name, "go", append(args, "./cmd/readviews"), 0)
 		return out
 	}
@@ -123,7 +116,7 @@ func joinedViewReplacement(t *testing.T, model string) {
 	line := string(f.command("native view owners", "go", []string{"list", "-deps", "./cmd/readviews"}, 0))
 	paths := []string{"extensions/domains/identity/profiles/internal/store"}
 	if model == "video" {
-		paths = []string{"extensions/domains/video/videos/internal/persistence", "extensions/domains/community/blocking/internal/store/visibility"}
+		paths = []string{"extensions/domains/video/videos/internal/store", "extensions/domains/community/blocking/internal/store/visibility"}
 	}
 	for _, name := range append(slices.Clone(paths), "mongo-driver/") {
 		if !strings.Contains(line, name) {
@@ -133,7 +126,7 @@ func joinedViewReplacement(t *testing.T, model string) {
 	original := build("original-readviews")
 	env := []string{"MONGODB_URI=" + os.Getenv("DOKIDOKI_TEST_MONGODB_URI"), "MONGODB_NAME=" + db.Name()}
 	before := serveReadRequests(t, original, env, cases)
-	for _, path := range append(slices.Clone(paths), "extensions/system/mongo") {
+	for _, path := range append(slices.Clone(paths), "extensions/system/database") {
 		f.remove(path)
 	}
 	catalog(true)
@@ -141,11 +134,18 @@ func joinedViewReplacement(t *testing.T, model string) {
 	if !bytes.Contains(negative, []byte("internal/store")) && !bytes.Contains(negative, []byte("build constraints exclude")) && !bytes.Contains(negative, []byte("internal/persistence")) {
 		t.Fatalf("missing native compile diagnosis: %s", negative)
 	}
+	if model == "profile" {
+		for _, name := range []string{"persistence.go", "projections.go", "index_maintenance.go", "setup.go", "asset_uses.go", "internal/maintenance"} {
+			f.remove("extensions/domains/identity/profiles/" + name)
+		}
+	} else {
+		removeVideoViewBindings(f)
+	}
 	f.startCold()
-	deps := string(f.command("independent read views closure", "go", []string{"list", "-tags", tag, "-deps", "-test", "./cmd/readviews"}, 0))
-	independent := build("independent-readviews", tag)
+	deps := string(f.command("independent read views closure", "go", []string{"list", "-deps", "-test", "./cmd/readviews"}, 0))
+	independent := build("independent-readviews")
 	mods := string(f.command("linked view modules", "go", []string{"version", "-m", independent}, 0))
-	for _, deleted := range []string{"profiles/internal/store", "videos/internal/persistence", "blocking/internal/store/visibility", "go.mongodb.org/mongo-driver/"} {
+	for _, deleted := range []string{"profiles/internal/store", "videos/internal/store", "blocking/internal/store/visibility", "go.mongodb.org/mongo-driver/"} {
 		if strings.Contains(deps, deleted) || strings.Contains(mods, deleted) {
 			t.Fatal("deleted owner survived", deleted)
 		}

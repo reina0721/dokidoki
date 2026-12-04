@@ -3,26 +3,36 @@ package invitations
 import (
 	"context"
 
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/api"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	endpoint "github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/http"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/issue"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/query"
 )
 
-type Issuer interface {
-	LockIssuer(context.Context, int64, string) (string, int64, func() error, error)
-}
-type Connection = dbconn.Connection
-type RepositoryInputs struct {
-	Database     Connection
-	Transactions transaction.Transactor
-	Issuer       Issuer
+type Subject = endpoint.Subject
+type Identity interface {
+	ValidSession(context.Context, Subject, string) (bool, error)
 }
 
-func BindRepository(in RepositoryInputs) (result api.Repository, err error) {
-	return &store.Store{Database: in.Database, Tx: in.Transactions, Issuer: in.Issuer}, nil
+type Guard = endpoint.Decisions
+type Cookies = endpoint.CookieReader
+type JSON = endpoint.JSON
+type HTTPInputs struct {
+	Routes     transport.Routes
+	Repository api.Repository
+	Subjects   Identity
+	Decisions  Guard
+	Cookies    Cookies
+	JSON       JSON
+	Admission  admission.Policy
+	Clock      clock.Source
+	Random     entropy.Generator
 }
 
-func BindClaim(db Connection) (claims api.Claims, err error) {
-	return &store.Store{Database: db}, nil
+func BindSources(in HTTPInputs) error {
+	return endpoint.Register(in.Routes, &issue.Accounts{Clock: in.Clock, Random: in.Random, Store: in.Repository, Admission: in.Admission}, &query.Accounts{Store: in.Repository, Identity: in.Subjects}, in.Decisions, in.Cookies, in.JSON)
 }
