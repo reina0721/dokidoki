@@ -100,7 +100,7 @@ func TestProductWithoutDomains(t *testing.T) {
 	f.binary("minimal")
 	f.observeListeners = true
 	f.run("minimal", true, 0)
-	f.platformDependencies("minimal", "extensions/domains", "extensions/system/http", "extensions/system/mongo", "extensions/catalog/serverfull")
+	f.platformDependencies("minimal", "extensions/domains", "extensions/system/http", "extensions/system/database", "extensions/catalog/serverfull")
 	f.catalog("generate", "serverfull", 0)
 	f.checkFullPreflight("full preflight without domains", f.removedSelectedUnits("extensions/domains"),
 		`missing selected unit "domains.probes.http"`, `missing selected unit "domains.probes.require-writer"`)
@@ -313,7 +313,7 @@ func TestPlatformRemoveNativeHTTP(t *testing.T) {
 	f.binary("minimal")
 	f.observeListeners = true
 	task := f.run("minimal", true, 0)
-	f.platformDependencies("minimal", "extensions/system/http", "extensions/platform/webpolicy", "extensions/system/mongo", "extensions/domains")
+	f.platformDependencies("minimal", "extensions/system/http", "extensions/platform/webpolicy", "extensions/system/database", "extensions/domains")
 	var caps []string
 	for _, rel := range []string{"system/memory", "platform/memorycheck", "platform/driver", "integrations/report"} {
 		var m spi.Manifest
@@ -364,10 +364,10 @@ func TestFullPreflightWithoutWriterBridge(t *testing.T) {
 	if err := json.Unmarshal(data, &profile); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(profile.Selected, "domains.probes.require-writer") || !slices.Contains(profile.Selected, "system.mongo.readiness") {
+	if !slices.Contains(profile.Selected, "domains.probes.require-writer") || !slices.Contains(profile.Selected, "system.database.readiness") {
 		t.Fatal("expected full profile to select the primary requirement and provider")
 	}
-	profile.Selected = slices.DeleteFunc(profile.Selected, func(id string) bool { return id == "system.mongo.readiness" })
+	profile.Selected = slices.DeleteFunc(profile.Selected, func(id string) bool { return id == "system.database.readiness" })
 	data, err = json.MarshalIndent(profile, "", "  ")
 	if err != nil {
 		t.Fatal(err)

@@ -20,7 +20,7 @@ func TestMailDeliveryReviewUsesIsolatedSelection(t *testing.T) {
 	}
 	const ledger = "domains.verification.delivery-statements"
 	const ops = "domains.verification.delivery-ops"
-	if graph.Providers[ops]["verification.delivery-statements@1"] != ledger || graph.Providers[ledger]["mongo.database@1"] != "system.mongo.pool" {
+	if graph.Providers[ops]["verification.delivery-statements@1"] != ledger || graph.Providers[ledger]["database.connection@1"] != "system.database.pool" {
 		t.Fatal("receipt access bypasses the domain ledger")
 	}
 	full := serverfull.Catalog()

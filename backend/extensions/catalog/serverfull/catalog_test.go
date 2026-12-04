@@ -192,13 +192,12 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 		"platform.webpolicy.json",
 		"system.auditstore.sink",
 		"system.config.source",
+		"system.database.pool",
+		"system.database.readiness",
 		"system.dependency.channels",
 		"system.http.accept",
 		"system.http.log-control",
 		"system.http.metrics",
-		"system.mongo.adapters",
-		"system.mongo.pool",
-		"system.mongo.readiness",
 		"system.observability.runtime",
 		"system.outboundhttp.client",
 		"system.primitives.clock",
@@ -210,7 +209,7 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 	}
 	for slot, owner := range map[string]string{
 		"transport.http.routes@1": "system.http.accept", "transport.http.layers@1": "system.http.accept",
-		"transport.http.probes@1": "domains.probes.http", "database.setup@1": "system.mongo.pool",
+		"transport.http.probes@1": "domains.probes.http", "database.setup@1": "system.database.pool",
 		"validation.rules@1":         "platform.validation.dto",
 		"expression.resources@1":     "platform.expression.renderer",
 		"sessionguard.sessions@1":    "platform.sessionguard",
@@ -241,14 +240,14 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 		{"domains.rbac.path-proof", "rbac.path@1", "domains.rbac.path"},
 		{"domains.rbac.path", "rbac.effective-paths@1", "domains.rbac.effective-paths"},
 		{"domains.rbac.http", "rbac.repository@1", "domains.rbac.repository"},
-		{"domains.videos.publication", "database.connection@1", "system.mongo.pool"},
+		{"domains.videos.publication", "database.connection@1", "system.database.pool"},
 		{"domains.videos.management-http", "videos.index-intents@1", "domains.videos.index-intents"},
 		{"domains.videos.index-preparation", "video-search.projection@1", "integrations.videosearch.index"},
-		{"domains.probes.require-writer", "storage.write-readiness@1", "system.mongo.readiness"},
+		{"domains.probes.require-writer", "storage.write-readiness@1", "system.database.readiness"},
 		{"domains.verification.templates", "expression.renderer@1", "platform.expression.renderer"},
 		{"domains.verification.mail", "verification.templates@1", "domains.verification.templates"},
 		{"domains.verification.mail", "telemetry.logger@1", "system.telemetry.logger"},
-		{"domains.videos.publication", "transaction.within@1", "system.mongo.pool"},
+		{"domains.videos.publication", "transaction.within@1", "system.database.pool"},
 		{"domains.videos.management-http", "telemetry.logger@1", "system.telemetry.logger"},
 		{"system.http.metrics", "telemetry.metrics@1", "system.observability.runtime"},
 		{"system.dependency.channels", "telemetry.observe@1", "system.observability.runtime"},
@@ -262,7 +261,7 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 		{"platform.webpolicy", "telemetry.observe@1", "system.observability.runtime"},
 		{"platform.webpolicy", "webpolicy.response-observation@1", "platform.webpolicy.json"},
 		{"system.outboundhttp.client", "telemetry.observe@1", "system.observability.runtime"},
-		{"system.mongo.pool", "telemetry.observe@1", "system.observability.runtime"},
+		{"system.database.pool", "telemetry.observe@1", "system.observability.runtime"},
 		{"integrations.maildelivery.delivery", "telemetry.observe@1", "system.observability.runtime"},
 		{"domains.videos.transfers", "assets.video-stream@2", "domains.assets.streams"},
 		{"domains.videos.read-http", "video-search.candidates@1", "integrations.videosearch.index"},
@@ -400,7 +399,7 @@ func TestFullReadinessRequiresItsWriterBeforeConfiguration(t *testing.T) {
 		t.Fatalf("unexpected full readiness contributors: %v", contributors)
 	}
 	c.Profile.Selected = slices.DeleteFunc(slices.Clone(c.Profile.Selected), func(id string) bool {
-		return id == "system.mongo.readiness"
+		return id == "system.database.readiness"
 	})
 	plan, err := assemble.Build(t.Context(), c, func(context.Context, []string) (map[string]string, error) {
 		t.Fatal("missing writer reached configuration")

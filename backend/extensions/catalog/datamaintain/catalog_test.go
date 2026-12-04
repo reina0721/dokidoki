@@ -19,8 +19,8 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 	if len(g.Units) != 27 {
 		t.Fatalf("unexpected maintenance selection %d", len(g.Units))
 	}
-	run := "system.mongomaintenance.run"
-	if g.Providers[run]["maintenance.repair-runner@1"] != "system.mongomaintenance.repair-step" || g.Providers["system.mongomaintenance.repair-step"]["transaction.within@1"] != "system.mongo.pool" {
+	run := "system.maintenance.run"
+	if g.Providers[run]["maintenance.repair-runner@1"] != "system.database.repair-runner" || g.Providers["system.database.repair-runner"]["transaction.within@1"] != "system.database.pool" {
 		t.Fatal("maintenance command did not select its own pool")
 	}
 	var indexes, repairs, reports []string
@@ -49,7 +49,7 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 	}
 	full := serverfull.Catalog().Profile
 	for _, id := range c.Profile.Selected {
-		if id != "system.config.source" && id != "system.mongo.pool" && slices.Contains(full.Selected, id) {
+		if id != "system.config.source" && id != "system.database.pool" && slices.Contains(full.Selected, id) {
 			t.Fatal("public server acquired offline maintenance", id)
 		}
 	}

@@ -19,11 +19,11 @@ func TestGeneratedMongoOnlyPool(t *testing.T) {
 	}
 	db := "dokidoki_test_" + bson.NewObjectID().Hex()
 	catalog := mongoonly.Catalog()
-	if !slices.Equal(catalog.Profile.Selected, []string{"system.mongo.pool"}) {
+	if !slices.Equal(catalog.Profile.Selected, []string{"system.database.pool"}) {
 		t.Fatal("unexpected selection")
 	}
 	plan, err := assemble.Build(t.Context(), catalog, func(context.Context, []string) (map[string]string, error) {
-		return map[string]string{"MONGODB_URI": uri, "MONGODB_NAME": db}, nil
+		return map[string]string{"DATABASE_URI": uri, "DATABASE_NAME": db}, nil
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -43,7 +43,7 @@ func TestGeneratedMongoOnlyPool(t *testing.T) {
 	if !app.Ready() || len(app.ActiveTasks()) != 0 {
 		t.Fatal("isolated pool failed readiness or started an unrelated worker")
 	}
-	if rs := app.Resources(); len(rs) != 1 || rs[0].Name != "client" || rs[0].Node != "system.mongo.pool" {
+	if rs := app.Resources(); len(rs) != 1 || rs[0].Name != "client" || rs[0].Node != "system.database.pool" {
 		t.Fatal("expected one owned MongoDB connection pool")
 	}
 	if err := app.Stop(t.Context()); err != nil {

@@ -11,7 +11,7 @@ import (
 
 func TestMaintenanceHostUsesNeutralActions(t *testing.T) {
 	root := projectRoot(t)
-	out := goOutput(t, root, "list", "-mod=readonly", "-deps", "./extensions/system/mongomaintenance/internal/maintenance", product+"/contracts/infra/maintenance")
+	out := goOutput(t, root, "list", "-mod=readonly", "-deps", "./extensions/system/maintenance/internal/maintenance", product+"/contracts/infra/maintenance")
 	for _, pkg := range strings.Fields(string(out)) {
 		if vendorSDK(pkg) || strings.HasSuffix(pkg, "/mongomaintenance/internal/migrations") {
 			t.Errorf("maintenance command host depends on native adapter %s", pkg)
@@ -43,7 +43,7 @@ func TestMaintenanceHostUsesNeutralActions(t *testing.T) {
 
 func TestDataMaintenanceReplacesRepairOwnerAndLedger(t *testing.T) {
 	f := productCheckout(t, "replace-maintenance-repair", false)
-	for _, dir := range []string{"extensions/domains/identity/accounts", "extensions/domains/video/comments", "extensions/domains/video/videos", "extensions/system/mongo"} {
+	for _, dir := range []string{"extensions/domains/identity/accounts", "extensions/domains/video/comments", "extensions/domains/video/videos", "extensions/system/database"} {
 		f.remove(dir)
 	}
 	const command = "cmd/data-maintenance"
@@ -53,7 +53,7 @@ func TestDataMaintenanceReplacesRepairOwnerAndLedger(t *testing.T) {
 	if err := testcheckout.Copy(filepath.Join(f.dir, "extensions/system/localrepair"), filepath.Join(f.root, "tests/arch/testdata/repair-action")); err != nil {
 		t.Fatal(err)
 	}
-	writeRemovalProfile(f, "datamaintain", []string{"system.config.source", "system.localrepair", "system.mongomaintenance.run"})
+	writeRemovalProfile(f, "datamaintain", []string{"system.config.source", "system.localrepair", "system.maintenance.run"})
 	f.catalog("generate", "datamaintain", 0)
 	f.catalog("check", "datamaintain", 0)
 	f.startCold()

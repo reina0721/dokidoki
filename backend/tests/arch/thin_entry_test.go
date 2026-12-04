@@ -193,8 +193,8 @@ func executionViolation(f *types.Func, owner string) string {
 		return "load the declared configuration section through backend/extensions/system/config"
 	case (p == "net" && strings.HasPrefix(name, "Listen") || p == "net/http" && slices.Contains([]string{"ListenAndServe", "ListenAndServeTLS", "NewServeMux", "Handle", "HandleFunc"}, name)) && owner != "extensions/system/http":
 		return "submit a transport contribution and use the listener/router in backend/extensions/system/http"
-	case p == "go.mongodb.org/mongo-driver/v2/mongo" && name == "Connect" && owner != "extensions/system/mongo":
-		return "inject the database opened by backend/extensions/system/mongo"
+	case p == "go.mongodb.org/mongo-driver/v2/mongo" && name == "Connect" && owner != "extensions/system/database":
+		return "inject the database opened by backend/extensions/system/database"
 	case p == "net/http" && slices.Contains([]string{"Get", "Post", "PostForm", "Head"}, name) && f.Signature().Recv() == nil:
 		return "inject the HTTP client provided by backend/extensions/system/outboundhttp"
 	}

@@ -9,8 +9,7 @@
     "integrations.videosearch.index",
     "system.config.source",
     "system.dependency.channels",
-    "system.mongo.adapters",
-    "system.mongo.pool",
+    "system.database.pool",
     "system.outboundhttp.client",
     "system.primitives.clock"
   ]

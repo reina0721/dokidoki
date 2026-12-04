@@ -6,6 +6,6 @@
     "domains.videos.index-inventory",
     "domains.videos.index-ops",
     "system.config.source",
-    "system.mongo.pool"
+    "system.database.pool"
   ]
 }

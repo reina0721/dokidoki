@@ -5,7 +5,7 @@
     "domains.verification.delivery-ops",
     "domains.verification.delivery-statements",
     "system.config.source",
-    "system.mongo.pool",
+    "system.database.pool",
     "system.primitives.clock"
   ]
 }

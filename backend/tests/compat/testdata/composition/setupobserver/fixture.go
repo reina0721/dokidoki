@@ -1,15 +1,14 @@
-package mongo
+package database
 
 import (
 	"context"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/composition/state"
 )
 
-func (s *Setups) ObserveSetup(owner string, item dbconn.Preparation) error {
+func (s *Setups) ObserveSetup(owner string, item Preparation) error {
 	ensure := item.Ensure
-	item.Ensure = func(ctx context.Context, db dbconn.Connection) error {
+	item.Ensure = func(ctx context.Context, db Connection) error {
 		if err := ensure(ctx, db); err != nil {
 			return err
 		}

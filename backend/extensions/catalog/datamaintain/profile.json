@@ -26,8 +26,8 @@
     "domains.videos.retention",
     "domains.votes.index-inspections",
     "system.config.source",
-    "system.mongo.pool",
-    "system.mongomaintenance.repair-step",
-    "system.mongomaintenance.run"
+    "system.database.pool",
+    "system.database.repair-runner",
+    "system.maintenance.run"
   ]
 }
