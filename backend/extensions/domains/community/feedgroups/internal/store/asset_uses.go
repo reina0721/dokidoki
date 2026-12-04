@@ -12,6 +12,8 @@ import (
 
 type AssetReader struct{ Database dbconn.Connection }
 
+func NewAssetReader(db dbconn.Connection) AssetReader { return AssetReader{Database: db} }
+
 func (s AssetReader) AssetUses(ctx context.Context, limit int, visit media.Visit) error {
 	return media.ReadPages(ctx, limit, visit, func(emit func(media.Use) error) error {
 		cursor, err := dbconn.Database(s.Database).Collection("feed-groups").Find(ctx, bson.M{"customCover": bson.M{"$type": "string", "$ne": ""}}, options.Find().SetProjection(bson.M{"feedGroupUuid": 1, "customCover": 1}).SetSort(bson.D{{Key: "_id", Value: 1}}).SetBatchSize(int32(limit)))

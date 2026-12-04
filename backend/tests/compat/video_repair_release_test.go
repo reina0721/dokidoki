@@ -50,7 +50,7 @@ func TestVideoIndexOperatorAndWorkerRecoverLegacyInventory(t *testing.T) {
 		t.Helper()
 		child := exec.CommandContext(t.Context(), binary)
 		child.Dir = work
-		child.Env = append(testcheckout.RuntimeEnv(), "MONGODB_URI="+uri, "MONGODB_NAME="+db.Name(), "VIDEO_INDEX_REPAIR_ACTION="+action)
+		child.Env = append(testcheckout.RuntimeEnv(), "DATABASE_URI="+uri, "DATABASE_NAME="+db.Name(), "VIDEO_INDEX_REPAIR_ACTION="+action)
 		out, err := child.CombinedOutput()
 		if (err == nil) != wantOK || bytes.Contains(out, []byte(uri)) || (wantOK && !json.Valid(bytes.TrimSpace(out))) {
 			t.Fatalf("operator %s: success=%t, valid bounded report=%t", action, err == nil, json.Valid(bytes.TrimSpace(out)))

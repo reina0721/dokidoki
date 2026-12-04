@@ -1,0 +1,13 @@
+{
+  "profiles.invalid_input": "The submitted profile or settings values are invalid.",
+  "profiles.invalid_uid": "The user ID is invalid.",
+  "profiles.invalid_pagination": "The pagination parameters are invalid.",
+  "profiles.invalid_username": "The username format or length is invalid.",
+  "profiles.username_taken": "This username is already in use.",
+  "profiles.invalid_locale": "The locale must be a valid canonical BCP-47 tag.",
+  "profiles.invalid_timezone": "The timezone must be a valid IANA timezone identifier.",
+  "profiles.invalid_unit_system": "The unit system must be either metric or imperial.",
+  "profiles.not_found": "The requested user profile was not found.",
+  "profiles.blocked": "This profile is not available due to blocking preferences.",
+  "profiles.service_unavailable": "Profile service is temporarily unavailable. Please try again later."
+}

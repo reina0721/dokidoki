@@ -9,6 +9,41 @@
   },
   "units": [
     {
+      "id": "domains.assets.setup",
+      "register": "RegisterSetups",
+      "contributes": [
+        {
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "assets"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.assets.index-inspections",
+      "register": "RegisterIndexInspections",
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "assets"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Connection"
+        }
+      ]
+    },
+    {
       "id": "domains.assets.store",
       "register": "BindStore",
       "requires": [
@@ -76,21 +111,17 @@
           "to": "in.Pool",
           "name": "database.connection",
           "range": "1.0"
-        },
+        }
+      ],
+      "accepts": [
         {
-          "name": "assets.uses-profiles",
-          "range": "1.0",
-          "to": "in.Profiles"
-        },
-        {
-          "name": "assets.uses-feedgroups",
-          "range": "1.0",
-          "to": "in.Groups"
-        },
-        {
-          "name": "assets.uses-videos",
-          "range": "1.0",
-          "to": "in.Videos"
+          "slot": "assets.uses",
+          "major": 1,
+          "factory": "NewSources",
+          "method": "AddSource",
+          "identity": "Identity",
+          "afterContributors": true,
+          "to": "in.Sources"
         }
       ],
       "contributes": [

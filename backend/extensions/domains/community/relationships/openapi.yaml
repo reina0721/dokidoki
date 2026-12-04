@@ -1,0 +1,86 @@
+paths:
+  /api/v1/me/following/{uid}:
+    put:
+      tags: [relationships]
+      summary: Follow a user (idempotent)
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Following user
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [relationships]
+      summary: Unfollow a user (idempotent)
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "204":
+          description: Unfollowed user
+  /api/v1/users/{uid}/relationship-stats:
+    get:
+      tags: [relationships]
+      summary: Get follower and following counts for a user
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Relationship stats
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/users/{uid}/following:
+    get:
+      tags: [relationships]
+      summary: List users followed by target user
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Paginated following list
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/users/{uid}/followers:
+    get:
+      tags: [relationships]
+      summary: List followers of target user
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Paginated followers list
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"

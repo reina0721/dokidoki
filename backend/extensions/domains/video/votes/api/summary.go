@@ -1,13 +1,32 @@
-// Package api defines the vote projection read by video details.
 package api
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
-type Summary = struct {
-	Upvotes, Downvotes int64
-	Upvoted, Downvoted bool
+const (
+	DirectionUp   = "up"
+	DirectionDown = "down"
+)
+
+var ErrVideoNotFound = errors.New("video not found")
+
+type SummaryResult struct {
+	VideoUUID  string
+	VideoID    int64
+	Upvotes    int64
+	Downvotes  int64
+	ViewerVote string
 }
 
-type Reader interface {
-	Votes(ctx context.Context, videoID int64, uuid string) (Summary, error)
+// Summary exposes anonymous and authenticated vote counts to videos via votes.summary@1.
+type Summary interface {
+	Summary(ctx context.Context, videoUUID, viewerAccountID string) (upvotes, downvotes int64, viewerVote string, err error)
+}
+
+type Store interface {
+	Summary
+	Vote(ctx context.Context, videoRef, accountID string, uid int64, direction string, now int64) (SummaryResult, error)
+	RemoveVote(ctx context.Context, videoRef, accountID string) error
 }

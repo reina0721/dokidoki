@@ -1,89 +1,61 @@
 package http
 
 import (
-	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
-	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	stdhttp "net/http"
-	"strconv"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/credentials"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/session"
 )
 
-type Cookies = struct{ UID, UUID, Token, Email, BootstrapHint string }
-type CookiePolicy interface {
-	Read(*stdhttp.Request) Cookies
-	DecimalPrefix(string) (int64, bool)
-	Write(stdhttp.ResponseWriter, Cookies)
-	Clear(stdhttp.ResponseWriter)
-	WriteEmail(stdhttp.ResponseWriter, string)
-}
-type JSON interface {
-	Read(stdhttp.ResponseWriter, *stdhttp.Request, any) bool
-	Write(stdhttp.ResponseWriter, any)
-}
-
-func accountBody[T any](webbody JSON, action func(stdhttp.ResponseWriter, *stdhttp.Request, T) Reply) stdhttp.HandlerFunc {
+func (e endpoints) register() stdhttp.HandlerFunc {
 	return func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
-		var input T
-		if !webbody.Read(w, r, &input) {
+		var in RegisterRequest
+		if !e.responder.Decode(w, r, &in) {
 			return
 		}
-		writeReply(r.Context(), webbody, w, action(w, r, input))
-	}
-}
-
-func accountCookieUID(cookies CookiePolicy, c Cookies) int64 {
-	uid, ok := cookies.DecimalPrefix(c.UID)
-	if !ok {
-		return -1
-	}
-	return uid
-}
-func (e endpoints) register() stdhttp.HandlerFunc {
-	return accountBody(e.web, func(w stdhttp.ResponseWriter, r *stdhttp.Request, in Registration) Reply {
-		result := e.actions.Register(r.Context(), api.RegistrationInput{
-			Email: in.Email, Username: in.Username, VerificationCode: in.VerificationCode,
-			PasswordHash: in.PasswordHash, InvitationCode: in.InvitationCode,
-			PasswordHint: in.PasswordHint, Nickname: in.Nickname,
+		res := e.actions.Register(r.Context(), api.RegistrationInput{
+			Email:            in.Email,
+			Username:         in.Username,
+			VerificationCode: in.VerificationCode,
+			Password:         in.Password,
+			InvitationCode:   in.InvitationCode,
+			PasswordHint:     in.PasswordHint,
+			Nickname:         in.Nickname,
+			UserAgent:        r.UserAgent(),
 		})
-		reply := registrationReply(result)
-		if reply.Success {
-			e.cookies.Write(w, Cookies{UID: strconv.FormatInt(*reply.UID, 10), UUID: reply.UUID, Token: reply.Token, Email: in.Email, BootstrapHint: "undefined"})
+		switch res.State {
+		case api.AccountRegistered:
+			w.Header().Set("Cache-Control", "no-store")
+			if e.cookies != nil {
+				e.cookies.SetSession(w, res.Token, session.DefaultSessionTTL)
+			}
+			var uid int64
+			if res.UID != nil {
+				uid = *res.UID
+			}
+			e.responder.Created(w, r, AuthSessionData{
+				AccountID: res.AccountID,
+				UID:       uid,
+				SessionID: res.SessionID,
+				ExpiresAt: formatRFC3339Millis(res.ExpiresAt),
+			})
+		case api.RegistrationInvalid:
+			e.writeError(w, r, stdhttp.StatusUnprocessableEntity, "accounts.invalid_input", nil)
+		case api.RegistrationPasswordTooLong:
+			e.writeError(w, r, stdhttp.StatusUnprocessableEntity, "accounts.password_too_long", map[string]any{"maxBytes": credentials.MaxPasswordBytes})
+		case api.RegistrationOriginDenied:
+			e.writeError(w, r, stdhttp.StatusForbidden, "accounts.origin_denied", nil)
+		case api.RegistrationBusy:
+			e.writeError(w, r, stdhttp.StatusTooManyRequests, "accounts.rate_limited", nil)
+		case api.InvitationUnavailable:
+			e.writeError(w, r, stdhttp.StatusUnprocessableEntity, "accounts.invitation_unavailable", nil)
+		case api.RegistrationEmailTaken:
+			e.writeError(w, r, stdhttp.StatusConflict, "accounts.email_taken", nil)
+		case api.RegistrationProofFailed:
+			e.writeError(w, r, stdhttp.StatusUnprocessableEntity, "accounts.verification_failed", nil)
+		default:
+			e.writeError(w, r, stdhttp.StatusServiceUnavailable, "accounts.service_unavailable", nil)
 		}
-		return reply
-	})
-}
-
-func registrationReply(result api.RegistrationResult) Reply {
-	var message string
-	switch result.State {
-	case api.AccountRegistered:
-		return Reply{Success: true, Message: "用户注册成功", UUID: result.UUID, UID: result.UID, Token: result.Token}
-	case api.RegistrationInvalid, api.RegistrationOriginDenied, api.RegistrationBusy:
-		message = "用户注册失败：提交的用户信息不合法"
-	case api.InvitationCheckFailed, api.InvitationUnavailable:
-		message = "用户注册失败：未提供邀请码或邀请码无效"
-	case api.RegistrationEmailTaken:
-		message = "用户注册失败：用户邮箱重复"
-	case api.RegistrationEmailCheckFailed:
-		message = "用户注册失败：用户邮箱查重时出现异常"
-	case api.RegistrationProofFailed:
-		message = "用户注册失败：用户邮箱查重时出现异常：" + ProofFailureText
-	default:
-		message = "用户注册失败：无法保存用户资料"
-	}
-	reply := Reply{Message: message}
-	if result.Disposition != fault.NoFailure {
-		reply.result = transport.FailureKind(result.Disposition)
-		return reply
-	}
-	if result.Cause != nil {
-		return reply.Failed(result.Cause)
-	}
-	switch result.State {
-	case api.RegistrationInvalid, api.RegistrationOriginDenied, api.RegistrationBusy, api.InvitationUnavailable, api.RegistrationEmailTaken:
-		return reply.Rejected()
-	default:
-		return reply.Unavailable()
 	}
 }

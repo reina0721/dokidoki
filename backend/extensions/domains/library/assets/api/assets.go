@@ -3,7 +3,13 @@ package api
 
 import (
 	"context"
+	"errors"
 	"time"
+)
+
+var (
+	ErrOwnershipMismatch = errors.New("asset ownership mismatch")
+	ErrInvalidByteCount  = errors.New("upload byte count must be positive")
 )
 
 // An image name is allocated before network I/O. The grant URL is only returned to the caller.

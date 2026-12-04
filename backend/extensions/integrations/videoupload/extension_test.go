@@ -21,7 +21,7 @@ func (s *section) Lookup(key string) (string, bool) {
 	return value, ok
 }
 func TestSettingsRemainScopedAndUntrimmed(t *testing.T) {
-	keys := []string{"CF_STREAM_TUS_ENDPOINT_URL", "CF_STREAM_TOKEN", "VIDEO_UPLOAD_DEPENDENCY_POLICY", "DEPENDENCY_CFSTREAM_POLICY"}
+	keys := []string{"VIDEO_UPLOAD_ENDPOINT", "VIDEO_UPLOAD_BEARER_TOKEN", "VIDEO_UPLOAD_DEPENDENCY_POLICY"}
 	for _, v := range []map[string]string{nil, {keys[0]: "https://stream.test"}, {keys[1]: " "}, {keys[0]: "  endpoint ", keys[1]: "  token "}} {
 		s := &section{values: v}
 		cfg, err := videoupload.Load(t.Context(), s)

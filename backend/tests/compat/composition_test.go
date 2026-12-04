@@ -30,8 +30,8 @@ func TestFullSelectionPreflightsBeforeConfiguration(t *testing.T) {
 
 func BenchmarkFullComposition(b *testing.B) {
 	b.Setenv("SERVER_TLS_MODE", "proxy")
-	b.Setenv("MONGODB_URI", "mongodb://127.0.0.1:1")
-	b.Setenv("MONGODB_NAME", "composition_fixture")
+	b.Setenv("DATABASE_URI", "mongodb://127.0.0.1:1")
+	b.Setenv("DATABASE_NAME", "composition_fixture")
 	b.Run("serverfull", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
@@ -57,8 +57,8 @@ func BenchmarkFullComposition(b *testing.B) {
 
 func TestInvalidLoggingPreventsSiteConstruction(t *testing.T) {
 	t.Setenv("SERVER_TLS_MODE", "proxy")
-	t.Setenv("MONGODB_URI", "mongodb://127.0.0.1:1")
-	t.Setenv("MONGODB_NAME", "composition_fixture")
+	t.Setenv("DATABASE_URI", "mongodb://127.0.0.1:1")
+	t.Setenv("DATABASE_NAME", "composition_fixture")
 	t.Setenv("LOG_LEVEL", "unexpected-level")
 	plan, err := assemble.Build(t.Context(), serverfull.Catalog(), nil)
 	if err == nil || !strings.Contains(err.Error(), "system.telemetry.logger") || len(plan.Units) != 0 {

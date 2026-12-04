@@ -214,9 +214,9 @@ func TestAllDeclaredMetricCombinations(t *testing.T) {
 		{"mail.delivery", "send", "ok error canceled timeout"},
 		{"dependency.gate", "image.sign video.upload video.index secret.read mail.deliver", "limited open timeout failed ok canceled"},
 		{"admission.rate", "login register mail signing", "allowed would_rate rate would_concurrency concurrency canceled"},
-		{"admission.origin", "login register mail signing credentials guarded secrets", "trusted absent would_cross cross"},
-		{"bcrypt.work", "hash compare", "ok mismatch error canceled timeout busy"},
-		{"video.detail", "public_base", "hit join load bypass unversioned shadow_equal shadow_different shadow_dropped superseded wait_canceled oversize"},
+		{"admission.origin", "login register mail signing credentials guarded", "trusted absent would_cross cross"},
+		{"password.work", "hash compare", "ok mismatch error canceled timeout busy"},
+		{"read.cache", "video.detail", "hit join load bypass unversioned shadow_equal shadow_different shadow_dropped superseded wait_canceled oversize"},
 		{"storage.confirm", "admit", "enqueued joined direct"},
 		{"storage.confirm", "settle", "ok error canceled timeout closed rejected"},
 		{"input.work", "regexp dto stored_regex page query_pattern", "within over unknown"},
@@ -232,12 +232,17 @@ func TestAllDeclaredMetricCombinations(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			if v.signal == "read.cache" {
+				if err := m.RegisterReadCache(op); err != nil {
+					t.Fatal(err)
+				}
+			}
 			for _, out := range strings.Fields(v.outcomes) {
 				m.Record(t.Context(), telemetry.Sample{Signal: v.signal, Operation: op, Outcome: out, Duration: 10 * time.Millisecond})
 			}
 		}
 	}
-	for _, signal := range []string{"http.server", "http.client", "database.checkout", "bcrypt.work", "storage.confirm"} {
+	for _, signal := range []string{"http.server", "http.client", "database.checkout", "password.work", "storage.confirm"} {
 		m.Active(t.Context(), signal, 1)
 	}
 	for _, out := range []string{"ok", "error", "dropped"} {
@@ -246,7 +251,7 @@ func TestAllDeclaredMetricCombinations(t *testing.T) {
 	w := httptest.NewRecorder()
 	m.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
 	families := decodeScrape(t, w.Result())
-	for name, count := range map[string]int{"dokidoki_observations_total": 320, "dokidoki_operation_duration_seconds": 55, "dokidoki_operations_in_flight": 5, "dokidoki_trace_export_spans_total": 3} {
+	for name, count := range map[string]int{"dokidoki_observations_total": 316, "dokidoki_operation_duration_seconds": 54, "dokidoki_operations_in_flight": 5, "dokidoki_trace_export_spans_total": 3} {
 		if got := len(families[name].GetMetric()); got != count {
 			t.Fatalf("%s exposed %d combinations; want %d", name, got, count)
 		}
@@ -257,9 +262,6 @@ func TestGateSelectorUsesOnlyRegisteredInstanceOperations(t *testing.T) {
 	if err := a.RegisterDependency("image.sign"); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.RegisterDependency("cfimages"); err == nil {
-		t.Fatal("duplicate export name")
-	}
 	if err := a.RegisterDependency("image.sign"); err == nil {
 		t.Fatal("duplicate logical purpose")
 	}
@@ -267,7 +269,7 @@ func TestGateSelectorUsesOnlyRegisteredInstanceOperations(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, r := range []*Registry{a, b} {
-		for _, name := range []string{"image.sign", "cfimages", "cloud.lookup", "private-sample"} {
+		for _, name := range []string{"image.sign", "cloud.lookup", "private-sample"} {
 			r.Record(t.Context(), telemetry.Sample{Signal: "dependency.gate", Operation: name, Outcome: "ok"})
 		}
 	}
@@ -277,29 +279,32 @@ func TestGateSelectorUsesOnlyRegisteredInstanceOperations(t *testing.T) {
 		return w.Body.String()
 	}
 	first, second := measure(a), measure(b)
-	if !strings.Contains(first, `operation="cfimages"`) || !strings.Contains(first, `operation="cloud.lookup"`) || strings.Contains(first, "private-sample") || strings.Contains(first, "image.sign") || strings.Contains(second, "dependency.gate") {
+	if !strings.Contains(first, `operation="image.sign"`) || !strings.Contains(first, `operation="cloud.lookup"`) || strings.Contains(first, "private-sample") || strings.Contains(second, "dependency.gate") {
 		t.Fatal("dependency labels escaped the selected exporter")
 	}
 }
 
 func TestDiscardedBackingBytesHaveOneBoundedSeries(t *testing.T) {
 	m := New()
+	if err := m.RegisterReadCache("sample.cache"); err != nil {
+		t.Fatal(err)
+	}
 	var counter telemetry.Counter = m
 	for _, n := range []int64{64, 1024, 0, -1} {
-		counter.Add(t.Context(), n, telemetry.Attr{Name: "counter", Value: "video.detail.evicted_bytes"})
+		counter.Add(t.Context(), n, telemetry.Attr{Name: "read_cache_evicted_bytes", Value: "sample.cache"})
 	}
-	counter.Add(t.Context(), 1024, telemetry.Attr{Name: "counter", Value: "attacker-controlled"})
+	counter.Add(t.Context(), 1024, telemetry.Attr{Name: "read_cache_evicted_bytes", Value: "attacker-controlled"})
 	counter.Add(t.Context(), 1024, telemetry.Attr{Name: "viewer", Value: "private"})
 	w := httptest.NewRecorder()
 	m.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
 	family := decodeScrape(t, w.Result())["dokidoki_read_cache_evicted_bytes_total"]
 	rows := family.GetMetric()
-	if len(rows) != 1 || rows[0].Counter.GetValue() != 1088 || rows[0].Label[0].GetValue() != "video.detail" {
+	if len(rows) != 1 || rows[0].Counter.GetValue() != 1088 || rows[0].Label[0].GetValue() != "sample.cache" {
 		t.Fatal(rows)
 	}
 }
 
-func TestBackendSignalsKeepDeployedScrapeNames(t *testing.T) {
+func TestBackendSignalsKeepNeutralScrapeNames(t *testing.T) {
 	m := New()
 	for _, pair := range []struct{ signal, operation string }{{"database.command", "read"}, {"database.pool", "checkout"}, {"mail.delivery", "send"}} {
 		m.Record(t.Context(), telemetry.Sample{Signal: pair.signal, Operation: pair.operation, Outcome: "ok"})
@@ -308,12 +313,9 @@ func TestBackendSignalsKeepDeployedScrapeNames(t *testing.T) {
 	w := httptest.NewRecorder()
 	m.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
 	scrape := w.Body.String()
-	for _, signal := range []string{"mongo.command", "mongo.pool", "smtp.send", "mongo.checkout"} {
+	for _, signal := range []string{"database.command", "database.pool", "mail.delivery", "database.checkout"} {
 		if !strings.Contains(scrape, `signal="`+signal+`"`) {
-			t.Fatal("missing deployed signal", signal)
+			t.Fatal("missing neutral signal", signal)
 		}
-	}
-	if strings.Contains(scrape, `signal="database.`) || strings.Contains(scrape, `signal="mail.delivery"`) {
-		t.Fatal("logical signal leaked into scrape")
 	}
 }

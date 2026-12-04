@@ -20,7 +20,7 @@ func TestCORSMethodNegotiation(t *testing.T) {
 		{"extension", "PURGE", "", "https://site.example", 418, []string{"Origin"}},
 		{"preflight", "OPTIONS", "POST", "https://site.example", 204, []string{"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers"}},
 		{"preflight extension", "OPTIONS", "PURGE", "https://site.example", 204, []string{"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers"}},
-		{"denied", "OPTIONS", "POST", "https://unknown.example", 403, []string{"Origin"}},
+		{"denied", "OPTIONS", "POST", "https://unknown.example", 403, []string{"Origin", "Accept-Language"}},
 		{"missing origin", "OPTIONS", "POST", "", 418, []string{"Origin"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -44,7 +44,7 @@ func TestCORSMethodNegotiation(t *testing.T) {
 			} else if len(origins) > 0 {
 				t.Fatal(w.Header())
 			}
-			if tc.status == 204 && (w.Header().Get("Access-Control-Allow-Methods") != "GET, HEAD, POST, DELETE, OPTIONS" || w.Header().Get("Access-Control-Allow-Headers") != "x-foo, x-bar") {
+			if tc.status == 204 && (w.Header().Get("Access-Control-Allow-Methods") != "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS" || w.Header().Get("Access-Control-Allow-Headers") != "x-foo, x-bar") {
 				t.Fatal(w.Header())
 			}
 		})

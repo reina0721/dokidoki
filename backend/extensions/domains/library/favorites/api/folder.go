@@ -2,34 +2,62 @@ package api
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 )
 
-type OptionalText struct {
-	Present bool
-	Value   *string
-}
-type NewFolder struct {
-	Title       string
-	Creator, At int64
-	Cover, Bio  OptionalText
-	Visibility  *float64
-}
+const (
+	VisibilityPublic  = "public"
+	VisibilityPrivate = "private"
+)
+
+var (
+	ErrNotFound  = errors.New("favorite folder not found")
+	ErrForbidden = errors.New("favorite folder forbidden")
+)
+
 type Folder struct {
-	ID         json.RawMessage
-	Revision   json.RawMessage
-	Number     json.RawMessage
-	Creator    json.RawMessage
-	Editors    json.RawMessage
-	Title      json.RawMessage
-	Bio        json.RawMessage
-	Cover      json.RawMessage
-	Visibility json.RawMessage
-	Opened     json.RawMessage
-	Created    json.RawMessage
-	Edited     json.RawMessage
+	FavoriteID     int64
+	OwnerAccountID string
+	OwnerUID       int64
+	Title          string
+	Description    string
+	Cover          string
+	Visibility     string
+	CreatedAt      int64
+	UpdatedAt      int64
 }
+
+type CreateFolderInput struct {
+	OwnerAccountID string
+	OwnerUID       int64
+	Title          string
+	Description    string
+	Cover          string
+	Visibility     string
+	Now            int64
+}
+
+type UpdateFolderInput struct {
+	FavoriteID     int64
+	OwnerAccountID string
+	Title          *string
+	Description    *string
+	Cover          *string
+	Visibility     *string
+	Now            int64
+}
+
+type ListQuery struct {
+	OwnerAccountID string
+	Page           int
+	PageSize       int
+	SortBy         string
+	SortOrder      string
+}
+
 type Repository interface {
-	Save(context.Context, NewFolder) (*Folder, error)
-	Folders(context.Context, int64) ([]Folder, error)
+	Create(ctx context.Context, in CreateFolderInput) (Folder, error)
+	ListByOwner(ctx context.Context, q ListQuery) ([]Folder, int64, error)
+	Update(ctx context.Context, in UpdateFolderInput) (Folder, error)
+	Delete(ctx context.Context, ownerAccountID string, favoriteID int64) error
 }

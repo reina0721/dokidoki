@@ -85,28 +85,34 @@
           "slot": "transport.http.routes",
           "major": 1,
           "ids": [
-            "POST /user/update/info",
-            "GET /user/info",
-            "GET /user/exists",
-            "POST /user/settings",
-            "POST /user/settings/update",
-            "GET /user/checkUsername",
-            "POST /user/adminEditUserInfo",
-            "POST /user/approveUserInfo",
-            "POST /user/adminClearUserInfo",
-            "POST /user/adminRotationAllUserDataBootstrapHintController"
+            "GET /api/v1/me",
+            "PATCH /api/v1/me/profile",
+            "GET /api/v1/me/settings",
+            "PATCH /api/v1/me/settings",
+            "GET /api/v1/users/{uid}",
+            "GET /api/v1/users/availability",
+            "GET /api/v1/admin/users",
+            "GET /api/v1/admin/users/blocked",
+            "PATCH /api/v1/admin/users/{uid}/profile",
+            "POST /api/v1/admin/users/{uid}/profile/approve",
+            "POST /api/v1/admin/users/{uid}/profile/clear"
           ]
         }
       ],
       "requires": [
         {
-          "to": "in.Subjects",
-          "name": "accounts.subject",
+          "to": "in.Operations",
+          "name": "profiles.operations",
           "range": "1.0"
         },
         {
-          "to": "in.Bootstrap",
-          "name": "accounts.bootstrap",
+          "to": "in.Accounts",
+          "name": "accounts.directory",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Names",
+          "name": "profiles.names",
           "range": "1.0"
         },
         {
@@ -115,18 +121,8 @@
           "range": "1.0"
         },
         {
-          "to": "in.Cookies",
-          "name": "sessionguard.cookies",
-          "range": "1.0"
-        },
-        {
-          "to": "in.JSON",
-          "name": "webpolicy.json",
-          "range": "1.0"
-        },
-        {
-          "to": "in.Names",
-          "name": "profiles.names",
+          "to": "in.Responder",
+          "name": "webpolicy.responder",
           "range": "1.0"
         },
         {
@@ -137,30 +133,11 @@
           "fallback": "empty"
         },
         {
-          "to": "in.Admission",
-          "name": "admission.policy",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty"
-        },
-        {
           "to": "in.Clock",
           "name": "time.clock",
           "range": "1.0",
           "optional": true,
           "fallback": "local"
-        },
-        {
-          "to": "in.Random",
-          "name": "random.strings",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "local"
-        },
-        {
-          "name": "profiles.operations",
-          "range": "1.0",
-          "to": "in.Operations"
         }
       ]
     },
@@ -186,24 +163,6 @@
       ]
     },
     {
-      "id": "domains.profiles.composite",
-      "register": "BindComposite",
-      "provides": [
-        {
-          "name": "profiles.composite-views",
-          "version": "1.0.0",
-          "from": "result"
-        }
-      ],
-      "requires": [
-        {
-          "name": "database.connection",
-          "range": "1.0",
-          "to": "in.Database"
-        }
-      ]
-    },
-    {
       "id": "domains.profiles.operations",
       "register": "BindOperations",
       "provides": [
@@ -220,9 +179,9 @@
           "to": "in.Database"
         },
         {
-          "name": "accounts.subject",
+          "name": "accounts.directory",
           "range": "1.0",
-          "to": "in.Subjects"
+          "to": "in.Accounts"
         },
         {
           "name": "blocking.relations",
@@ -264,6 +223,16 @@
           "name": "profiles.uploader-check",
           "version": "1.0.0",
           "from": "out.Uploader"
+        },
+        {
+          "name": "profiles.cards",
+          "version": "1.0.0",
+          "from": "out.Cards"
+        },
+        {
+          "name": "profiles.preferences",
+          "version": "1.0.0",
+          "from": "out.Preferences"
         }
       ],
       "requires": [
@@ -275,73 +244,23 @@
       ]
     },
     {
-      "id": "domains.profiles.view-http",
-      "register": "BindViewRoutes",
-      "requires": [
-        {
-          "to": "in.Decisions",
-          "name": "sessionguard.decisions",
-          "range": "1.0"
-        },
-        {
-          "to": "in.Cookies",
-          "name": "sessionguard.cookies",
-          "range": "1.0"
-        },
-        {
-          "to": "in.JSON",
-          "name": "webpolicy.json",
-          "range": "1.0"
-        },
-        {
-          "to": "in.Audit",
-          "name": "audit.recorder",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty"
-        },
-        {
-          "to": "in.Admission",
-          "name": "admission.policy",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty"
-        },
-        {
-          "name": "profiles.composite-views",
-          "range": "1.0",
-          "to": "in.Views"
-        }
-      ],
-      "contributes": [
-        {
-          "to": "in.Routes",
-          "slot": "transport.http.routes",
-          "major": 1,
-          "ids": [
-            "POST /user/self",
-            "POST /user/getUserBootstrapDataByHintController",
-            "GET /user/blocked/info",
-            "GET /user/adminGetUserInfo"
-          ]
-        }
-      ]
-    },
-    {
       "id": "domains.profiles.asset-uses",
-      "register": "BindAssetInspection",
+      "register": "RegisterAssetUses",
       "requires": [
         {
           "name": "database.connection",
           "range": "1.0",
-          "to": "db"
+          "to": "in.Database"
         }
       ],
-      "provides": [
+      "contributes": [
         {
-          "name": "assets.uses-profiles",
-          "version": "1.0.0",
-          "from": "reader"
+          "to": "in.Out",
+          "slot": "assets.uses",
+          "major": 1,
+          "ids": [
+            "profiles"
+          ]
         }
       ]
     }

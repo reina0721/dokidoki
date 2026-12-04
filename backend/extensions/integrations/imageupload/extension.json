@@ -11,14 +11,11 @@
     {
       "id": "integrations.imageupload.sign",
       "register": "Bind",
-      "load": "LoadSelected",
+      "load": "Load",
       "config": [
         "IMAGE_SIGNING_DEPENDENCY_POLICY",
-        "PREVIOUS_IMAGE_SIGNING_DEPENDENCY_POLICY",
         "IMAGE_UPLOAD_ENDPOINT",
-        "PREVIOUS_IMAGE_UPLOAD_ENDPOINT",
-        "IMAGE_UPLOAD_BEARER_TOKEN",
-        "PREVIOUS_IMAGE_UPLOAD_BEARER_TOKEN"
+        "IMAGE_UPLOAD_BEARER_TOKEN"
       ],
       "provides": [
         {

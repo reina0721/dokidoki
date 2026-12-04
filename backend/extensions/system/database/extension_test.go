@@ -27,11 +27,14 @@ func (r *registration) Add(u host.Unit) error            { r.unit = u; return ni
 func (r *registration) AddProbe(p transport.Probe) error { r.probe = p; return nil }
 
 func TestPoolAndOptionalReadinessShareThePublishedDatabase(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping MongoDB-backed test in -short (L1) mode")
+	}
 	uri := os.Getenv("DOKIDOKI_TEST_MONGODB_URI")
 	if uri == "" {
 		t.Fatal("dedicated replica set required")
 	}
-	cfg, err := extension.LoadSelected(t.Context(), config.Values{"DATABASE_URI": uri, "DATABASE_NAME": "dokidoki_test_" + bson.NewObjectID().Hex(), "DATABASE_TIMEOUT": "4s"})
+	cfg, err := extension.Load(t.Context(), config.Values{"DATABASE_URI": uri, "DATABASE_NAME": "dokidoki_test_" + bson.NewObjectID().Hex(), "DATABASE_TIMEOUT": "4s"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,11 +73,14 @@ func TestPoolAndOptionalReadinessShareThePublishedDatabase(t *testing.T) {
 }
 
 func TestPassiveSetupNativeFacetsAndPrimaryProbe(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping MongoDB-backed test in -short (L1) mode")
+	}
 	uri := os.Getenv("DOKIDOKI_TEST_MONGODB_URI")
 	if uri == "" {
 		t.Fatal("dedicated test replica set is required")
 	}
-	cfg, err := extension.LoadSelected(t.Context(), config.Values{"DATABASE_URI": uri, "DATABASE_NAME": "dokidoki_test_" + bson.NewObjectID().Hex(), "DATABASE_TIMEOUT": "4s"})
+	cfg, err := extension.Load(t.Context(), config.Values{"DATABASE_URI": uri, "DATABASE_NAME": "dokidoki_test_" + bson.NewObjectID().Hex(), "DATABASE_TIMEOUT": "4s"})
 	if err != nil {
 		t.Fatal(err)
 	}

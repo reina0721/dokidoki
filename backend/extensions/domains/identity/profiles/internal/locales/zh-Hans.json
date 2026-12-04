@@ -1,0 +1,13 @@
+{
+  "profiles.invalid_input": "提交的用户资料或偏好设置无效。",
+  "profiles.invalid_uid": "用户编号无效。",
+  "profiles.invalid_pagination": "分页参数无效。",
+  "profiles.invalid_username": "用户名格式或长度不符合要求。",
+  "profiles.username_taken": "该用户名已被占用。",
+  "profiles.invalid_locale": "语言标签必须为规范的 BCP-47 格式。",
+  "profiles.invalid_timezone": "时区必须为有效的 IANA 时区标识。",
+  "profiles.invalid_unit_system": "度量单位必须为 metric 或 imperial。",
+  "profiles.not_found": "未找到对应的用户资料。",
+  "profiles.blocked": "根据屏蔽设置，无法查看该用户资料。",
+  "profiles.service_unavailable": "用户资料服务暂时不可用，请稍后重试。"
+}

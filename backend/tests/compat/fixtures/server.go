@@ -92,7 +92,7 @@ func OpenWithURI(t testing.TB, environment string, db *mongo.Database, uri strin
 		t.Fatal(err)
 	}
 	cert, key, roots := certificate(t)
-	inputs := map[string]string{"SERVER_ENV": environment, "SERVER_HOST": address.IP.String(), "SERVER_PORT": strconv.Itoa(address.Port), "SERVER_TLS_MODE": "direct", "SSL_CERT": cert, "SSL_KEY": key, "MONGODB_URI": uri, "MONGODB_NAME": db.Name()}
+	inputs := map[string]string{"SERVER_ENV": environment, "SERVER_HOST": address.IP.String(), "SERVER_PORT": strconv.Itoa(address.Port), "SERVER_TLS_MODE": "direct", "SSL_CERT": cert, "SSL_KEY": key, "DATABASE_URI": uri, "DATABASE_NAME": db.Name()}
 	for key, value := range integration {
 		if _, local := inputs[key]; local {
 			t.Fatalf("integration setting conflicts with fixture setting %s", key)
@@ -103,7 +103,15 @@ func OpenWithURI(t testing.TB, environment string, db *mongo.Database, uri strin
 		inputs["LOG_LEVEL"] = "error"
 	}
 	catalog := serverfull.Catalog()
-	plan, err := assemble.Build(t.Context(), catalog, serverfull.Select(catalog, inputs))
+	plan, err := assemble.Build(t.Context(), catalog, func(_ context.Context, keys []string) (map[string]string, error) {
+		out := make(map[string]string, len(keys))
+		for _, k := range keys {
+			if v, ok := inputs[k]; ok {
+				out[k] = v
+			}
+		}
+		return out, nil
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

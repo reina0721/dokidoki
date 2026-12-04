@@ -1,22 +1,41 @@
 package factorhttp
 
 import (
-	"context"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/action"
+	"net/http"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/maillocale"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/action"
 )
 
-func addSend(out transport.Routes, j JSON, c Cookies, s Mail) error {
-	send := func(bound bool) func(context.Context, FactorInput) any {
-		return func(ctx context.Context, in FactorInput) any {
-			in.Language = maillocale.Select(in.Locale)
-			return mailReply(ctx, s.SendCode(ctx, action.Input(in), bound), bound)
+func addSend(out transport.Routes, guard Guard, resp transport.Responder, s Mail) error {
+	if err := route(out, http.MethodPost, "/api/v1/verification/email-codes", guard.Optional(func(w http.ResponseWriter, r *http.Request, p *access.Principal) {
+		var in SendEmailCodeRequest
+		if !resp.Decode(w, r, &in) {
+			return
 		}
-	}
-	if err := route(out, "POST", "/user/sendGeneral2FAEmailVerificationCode", handler(j, c, send(true))); err != nil {
+		var actor string
+		if p != nil {
+			actor = p.AccountID
+		}
+		writeSendResult(resp, w, r, s.SendCode(r.Context(), action.Input{
+			Locales: transport.AcceptedLocales(r.Context()),
+			UUID:    actor,
+			Email:   in.Email,
+			Purpose: in.Purpose,
+		}, false))
+	})); err != nil {
 		return err
 	}
-	return route(out, "POST", "/user/sendGeneralEmailVerificationCode", handler(j, c, send(false)))
+	return route(out, http.MethodPost, "/api/v1/me/2fa/email-codes", guard.RequireSession(func(w http.ResponseWriter, r *http.Request, p access.Principal) {
+		var in SendBoundEmailCodeRequest
+		if !resp.Decode(w, r, &in) {
+			return
+		}
+		writeSendResult(resp, w, r, s.SendCode(r.Context(), action.Input{
+			Locales: transport.AcceptedLocales(r.Context()),
+			UUID:    p.AccountID,
+			Purpose: in.Purpose,
+		}, true))
+	}))
 }

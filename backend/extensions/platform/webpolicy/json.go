@@ -2,10 +2,12 @@ package webpolicy
 
 import (
 	"context"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
-	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/api"
-	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/codec"
 	"net/http"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/codec"
+	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/responder"
 )
 
 type ListSettings = codec.ListSettings
@@ -15,25 +17,21 @@ func LoadListSettings(ctx context.Context, s config.Section) (ListSettings, erro
 }
 
 type ListWriter interface {
-	WriteList(http.ResponseWriter, *http.Request, func() any, any)
+	RunBounded(http.ResponseWriter, *http.Request, transport.Responder, func())
 }
 
-func RegisterJSON() (api.JSON, error) { return api.JSON{}, nil }
-
 type JSONOutputs struct {
-	JSON      api.JSON
+	Responder transport.Responder
 	Lists     ListWriter
-	Responses api.ResponseObservation
 }
 
 func BindJSON() (result JSONOutputs, err error) {
 	return BindBoundedJSON(ListSettings{Active: 8, Waiting: 128})
 }
+
 func BindBoundedJSON(cfg ListSettings) (result JSONOutputs, err error) {
-	j, responses := api.NewObservedJSON()
 	return JSONOutputs{
-		JSON:      j,
-		Lists:     codec.NewLists(j, cfg),
-		Responses: responses,
+		Responder: responder.New(),
+		Lists:     codec.NewLists(cfg),
 	}, nil
 }

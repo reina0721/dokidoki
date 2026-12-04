@@ -22,9 +22,9 @@ func (s section) Lookup(k string) (string, bool) { v, ok := s[k]; return v, ok }
 
 func TestIndexNameConfiguration(t *testing.T) {
 	for _, bad := range []string{"a,b", "*", "?", "_hidden", "x#name", "two words", "a/b", `a\b`, ".", ".."} {
-		_, err := transport.Load(t.Context(), section{"ELASTICSEARCH_VIDEO_INDEX": bad})
+		_, err := transport.Load(t.Context(), section{"VIDEO_SEARCH_TARGET": bad})
 		var field *configport.FieldError
-		if !errors.As(err, &field) || field.Field != "ELASTICSEARCH_VIDEO_INDEX" {
+		if !errors.As(err, &field) || field.Field != "VIDEO_SEARCH_TARGET" {
 			t.Errorf("index %q: %v", bad, err)
 		}
 	}
@@ -57,7 +57,7 @@ func TestRegistrationBorrowsTransportAndCachesPerInstance(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	s, err := videosearch.LoadAccess(t.Context(), section{"ELASTICSEARCH_CLUSTER_HOST": srv.URL, "ELASTICSEARCH_ADMIN_USERNAME": "test", "ELASTICSEARCH_ADMIN_PASSWORD": "test"})
+	s, err := videosearch.LoadAccess(t.Context(), section{"VIDEO_SEARCH_ENDPOINTS": srv.URL, "VIDEO_SEARCH_SHARED_USER": "test", "VIDEO_SEARCH_SHARED_PASSWORD": "test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,8 +95,8 @@ func (s *tracedSection) Lookup(key string) (string, bool) {
 	return s.values.Lookup(key)
 }
 
-func TestLoadLooksUpOnlyElasticsearchKeys(t *testing.T) {
-	keys := []string{"ELASTICSEARCH_CLUSTER_HOST", "ELASTICSEARCH_ADMIN_USERNAME", "ELASTICSEARCH_ADMIN_PASSWORD", "ELASTICSEARCH_VIDEO_INDEX"}
+func TestLoadLooksUpOnlyDeclaredSearchKeys(t *testing.T) {
+	keys := []string{"VIDEO_SEARCH_ENDPOINTS", "VIDEO_SEARCH_SHARED_USER", "VIDEO_SEARCH_SHARED_PASSWORD", "VIDEO_SEARCH_TARGET"}
 	for _, values := range []section{{}, {keys[0]: "node", keys[1]: "u", keys[2]: "p", keys[3]: "catalog"}} {
 		input := &tracedSection{values: values}
 		cfg, err := transport.Load(t.Context(), input)

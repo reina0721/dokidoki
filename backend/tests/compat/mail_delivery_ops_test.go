@@ -91,7 +91,7 @@ func TestMailDeliveryReviewCommandHasOnlyReceiptAccess(t *testing.T) {
 		t.Helper()
 		cmd := exec.CommandContext(t.Context(), bin)
 		cmd.Dir = work
-		cmd.Env = append(testcheckout.RuntimeEnv(), "MONGODB_URI="+replica.CredentialURI(db.Name(), account, key), "MONGODB_NAME="+db.Name(), "VERIFICATION_DELIVERY_ACTION="+action, "VERIFICATION_DELIVERY_BEFORE="+before)
+		cmd.Env = append(testcheckout.RuntimeEnv(), "DATABASE_URI="+replica.CredentialURI(db.Name(), account, key), "DATABASE_NAME="+db.Name(), "VERIFICATION_DELIVERY_ACTION="+action, "VERIFICATION_DELIVERY_BEFORE="+before)
 		if id != "" {
 			cmd.Env = append(cmd.Env, "VERIFICATION_DELIVERY_ID="+id)
 		}

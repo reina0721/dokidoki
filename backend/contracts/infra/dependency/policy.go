@@ -17,30 +17,17 @@ type Policy struct {
 	OpenFor     time.Duration
 }
 
-// LoadPolicy checks both supported spellings before choosing a value. Equivalent
-// JSON, including equivalent durations, configures the same logical budget.
-func LoadPolicy(s config.Section, key, legacy string) (Policy, error) {
-	var selected Policy
-	found := false
-	for _, name := range []string{key, legacy} {
-		raw, ok := s.Lookup(name)
-		if !ok {
-			continue
-		}
-		p := Policy{}
-		if raw != "" {
-			var valid bool
-			p, valid = parsePolicy(raw)
-			if !valid {
-				return Policy{}, &config.FieldError{Field: name}
-			}
-		}
-		if found && selected != p {
-			return Policy{}, &config.FieldError{Field: key}
-		}
-		selected, found = p, true
+// LoadPolicy parses one declared dependency policy JSON field.
+func LoadPolicy(s config.Section, key string) (Policy, error) {
+	raw, ok := s.Lookup(key)
+	if !ok || raw == "" {
+		return Policy{}, nil
 	}
-	return selected, nil
+	p, valid := parsePolicy(raw)
+	if !valid {
+		return Policy{}, &config.FieldError{Field: key}
+	}
+	return p, nil
 }
 
 // Read the four exact fields once each. Standard JSON struct decoding would

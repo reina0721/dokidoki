@@ -7,36 +7,41 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/store"
 )
 
-type CompositeInputs struct {
-	Database Connection
-}
-
-func BindComposite(in CompositeInputs) (result api.Composite, err error) {
-	return store.Composite{Records: &store.Profiles{Database: in.Database}}, nil
-}
-
 type OperationInputs struct {
 	References   store.AssetReferences
 	Transactions transaction.Transactor
 	Database     Connection
-	Subjects     Accounts
+	Accounts     AccountDirectory
 	Blocking     Blocking
 	Following    Following
 	Clock        clock.Source
 }
 
 func BindOperations(in OperationInputs) (result Operations, err error) {
-	return struct{ Operations }{&store.Profiles{References: in.References, Tx: in.Transactions, Clock: in.Clock, Database: in.Database, Accounts: in.Subjects, Blocking: in.Blocking, Following: in.Following}}, nil
+	return &store.Profiles{
+		References: in.References,
+		Tx:         in.Transactions,
+		Clock:      in.Clock,
+		Database:   in.Database,
+		Accounts:   in.Accounts,
+		Blocking:   in.Blocking,
+		Following:  in.Following,
+	}, nil
 }
 
-type senderView interface{ api.CommentSender }
-
 type PublicOutputs struct {
-	Sender   api.CommentSender
-	Uploader api.UploaderCheck
+	Sender      api.CommentSender
+	Uploader    api.UploaderCheck
+	Cards       api.Cards
+	Preferences api.Preferences
 }
 
 func BindPublic(in ReadInputs) (out PublicOutputs, err error) {
 	p := store.SenderFacts{Database: in.Database}
-	return PublicOutputs{struct{ senderView }{p}, struct{ api.UploaderCheck }{p}}, nil
+	return PublicOutputs{
+		Sender:      p,
+		Uploader:    p,
+		Cards:       p,
+		Preferences: p,
+	}, nil
 }

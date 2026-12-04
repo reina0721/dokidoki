@@ -79,7 +79,7 @@ func checkRemovalProfile(f *archiveFixture, id string, selected []string, favori
 	}
 	for unit, expected := range map[string]bool{
 		"domains.favorites.http": favorites, "domains.favorites.setup": favorites, "domains.matrixextra.http": extra,
-		"domains.greeting.http": true, "domains.profiles.http": true, "domains.accounts.http": true,
+		"domains.probes.http": true, "domains.profiles.http": true, "domains.accounts.http": true,
 		"domains.history.http": true, "domains.history.setup": true, "domains.history.filter": true, "domains.history.filter-http": true,
 		"domains.favorites.repository": favorites, "domains.tags.projections": false,
 		"domains.videos.read-http": false, "domains.videos.management-http": false, "domains.videos.transfers": false,
@@ -214,7 +214,7 @@ func TestFavoritesPhysicalRemoval(t *testing.T) {
 	// All video and tag factories can be omitted on both sides of this cut.
 	thin := slices.DeleteFunc(slices.Clone(full.Selected), func(id string) bool {
 		switch id {
-		case "domains.assets.avatars", "domains.assets.covers", "domains.assets.streams", "domains.avatars.http", "domains.feed.http", "domains.feed.read", "domains.feedgroups.http", "domains.stagingsecrets.http":
+		case "domains.assets.avatars", "domains.assets.covers", "domains.assets.streams", "domains.avatars.http", "domains.feed.http", "domains.feed.read", "domains.feedgroups.http", "domains.secrets.http":
 			return true
 		}
 		for _, owner := range []string{"domains.videos.", "domains.tags.", "domains.comments.", "domains.danmaku.", "domains.votes.", "integrations.imageupload.", "integrations.videoupload.", "integrations.videosearch."} {

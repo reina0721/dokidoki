@@ -23,6 +23,9 @@ func MongoDatabase(t testing.TB, timeout time.Duration) (context.Context, *mongo
 // MongoDatabaseWithMonitor allows a test to examine commands issued on its own client.
 func MongoDatabaseWithMonitor(t testing.TB, timeout time.Duration, monitor *event.CommandMonitor) (context.Context, *mongo.Database) {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("skipping MongoDB-backed test in -short (L1) mode")
+	}
 	uri := os.Getenv("DOKIDOKI_TEST_MONGODB_URI")
 	if uri == "" {
 		t.Fatal("DOKIDOKI_TEST_MONGODB_URI must identify a writable, dedicated test replica set")

@@ -15,7 +15,7 @@ func TestMethodsPreserveAllowAndErrorBodies(t *testing.T) {
 	r.Get("/item", h)
 	r.Delete("/item", h)
 	r.Put("/item", h)
-	Install(r, []transport.Route{{Method: "GET"}, {Method: "DELETE"}, {Method: "PUT"}})
+	Install(r, []transport.Route{{Method: "GET"}, {Method: "DELETE"}, {Method: "PUT"}}, nil)
 	for _, tc := range []struct {
 		method, path string
 		code         int

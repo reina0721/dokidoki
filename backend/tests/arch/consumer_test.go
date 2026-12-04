@@ -66,6 +66,9 @@ func exeName(name string) string {
 }
 
 func TestIndependentKernelCommand(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping standalone kernel cold-build test in -short (L1) mode")
+	}
 	root, dir := projectRoot(t), t.TempDir()
 	standaloneModules(t, dir, root, "kernel")
 	source, err := os.ReadFile(filepath.Join(root, "tests/arch/testdata/kernel-only/main.go"))

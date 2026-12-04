@@ -21,33 +21,29 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
-func TestUnknownMailTemplateRejectsBeforeReservationOrDelivery(t *testing.T) {
+func TestUnknownMailPurposeRejectsBeforeReservationOrDelivery(t *testing.T) {
 	s, db := verificationtest.New(t, mongoadapters.ForDatabase)
 	in := action.Input{
-		Email: "unknown-template@example.test", Purpose: "registration", Template: new("unknown"),
+		Email: "unknown-template@example.test", Purpose: "not-a-valid-purpose",
 	}
 	s.Account.UUID, s.Account.Token, s.Account.Email, s.Account.Method = "unknown-owner", "session", "bound@example.test", "email"
 	in.UUID, in.Token = s.Account.UUID, s.Account.Token
-	s.Limits.Email.TTL, s.Limits.FactorEmail.TTL = time.Second, 125*time.Millisecond
-	for _, version := range []string{"v1", "v2"} {
-		s.Mail.ExpiryCopy = version
-		for _, bound := range []bool{false, true} {
-			ctx := transport.BeginRequest(t.Context(), operation.Info{})
-			reply := s.Mail.SendCode(ctx, in, bound)
-			if result := transport.FailureKind(reply.Disposition); result != transport.BusinessFailure {
-				t.Fatalf("unknown template disposition %d", result)
-			}
-			collection := "general-email-verification-codes"
-			if bound {
-				collection = "general-2fa-email-verification-codes"
-			}
-			if reply.Applied() || reply.Code != action.TemplateFailed || reply.Cooling || reply.MaxSends || reply.MaxAttempts || s.Capture.Count != 0 {
-				t.Fatalf("%s bound=%t unexpected reply or delivery: %+v, sends=%d", version, bound, reply, s.Capture.Count)
-			}
-			n, err := db.Collection(collection).CountDocuments(t.Context(), bson.D{})
-			if err != nil || n != 0 {
-				t.Fatalf("missing template left a reservation: count=%d, err=%v", n, err)
-			}
+	for _, bound := range []bool{false, true} {
+		ctx := transport.BeginRequest(t.Context(), operation.Info{})
+		reply := s.Mail.SendCode(ctx, in, bound)
+		if result := transport.FailureKind(reply.Disposition); result != transport.BusinessFailure {
+			t.Fatalf("unknown purpose disposition %d", result)
+		}
+		collection := "general-email-verification-codes"
+		if bound {
+			collection = "general-2fa-email-verification-codes"
+		}
+		if reply.Applied() || reply.Code != action.InvalidSend || reply.Cooling || reply.MaxSends || reply.MaxAttempts || s.Capture.Count != 0 {
+			t.Fatalf("bound=%t unexpected reply or delivery: %+v, sends=%d", bound, reply, s.Capture.Count)
+		}
+		n, err := db.Collection(collection).CountDocuments(t.Context(), bson.D{})
+		if err != nil || n != 0 {
+			t.Fatalf("invalid purpose left a reservation: count=%d, err=%v", n, err)
 		}
 	}
 }

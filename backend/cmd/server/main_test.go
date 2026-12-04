@@ -29,9 +29,9 @@ func TestRunServesProbesAndStopsOnCancel(t *testing.T) {
 	t.Setenv("SERVER_PORT", strconv.Itoa(address.Port))
 	t.Setenv("SERVER_ENV", "dev")
 	t.Setenv("SERVER_TLS_MODE", "proxy")
-	t.Setenv("MONGODB_URI", os.Getenv("DOKIDOKI_TEST_MONGODB_URI"))
-	t.Setenv("MONGODB_NAME", db.Name())
-	t.Setenv("MONGODB_TIMEOUT", "8s")
+	t.Setenv("DATABASE_URI", os.Getenv("DOKIDOKI_TEST_MONGODB_URI"))
+	t.Setenv("DATABASE_NAME", db.Name())
+	t.Setenv("DATABASE_TIMEOUT", "8s")
 
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})

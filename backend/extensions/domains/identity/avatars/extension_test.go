@@ -1,29 +1,45 @@
 package avatars
 
 import (
-	"errors"
+	"context"
+	"net/http"
 	"testing"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 )
 
-type capture struct {
-	route transport.Route
-	err   error
+type routeSink struct{ routes []transport.Route }
+
+func (s *routeSink) AddRoute(r transport.Route) error {
+	s.routes = append(s.routes, r)
+	return nil
 }
 
-func (c *capture) AddRoute(r transport.Route) error { c.route = r; return c.err }
-func TestBindingPreservesAvatarOperationAndPropagatesConflicts(t *testing.T) {
-	c := new(capture)
-	if err := RegisterHTTP(c, nil, nil, nil, nil); err != nil {
+type noopGuard struct{}
+
+func (noopGuard) RequireSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next(w, r, access.Principal{}) }
+}
+
+type noopSigner struct{}
+
+func (noopSigner) AvatarUpload(context.Context, int64) (string, string, error) { return "", "", nil }
+
+type noopResponder struct{}
+
+func (noopResponder) OK(http.ResponseWriter, *http.Request, any, ...*transport.Meta)      {}
+func (noopResponder) Created(http.ResponseWriter, *http.Request, any, ...*transport.Meta) {}
+func (noopResponder) NoContent(http.ResponseWriter, *http.Request)                        {}
+func (noopResponder) Error(http.ResponseWriter, *http.Request, transport.ErrorSpec)       {}
+func (noopResponder) Decode(http.ResponseWriter, *http.Request, any) bool                 { return true }
+
+func TestBindHTTPRegistersModernRoute(t *testing.T) {
+	sink := &routeSink{}
+	if err := BindHTTP(HTTPInputs{Routes: sink, Guard: noopGuard{}, Images: noopSigner{}, Responder: noopResponder{}}); err != nil {
 		t.Fatal(err)
 	}
-	r := c.route
-	if r.ID != "GET /user/avatar/preUpload" || r.Method != "GET" || r.Path != "/user/avatar/preUpload" || r.OperationOwner != "avatar" || r.OperationName != r.ID || r.Handle == nil {
-		t.Fatal(r)
-	}
-	c.err = errors.New("path already owned")
-	if err := RegisterHTTP(c, nil, nil, nil, nil); !errors.Is(err, c.err) {
-		t.Fatal(err)
+	if len(sink.routes) != 1 || sink.routes[0].Path != "/api/v1/avatars/upload-sessions" || sink.routes[0].Method != http.MethodPost {
+		t.Fatalf("unexpected route: %+v", sink.routes)
 	}
 }

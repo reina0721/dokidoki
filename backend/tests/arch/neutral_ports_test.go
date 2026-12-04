@@ -199,7 +199,7 @@ func storageImplementation(pkg string) bool {
 	case owner == "extensions/system/auditstore":
 		return under(sub, "internal/store")
 	case strings.HasPrefix(owner, "extensions/domains/"):
-		return under(sub, "internal/store") || under(sub, "internal/maintenance") || local == "extensions/domains/community/feed/internal/projection"
+		return under(sub, "internal/store") || under(sub, "internal/maintenance")
 	}
 	return false
 }
@@ -216,9 +216,6 @@ func neutralScope(pkg string) (string, bool) {
 	}
 	if under(local, "extensions/internal/dbconn") {
 		return "extensions/internal/dbconn", true
-	}
-	if under(local, deploymentPackage) {
-		return deploymentPackage, true
 	}
 	if owner := leaf(local); owner != "" {
 		return owner, true
@@ -254,14 +251,6 @@ func portDeclaration(issues portIssues, owner, pkg, file, symbol string, typ typ
 			}
 		}
 	}
-	if pkg == product+"/contracts/infra/naturalkey" && (symbol == "Provider" || symbol == "Resolve") {
-		ast.Inspect(node, func(n ast.Node) bool {
-			if id, ok := n.(*ast.Ident); ok && id.Name == "StableDocumentID" {
-				issues.add(owner, file, symbol, "driver-shaped identity", "StableDocumentID")
-			}
-			return true
-		})
-	}
 	key := func(e ast.Expr) {
 		if store {
 			return
@@ -292,7 +281,7 @@ func portDeclaration(issues portIssues, owner, pkg, file, symbol string, typ typ
 			}
 			if x.Tag != nil {
 				tag, _ := strconv.Unquote(x.Tag.Value)
-				if branded := supplier(tag); !native && branded != "" && !historicalWireValue(pkg, reflect.StructTag(tag).Get("json")) {
+				if branded := supplier(tag); !native && branded != "" {
 					issues.add(owner, file, symbol, "vendor term", branded)
 				}
 				if _, ok := reflect.StructTag(tag).Lookup("bson"); !store && ok {
@@ -338,11 +327,7 @@ func portDeclaration(issues portIssues, owner, pkg, file, symbol string, typ typ
 				return true
 			}
 			tag := supplier(v)
-			if historicalExport(pkg, symbol, v) {
-				return true
-			}
-			// The deployed public HTTP error is preserved at its original presenter.
-			if tag != "" && !historicalWireValue(pkg, v) {
+			if tag != "" {
 				issues.add(owner, file, symbol, "vendor term", tag)
 			}
 		}
@@ -425,100 +410,6 @@ func allowedConnectionUse(pkg, symbol, op string) bool {
 	default:
 		return storageImplementation(pkg)
 	}
-}
-
-func historicalExport(pkg, symbol, value string) bool {
-	switch strings.TrimPrefix(pkg, product+"/") {
-	case deploymentPackage:
-		return historicalConfiguration(symbol, value)
-	case "extensions/system/observability/internal/metrics":
-		switch symbol {
-		case "Registry.Record":
-			return value == "mongo_regex"
-		case "Registry.Active":
-			return value == "mongo.checkout"
-		case "dependencyExportName":
-			return slices.Contains([]string{"cfimages", "cfstream", "smtp", "awssecrets", "elasticvideo"}, value)
-		case "exportSignal", "allowed":
-			return slices.Contains([]string{"mongo.command", "mongo.pool", "mongo.checkout", "smtp.send"}, value)
-		}
-	case "extensions/system/observability/internal/deployment":
-		return symbol == "Read" && value == "TELEMETRY_ZIPKIN_URL"
-	case "extensions/system/observability/internal/tracing":
-		if symbol == "Load" && value == "TELEMETRY_ZIPKIN_URL" {
-			return true
-		}
-		return symbol == "Tracer.Start" && (value == "mongo.transaction" || value == "smtp.send")
-	}
-	return false
-}
-func historicalWireValue(pkg, value string) bool {
-	return strings.HasSuffix(pkg, "/domains/site/stagingsecrets/internal/http") && value == "获取预生产环境后端环境变量机密失败，未连接 AWS Secret Manage"
-}
-
-// Only historical deployment spellings and the owner text of an existing error
-// can cross the selected configuration section's private compatibility boundary.
-func historicalConfiguration(symbol, value string) bool {
-	switch symbol {
-	case "previousOwner":
-		return slices.Contains(strings.Fields(`system.mongo.pool
-system.mongomaintenance.run
-integrations.cfimages.sign
-integrations.cfstream.create
-integrations.elasticvideo.index
-integrations.awssecrets.read
-integrations.smtp.delivery`), value)
-	case "deploymentInputs":
-		return previousSlot[value] != ""
-	}
-	return false
-}
-
-// Frozen deployment spellings must resolve through their own declared slot.
-var previousSlot = map[string]string{
-	"*_EMAIL_SENDER_ADDRESS":         "PREVIOUS_MAIL_FROM_SUFFIX",
-	"AWS_SECRET_ACCESS_KEY":          "PREVIOUS_SECRET_ACCESS_ID",
-	"AWS_SECRET_ACCESS_SECRET":       "PREVIOUS_SECRET_ACCESS_KEY",
-	"AWS_SECRET_NAME":                "PREVIOUS_RESOURCE_BINDINGS_FALLBACK",
-	"AWS_SECRET_REGION":              "PREVIOUS_SECRET_LOCATION",
-	"AWS_STAGING_BACKEND_SECRET_ID":  "PREVIOUS_RESOURCE_BINDINGS",
-	"CF_IMAGES_ENDPOINT_URL":         "PREVIOUS_IMAGE_UPLOAD_ENDPOINT",
-	"CF_IMAGES_TOKEN":                "PREVIOUS_IMAGE_UPLOAD_BEARER_TOKEN",
-	"CF_STREAM_TOKEN":                "PREVIOUS_VIDEO_UPLOAD_BEARER_TOKEN",
-	"CF_STREAM_TUS_ENDPOINT_URL":     "PREVIOUS_VIDEO_UPLOAD_ENDPOINT",
-	"DEPENDENCY_AWSSECRETS_POLICY":   "PREVIOUS_SECRET_READ_DEPENDENCY_POLICY",
-	"DEPENDENCY_CFIMAGES_POLICY":     "PREVIOUS_IMAGE_SIGNING_DEPENDENCY_POLICY",
-	"DEPENDENCY_CFSTREAM_POLICY":     "PREVIOUS_VIDEO_UPLOAD_DEPENDENCY_POLICY",
-	"DEPENDENCY_ELASTICVIDEO_POLICY": "PREVIOUS_VIDEO_INDEX_DEPENDENCY_POLICY",
-	"DEPENDENCY_SMTP_POLICY":         "PREVIOUS_EMAIL_DELIVERY_DEPENDENCY_POLICY",
-	"DOKIDOKI_EMAIL_SENDER_ADDRESS":  "PREVIOUS_MAIL_FROM_ADDRESS",
-	"ELASTICSEARCH_ADMIN_PASSWORD":   "PREVIOUS_VIDEO_SEARCH_SHARED_PASSWORD",
-	"ELASTICSEARCH_ADMIN_USERNAME":   "PREVIOUS_VIDEO_SEARCH_SHARED_USER",
-	"ELASTICSEARCH_CLUSTER_HOST":     "PREVIOUS_VIDEO_SEARCH_ENDPOINTS",
-	"ELASTICSEARCH_READ_PASSWORD":    "PREVIOUS_VIDEO_SEARCH_READ_PASSWORD",
-	"ELASTICSEARCH_READ_USERNAME":    "PREVIOUS_VIDEO_SEARCH_READ_USER",
-	"ELASTICSEARCH_VIDEO_INDEX":      "PREVIOUS_VIDEO_SEARCH_TARGET",
-	"ELASTICSEARCH_WRITE_PASSWORD":   "PREVIOUS_VIDEO_SEARCH_WRITE_PASSWORD",
-	"ELASTICSEARCH_WRITE_USERNAME":   "PREVIOUS_VIDEO_SEARCH_WRITE_USER",
-	"MONGODB_CLUSTER_HOST":           "PREVIOUS_CONNECTION_HOST",
-	"MONGODB_MAX_POOL_SIZE":          "PREVIOUS_DATABASE_MAX_POOL_SIZE",
-	"MONGODB_NAME":                   "PREVIOUS_DATABASE_NAME",
-	"MONGODB_PASSWORD":               "PREVIOUS_DATABASE_PASSWORD",
-	"MONGODB_PROTOCOL":               "PREVIOUS_CONNECTION_PROTOCOL",
-	"MONGODB_TIMEOUT":                "PREVIOUS_DATABASE_TIMEOUT",
-	"MONGODB_TLS_CA_BASE64":          "PREVIOUS_DATABASE_TLS_CA_BASE64",
-	"MONGODB_TLS_CERT_BASE64":        "PREVIOUS_DATABASE_TLS_CERT_BASE64",
-	"MONGODB_TLS_KEY_BASE64":         "PREVIOUS_DATABASE_TLS_KEY_BASE64",
-	"MONGODB_URI":                    "PREVIOUS_DATABASE_URI",
-	"MONGODB_USERNAME":               "PREVIOUS_DATABASE_USERNAME",
-	"MONGO_MAINTENANCE_MODE":         "PREVIOUS_MAINTENANCE_MODE",
-	"MONGO_MAINTENANCE_REPAIR":       "PREVIOUS_MAINTENANCE_REPAIR",
-	"MONGO_MAINTENANCE_REPORT":       "PREVIOUS_MAINTENANCE_REPORT",
-	"SMTP_ENDPOINT":                  "PREVIOUS_MAIL_DELIVERY_HOST",
-	"SMTP_PASSWORD":                  "PREVIOUS_MAIL_DELIVERY_PASSWORD",
-	"SMTP_PORT":                      "PREVIOUS_MAIL_DELIVERY_PORT",
-	"SMTP_USER_NAME":                 "PREVIOUS_MAIL_DELIVERY_USER",
-	"TELEMETRY_ZIPKIN_URL":           "PREVIOUS_TELEMETRY_TRACE_ENDPOINT",
 }
 
 func ownsProtocolWord(pkg, symbol, value string) bool {

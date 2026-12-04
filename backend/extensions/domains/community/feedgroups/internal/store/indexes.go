@@ -1,0 +1,28 @@
+package store
+
+import (
+	"context"
+
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+)
+
+type Indexes interface {
+	EnsureIndexes(context.Context, *mongo.Collection, bool, ...[]string) error
+}
+
+func EnsureIndex(indexes Indexes) func(context.Context, *mongo.Database) error {
+	return func(ctx context.Context, db *mongo.Database) error {
+		col := db.Collection("feed-groups")
+		if err := indexes.EnsureIndexes(ctx, col, true, []string{"feedGroupUuid"}); err != nil {
+			return err
+		}
+		return indexes.EnsureIndexes(ctx, col, false, []string{"feedGroupCreatorUuid", "createDateTime"})
+	}
+}
+
+func Preparation() dbconn.Preparation {
+	return dbconn.Preparation{ID: "feedgroups", Order: 130, Suborder: 0, Ensure: func(ctx context.Context, connection dbconn.Connection) error {
+		return EnsureIndex(dbconn.Adapters{})(ctx, dbconn.Database(connection))
+	}}
+}

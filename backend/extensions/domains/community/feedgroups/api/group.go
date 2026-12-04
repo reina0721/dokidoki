@@ -1,25 +1,61 @@
 package api
 
 import (
-	"encoding/json"
+	"context"
 	"errors"
 )
 
-// Full historical mutation receipts can carry owner-defined extra fields.
+type notFoundError struct{}
+
+func (notFoundError) Error() string  { return "feed group not found" }
+func (notFoundError) NotFound() bool { return true }
+
+var (
+	ErrNotFound error = notFoundError{}
+	ErrMembers        = errors.New("feed group member resolution failed")
+	ErrCapacity       = errors.New("feed group member capacity exceeded")
+)
+
 type Group struct {
-	ID       json.RawMessage
-	Revision json.RawMessage
-	UUID     json.RawMessage
-	Owner    json.RawMessage
-	Name     json.RawMessage
-	Members  json.RawMessage
-	Cover    json.RawMessage
-	Edited   json.RawMessage
-	Created  json.RawMessage
-	Updated  json.RawMessage
-	Extra    map[string]json.RawMessage
+	GroupID       string
+	OwnerID       string
+	Name          string
+	Cover         string
+	MemberIDs     []string
+	PendingReview bool
+	CreatedAt     int64
+	UpdatedAt     int64
 }
 
-var ErrMissing = errors.New("feed group unavailable")
-var ErrMembers = errors.New("unresolved feed group member")
-var ErrCapacity = errors.New("feed group at capacity")
+type CreateInput struct {
+	OwnerAccountID string
+	Name           string
+	Cover          string
+	MemberUIDs     []int64
+	Now            int64
+}
+
+type UpdateInput struct {
+	GroupID        string
+	OwnerAccountID string
+	Name           *string
+	Cover          *string
+	Now            int64
+}
+
+type ListQuery struct {
+	OwnerAccountID string
+	Page           int
+	PageSize       int
+}
+
+type Repository interface {
+	Create(ctx context.Context, in CreateInput) (Group, error)
+	List(ctx context.Context, q ListQuery) ([]Group, int64, error)
+	Update(ctx context.Context, in UpdateInput) (Group, error)
+	DeleteOwned(ctx context.Context, ownerAccountID, groupID string) error
+	AddMembers(ctx context.Context, ownerAccountID, groupID string, uids []int64, now int64) (Group, error)
+	RemoveMember(ctx context.Context, ownerAccountID, groupID string, uid int64, now int64) error
+	AdminApprove(ctx context.Context, groupID string, now int64) error
+	AdminDelete(ctx context.Context, groupID string) error
+}

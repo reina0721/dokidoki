@@ -3,57 +3,72 @@ package session
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/credentials"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/signin"
-	"golang.org/x/crypto/bcrypt"
 )
 
 type recordedAccount struct {
 	api.CredentialStore
 	credential api.Credentials
+	sessions   int
 }
 
-func (s recordedAccount) ByEmail(context.Context, string) (api.Credentials, error) {
+func (s *recordedAccount) ByEmail(context.Context, string) (api.Credentials, error) {
 	return s.credential, nil
 }
+func (s *recordedAccount) CreateSession(context.Context, string, int64, string, string, int64, int64) (string, error) {
+	s.sessions++
+	return "0194a1b2-0000-7000-8000-000000000001", nil
+}
+
 func TestLoginRequiresPromisedFactorBeforeIssuingCredentials(t *testing.T) {
-	hash, err := bcrypt.GenerateFromPassword([]byte("correct"), bcrypt.MinCost)
+	pw, err := credentials.NewPasswords(credentials.PasswordSettings{MemoryKiB: 1024, Time: 1, Threads: 1}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash, err := pw.Hash(t.Context(), "correct")
 	if err != nil {
 		t.Fatal(err)
 	}
 	uid := int64(1)
 	hint := "remember"
 	for _, factor := range []string{"totp", "email"} {
-		s := Accounts{Store: recordedAccount{credential: api.Credentials{UUID: "account", UID: &uid, Email: "account@example.test", Password: string(hash), PasswordHint: &hint, Token: "live", Hint: "bootstrap", Factor: factor}}}
-		failed := s.Login(t.Context(), signin.Input{Email: "account@example.test", PasswordHash: "bad"})
-		if failed.Decision != signin.PasswordMismatch || failed.Email != "account@example.test" || failed.PasswordHint == nil || *failed.PasswordHint != hint || failed.Token != "" {
+		st := &recordedAccount{credential: api.Credentials{UUID: "account", UID: &uid, Email: "account@example.test", Password: hash, PasswordHint: &hint, Token: "live", Factor: factor}}
+		s := Accounts{Passwords: pw, Store: st}
+		failed := s.Login(t.Context(), signin.Input{Email: "account@example.test", Password: "bad"})
+		if failed.Decision != signin.PasswordMismatch || failed.Email != "account@example.test" || failed.Token != "" || st.sessions != 0 {
 			t.Fatal(failed)
 		}
-		challenged := s.Login(t.Context(), signin.Input{Email: "account@example.test", PasswordHash: "correct"})
-		if challenged.Decision != map[string]signin.Decision{"totp": signin.TOTPRequired, "email": signin.EmailCodeRequired}[factor] || challenged.Factor != factor || challenged.Token != "" || challenged.Hint != "" {
+		challenged := s.Login(t.Context(), signin.Input{Email: "account@example.test", Password: "correct"})
+		if challenged.Decision != map[string]signin.Decision{"totp": signin.TOTPRequired, "email": signin.EmailCodeRequired}[factor] || challenged.Factor != factor || challenged.Token != "" || st.sessions != 0 {
 			t.Fatal(challenged)
 		}
 	}
 }
 
-func TestLoginWithOldCostIsReadOnly(t *testing.T) {
-	view, err := credentials.NewPasswords(credentials.PasswordSettings{Cost: 9}, nil)
+func TestLoginIssuesPerDeviceSessionAndRejectsOversizePassword(t *testing.T) {
+	pw, err := credentials.NewPasswords(credentials.PasswordSettings{MemoryKiB: 1024, Time: 1, Threads: 1}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	legacy, err := bcrypt.GenerateFromPassword([]byte("proof"), bcrypt.MinCost)
+	hash, err := pw.Hash(t.Context(), "proof")
 	if err != nil {
 		t.Fatal(err)
 	}
 	uid := int64(1)
-	// Only ByEmail is implemented. Rehashing or updating credentials here would fail.
-	s := Accounts{Passwords: view, Store: recordedAccount{credential: api.Credentials{UUID: "known", UID: &uid, Email: "known@example.test", Password: string(legacy), Token: "session", Hint: "hint"}}}
-	r := s.Login(t.Context(), signin.Input{Email: "known@example.test", PasswordHash: "proof"})
-	if r.Decision != signin.Authenticated || r.Token != "session" || r.Hint != "hint" {
-		t.Fatal("legacy login changed")
+	st := &recordedAccount{credential: api.Credentials{UUID: "known", UID: &uid, Email: "known@example.test", Password: hash, Factor: "none"}}
+	s := Accounts{Passwords: pw, Store: st}
+	oversize := s.Login(t.Context(), signin.Input{Email: "known@example.test", Password: strings.Repeat("x", credentials.MaxPasswordBytes+1)})
+	if oversize.Decision != signin.PasswordTooLong || st.sessions != 0 {
+		t.Fatalf("expected PasswordTooLong, got %+v", oversize)
+	}
+	r := s.Login(t.Context(), signin.Input{Email: "known@example.test", Password: "proof"})
+	if r.Decision != signin.Authenticated || r.Token == "" || r.SessionID == "" || r.AccountID != "known" || st.sessions != 1 {
+		t.Fatalf("unexpected login result: %+v", r)
 	}
 }
 
@@ -69,7 +84,11 @@ func (p terminatingProof) VerifyLoginTOTP(ctx context.Context, _, _, _ string) e
 }
 
 func TestLoginPropagatesCanceledProofWithoutSession(t *testing.T) {
-	hash, err := bcrypt.GenerateFromPassword([]byte("proof"), bcrypt.MinCost)
+	pw, err := credentials.NewPasswords(credentials.PasswordSettings{MemoryKiB: 1024, Time: 1, Threads: 1}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash, err := pw.Hash(t.Context(), "proof")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,10 +99,11 @@ func TestLoginPropagatesCanceledProofWithoutSession(t *testing.T) {
 		t.Run(tc.factor, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			r := api.Credentials{UID: new(int64), UUID: "account", Token: "session", Hint: "bootstrap", EmailLower: "user@example.test", Password: string(hash), Factor: tc.factor}
-			s := Accounts{Store: recordedAccount{credential: r}, Proofs: terminatingProof{cancel}}
-			got := s.Login(ctx, signin.Input{Email: "User@example.test", PasswordHash: "proof", OTP: "123456", Code: "123456"})
-			if got.Decision != tc.decision || !errors.Is(got.Cause, context.Canceled) || got.Token != "" || got.Hint != "" || got.UUID != "" || got.UID != nil {
+			uid := int64(7)
+			st := &recordedAccount{credential: api.Credentials{UID: &uid, UUID: "account", Token: "session", EmailLower: "user@example.test", Password: hash, Factor: tc.factor}}
+			s := Accounts{Passwords: pw, Store: st, Proofs: terminatingProof{cancel}}
+			got := s.Login(ctx, signin.Input{Email: "User@example.test", Password: "proof", OTP: "123456", Code: "123456"})
+			if got.Decision != tc.decision || !errors.Is(got.Cause, context.Canceled) || got.Token != "" || got.AccountID != "" || got.UID != nil || st.sessions != 0 {
 				t.Fatal("canceled proof issued credentials or lost the provider cause")
 			}
 		})

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
@@ -25,6 +26,15 @@ func (s *Setups) Identity(item Preparation) string { return item.ID }
 
 // Settings holds the validated configuration of a selected pool.
 type Settings struct{ parameters pool.Config }
+
+// Load parses this unit's declared database settings.
+func Load(ctx context.Context, s config.Section) (Settings, error) {
+	out, err := pool.Parse(ctx, s)
+	if err != nil {
+		return Settings{}, err
+	}
+	return Settings{parameters: out}, nil
+}
 
 type PoolInputs struct {
 	Units    spi.UnitSink

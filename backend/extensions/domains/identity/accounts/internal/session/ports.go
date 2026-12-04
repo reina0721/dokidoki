@@ -22,6 +22,5 @@ type Accounts struct {
 	Passwords *credentials.Passwords
 	Audit     audit.Recorder
 	Store     api.CredentialStore
-	Identity  api.Subjects
 	Proofs    Proofs
 }

@@ -22,6 +22,18 @@ type Reader interface {
 	AssetUses(context.Context, int, Visit) error
 }
 
+// Source binds one owning domain's asset-use reader into the multi-provider assets.uses@1 slot.
+type Source struct {
+	ID     string
+	Reader Reader
+}
+
+func (s Source) Identity() string { return s.ID }
+
+type SourceSink interface {
+	AddSource(Source) error
+}
+
 const MaxPage = 128
 
 // ReadPages bounds memory while a native cursor remains open. The consumer processes

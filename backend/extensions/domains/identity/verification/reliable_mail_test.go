@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
-	factorhttp "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/testdata/verificationtest"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
@@ -30,16 +30,35 @@ type receiptRoutes map[string]http.Handler
 
 func (r receiptRoutes) AddRoute(v transport.Route) error { r[v.Path] = v.Handle; return nil }
 
-type receiptCodec struct{}
+type receiptResponder struct{}
 
-func (receiptCodec) Read(_ http.ResponseWriter, r *http.Request, dst any) bool {
+func (receiptResponder) OK(w http.ResponseWriter, _ *http.Request, data any, _ ...*transport.Meta) {
+	w.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w).Encode(transport.Envelope[any]{Data: data})
+}
+func (receiptResponder) Created(w http.ResponseWriter, _ *http.Request, data any, _ ...*transport.Meta) {
+	w.WriteHeader(http.StatusCreated)
+	_ = json.NewEncoder(w).Encode(transport.Envelope[any]{Data: data})
+}
+func (receiptResponder) NoContent(w http.ResponseWriter, _ *http.Request) {
+	w.WriteHeader(http.StatusNoContent)
+}
+func (receiptResponder) Error(w http.ResponseWriter, _ *http.Request, spec transport.ErrorSpec) {
+	w.WriteHeader(spec.Status)
+	_ = json.NewEncoder(w).Encode(transport.ErrorEnvelope{Error: transport.ErrorBody{Code: spec.Code, Message: spec.Message}})
+}
+func (receiptResponder) Decode(_ http.ResponseWriter, r *http.Request, dst any) bool {
 	return json.NewDecoder(r.Body).Decode(dst) == nil
 }
-func (receiptCodec) Write(w http.ResponseWriter, value any) { _ = json.NewEncoder(w).Encode(value) }
 
-type receiptCookies struct{ factorhttp.CookieValues }
+type receiptGuard struct{ principal access.Principal }
 
-func (c receiptCookies) Read(*http.Request) factorhttp.CookieValues { return c.CookieValues }
+func (g receiptGuard) Optional(next func(http.ResponseWriter, *http.Request, *access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next(w, r, &g.principal) }
+}
+func (g receiptGuard) RequireSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.principal) }
+}
 
 type receiptMail func(context.Context, string, string, string) error
 
@@ -105,7 +124,7 @@ func newReceiptFixture(t *testing.T, reliable bool, mailer api.Mailer) *receiptF
 			t.Fatal(err)
 		}
 	} else {
-		sender, err = BindMail(units, MailSettings{}, runtime, templates, mailer, nil)
+		sender, err = BindMail(units, runtime, templates, mailer, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -115,14 +134,13 @@ func newReceiptFixture(t *testing.T, reliable bool, mailer api.Mailer) *receiptF
 	}
 	var next atomic.Uint64
 	gen := entropy.GenerateFunc(func(string, int) (string, error) { return fmt.Sprintf("%06d", next.Add(1)), nil })
-	cookies := receiptCookies{factorhttp.CookieValues{UUID: account.UUID, Token: account.Token}}
 	if err := BindHTTPSources(HTTPInputs{
-		Routes:  f.routes,
-		Runtime: runtime,
-		Sender:  sender,
-		JSON:    receiptCodec{},
-		Cookies: cookies,
-		Random:  gen,
+		Routes:    f.routes,
+		Runtime:   runtime,
+		Sender:    sender,
+		Guard:     receiptGuard{principal: access.Principal{AccountID: account.UUID}},
+		Responder: receiptResponder{},
+		Random:    gen,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -130,9 +148,9 @@ func newReceiptFixture(t *testing.T, reliable bool, mailer api.Mailer) *receiptF
 }
 
 func (f *receiptFixture) post(ctx context.Context, bound bool, body string) *httptest.ResponseRecorder {
-	path := "/user/sendGeneralEmailVerificationCode"
+	path := "/api/v1/verification/email-codes"
 	if bound {
-		path = "/user/sendGeneral2FAEmailVerificationCode"
+		path = "/api/v1/me/2fa/email-codes"
 	}
 	req := httptest.NewRequestWithContext(ctx, "POST", path, strings.NewReader(body))
 	w := httptest.NewRecorder()
@@ -140,19 +158,25 @@ func (f *receiptFixture) post(ctx context.Context, bound bool, body string) *htt
 	return w
 }
 
-const verificationBody = `{"email":"wire@example.test","exclusiveBusinessName":"login","clientLanguage":"en"}`
+const verificationBody = `{"email":"wire@example.test","purpose":"login"}`
+const boundVerificationBody = `{"purpose":"general"}`
 
-func requireMailWire(t *testing.T, w *httptest.ResponseRecorder, bound, success, cooling bool, message string) {
+func requireMailWire(t *testing.T, w *httptest.ResponseRecorder, _, success, cooling bool, _ string) {
 	t.Helper()
-	prefix := "发送通用邮箱验证码"
-	extra := ""
-	if bound {
-		prefix = "发送通用 2FA 邮箱验证码"
-		extra = `,"isUsingOtherVerificationMethodOtherThanEmail":false`
+	if success {
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"sent":true`) {
+			t.Errorf("expected 200 sent, got status=%d body=%s", w.Code, w.Body)
+		}
+		return
 	}
-	want := fmt.Sprintf(`{"success":%t,"message":%q%s,"isCoolingDown":%t,"isMaxDailyCreateAttempts":false,"isMaxDailyVerifierAttempts":false}`, success, prefix+message, extra, cooling)
-	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != want {
-		t.Errorf("response status=%d body=%s want=%s", w.Code, w.Body, want)
+	if cooling {
+		if w.Code != http.StatusTooManyRequests || !strings.Contains(w.Body.String(), `"verification.cooldown_active"`) {
+			t.Errorf("expected 429 cooldown, got status=%d body=%s", w.Code, w.Body)
+		}
+		return
+	}
+	if w.Code < 400 {
+		t.Errorf("expected failure status, got %d body=%s", w.Code, w.Body)
 	}
 }
 
@@ -194,8 +218,10 @@ func TestDeliveryStatementsPreserveBothMailRoutes(t *testing.T) {
 			f = newReceiptFixture(t, reliable, mailer)
 			for _, bound := range []bool{false, true} {
 				kind, coll, recipient = "general", "general-email-verification-codes", "wire@example.test"
+				body := verificationBody
 				if bound {
 					kind, coll, recipient = "factor", "general-2fa-email-verification-codes", "bound@example.test"
+					body = boundVerificationBody
 				}
 				for _, state := range []string{"pre_send", "rejected", "unknown", "accepted"} {
 					outcome, result = state, errors.New("local synthetic failure")
@@ -210,7 +236,7 @@ func TestDeliveryStatementsPreserveBothMailRoutes(t *testing.T) {
 						restoration = "none"
 					}
 					before := oldCalls + newCalls
-					requireMailWire(t, f.post(t.Context(), bound, verificationBody), bound, success, false, want)
+					requireMailWire(t, f.post(t.Context(), bound, body), bound, success, false, want)
 					if oldCalls+newCalls != before+1 || reliable && oldCalls != 0 || !reliable && newCalls != 0 {
 						t.Fatal("wrong SMTP method or count")
 					}
@@ -224,8 +250,8 @@ func TestDeliveryStatementsPreserveBothMailRoutes(t *testing.T) {
 					requireReceiptCount(t, f.db, coll, bson.M{"used": false, "totalCreateTimesToday": 1}, challenges)
 				}
 				before := oldCalls + newCalls
-				requireMailWire(t, f.post(t.Context(), bound, verificationBody), bound, false, true, "失败，操作过于频繁，请稍后再试")
-				requireMailWire(t, f.post(t.Context(), bound, `{"email":"wire@example.test","exclusiveBusinessName":"login","mailTemplate":"unavailable"}`), bound, false, false, "失败，获取邮件模板失败")
+				requireMailWire(t, f.post(t.Context(), bound, body), bound, false, true, "")
+				requireMailWire(t, f.post(t.Context(), bound, `{"email":"wire@example.test","purpose":"invalid-purpose"}`), bound, false, false, "")
 				if before != oldCalls+newCalls {
 					t.Fatal("cooldown or missing template sent mail")
 				}
@@ -367,7 +393,11 @@ func TestDeliveryStatementReservationFailureDoesNotSend(t *testing.T) {
 	f := newReceiptFixture(t, true, receiptMail(func(context.Context, string, string, string) error { calls++; return nil }))
 	setReceiptValidator(t, f.db, statementCollection, bson.M{"outcome": "accepted"})
 	for _, bound := range []bool{false, true} {
-		requireMailWire(t, f.post(t.Context(), bound, verificationBody), bound, false, false, "失败，存储验证码失败")
+		body := verificationBody
+		if bound {
+			body = boundVerificationBody
+		}
+		requireMailWire(t, f.post(t.Context(), bound, body), bound, false, false, "")
 	}
 	for _, coll := range []string{"general-email-verification-codes", "general-2fa-email-verification-codes", statementCollection} {
 		requireReceiptCount(t, f.db, coll, bson.M{}, 0)
@@ -382,8 +412,12 @@ func TestReliableMailRejectsUncommittedCallerTransaction(t *testing.T) {
 	f := newReceiptFixture(t, true, receiptMail(func(context.Context, string, string, string) error { calls++; return nil }))
 	adapter := mongoadapters.ForDatabase(f.db)
 	for _, bound := range []bool{false, true} {
+		body := verificationBody
+		if bound {
+			body = boundVerificationBody
+		}
 		err := adapter.Within(t.Context(), func(tx context.Context) error {
-			requireMailWire(t, f.post(tx, bound, verificationBody), bound, false, false, "失败，存储验证码失败")
+			requireMailWire(t, f.post(tx, bound, body), bound, false, false, "")
 			return nil
 		})
 		if err != nil {

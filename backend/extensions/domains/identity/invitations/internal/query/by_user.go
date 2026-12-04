@@ -3,33 +3,29 @@ package query
 import (
 	"context"
 	"errors"
+
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/api"
 )
 
 type ListState uint8
 
 const (
-	ListDenied ListState = iota
-	ListFailed
+	ListFailed ListState = iota
 	Listed
 )
 
 type List struct {
 	State ListState
-	Rows  []api.InvitationListItem
+	Page  api.InvitationPage
 	Cause error
 }
 
-func (s *Accounts) MyInvitations(ctx context.Context, uid int64, token string) List {
-	ok, err := s.Identity.ValidSession(ctx, Subject{UID: &uid}, token)
-	if err != nil || !ok {
-		return List{State: ListDenied, Cause: err}
-	}
-	rows, err := s.Store.MyInvitations(ctx, uid)
+func (s *Accounts) MyInvitations(ctx context.Context, uid int64, page, pageSize int) List {
+	result, err := s.Store.MyInvitations(ctx, uid, page, pageSize)
 	if err != nil {
 		return List{State: ListFailed, Cause: err}
 	}
-	return List{State: Listed, Rows: rows}
+	return List{State: Listed, Page: result}
 }
 
 type AssigneeState uint8
@@ -43,10 +39,11 @@ const (
 )
 
 type Assignee struct {
-	State AssigneeState
-	UID   int64
-	UUID  string
-	Cause error
+	State     AssigneeState
+	UID       int64
+	AccountID string
+	UsedAt    *int64
+	Cause     error
 }
 
 func (s *Accounts) InvitationUser(ctx context.Context, code string) Assignee {
@@ -63,8 +60,8 @@ func (s *Accounts) InvitationUser(ctx context.Context, code string) Assignee {
 	if !invite.Disabled && invite.Assignee == nil {
 		return Assignee{State: Unassigned}
 	}
-	if invite.Assignee == nil || *invite.Assignee == 0 || invite.AssigneeUUID == "" {
+	if invite.Assignee == nil || *invite.Assignee <= 0 || invite.AssigneeUUID == "" {
 		return Assignee{State: UserNotFound}
 	}
-	return Assignee{State: UserFound, UID: *invite.Assignee, UUID: invite.AssigneeUUID}
+	return Assignee{State: UserFound, UID: *invite.Assignee, AccountID: invite.AssigneeUUID, UsedAt: invite.Used}
 }

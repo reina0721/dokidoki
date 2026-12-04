@@ -1,0 +1,13 @@
+{
+  "videos.invalid_ref": "Invalid video reference.",
+  "videos.invalid_input": "Invalid video parameters.",
+  "videos.invalid_pagination": "Invalid pagination or sort parameters.",
+  "videos.invalid_video_id": "Video ID must be a valid positive integer.",
+  "videos.not_found": "Video not found.",
+  "videos.forbidden": "You do not have permission to modify this video.",
+  "videos.already_published": "This video has already been published.",
+  "videos.video_id_taken": "The requested video ID is already assigned.",
+  "videos.upload_unavailable": "Media upload service is temporarily unavailable.",
+  "videos.rate_limited": "Too many video requests. Please try again later.",
+  "videos.service_unavailable": "Video service is temporarily unavailable."
+}

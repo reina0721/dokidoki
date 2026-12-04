@@ -9,8 +9,8 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 )
 
-func Install(r chi.Router, routes []transport.Route) {
-	methods := []string{http.MethodGet, http.MethodPost, http.MethodDelete}
+func Install(r chi.Router, routes []transport.Route, fallback func(http.ResponseWriter, *http.Request, int, []string)) {
+	methods := []string{http.MethodGet, http.MethodPost, http.MethodDelete, http.MethodPut, http.MethodPatch}
 	var extra []string
 	for _, route := range routes {
 		method := strings.ToUpper(route.Method)
@@ -33,6 +33,10 @@ func Install(r chi.Router, routes []transport.Route) {
 			}
 		}
 		if len(allowed) == 0 {
+			if fallback != nil {
+				fallback(w, req, http.StatusNotFound, nil)
+				return
+			}
 			http.NotFound(w, req)
 			return
 		}
@@ -43,8 +47,16 @@ func Install(r chi.Router, routes []transport.Route) {
 		case http.MethodOptions:
 			w.WriteHeader(http.StatusOK)
 		case "HEAD", "GET", "PUT", "PATCH", "POST", "DELETE":
+			if fallback != nil {
+				fallback(w, req, http.StatusMethodNotAllowed, allowed)
+				return
+			}
 			http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
 		default:
+			if fallback != nil {
+				fallback(w, req, http.StatusNotImplemented, allowed)
+				return
+			}
 			http.Error(w, "Not Implemented", http.StatusNotImplemented)
 		}
 	})

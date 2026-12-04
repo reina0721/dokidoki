@@ -120,7 +120,7 @@ func TestServerfullMediaRoutes(t *testing.T) {
 		}
 	}))
 	defer peer.Close()
-	server := fixtures.StartWithConfig(t, "dev", db, map[string]string{"CF_IMAGES_ENDPOINT_URL": peer.URL + "/images", "CF_IMAGES_TOKEN": "synthetic", "CF_STREAM_TUS_ENDPOINT_URL": peer.URL + "/stream", "CF_STREAM_TOKEN": "synthetic", "ELASTICSEARCH_CLUSTER_HOST": peer.URL, "ELASTICSEARCH_ADMIN_USERNAME": "index", "ELASTICSEARCH_ADMIN_PASSWORD": "synthetic", "ELASTICSEARCH_VIDEO_INDEX": "catalog"})
+	server := fixtures.StartWithConfig(t, "dev", db, map[string]string{"IMAGE_UPLOAD_ENDPOINT": peer.URL + "/images", "IMAGE_UPLOAD_BEARER_TOKEN": "synthetic", "VIDEO_UPLOAD_ENDPOINT": peer.URL + "/stream", "VIDEO_UPLOAD_BEARER_TOKEN": "synthetic", "VIDEO_SEARCH_ENDPOINTS": peer.URL, "VIDEO_SEARCH_SHARED_USER": "index", "VIDEO_SEARCH_SHARED_PASSWORD": "synthetic", "VIDEO_SEARCH_TARGET": "catalog"})
 	for _, action := range []struct{ method, path, prefix string }{
 		{"GET", "/user/avatar/preUpload", "avatar-17"},
 		{"GET", "/feed/getFeedGroupCoverUploadSignedUrl", "feed-group-cover-actor"},

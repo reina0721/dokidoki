@@ -6,42 +6,46 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/sessionguard/api"
+	"github.com/reina0721/dokidoki/backend/extensions/platform/sessionguard/internal/guard"
 )
 
-type Sessions struct{ proof access.SessionProof }
-type Paths struct{ proof access.PathProof }
+type SessionResolvers struct{ resolve access.SessionResolver }
+type PermissionChecks struct{ check access.PermissionCheck }
 
-func NewSessions() *Sessions                          { return &Sessions{} }
-func NewPaths() *Paths                                { return &Paths{} }
-func (*Sessions) Identity(access.SessionProof) string { return "session" }
-func (*Paths) Identity(access.PathProof) string       { return "path" }
+func NewSessionResolvers() *SessionResolvers                   { return &SessionResolvers{} }
+func NewPermissionChecks() *PermissionChecks                   { return &PermissionChecks{} }
+func (*SessionResolvers) Identity(access.SessionResolver) string { return "session-resolver" }
+func (*PermissionChecks) Identity(access.PermissionCheck) string { return "permission-check" }
 
-func (s *Sessions) AddSession(p access.SessionProof) error {
-	if p == nil || s.proof != nil {
-		return errors.New("missing or duplicate session proof")
+func (s *SessionResolvers) AddResolver(r access.SessionResolver) error {
+	if r == nil || s.resolve != nil {
+		return errors.New("missing or duplicate session resolver")
 	}
-	s.proof = p
+	s.resolve = r
 	return nil
 }
-func (s *Paths) AddPath(p access.PathProof) error {
-	if p == nil || s.proof != nil {
-		return errors.New("missing or duplicate path proof")
+
+func (s *PermissionChecks) AddPermissionCheck(c access.PermissionCheck) error {
+	if c == nil || s.check != nil {
+		return errors.New("missing or duplicate permission check")
 	}
-	s.proof = p
+	s.check = c
 	return nil
 }
 
 type ProofInputs struct {
-	Sessions  *Sessions
-	Paths     *Paths
-	Audit     audit.Recorder
-	Admission admission.Policy
+	SessionResolvers *SessionResolvers
+	PermissionChecks *PermissionChecks
+	Audit            audit.Recorder
+	Admission        admission.Policy
+	Responder        transport.Responder
 }
 
 func BindProofs(in ProofInputs) (result *api.Auth, err error) {
-	if in.Sessions == nil || in.Sessions.proof == nil || in.Paths == nil || in.Paths.proof == nil {
-		return nil, errors.New("sessionguard requires both contributed proofs")
+	if in.SessionResolvers == nil || in.SessionResolvers.resolve == nil || in.PermissionChecks == nil || in.PermissionChecks.check == nil {
+		return nil, errors.New("sessionguard requires session resolver and permission check")
 	}
-	return BindAdmission(AuthInputs{Subjects: in.Sessions.proof, Permissions: in.Paths.proof, Audit: in.Audit, Admission: in.Admission})
+	return guard.NewModernAuth(in.SessionResolvers.resolve, in.PermissionChecks.check, in.Audit, in.Admission, in.Responder), nil
 }

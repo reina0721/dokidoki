@@ -1,0 +1,81 @@
+paths:
+  /api/v1/auth/register:
+    post:
+      operationId: registerAccount
+      summary: Register a new user account with email verification and invitation code
+      tags: [identity, auth]
+      responses:
+        "201":
+          description: Account registered and session cookie issued
+  /api/v1/auth/login:
+    post:
+      operationId: loginAccount
+      summary: Authenticate with email, password, and optional 2FA factor
+      tags: [identity, auth]
+      responses:
+        "200":
+          description: Authenticated session issued
+  /api/v1/auth/logout:
+    post:
+      operationId: logoutAccount
+      summary: Revoke current session and clear session cookie
+      tags: [identity, auth]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Session revoked
+  /api/v1/auth/session:
+    get:
+      operationId: getCurrentSession
+      summary: Inspect current authentication session status
+      tags: [identity, auth]
+      responses:
+        "200":
+          description: Session state
+  /api/v1/accounts/availability:
+    get:
+      operationId: checkEmailAvailability
+      summary: Check whether an email address is available for registration
+      tags: [identity, accounts]
+      parameters:
+        - name: email
+          in: query
+          required: true
+          schema:
+            type: string
+            format: email
+      responses:
+        "200":
+          description: Email availability status
+  /api/v1/me/email:
+    patch:
+      operationId: updateMyEmail
+      summary: Update the authenticated user's email address
+      tags: [identity, accounts]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Email updated
+  /api/v1/me/password:
+    patch:
+      operationId: updateMyPassword
+      summary: Update password and revoke all other active sessions
+      tags: [identity, accounts]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Password updated
+  /api/v1/auth/password-reset:
+    post:
+      operationId: resetForgottenPassword
+      summary: Reset password using email verification proof and revoke all active sessions
+      tags: [identity, auth]
+      responses:
+        "200":
+          description: Password reset completed

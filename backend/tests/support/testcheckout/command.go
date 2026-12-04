@@ -29,7 +29,7 @@ func RejectCommandConfig(t *testing.T, entry func(), profile, field string) {
 	cmd := exec.CommandContext(ctx, exe, "-test.run=^"+t.Name()+"$")
 	cmd.Dir = t.TempDir()
 	const marker = "private-invalid-setting-for-test"
-	cmd.Env = append(RuntimeEnv(), child+"="+profile, "SERVER_ENV=dev", "MONGODB_NAME=command_fixture", "MONGODB_URI=mongodb://127.0.0.1:1", field+"="+marker)
+	cmd.Env = append(RuntimeEnv(), child+"="+profile, "SERVER_ENV=dev", "DATABASE_NAME=command_fixture", "DATABASE_URI=mongodb://127.0.0.1:1", field+"="+marker)
 	output, err := cmd.CombinedOutput()
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) || exit.ExitCode() != 1 || ctx.Err() != nil {

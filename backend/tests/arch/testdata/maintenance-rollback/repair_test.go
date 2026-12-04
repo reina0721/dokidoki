@@ -29,7 +29,7 @@ func command(ctx context.Context, exe, dir, database, mode string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, exe)
 	cmd.Dir = dir
 	cmd.Env = append(testcheckout.RuntimeEnv(), "MONGODB_URI="+os.Getenv("DOKIDOKI_TEST_MONGODB_URI"), "MONGODB_NAME="+database,
-		"MONGO_MAINTENANCE_MODE="+mode, "MONGO_MAINTENANCE_REPAIR=comments.floor")
+		"MAINTENANCE_MODE="+mode, "MAINTENANCE_REPAIR=comments.floor")
 	return cmd
 }
 

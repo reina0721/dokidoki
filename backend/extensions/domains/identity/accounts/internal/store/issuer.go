@@ -10,7 +10,10 @@ func (s *Store) LockIssuer(ctx context.Context, uid int64, token string) (string
 	if err := s.requireTransaction(ctx); err != nil {
 		return "", 0, nil, normalizeMissing(err)
 	}
-	filter := bson.M{"uid": uid, "token": token}
+	filter := bson.M{"uid": uid}
+	if token != "" {
+		filter["token"] = token
+	}
 	var issuer struct {
 		UUID    string `bson:"UUID"`
 		Created int64  `bson:"userCreateDateTime"`

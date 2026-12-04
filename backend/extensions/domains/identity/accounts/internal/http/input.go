@@ -1,38 +1,38 @@
 package http
 
-type Registration struct {
+type RegisterRequest struct {
 	Email            string  `json:"email"`
 	VerificationCode string  `json:"verificationCode"`
-	PasswordHash     string  `json:"passwordHash"`
-	PasswordHint     *string `json:"passwordHint"`
+	Password         string  `json:"password"`
+	PasswordHint     *string `json:"passwordHint,omitempty"`
 	InvitationCode   string  `json:"invitationCode"`
 	Username         string  `json:"username"`
-	Nickname         *string `json:"userNickname"`
+	Nickname         *string `json:"nickname,omitempty"`
 }
 
-type Login struct {
-	Email        string `json:"email"`
-	PasswordHash string `json:"passwordHash"`
-	OTP          string `json:"clientOtp"`
-	Code         string `json:"verificationCode"`
+type LoginRequest struct {
+	Email            string `json:"email"`
+	Password         string `json:"password"`
+	TOTPCode         string `json:"totpCode,omitempty"`
+	VerificationCode string `json:"verificationCode,omitempty"`
 }
 
-type EmailChange struct {
-	Old          string `json:"oldEmail"`
-	New          string `json:"newEmail"`
-	PasswordHash string `json:"passwordHash"`
-	OldCode      string `json:"changeEmailVerificationCode"`
-	NewCode      string `json:"changeEmailNewEmailVerificationCode"`
+type ChangeEmailRequest struct {
+	OldEmail            string `json:"oldEmail"`
+	NewEmail            string `json:"newEmail"`
+	Password            string `json:"password"`
+	OldVerificationCode string `json:"oldVerificationCode"`
+	NewVerificationCode string `json:"newVerificationCode"`
 }
 
-type PasswordChange struct {
-	Old  string `json:"oldPasswordHash"`
-	New  string `json:"newPasswordHash"`
-	Code string `json:"verificationCode"`
+type ChangePasswordRequest struct {
+	OldPassword      string `json:"oldPassword"`
+	NewPassword      string `json:"newPassword"`
+	VerificationCode string `json:"verificationCode"`
 }
 
-type PasswordRecovery struct {
-	Email string `json:"email"`
-	New   string `json:"newPasswordHash"`
-	Code  string `json:"verificationCode"`
+type PasswordResetRequest struct {
+	Email            string `json:"email"`
+	NewPassword      string `json:"newPassword"`
+	VerificationCode string `json:"verificationCode"`
 }

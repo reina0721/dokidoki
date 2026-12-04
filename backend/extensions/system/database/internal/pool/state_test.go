@@ -21,6 +21,9 @@ import (
 
 func testConfig(t *testing.T) Config {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("skipping MongoDB-backed test in -short (L1) mode")
+	}
 	uri := os.Getenv("DOKIDOKI_TEST_MONGODB_URI")
 	if uri == "" {
 		t.Fatal("dedicated test replica set is required")

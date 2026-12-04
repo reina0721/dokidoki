@@ -2,16 +2,11 @@ package upload
 
 import (
 	"context"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 )
 
-type Subject = struct {
-	UUID string
-	UID  *int64
-}
-type Identity interface {
-	ValidSession(context.Context, Subject, string) (bool, error)
-}
 type Signer interface {
 	AvatarUpload(context.Context, int64) (string, string, error)
 }
@@ -19,45 +14,32 @@ type Signer interface {
 type Decision uint8
 
 const (
-	InvalidCredentials Decision = iota
-	SessionDenied
-	SessionFailed
-	SigningDenied
+	SigningDenied Decision = iota
 	SigningFailed
 	Ready
 )
 
 type Result struct {
-	Decision      Decision
-	Cause         error
-	URL, Filename string
+	Decision  Decision
+	Cause     error
+	UploadURL string
+	AssetKey  string
 }
 
-// Prepare delivers the decision while the verified subject owns its signing slot.
-func Prepare(ctx context.Context, identity Identity, images Signer, policy admission.Policy, uid *int64, token string, consume func(Result)) {
-	if uid == nil || token == "" {
-		consume(Result{Decision: InvalidCredentials})
-		return
+// CreateSession checks signing admission for the verified principal and creates one direct upload session.
+func CreateSession(ctx context.Context, principal access.Principal, images Signer, policy admission.Policy) Result {
+	subject := admission.VerifiedUUID(principal.AccountID)
+	if principal.AccountID == "" && principal.UID > 0 {
+		subject = admission.VerifiedUID(principal.UID)
 	}
-	valid, err := identity.ValidSession(ctx, Subject{UID: uid}, token)
-	if err != nil {
-		consume(Result{Decision: SessionFailed, Cause: err})
-		return
-	}
-	if !valid {
-		consume(Result{Decision: SessionDenied})
-		return
-	}
-	release, ok := admission.BeginSigning(ctx, policy, admission.VerifiedUID(*uid))
+	release, ok := admission.BeginSigning(ctx, policy, subject)
 	if !ok {
-		consume(Result{Decision: SigningDenied})
-		return
+		return Result{Decision: SigningDenied}
 	}
 	defer release()
-	url, name, err := images.AvatarUpload(ctx, *uid)
+	url, key, err := images.AvatarUpload(ctx, principal.UID)
 	if err != nil {
-		consume(Result{Decision: SigningFailed, Cause: err})
-		return
+		return Result{Decision: SigningFailed, Cause: err}
 	}
-	consume(Result{Decision: Ready, URL: url, Filename: name})
+	return Result{Decision: Ready, UploadURL: url, AssetKey: key}
 }

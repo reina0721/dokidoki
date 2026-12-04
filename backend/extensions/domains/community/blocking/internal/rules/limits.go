@@ -1,5 +1,11 @@
 package rules
 
+import "unicode/utf8"
+
+func FitsBlockText(s string) bool {
+	return utf8.RuneCountInString(s) <= 64
+}
+
 func Limit(kind BlockKind) (int64, bool) {
 	switch kind {
 	case BlockUser, BlockHide:

@@ -8,28 +8,17 @@ import (
 )
 
 type Invitation struct {
-	Version      int    `bson:"__v"`
+	InvitationID string `bson:"invitationId,omitempty"`
 	CreatorUUID  string `bson:"creatorUUID"`
 	CreatorUID   int64  `bson:"creatorUid"`
 	Code         string `bson:"invitationCode"`
 	Generated    int64  `bson:"generationDateTime"`
-	Pending      bool   `bson:"isPending"`
 	Disabled     bool   `bson:"disabled"`
 	Assignee     *int64 `bson:"assignee,omitempty"`
 	AssigneeUUID string `bson:"assigneeUUID,omitempty"`
 	Used         *int64 `bson:"usedDateTime,omitempty"`
 	Created      int64  `bson:"createDateTime"`
 	Edited       int64  `bson:"editDateTime"`
-}
-
-type InvitationListItem struct {
-	ID         any    `bson:"_id"`
-	CreatorUID int64  `bson:"creatorUid"`
-	Code       string `bson:"invitationCode"`
-	Generated  int64  `bson:"generationDateTime"`
-	Pending    bool   `bson:"isPending"`
-	Assignee   *int64 `bson:"assignee,omitempty"`
-	Used       *int64 `bson:"usedDateTime,omitempty"`
 }
 
 const invitations = "user-invitation-codes"

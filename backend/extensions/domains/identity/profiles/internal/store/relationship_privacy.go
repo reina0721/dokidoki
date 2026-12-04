@@ -14,24 +14,27 @@ import (
 type RelationshipPrivacy struct{ Database Source }
 
 func (p RelationshipPrivacy) RelationshipPrivacy(ctx context.Context, uuid string) ([]struct{ Key, Visibility string }, error) {
-	var settings struct {
-		Privacy []struct {
-			Key        string `bson:"privaryId"`
-			Visibility string `bson:"visibilitiesType"`
-		} `bson:"userPrivaryVisibilitiesSetting"`
+	var doc struct {
+		Privacy privacyDoc `bson:"privacy"`
 	}
-	collection := dbconn.Database(p.Database).Collection("user-settings", options.Collection().SetReadPreference(readpref.Primary()))
-	err := collection.FindOne(ctx, bson.M{"UUID": uuid}, options.FindOne().SetProjection(bson.M{"userPrivaryVisibilitiesSetting": 1})).Decode(&settings)
+	col := dbconn.Database(p.Database).Collection("user-settings", options.Collection().SetReadPreference(readpref.Primary()))
+	err := col.FindOne(ctx, bson.M{"UUID": uuid}, options.FindOne().SetProjection(bson.M{"privacy": 1})).Decode(&doc)
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return nil, missingPrivacy{err}
 	}
 	if err != nil {
 		return nil, err
 	}
-	entries := make([]struct{ Key, Visibility string }, len(settings.Privacy))
-	for i, setting := range settings.Privacy {
-		entries[i].Key, entries[i].Visibility = setting.Key, setting.Visibility
+	var entries []struct{ Key, Visibility string }
+	add := func(k, v string) {
+		if v != "" {
+			entries = append(entries, struct{ Key, Visibility string }{Key: k, Visibility: v})
+		}
 	}
+	add("following", doc.Privacy.Following)
+	add("followers", doc.Privacy.Followers)
+	add("favorites", doc.Privacy.Favorites)
+	add("history", doc.Privacy.History)
 	return entries, nil
 }
 

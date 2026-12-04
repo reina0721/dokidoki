@@ -11,26 +11,17 @@
     {
       "id": "integrations.videosearch.index",
       "register": "BindSearch",
-      "load": "LoadSelected",
+      "load": "LoadAccess",
       "config": [
         "VIDEO_INDEX_DEPENDENCY_POLICY",
-        "PREVIOUS_VIDEO_INDEX_DEPENDENCY_POLICY",
         "VIDEO_SEARCH_ENDPOINTS",
-        "PREVIOUS_VIDEO_SEARCH_ENDPOINTS",
         "VIDEO_SEARCH_SHARED_USER",
-        "PREVIOUS_VIDEO_SEARCH_SHARED_USER",
         "VIDEO_SEARCH_SHARED_PASSWORD",
-        "PREVIOUS_VIDEO_SEARCH_SHARED_PASSWORD",
         "VIDEO_SEARCH_TARGET",
-        "PREVIOUS_VIDEO_SEARCH_TARGET",
         "VIDEO_SEARCH_READ_USER",
-        "PREVIOUS_VIDEO_SEARCH_READ_USER",
         "VIDEO_SEARCH_READ_PASSWORD",
-        "PREVIOUS_VIDEO_SEARCH_READ_PASSWORD",
         "VIDEO_SEARCH_WRITE_USER",
-        "PREVIOUS_VIDEO_SEARCH_WRITE_USER",
-        "VIDEO_SEARCH_WRITE_PASSWORD",
-        "PREVIOUS_VIDEO_SEARCH_WRITE_PASSWORD"
+        "VIDEO_SEARCH_WRITE_PASSWORD"
       ],
       "provides": [
         {

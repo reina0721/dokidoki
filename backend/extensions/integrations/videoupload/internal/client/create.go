@@ -13,7 +13,10 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 )
 
-var errUploadUnavailable = errors.New("stream upload location unavailable")
+var (
+	errUploadUnavailable = errors.New("stream upload location unavailable")
+	ErrInvalidByteCount  = errors.New("upload byte count must be positive")
+)
 
 type Stream struct {
 	Settings
@@ -33,7 +36,7 @@ func NewWithGate(s Settings, borrowed *http.Client, gate dependency.Gate) *Strea
 	}
 	bound, err := transport.SameOriginClient(borrowed, s.Endpoint)
 	if err != nil {
-		adapter.configErr = &config.FieldError{Field: "CF_STREAM_TUS_ENDPOINT_URL"}
+		adapter.configErr = &config.FieldError{Field: "VIDEO_UPLOAD_ENDPOINT"}
 		return adapter
 	}
 	adapter.http = resty.NewWithClient(bound)
@@ -41,10 +44,10 @@ func NewWithGate(s Settings, borrowed *http.Client, gate dependency.Gate) *Strea
 }
 
 func (s *Stream) Reserve(ctx context.Context, in api.UploadRequest) (api.UploadGrant, error) {
-	length := "NaN"
-	if in.ByteCount != nil {
-		length = strconv.FormatInt(*in.ByteCount, 10)
+	if in.ByteCount == nil || *in.ByteCount <= 0 {
+		return api.UploadGrant{}, ErrInvalidByteCount
 	}
+	length := strconv.FormatInt(*in.ByteCount, 10)
 	location, err := s.create(ctx, length, in.Metadata)
 	return api.UploadGrant{Destination: location}, err
 }

@@ -3,6 +3,7 @@ package registration
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
@@ -14,6 +15,8 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/credentials"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/identifier"
 )
+
+const defaultSessionTTL = 30 * 24 * time.Hour
 
 type Invitations interface {
 	Available(context.Context, string) (bool, error)
@@ -55,8 +58,11 @@ func (s *Accounts) Register(ctx context.Context, in api.RegistrationInput) api.R
 		return api.RegistrationResult{State: state, Cause: cause, Disposition: disposition}
 	}
 	name := s.Profiles.NormalizeUsername(in.Username)
-	if !identifier.Email.MatchString(in.Email) || in.PasswordHash == "" || in.VerificationCode == "" || name == "" {
+	if !identifier.Email.MatchString(in.Email) || in.Password == "" || in.VerificationCode == "" || name == "" {
 		return fail(api.RegistrationInvalid, nil)
+	}
+	if len(in.Password) > credentials.MaxPasswordBytes {
+		return fail(api.RegistrationPasswordTooLong, nil)
 	}
 	if !admission.AllowOrigin(ctx, s.Admission, admission.Register) {
 		return fail(api.RegistrationOriginDenied, nil)
@@ -88,24 +94,35 @@ func (s *Accounts) Register(ctx context.Context, in api.RegistrationInput) api.R
 	if err = s.Proofs.VerifyEmail(ctx, strings.ToLower(in.Email), in.VerificationCode, "registration"); err != nil {
 		return fail(api.RegistrationProofFailed, err)
 	}
-	hash, err := passwords.Hash(ctx, in.PasswordHash)
+	hash, err := passwords.Hash(ctx, in.Password)
 	if err != nil {
 		return fail(api.RegistrationHashFailed, err)
 	}
 	now := clock.Now(s.Clock).UnixMilli()
-	uuid, err := credentials.NewID(s.Random, 24)
+	accountID, err := identifier.NewAccountID()
 	if err != nil {
 		return fail(api.AccountIDFailed, err)
 	}
-	token, hint, err := credentials.NewSession(s.Random)
+	rawToken, err := credentials.NewOpaqueToken()
 	if err != nil {
 		return fail(api.SessionCredentialsFailed, err)
 	}
-	record := api.Credentials{UUID: uuid, Email: in.Email, EmailLower: strings.ToLower(in.Email), Password: hash, PasswordHint: in.PasswordHint,
-		Token: token, Hint: hint, Roles: []string{"user"}, Factor: "none", Created: now, Edited: now, PasswordUpdated: now}
-	// The generated ID identifies this attempt even when commit acknowledgement is lost.
+	expiresAt := now + defaultSessionTTL.Milliseconds()
+	record := api.Credentials{
+		UUID:            accountID,
+		Email:           in.Email,
+		EmailLower:      strings.ToLower(in.Email),
+		Password:        hash,
+		PasswordHint:    in.PasswordHint,
+		Token:           rawToken,
+		Roles:           []string{"user"},
+		Factor:          "none",
+		Created:         now,
+		Edited:          now,
+		PasswordUpdated: now,
+	}
 	event.Object = audit.Ref("account", record.UUID)
-	uid, err := s.Persist(ctx, record, name, in.Nickname, in.InvitationCode)
+	uid, sessionID, err := s.Persist(ctx, record, name, in.Nickname, in.InvitationCode, in.UserAgent, expiresAt)
 	if fault.Is(err, ErrInvitationUnavailable) {
 		return fail(api.InvitationUnavailable, nil)
 	}
@@ -115,5 +132,12 @@ func (s *Accounts) Register(ctx context.Context, in api.RegistrationInput) api.R
 	}
 	event.Outcome = audit.Succeeded
 	audit.Emit(ctx, s.Audit, event)
-	return api.RegistrationResult{State: api.AccountRegistered, UID: &uid, UUID: record.UUID, Token: record.Token}
+	return api.RegistrationResult{
+		State:     api.AccountRegistered,
+		UID:       &uid,
+		AccountID: record.UUID,
+		SessionID: sessionID,
+		Token:     rawToken,
+		ExpiresAt: expiresAt,
+	}
 }

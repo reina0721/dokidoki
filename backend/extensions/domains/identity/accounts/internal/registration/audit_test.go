@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/credentials"
@@ -22,6 +21,7 @@ type registrationAuditFixture struct {
 	events             []audit.Event
 	eventInTransaction bool
 	attempted          string
+	sessions           int
 }
 
 func (f *registrationAuditFixture) Record(_ context.Context, e audit.Event) error {
@@ -48,6 +48,10 @@ func (f *registrationAuditFixture) InsertAccount(_ context.Context, a api.Creden
 	f.attempted = a.UUID
 	return nil
 }
+func (f *registrationAuditFixture) CreateSession(context.Context, string, int64, string, string, int64, int64) (string, error) {
+	f.sessions++
+	return "0194a1b2-0000-7000-8000-000000000002", nil
+}
 func (*registrationAuditFixture) Available(context.Context, string) (bool, error) { return true, nil }
 func (*registrationAuditFixture) Claim(context.Context, string, int64, string, int64) (bool, error) {
 	return true, nil
@@ -61,6 +65,7 @@ func (*registrationAuditFixture) VerifyEmail(context.Context, string, string, st
 }
 
 func TestRegistrationAuditsOnceAfterTransactionResult(t *testing.T) {
+	pw, _ := credentials.NewPasswords(credentials.PasswordSettings{MemoryKiB: 1024, Time: 1, Threads: 1}, nil)
 	for _, tc := range []struct {
 		name string
 		err  error
@@ -71,11 +76,11 @@ func TestRegistrationAuditsOnceAfterTransactionResult(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := &registrationAuditFixture{result: tc.err}
-			s := Accounts{Store: f, Invitations: f, Profiles: f, Proofs: f, Tx: f, Audit: f}
-			in := api.RegistrationInput{Email: "private@example.test", PasswordHash: "private", VerificationCode: "000001"}
+			s := Accounts{Store: f, Invitations: f, Profiles: f, Proofs: f, Tx: f, Audit: f, Passwords: pw}
+			in := api.RegistrationInput{Email: "private@example.test", Password: "private", VerificationCode: "000001"}
 			r := s.Register(t.Context(), in)
 			if (r.State == api.AccountRegistered) != (tc.err == nil) || f.attempts != 2 || len(f.events) != 1 || f.eventInTransaction {
-				t.Fatal("audit changed the transaction outcome or repeated on retry")
+				t.Fatalf("audit changed outcome state=%v attempts=%d events=%d", r.State, f.attempts, len(f.events))
 			}
 			e := f.events[0]
 			if e.Action.String() != "accounts.register" || e.Outcome != tc.want || e.Actor != (audit.Reference{}) || f.attempted == "" || e.Object != audit.Ref("account", f.attempted) {
@@ -86,7 +91,7 @@ func TestRegistrationAuditsOnceAfterTransactionResult(t *testing.T) {
 }
 
 func TestBusyRegistrationLeavesOneUseProofUntouched(t *testing.T) {
-	p, err := credentials.NewPasswords(credentials.PasswordSettings{MaxInFlight: 1}, nil)
+	p, err := credentials.NewPasswords(credentials.PasswordSettings{MemoryKiB: 1024, Time: 1, Threads: 1, MaxInFlight: 1}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,10 +101,24 @@ func TestBusyRegistrationLeavesOneUseProofUntouched(t *testing.T) {
 	}
 	defer release()
 	f := new(registrationAuditFixture)
-	s := Accounts{Store: f, Invitations: f, Profiles: f, Passwords: p} // A proof or transaction call would panic.
-	r := s.Register(t.Context(), api.RegistrationInput{Email: "known@example.test", Username: "name", PasswordHash: "proof", VerificationCode: "000001"})
+	s := Accounts{Store: f, Invitations: f, Profiles: f, Passwords: p}
+	r := s.Register(t.Context(), api.RegistrationInput{Email: "known@example.test", Username: "name", Password: "proof", VerificationCode: "000001"})
 	if r.State != api.HashReservationFailed || r.Cause == nil || f.attempts != 0 {
 		t.Fatal("busy registration crossed proof boundary")
+	}
+}
+
+func TestRegistrationRejectsOversizePassword(t *testing.T) {
+	f := new(registrationAuditFixture)
+	s := Accounts{Store: f, Invitations: f, Profiles: f}
+	r := s.Register(t.Context(), api.RegistrationInput{
+		Email:            "known@example.test",
+		Username:         "name",
+		Password:         strings.Repeat("x", credentials.MaxPasswordBytes+1),
+		VerificationCode: "000001",
+	})
+	if r.State != api.RegistrationPasswordTooLong || f.attempts != 0 {
+		t.Fatalf("expected RegistrationPasswordTooLong, got %+v", r)
 	}
 }
 
@@ -116,40 +135,18 @@ func (f *records) InsertAccount(_ context.Context, r api.Credentials) error {
 	f.rows = append(f.rows, r)
 	return nil
 }
+
 func TestRegistrationSourcesRemainStableAcrossTransactionAttempts(t *testing.T) {
-	for _, failure := range []bool{false, true} {
-		f := &records{registrationAuditFixture: new(registrationAuditFixture)}
-		var draws []int
-		random := entropy.GenerateFunc(func(alphabet string, n int) (string, error) {
-			draws = append(draws, n)
-			if f.inside || alphabet != "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789" {
-				t.Fatal("randomness moved inside transaction or alphabet changed")
-			}
-			if failure && len(draws) == 3 {
-				return "", errors.New("injected failure")
-			}
-			return strings.Repeat(alphabet[len(draws)-1:len(draws)], n), nil
-		})
-		wall := registrationWall{time.UnixMilli(789)}
-		s := Accounts{Store: f, Invitations: f, Proofs: f, Profiles: f, Tx: f, Random: random, Clock: wall}
-		r := s.Register(t.Context(), api.RegistrationInput{Email: "user@example.test", PasswordHash: "proof", VerificationCode: "000001"})
-		if len(draws) != 3 || draws[0] != 24 || draws[1] != 64 || draws[2] != 64 || (r.State == api.AccountRegistered) == failure {
-			t.Fatal("incorrect account credential generation")
-		}
-		if failure {
-			if f.attempts != 0 || len(f.rows) != 0 || r.State != api.SessionCredentialsFailed || r.Cause == nil {
-				t.Fatal("failed draw reached persistence")
-			}
-			continue
-		}
-		if len(f.rows) != 2 {
-			t.Fatal("did not exercise transaction retry")
-		}
-		for _, row := range f.rows {
-			if row.Created != 789 || row.Edited != 789 || row.PasswordUpdated != 789 || row.UUID != strings.Repeat("A", 24) || row.Token != strings.Repeat("B", 64) || row.Hint != strings.Repeat("C", 64) {
-				t.Fatal("transaction retried with different credentials or wall time")
-			}
-		}
+	pw, _ := credentials.NewPasswords(credentials.PasswordSettings{MemoryKiB: 1024, Time: 1, Threads: 1}, nil)
+	f := &records{registrationAuditFixture: new(registrationAuditFixture)}
+	wall := registrationWall{time.UnixMilli(789)}
+	s := Accounts{Store: f, Invitations: f, Proofs: f, Profiles: f, Tx: f, Clock: wall, Passwords: pw}
+	r := s.Register(t.Context(), api.RegistrationInput{Email: "user@example.test", Password: "proof", VerificationCode: "000001"})
+	if r.State != api.AccountRegistered || len(f.rows) != 2 {
+		t.Fatalf("did not exercise transaction retry: state=%v rows=%d", r.State, len(f.rows))
+	}
+	if f.rows[0].UUID != f.rows[1].UUID || f.rows[0].Token != f.rows[1].Token || f.rows[0].Created != 789 {
+		t.Fatal("transaction retried with different UUIDv7 credentials or wall time")
 	}
 }
 
@@ -174,6 +171,7 @@ func (refusedProof) Error() string          { panic("provider detail must remain
 func (refusedProof) BusinessRejected() bool { return true }
 
 func TestRegistrationKeepsProofCauseAndAuditDecision(t *testing.T) {
+	pw, _ := credentials.NewPasswords(credentials.PasswordSettings{MemoryKiB: 1024, Time: 1, Threads: 1}, nil)
 	databaseErr := errors.New("unavailable")
 	for _, tc := range []struct {
 		name   string
@@ -194,8 +192,8 @@ func TestRegistrationKeepsProofCauseAndAuditDecision(t *testing.T) {
 				cancelProof = cancel
 			}
 			fixture := new(registrationAuditFixture)
-			s := Accounts{Store: fixture, Invitations: fixture, Profiles: fixture, Audit: fixture, Proofs: failingProof{cause: tc.cause, cancel: cancelProof}}
-			r := s.Register(ctx, api.RegistrationInput{Email: "user@example.test", VerificationCode: "000001", PasswordHash: "proof"})
+			s := Accounts{Store: fixture, Invitations: fixture, Profiles: fixture, Audit: fixture, Passwords: pw, Proofs: failingProof{cause: tc.cause, cancel: cancelProof}}
+			r := s.Register(ctx, api.RegistrationInput{Email: "user@example.test", VerificationCode: "000001", Password: "proof"})
 			if r.State != api.RegistrationProofFailed || !errors.Is(r.Cause, tc.cause) || r.UID != nil || r.Token != "" || fixture.attempts != 0 || len(fixture.events) != 1 || fixture.events[0].Outcome != tc.want {
 				t.Fatal("registration published credentials or lost verification / audit classification")
 			}

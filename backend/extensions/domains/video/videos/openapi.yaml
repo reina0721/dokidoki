@@ -1,0 +1,97 @@
+paths:
+  /api/v1/videos:
+    get:
+      tags: [videos]
+      summary: List or search published videos
+      responses:
+        "200":
+          description: Paginated published videos
+    post:
+      tags: [videos]
+      summary: Create a pending video draft bound to a UUIDv7 videoUuid
+      responses:
+        "201":
+          description: Video draft created
+  /api/v1/videos/{videoRef}:
+    get:
+      tags: [videos]
+      summary: Get published video details by videoId, DK1 shortcode, or videoUuid (pure read)
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Video detail
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/videos/{videoRef}/views:
+    post:
+      tags: [videos]
+      summary: Record a video view and browsing history entry
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: View recorded
+  /api/v1/videos/{videoUuid}:
+    delete:
+      tags: [videos]
+      summary: Delete an owned video draft or published video
+      parameters:
+        - name: videoUuid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Video deleted
+  /api/v1/videos/upload-sessions:
+    post:
+      tags: [videos]
+      summary: Create a TUS 1.0.0 resumable video upload session
+      responses:
+        "201":
+          description: Resumable upload grant with Location header
+  /api/v1/videos/cover-upload-sessions:
+    post:
+      tags: [videos]
+      summary: Create a direct upload session for a video cover image
+      responses:
+        "201":
+          description: Direct upload grant
+  /api/v1/admin/videos/pending:
+    get:
+      tags: [videos]
+      summary: List videos pending moderation review (admin)
+      responses:
+        "200":
+          description: Paginated pending drafts
+  /api/v1/admin/videos/{videoUuid}/approve:
+    post:
+      tags: [videos]
+      summary: Approve a pending draft and allocate its sequential videoId and DK1 shortcode (admin)
+      parameters:
+        - name: videoUuid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Video published
+  /api/v1/admin/videos/{videoUuid}:
+    delete:
+      tags: [videos]
+      summary: Archive and delete a video (admin)
+      parameters:
+        - name: videoUuid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Video deleted

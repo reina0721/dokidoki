@@ -14,7 +14,7 @@ type section map[string]string
 func (s section) Lookup(k string) (string, bool) { v, ok := s[k]; return v, ok }
 
 func TestReaderUsesCredentialsIndependentlyOfHostingEnvironment(t *testing.T) {
-	cfg, err := Load(t.Context(), section{"SERVER_ENV": "", "AWS_SECRET_REGION": "eu-west-1", "AWS_SECRET_ACCESS_KEY": "fixture", "AWS_SECRET_ACCESS_SECRET": "test-only"})
+	cfg, err := Load(t.Context(), section{"SERVER_ENV": "", "SECRET_LOCATION": "eu-west-1", "SECRET_ACCESS_ID": "fixture", "SECRET_ACCESS_KEY": "test-only"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestConfiguredClientUsesSelectedTransport(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"SecretString":"{}"}`)), Request: r}, nil
 	})}
-	cfg, err := Load(t.Context(), section{"AWS_SECRET_REGION": "us-east-1", "AWS_SECRET_ACCESS_KEY": "fixture", "AWS_SECRET_ACCESS_SECRET": "test-only"})
+	cfg, err := Load(t.Context(), section{"SECRET_LOCATION": "us-east-1", "SECRET_ACCESS_ID": "fixture", "SECRET_ACCESS_KEY": "test-only"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,13 +65,12 @@ func TestResourceBindingAndExplicitEmptySecretName(t *testing.T) {
 	}{
 		{nil, "", false},
 		{section{"SECRET_RESOURCE_BINDINGS": `{"selected":" x "}`}, " x ", false},
-		{section{"PREVIOUS_RESOURCE_BINDINGS": `{"selected":""}`, "PREVIOUS_RESOURCE_BINDINGS_FALLBACK": `{"selected":""}`}, "", false},
-		{section{"PREVIOUS_RESOURCE_BINDINGS": `{"selected":""}`, "PREVIOUS_RESOURCE_BINDINGS_FALLBACK": `{"selected":"old"}`}, "", true},
+		{section{"SECRET_RESOURCE_BINDINGS": `{"selected":""}`}, "", false},
 		{section{"SECRET_RESOURCE_BINDINGS": `{"selected":"a","selected":"b"}`}, "", true},
 		{section{"SECRET_RESOURCE_BINDINGS": `{"selected":null}`}, "", true},
 		{section{"SECRET_RESOURCE_BINDINGS": `{}{}`}, "", true},
 	} {
-		cfg, err := LoadSelected(t.Context(), tc.input)
+		cfg, err := Load(t.Context(), tc.input)
 		if (err != nil) != tc.reject || cfg.Resources["selected"] != tc.want {
 			t.Fatal("unexpected resource binding")
 		}

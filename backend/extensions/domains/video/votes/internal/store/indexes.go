@@ -10,15 +10,12 @@ type Indexes interface {
 	EnsureIndexes(context.Context, *mongo.Collection, bool, ...[]string) error
 }
 
-func Ensure(ctx context.Context, db *mongo.Database, indexes Indexes) error {
-	for _, name := range []string{upvotes, downvotes} {
-		coll := db.Collection(name)
-		if err := indexes.EnsureIndexes(ctx, coll, true, []string{"videoId", "UUID"}); err != nil {
+func EnsureVoteIndexes(indexes Indexes) func(context.Context, *mongo.Database) error {
+	return func(ctx context.Context, db *mongo.Database) error {
+		col := db.Collection("video-votes")
+		if err := indexes.EnsureIndexes(ctx, col, true, []string{"videoUuid", "accountId"}); err != nil {
 			return err
 		}
-		if err := indexes.EnsureIndexes(ctx, coll, false, []string{"UUID"}, []string{"videoId"}); err != nil {
-			return err
-		}
+		return indexes.EnsureIndexes(ctx, col, false, []string{"videoUuid", "direction"})
 	}
-	return nil
 }

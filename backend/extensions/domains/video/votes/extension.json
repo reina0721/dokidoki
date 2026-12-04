@@ -9,24 +9,6 @@
   },
   "units": [
     {
-      "id": "domains.votes.summary",
-      "register": "SelectSummary",
-      "requires": [
-        {
-          "name": "votes.read-store",
-          "range": "1.0",
-          "to": "store"
-        }
-      ],
-      "provides": [
-        {
-          "name": "votes.summary",
-          "version": "1.0.0",
-          "from": "result"
-        }
-      ]
-    },
-    {
       "id": "domains.votes.setup",
       "register": "RegisterSetup",
       "contributes": [
@@ -41,11 +23,39 @@
       ]
     },
     {
+      "id": "domains.votes.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Connection"
+        },
+        {
+          "name": "videos.resolver",
+          "range": "1.0",
+          "to": "in.Resolver"
+        }
+      ],
+      "provides": [
+        {
+          "name": "votes.store",
+          "version": "1.0.0",
+          "from": "out.Store"
+        },
+        {
+          "name": "votes.summary",
+          "version": "1.0.0",
+          "from": "out.Summary"
+        }
+      ]
+    },
+    {
       "id": "domains.votes.http",
       "register": "RegisterStoreHTTP",
       "requires": [
         {
-          "name": "votes.write-store",
+          "name": "votes.store",
           "range": "1.0",
           "to": "in.Store"
         },
@@ -55,14 +65,16 @@
           "to": "in.Guard"
         },
         {
-          "name": "sessionguard.cookies",
+          "name": "webpolicy.responder",
           "range": "1.0",
-          "to": "in.Cookies"
+          "to": "in.Responder"
         },
         {
-          "name": "webpolicy.json",
+          "name": "time.clock",
           "range": "1.0",
-          "to": "in.JSON"
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
         }
       ],
       "contributes": [
@@ -70,10 +82,8 @@
           "slot": "transport.http.routes",
           "major": 1,
           "ids": [
-            "POST /video/upvote",
-            "POST /video/downvote",
-            "DELETE /video/upvote/cancel",
-            "DELETE /video/downvote/cancel"
+            "PUT /api/v1/videos/{videoRef}/vote",
+            "DELETE /api/v1/videos/{videoRef}/vote"
           ],
           "to": "in.Routes"
         }
@@ -97,64 +107,6 @@
           "name": "database.connection",
           "range": "1.0",
           "to": "in.Connection"
-        }
-      ]
-    },
-    {
-      "id": "domains.votes.read-store",
-      "register": "BindVoteReader",
-      "requires": [
-        {
-          "name": "database.connection",
-          "range": "1.0",
-          "to": "in.Connection"
-        },
-        {
-          "name": "accounts.subject",
-          "range": "1.0",
-          "to": "in.Accounts"
-        }
-      ],
-      "provides": [
-        {
-          "name": "votes.read-store",
-          "version": "1.0.0",
-          "from": "reader"
-        }
-      ]
-    },
-    {
-      "id": "domains.votes.write-store",
-      "register": "BindVoteWriter",
-      "requires": [
-        {
-          "name": "database.connection",
-          "range": "1.0",
-          "to": "in.Connection"
-        },
-        {
-          "name": "transaction.within",
-          "range": "1.0",
-          "to": "in.Transactions"
-        },
-        {
-          "name": "accounts.session-lock",
-          "range": "1.0",
-          "to": "in.SessionLock"
-        },
-        {
-          "name": "time.clock",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Clock"
-        }
-      ],
-      "provides": [
-        {
-          "name": "votes.write-store",
-          "version": "1.0.0",
-          "from": "writer"
         }
       ]
     }

@@ -2,12 +2,9 @@ package credentials
 
 import (
 	"context"
-	"errors"
-	"strings"
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/security"
@@ -18,6 +15,7 @@ type recoveryFixture struct {
 	Proofs
 	proofErr, writeErr error
 	writes             int
+	revocations        int
 	events             []audit.Event
 }
 
@@ -31,6 +29,10 @@ func (f *recoveryFixture) SetPassword(context.Context, api.Credentials, string, 
 	f.writes++
 	return f.writeErr
 }
+func (f *recoveryFixture) RevokeAllSessions(context.Context, string, string, int64) error {
+	f.revocations++
+	return nil
+}
 func (f *recoveryFixture) Record(_ context.Context, e audit.Event) error {
 	f.events = append(f.events, e)
 	return audit.ErrUnconfirmed
@@ -42,22 +44,24 @@ func (invalidRecovery) Error() string          { panic("formatted private proof"
 func (invalidRecovery) BusinessRejected() bool { return true }
 
 func TestRecoveryAuditAuthenticatesOnlyAfterProof(t *testing.T) {
+	light, _ := NewPasswords(PasswordSettings{MemoryKiB: 1024, Time: 1, Threads: 1}, nil)
 	for _, tc := range []struct {
 		name         string
 		proof, write error
 		want         audit.Outcome
 		writes       int
+		revocations  int
 	}{
-		{"bad proof", invalidRecovery{}, nil, audit.Denied, 0},
-		{"commit uncertain", nil, transaction.ErrCommitUnconfirmed, audit.Unconfirmed, 1},
-		{"confirmed", nil, nil, audit.Succeeded, 1},
+		{"bad proof", invalidRecovery{}, nil, audit.Denied, 0, 0},
+		{"commit uncertain", nil, transaction.ErrCommitUnconfirmed, audit.Unconfirmed, 1, 0},
+		{"confirmed", nil, nil, audit.Succeeded, 1, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := &recoveryFixture{proofErr: tc.proof, writeErr: tc.write}
-			s := Accounts{Store: f, Proofs: f, Audit: f}
+			s := Accounts{Store: f, Proofs: f, Audit: f, Passwords: light}
 			r := s.RecoverPassword(t.Context(), security.PasswordRecovery{Email: "target@example.test", New: "sensitive", Code: "000001"})
-			if f.writes != tc.writes || len(f.events) != 1 || r.Committed() != (tc.want == audit.Succeeded) {
-				t.Fatal("audit changed recovery outcome")
+			if f.writes != tc.writes || f.revocations != tc.revocations || len(f.events) != 1 || r.Committed() != (tc.want == audit.Succeeded) {
+				t.Fatalf("unexpected outcome writes=%d rev=%d events=%d committed=%v", f.writes, f.revocations, len(f.events), r.Committed())
 			}
 			e := f.events[0]
 			wantActor, wantObject := audit.Reference{}, audit.Reference{}
@@ -77,9 +81,11 @@ type interruptedRecovery struct{ *recoveryFixture }
 func (interruptedRecovery) SetPassword(context.Context, api.Credentials, string, string, string, int64) error {
 	panic("write interrupted")
 }
+
 func TestInterruptedPasswordWriteHasNoConfirmedOutcome(t *testing.T) {
+	light, _ := NewPasswords(PasswordSettings{MemoryKiB: 1024, Time: 1, Threads: 1}, nil)
 	f := &recoveryFixture{}
-	s := Accounts{Store: interruptedRecovery{f}, Proofs: f, Audit: f}
+	s := Accounts{Store: interruptedRecovery{f}, Proofs: f, Audit: f, Passwords: light}
 	defer func() {
 		if recover() != "write interrupted" {
 			t.Fatal("original failure did not reach caller")
@@ -90,24 +96,4 @@ func TestInterruptedPasswordWriteHasNoConfirmedOutcome(t *testing.T) {
 		}
 	}()
 	s.RecoverPassword(t.Context(), security.PasswordRecovery{Email: "account@example.test", New: "new-password", Code: "123456"})
-}
-
-func TestRecoverPasswordRejectsFailureBetweenTokenAndHint(t *testing.T) {
-	f := new(recoveryFixture)
-	calls := 0
-	random := entropy.GenerateFunc(func(alphabet string, size int) (string, error) {
-		calls++
-		if alphabet != accountAlphabet || size != 64 {
-			t.Fatal("changed account token alphabet or size")
-		}
-		if calls == 2 {
-			return "", errors.New("private entropy failure")
-		}
-		return strings.Repeat("A", size), nil
-	})
-	s := Accounts{Store: f, Proofs: f, Audit: f, Random: random}
-	r := s.RecoverPassword(t.Context(), security.PasswordRecovery{Email: "account@example.test", New: "replacement", Code: "123456"})
-	if r.Code != security.RecoveryWriteFailed || r.Cause == nil || calls != 2 || f.writes != 0 || len(f.events) != 1 || f.events[0].Outcome != audit.Failed {
-		t.Fatal("partially generated credentials reached storage or the response")
-	}
 }

@@ -6,6 +6,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/locales"
+	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/responder"
 	"github.com/rs/cors"
 )
 
@@ -49,12 +52,12 @@ func CORS(cfg Settings) func(http.Handler) http.Handler {
 			}
 			if preflight && origin != "" {
 				if h.Get("Access-Control-Allow-Origin") == "" {
-					http.Error(w, "Forbidden", http.StatusForbidden)
+					transport.WriteError(responder.New(), w, r, locales.Catalog(), http.StatusForbidden, "http.forbidden", nil)
 					return
 				}
 				h.Add("Vary", "Access-Control-Request-Method")
 				h.Add("Vary", "Access-Control-Request-Headers")
-				h.Set("Access-Control-Allow-Methods", "GET, HEAD, POST, DELETE, OPTIONS")
+				h.Set("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS")
 				if requested := r.Header.Get("Access-Control-Request-Headers"); requested != "" {
 					h.Set("Access-Control-Allow-Headers", requested)
 				}

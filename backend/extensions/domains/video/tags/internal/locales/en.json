@@ -1,0 +1,9 @@
+{
+  "tags.invalid_input": "Invalid tag parameters.",
+  "tags.invalid_locale": "Tag locale must be a valid BCP-47 language tag.",
+  "tags.invalid_id": "Tag ID must be a positive integer.",
+  "tags.invalid_pagination": "Invalid pagination parameters.",
+  "tags.duplicate_name": "A tag with this primary name already exists.",
+  "tags.not_found": "Tag not found.",
+  "tags.service_unavailable": "Tags service is temporarily unavailable."
+}

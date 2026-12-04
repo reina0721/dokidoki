@@ -7,7 +7,7 @@ import (
 )
 
 func TestBuildAndRuntimeEnvironmentsIsolatePrivateConfiguration(t *testing.T) {
-	t.Setenv("SMTP_PASSWORD", "private.fixture")
+	t.Setenv("MAIL_DELIVERY_PASSWORD", "private.fixture")
 	t.Setenv("GOPROXY", "https://actor:private.fixture@localhost/mod")
 	t.Setenv("HTTPS_PROXY", "https://localhost/proxy?key=private.fixture")
 	build, run := BuildEnv(), RuntimeEnv()

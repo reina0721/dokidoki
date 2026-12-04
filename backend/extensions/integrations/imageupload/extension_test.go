@@ -21,7 +21,7 @@ func (s *section) Lookup(key string) (string, bool) {
 	return value, ok
 }
 func TestSettingsRemainScopedAndUntrimmed(t *testing.T) {
-	keys := []string{"CF_IMAGES_ENDPOINT_URL", "CF_IMAGES_TOKEN", "IMAGE_SIGNING_DEPENDENCY_POLICY", "DEPENDENCY_CFIMAGES_POLICY"}
+	keys := []string{"IMAGE_UPLOAD_ENDPOINT", "IMAGE_UPLOAD_BEARER_TOKEN", "IMAGE_SIGNING_DEPENDENCY_POLICY"}
 	for _, v := range []map[string]string{nil, {keys[0]: "https://stream.test"}, {keys[1]: " "}, {keys[0]: "  endpoint ", keys[1]: "  token "}} {
 		s := &section{values: v}
 		cfg, err := imageupload.Load(t.Context(), s)

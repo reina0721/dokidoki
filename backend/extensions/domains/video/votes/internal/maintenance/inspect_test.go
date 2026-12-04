@@ -8,5 +8,5 @@ import (
 
 func TestInspectionOwnsItsIndexPlan(t *testing.T) {
 	probe := new(mongotest.IndexProbe)
-	probe.Check(t, inspection(probe), "votes", "votes.up-identity", "video-upvotes", true, false, "videoId", "UUID")
+	probe.Check(t, inspection(probe), "votes", "votes.identity", "video-votes", true, false, "videoUuid", "accountId")
 }

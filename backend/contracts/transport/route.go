@@ -9,10 +9,22 @@ import (
 type Route struct {
 	ID, Method, Path              string
 	OperationOwner, OperationName string
+	Permission                    string
 	Handle                        http.Handler
 }
 
 type Routes interface{ AddRoute(Route) error }
+
+// FallbackErrorHandler handles router-level 404/405/501 responses when an
+// HTTP policy provider (such as platform/webpolicy) is selected in the profile.
+type FallbackErrorHandler struct {
+	ID     string
+	Handle func(w http.ResponseWriter, r *http.Request, status int, allowed []string)
+}
+
+type FallbackErrorHandlers interface {
+	AddErrorHandler(FallbackErrorHandler) error
+}
 
 type cookieMutationKey struct{}
 

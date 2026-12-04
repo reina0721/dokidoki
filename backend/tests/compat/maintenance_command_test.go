@@ -65,12 +65,12 @@ func TestDataMaintenanceCommandUsesOnlySelectedDatabaseWork(t *testing.T) {
 		defer cancel()
 		cmd := exec.CommandContext(ctx, binary)
 		cmd.Dir = work
-		cmd.Env = append(testcheckout.RuntimeEnv(), "MONGODB_URI="+replica.CredentialURI(dbName, actor, secret), "MONGODB_NAME="+dbName)
+		cmd.Env = append(testcheckout.RuntimeEnv(), "DATABASE_URI="+replica.CredentialURI(dbName, actor, secret), "DATABASE_NAME="+dbName)
 		if mode != "" {
-			cmd.Env = append(cmd.Env, "MONGO_MAINTENANCE_MODE="+mode)
+			cmd.Env = append(cmd.Env, "MAINTENANCE_MODE="+mode)
 		}
 		if target != "" {
-			cmd.Env = append(cmd.Env, "MONGO_MAINTENANCE_REPAIR="+target)
+			cmd.Env = append(cmd.Env, "MAINTENANCE_REPAIR="+target)
 		}
 		var out, diagnostics bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &out, &diagnostics

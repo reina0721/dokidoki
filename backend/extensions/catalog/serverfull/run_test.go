@@ -2,6 +2,7 @@ package serverfull
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"math"
@@ -14,11 +15,11 @@ import (
 func TestCommandReportsOneSafeConfigurationFailure(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("SERVER_TLS_MODE", "proxy")
-	t.Setenv("MONGODB_URI", "mongodb://127.0.0.1:1")
-	t.Setenv("MONGODB_NAME", "unopened")
+	t.Setenv("DATABASE_URI", "mongodb://127.0.0.1:1")
+	t.Setenv("DATABASE_NAME", "unopened")
 	for _, tc := range []struct{ field, owner string }{
 		{"LOG_LEVEL", "system.telemetry.logger"},
-		{"VERIFICATION_MAIL_EXPIRY_COPY", "domains.verification.mail"},
+		{"ACCOUNTS_PASSWORD_TIME", "domains.accounts.passwords"},
 	} {
 		t.Run(tc.field, func(t *testing.T) {
 			t.Setenv(tc.field, "secret-diagnostic-sentinel")
@@ -65,12 +66,21 @@ func TestFullStartupUsesConfiguredPreparationWindow(t *testing.T) {
 		want    time.Duration
 	}{{"", 39 * time.Second}, {"600ms", 16800 * time.Millisecond}, {time.Duration(math.MaxInt64 / 3).String(), time.Duration(math.MaxInt64)}} {
 		c := Catalog()
-		plan, err := assemble.Build(t.Context(), c, Select(c, map[string]string{"MONGODB_URI": "mongodb://127.0.0.1:1", "MONGODB_NAME": "test", "MONGODB_TIMEOUT": tc.setting, "SERVER_TLS_MODE": "proxy"}))
+		values := map[string]string{"DATABASE_URI": "mongodb://127.0.0.1:1", "DATABASE_NAME": "test", "DATABASE_TIMEOUT": tc.setting, "SERVER_TLS_MODE": "proxy"}
+		plan, err := assemble.Build(t.Context(), c, func(_ context.Context, keys []string) (map[string]string, error) {
+			out := make(map[string]string, len(keys))
+			for _, k := range keys {
+				if v, ok := values[k]; ok {
+					out[k] = v
+				}
+			}
+			return out, nil
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if got := startupTimeout(plan); got != tc.want {
-			t.Errorf("MONGODB_TIMEOUT=%q gave startup window %v, want %v", tc.setting, got, tc.want)
+			t.Errorf("DATABASE_TIMEOUT=%q gave startup window %v, want %v", tc.setting, got, tc.want)
 		}
 	}
 }

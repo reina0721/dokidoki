@@ -101,11 +101,11 @@ func TestCollectorDecodesLocalAndPropagatedSpans(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	server, outbound, smtp := spans["http.server"], spans["http.client"], spans["smtp.send"]
-	if len(spans) != 3 || server.ParentID != nil || outbound.ParentID == nil || smtp.ParentID == nil ||
-		*outbound.ParentID != server.ID || *smtp.ParentID != outbound.ID || server.TraceID != outbound.TraceID ||
-		server.TraceID != smtp.TraceID || server.TraceID.String() != want.TraceLink || smtp.ID == outbound.ID ||
-		smtp.Tags["error"] != "true" || len(smtp.Tags) != 1 || len(server.Tags) != 0 {
+	server, outbound, mail := spans["http.server"], spans["http.client"], spans["mail.delivery"]
+	if len(spans) != 3 || server.ParentID != nil || outbound.ParentID == nil || mail.ParentID == nil ||
+		*outbound.ParentID != server.ID || *mail.ParentID != outbound.ID || server.TraceID != outbound.TraceID ||
+		server.TraceID != mail.TraceID || server.TraceID.String() != want.TraceLink || mail.ID == outbound.ID ||
+		mail.Tags["error"] != "true" || len(mail.Tags) != 1 || len(server.Tags) != 0 {
 		t.Fatal("collector did not receive the three expected causally linked spans")
 	}
 }

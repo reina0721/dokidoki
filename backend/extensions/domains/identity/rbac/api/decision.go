@@ -2,12 +2,10 @@ package api
 
 import (
 	"context"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 )
 
-type Subject = struct {
-	UUID string
-	UID  *int64
-}
 type Permission interface {
-	AllowedPath(context.Context, Subject, string) (bool, error)
+	AllowedPermission(context.Context, access.Principal, string) (bool, error)
 }

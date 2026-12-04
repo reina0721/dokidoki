@@ -9,8 +9,43 @@
   },
   "units": [
     {
-      "id": "domains.danmaku.read",
-      "register": "BindPage",
+      "id": "domains.danmaku.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "danmaku"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.danmaku.index-inspections",
+      "register": "RegisterIndexInspections",
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "danmaku"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Connection"
+        }
+      ]
+    },
+    {
+      "id": "domains.danmaku.store",
+      "register": "BindStore",
       "requires": [
         {
           "name": "database.connection",
@@ -18,14 +53,28 @@
           "to": "in.Connection"
         },
         {
+          "name": "videos.resolver",
+          "range": "1.0",
+          "to": "in.Resolver"
+        },
+        {
           "name": "blocking.content-policy",
           "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
           "to": "in.Blocking"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Relations"
         }
       ],
       "provides": [
         {
-          "name": "danmaku.list",
+          "name": "danmaku.store",
           "version": "1.0.0",
           "from": "result"
         }
@@ -36,34 +85,9 @@
       "register": "RegisterStoreHTTP",
       "requires": [
         {
-          "name": "danmaku.write-store",
+          "name": "danmaku.store",
           "range": "1.0",
           "to": "in.Store"
-        },
-        {
-          "name": "danmaku.list",
-          "range": "1.0",
-          "to": "in.Page"
-        },
-        {
-          "name": "accounts.subject",
-          "range": "1.0",
-          "to": "in.Accounts"
-        },
-        {
-          "name": "videos.posting-author",
-          "range": "1.0",
-          "to": "in.PostingAuthor"
-        },
-        {
-          "name": "blocking.relations",
-          "range": "1.0",
-          "to": "in.Blocking"
-        },
-        {
-          "name": "validation.dto",
-          "range": "1.0",
-          "to": "in.Validation"
         },
         {
           "name": "sessionguard.decisions",
@@ -71,14 +95,16 @@
           "to": "in.Guard"
         },
         {
-          "name": "sessionguard.cookies",
+          "name": "webpolicy.responder",
           "range": "1.0",
-          "to": "in.Cookies"
+          "to": "in.Responder"
         },
         {
-          "name": "webpolicy.json",
+          "name": "time.clock",
           "range": "1.0",
-          "to": "in.JSON"
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
         }
       ],
       "contributes": [
@@ -86,35 +112,10 @@
           "slot": "transport.http.routes",
           "major": 1,
           "ids": [
-            "POST /video/danmaku/emit",
-            "GET /video/danmaku"
+            "GET /api/v1/videos/{videoRef}/danmaku",
+            "POST /api/v1/videos/{videoRef}/danmaku"
           ],
           "to": "in.Routes"
-        }
-      ]
-    },
-    {
-      "id": "domains.danmaku.write-store",
-      "register": "BindStore",
-      "requires": [
-        {
-          "name": "database.connection",
-          "range": "1.0",
-          "to": "in.Connection"
-        },
-        {
-          "name": "time.clock",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Clock"
-        }
-      ],
-      "provides": [
-        {
-          "name": "danmaku.write-store",
-          "version": "1.0.0",
-          "from": "store"
         }
       ]
     }

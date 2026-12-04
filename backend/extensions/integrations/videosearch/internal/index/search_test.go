@@ -17,7 +17,7 @@ func TestSearchReadsOnlyOrderedVideoIDs(t *testing.T) {
 		want           []int64
 		fails          bool
 	}{
-		{"missing and repeated hits", `{"hits":{"hits":[{"_source":{"kvid":8}},{},{"_source":{"kvid":0}},{"_source":{"kvid":8}}]}}`, []int64{8, 0}, false},
+		{"missing and repeated hits", `{"hits":{"hits":[{"_source":{"videoId":8}},{},{"_source":{"videoId":0}},{"_source":{"videoId":8}}]}}`, []int64{8, 0}, false},
 		{"no hits", `{"hits":{"hits":[]}}`, []int64{}, false},
 		{"upstream timeout", `{"timed_out":true,"hits":{"hits":[]}}`, nil, true},
 		{"missing hit container", `{}`, nil, true},
@@ -34,7 +34,17 @@ func TestSearchReadsOnlyOrderedVideoIDs(t *testing.T) {
 					t.Error(err)
 					return
 				}
-				want := map[string]any{"_source": []any{"kvid"}, "query": map[string]any{"query_string": map[string]any{"query": "星"}}}
+				want := map[string]any{
+					"_source": []any{"videoId"},
+					"size":    float64(200),
+					"query": map[string]any{
+						"simple_query_string": map[string]any{
+							"query":            "星",
+							"fields":           []any{"title^3", "videoTagList^2", "description"},
+							"default_operator": "and",
+						},
+					},
+				}
 				if !reflect.DeepEqual(query, want) {
 					t.Errorf("query = %#v", query)
 				}

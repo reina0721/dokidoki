@@ -3,7 +3,6 @@ package serverfull
 import (
 	"context"
 	"errors"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/deployment"
 	"io"
 	"log/slog"
 	"math"
@@ -24,19 +23,10 @@ func RunWithDiagnostics(ctx context.Context, diagnostics io.Writer) (err error) 
 	phase := "assemble"
 	defer func() {
 		if err != nil && diagnostics != nil {
-			reportFailure(deployment.TerminalDiagnostics(diagnostics), phase, err)
+			reportFailure(diagnostics, phase, err)
 		}
 	}()
-	c := Catalog()
-	if install := c.NewBindings; install != nil {
-		c.NewBindings = func(actual *assemble.Catalog) {
-			install(actual)
-			if actual.Source != nil {
-				actual.Source = Configuration(*actual, actual.Source)
-			}
-		}
-	}
-	plan, err := assemble.Build(ctx, c, nil)
+	plan, err := assemble.Build(ctx, Catalog(), nil)
 	if err != nil {
 		return err
 	}

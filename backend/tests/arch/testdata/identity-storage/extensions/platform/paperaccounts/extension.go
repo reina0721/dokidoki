@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts"
 	account "github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
@@ -36,7 +37,10 @@ type grants struct {
 	account.Subjects
 }
 
-func (grants) Protect(_ bool, _ func(http.ResponseWriter), _ func(http.ResponseWriter, *http.Request, invitations.Subject) (func(), bool)) http.HandlerFunc {
+func (grants) RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return http.NotFound
+}
+func (grants) RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return http.NotFound
 }
 
@@ -110,6 +114,10 @@ func (s *store) InsertAccount(ctx context.Context, record account.Credentials) e
 	p.UUID = record.UUID
 	p.Token = record.Token
 	return nil
+}
+func (s *store) CreateSession(ctx context.Context, _ string, _ int64, _, _ string, _, _ int64) (string, error) {
+	_ = s.tx(ctx)
+	return "paper-session", nil
 }
 func (s *store) EmailExists(ctx context.Context, email string) (bool, error) {
 	return s.data.Email == email, ctx.Err()

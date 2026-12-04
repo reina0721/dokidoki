@@ -1,0 +1,5 @@
+{
+  "feed.invalid_pagination": "分页参数不合法。",
+  "feed.group_not_found": "未找到该动态分组。",
+  "feed.service_unavailable": "动态流服务暂不可用。"
+}

@@ -1,0 +1,71 @@
+paths:
+  /api/v1/videos/{videoRef}/comments:
+    get:
+      tags: [comments]
+      summary: List paginated comments for a video ordered by immutable floor or creation time
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Paginated comments
+    post:
+      tags: [comments]
+      summary: Post a new comment and allocate an immutable monotonic floor
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201":
+          description: Comment created
+  /api/v1/comments/{commentId}:
+    delete:
+      tags: [comments]
+      summary: Delete an owned comment
+      parameters:
+        - name: commentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Comment deleted
+  /api/v1/admin/comments/{commentId}:
+    delete:
+      tags: [comments]
+      summary: Delete a comment (admin)
+      parameters:
+        - name: commentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Comment deleted
+  /api/v1/comments/{commentId}/vote:
+    put:
+      tags: [comments]
+      summary: Vote on a comment (idempotent)
+      parameters:
+        - name: commentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Updated vote counts
+    delete:
+      tags: [comments]
+      summary: Remove current user's vote on a comment
+      parameters:
+        - name: commentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Vote removed

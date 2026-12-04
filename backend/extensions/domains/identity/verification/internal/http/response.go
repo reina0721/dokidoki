@@ -1,162 +1,149 @@
 package factorhttp
 
 import (
-	"context"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/action"
-	"strings"
+	"net/http"
+	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/action"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/locales"
 )
 
-// Report records the disposition selected by the completed verification use case.
-func Report(ctx context.Context, success bool, outcome transport.Result) {
-	if success {
-		outcome = transport.Succeeded
-	}
-	transport.ReportResult(ctx, outcome)
+type TwoFactorStatusData struct {
+	Enabled   bool   `json:"enabled"`
+	Method    string `json:"method"`
+	CreatedAt string `json:"createdAt,omitempty"`
 }
 
-type FactorResponse struct {
-	Success      bool          `json:"success"`
-	Message      string        `json:"message"`
-	IsExists     *bool         `json:"isExists,omitempty"`
-	ExistingType string        `json:"existsAuthenticatorType,omitempty"`
-	Have2FA      *bool         `json:"have2FA,omitempty"`
-	Type         string        `json:"type,omitempty"`
-	Created      *int64        `json:"totpCreationDateTime,omitempty"`
-	Result       *FactorResult `json:"result,omitempty"`
-}
-type FactorResult struct {
-	OTPAuth    string   `json:"otpAuth,omitempty"`
-	Backup     []string `json:"backupCode,omitempty"`
-	Recovery   string   `json:"recoveryCode,omitempty"`
-	Email      string   `json:"email,omitempty"`
-	EmailLower string   `json:"emailLowerCase,omitempty"`
-}
-type SendCodeResponse struct {
-	Success     bool   `json:"success"`
-	Message     string `json:"message"`
-	Other       *bool  `json:"isUsingOtherVerificationMethodOtherThanEmail,omitempty"`
-	Cooling     bool   `json:"isCoolingDown"`
-	MaxSends    bool   `json:"isMaxDailyCreateAttempts"`
-	MaxAttempts bool   `json:"isMaxDailyVerifierAttempts"`
+type TOTPProvisionData struct {
+	OTPAuth string `json:"otpAuth"`
 }
 
-func factorReply(ctx context.Context, d action.Factor, totp, create bool) FactorResponse {
-	label, remove := "Email", "用户删除 Email 2FA"
-	if totp {
-		label, remove = "TOTP", "已登录用户通过密码和 TOTP 验证码删除身份验证器"
+type TOTPConfirmedData struct {
+	BackupCodes  []string `json:"backupCodes"`
+	RecoveryCode string   `json:"recoveryCode"`
+}
+
+type Email2FAEnabledData struct {
+	Email string `json:"email"`
+}
+
+type TwoFactorDisabledData struct {
+	Disabled bool `json:"disabled"`
+}
+
+type VerificationCodeSentData struct {
+	Sent             bool `json:"sent"`
+	ExpiresInSeconds int  `json:"expiresInSeconds,omitempty"`
+}
+
+func writeError(resp transport.Responder, w http.ResponseWriter, r *http.Request, status int, code string) {
+	w.Header().Set("Cache-Control", "no-store")
+	transport.WriteError(resp, w, r, locales.Catalog(), status, code, nil)
+}
+
+func writeState(resp transport.Responder, w http.ResponseWriter, r *http.Request, state api.FactorState) {
+	w.Header().Set("Cache-Control", "no-store")
+	switch state.Condition {
+	case api.FactorDisabled:
+		resp.OK(w, r, TwoFactorStatusData{Enabled: false, Method: "none"})
+	case api.FactorEmailEnabled:
+		resp.OK(w, r, TwoFactorStatusData{Enabled: true, Method: "email"})
+	case api.FactorTOTPEnabled:
+		data := TwoFactorStatusData{Enabled: true, Method: "totp"}
+		if state.Created != nil && *state.Created > 0 {
+			data.CreatedAt = time.UnixMilli(*state.Created).UTC().Format(time.RFC3339)
+		}
+		resp.OK(w, r, data)
+	case api.FactorEmailRequired:
+		writeError(resp, w, r, http.StatusUnprocessableEntity, "verification.invalid_input")
+	case api.FactorAccountUnavailable, api.FactorSessionUnavailable:
+		writeError(resp, w, r, http.StatusNotFound, "verification.account_not_found")
+	default:
+		writeError(resp, w, r, http.StatusServiceUnavailable, "verification.service_unavailable")
 	}
-	r := FactorResponse{Success: d.Applied(), ExistingType: d.ExistingType}
-	if create {
-		r.IsExists = new(d.ExistingType != "")
-	}
-	if d.Data != nil {
-		data := FactorResult(*d.Data)
-		r.Result = &data
-	}
-	switch d.Code {
-	case action.CreateSession:
-		r.Message = "创建 " + label + " 身份验证器失败，非法用户"
-	case action.CreateOriginDenied:
-		r.Message = "创建 " + label + " 身份验证器失败，非法用户"
-	case action.AlreadyEnabled:
-		r.Message = "创建 " + label + " 身份验证器失败，已开启 " + strings.ToUpper(d.ExistingType) + " 2FA"
-	case action.DeviceLookupFailed:
-		r.Message = "创建 TOTP 身份验证器失败，验证器唯一检查失败"
-	case action.StoredDeviceEnabled:
-		r.Message = "创建 TOTP 身份验证器失败，数据库中已经存储了一个启用的身份验证器"
-	case action.KeyGenerationFailed:
-		r.Message = "创建 TOTP 身份验证器失败"
-	case action.PendingWriteFailed:
-		r.Message = "创建 TOTP 身份验证器失败，保存数据失败"
-	case action.EmailMissing:
-		r.Message = "创建 Email 2FA 身份验证器失败，未找到邮箱"
-	case action.EmailWriteFailed:
-		r.Message = "创建 Email 2FA 身份验证器失败，保存数据失败"
+}
+
+func writeFactorResult(resp transport.Responder, w http.ResponseWriter, r *http.Request, res action.Factor, createdStatus bool) {
+	w.Header().Set("Cache-Control", "no-store")
+	switch res.Code {
 	case action.Created:
-		r.Message = "创建 " + label + " 身份验证器成功"
-	case action.ConfirmSession:
-		r.Message = "确认绑定 TOTP 设备失败，非法用户"
-	case action.ConfirmOriginDenied:
-		r.Message = "确认绑定 TOTP 设备失败，非法用户"
-	case action.ConfirmInvalid:
-		r.Message = "确认绑定 TOTP 设备失败，验证失败"
-	case action.ConfirmProofFailed:
-		r.Message = "确认绑定 TOTP 设备失败，验证失败"
-	case action.RecoveryGenerationFailed:
-		r.Message = "确认绑定 TOTP 设备失败，验证失败"
-	case action.ConfirmWriteFailed:
-		r.Message = "确认绑定 TOTP 设备失败，更新失败"
+		var data any
+		if res.Data != nil && res.Data.OTPAuth != "" {
+			data = TOTPProvisionData{OTPAuth: res.Data.OTPAuth}
+		} else if res.Data != nil {
+			data = Email2FAEnabledData{Email: res.Data.Email}
+		}
+		if createdStatus {
+			resp.Created(w, r, data)
+		} else {
+			resp.OK(w, r, data)
+		}
 	case action.Confirmed:
-		r.Message = "已绑定 TOTP 设备"
-	case action.DisableInvalid:
-		r.Message = remove + "失败，参数不合法"
-	case action.DisableOriginDenied:
-		r.Message = remove + "失败，参数不合法"
-	case action.DisableSession:
-		r.Message = remove + "失败，用户校验未通过"
+		data := TOTPConfirmedData{}
+		if res.Data != nil {
+			data.BackupCodes = res.Data.Backup
+			data.RecoveryCode = res.Data.Recovery
+		}
+		resp.OK(w, r, data)
+	case action.TOTPDisabled, action.EmailDisabled:
+		resp.OK(w, r, TwoFactorDisabledData{Disabled: true})
+	case action.ConfirmInvalid, action.DisableInvalid:
+		writeError(resp, w, r, http.StatusUnprocessableEntity, "verification.invalid_input")
+	case action.CreateOriginDenied, action.ConfirmOriginDenied, action.DisableOriginDenied:
+		writeError(resp, w, r, http.StatusForbidden, "verification.origin_denied")
+	case action.CreateSession, action.ConfirmSession, action.DisableSession:
+		writeError(resp, w, r, http.StatusNotFound, "verification.account_not_found")
+	case action.AlreadyEnabled, action.StoredDeviceEnabled:
+		writeError(resp, w, r, http.StatusConflict, "verification.factor_already_enabled")
 	case action.FactorMismatch:
-		r.Message = remove + "失败，当前身份验证方式不匹配"
+		writeError(resp, w, r, http.StatusConflict, "verification.factor_not_enabled")
+	case action.EmailMissing:
+		writeError(resp, w, r, http.StatusUnprocessableEntity, "verification.email_missing")
 	case action.PasswordMismatch:
-		r.Message = remove + "失败，密码错误"
-	case action.DisableProofFailed:
-		r.Message = remove + "失败，验证失败或验证码错误"
-	case action.DisableTOTPWriteFailed:
-		r.Message = remove + "失败，删除失败"
-	case action.DisableEmailWriteFailed:
-		r.Message = remove + "失败，关闭失败"
-	case action.TOTPDisabled:
-		r.Message = "删除 TOTP 身份验证器成功"
-	case action.EmailDisabled:
-		r.Message = "用户删除 Email 2FA 成功"
+		if res.Cause != nil {
+			writeError(resp, w, r, http.StatusServiceUnavailable, "verification.service_unavailable")
+			return
+		}
+		writeError(resp, w, r, http.StatusUnauthorized, "verification.invalid_password")
+	case action.ConfirmProofFailed, action.DisableProofFailed:
+		writeError(resp, w, r, http.StatusUnprocessableEntity, "verification.invalid_code")
+	default:
+		writeError(resp, w, r, http.StatusServiceUnavailable, "verification.service_unavailable")
 	}
-	Report(ctx, r.Success, transport.FailureKind(d.Disposition))
-	return r
 }
-func mailReply(ctx context.Context, d action.Delivery, bound bool) SendCodeResponse {
-	prefix := "发送通用邮箱验证码"
-	r := SendCodeResponse{Success: d.Applied(), Cooling: d.Cooling, MaxSends: d.MaxSends, MaxAttempts: d.MaxAttempts}
-	if bound {
-		prefix = "发送通用 2FA 邮箱验证码"
-		r.Other = new(d.Code == action.OtherFactor)
-	}
-	switch d.Code {
-	case action.InvalidSend:
-		r.Message = prefix + "失败，参数不合法"
-	case action.SendOriginDenied:
-		r.Message = prefix + "失败，参数不合法"
-	case action.MailSessionFailed:
-		r.Message = prefix + "失败，用户校验未通过"
-	case action.OtherFactor:
-		r.Message = prefix + "失败，用户使用的非邮箱 2FA"
-	case action.MailAccountIncomplete:
-		r.Message = prefix + "失败，用户邮箱或 2FA 类型不存在"
-	case action.SendBusy:
-		r.Message = prefix + "失败，操作过于频繁，请稍后再试"
-	case action.CodeGenerationFailed:
-		r.Message = prefix + "失败"
-	case action.TemplateFailed:
-		r.Message = prefix + "失败，获取邮件模板失败"
-	case action.MailerMissing:
-		r.Message = prefix + "失败，邮件发送失败"
-	case action.ReservationFailed:
-		r.Message = prefix + "失败，存储验证码失败"
-	case action.AttemptsExceeded:
-		r.Message = prefix + "失败，已达今日验证上限，请明日再试"
-	case action.SendsExceeded:
-		r.Message = prefix + "失败，已达今日创建上限，请明日再试"
-	case action.Cooldown:
-		r.Message = prefix + "失败，操作过于频繁，请稍后再试"
-	case action.InvalidReservation:
-		r.Message = prefix + "失败，存储验证码失败"
-	case action.DeliveryFailed:
-		r.Message = prefix + "失败，邮件发送失败"
-	case action.RestoreFailed:
-		r.Message = prefix + "失败，邮件发送和状态恢复失败"
+
+func writeSendResult(resp transport.Responder, w http.ResponseWriter, r *http.Request, res action.Delivery) {
+	w.Header().Set("Cache-Control", "no-store")
+	switch res.Code {
 	case action.Sent:
-		r.Message = prefix + "成功"
+		resp.OK(w, r, VerificationCodeSentData{Sent: true, ExpiresInSeconds: res.TTLSeconds})
+	case action.InvalidSend:
+		writeError(resp, w, r, http.StatusUnprocessableEntity, "verification.invalid_input")
+	case action.SendOriginDenied:
+		writeError(resp, w, r, http.StatusForbidden, "verification.origin_denied")
+	case action.MailSessionFailed:
+		writeError(resp, w, r, http.StatusNotFound, "verification.account_not_found")
+	case action.OtherFactor:
+		writeError(resp, w, r, http.StatusConflict, "verification.other_factor_active")
+	case action.MailAccountIncomplete:
+		writeError(resp, w, r, http.StatusUnprocessableEntity, "verification.email_missing")
+	case action.SendBusy:
+		writeError(resp, w, r, http.StatusTooManyRequests, "verification.rate_limited")
+	case action.Cooldown:
+		retry := res.CooldownSeconds
+		if retry <= 0 {
+			retry = 60
+		}
+		transport.WriteRetryAfterError(resp, w, r, locales.Catalog(), http.StatusTooManyRequests, retry, "verification.cooldown_active", nil)
+	case action.SendsExceeded:
+		writeError(resp, w, r, http.StatusTooManyRequests, "verification.daily_send_limit")
+	case action.AttemptsExceeded:
+		writeError(resp, w, r, http.StatusTooManyRequests, "verification.daily_verify_limit")
+	case action.DeliveryFailed, action.RestoreFailed:
+		writeError(resp, w, r, http.StatusServiceUnavailable, "verification.delivery_failed")
+	default:
+		writeError(resp, w, r, http.StatusServiceUnavailable, "verification.service_unavailable")
 	}
-	Report(ctx, r.Success, transport.FailureKind(d.Disposition))
-	return r
 }

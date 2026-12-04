@@ -494,6 +494,9 @@ func (f *archiveFixture) finish() {
 }
 
 func TestExternalArchiveConsumption(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping external cold-build archive test in -short (L1) mode")
+	}
 	root := projectRoot(t)
 	// Pin the tested modules, adapter and generator together. Every scenario
 	// consumes its own copy; another checkout or edit cannot alter a live test.

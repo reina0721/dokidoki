@@ -34,7 +34,7 @@ func NewWithGate(s Settings, borrowed *http.Client, gate dependency.Gate) *Image
 	}
 	bound, err := transport.SameOriginClient(borrowed, s.Endpoint)
 	if err != nil {
-		adapter.configErr = &config.FieldError{Field: "CF_IMAGES_ENDPOINT_URL"}
+		adapter.configErr = &config.FieldError{Field: "IMAGE_UPLOAD_ENDPOINT"}
 		return adapter
 	}
 	adapter.http = resty.NewWithClient(bound)

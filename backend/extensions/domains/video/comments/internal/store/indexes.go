@@ -7,26 +7,21 @@ import (
 )
 
 type Indexes interface {
-	EnsureUniqueFields(context.Context, *mongo.Collection, ...string) error
+	EnsureIndexes(context.Context, *mongo.Collection, bool, ...[]string) error
 }
 
-func Ensure(ctx context.Context, db *mongo.Database, indexes Indexes) error {
-	for _, name := range []string{"video-comments", "removed-video-comments"} {
-		if err := indexes.EnsureUniqueFields(ctx, db.Collection(name), "commentRoute"); err != nil {
+func EnsureCommentIndexes(indexes Indexes) func(context.Context, *mongo.Database) error {
+	return func(ctx context.Context, db *mongo.Database) error {
+		comments := db.Collection("video-comments")
+		if err := indexes.EnsureIndexes(ctx, comments, true, []string{"commentId"}, []string{"videoUuid", "floor"}); err != nil {
 			return err
 		}
-	}
-	if readIndexes, ok := indexes.(interface {
-		EnsureReadIndex(context.Context, *mongo.Collection, ...string) error
-	}); ok {
-		if err := readIndexes.EnsureReadIndex(ctx, db.Collection("video-comments"), "videoId", "commentIndex"); err != nil {
+		if err := indexes.EnsureIndexes(ctx, comments, false, []string{"videoUuid", "createdAt"}); err != nil {
 			return err
 		}
-		for _, name := range []string{"video-comment-upvotes", "video-comment-downvotes"} {
-			if err := readIndexes.EnsureReadIndex(ctx, db.Collection(name), "commentId", "UUID", "invalidFlag"); err != nil {
-				return err
-			}
+		if err := indexes.EnsureIndexes(ctx, db.Collection("removed-video-comments"), true, []string{"commentId"}); err != nil {
+			return err
 		}
+		return indexes.EnsureIndexes(ctx, db.Collection("video-comment-votes"), true, []string{"commentId", "accountId"})
 	}
-	return nil
 }

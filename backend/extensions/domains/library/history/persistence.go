@@ -10,6 +10,9 @@ import (
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 )
 
+type ProfileCards = store.ProfileCards
+type VideoCards = store.VideoCards
+
 type WatchInputs struct {
 	Observer telemetry.Observer
 	Units    spi.UnitSink
@@ -19,7 +22,7 @@ type WatchInputs struct {
 
 type Writers struct {
 	Watch  api.Recorder
-	Merges Merges
+	Merges Writer
 }
 
 func BindWatch(in WatchInputs) (result Writers, err error) {
@@ -38,8 +41,10 @@ func BindWatch(in WatchInputs) (result Writers, err error) {
 type FilterSources struct {
 	Database dbconn.Connection
 	Observer telemetry.Observer
+	Profiles ProfileCards
+	Videos   VideoCards
 }
 
-func BindFilter(in FilterSources) (query Filtering, err error) {
-	return store.NewFilter(in.Database, in.Observer), nil
+func BindFilter(in FilterSources) (query Reader, err error) {
+	return store.NewFilter(in.Database, in.Observer, in.Profiles, in.Videos), nil
 }

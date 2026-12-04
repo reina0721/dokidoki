@@ -1,0 +1,7 @@
+{
+  "history.invalid_target": "历史记录目标类型或编号不合法。",
+  "history.invalid_input": "历史记录更新参数不合法。",
+  "history.invalid_pagination": "分页参数不合法。",
+  "history.rate_limited": "操作过于频繁，请稍后再试。",
+  "history.service_unavailable": "浏览历史服务暂不可用。"
+}

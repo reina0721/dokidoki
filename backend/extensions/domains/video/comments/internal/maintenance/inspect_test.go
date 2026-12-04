@@ -8,5 +8,5 @@ import (
 
 func TestInspectionOwnsItsIndexPlan(t *testing.T) {
 	probe := new(mongotest.IndexProbe)
-	probe.Check(t, inspection(probe), "comments", "comments.archive-route", "removed-video-comments", true, false, "commentRoute")
+	probe.Check(t, inspection(probe), "comments", "comments.floor", "video-comments", true, false, "videoUuid", "floor")
 }

@@ -1,0 +1,149 @@
+paths:
+  /api/v1/me:
+    get:
+      operationId: getMe
+      summary: Get the authenticated user's account summary, profile, and settings
+      tags: [identity, profiles]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Authenticated user aggregate view
+  /api/v1/me/profile:
+    patch:
+      operationId: updateMyProfile
+      summary: Partially update the authenticated user's profile
+      tags: [identity, profiles]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Profile updated
+  /api/v1/me/settings:
+    get:
+      operationId: getMySettings
+      summary: Get the authenticated user's preferences and privacy settings
+      tags: [identity, profiles]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: User settings
+    patch:
+      operationId: updateMySettings
+      summary: Partially update user preferences (locale, timezone, unitSystem, reducedMotion, privacy)
+      tags: [identity, profiles]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Settings updated
+  /api/v1/users/{uid}:
+    get:
+      operationId: getPublicUserProfile
+      summary: Get a user's public profile by UID
+      tags: [identity, profiles]
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Public user profile
+  /api/v1/users/availability:
+    get:
+      operationId: checkUsernameAvailability
+      summary: Check whether a username is valid and available
+      tags: [identity, profiles]
+      parameters:
+        - name: username
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Username availability status
+  /api/v1/admin/users:
+    get:
+      operationId: adminListUsers
+      summary: List user profiles for moderation with match-before-pagination
+      tags: [identity, profiles, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Paginated user moderation records
+  /api/v1/admin/users/blocked:
+    get:
+      operationId: adminListBlockedUsers
+      summary: List users with blocked role
+      tags: [identity, profiles, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Paginated blocked user list
+  /api/v1/admin/users/{uid}/profile:
+    patch:
+      operationId: adminEditUserProfile
+      summary: Edit a user's profile fields as a moderator
+      tags: [identity, profiles, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Profile updated
+  /api/v1/admin/users/{uid}/profile/approve:
+    post:
+      operationId: adminApproveUserProfile
+      summary: Mark a user's profile changes as approved
+      tags: [identity, profiles, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Profile approved
+  /api/v1/admin/users/{uid}/profile/clear:
+    post:
+      operationId: adminClearUserProfile
+      summary: Clear violating profile fields (nickname, signature, avatar, banner)
+      tags: [identity, profiles, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Profile fields cleared

@@ -1,0 +1,104 @@
+paths:
+  /api/v1/me/feed-groups:
+    get:
+      tags: [feedgroups]
+      summary: List current user's feed groups
+      responses:
+        "200":
+          description: Paginated feed groups
+    post:
+      tags: [feedgroups]
+      summary: Create a feed group
+      responses:
+        "201":
+          description: Feed group created
+  /api/v1/me/feed-groups/{groupId}:
+    patch:
+      tags: [feedgroups]
+      summary: Update a feed group
+      parameters:
+        - name: groupId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Feed group updated
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [feedgroups]
+      summary: Delete a feed group
+      parameters:
+        - name: groupId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Feed group deleted
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/feed-groups/{groupId}/members:
+    post:
+      tags: [feedgroups]
+      summary: Add members to a feed group
+      parameters:
+        - name: groupId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Updated feed group
+  /api/v1/me/feed-groups/{groupId}/members/{uid}:
+    delete:
+      tags: [feedgroups]
+      summary: Remove a member from a feed group
+      parameters:
+        - name: groupId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "204":
+          description: Member removed
+  /api/v1/feed-groups/cover-upload-sessions:
+    post:
+      tags: [feedgroups]
+      summary: Create a direct upload session for a feed group cover
+      responses:
+        "201":
+          description: Direct upload grant
+  /api/v1/admin/feed-groups/{groupId}/approve:
+    post:
+      tags: [feedgroups]
+      summary: Approve pending feed group review (admin)
+      parameters:
+        - name: groupId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Feed group approved
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/feed-groups/{groupId}:
+    delete:
+      tags: [feedgroups]
+      summary: Delete a feed group (admin)
+      parameters:
+        - name: groupId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Feed group deleted
+        "404":
+          $ref: "#/components/responses/Error"

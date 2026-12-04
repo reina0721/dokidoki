@@ -66,21 +66,20 @@ backend/
 │   │   │   ├── comments/                     视频评论、修订与评论赞踩
 │   │   │   └── danmaku/                      弹幕
 │   │   └── site/                             站点入口与运维
-│   │       ├── greeting/                     站点问候
 │   │       ├── probes/                       健康与就绪探针
-│   │       └── stagingsecrets/               控制台机密读取
+│   │       └── secrets/                      Bearer 专享控制台机密只读
 │   └── integrations/
 │       ├── imageupload/    videoupload/    videosearch/
 │       └── maildelivery/   secretreader/
-├── tests/{arch,compat}/                     架构红线与完整发行对外特征
-├── tools/extcatalog/{main.go,internal/{scan,validate,emit}/}
+├── tests/{arch,compat}/                     架构红线与现代 API/i18n 契约验收
+├── tools/extcatalog/{main.go,openapi.go,internal/{scan,validate,emit}/}
 ├── .cache/                                  依赖、构建、工具与测试临时数据
 └── dist/                                    发布产物
 docs/architecture-upgrade/                   架构与验收专题
 .references/{backend,web,console}/            保留固定提交完整工作树，静态核对
 ```
 
-`extensions/domains/<业务大类>/<扩展名>/` 中的大类仅用于查找源码。每个叶目录在产品 Go 模块内独立持有 `extension.json`、`extension.go` 和实现。完整发行当前选中 40 个叶的 94 个单元，按声明 ID、能力依赖和接收者的贡献顺序装配。[serverfull 选集](../../backend/extensions/catalog/serverfull/profile.json) · [拓扑核对](../../backend/extensions/catalog/serverfull/catalog_test.go)
+`extensions/domains/<业务大类>/<扩展名>/` 中的大类仅用于查找源码。每个叶目录在产品 Go 模块内独立持有 `extension.json`、`extension.go`、`openapi.yaml`、`internal/locales/{en,zh-Hans}.json` 和私有实现。完整发行当前选中 107 个单元（涵盖全部 20 个现代化业务域叶、16 项 `database.setup` 及 `extcatalog openapi` 1:1 契约拼装），按声明 ID、能力依赖和接收者的贡献顺序装配。[serverfull 选集](../../backend/extensions/catalog/serverfull/profile.json) · [拓扑核对](../../backend/extensions/catalog/serverfull/catalog_test.go) · [现代 API 与全量 i18n 演进专题（已完成 Batch 0–7）](modern-api-and-i18n/README.md)
 
 `videos` 的入口只提交声明。读取、管理、上传传输、检索编排和持久化各有私有实现，索引客户端归 `videosearch`。`verification` 持有邮件布局、译文与语言别名，完整发行将其作为 `verification.mail` 资源交给 `platform.expression.renderer`。邮件用例通过 `verification.templates@1` 借用自己的视图。`greeting` 由薄入口、处理函数与特征测试组成。提供者可在本叶 `api/` 发布输出类型；消费叶在本地声明窄接口，由发行生成绑定校验赋值。私有实现放在本叶 `internal/`。
 

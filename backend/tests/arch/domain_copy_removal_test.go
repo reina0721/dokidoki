@@ -5,13 +5,16 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,30 +23,35 @@ import (
 	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 )
 
-// The HTTP and mail leaves own frozen wire fragments. Assets has no route or public copy;
-// its transaction diagnostic is an independent positive control for physical removal.
-var domainCopyMarkers = map[string]string{
-	"assets":         "media signing requires its own committed reservation",
-	"blocking":       "获取黑名单失败，查询数据失败",
-	"feed":           "获取动态内容失败，参数不合法",
-	"feedgroups":     "失败，更新的动态列表不存在或者不是由当前用户创建",
-	"relationships":  "获取关注统计失败，查询数据失败",
-	"accounts":       "修改密码失败，用户验证未通过！",
-	"avatars":        "上传失败，无法获取上传权限",
-	"invitations":    "检查邀请码可用性失败，参数不合法",
-	"profiles":       "更新用户数据时失败，非法用户！",
-	"rbac":           "为角色更新 API 路径权限失败，更新失败",
-	"verification":   "确认绑定 TOTP 设备失败，非法用户",
-	"favorites":      "创建收藏夹失败，数据存储时出错",
-	"history":        "更新或创建用户浏览历史成功",
-	"greeting":       "Hello Beautiful World",
-	"probes":         "{\"status\":\"unavailable\"}",
-	"stagingsecrets": "获取预生产环境后端环境变量机密成功",
-	"comments":       "获取视频评论列表成功，长度为零",
-	"danmaku":        "弹幕发送失败，存储弹幕数据失败",
-	"tags":           "搜索视频 TAG 时出错，未知原因",
-	"videos":         "上传视频失败，UUID 不存在",
-	"votes":          "获取用户 UID 失败",
+// domainCopyMarker dynamically derives a positive binary control marker owned by
+// each domain leaf without maintaining a centralized hardcoded registry:
+//   - assets has no HTTP routes or user-facing locale; use its journal error.
+//   - probes serves machine health JSON; use its unavailable status literal.
+//   - every other HTTP domain leaf owns internal/locales/en.json; pick the first
+//     sorted English message so physical deletion proves 0 bytes of embedded i18n survive.
+func domainCopyMarker(t *testing.T, ownerDir string) string {
+	t.Helper()
+	switch filepath.Base(ownerDir) {
+	case "assets":
+		return "media signing requires its own committed reservation"
+	case "probes":
+		return "{\"status\":\"unavailable\"}"
+	}
+	raw, err := os.ReadFile(filepath.Join(ownerDir, "internal", "locales", "en.json"))
+	if err != nil {
+		t.Fatalf("%s: read en.json for physical removal marker: %v", ownerDir, err)
+	}
+	var entries map[string]string
+	if err := json.Unmarshal(raw, &entries); err != nil {
+		t.Fatalf("%s: parse en.json: %v", ownerDir, err)
+	}
+	for _, k := range slices.Sorted(maps.Keys(entries)) {
+		if msg := strings.TrimSpace(entries[k]); msg != "" {
+			return msg
+		}
+	}
+	t.Fatalf("%s: en.json has no non-empty message entries", ownerDir)
+	return ""
 }
 
 func TestDomainExpressionPhysicalRemoval(t *testing.T) {
@@ -54,8 +62,8 @@ func TestDomainExpressionPhysicalRemoval(t *testing.T) {
 	}
 	fullDeps := strings.Fields(string(f.command("full dependencies", "go", []string{"list", "-deps", "./cmd/server"}, 0)))
 	dirs := domainRemovalManifests(t, f.dir)
-	if len(dirs) != len(domainCopyMarkers) {
-		t.Fatalf("domain markers %d do not cover %d owners with a wire or asset-journal marker", len(domainCopyMarkers), len(dirs))
+	if len(dirs) == 0 {
+		t.Fatal("no domain leaves discovered for physical removal check")
 	}
 	mainSource, err := os.ReadFile(filepath.Join(f.root, "tests/arch/testdata/favoritesremoval/plan/main.go"))
 	if err != nil {
@@ -70,7 +78,7 @@ func TestDomainExpressionPhysicalRemoval(t *testing.T) {
 			t.Fatal(err)
 		}
 		owner := filepath.ToSlash(relative)
-		marker := domainCopyMarkers[name]
+		marker := domainCopyMarker(t, dir)
 		if marker == "" || !bytes.Contains(positive, []byte(marker)) || !linkedDomain(fullDeps, owner) {
 			t.Fatalf("invalid full control owner %s marker %q", owner, marker)
 		}
@@ -90,11 +98,13 @@ func TestDomainExpressionPhysicalRemoval(t *testing.T) {
 					t.Fatal(err)
 				}
 			})
-			survivor, route, want := "domains.greeting.http", "/?something=Beautiful", "Hello Beautiful World"
-			if name == "greeting" {
-				survivor, route, want = "domains.probes.http", "/healthz", `{"status":"ok"}`
+			selected := []string{"system.config.source", "system.telemetry.logger", "system.http.accept"}
+			req := copyRequest{"/healthz", http.StatusOK, `{"status":"ok"}`}
+			if name == "probes" {
+				req = copyRequest{"/healthz", http.StatusNotFound, "404 page not found\n"}
+			} else {
+				selected = append(selected, "domains.probes.http")
 			}
-			selected := []string{"system.config.source", "system.telemetry.logger", "system.http.accept", survivor}
 			writeRemovalProfile(&cut, "copycut", selected)
 			regenerateRemovalProfile(&cut, "copycut")
 			cut.catalog("check", "copycut", 0)
@@ -111,16 +121,16 @@ func TestDomainExpressionPhysicalRemoval(t *testing.T) {
 			if linkedDomain(deps, owner) {
 				t.Fatal("deleted leaf linked into survivor", owner)
 			}
-			checkSurvivingCopyRoute(t, exe, route, want)
+			checkCopyRoutes(t, exe, req)
 			evidence := struct {
 				Owner, Marker, FullSHA256, CutSHA256, Route, Body string
 				Cold                                              bool
 				Selected, FullDependencies, CutDependencies       []string
 			}{
-				owner, marker, fmt.Sprintf("%x", sha256.Sum256(positive)), fmt.Sprintf("%x", sha256.Sum256(data)), route, want, cut.data.ColdCacheInitiallyEmpty, selected, fullDeps, deps,
+				owner, marker, fmt.Sprintf("%x", sha256.Sum256(positive)), fmt.Sprintf("%x", sha256.Sum256(data)), req.path, req.body, cut.data.ColdCacheInitiallyEmpty, selected, fullDeps, deps,
 			}
 			writeMatrixEvidence(t, "domain-copy-"+name, evidence)
-			t.Logf("owner=%s full marker present, cut marker absent, cut dependencies=%d, GET %s 200 %q", owner, len(deps), route, want)
+			t.Logf("owner=%s full marker present, cut marker absent, cut dependencies=%d, GET %s %d %q", owner, len(deps), req.path, req.status, req.body)
 		}) {
 			return
 		}

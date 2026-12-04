@@ -17,7 +17,6 @@ const (
 	Signing     Class = "signing"
 	Credentials Class = "credentials"
 	Guarded     Class = "guarded"
-	Secrets     Class = "secrets"
 )
 
 // The zero subject represents anonymous work. Values are comparable and hold

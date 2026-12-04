@@ -3,23 +3,9 @@ package api
 
 import (
 	"context"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 )
-
-type Subject = struct {
-	UUID string
-	UID  *int64
-}
-
-type Subjects interface {
-	HintUUID(context.Context, int64, string) (string, error)
-	TargetUUID(context.Context, float64) (string, error)
-	UIDs(context.Context, []float64) ([]struct {
-		UID  int64
-		UUID string
-	}, error)
-	ValidSession(context.Context, Subject, string) (bool, error)
-	ProfileAccount(context.Context, Subject, string) (string, int64, error)
-}
 
 type Factors interface {
 	ValidEmail(string) bool
@@ -30,11 +16,8 @@ type Factors interface {
 	DisableFactor(context.Context, string, string, string, string, int64) error
 }
 
-type Bootstrap interface {
-	RotateHints(context.Context, func() string) (int64, error)
-}
 type Roles interface {
-	SetRoles(context.Context, Subject, []string, int64) error
+	SetRoles(context.Context, string, []string, int64) error
 }
 type SessionLock interface {
 	LockSession(context.Context, string, string) (int64, func() error, error)
@@ -62,9 +45,15 @@ type Credentials struct {
 type CredentialStore interface {
 	EmailExists(context.Context, string) (bool, error)
 	ByEmail(context.Context, string) (Credentials, error)
+	ByAccountID(context.Context, string) (Credentials, error)
 	BySession(context.Context, string, string) (Credentials, error)
 	NextUID(context.Context) (int64, error)
+	AssignSpecificUID(context.Context, string, int64) error
 	InsertAccount(context.Context, Credentials) error
+	CreateSession(ctx context.Context, accountID string, uid int64, rawToken, userAgent string, now, expiresAt int64) (string, error)
+	ResolveSession(ctx context.Context, rawToken string) (access.Principal, bool, error)
+	RevokeSession(ctx context.Context, sessionID string, now int64) error
+	RevokeAllSessions(ctx context.Context, accountID, exceptSessionID string, now int64) error
 	Logout(context.Context, string, string, string, string, int64) error
 	SetEmail(context.Context, Credentials, string, int64) error
 	SetPassword(context.Context, Credentials, string, string, string, int64) error

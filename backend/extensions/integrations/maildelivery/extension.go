@@ -16,7 +16,7 @@ func Load(ctx context.Context, s configport.Section) (Settings, error) {
 	return settings.Load(ctx, s)
 }
 
-type Message = struct{ Recipient, Subject, HTML string }
+type Message = struct{ Recipient, Subject, Text, HTML string }
 
 // Receipt is the observed result of this one attempt. An interrupted confirmation can be unknown.
 type Receipt = struct{ Stage string }
@@ -40,6 +40,6 @@ func BindChannels(in Inputs) (sender Delivery, err error) {
 type senderView struct{ transport *delivery.Mailer }
 
 func (s *senderView) Deliver(ctx context.Context, m Message) (Receipt, error) {
-	stage, err := s.transport.Submit(ctx, m.Recipient, m.Subject, m.HTML)
+	stage, err := s.transport.SubmitMultipart(ctx, m.Recipient, m.Subject, m.Text, m.HTML)
 	return Receipt{Stage: stage}, err
 }

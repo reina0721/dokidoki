@@ -189,7 +189,7 @@ func TestFullProfileRequiresPathPermissionBeforeIO(t *testing.T) {
 				for _, response := range []string{strict, string(runtime)} {
 					evidence := []string{"serverfull", "domains.rbac.path-proof", "rbac.path@1", "candidates"}
 					if strings.Contains(mode, "contribution") {
-						evidence = []string{"serverfull", "platform.sessionguard", "sessionguard.paths@1", "exactly one contributor"}
+						evidence = []string{"serverfull", "platform.sessionguard", "sessionguard.permission-check@1", "exactly one contributor"}
 					}
 					for _, token := range evidence {
 						if !strings.Contains(response, token) {

@@ -5,6 +5,11 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/store"
 )
 
-func BindAssetInspection(db Connection) (reader media.Reader, err error) {
-	return store.AssetReader{Database: db}, nil
+type AssetUseInputs struct {
+	Database Connection
+	Out      media.SourceSink
+}
+
+func RegisterAssetUses(in AssetUseInputs) error {
+	return in.Out.AddSource(media.Source{ID: "profiles", Reader: store.AssetReader{Database: in.Database}})
 }

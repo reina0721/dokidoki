@@ -1,0 +1,45 @@
+paths:
+  /api/v1/me/history/{targetType}/{targetId}:
+    put:
+      tags: [history]
+      summary: Upsert a browsing history entry
+      parameters:
+        - name: targetType
+          in: path
+          required: true
+          schema: { type: string, enum: [video, photo] }
+        - name: targetId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Browsing history entry saved
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/history:
+    get:
+      tags: [history]
+      summary: List current user's browsing history
+      parameters:
+        - name: targetType
+          in: query
+          schema: { type: string, enum: [video, photo] }
+        - name: query
+          in: query
+          schema: { type: string, maxLength: 100 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Paginated browsing history
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"

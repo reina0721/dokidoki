@@ -50,6 +50,16 @@
           "identity": "LayerID",
           "afterContributors": true,
           "to": "in.Layers"
+        },
+        {
+          "slot": "transport.http.error-handler",
+          "major": 1,
+          "cardinality": "0..1",
+          "factory": "NewErrorHandlers",
+          "method": "AddErrorHandler",
+          "identity": "ErrorHandlerID",
+          "afterContributors": true,
+          "to": "in.ErrorHandlers"
         }
       ],
       "unitSink": "in.Units",

@@ -1,0 +1,12 @@
+{
+  "comments.invalid_ref": "Invalid video or comment identifier.",
+  "comments.invalid_input": "Comment text is invalid or exceeds the allowed length.",
+  "comments.invalid_direction": "Vote direction must be up or down.",
+  "comments.invalid_pagination": "Invalid pagination or sort parameters.",
+  "comments.video_not_found": "Video not found.",
+  "comments.not_found": "Comment not found.",
+  "comments.forbidden": "You do not have permission to delete this comment.",
+  "comments.blocked": "You cannot comment on this video.",
+  "comments.rate_limited": "Too many comment requests. Please try again later.",
+  "comments.service_unavailable": "Comments service is temporarily unavailable."
+}

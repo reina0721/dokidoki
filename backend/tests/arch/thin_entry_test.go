@@ -432,7 +432,7 @@ func TestViolationFixturesReportOwnerAndSymbol(t *testing.T) {
 			issues := checkTypedLeaf(t, checkout, listedPackage{ImportPath: product + "/" + tc.dir, Dir: dir, GoFiles: []string{tc.input}}, imp, graph, &registrars)
 			issues = append(issues, bindingProblems(graph, registrars)...)
 			message := strings.Join(issues, "\n")
-			for _, want := range append(tc.expected, tc.input+":", "greeting/extension.go", "extcatalog generate", "extcatalog check") {
+			for _, want := range append(tc.expected, tc.input+":", "probes/extension.go", "extcatalog generate", "extcatalog check") {
 				if !strings.Contains(message, want) {
 					t.Fatalf("missing %q in %s", want, message)
 				}

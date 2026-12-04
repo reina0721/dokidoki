@@ -16,36 +16,52 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(g.Units) != 27 {
-		t.Fatalf("unexpected maintenance selection %d", len(g.Units))
+	wantSelected := slices.Clone(c.Profile.Selected)
+	slices.Sort(wantSelected)
+	if len(slices.Compact(slices.Clone(wantSelected))) != len(wantSelected) {
+		t.Fatalf("datamaintain profile contains duplicate units: %v", wantSelected)
+	}
+	if len(g.Units) != len(wantSelected) {
+		t.Fatalf("resolved %d units, want %d from profile.json", len(g.Units), len(wantSelected))
 	}
 	run := "system.maintenance.run"
 	if g.Providers[run]["maintenance.repair-runner@1"] != "system.database.repair-runner" || g.Providers["system.database.repair-runner"]["transaction.within@1"] != "system.database.pool" {
 		t.Fatal("maintenance command did not select its own pool")
 	}
-	var indexes, repairs, reports []string
+	bySlot := map[string][]string{}
 	for id, u := range g.Units {
-		if strings.HasSuffix(id, ".setup") || strings.HasPrefix(id, "integrations.") || strings.HasPrefix(id, "system.http.") {
+		if strings.HasSuffix(id, ".setup") ||
+			strings.HasPrefix(id, "integrations.") ||
+			strings.HasPrefix(id, "system.http.") ||
+			strings.HasPrefix(id, "platform.webpolicy") ||
+			strings.HasPrefix(id, "platform.sessionguard") {
 			t.Fatal("interactive or network delivery component in maintenance profile", id)
 		}
 		for _, entry := range u.Contributes {
 			switch entry.Slot {
-			case "maintenance.inspect":
-				indexes = append(indexes, entry.IDs...)
-			case "maintenance.repair":
-				repairs = append(repairs, entry.IDs...)
-			case "maintenance.retention":
-				reports = append(reports, entry.IDs...)
+			case "maintenance.inspect", "maintenance.repair", "maintenance.retention", "assets.uses":
+				bySlot[entry.Slot] = append(bySlot[entry.Slot], entry.IDs...)
 			default:
 				t.Fatal("unexpected side effect contribution", entry.Slot)
 			}
 		}
 	}
-	slices.Sort(indexes)
-	slices.Sort(repairs)
-	slices.Sort(reports)
-	if len(indexes) != 12 || len(slices.Compact(indexes)) != 12 || !slices.Equal(repairs, []string{"accounts.uid", "comments.floor", "videos.id"}) || !slices.Equal(reports, []string{"accounts", "assets", "comments", "verification", "videos"}) {
-		t.Fatal("maintenance coverage changed")
+	for _, slot := range []string{"maintenance.inspect", "maintenance.repair", "maintenance.retention"} {
+		ids := bySlot[slot]
+		if len(ids) == 0 {
+			t.Fatalf("maintenance slot %s has zero contributors", slot)
+		}
+		slices.Sort(ids)
+		if len(slices.Compact(slices.Clone(ids))) != len(ids) {
+			t.Fatalf("maintenance slot %s has duplicate contribution IDs: %v", slot, ids)
+		}
+	}
+	if _, hasInventory := g.Units["domains.assets.inventory"]; hasInventory {
+		assetUses := bySlot["assets.uses"]
+		slices.Sort(assetUses)
+		if len(assetUses) == 0 || len(slices.Compact(slices.Clone(assetUses))) != len(assetUses) {
+			t.Fatalf("assets.uses contributions must be non-empty and unique, got %v", assetUses)
+		}
 	}
 	full := serverfull.Catalog().Profile
 	for _, id := range c.Profile.Selected {

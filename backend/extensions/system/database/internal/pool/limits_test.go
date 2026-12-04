@@ -21,7 +21,7 @@ func (s poolSection) Lookup(key string) (string, bool) { v, ok := s[key]; return
 
 func TestConfiguredPoolBoundsRealCheckoutBehindSlowCursor(t *testing.T) {
 	ctx, fixture := mongotest.MongoDatabase(t, 0)
-	cfg, err := Parse(ctx, poolSection{"MONGODB_URI": os.Getenv("DOKIDOKI_TEST_MONGODB_URI"), "MONGODB_NAME": fixture.Name()})
+	cfg, err := Parse(ctx, poolSection{"DATABASE_URI": os.Getenv("DOKIDOKI_TEST_MONGODB_URI"), "DATABASE_NAME": fixture.Name()})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,18 +13,30 @@ type Indexes interface {
 	EnsureUniqueFields(context.Context, *mongo.Collection, ...string) error
 }
 
-// EnsureIndexes repairs the sequence from both live and archived videos without lowering it.
+// EnsureIndexes installs unique videoUuid indexes and a Mongo partial unique index on
+// positive videoId ({videoId: {$gt: 0}}) so draft videos bind only UUIDv7 videoUuid
+// without colliding before publication approval (Decision D4).
 func EnsureIndexes(ctx context.Context, db *mongo.Database, indexes Indexes) error {
 	var highest int64
 	for _, name := range []string{"videos", "removed-videos"} {
-		videos := db.Collection(name)
-		if err := indexes.EnsureUniqueFields(ctx, videos, "videoId"); err != nil {
+		col := db.Collection(name)
+		if err := indexes.EnsureUniqueFields(ctx, col, "videoUuid"); err != nil {
+			return err
+		}
+		_, err := col.Indexes().CreateOne(ctx, mongo.IndexModel{
+			Keys: bson.D{{Key: "videoId", Value: 1}},
+			Options: options.Index().
+				SetName("videoId_partial_unique").
+				SetUnique(true).
+				SetPartialFilterExpression(bson.M{"videoId": bson.M{"$gt": 0}}),
+		})
+		if err != nil {
 			return err
 		}
 		var last struct {
 			ID int64 `bson:"videoId"`
 		}
-		err := videos.FindOne(ctx, bson.M{}, options.FindOne().SetSort(bson.D{{Key: "videoId", Value: -1}}).SetProjection(bson.M{"videoId": 1})).Decode(&last)
+		err = col.FindOne(ctx, bson.M{"videoId": bson.M{"$gt": 0}}, options.FindOne().SetSort(bson.D{{Key: "videoId", Value: -1}}).SetProjection(bson.M{"videoId": 1})).Decode(&last)
 		if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
 			return err
 		}
@@ -39,9 +51,10 @@ func EnsureIndexes(ctx context.Context, db *mongo.Database, indexes Indexes) err
 	if readIndexes, ok := indexes.(interface {
 		EnsureReadIndex(context.Context, *mongo.Collection, ...string) error
 	}); ok {
-		// Equality alone keeps the historical record order within each status,
-		// including the public homepage's limit before its date sort.
-		return readIndexes.EnsureReadIndex(ctx, db.Collection("videos"), "pendingReview")
+		if err := readIndexes.EnsureReadIndex(ctx, db.Collection("videos"), "pendingReview", "uploadDate"); err != nil {
+			return err
+		}
+		return readIndexes.EnsureReadIndex(ctx, db.Collection("videos"), "uploaderUUID", "pendingReview", "uploadDate")
 	}
 	return nil
 }

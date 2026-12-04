@@ -75,6 +75,11 @@ func TestEffectiveExpiryRejectsMalformedOwnerResources(t *testing.T) {
 				t.Fatal(err)
 			}
 			files["verification.html"] = &fstest.MapFile{Data: layout}
+			textLayout, err := assets.ReadFile("verification.txt")
+			if err != nil {
+				t.Fatal(err)
+			}
+			files["verification.txt"] = &fstest.MapFile{Data: textLayout}
 			if _, err := definition(files); err == nil || err.Error() != "locale en has invalid verification expiry copy" {
 				t.Fatalf("bad resource did not fail on the offending locale: %v", err)
 			}

@@ -15,11 +15,8 @@ import (
 
 func TestIssueRejectsMalformedIdentityBeforeQuota(t *testing.T) {
 	s := Accounts{}
-	for _, tc := range []struct {
-		uid   int64
-		token string
-	}{{3, ""}, {-1, "issued"}, {1 << 53, "issued"}} {
-		r := s.CreateInvitation(t.Context(), tc.uid, tc.token)
+	for _, uid := range []int64{0, -1, 1 << 53} {
+		r := s.CreateInvitation(t.Context(), uid)
 		if r.State != InvalidIssuer {
 			t.Fatal(r)
 		}
@@ -39,7 +36,8 @@ func (s *invitationIssuer) LockIssuer(context.Context, int64, string) (string, i
 	s.locks++
 	return "owner", s.created, func() error { return nil }, nil
 }
-func TestInvitationGenerationUsesOriginalAlphabetAndWeeklyBoundary(t *testing.T) {
+
+func TestInvitationGenerationUsesNeutralFormatAndWeeklyBoundary(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	native := mongoadapters.ForDatabase(db)
 	w := invitationWall{time.Unix(1780000000, 0)}
@@ -52,28 +50,26 @@ func TestInvitationGenerationUsesOriginalAlphabetAndWeeklyBoundary(t *testing.T)
 			t.Fatal("changed invitation format")
 		}
 		draws++
-		if draws%2 == 1 {
-			return "A00A", nil
-		}
-		if fail {
+		if fail && draws == 2 {
 			return "", errors.New("unavailable")
 		}
-		return "B00B", nil
+		return []string{"A00A", "B00B", "C00C"}[(draws-1)%3], nil
 	})
-	if s.CreateInvitation(ctx, 3, "session").State != RandomUnavailable || issuer.locks != 0 {
+	if s.CreateInvitation(ctx, 3).State != RandomUnavailable || issuer.locks != 0 {
 		t.Fatal("entropy failure touched issuer")
 	}
 	fail = false
-	if s.CreateInvitation(ctx, 3, "session").State != Issued || issuer.locks != 1 {
+	draws = 0
+	if s.CreateInvitation(ctx, 3).State != Issued || issuer.locks != 1 {
 		t.Fatal("exact-week invitation rejected")
 	}
 	row := db.Collection("user-invitation-codes")
-	n, err := row.CountDocuments(ctx, bson.M{"generationDateTime": w.at.UnixMilli(), "createDateTime": w.at.UnixMilli(), "invitationCode": "KIRA-A00A-B00B"})
+	n, err := row.CountDocuments(ctx, bson.M{"generationDateTime": w.at.UnixMilli(), "createDateTime": w.at.UnixMilli(), "invitationCode": "A00A-B00B-C00C"})
 	if n != 1 || err != nil {
 		t.Fatal("unexpected stored invitation")
 	}
 	s.Clock = invitationWall{w.at.Add(-time.Millisecond)}
-	r := s.CreateInvitation(ctx, 3, "session")
+	r := s.CreateInvitation(ctx, 3)
 	if r.State != NewAccountCooling {
 		t.Fatal("rewind skipped cooldown")
 	}

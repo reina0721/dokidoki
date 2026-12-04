@@ -1,0 +1,33 @@
+paths:
+  /api/v1/videos/{videoRef}/danmaku:
+    get:
+      tags: [danmaku]
+      summary: List danmaku for a video within an optional time range
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+        - name: fromSeconds
+          in: query
+          schema: { type: number, minimum: 0 }
+        - name: toSeconds
+          in: query
+          schema: { type: number, minimum: 0 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 2000 }
+      responses:
+        "200":
+          description: Time-ordered danmaku list
+    post:
+      tags: [danmaku]
+      summary: Emit a danmaku comment on a video
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201":
+          description: Danmaku created

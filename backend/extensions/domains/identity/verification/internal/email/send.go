@@ -11,7 +11,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/action"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/maillocale"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/proof"
 )
 
@@ -19,37 +18,79 @@ type Repository = api.EmailRepository
 type DeliveryRepository = api.DeliveryRepository
 
 type Templates interface {
-	RenderMail(language maillocale.Choice, scenario, code string, ttl time.Duration, effectiveExpiry bool) (api.Email, error)
+	RenderMail(accepted []string, scenario, code string, ttl time.Duration) (api.Email, error)
 }
+
 type Sender struct {
 	Random     entropy.Generator
 	Admission  admission.Policy
 	Challenges Repository
 	Deliveries DeliveryRepository
 	*proof.Service
-	Templates  Templates
-	Mailer     api.Delivery
-	ExpiryCopy string
+	Templates Templates
+	Mailer    api.Delivery
+}
+
+// purposeScenario maps strictly validated server-side verification purposes to template scenarios.
+// Clients cannot inject arbitrary template names.
+func purposeScenario(purpose string, bound bool) (canonicalPurpose string, scenario string, ok bool) {
+	switch purpose {
+	case "registration":
+		if bound {
+			return "", "", false
+		}
+		return "registration", "SendRegistrationVerificationCode", true
+	case "login":
+		if bound {
+			return "", "", false
+		}
+		return "login", "SendLoginVerificationCode", true
+	case "update-email", "change-email":
+		return "update-email", "SendChangeEmailVerificationCode", true
+	case "update-password", "change-password":
+		if !bound {
+			return "", "", false
+		}
+		return "update-password", "SendChangePasswordVerificationCode", true
+	case "forgot-password", "reset-password":
+		if bound {
+			return "", "", false
+		}
+		return "forgot-password", "SendResetPasswordVerificationCode", true
+	case "delete-email-2fa", "disable-email-2fa":
+		if !bound {
+			return "", "", false
+		}
+		return "delete-email-2fa", "SendDisableUserEmail2FAVerificationCode", true
+	case "general":
+		if bound {
+			return "general", "SendGeneral2FAEmailVerificationCode", true
+		}
+		return "general", "SendGeneralEmailVerificationCode", true
+	default:
+		return "", "", false
+	}
 }
 
 func (s *Sender) SendCode(ctx context.Context, in action.Input, bound bool) (resp action.Delivery) {
 	outcome := fault.Rejected
 	var cause error
 	defer func() { resp.Disposition, resp.Cause = outcome, cause }()
-	scenario := "SendGeneralEmailVerificationCode"
 	owner := strings.ToLower(in.Email)
 	to := in.Email
 	limits := s.Limits.Email
 	if bound {
-		scenario = "SendGeneral2FAEmailVerificationCode"
 		limits = s.Limits.FactorEmail
 	}
+	resp.CooldownSeconds = int(limits.Cooldown / time.Second)
+	resp.TTLSeconds = int(limits.TTL / time.Second)
 	resp.Code = action.InvalidSend
-	if in.Purpose == "" || in.Purpose == "unknown" || (!bound && !s.Challenges.ValidEmail(in.Email)) {
+	canonicalPurpose, scenario, validPurpose := purposeScenario(in.Purpose, bound)
+	if !validPurpose || (!bound && !s.Challenges.ValidEmail(in.Email)) {
 		return resp
 	}
 	var subject admission.Subject
-	if bound || (in.UUID != "" && in.Token != "") {
+	if bound || in.UUID != "" {
 		a, err := s.Challenges.Session(ctx, in.UUID, in.Token)
 		if err != nil {
 			cause = proof.FromStore(err)
@@ -82,9 +123,6 @@ func (s *Sender) SendCode(ctx context.Context, in action.Input, bound bool) (res
 		return resp
 	}
 	defer release()
-	if in.Template != nil {
-		scenario = *in.Template
-	}
 	random := s.Random
 	if random == nil {
 		random = entropy.GenerateFunc(gonanoid.Generate)
@@ -96,7 +134,7 @@ func (s *Sender) SendCode(ctx context.Context, in action.Input, bound bool) (res
 		resp.Code = action.CodeGenerationFailed
 		return resp
 	}
-	mail, err := s.Templates.RenderMail(in.Language.Or(in.Locale), scenario, code, limits.TTL, s.ExpiryCopy == "v2")
+	mail, err := s.Templates.RenderMail(in.Locales, scenario, code, limits.TTL)
 	if err != nil {
 		cause = err
 		outcome = fault.Classify(cause)
@@ -108,7 +146,7 @@ func (s *Sender) SendCode(ctx context.Context, in action.Input, bound bool) (res
 		resp.Code = action.MailerMissing
 		return resp
 	}
-	reservation := api.EmailReservationInput{Bound: bound, Owner: owner, Email: in.Email, Purpose: in.Purpose, Actor: in.UUID, Code: code}
+	reservation := api.EmailReservationInput{Bound: bound, Owner: owner, Email: in.Email, Purpose: canonicalPurpose, Actor: in.UUID, Code: code}
 	receipt, err := s.reserve(ctx, reservation, func(previous api.EmailChallenge, now time.Time) (int, int, bool) {
 		resp.Cooling, resp.MaxSends, resp.MaxAttempts = false, false, false
 		sends, attempts := sendCounts(previous, now, limits, &resp)
@@ -141,6 +179,7 @@ func (s *Sender) SendCode(ctx context.Context, in action.Input, bound bool) (res
 			}
 			return resp
 		}
+		outcome = fault.NoFailure
 		resp.Code = action.Sent
 	}
 	return resp

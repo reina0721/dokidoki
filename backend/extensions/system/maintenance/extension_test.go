@@ -50,19 +50,16 @@ func TestRegistrationSealsOnlySelectedOwnersBeforeStart(t *testing.T) {
 	}
 }
 
-func TestUnknownMaintenanceActionKeepsTheSelectedInputSpelling(t *testing.T) {
+func TestUnknownMaintenanceActionIdentifiesDeclaredField(t *testing.T) {
 	for _, tc := range []struct{ mode, key string }{{"verify", "MAINTENANCE_REPAIR"}, {"retention", "MAINTENANCE_REPORT"}} {
-		for _, prefix := range []string{"", "PREVIOUS_"} {
-			key := prefix + tc.key
-			cfg, err := LoadSelected(t.Context(), config.Values{prefix + "MAINTENANCE_MODE": tc.mode, key: "unavailable-private-id"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			err = BindMaintenance(Inputs{Settings: cfg, Units: &capture{}, Inspections: NewInspections(), Repairs: NewRepairs(), Reports: NewReports()})
-			var field *config.FieldError
-			if !errors.As(err, &field) || field.Field != key || err.Error() != (&config.FieldError{Field: key}).Error() {
-				t.Fatal("unregistered action lost selected field or disclosed its value", err)
-			}
+		cfg, err := Load(t.Context(), config.Values{"MAINTENANCE_MODE": tc.mode, tc.key: "unavailable-private-id"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = BindMaintenance(Inputs{Settings: cfg, Units: &capture{}, Inspections: NewInspections(), Repairs: NewRepairs(), Reports: NewReports()})
+		var field *config.FieldError
+		if !errors.As(err, &field) || field.Field != tc.key || err.Error() != (&config.FieldError{Field: tc.key}).Error() {
+			t.Fatal("unregistered action lost selected field or disclosed its value", err)
 		}
 	}
 }

@@ -1,32 +1,46 @@
 package credentials
 
 import (
-	"bytes"
 	"strings"
 	"testing"
-
-	"golang.org/x/crypto/bcrypt"
 )
 
-func TestPasswordTruncatesBytesExactlyAtNodeBcryptBoundary(t *testing.T) {
-	input := strings.Repeat("x", 71) + "界tail"
-	pass := PasswordBytes(input)
-	if len(pass) != 72 || !bytes.Equal(pass, []byte(input)[:72]) {
-		t.Fatal("bcrypt input lost its byte-level prefix")
-	}
-	encoded, err := bcrypt.GenerateFromPassword(pass, bcrypt.MinCost)
+func TestArgon2idRejectsOversizeAndIssuesOpaqueTokens(t *testing.T) {
+	p, err := NewPasswords(PasswordSettings{MemoryKiB: 1024, Time: 1, Threads: 1}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = bcrypt.CompareHashAndPassword(encoded, PasswordBytes(input+"different tail")); err != nil {
-		t.Fatal(err)
+	if _, err := p.Hash(t.Context(), ""); err != ErrPasswordEmpty {
+		t.Fatalf("expected ErrPasswordEmpty, got %v", err)
 	}
-	uuid, err := NewID(nil, 24)
+	long := strings.Repeat("a", MaxPasswordBytes+1)
+	if _, err := p.Hash(t.Context(), long); err != ErrPasswordTooLong {
+		t.Fatalf("expected ErrPasswordTooLong, got %v", err)
+	}
+	// Passwords > 72 bytes must NOT silently truncate!
+	base := strings.Repeat("x", 72)
+	hash, err := p.Hash(t.Context(), base+"-suffix-A")
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, hint, err := NewSession(nil)
-	if err != nil || string(PasswordBytes("sha256hex")) != "sha256hex" || len(uuid) != 24 || len(token) != 64 || len(hint) != 64 || token == hint {
-		t.Fatal("credential shape changed")
+	if !strings.HasPrefix(hash, "$argon2id$v=19$") {
+		t.Fatalf("unexpected hash format: %s", hash)
+	}
+	if err := p.Compare(t.Context(), hash, base+"-suffix-A"); err != nil {
+		t.Fatalf("expected match, got %v", err)
+	}
+	if err := p.Compare(t.Context(), hash, base+"-suffix-B"); err != ErrPasswordMismatch {
+		t.Fatalf("expected mismatch beyond 72 bytes, got %v", err)
+	}
+	t1, err := NewOpaqueToken()
+	if err != nil || len(t1) < 40 {
+		t.Fatalf("unexpected opaque token %q err=%v", t1, err)
+	}
+	t2, err := NewOpaqueToken()
+	if err != nil || t1 == t2 {
+		t.Fatalf("opaque tokens collided")
+	}
+	if HashSessionToken(t1) == HashSessionToken(t2) || len(HashSessionToken(t1)) != 64 {
+		t.Fatalf("unexpected session token digest")
 	}
 }

@@ -1,66 +1,66 @@
 package api
 
 import (
-	"encoding/json"
+	"context"
 	"errors"
 )
 
-type RBACPath struct {
-	ID             json.RawMessage
-	Version        *int
-	UUID           string
-	Path           string
-	Type           *string
-	Color          *string
-	Description    *string
-	Creator        string
-	Editor         string
-	Created        int64
-	Edited         int64
-	IsAssignedOnce *bool
+type PermissionRecord struct {
+	PermissionID string
+	Code         string
+	Category     string
+	Color        string
+	Description  string
+	CreatorID    string
+	EditorID     string
+	CreatedAt    int64
+	EditedAt     int64
+	Assigned     bool
 }
 
-type RBACRole struct {
-	ID          json.RawMessage
-	Version     *int
-	UUID        string
+type RoleRecord struct {
+	RoleID      string
 	Name        string
-	Type        *string
-	Color       *string
-	Description *string
+	Category    string
+	Color       string
+	Description string
 	Permissions []string
-	Creator     string
-	Editor      string
-	Created     int64
-	Edited      int64
-	Paths       *[]RBACPath
+	CreatorID   string
+	EditorID    string
+	CreatedAt   int64
+	EditedAt    int64
 }
 
-type RBACUserRoles struct {
-	ID       json.RawMessage
-	UID      int64
-	UUID     string
-	Username *string
-	Nickname *string
-	Avatar   *string
-	Roles    []RBACRole
+type UserRolesRecord struct {
+	AccountID string
+	UID       int64
+	Email     string
+	RoleNames []string
+	Roles     []RoleRecord
 }
 
-// Search describes the filters and paging passed to the two RBAC collection queries.
-type RBACSearch struct {
-	Page, PageSize int64
-	Path           struct {
-		Path                     string
-		Type, Color, Description *string
-	}
-	Role struct {
-		Name                     string
-		Type, Color, Description *string
-	}
+type SearchQuery struct {
+	Page     int
+	PageSize int
+	Query    string
+	Category string
 }
 
 var (
-	ErrRBACAssigned  = errors.New("RBAC path is assigned")
+	ErrDuplicate     = errors.New("RBAC resource already exists")
+	ErrRBACAssigned  = errors.New("RBAC permission is assigned")
 	ErrRBACReference = errors.New("RBAC reference does not exist")
-	ErrAbsent        = errors.New("RBAC subject or role is absent")
+	ErrAbsent        = errors.New("RBAC resource is absent")
 )
+
+type Repository interface {
+	CreatePermission(context.Context, PermissionRecord) (PermissionRecord, error)
+	DeletePermission(ctx context.Context, permissionID string) error
+	ListPermissions(context.Context, SearchQuery) ([]PermissionRecord, int64, error)
+	CreateRole(context.Context, RoleRecord) (RoleRecord, error)
+	DeleteRole(ctx context.Context, roleID string) error
+	ListRoles(context.Context, SearchQuery) ([]RoleRecord, int64, error)
+	SetRolePermissions(ctx context.Context, roleID, actorID string, codes []string, now int64) (RoleRecord, error)
+	GetUserRoles(ctx context.Context, uid int64) (UserRolesRecord, error)
+	SetUserRoles(ctx context.Context, uid int64, roles []string, now int64) error
+}

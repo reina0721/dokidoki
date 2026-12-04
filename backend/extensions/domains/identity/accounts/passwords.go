@@ -7,7 +7,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/credentials"
-	"golang.org/x/crypto/bcrypt"
 )
 
 type PasswordSettings = credentials.PasswordSettings
@@ -22,23 +21,42 @@ func (p *Passwords) accountWork() *credentials.Passwords {
 	}
 	return p.work
 }
+
 func (p *Passwords) Compare(ctx context.Context, stored, value string) error {
 	return p.accountWork().Compare(ctx, stored, value)
 }
 
 func LoadPasswords(ctx context.Context, s config.Section) (PasswordSettings, error) {
-	cfg := PasswordSettings{Cost: credentials.DefaultCost}
-	if raw, _ := s.Lookup("ACCOUNTS_BCRYPT_COST"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < bcrypt.MinCost || n > bcrypt.MaxCost {
-			return PasswordSettings{}, &config.FieldError{Field: "ACCOUNTS_BCRYPT_COST"}
-		}
-		cfg.Cost = n
+	cfg := PasswordSettings{
+		MemoryKiB: credentials.DefaultArgonMemory,
+		Time:      credentials.DefaultArgonTime,
+		Threads:   credentials.DefaultArgonThreads,
 	}
-	if raw, _ := s.Lookup("ACCOUNTS_BCRYPT_MAX_IN_FLIGHT"); raw != "" {
+	if raw, _ := s.Lookup("ACCOUNTS_PASSWORD_MEMORY_KIB"); raw != "" {
+		n, err := strconv.ParseUint(raw, 10, 32)
+		if err != nil || n < 1024 || n > 1024*1024 {
+			return PasswordSettings{}, &config.FieldError{Field: "ACCOUNTS_PASSWORD_MEMORY_KIB"}
+		}
+		cfg.MemoryKiB = uint32(n)
+	}
+	if raw, _ := s.Lookup("ACCOUNTS_PASSWORD_TIME"); raw != "" {
+		n, err := strconv.ParseUint(raw, 10, 32)
+		if err != nil || n < 1 || n > 32 {
+			return PasswordSettings{}, &config.FieldError{Field: "ACCOUNTS_PASSWORD_TIME"}
+		}
+		cfg.Time = uint32(n)
+	}
+	if raw, _ := s.Lookup("ACCOUNTS_PASSWORD_THREADS"); raw != "" {
+		n, err := strconv.ParseUint(raw, 10, 8)
+		if err != nil || n < 1 || n > 16 {
+			return PasswordSettings{}, &config.FieldError{Field: "ACCOUNTS_PASSWORD_THREADS"}
+		}
+		cfg.Threads = uint8(n)
+	}
+	if raw, _ := s.Lookup("ACCOUNTS_PASSWORD_MAX_IN_FLIGHT"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 0 {
-			return PasswordSettings{}, &config.FieldError{Field: "ACCOUNTS_BCRYPT_MAX_IN_FLIGHT"}
+			return PasswordSettings{}, &config.FieldError{Field: "ACCOUNTS_PASSWORD_MAX_IN_FLIGHT"}
 		}
 		cfg.MaxInFlight = n
 	}

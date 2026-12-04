@@ -23,9 +23,9 @@ type report struct {
 func maintain(t testing.TB, ctx context.Context, bin, dir, uri, mode, repair string, wantExit int) report {
 	t.Helper()
 	cmd := child(ctx, bin, dir)
-	cmd.Env = append(cmd.Env, "MONGODB_URI="+uri, "MONGODB_NAME="+dbName, "MONGO_MAINTENANCE_MODE="+mode)
+	cmd.Env = append(cmd.Env, "DATABASE_URI="+uri, "DATABASE_NAME="+dbName, "MAINTENANCE_MODE="+mode)
 	if repair != "" {
-		cmd.Env = append(cmd.Env, "MONGO_MAINTENANCE_REPAIR="+repair)
+		cmd.Env = append(cmd.Env, "MAINTENANCE_REPAIR="+repair)
 	}
 	var out limitBuffer
 	cmd.Stdout = &out

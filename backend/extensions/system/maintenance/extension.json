@@ -11,14 +11,11 @@
     {
       "id": "system.maintenance.run",
       "register": "BindMaintenance",
-      "load": "LoadSelected",
+      "load": "Load",
       "config": [
         "MAINTENANCE_MODE",
-        "PREVIOUS_MAINTENANCE_MODE",
         "MAINTENANCE_REPAIR",
-        "PREVIOUS_MAINTENANCE_REPAIR",
-        "MAINTENANCE_REPORT",
-        "PREVIOUS_MAINTENANCE_REPORT"
+        "MAINTENANCE_REPORT"
       ],
       "requires": [
         {

@@ -9,37 +9,47 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/api"
-	persistence "github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/internal/store"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 )
 
-type SearchSettings struct{ Timeout time.Duration }
+type SearchSettings = store.Settings
 
 func LoadSearch(ctx context.Context, section config.Section) (SearchSettings, error) {
 	if err := ctx.Err(); err != nil {
 		return SearchSettings{}, err
 	}
-	const key = "TAG_SEARCH_QUERY_TIMEOUT"
-	raw, _ := section.Lookup(key)
-	if raw == "" {
-		return SearchSettings{}, nil
+	raw, ok := section.Lookup("TAG_SEARCH_QUERY_TIMEOUT")
+	if !ok || raw == "" {
+		return SearchSettings{QueryTimeout: 5 * time.Second}, nil
 	}
-	limit, err := time.ParseDuration(raw)
-	if err != nil || limit <= 0 {
-		return SearchSettings{}, &config.FieldError{Field: key}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d <= 0 {
+		return SearchSettings{}, &config.FieldError{Field: "TAG_SEARCH_QUERY_TIMEOUT"}
 	}
-	return SearchSettings{Timeout: limit}, nil
+	return SearchSettings{QueryTimeout: d}, nil
 }
 
-type RepositoryInputs struct {
-	Settings     SearchSettings
+type StoreInputs struct {
 	Connection   dbconn.Connection
 	Transactions transaction.Transactor
 	Observer     telemetry.Observer
 	Clock        clock.Source
+	Settings     SearchSettings
 }
 
-func BindRepository(in RepositoryInputs) (result Repository, err error) {
-	return persistence.Store{Clock: in.Clock, DB: in.Connection, Tx: in.Transactions, Observer: in.Observer, SearchTimeout: in.Settings.Timeout}, nil
+type StoreOutputs struct {
+	Repository api.Repository
+	Cards      api.Cards
 }
-func BindSnapshots() (result api.Snapshots, err error) { return persistence.Snapshots{}, nil }
+
+func BindRepository(in StoreInputs) (out StoreOutputs, err error) {
+	s := &store.Tags{
+		DB:       in.Connection,
+		Tx:       in.Transactions,
+		Observer: in.Observer,
+		Clock:    in.Clock,
+		Settings: in.Settings,
+	}
+	return StoreOutputs{Repository: s, Cards: s}, nil
+}

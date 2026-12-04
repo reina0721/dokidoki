@@ -8,13 +8,13 @@ import (
 
 type SessionProofInputs struct {
 	Source interface {
-		ValidSession(context.Context, access.Subject, string) (bool, error)
+		ResolveSession(context.Context, string) (access.Principal, bool, error)
 	}
-	Proofs interface {
-		AddSession(access.SessionProof) error
+	Resolvers interface {
+		AddResolver(access.SessionResolver) error
 	}
 }
 
 func ContributeSession(in SessionProofInputs) error {
-	return in.Proofs.AddSession(in.Source.ValidSession)
+	return in.Resolvers.AddResolver(in.Source.ResolveSession)
 }

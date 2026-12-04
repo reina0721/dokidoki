@@ -1,0 +1,14 @@
+{
+  "blocking.invalid_kind": "屏蔽规则类型不合法。",
+  "blocking.invalid_input": "屏蔽规则参数不合法。",
+  "blocking.invalid_regex": "正则表达式语法不合法。",
+  "blocking.unsafe_regex": "正则表达式过于复杂，无法安全执行。",
+  "blocking.invalid_pagination": "分页参数不合法。",
+  "blocking.cannot_block_self": "不能屏蔽或隐藏自己。",
+  "blocking.target_not_found": "目标用户不存在。",
+  "blocking.already_exists": "该屏蔽规则已存在。",
+  "blocking.quota_exceeded": "该类型的屏蔽规则数量已达上限。",
+  "blocking.not_found": "未找到该屏蔽规则。",
+  "blocking.rate_limited": "操作过于频繁，请稍后再试。",
+  "blocking.service_unavailable": "屏蔽服务暂不可用。"
+}

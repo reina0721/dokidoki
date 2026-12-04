@@ -1,33 +1,26 @@
 package api
 
 import (
+	"net/http"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/sessionguard/internal/cookie"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/sessionguard/internal/guard"
-	"github.com/reina0721/dokidoki/backend/extensions/platform/sessionguard/internal/subject"
-	"net/http"
 )
+
+const SessionCookieName = cookie.SessionCookieName
 
 type Auth = guard.Auth
-type IdentityStore = guard.IdentityStore
-type SubjectSource = guard.SubjectSource
-
-const (
-	ByUUID = guard.ByUUID
-	ByUID  = guard.ByUID
-)
-
 type CookiePolicy = cookie.CookiePolicy
-type Cookies = cookie.Cookies
 
-func NewAuth(i IdentityStore) *Auth                          { return guard.NewAuth(i) }
-func NewAuditedAuth(i IdentityStore, r audit.Recorder) *Auth { return guard.NewAuditedAuth(i, r) }
-func NewCookiePolicy(env, domain string) CookiePolicy        { return cookie.NewCookiePolicy(env, domain) }
-func DecimalPrefix(s string) (int64, bool)                   { return subject.DecimalPrefix(s) }
-func CookieValue(r *http.Request, name string) string        { return cookie.CookieValue(r, name) }
-func ReadCookies(r *http.Request) Cookies                    { return cookie.ReadCookies(r) }
-func Guard[T any](a *Auth, by SubjectSource, reject func(http.ResponseWriter), prepare func(http.ResponseWriter, *http.Request) (T, bool), action func(http.ResponseWriter, *http.Request, Subject, T)) http.HandlerFunc {
-	return guard.Guard(a, by, reject, prepare, action)
+func NewModernAuth(resolver access.SessionResolver, perms access.PermissionCheck, r audit.Recorder, policy admission.Policy, resp transport.Responder) *Auth {
+	return guard.NewModernAuth(resolver, perms, r, policy, resp)
 }
 
-const MaxUID = subject.MaxUID
+func NewCookiePolicy(env, domain string) CookiePolicy { return cookie.NewCookiePolicy(env, domain) }
+func CookieValue(r *http.Request, name string) string { return cookie.CookieValue(r, name) }
+func ReadSession(r *http.Request) string              { return cookie.ReadSession(r) }
+func ReadBearer(r *http.Request) (string, bool)       { return cookie.ReadBearer(r) }

@@ -44,32 +44,10 @@
       ]
     },
     {
-      "id": "domains.videos.subject",
-      "register": "RegisterSubject",
-      "provides": [
-        {
-          "name": "videos.posting-author",
-          "version": "1.0.0",
-          "from": "result"
-        }
-      ],
-      "requires": [
-        {
-          "name": "database.connection",
-          "range": "1.0",
-          "to": "connection"
-        }
-      ]
-    },
-    {
-      "id": "domains.videos.read",
-      "register": "RegisterRead",
-      "provides": [
-        {
-          "name": "videos.card-views",
-          "version": "1.0.0",
-          "from": "result"
-        }
+      "id": "domains.videos.store",
+      "register": "BindStore",
+      "after": [
+        "domains.videos.index-preparation"
       ],
       "requires": [
         {
@@ -78,134 +56,128 @@
           "to": "in.Connection"
         },
         {
-          "name": "blocking.content-policy",
+          "name": "transaction.within",
           "range": "1.0",
-          "to": "in.Rules"
-        },
-        {
-          "name": "telemetry.observe",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Observer"
-        }
-      ],
-      "load": "LoadDetail",
-      "loadMode": "section",
-      "settings": "in.Settings",
-      "unitSink": "in.Units",
-      "config": [
-        "VIDEO_DETAIL_MODE",
-        "VIDEO_DETAIL_WRITER_EPOCH",
-        "VIDEO_DETAIL_PERCENT"
-      ]
-    },
-    {
-      "id": "domains.videos.read-http",
-      "register": "BindReadRoutes",
-      "requires": [
-        {
-          "name": "videos.card-views",
-          "range": "1.0",
-          "to": "in.Videos"
-        },
-        {
-          "name": "accounts.subject",
-          "range": "1.0",
-          "to": "in.Accounts"
-        },
-        {
-          "name": "relationships.following",
-          "range": "1.0",
-          "to": "in.Following"
-        },
-        {
-          "name": "blocking.relations",
-          "range": "1.0",
-          "to": "in.Blocking"
-        },
-        {
-          "name": "history.watch",
-          "range": "1.0",
-          "to": "in.History"
-        },
-        {
-          "name": "votes.summary",
-          "range": "1.0",
-          "to": "in.Votes"
-        },
-        {
-          "name": "video-search.candidates",
-          "range": "1.0",
-          "to": "in.Search"
-        },
-        {
-          "name": "sessionguard.cookies",
-          "range": "1.0",
-          "to": "in.Cookies"
-        },
-        {
-          "name": "webpolicy.json",
-          "range": "1.0",
-          "to": "in.JSON"
-        },
-        {
-          "name": "admission.policy",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Admission"
+          "to": "in.Transactions"
         },
         {
           "name": "time.clock",
           "range": "1.0",
           "optional": true,
-          "fallback": "empty",
+          "fallback": "local",
           "to": "in.Clock"
-        }
-      ],
-      "contributes": [
+        },
         {
-          "slot": "transport.http.routes",
-          "major": 1,
-          "ids": [
-            "GET /video/home",
-            "GET /video/exists",
-            "GET /video",
-            "GET /video/user",
-            "GET /video/search",
-            "POST /video/search/tag"
-          ],
-          "to": "in.Routes"
-        }
-      ]
-    },
-    {
-      "id": "domains.videos.management-http",
-      "register": "BindManagementRoutes",
-      "after": [
-        "domains.videos.index-preparation"
-      ],
-      "requires": [
-        {
-          "name": "tags.snapshot",
+          "name": "assets.references",
           "range": "1.0",
-          "to": "in.Tags"
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.References"
         },
         {
           "name": "video-search.projection",
           "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
           "to": "in.Index"
         },
         {
-          "name": "validation.dto",
+          "name": "videos.index-intents",
           "range": "1.0",
-          "to": "in.Validation"
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Intents"
+        }
+      ],
+      "provides": [
+        {
+          "name": "videos.store",
+          "version": "1.0.0",
+          "from": "out.Store"
         },
         {
-          "name": "telemetry.logger",
+          "name": "videos.resolver",
+          "version": "1.0.0",
+          "from": "out.Resolver"
+        },
+        {
+          "name": "videos.cards",
+          "version": "1.0.0",
+          "from": "out.Cards"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "videos.store",
           "range": "1.0",
-          "to": "in.Logger"
+          "to": "in.Store"
+        },
+        {
+          "name": "profiles.cards",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "blocking.content-policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Blocking"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Relations"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Following"
+        },
+        {
+          "name": "history.watch",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.History"
+        },
+        {
+          "name": "votes.summary",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Votes"
+        },
+        {
+          "name": "video-search.candidates",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Search"
+        },
+        {
+          "name": "assets.video-cover",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Covers"
+        },
+        {
+          "name": "assets.video-stream",
+          "range": "2.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Streams"
         },
         {
           "name": "sessionguard.decisions",
@@ -213,14 +185,9 @@
           "to": "in.Guard"
         },
         {
-          "name": "sessionguard.cookies",
+          "name": "webpolicy.responder",
           "range": "1.0",
-          "to": "in.Cookies"
-        },
-        {
-          "name": "webpolicy.json",
-          "range": "1.0",
-          "to": "in.JSON"
+          "to": "in.Responder"
         },
         {
           "name": "audit.recorder",
@@ -230,82 +197,18 @@
           "to": "in.Audit"
         },
         {
-          "name": "time.clock",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Clock"
-        },
-        {
-          "name": "videos.index-intents",
-          "range": "1.0",
-          "to": "in.IndexIntents"
-        },
-        {
-          "name": "videos.card-views",
-          "range": "1.0",
-          "to": "in.ReviewQueue"
-        },
-        {
-          "name": "videos.publication",
-          "range": "1.0",
-          "to": "in.Writes"
-        }
-      ],
-      "contributes": [
-        {
-          "slot": "transport.http.routes",
-          "major": 1,
-          "ids": [
-            "POST /video/upload",
-            "GET /video/pending",
-            "DELETE /video/delete",
-            "POST /video/pending/approved"
-          ],
-          "to": "in.Routes"
-        }
-      ]
-    },
-    {
-      "id": "domains.videos.transfers",
-      "register": "BindTransfers",
-      "requires": [
-        {
-          "name": "sessionguard.decisions",
-          "range": "1.0",
-          "to": "in.Guard"
-        },
-        {
-          "name": "accounts.subject",
-          "range": "1.0",
-          "to": "in.Identity"
-        },
-        {
-          "name": "sessionguard.cookies",
-          "range": "1.0",
-          "to": "in.Cookies"
-        },
-        {
-          "name": "webpolicy.json",
-          "range": "1.0",
-          "to": "in.JSON"
-        },
-        {
-          "name": "assets.video-cover",
-          "range": "1.0",
-          "to": "in.CoverImages"
-        },
-        {
-          "name": "assets.video-stream",
-          "range": "2.0",
-          "to": "in.Owned"
-        },
-        {
           "name": "admission.policy",
           "range": "1.0",
           "optional": true,
           "fallback": "empty",
           "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
         }
       ],
       "contributes": [
@@ -313,8 +216,16 @@
           "slot": "transport.http.routes",
           "major": 1,
           "ids": [
-            "POST /video/tus",
-            "GET /video/cover/preUpload"
+            "GET /api/v1/videos",
+            "GET /api/v1/videos/{videoRef}",
+            "POST /api/v1/videos/{videoRef}/views",
+            "POST /api/v1/videos",
+            "DELETE /api/v1/videos/{videoUuid}",
+            "POST /api/v1/videos/upload-sessions",
+            "POST /api/v1/videos/cover-upload-sessions",
+            "GET /api/v1/admin/videos/pending",
+            "POST /api/v1/admin/videos/{videoUuid}/approve",
+            "DELETE /api/v1/admin/videos/{videoUuid}"
           ],
           "to": "in.Routes"
         }
@@ -494,51 +405,6 @@
       "loadMode": "section"
     },
     {
-      "id": "domains.videos.publication",
-      "register": "BindWriter",
-      "provides": [
-        {
-          "name": "videos.publication",
-          "version": "1.0.0",
-          "from": "result"
-        }
-      ],
-      "requires": [
-        {
-          "name": "database.connection",
-          "range": "1.0",
-          "to": "in.Connection"
-        },
-        {
-          "name": "transaction.within",
-          "range": "1.0",
-          "to": "in.Transactions"
-        },
-        {
-          "name": "accounts.subject",
-          "range": "1.0",
-          "to": "in.Accounts"
-        },
-        {
-          "name": "time.clock",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Clock"
-        },
-        {
-          "name": "profiles.uploader-check",
-          "range": "1.0",
-          "to": "in.Profiles"
-        },
-        {
-          "name": "assets.references",
-          "range": "1.0",
-          "to": "in.References"
-        }
-      ]
-    },
-    {
       "id": "domains.videos.index-restorer",
       "register": "BindRestorer",
       "requires": [
@@ -590,20 +456,41 @@
       ]
     },
     {
-      "id": "domains.videos.asset-uses",
-      "register": "BindAssetInspection",
+      "id": "domains.videos.author-feed",
+      "register": "BindAuthorFeed",
       "requires": [
         {
           "name": "database.connection",
           "range": "1.0",
-          "to": "connection"
+          "to": "db"
         }
       ],
       "provides": [
         {
-          "name": "assets.uses-videos",
+          "name": "videos.author-feed",
           "version": "1.0.0",
-          "from": "reader"
+          "from": "feed"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.asset-uses",
+      "register": "RegisterAssetUses",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "assets.uses",
+          "major": 1,
+          "ids": [
+            "videos"
+          ]
         }
       ]
     }

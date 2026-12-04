@@ -1,25 +1,40 @@
 package danmaku
 
 import (
-	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
-	persistence "github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/internal/store"
+	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/api"
+	storage "github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/internal/maintenance"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 )
 
-type PageInputs struct {
-	Connection dbconn.Connection
-	Blocking   persistence.Policy
-}
-
-func BindPage(in PageInputs) (result PageReader, err error) {
-	return persistence.NewPage(in.Connection, in.Blocking), nil
-}
-
 type StoreInputs struct {
 	Connection dbconn.Connection
-	Clock      clock.Source
+	Resolver   store.VideoResolver
+	Blocking   store.ContentPolicy
+	Relations  store.BlockRelations
 }
 
-func BindStore(in StoreInputs) (store WriteStore, err error) {
-	return persistence.Writer{DB: in.Connection, Clock: in.Clock}, nil
+func BindStore(in StoreInputs) (result api.Store, err error) {
+	return &store.DanmakuStore{
+		DB:        in.Connection,
+		Resolver:  in.Resolver,
+		Blocking:  in.Blocking,
+		Relations: in.Relations,
+	}, nil
+}
+
+type SetupInputs struct{ Setups dbconn.Preparations }
+
+func RegisterSetup(in SetupInputs) error {
+	return in.Setups.AddSetup(store.Preparation())
+}
+
+type InspectionInputs struct {
+	Connection dbconn.Connection
+	Out        port.InspectionSink
+}
+
+func RegisterIndexInspections(in InspectionInputs) error {
+	return in.Out.AddInspection(storage.Inspection(in.Connection))
 }

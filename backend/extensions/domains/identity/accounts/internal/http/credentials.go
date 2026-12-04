@@ -1,97 +1,90 @@
 package http
 
 import (
-	"github.com/reina0721/dokidoki/backend/contracts/transport"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/security"
 	stdhttp "net/http"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/credentials"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/security"
 )
 
-func (e endpoints) email() stdhttp.HandlerFunc {
-	return accountBody(e.web, func(w stdhttp.ResponseWriter, r *stdhttp.Request, in EmailChange) Reply {
-		c := e.cookies.Read(r)
-		reply := changeReply(e.actions.ChangeEmail(r.Context(), c.UUID, c.Token, security.EmailChange(in)))
-		if reply.Success {
-			e.cookies.WriteEmail(w, in.New)
+func (e endpoints) changeEmail(w stdhttp.ResponseWriter, r *stdhttp.Request, principal access.Principal) {
+	var in ChangeEmailRequest
+	if !e.responder.Decode(w, r, &in) {
+		return
+	}
+	res := e.actions.ChangeEmail(r.Context(), principal.AccountID, security.EmailChange{
+		Old:      in.OldEmail,
+		New:      in.NewEmail,
+		Password: in.Password,
+		OldCode:  in.OldVerificationCode,
+		NewCode:  in.NewVerificationCode,
+	})
+	if res.Code == security.EmailChanged {
+		w.Header().Set("Cache-Control", "no-store")
+		e.responder.OK(w, r, EmailUpdatedData{Email: in.NewEmail})
+		return
+	}
+	e.writeChangeError(w, r, res)
+}
+
+func (e endpoints) changePassword(w stdhttp.ResponseWriter, r *stdhttp.Request, principal access.Principal) {
+	var in ChangePasswordRequest
+	if !e.responder.Decode(w, r, &in) {
+		return
+	}
+	res := e.actions.ChangePassword(r.Context(), principal.AccountID, principal.SessionID, security.PasswordChange{
+		Old:  in.OldPassword,
+		New:  in.NewPassword,
+		Code: in.VerificationCode,
+	})
+	if res.Code == security.PasswordChanged {
+		w.Header().Set("Cache-Control", "no-store")
+		e.responder.OK(w, r, PasswordUpdatedData{Updated: true})
+		return
+	}
+	e.writeChangeError(w, r, res)
+}
+
+func (e endpoints) passwordReset() stdhttp.HandlerFunc {
+	return func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+		var in PasswordResetRequest
+		if !e.responder.Decode(w, r, &in) {
+			return
 		}
-		return reply
-	})
+		res := e.actions.RecoverPassword(r.Context(), security.PasswordRecovery{
+			Email: in.Email,
+			New:   in.NewPassword,
+			Code:  in.VerificationCode,
+		})
+		if res.Code == security.PasswordRecovered {
+			w.Header().Set("Cache-Control", "no-store")
+			e.responder.OK(w, r, PasswordResetData{Reset: true})
+			return
+		}
+		e.writeChangeError(w, r, res)
+	}
 }
 
-func (e endpoints) password() stdhttp.HandlerFunc {
-	return accountBody(e.web, func(_ stdhttp.ResponseWriter, r *stdhttp.Request, in PasswordChange) Reply {
-		c := e.cookies.Read(r)
-		return changeReply(e.actions.ChangePassword(r.Context(), c.UUID, c.Token, security.PasswordChange(in)))
-	})
-}
-
-func (e endpoints) recover() stdhttp.HandlerFunc {
-	return accountBody(e.web, func(_ stdhttp.ResponseWriter, r *stdhttp.Request, in PasswordRecovery) Reply {
-		return changeReply(e.actions.RecoverPassword(r.Context(), security.PasswordRecovery(in)))
-	})
-}
-
-func changeReply(r security.Change) Reply {
-	var reply Reply
-	switch r.Code {
-	case security.InvalidEmailChange:
-		reply.Message = "用户邮箱更新失败，请求参数不合法"
-	case security.EmailSessionUnavailable:
-		reply.Message = "用户邮箱更新失败，用户不合法"
-	case security.EmailOriginDenied:
-		reply.Message = "用户邮箱更新失败，请求参数不合法"
+func (e endpoints) writeChangeError(w stdhttp.ResponseWriter, r *stdhttp.Request, res security.Change) {
+	switch res.Code {
+	case security.InvalidEmailChange, security.InvalidPasswordChange, security.InvalidRecovery:
+		e.writeError(w, r, stdhttp.StatusUnprocessableEntity, "accounts.invalid_input", nil)
+	case security.PasswordTooLong:
+		e.writeError(w, r, stdhttp.StatusUnprocessableEntity, "accounts.password_too_long", map[string]any{"maxBytes": credentials.MaxPasswordBytes})
+	case security.EmailOriginDenied, security.PasswordOriginDenied, security.RecoveryOriginDenied:
+		e.writeError(w, r, stdhttp.StatusForbidden, "accounts.origin_denied", nil)
 	case security.EmailUnchanged:
-		reply.Message = "更新用户邮箱失败，旧邮箱和新邮箱不能相同"
+		e.writeError(w, r, stdhttp.StatusUnprocessableEntity, "accounts.email_unchanged", nil)
 	case security.OldEmailMismatch:
-		reply.Message = "更新用户邮箱失败，无法找到正确的用户"
-	case security.EmailPasswordMismatch:
-		reply.Message = "更新用户邮箱失败，用户密码不正确"
-	case security.EmailPasswordCheckFailed:
-		reply.Message = "更新用户邮箱失败，用户密码不正确"
-	case security.OldEmailProofFailed:
-		reply.Message = "更新用户邮箱失败，用户验证失败：" + ProofFailureText
-	case security.NewEmailProofFailed:
-		reply.Message = "更新用户邮箱失败，新邮箱验证码验证失败：" + ProofFailureText
-	case security.EmailWriteFailed:
-		reply.Message = "用户邮箱更新失败，更新用户身份时出错"
-	case security.EmailChanged:
-		reply.Message = "用户邮箱更新成功"
-	case security.InvalidPasswordChange:
-		reply.Message = "修改密码失败，参数不合法！"
-	case security.PasswordSessionUnavailable:
-		reply.Message = "修改密码失败，用户验证未通过！"
-	case security.PasswordOriginDenied:
-		reply.Message = "修改密码失败，参数不合法！"
-	case security.PasswordHashBusy:
-		reply.Message = "修改密码时出错，更新密码失败"
-	case security.PasswordProofFailed:
-		reply.Message = "修改密码失败，2FA 验证未通过：" + ProofFailureText
-	case security.OldPasswordMismatch:
-		reply.Message = "修改密码失败，旧密码不正确"
-	case security.OldPasswordCheckFailed:
-		reply.Message = "修改密码失败，旧密码不正确"
-	case security.PasswordWriteFailed:
-		reply.Message = "修改密码时出错，更新密码失败"
-	case security.PasswordChanged:
-		reply.Message = "密码已更新！"
-	case security.InvalidRecovery:
-		reply.Message = "找回密码失败，参数不合法！"
-	case security.RecoveryOriginDenied:
-		reply.Message = "找回密码失败，参数不合法！"
-	case security.RecoveryHashBusy:
-		reply.Message = "找回密码失败，更新密码失败"
-	case security.RecoveryProofFailed:
-		reply.Message = "找回密码时出错，验证失败：" + ProofFailureText
-	case security.RecoveryWriteFailed:
-		reply.Message = "找回密码失败，更新密码失败"
-	case security.PasswordRecovered:
-		reply.Message = "找回密码成功，密码已更新！"
+		e.writeError(w, r, stdhttp.StatusUnprocessableEntity, "accounts.old_email_mismatch", nil)
+	case security.EmailPasswordMismatch, security.OldPasswordMismatch:
+		e.writeError(w, r, stdhttp.StatusUnauthorized, "accounts.old_password_invalid", nil)
+	case security.OldEmailProofFailed, security.NewEmailProofFailed, security.PasswordProofFailed, security.RecoveryProofFailed:
+		e.writeError(w, r, stdhttp.StatusUnprocessableEntity, "accounts.verification_failed", nil)
+	case security.PasswordHashBusy, security.RecoveryHashBusy:
+		e.writeError(w, r, stdhttp.StatusTooManyRequests, "accounts.rate_limited", nil)
 	default:
-		return Result(false, "修改密码时出错，更新密码失败").Unavailable()
+		e.writeError(w, r, stdhttp.StatusServiceUnavailable, "accounts.service_unavailable", nil)
 	}
-	if r.Committed() {
-		reply.Success = true
-		return reply
-	}
-	reply.result = transport.FailureKind(r.Disposition)
-	return reply
 }

@@ -2,78 +2,143 @@ package http
 
 import (
 	"context"
+	"net/http"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/issue"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/locales"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/query"
-	"net/http"
 )
 
-type Subject = query.Subject
-type Cookies = struct{ UID, UUID, Token, Email, BootstrapHint string }
-type CookieReader interface {
-	Read(*http.Request) Cookies
-	DecimalPrefix(string) (int64, bool)
+type Guard interface {
+	RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+	RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 }
-type Decisions interface {
-	Protect(bool, func(http.ResponseWriter), func(http.ResponseWriter, *http.Request, Subject) (func(), bool)) http.HandlerFunc
-}
-type JSON interface {
-	Read(http.ResponseWriter, *http.Request, any) bool
-	Write(http.ResponseWriter, any)
-}
+
 type Issues interface {
-	CreateInvitation(context.Context, int64, string) issue.Result
+	CreateInvitation(context.Context, int64) issue.Result
 }
+
 type Queries interface {
 	CheckInvitation(context.Context, string) (query.Availability, error)
-	MyInvitations(context.Context, int64, string) query.List
+	MyInvitations(context.Context, int64, int, int) query.List
 	InvitationUser(context.Context, string) query.Assignee
 }
 
-func Register(routes transport.Routes, issue Issues, query Queries, guard Decisions, cookies CookieReader, web JSON) error {
-	withUID := func(action func(context.Context, int64, string) Reply) http.HandlerFunc {
-		return func(w http.ResponseWriter, r *http.Request) {
-			c := cookies.Read(r)
-			uid, ok := cookies.DecimalPrefix(c.UID)
-			if !ok {
-				uid = -1
-			}
-			web.Write(w, action(r.Context(), uid, c.Token))
+func Register(routes transport.Routes, issues Issues, queries Queries, guard Guard, resp transport.Responder) error {
+	create := guard.RequireSession(func(w http.ResponseWriter, r *http.Request, p access.Principal) {
+		w.Header().Set("Cache-Control", "no-store")
+		res := issues.CreateInvitation(r.Context(), p.UID)
+		switch res.State {
+		case issue.Issued:
+			resp.Created(w, r, InvitationData{
+				InvitationID: res.Invitation.InvitationID,
+				Code:         res.Invitation.Code,
+				CreatedAt:    formatMillis(res.Invitation.Generated),
+			})
+		case issue.OriginDenied:
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusForbidden, "invitations.origin_denied", nil)
+		case issue.NewAccountCooling:
+			transport.WriteRetryAfterError(resp, w, r, locales.Catalog(), http.StatusTooManyRequests, issue.CooldownRetryAfterSeconds, "invitations.new_account_cooldown", nil)
+		case issue.Cooling:
+			transport.WriteRetryAfterError(resp, w, r, locales.Catalog(), http.StatusTooManyRequests, issue.CooldownRetryAfterSeconds, "invitations.cooldown_active", nil)
+		case issue.InvalidIssuer:
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusNotFound, "invitations.not_found", nil)
+		default:
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusServiceUnavailable, "invitations.service_unavailable", nil)
 		}
-	}
-	check := func(w http.ResponseWriter, r *http.Request) {
-		var input struct {
-			Code string `json:"invitationCode"`
-		}
-		if web.Read(w, r, &input) {
-			availability, _ := query.CheckInvitation(r.Context(), input.Code)
-			web.Write(w, availabilityReply(availability))
-		}
-	}
-	reject := func(w http.ResponseWriter) {
-		web.Write(w, Reply{Message: "管理员以邀请码查询用户失败，管理员验证失败", User: struct{}{}})
-	}
-	lookup := guard.Protect(false, reject, func(w http.ResponseWriter, r *http.Request, _ Subject) (func(), bool) {
-		code := r.URL.Query().Get("invitationCode")
-		if code == "" || cookies.Read(r).Token == "" {
-			web.Write(w, Reply{Message: "管理员以邀请码查询用户失败，参数不合法", User: struct{}{}})
-			return nil, false
-		}
-		return func() { web.Write(w, assigneeReply(query.InvitationUser(r.Context(), code))) }, true
 	})
-	for _, route := range []struct {
-		method, path string
-		handle       http.HandlerFunc
-	}{
-		{"POST", "/user/createInvitationCode", withUID(func(ctx context.Context, uid int64, token string) Reply {
-			return issueReply(ctx, issue.CreateInvitation(ctx, uid, token))
-		})}, {"GET", "/user/myInvitationCode", withUID(func(ctx context.Context, uid int64, token string) Reply {
-			return listReply(query.MyInvitations(ctx, uid, token))
-		})},
-		{"POST", "/user/checkInvitationCode", check}, {"GET", "/user/getUserByInvitationCode", lookup},
+
+	list := guard.RequireSession(func(w http.ResponseWriter, r *http.Request, p access.Principal) {
+		w.Header().Set("Cache-Control", "no-store")
+		pg, errs := transport.ParseOffsetPage(r.URL.Query(), 20, 100, nil, "", "")
+		if len(errs) > 0 {
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusUnprocessableEntity, "invitations.invalid_pagination", nil, errs...)
+			return
+		}
+		res := queries.MyInvitations(r.Context(), p.UID, pg.Page, pg.PageSize)
+		if res.State != query.Listed {
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusServiceUnavailable, "invitations.service_unavailable", nil)
+			return
+		}
+		items := make([]InvitationListItemData, 0, len(res.Page.Items))
+		for _, row := range res.Page.Items {
+			item := InvitationListItemData{
+				InvitationID:      row.InvitationID,
+				Code:              row.Code,
+				CreatedAt:         formatMillis(row.Generated),
+				Disabled:          row.Disabled,
+				AssigneeUID:       row.Assignee,
+				AssigneeAccountID: row.AssigneeUUID,
+			}
+			if row.Used != nil && *row.Used > 0 {
+				item.UsedAt = formatMillis(*row.Used)
+			}
+			items = append(items, item)
+		}
+		hasMore := int64(pg.Page*pg.PageSize) < res.Page.Total
+		resp.OK(w, r, items, &transport.Meta{
+			Page: &transport.PageMeta{
+				Page:     pg.Page,
+				PageSize: pg.PageSize,
+				Total:    res.Page.Total,
+				HasMore:  hasMore,
+			},
+		})
+	})
+
+	availability := func(w http.ResponseWriter, r *http.Request) {
+		code := r.PathValue("code")
+		state, _ := queries.CheckInvitation(r.Context(), code)
+		switch state {
+		case query.Available:
+			resp.OK(w, r, AvailabilityData{Code: code, Available: true})
+		case query.Unavailable:
+			resp.OK(w, r, AvailabilityData{Code: code, Available: false})
+		case query.InvalidCode:
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusUnprocessableEntity, "invitations.invalid_code", nil)
+		default:
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusServiceUnavailable, "invitations.service_unavailable", nil)
+		}
+	}
+
+	adminInspect := guard.RequirePermission("admin.invitations.read", func(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+		w.Header().Set("Cache-Control", "no-store")
+		code := r.PathValue("code")
+		res := queries.InvitationUser(r.Context(), code)
+		switch res.State {
+		case query.UserFound:
+			out := AdminInvitationData{
+				Code:              code,
+				AssigneeAccountID: res.AccountID,
+				AssigneeUID:       res.UID,
+			}
+			if res.UsedAt != nil && *res.UsedAt > 0 {
+				out.UsedAt = formatMillis(*res.UsedAt)
+			}
+			resp.OK(w, r, out)
+		case query.InvalidInvitation:
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusUnprocessableEntity, "invitations.invalid_code", nil)
+		case query.Unassigned:
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusConflict, "invitations.unassigned", nil)
+		case query.UserNotFound:
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusNotFound, "invitations.not_found", nil)
+		default:
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusServiceUnavailable, "invitations.service_unavailable", nil)
+		}
+	})
+
+	for _, rt := range []transport.Route{
+		{Method: http.MethodPost, Path: "/api/v1/me/invitations", Handle: create},
+		{Method: http.MethodGet, Path: "/api/v1/me/invitations", Handle: list},
+		{Method: http.MethodGet, Path: "/api/v1/invitations/{code}/availability", Handle: http.HandlerFunc(availability)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/invitations/{code}", Permission: "admin.invitations.read", Handle: adminInspect},
 	} {
-		id := route.method + " " + route.path
-		if err := routes.AddRoute(transport.Route{ID: id, Method: route.method, Path: route.path, OperationOwner: "accounts", OperationName: id, Handle: route.handle}); err != nil {
+		rt.ID = rt.Method + " " + rt.Path
+		rt.OperationOwner = "invitations"
+		rt.OperationName = rt.ID
+		if err := routes.AddRoute(rt); err != nil {
 			return err
 		}
 	}

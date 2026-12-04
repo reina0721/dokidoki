@@ -13,12 +13,19 @@ type Config struct {
 }
 
 func Load(ctx context.Context, s configport.Section) (Config, error) {
-	region, _ := s.Lookup("AWS_SECRET_REGION")
-	id, _ := s.Lookup("AWS_SECRET_ACCESS_KEY")
-	secret, _ := s.Lookup("AWS_SECRET_ACCESS_SECRET")
-	budget, err := dependency.LoadPolicy(s, "SECRET_READ_DEPENDENCY_POLICY", "DEPENDENCY_AWSSECRETS_POLICY")
+	if err := ctx.Err(); err != nil {
+		return Config{}, err
+	}
+	region, _ := s.Lookup("SECRET_LOCATION")
+	id, _ := s.Lookup("SECRET_ACCESS_ID")
+	secret, _ := s.Lookup("SECRET_ACCESS_KEY")
+	resources, err := ResourceBindings(s)
 	if err != nil {
 		return Config{}, err
 	}
-	return Config{Region: region, KeyID: id, KeySecret: secret, Budget: budget}, ctx.Err()
+	budget, err := dependency.LoadPolicy(s, "SECRET_READ_DEPENDENCY_POLICY")
+	if err != nil {
+		return Config{}, err
+	}
+	return Config{Region: region, KeyID: id, KeySecret: secret, Resources: resources, Budget: budget}, ctx.Err()
 }

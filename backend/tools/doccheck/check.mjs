@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parsers } from './dependencies.mjs';
-import { evidenceRevision, historicalDocument, openEvidence } from './archive.mjs';
+import { evidenceRevision, historicalDocument, openEvidence, preModernDocument, preModernRevision } from './archive.mjs';
 
 const toolDir = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -153,12 +153,14 @@ function fragmentIssue(checked, fragment, snapshot) {
 
 const recordsRevision = '0769dc4ae2f60c260df05e68c0ef9a75cf0663f3';
 const localRecordPrefix = 'backend/.cache/architecture-evidence/';
-let evidenceTree, recordsTree;
+let evidenceTree, preModernTree, recordsTree;
 for (const file of files) {
   const { source, links, ids } = readMarkdown(file);
   const from = display(file);
   if (historicalDocument(from)) evidenceTree ??= openEvidence(root);
+  if (preModernDocument(from)) preModernTree ??= openEvidence(root, preModernRevision);
   const historical = historicalDocument(from) && evidenceTree.unchanged(from, source);
+  const preModern = !historical && preModernDocument(from) && preModernTree.unchanged(from, source);
   treeHash.update(from).update('\0').update(source.replaceAll('\r\n', '\n')).update('\0');
   const row = { source: from, local: 0, withFragment: 0, checkoutOnly: 0, external: 0, markdownHeadings: ids.size };
   for (const { target, line } of links) {
@@ -214,7 +216,12 @@ for (const file of files) {
     // Archive-to-archive links resolve in the pinned revision. The design index
     // still links its other topic pages in the current edition.
     const design = 'docs/architecture-upgrade/capability-semantics/';
-    let snapshot = historical && !checkoutTarget(to) && !(from.startsWith(design) && to.startsWith(design)) ? evidenceTree : null;
+    let snapshot = null;
+    if (historical && !checkoutTarget(to) && !(from.startsWith(design) && to.startsWith(design))) {
+      snapshot = evidenceTree;
+    } else if (preModern && !checkoutTarget(to)) {
+      snapshot = preModernTree;
+    }
     let checked = filename;
     if (snapshot && to.startsWith(localRecordPrefix)) {
       // These historical reports linked locally generated records. Their preserved

@@ -23,18 +23,18 @@ func TestNeutralPortsPreserveSearchAndProjectionWire(t *testing.T) {
 			reads.Add(1)
 			var query struct {
 				Query struct {
-					QueryString struct{ Query string } `json:"query_string"`
+					SimpleQueryString struct{ Query string } `json:"simple_query_string"`
 				}
 				Source []string `json:"_source"`
 			}
-			if err := json.NewDecoder(r.Body).Decode(&query); err != nil || query.Query.QueryString.Query != "needle" || !slices.Equal(query.Source, []string{"kvid"}) {
+			if err := json.NewDecoder(r.Body).Decode(&query); err != nil || query.Query.SimpleQueryString.Query != "needle" || !slices.Equal(query.Source, []string{"videoId"}) {
 				t.Error("incorrect search request", query, err)
 			}
-			fmt.Fprint(w, `{"hits":{"hits":[{"_source":{"kvid":8}},{"_source":{}},{"_source":{"kvid":3}},{"_source":{"kvid":8}}]}}`)
+			fmt.Fprint(w, `{"hits":{"hits":[{"_source":{"videoId":8}},{"_source":{}},{"_source":{"videoId":3}},{"_source":{"videoId":8}}]}}`)
 		case r.Method == "PUT" && r.URL.Path == "/fixture/_doc/41" && r.URL.Query().Get("refresh") == "true" && user == "writer":
 			writes.Add(1)
 			var fields map[string]json.RawMessage
-			expected := map[string]json.RawMessage{"kvid": json.RawMessage("41"), "title": json.RawMessage("null"), "videoCategory": json.RawMessage(`{"id":7}`), "videoTagList": json.RawMessage("[]")}
+			expected := map[string]json.RawMessage{"videoId": json.RawMessage("41"), "title": json.RawMessage("null"), "videoCategory": json.RawMessage(`{"id":7}`), "videoTagList": json.RawMessage("[]")}
 			if err := json.NewDecoder(r.Body).Decode(&fields); err != nil || !reflect.DeepEqual(fields, expected) {
 				t.Error("projection changed absent, null or array fields", fields, err)
 			}
@@ -45,7 +45,7 @@ func TestNeutralPortsPreserveSearchAndProjectionWire(t *testing.T) {
 		}
 	}))
 	defer peer.Close()
-	cfg, err := videosearch.LoadAccess(t.Context(), section{"ELASTICSEARCH_CLUSTER_HOST": peer.URL, "ELASTICSEARCH_VIDEO_INDEX": "fixture", "ELASTICSEARCH_READ_USERNAME": "reader", "ELASTICSEARCH_READ_PASSWORD": "read-fixture", "ELASTICSEARCH_WRITE_USERNAME": "writer", "ELASTICSEARCH_WRITE_PASSWORD": "write-fixture"})
+	cfg, err := videosearch.LoadAccess(t.Context(), section{"VIDEO_SEARCH_ENDPOINTS": peer.URL, "VIDEO_SEARCH_TARGET": "fixture", "VIDEO_SEARCH_READ_USER": "reader", "VIDEO_SEARCH_READ_PASSWORD": "read-fixture", "VIDEO_SEARCH_WRITE_USER": "writer", "VIDEO_SEARCH_WRITE_PASSWORD": "write-fixture"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -25,7 +25,6 @@ func TestCredentialChangesRequireTheOriginalSessionAndLoginState(t *testing.T) {
 		update func(*api.Credentials)
 	}{
 		{"UUID", func(r *api.Credentials) { r.UUID = "another" }},
-		{"token", func(r *api.Credentials) { r.Token = "revoked" }},
 		{"emailLowerCase", func(r *api.Credentials) { r.EmailLower = "prior@example.test" }},
 		{"passwordHashHash", func(r *api.Credentials) { r.Password = "prior" }},
 		{"authenticatorType", func(r *api.Credentials) { r.Factor = "totp" }},
@@ -56,7 +55,7 @@ func TestCredentialChangesRequireTheOriginalSessionAndLoginState(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := s.BySession(ctx, previous.UUID, "new-token")
-	if err != nil || got.Password != "new-hash" || got.Hint != "new-hint" || got.PasswordUpdated != 3 || got.Edited != 3 {
+	if err != nil || got.Password != "new-hash" || got.PasswordUpdated != 3 || got.Edited != 3 {
 		t.Fatal("idempotent old logout affected rotated credentials", err)
 	}
 	if _, err = s.accounts().UpdateOne(ctx, bson.M{"UUID": previous.UUID}, bson.M{"$unset": bson.M{"authenticatorType": ""}}); err != nil {
@@ -112,7 +111,7 @@ func TestConcurrentEmailAndPasswordChangesCommitOneCredentialSnapshot(t *testing
 		t.Fatal(err)
 	}
 	if got.Email != want.Email || got.EmailLower != want.EmailLower || got.Password != want.Password ||
-		got.Token != want.Token || got.Hint != want.Hint || got.PasswordUpdated != want.PasswordUpdated ||
+		got.Token != want.Token || got.PasswordUpdated != want.PasswordUpdated ||
 		got.Edited != want.Edited || got.Factor != original.Factor || got.UID == nil || *got.UID != uid {
 		t.Fatal("credential state mixed the two competing changes")
 	}

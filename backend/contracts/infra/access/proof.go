@@ -1,21 +1,29 @@
-// Package access defines the two independently owned proofs needed by a
-// guarded operation. An absent numeric identity differs from identity zero.
+// Package access defines the modern session resolution and logical permission
+// contracts shared across authentication and authorization boundaries.
 package access
 
 import "context"
 
-type Subject = struct {
-	UUID string
-	UID  *int64
+// AuthMethod identifies how the current principal authenticated.
+type AuthMethod string
+
+const (
+	AuthCookie AuthMethod = "cookie"
+	AuthBearer AuthMethod = "bearer"
+)
+
+// Principal is the authenticated identity produced by SessionResolver.
+type Principal struct {
+	AccountID  string
+	UID        int64
+	SessionID  string
+	AuthMethod AuthMethod
 }
 
-type SessionProof func(context.Context, Subject, string) (bool, error)
-type PathProof func(context.Context, Subject, string) (bool, error)
+// SessionResolver verifies an opaque session token (cookie or Bearer) and
+// returns the owning Principal.
+type SessionResolver func(ctx context.Context, rawToken string) (Principal, bool, error)
 
-func (p SessionProof) ValidSession(ctx context.Context, subject Subject, token string) (bool, error) {
-	return p(ctx, subject, token)
-}
-
-func (p PathProof) AllowedPath(ctx context.Context, subject Subject, path string) (bool, error) {
-	return p(ctx, subject, path)
-}
+// PermissionCheck evaluates whether Principal holds a logical permission code
+// (for example "admin.secrets.read").
+type PermissionCheck func(ctx context.Context, principal Principal, permission string) (bool, error)

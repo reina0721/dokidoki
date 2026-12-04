@@ -9,14 +9,22 @@ import (
 
 type Connection = dbconn.Connection
 type RoleWriter = store.RoleWriter
+type AccountDirectory = store.AccountDirectory
 
 type RepositoryInputs struct {
 	Database     Connection
 	Transactions transaction.Transactor
 	RoleWriter   RoleWriter
+	Accounts     AccountDirectory
 	Observer     telemetry.Observer
 }
 
 func BindRepository(in RepositoryInputs) (result Repository, err error) {
-	return store.Management{RBAC: &store.RBAC{DB: in.Database, Tx: in.Transactions, Grants: in.RoleWriter, Observer: in.Observer}}, nil
+	return store.Management{RBAC: &store.RBAC{
+		DB:       in.Database,
+		Tx:       in.Transactions,
+		Grants:   in.RoleWriter,
+		Accounts: in.Accounts,
+		Observer: in.Observer,
+	}}, nil
 }

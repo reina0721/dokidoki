@@ -1,0 +1,45 @@
+paths:
+  /api/v1/tags:
+    get:
+      tags: [tags]
+      summary: Search or batch-fetch multilingual video tags
+      parameters:
+        - name: query
+          in: query
+          schema: { type: string, maxLength: 64 }
+        - name: ids
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Paginated multilingual tags
+    post:
+      tags: [tags]
+      summary: Create a multilingual video tag
+      responses:
+        "201":
+          description: Tag created
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/tags/{tagId}:
+    get:
+      tags: [tags]
+      summary: Get a video tag by ID
+      parameters:
+        - name: tagId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Tag details
+        "404":
+          $ref: "#/components/responses/Error"

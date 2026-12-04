@@ -30,6 +30,9 @@ func platformCheckout(t *testing.T, scenario string) *archiveFixture {
 
 func productCheckout(t *testing.T, scenario string, withoutDomains bool) *archiveFixture {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("skipping cold-build architecture test in -short (L1) mode")
+	}
 	root, dir := projectRoot(t), t.TempDir()
 	// The command's test closure imports the generated DTO fixture even in a
 	// checkout without the HTTP owner. Keep that independent profile available

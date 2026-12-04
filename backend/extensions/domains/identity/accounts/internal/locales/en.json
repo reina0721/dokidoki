@@ -1,0 +1,18 @@
+{
+  "accounts.invalid_input": "The submitted account information is invalid.",
+  "accounts.origin_denied": "This request origin is not permitted.",
+  "accounts.rate_limited": "Too many account requests. Please try again later.",
+  "accounts.invitation_unavailable": "The invitation code is invalid or has already been used.",
+  "accounts.email_taken": "This email address is already registered.",
+  "accounts.verification_failed": "The verification code is invalid or has expired.",
+  "accounts.invalid_credentials": "Invalid email address or password.",
+  "accounts.password_too_long": "Password exceeds the maximum allowed length of {maxBytes} bytes.",
+  "accounts.totp_required": "A TOTP verification code is required to complete sign-in.",
+  "accounts.totp_invalid": "The TOTP verification code is invalid.",
+  "accounts.email_code_required": "An email verification code is required to complete sign-in.",
+  "accounts.email_code_invalid": "The email verification code is invalid or malformed.",
+  "accounts.email_unchanged": "The new email address must differ from the current email address.",
+  "accounts.old_email_mismatch": "The current email address does not match your account.",
+  "accounts.old_password_invalid": "The current password is incorrect.",
+  "accounts.service_unavailable": "Account service is temporarily unavailable. Please try again later."
+}

@@ -36,12 +36,18 @@ func provider(t *testing.T, env section, obs telemetry.Observer) testGates {
 		t.Fatal(err)
 	}
 	gates := testGates{}
-	for _, name := range []string{"cfimages", "cfstream", "elasticvideo", "awssecrets", "smtp"} {
-		p, err := port.LoadPolicy(env, "BUDGET_"+strings.ToUpper(name), "DEPENDENCY_"+strings.ToUpper(name)+"_POLICY")
+	for _, spec := range []struct{ purpose, key string }{
+		{"image.sign", "IMAGE_SIGNING_DEPENDENCY_POLICY"},
+		{"video.upload", "VIDEO_UPLOAD_DEPENDENCY_POLICY"},
+		{"video.index", "VIDEO_INDEX_DEPENDENCY_POLICY"},
+		{"secret.read", "SECRET_READ_DEPENDENCY_POLICY"},
+		{"mail.deliver", "EMAIL_DELIVERY_DEPENDENCY_POLICY"},
+	} {
+		p, err := port.LoadPolicy(env, spec.key)
 		if err != nil {
 			t.Fatal(err)
 		}
-		gates[name], err = f.Open(port.Descriptor{Purpose: name}, p)
+		gates[spec.purpose], err = f.Open(port.Descriptor{Purpose: spec.purpose}, p)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -70,21 +76,21 @@ func rejection(t *testing.T, ctx context.Context, gate port.Gate) {
 }
 
 func TestChannelSettingsAreStrictAndErrorsRevealOnlyTheKey(t *testing.T) {
-	const key = "DEPENDENCY_CFSTREAM_POLICY"
+	const key = "VIDEO_UPLOAD_DEPENDENCY_POLICY"
 	for _, raw := range []string{
 		" ", "null", "[]", "42", "{}{}", `{"Timeout":"1s"}`, `{"secret-fixture":"bad"}`,
 		`{"timeout":"-1s"}`, `{"timeout":"secret-fixture"}`, `{"timeout":2}`, `{"timeout":null}`,
 		`{"maxInFlight":1.5}`, `{"maxInFlight":-1}`, `{"maxInFlight":"8"}`, `{"maxInFlight":2147483648}`,
 		`{"timeout":"1s","timeout":"2s"}`, `{"failures":1}`, `{"openFor":"10s"}`,
 	} {
-		_, err := port.LoadPolicy(section{key: raw}, "TEST_BUDGET", key)
+		_, err := port.LoadPolicy(section{key: raw}, key)
 		var field *config.FieldError
 		if !errors.As(err, &field) || field.Field != key || strings.Contains(err.Error(), "secret-fixture") {
 			t.Fatal("malformed policy did not produce a safe field error")
 		}
 	}
 	for _, value := range []string{"", "{}", `{"timeout":"0","maxInFlight":0,"failures":0,"openFor":"0s"}`, `{"timeout":"50ms","maxInFlight":2,"failures":3,"openFor":"5s"}`} {
-		if _, err := port.LoadPolicy(section{key: value}, "TEST_BUDGET", key); err != nil {
+		if _, err := port.LoadPolicy(section{key: value}, key); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -101,10 +107,10 @@ func TestManifestMatchesConsumedPolicies(t *testing.T) {
 }
 
 func TestChannelAdmissionAndInstanceIsolation(t *testing.T) {
-	env := section{"DEPENDENCY_CFIMAGES_POLICY": `{"maxInFlight":1}`}
+	env := section{"IMAGE_SIGNING_DEPENDENCY_POLICY": `{"maxInFlight":1}`}
 	o := new(observation)
 	first, second := provider(t, env, o), provider(t, env, nil)
-	for _, name := range []string{"cfimages", "cfstream", "elasticvideo", "awssecrets", "smtp"} {
+	for _, name := range []string{"image.sign", "video.upload", "video.index", "secret.read", "mail.deliver"} {
 		if first.Channel(name) == nil {
 			t.Fatal("missing fixed channel", name)
 		}
@@ -112,16 +118,16 @@ func TestChannelAdmissionAndInstanceIsolation(t *testing.T) {
 	if first.Channel("private-fixture") != nil {
 		t.Fatal("unknown name created an unbounded channel")
 	}
-	gate := first.Channel("cfimages")
+	gate := first.Channel("image.sign")
 	ctx, cancel := context.WithCancel(t.Context())
 	child, end := admit(t, ctx, gate)
 	if child != ctx {
 		t.Fatal("limit without a timeout changed the deadline")
 	}
 	cancel()
-	rejection(t, t.Context(), first.Channel("cfimages")) // The canceled I/O still holds its slot until the owner returns.
-	_, independent := admit(t, t.Context(), second.Channel("cfimages"))
-	_, other := admit(t, t.Context(), first.Channel("cfstream"))
+	rejection(t, t.Context(), first.Channel("image.sign")) // The canceled I/O still holds its slot until the owner returns.
+	_, independent := admit(t, t.Context(), second.Channel("image.sign"))
+	_, other := admit(t, t.Context(), first.Channel("video.upload"))
 	independent(false)
 	other(false)
 	end(true)
@@ -139,12 +145,12 @@ func TestChannelAdmissionAndInstanceIsolation(t *testing.T) {
 		}
 		outcomes = append(outcomes, s.Operation+"/"+s.Outcome)
 	}
-	want := []string{"cfimages/limited", "cfstream/ok", "cfimages/canceled", "cfimages/ok", "cfimages/canceled"}
+	want := []string{"image.sign/limited", "video.upload/ok", "image.sign/canceled", "image.sign/ok", "image.sign/canceled"}
 	if !slices.Equal(outcomes, want) {
 		t.Fatal("wrong gate outcomes", outcomes)
 	}
 	empty := provider(t, nil, nil)
-	for _, g := range []port.Gate{nil, empty.Channel("smtp")} {
+	for _, g := range []port.Gate{nil, empty.Channel("mail.deliver")} {
 		n := testing.AllocsPerRun(100, func() {
 			child, end, err := port.Begin(ctx, g)
 			if child != ctx || err != nil {
@@ -161,8 +167,8 @@ func TestChannelAdmissionAndInstanceIsolation(t *testing.T) {
 func TestBreakerExclusionsAndOneHalfOpenTrial(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		o := new(observation)
-		c := provider(t, section{"DEPENDENCY_SMTP_POLICY": `{"failures":2,"openFor":"1s","maxInFlight":4}`}, o)
-		g := c.Channel("smtp")
+		c := provider(t, section{"EMAIL_DELIVERY_DEPENDENCY_POLICY": `{"failures":2,"openFor":"1s","maxInFlight":4}`}, o)
+		g := c.Channel("mail.deliver")
 		fail := func() {
 			_, end := admit(t, t.Context(), g)
 			end(true)
@@ -207,8 +213,8 @@ func TestBreakerExclusionsAndOneHalfOpenTrial(t *testing.T) {
 func TestChannelTimeoutAndShorterParentDeadline(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		o := new(observation)
-		c := provider(t, section{"DEPENDENCY_AWSSECRETS_POLICY": `{"timeout":"2s","failures":1,"openFor":"4s"}`}, o)
-		g := c.Channel("awssecrets")
+		c := provider(t, section{"SECRET_READ_DEPENDENCY_POLICY": `{"timeout":"2s","failures":1,"openFor":"4s"}`}, o)
+		g := c.Channel("secret.read")
 		parent, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
 		ctx, finish := admit(t, parent, g)
@@ -235,7 +241,7 @@ func TestChannelTimeoutAndShorterParentDeadline(t *testing.T) {
 func TestConfirmedSMTPDeliverySurvivesBudgetExpiryDuringQuit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		o := new(observation)
-		g := provider(t, section{"DEPENDENCY_SMTP_POLICY": `{"timeout":"1s","failures":1,"openFor":"30s"}`}, o).Channel("smtp")
+		g := provider(t, section{"EMAIL_DELIVERY_DEPENDENCY_POLICY": `{"timeout":"1s","failures":1,"openFor":"30s"}`}, o).Channel("mail.deliver")
 		ctx, afterQuit := admit(t, t.Context(), g)
 		// SMTP already received its final DATA acknowledgement. QUIT can still
 		// outlive the budget, but the adapter reports the confirmed delivery.
@@ -251,13 +257,13 @@ func TestConfirmedSMTPDeliverySurvivesBudgetExpiryDuringQuit(t *testing.T) {
 
 func TestConcurrentCallersShareAdmissionAndHalfOpenProbe(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		c := provider(t, section{"DEPENDENCY_ELASTICVIDEO_POLICY": `{"maxInFlight":3,"failures":1,"openFor":"1s"}`}, nil)
+		c := provider(t, section{"VIDEO_INDEX_DEPENDENCY_POLICY": `{"maxInFlight":3,"failures":1,"openFor":"1s"}`}, nil)
 		borrow := func() []func(bool) {
 			all := make(chan func(bool), 32)
 			var callers sync.WaitGroup
 			for range cap(all) {
 				callers.Go(func() {
-					_, finish, err := c.Channel("elasticvideo").Begin(t.Context())
+					_, finish, err := c.Channel("video.index").Begin(t.Context())
 					if err == nil {
 						all <- finish
 					}

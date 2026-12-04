@@ -61,7 +61,7 @@ func TestAccountRegistrationAtomicMongo(t *testing.T) {
 	account := func(name string) api.Credentials {
 		return api.Credentials{UUID: name, Email: name + "@example.test", EmailLower: name + "@example.test", Token: name + "-token", Roles: []string{"user"}, Factor: "none"}
 	}
-	if _, err := store.Persist(ctx, account("rolledback"), "taken", nil, code); !mongo.IsDuplicateKeyError(err) {
+	if _, _, err := store.Persist(ctx, account("rolledback"), "taken", nil, code, "", 1000); !mongo.IsDuplicateKeyError(err) {
 		t.Fatalf("expected duplicate profile error, got %v", err)
 	}
 	checkCount := func(name string, filter bson.M, want int64) {
@@ -82,7 +82,7 @@ func TestAccountRegistrationAtomicMongo(t *testing.T) {
 	if _, err := db.Collection("user-settings").InsertOne(ctx, bson.M{"uid": 99, "UUID": "reserved-settings"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Persist(ctx, account("reserved-settings"), "new-profile", nil, code); !mongo.IsDuplicateKeyError(err) {
+	if _, _, err := store.Persist(ctx, account("reserved-settings"), "new-profile", nil, code, "", 1000); !mongo.IsDuplicateKeyError(err) {
 		t.Fatalf("expected settings conflict on the final write, got %v", err)
 	}
 	checkCount("user-auths", bson.M{}, 0)
@@ -100,7 +100,7 @@ func TestAccountRegistrationAtomicMongo(t *testing.T) {
 		group.Add(1)
 		go func() {
 			defer group.Done()
-			_, err := store.Persist(ctx, account(name), name, nil, code)
+			_, _, err := store.Persist(ctx, account(name), name, nil, code, "", 1000)
 			errorsOut <- err
 		}()
 	}

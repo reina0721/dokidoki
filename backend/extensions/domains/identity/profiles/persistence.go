@@ -2,12 +2,14 @@ package profiles
 
 import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/identity"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 )
 
 type Connection = dbconn.Connection
+type AccountDirectory = store.AccountDirectory
+type Blocking = store.Blocking
+type Following = store.Following
 
 func RegisterSeed(database Connection) (result api.Registration, err error) {
 	return store.Registration{Database: database}, nil
@@ -24,7 +26,3 @@ type ReadInputs struct {
 func RegisterRelationshipPrivacy(database Connection) (result api.RelationshipPrivacy, err error) {
 	return store.RelationshipPrivacy{Database: database}, nil
 }
-
-type Accounts = identity.Accounts
-type Blocking = identity.Blocking
-type Following = identity.Following

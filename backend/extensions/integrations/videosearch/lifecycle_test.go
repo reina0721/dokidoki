@@ -18,7 +18,7 @@ type discoveryUnit struct{ unit host.Unit }
 func (d *discoveryUnit) Add(u host.Unit) error { d.unit = u; return nil }
 
 func TestOnlyDynamicIndexAcquiresDiscoveryLifecycle(t *testing.T) {
-	for _, values := range []section{{}, {"ELASTICSEARCH_CLUSTER_HOST": "http://127.0.0.1", "ELASTICSEARCH_ADMIN_USERNAME": "fixture", "ELASTICSEARCH_ADMIN_PASSWORD": "synthetic", "ELASTICSEARCH_VIDEO_INDEX": "fixed"}} {
+	for _, values := range []section{{}, {"VIDEO_SEARCH_ENDPOINTS": "http://127.0.0.1", "VIDEO_SEARCH_SHARED_USER": "fixture", "VIDEO_SEARCH_SHARED_PASSWORD": "synthetic", "VIDEO_SEARCH_TARGET": "fixed"}} {
 		sink := &discoveryUnit{}
 		cfg, err := videosearch.LoadAccess(t.Context(), values)
 		if err != nil {
@@ -42,7 +42,7 @@ func TestHostJoinsMetadataOnShutdownAndInitRollback(t *testing.T) {
 			t.Cleanup(peer.Close)
 			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 			defer cancel()
-			cfg, err := videosearch.LoadAccess(ctx, section{"ELASTICSEARCH_CLUSTER_HOST": peer.URL, "ELASTICSEARCH_ADMIN_USERNAME": "fixture", "ELASTICSEARCH_ADMIN_PASSWORD": "synthetic"})
+			cfg, err := videosearch.LoadAccess(ctx, section{"VIDEO_SEARCH_ENDPOINTS": peer.URL, "VIDEO_SEARCH_SHARED_USER": "fixture", "VIDEO_SEARCH_SHARED_PASSWORD": "synthetic"})
 			if err != nil {
 				t.Fatal(err)
 			}

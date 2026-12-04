@@ -2,23 +2,32 @@ package feed
 
 import (
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feed/internal/content"
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/community/feed/internal/http"
 )
 
-type Inputs struct {
+type FollowingAuthors = httpapi.FollowingAuthors
+type GroupAuthors = httpapi.GroupAuthors
+type AuthorVideos = httpapi.AuthorVideos
+type ProfileCards = httpapi.ProfileCards
+type Guard = httpapi.Guard
+
+type RouteInputs struct {
 	Routes    transport.Routes
-	Pages     content.Reader
-	Following content.Following
-	Groups    content.Groups
-	Identity  content.Identity
-	Cookies   httpapi.Cookies
-	JSON      httpapi.JSON
+	Following FollowingAuthors
+	Groups    GroupAuthors
+	Videos    AuthorVideos
+	Profiles  ProfileCards
+	Guard     Guard
+	Responder transport.Responder
 }
 
-func RegisterHTTP(in Inputs) error {
-	const path = "/feed/getFeedContent"
-	s := &content.Feed{Pages: in.Pages, Following: in.Following, Groups: in.Groups, Identity: in.Identity}
-	h := httpapi.Handler(s, in.Cookies, in.JSON)
-	return in.Routes.AddRoute(transport.Route{ID: "GET " + path, Method: "GET", Path: path, OperationOwner: "feed", OperationName: "GET " + path, Handle: h})
+func RegisterHTTP(in RouteInputs) error {
+	return httpapi.Handlers{
+		Following: in.Following,
+		Groups:    in.Groups,
+		Videos:    in.Videos,
+		Profiles:  in.Profiles,
+		Guard:     in.Guard,
+		Responder: in.Responder,
+	}.Register(in.Routes)
 }

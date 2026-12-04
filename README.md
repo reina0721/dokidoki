@@ -43,7 +43,7 @@ Windows PowerShell 在 `backend` 目录运行 `.\tools\go.ps1 run ./cmd/server`�
 
 视频赞踩扩展分别声明路由、读端口和 Mongo 准备项，完整服务按稳定单元 ID 选择它们。新增扩展时，在所属叶目录声明能力与贡献，把所需单元加入目标发行并生成绑定。[视频赞踩声明](backend/extensions/domains/video/votes/extension.json) · [扩展指南](backend/extensions/README.md) · [新交付形态](backend/cmd/README.md)
 
-请求处理将 `r.Context()` 传给用例及外部调用，主体和输入作为显式参数。操作归属可从 `operation.From(ctx)` 取得。事务中的每次 Mongo 操作使用驱动回调给出的上下文。变更对外契约时，同步维护规格和独立黑盒用例。[操作上下文](backend/kernel/operation/context.go) · [赞踩用例](backend/extensions/domains/video/votes/internal/ballot/change.go) · [完整发行路由清单](backend/tests/compat/route_inventory_test.go)
+请求处理将 `r.Context()` 传给用例及外部调用，主体和输入作为显式参数。操作归属可从 `operation.From(ctx)` 取得。事务中的每次 Mongo 操作使用驱动回调给出的上下文。变更对外契约时，同步维护各叶 `openapi.yaml` 与独立黑盒用例。[操作上下文](backend/kernel/operation/context.go) · [赞踩存储](backend/extensions/domains/video/votes/internal/store/votes.go) · [完整发行路由清单](backend/tests/compat/route_inventory_test.go) · [现代 API 与 i18n 专题](docs/architecture-upgrade/modern-api-and-i18n/README.md)
 
 ## 构建与验收
 

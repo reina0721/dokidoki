@@ -2,80 +2,100 @@ package store
 
 import (
 	"context"
+	"regexp"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/api"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
-func rbacSearchFilter(search RBACSearch, role bool) bson.M {
+func safeSearchFilter(q api.SearchQuery, codeField, categoryField, descField string) bson.M {
 	filter := bson.M{}
-	add := func(k string, v *string) {
-		if v != nil && *v != "" {
-			filter[k] = bson.Regex{Pattern: *v, Options: "i"}
+	if q.Query != "" {
+		escaped := regexp.QuoteMeta(q.Query)
+		filter["$or"] = bson.A{
+			bson.M{codeField: bson.Regex{Pattern: escaped, Options: "i"}},
+			bson.M{descField: bson.Regex{Pattern: escaped, Options: "i"}},
 		}
 	}
-	if role {
-		add("roleName", &search.Role.Name)
-		add("roleType", search.Role.Type)
-		add("roleColor", search.Role.Color)
-		add("roleDescription", search.Role.Description)
-	} else {
-		add("apiPath", &search.Path.Path)
-		add("apiPathType", search.Path.Type)
-		add("apiPathColor", search.Path.Color)
-		add("apiPathDescription", search.Path.Description)
+	if q.Category != "" {
+		filter[categoryField] = q.Category
 	}
 	return filter
 }
 
-func listRBAC[T any](ctx context.Context, collection *mongo.Collection, search RBACSearch, roles bool, observer telemetry.Observer, join bson.M, decorate ...bson.M) (rows []T, total int64, resultErr error) {
-	filter := rbacSearchFilter(search, roles)
-	if observer != nil {
-		start := time.Now()
-		defer func() {
-			telemetry.RecordWork(ctx, observer, "page", telemetry.PageWindow(search.Page, search.PageSize, 100), time.Since(start))
-			if len(filter) > 0 {
-				err := resultErr
-				if err == mongo.ErrNoDocuments {
-					err = nil
-				}
-				telemetry.RecordQueryWork(ctx, observer, start, err)
-			}
-		}()
+func (r *RBAC) ListPermissions(ctx context.Context, q api.SearchQuery) ([]api.PermissionRecord, int64, error) {
+	col := dbconn.Database(r.DB).Collection(rbacPaths)
+	filter := safeSearchFilter(q, "apiPath", "apiPathType", "apiPathDescription")
+	start := time.Now()
+	total, err := col.CountDocuments(ctx, filter)
+	if r.Observer != nil {
+		telemetry.RecordWork(ctx, r.Observer, "page", telemetry.PageWindow(int64(q.Page), int64(q.PageSize), 100), time.Since(start))
 	}
-	count, err := collection.CountDocuments(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
-	if count == 0 {
-		return nil, 0, mongo.ErrNoDocuments
+	if total == 0 {
+		return []api.PermissionRecord{}, 0, nil
 	}
-	// Keep each joined role as a separate BSON document even for large pages.
-	page := bson.A{bson.M{"$match": filter}, bson.M{"$skip": (search.Page - 1) * search.PageSize}, bson.M{"$limit": search.PageSize}, bson.M{"$lookup": join}}
-	for _, stage := range decorate {
-		page = append(page, stage)
+	pipeline := mongo.Pipeline{
+		{{Key: "$match", Value: filter}},
+		{{Key: "$sort", Value: bson.D{{Key: "createDateTime", Value: -1}, {Key: "apiPathUuid", Value: -1}}}},
+		{{Key: "$skip", Value: int64(q.Page-1) * int64(q.PageSize)}},
+		{{Key: "$limit", Value: int64(q.PageSize)}},
+		{{Key: "$lookup", Value: bson.M{"from": rbacRoles, "localField": "apiPath", "foreignField": "apiPathPermissions", "as": "assigned"}}},
+		{{Key: "$set", Value: bson.M{"isAssignedOnce": bson.M{"$gt": bson.A{bson.M{"$size": "$assigned"}, 0}}}}},
+		{{Key: "$unset", Value: "assigned"}},
 	}
-	cursor, err := collection.Aggregate(ctx, page)
+	cur, err := col.Aggregate(ctx, pipeline)
 	if err != nil {
 		return nil, 0, err
 	}
-	items := make([]T, 0)
-	if err := cursor.All(ctx, &items); err != nil {
+	var docs []permissionDoc
+	if err := cur.All(ctx, &docs); err != nil {
 		return nil, 0, err
 	}
-	return items, count, nil
+	out := make([]api.PermissionRecord, 0, len(docs))
+	for _, d := range docs {
+		out = append(out, toPermissionRecord(d))
+	}
+	return out, total, nil
 }
 
-func (r *RBAC) ListPaths(ctx context.Context, search RBACSearch) ([]RBACPath, int64, error) {
-	join := bson.M{"from": rbacRoles, "localField": "apiPath", "foreignField": "apiPathPermissions", "as": "assigned"}
-	return listRBAC[RBACPath](ctx, dbconn.Database(r.DB).Collection(rbacPaths), search, false, r.Observer, join,
-		bson.M{"$set": bson.M{"isAssignedOnce": bson.M{"$gt": bson.A{bson.M{"$size": "$assigned"}, 0}}}}, bson.M{"$unset": "assigned"})
-}
-
-func (r *RBAC) ListRoles(ctx context.Context, search RBACSearch) ([]RBACRole, int64, error) {
-	join := bson.M{"from": rbacPaths, "localField": "apiPathPermissions", "foreignField": "apiPath", "as": "apiPathList"}
-	return listRBAC[RBACRole](ctx, dbconn.Database(r.DB).Collection(rbacRoles), search, true, r.Observer, join)
+func (r *RBAC) ListRoles(ctx context.Context, q api.SearchQuery) ([]api.RoleRecord, int64, error) {
+	col := dbconn.Database(r.DB).Collection(rbacRoles)
+	filter := safeSearchFilter(q, "roleName", "roleType", "roleDescription")
+	start := time.Now()
+	total, err := col.CountDocuments(ctx, filter)
+	if r.Observer != nil {
+		telemetry.RecordWork(ctx, r.Observer, "page", telemetry.PageWindow(int64(q.Page), int64(q.PageSize), 100), time.Since(start))
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	if total == 0 {
+		return []api.RoleRecord{}, 0, nil
+	}
+	pipeline := mongo.Pipeline{
+		{{Key: "$match", Value: filter}},
+		{{Key: "$sort", Value: bson.D{{Key: "createDateTime", Value: -1}, {Key: "roleUuid", Value: -1}}}},
+		{{Key: "$skip", Value: int64(q.Page-1) * int64(q.PageSize)}},
+		{{Key: "$limit", Value: int64(q.PageSize)}},
+	}
+	cur, err := col.Aggregate(ctx, pipeline)
+	if err != nil {
+		return nil, 0, err
+	}
+	var docs []roleDoc
+	if err := cur.All(ctx, &docs); err != nil {
+		return nil, 0, err
+	}
+	out := make([]api.RoleRecord, 0, len(docs))
+	for _, d := range docs {
+		out = append(out, toRoleRecord(d))
+	}
+	return out, total, nil
 }

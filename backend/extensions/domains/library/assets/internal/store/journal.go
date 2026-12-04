@@ -123,7 +123,7 @@ func (s Store) Attach(ctx context.Context, owner, purpose, entity, slot, name st
 	case err != nil:
 		return err
 	case record.Owner != owner || record.Purpose != purpose:
-		source = "ownership-mismatch"
+		return api.ErrOwnershipMismatch
 	}
 	_, err = col.UpdateOne(ctx, bson.M{"_id": key}, bson.M{"$set": bson.M{"owner": owner, "purpose": purpose, "asset": keyID, "source": source, "generation": record.Generation}}, options.UpdateOne().SetUpsert(true))
 	return err

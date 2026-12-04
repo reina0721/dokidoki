@@ -1,0 +1,4 @@
+{
+  "avatars.signing_denied": "Avatar upload signing was rejected due to rate or origin limits.",
+  "avatars.signing_failed": "Failed to create an avatar upload session. Please try again later."
+}

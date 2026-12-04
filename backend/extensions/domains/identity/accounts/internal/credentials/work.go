@@ -2,34 +2,72 @@ package credentials
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/base64"
 	"errors"
+	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
-	"golang.org/x/crypto/bcrypt"
+	"golang.org/x/crypto/argon2"
 )
 
-const DefaultCost = 8
+const (
+	DefaultArgonTime    uint32 = 3
+	DefaultArgonMemory  uint32 = 64 * 1024 // 64 MiB
+	DefaultArgonThreads uint8  = 2
+	argonKeyLen         uint32 = 32
+	argonSaltLen               = 16
+)
 
-type PasswordSettings struct{ Cost, MaxInFlight int }
+// PasswordSettings configures Argon2id work parameters and concurrency limits (Decision D3).
+type PasswordSettings struct {
+	MemoryKiB   uint32
+	Time        uint32
+	Threads     uint8
+	MaxInFlight int
+}
+
 type Passwords struct {
-	cost     int
-	permits  chan struct{}
-	observer telemetry.Observer
+	memoryKiB uint32
+	time      uint32
+	threads   uint8
+	permits   chan struct{}
+	observer  telemetry.Observer
 }
 
 func NewPasswords(cfg PasswordSettings, observer telemetry.Observer) (*Passwords, error) {
-	if cfg.Cost == 0 {
-		cfg.Cost = DefaultCost
+	if cfg.MemoryKiB == 0 {
+		cfg.MemoryKiB = DefaultArgonMemory
 	}
-	if cfg.Cost < bcrypt.MinCost || cfg.Cost > bcrypt.MaxCost {
-		return nil, &config.FieldError{Field: "ACCOUNTS_BCRYPT_COST"}
+	if cfg.Time == 0 {
+		cfg.Time = DefaultArgonTime
+	}
+	if cfg.Threads == 0 {
+		cfg.Threads = DefaultArgonThreads
+	}
+	if cfg.MemoryKiB < 1024 || cfg.MemoryKiB > 1024*1024 {
+		return nil, &config.FieldError{Field: "ACCOUNTS_PASSWORD_MEMORY_KIB"}
+	}
+	if cfg.Time < 1 || cfg.Time > 32 {
+		return nil, &config.FieldError{Field: "ACCOUNTS_PASSWORD_TIME"}
+	}
+	if cfg.Threads < 1 || cfg.Threads > 16 {
+		return nil, &config.FieldError{Field: "ACCOUNTS_PASSWORD_THREADS"}
 	}
 	if cfg.MaxInFlight < 0 {
-		return nil, &config.FieldError{Field: "ACCOUNTS_BCRYPT_MAX_IN_FLIGHT"}
+		return nil, &config.FieldError{Field: "ACCOUNTS_PASSWORD_MAX_IN_FLIGHT"}
 	}
-	p := &Passwords{cost: cfg.Cost, observer: observer}
+	p := &Passwords{
+		memoryKiB: cfg.MemoryKiB,
+		time:      cfg.Time,
+		threads:   cfg.Threads,
+		observer:  observer,
+	}
 	if cfg.MaxInFlight > 0 {
 		p.permits = make(chan struct{}, cfg.MaxInFlight)
 	}
@@ -38,9 +76,7 @@ func NewPasswords(cfg PasswordSettings, observer telemetry.Observer) (*Passwords
 
 func noop() {}
 
-// ReserveHash holds one shared slot across proof consumption and the dependent
-// password work. Rejecting overload after consuming a one-use proof would force
-// the caller to request another code. The scoped view is used only by its owner.
+// ReserveHash holds one shared slot across proof consumption and password hashing.
 func (p *Passwords) ReserveHash(ctx context.Context) (*Passwords, func(), error) {
 	if p == nil || p.permits == nil {
 		return p, noop, nil
@@ -50,10 +86,10 @@ func (p *Passwords) ReserveHash(ctx context.Context) (*Passwords, func(), error)
 	}
 	select {
 	case p.permits <- struct{}{}:
-		return &Passwords{cost: p.cost, observer: p.observer}, func() { <-p.permits }, nil
+		return &Passwords{memoryKiB: p.memoryKiB, time: p.time, threads: p.threads, observer: p.observer}, func() { <-p.permits }, nil
 	default:
 		if p.observer != nil {
-			p.observer.Record(ctx, telemetry.Sample{Signal: "bcrypt.work", Operation: "hash", Outcome: "busy"})
+			p.observer.Record(ctx, telemetry.Sample{Signal: "password.work", Operation: "hash", Outcome: "busy"})
 		}
 		return nil, noop, errBusy
 	}
@@ -61,27 +97,101 @@ func (p *Passwords) ReserveHash(ctx context.Context) (*Passwords, func(), error)
 
 var errBusy = errors.New("account password work capacity reached")
 
-// A nil receiver preserves standalone constructors and their historical cost.
-// Every release consumer of a configured provider shares its instance's slots.
-func (p *Passwords) Hash(ctx context.Context, value string) (string, error) {
-	cost := DefaultCost
-	if p != nil && p.cost != 0 {
-		cost = p.cost
+func (p *Passwords) params() (uint32, uint32, uint8) {
+	if p == nil || p.memoryKiB == 0 {
+		return DefaultArgonMemory, DefaultArgonTime, DefaultArgonThreads
 	}
-	var hash []byte
+	return p.memoryKiB, p.time, p.threads
+}
+
+// Hash hashes a plaintext password with Argon2id (rejecting empty or >1024-byte inputs).
+func (p *Passwords) Hash(ctx context.Context, value string) (string, error) {
+	if value == "" {
+		return "", ErrPasswordEmpty
+	}
+	if len(value) > MaxPasswordBytes {
+		return "", ErrPasswordTooLong
+	}
+	mem, iterations, threads := p.params()
+	var encoded string
 	err := p.work(ctx, "hash", func() error {
-		var err error
-		hash, err = bcrypt.GenerateFromPassword(PasswordBytes(value), cost)
-		return err
+		var salt [argonSaltLen]byte
+		if _, err := rand.Read(salt[:]); err != nil {
+			return err
+		}
+		key := argon2.IDKey([]byte(value), salt[:], iterations, mem, threads, argonKeyLen)
+		encoded = fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
+			argon2.Version, mem, iterations, threads,
+			base64.RawStdEncoding.EncodeToString(salt[:]),
+			base64.RawStdEncoding.EncodeToString(key),
+		)
+		return nil
 	})
 	if err != nil {
 		return "", err
 	}
-	return string(hash), nil
+	return encoded, nil
 }
 
+// Compare verifies a plaintext password against an Argon2id PHC string in constant time.
 func (p *Passwords) Compare(ctx context.Context, stored, value string) error {
-	return p.work(ctx, "compare", func() error { return bcrypt.CompareHashAndPassword([]byte(stored), PasswordBytes(value)) })
+	if value == "" || len(value) > MaxPasswordBytes {
+		return ErrPasswordMismatch
+	}
+	return p.work(ctx, "compare", func() error {
+		mem, iterations, threads, salt, expected, err := parseArgon2id(stored)
+		if err != nil {
+			return ErrPasswordMismatch
+		}
+		actual := argon2.IDKey([]byte(value), salt, iterations, mem, threads, uint32(len(expected)))
+		if subtle.ConstantTimeCompare(actual, expected) != 1 {
+			return ErrPasswordMismatch
+		}
+		return nil
+	})
+}
+
+func parseArgon2id(encoded string) (mem, iterations uint32, threads uint8, salt, hash []byte, err error) {
+	parts := strings.Split(encoded, "$")
+	if len(parts) != 6 || parts[0] != "" || parts[1] != "argon2id" {
+		return 0, 0, 0, nil, nil, errors.New("unsupported hash format")
+	}
+	if parts[2] != fmt.Sprintf("v=%d", argon2.Version) {
+		return 0, 0, 0, nil, nil, errors.New("unsupported argon2 version")
+	}
+	var m64, t64, p64 uint64
+	for param := range strings.SplitSeq(parts[3], ",") {
+		k, v, ok := strings.Cut(param, "=")
+		if !ok {
+			return 0, 0, 0, nil, nil, errors.New("malformed argon2 params")
+		}
+		n, perr := strconv.ParseUint(v, 10, 32)
+		if perr != nil || n == 0 {
+			return 0, 0, 0, nil, nil, errors.New("invalid argon2 param value")
+		}
+		switch k {
+		case "m":
+			m64 = n
+		case "t":
+			t64 = n
+		case "p":
+			p64 = n
+		default:
+			return 0, 0, 0, nil, nil, errors.New("unknown argon2 param")
+		}
+	}
+	if m64 == 0 || t64 == 0 || p64 == 0 || p64 > 255 {
+		return 0, 0, 0, nil, nil, errors.New("incomplete argon2 params")
+	}
+	salt, err = base64.RawStdEncoding.DecodeString(parts[4])
+	if err != nil || len(salt) == 0 {
+		return 0, 0, 0, nil, nil, errors.New("invalid argon2 salt")
+	}
+	hash, err = base64.RawStdEncoding.DecodeString(parts[5])
+	if err != nil || len(hash) == 0 {
+		return 0, 0, 0, nil, nil, errors.New("invalid argon2 digest")
+	}
+	return uint32(m64), uint32(t64), uint8(p64), salt, hash, nil
 }
 
 func (p *Passwords) work(ctx context.Context, op string, run func() error) (err error) {
@@ -96,12 +206,12 @@ func (p *Passwords) work(ctx context.Context, op string, run func() error) (err 
 				outcome = "timeout"
 			case err == errBusy:
 				outcome = "busy"
-			case err == bcrypt.ErrMismatchedHashAndPassword:
+			case err == ErrPasswordMismatch:
 				outcome = "mismatch"
 			case err != nil:
 				outcome = "error"
 			}
-			p.observer.Record(ctx, telemetry.Sample{Signal: "bcrypt.work", Operation: op, Outcome: outcome, Duration: time.Since(start)})
+			p.observer.Record(ctx, telemetry.Sample{Signal: "password.work", Operation: op, Outcome: outcome, Duration: time.Since(start)})
 		}()
 	}
 	if err = ctx.Err(); err != nil {
@@ -116,14 +226,12 @@ func (p *Passwords) work(ctx context.Context, op string, run func() error) (err 
 		}
 	}
 	if p != nil && p.observer != nil {
-		p.observer.Active(ctx, "bcrypt.work", 1)
-		defer p.observer.Active(ctx, "bcrypt.work", -1)
+		p.observer.Active(ctx, "password.work", 1)
+		defer p.observer.Active(ctx, "password.work", -1)
 	}
 	if err = ctx.Err(); err != nil {
 		return err
 	}
-	// bcrypt cannot interrupt a round. Run on the caller and retain the slot
-	// until it finishes; a canceled result must not authorize or persist data.
 	err = run()
 	if canceled := ctx.Err(); canceled != nil {
 		return canceled

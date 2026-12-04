@@ -14,7 +14,7 @@ type Indexes interface {
 
 func EnsureIndexes(indexes Indexes) func(context.Context, *mongo.Database) error {
 	return func(ctx context.Context, db *mongo.Database) error {
-		if err := indexes.EnsureUniqueFields(ctx, db.Collection("video-tags"), "tagId", "tagNameList.tagName.name"); err != nil {
+		if err := indexes.EnsureUniqueFields(ctx, db.Collection("video-tags"), "tagId", "names.primaryName"); err != nil {
 			return err
 		}
 		_, err := db.Collection("sequence-values").UpdateOne(ctx, bson.M{"_id": "video-tag"},

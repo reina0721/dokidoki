@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/indexworker"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/publication"
 	persistence "github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/store/indexrepair"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
@@ -36,7 +35,7 @@ func (s *index) change(id int64, publish bool) error {
 	s.published[id] = publish
 	return nil
 }
-func (s *index) Publish(_ context.Context, p publication.Projection) error {
+func (s *index) Publish(_ context.Context, p persistence.SearchProjection) error {
 	return s.change(p.VideoID, true)
 }
 func (s *index) Delete(_ context.Context, id int64) error { return s.change(id, false) }
@@ -69,7 +68,7 @@ func TestRealHostRetriesToManualAndReplayClearsBacklog(t *testing.T) {
 		t.Fatal(err)
 	}
 	remote := &index{fail: true, published: map[int64]bool{2: true, 3: true}}
-	svc := publication.Service{Writes: persistence.Writer{DB: a.Connection(), Docs: a, Tx: a}, Index: remote}
+	svc := &persistence.VideoStore{DB: a.Connection(), Tx: a, Index: remote}
 	u, err := indexworker.Unit(indexworker.Settings{Poll: 10 * time.Millisecond, AttemptTimeout: time.Second, InventoryInterval: time.Hour}, l, svc, indexrepair.Inventory{DB: a.Connection(), Work: l}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -145,7 +144,7 @@ func TestPeriodicInventoryRepairsUnregisteredAndLateEffects(t *testing.T) {
 		t.Fatal(err)
 	}
 	remote := &index{published: map[int64]bool{71: true}}
-	svc := publication.Service{Writes: persistence.Writer{DB: a.Connection(), Docs: a, Tx: a}, Index: remote}
+	svc := &persistence.VideoStore{DB: a.Connection(), Tx: a, Index: remote}
 	u, err := indexworker.Unit(indexworker.Settings{Poll: time.Millisecond * 5, AttemptTimeout: time.Second, InventoryInterval: time.Millisecond * 25}, l, svc, indexrepair.Inventory{DB: a.Connection(), Work: l}, nil)
 	if err != nil {
 		t.Fatal(err)

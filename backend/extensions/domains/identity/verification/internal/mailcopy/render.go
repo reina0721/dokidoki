@@ -8,10 +8,11 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/expression"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/maillocale"
 )
 
 type Email = api.Email
+
+const defaultMailTTL = 30 * time.Minute
 
 // Catalog presents exactly one owner's templates, with the same rendering
 // implementation in both the assembled release and standalone callers.
@@ -34,11 +35,11 @@ func (c *Catalog) Validate() error {
 	return err
 }
 
-func (c *Catalog) RenderVerificationEmail(clientLanguage, scenario, code string) (Email, error) {
-	return c.RenderMail(maillocale.Select(clientLanguage), scenario, code, 0, false)
+func (c *Catalog) RenderVerificationEmail(locale, scenario, code string) (Email, error) {
+	return c.RenderMail([]string{locale}, scenario, code, defaultMailTTL)
 }
 
-func (c *Catalog) RenderMail(language maillocale.Choice, scenario, code string, ttl time.Duration, effectiveExpiry bool) (Email, error) {
+func (c *Catalog) RenderMail(accepted []string, scenario, code string, ttl time.Duration) (Email, error) {
 	view, err := c.load()
 	if err != nil {
 		return Email{}, err
@@ -46,26 +47,30 @@ func (c *Catalog) RenderMail(language maillocale.Choice, scenario, code string, 
 	if !slices.Contains(scenarios[:], scenario) {
 		return Email{}, unknownScenario{}
 	}
-	locale := language.Tag()
-	// Only the HTML program needs the verification code.
+	if ttl <= 0 {
+		ttl = defaultMailTTL
+	}
+	locale := ResolveLocale(accepted)
 	subject, err := view.Render(locale, scenario, "subject", nil)
 	if err != nil {
 		return Email{}, errors.New("verification email subject unavailable")
 	}
-	program := "html"
-	params := map[string]string{"Code": code}
-	if effectiveExpiry && ttl != 30*time.Minute {
-		if ttl <= 0 {
-			return Email{}, errors.New("invalid verification email expiry")
-		}
-		program = "html-v2"
-		params["TTLCount"], params["TTLUnit"], params["TTLPlural"] = expiryQuantity(locale, ttl)
+	count, unit, plural := expiryQuantity(locale, ttl)
+	params := map[string]string{
+		"Code":      code,
+		"TTLCount":  count,
+		"TTLUnit":   unit,
+		"TTLPlural": plural,
 	}
-	body, err := view.Render(locale, scenario, program, params)
+	htmlBody, err := view.Render(locale, scenario, "html", params)
 	if err != nil {
 		return Email{}, errors.New("verification email body unavailable")
 	}
-	return Email{Subject: subject, HTML: body}, nil
+	textBody, err := view.Render(locale, scenario, "text", params)
+	if err != nil {
+		return Email{}, errors.New("verification email plain-text body unavailable")
+	}
+	return Email{Subject: subject, Text: textBody, HTML: htmlBody}, nil
 }
 
 // A caller-selected scenario outside the owner's catalog is a business rejection.

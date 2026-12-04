@@ -3,20 +3,12 @@ package query
 import (
 	"context"
 	"errors"
+
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/api"
 )
 
-type Subject = struct {
-	UUID string
-	UID  *int64
-}
-
-type Identity interface {
-	ValidSession(context.Context, Subject, string) (bool, error)
-}
 type Accounts struct {
-	Store    api.Repository
-	Identity Identity
+	Store api.Repository
 }
 
 type Availability uint8

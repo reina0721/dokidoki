@@ -13,10 +13,14 @@ import (
 func (*Store) ValidEmail(s string) bool { return identifier.Email.MatchString(s) }
 
 func (s *Store) FactorSession(ctx context.Context, uuid, token string) (string, string, string, string, string, error) {
-	if uuid == "" || token == "" {
+	if uuid == "" {
 		return "", "", "", "", "", absentAccount{mongo.ErrNoDocuments}
 	}
-	return s.factor(ctx, bson.M{"UUID": uuid, "token": token})
+	filter := bson.M{"UUID": uuid}
+	if token != "" {
+		filter["token"] = token
+	}
+	return s.factor(ctx, filter)
 }
 func (s *Store) FactorByEmail(ctx context.Context, email string) (string, string, string, string, string, error) {
 	return s.factor(ctx, bson.M{"emailLowerCase": email})
@@ -41,17 +45,29 @@ func (s *Store) EnrollFactor(ctx context.Context, uuid, token, method string, at
 	if method != "email" && method != "totp" {
 		return errors.New("unknown authentication method")
 	}
-	return s.updateFactor(ctx, bson.M{"UUID": uuid, "token": token, "authenticatorType": bson.M{"$nin": bson.A{"totp", "email"}}}, bson.M{"authenticatorType": method, "editDateTime": at})
+	where := bson.M{"UUID": uuid, "authenticatorType": bson.M{"$nin": bson.A{"totp", "email"}}}
+	if token != "" {
+		where["token"] = token
+	}
+	return s.updateFactor(ctx, where, bson.M{"authenticatorType": method, "editDateTime": at})
 }
 func (s *Store) FinishTOTPLogin(ctx context.Context, uuid, token string, recovered bool, at int64) error {
 	change := bson.M{"editDateTime": at}
 	if recovered {
 		change["authenticatorType"] = "none"
 	}
-	return s.updateFactor(ctx, bson.M{"UUID": uuid, "token": token, "authenticatorType": "totp"}, change)
+	where := bson.M{"UUID": uuid, "authenticatorType": "totp"}
+	if token != "" {
+		where["token"] = token
+	}
+	return s.updateFactor(ctx, where, change)
 }
 func (s *Store) DisableFactor(ctx context.Context, uuid, token, passwordHashHash, method string, at int64) error {
-	return s.updateFactor(ctx, bson.M{"UUID": uuid, "token": token, "passwordHashHash": passwordHashHash, "authenticatorType": method}, bson.M{"authenticatorType": "none", "editDateTime": at})
+	where := bson.M{"UUID": uuid, "passwordHashHash": passwordHashHash, "authenticatorType": method}
+	if token != "" {
+		where["token"] = token
+	}
+	return s.updateFactor(ctx, where, bson.M{"authenticatorType": "none", "editDateTime": at})
 }
 func (s *Store) updateFactor(ctx context.Context, where, change bson.M) error {
 	res, err := s.accounts().UpdateOne(ctx, where, bson.M{"$set": change})

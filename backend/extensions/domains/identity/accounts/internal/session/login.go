@@ -2,18 +2,26 @@ package session
 
 import (
 	"context"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
+	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/credentials"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/identifier"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/signin"
-	"golang.org/x/crypto/bcrypt"
 )
 
+// DefaultSessionTTL is the sliding/absolute lifetime for a newly issued session (30 days).
+const DefaultSessionTTL = 30 * 24 * time.Hour
+
 func (s *Accounts) Login(ctx context.Context, in signin.Input) signin.Result {
-	if !identifier.Email.MatchString(in.Email) || in.PasswordHash == "" {
+	if !identifier.Email.MatchString(in.Email) || in.Password == "" {
 		return signin.Result{Decision: signin.InvalidInput}
+	}
+	if len(in.Password) > credentials.MaxPasswordBytes {
+		return signin.Result{Decision: signin.PasswordTooLong}
 	}
 	if !admission.AllowOrigin(ctx, s.Admission, admission.Login) {
 		return signin.Result{Decision: signin.OriginDenied}
@@ -30,12 +38,12 @@ func (s *Accounts) Login(ctx context.Context, in signin.Input) signin.Result {
 	if err != nil {
 		return signin.Result{Decision: signin.AccountReadFailed, Cause: err}
 	}
-	if record.Token == "" || record.Hint == "" || record.UUID == "" || record.UID == nil {
+	if record.UUID == "" || record.UID == nil {
 		return signin.Result{Decision: signin.CredentialsIncomplete}
 	}
-	if err := s.Passwords.Compare(ctx, record.Password, in.PasswordHash); err != nil {
+	if err := s.Passwords.Compare(ctx, record.Password, in.Password); err != nil {
 		reply := signin.Result{Decision: signin.PasswordMismatch, Email: in.Email, PasswordHint: record.PasswordHint}
-		if fault.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
+		if fault.Is(err, credentials.ErrPasswordMismatch) {
 			return reply
 		}
 		reply.Decision, reply.Cause = signin.PasswordCheckFailed, err
@@ -63,5 +71,24 @@ func (s *Accounts) Login(ctx context.Context, in signin.Input) signin.Result {
 			return signin.Result{Decision: signin.EmailProofFailed, Factor: factor, Cause: err}
 		}
 	}
-	return signin.Result{Decision: signin.Authenticated, Email: in.Email, UID: record.UID, UUID: record.UUID, Token: record.Token, Hint: record.Hint, Factor: factor}
+	rawToken, err := credentials.NewOpaqueToken()
+	if err != nil {
+		return signin.Result{Decision: signin.SessionCreateFailed, Cause: err}
+	}
+	now := clock.Now(s.Clock).UnixMilli()
+	expiresAt := now + DefaultSessionTTL.Milliseconds()
+	sessionID, err := s.Store.CreateSession(ctx, record.UUID, *record.UID, rawToken, in.UserAgent, now, expiresAt)
+	if err != nil {
+		return signin.Result{Decision: signin.SessionCreateFailed, Cause: err}
+	}
+	return signin.Result{
+		Decision:  signin.Authenticated,
+		Email:     in.Email,
+		UID:       record.UID,
+		AccountID: record.UUID,
+		SessionID: sessionID,
+		Token:     rawToken,
+		ExpiresAt: expiresAt,
+		Factor:    factor,
+	}
 }

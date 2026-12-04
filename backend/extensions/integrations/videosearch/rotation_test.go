@@ -34,7 +34,7 @@ func TestFirstScopedWriteUsesReadersDiscoveredIndex(t *testing.T) {
 		}
 	}))
 	defer upstream.Close()
-	cfg, err := videosearch.LoadAccess(t.Context(), section{"ELASTICSEARCH_CLUSTER_HOST": upstream.URL, "ELASTICSEARCH_READ_USERNAME": "reader", "ELASTICSEARCH_READ_PASSWORD": "fixture-read", "ELASTICSEARCH_WRITE_USERNAME": "writer", "ELASTICSEARCH_WRITE_PASSWORD": "fixture-write"})
+	cfg, err := videosearch.LoadAccess(t.Context(), section{"VIDEO_SEARCH_ENDPOINTS": upstream.URL, "VIDEO_SEARCH_READ_USER": "reader", "VIDEO_SEARCH_READ_PASSWORD": "fixture-read", "VIDEO_SEARCH_WRITE_USER": "writer", "VIDEO_SEARCH_WRITE_PASSWORD": "fixture-write"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestFirstScopedWriteUsesReadersDiscoveredIndex(t *testing.T) {
 }
 
 func TestScopedCredentialsRequireCompletePairs(t *testing.T) {
-	keys := []string{"ELASTICSEARCH_READ_USERNAME", "ELASTICSEARCH_READ_PASSWORD", "ELASTICSEARCH_WRITE_USERNAME", "ELASTICSEARCH_WRITE_PASSWORD"}
+	keys := []string{"VIDEO_SEARCH_READ_USER", "VIDEO_SEARCH_READ_PASSWORD", "VIDEO_SEARCH_WRITE_USER", "VIDEO_SEARCH_WRITE_PASSWORD"}
 	for _, missing := range keys {
 		input := section{}
 		for _, key := range keys {
@@ -102,13 +102,13 @@ func TestScopedCredentialsRotateWithPurposeLimitedOperations(t *testing.T) {
 	}))
 	defer server.Close()
 	bind := func(generation string) (api.CandidateReader, api.ProjectionWriter) {
-		input := &tracedSection{values: section{"ELASTICSEARCH_CLUSTER_HOST": server.URL, "ELASTICSEARCH_VIDEO_INDEX": "catalog", "ELASTICSEARCH_READ_USERNAME": "reader", "ELASTICSEARCH_READ_PASSWORD": generation + "-reader", "ELASTICSEARCH_WRITE_USERNAME": "writer", "ELASTICSEARCH_WRITE_PASSWORD": generation + "-writer"}}
+		input := &tracedSection{values: section{"VIDEO_SEARCH_ENDPOINTS": server.URL, "VIDEO_SEARCH_TARGET": "catalog", "VIDEO_SEARCH_READ_USER": "reader", "VIDEO_SEARCH_READ_PASSWORD": generation + "-reader", "VIDEO_SEARCH_WRITE_USER": "writer", "VIDEO_SEARCH_WRITE_PASSWORD": generation + "-writer"}}
 		cfg, err := videosearch.LoadAccess(t.Context(), input)
 		if err != nil {
 			t.Fatal("could not load scoped configuration")
 		}
-		if slices.Contains(input.keys, "ELASTICSEARCH_ADMIN_USERNAME") || slices.Contains(input.keys, "ELASTICSEARCH_ADMIN_PASSWORD") {
-			t.Fatal("scoped configuration consulted legacy credentials")
+		if slices.Contains(input.keys, "VIDEO_SEARCH_SHARED_USER") || slices.Contains(input.keys, "VIDEO_SEARCH_SHARED_PASSWORD") {
+			t.Fatal("scoped configuration consulted shared credentials")
 		}
 		ports, err := videosearch.BindSearch(videosearch.Inputs{Settings: cfg, Client: server.Client()})
 		read, write := ports.Candidates, ports.Projections

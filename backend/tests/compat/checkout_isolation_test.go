@@ -109,3 +109,21 @@ func main() {
 		}
 	}
 }
+
+func stageCheckout(root, dir string) error {
+	for _, name := range []string{"go.mod", "go.sum"} {
+		data, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
+			return err
+		}
+	}
+	for _, name := range []string{"kernel", "contracts", "extensions", "tools/workspace", "tools/extcatalog", "tests/compat", "tests/support"} {
+		if err := testcheckout.Copy(filepath.Join(dir, name), filepath.Join(root, name)); err != nil {
+			return err
+		}
+	}
+	return nil
+}

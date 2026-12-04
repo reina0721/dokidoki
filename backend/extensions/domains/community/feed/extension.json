@@ -15,6 +15,8 @@
         {
           "name": "feedgroups.authors",
           "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
           "to": "in.Groups"
         },
         {
@@ -23,24 +25,26 @@
           "to": "in.Following"
         },
         {
-          "name": "accounts.subject",
+          "name": "videos.author-feed",
           "range": "1.0",
-          "to": "in.Identity"
+          "to": "in.Videos"
         },
         {
-          "name": "sessionguard.cookies",
+          "name": "profiles.cards",
           "range": "1.0",
-          "to": "in.Cookies"
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Profiles"
         },
         {
-          "name": "webpolicy.json",
+          "name": "sessionguard.decisions",
           "range": "1.0",
-          "to": "in.JSON"
+          "to": "in.Guard"
         },
         {
-          "name": "feed.content-page",
+          "name": "webpolicy.responder",
           "range": "1.0",
-          "to": "in.Pages"
+          "to": "in.Responder"
         }
       ],
       "contributes": [
@@ -48,27 +52,9 @@
           "slot": "transport.http.routes",
           "major": 1,
           "ids": [
-            "GET /feed/getFeedContent"
+            "GET /api/v1/feed"
           ],
           "to": "in.Routes"
-        }
-      ]
-    },
-    {
-      "id": "domains.feed.read",
-      "register": "BindPage",
-      "provides": [
-        {
-          "name": "feed.content-page",
-          "version": "1.0.0",
-          "from": "result"
-        }
-      ],
-      "requires": [
-        {
-          "name": "database.connection",
-          "range": "1.0",
-          "to": "in.Database"
         }
       ]
     }

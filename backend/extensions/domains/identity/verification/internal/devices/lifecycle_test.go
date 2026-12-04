@@ -2,6 +2,7 @@ package devices_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/base32"
 	"errors"
 	"net/url"
@@ -19,20 +20,30 @@ import (
 	"github.com/reina0721/dokidoki/backend/kernel/operation"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"go.mongodb.org/mongo-driver/v2/bson"
-	"golang.org/x/crypto/bcrypt"
 )
+
+type fakePasswordCheck struct{}
+
+func (fakePasswordCheck) Compare(_ context.Context, stored, value string) error {
+	if stored != value {
+		return rejectedPasswordError{}
+	}
+	return nil
+}
+
+type rejectedPasswordError struct{}
+
+func (rejectedPasswordError) Error() string          { return "password mismatch" }
+func (rejectedPasswordError) BusinessRejected() bool { return true }
 
 func TestFactorAuthenticatorLifecycle(t *testing.T) {
 	s, _ := verificationtest.New(t, mongoadapters.ForDatabase)
+	s.Passwords = fakePasswordCheck{}
 	ctx := t.Context()
 	now := time.Now()
 	s.Now = func() time.Time { return now }
-	in := action.Input{UUID: "test-user", Token: "session", Email: "test@example.test", PasswordHash: "password-proof"}
-	hash, err := bcrypt.GenerateFromPassword([]byte(in.PasswordHash), bcrypt.MinCost)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.Account.UUID, s.Account.Token, s.Account.Email, s.Account.Method, s.Account.Password = in.UUID, in.Token, in.Email, "none", string(hash)
+	in := action.Input{UUID: "test-user", Token: "session", Email: "test@example.test", Password: "password-proof"}
+	s.Account.UUID, s.Account.Token, s.Account.Email, s.Account.Method, s.Account.Password = in.UUID, in.Token, in.Email, "none", in.Password
 	for _, r := range []api.FactorState{s.StateByEmail(ctx, in.Email), s.StateBySession(ctx, in.UUID, in.Token)} {
 		if r.Condition != api.FactorDisabled || r.Cause != nil {
 			t.Fatal("initial factor status")

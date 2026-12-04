@@ -59,7 +59,7 @@ func TestDataMaintenanceReplacesRepairOwnerAndLedger(t *testing.T) {
 	f.startCold()
 	exe := filepath.Join(f.binDir, exeName("data-maintenance"))
 	f.command("build original command without pool or three sequence owners", "go", []string{"build", "-mod=readonly", "-p=3", "-o", exe, "./" + command}, 0)
-	out := f.command("verify a new action through a new local ledger", exe, nil, 0, "MONGO_MAINTENANCE_MODE=verify", "MONGO_MAINTENANCE_REPAIR=fixture.rows", "MONGODB_URI=mongodb://127.0.0.1:1")
+	out := f.command("verify a new action through a new local ledger", exe, nil, 0, "MAINTENANCE_MODE=verify", "MAINTENANCE_REPAIR=fixture.rows", "DATABASE_URI=mongodb://127.0.0.1:1")
 	want := []byte("{\"mode\":\"verify\",\"repairs\":[{\"id\":\"fixture.rows\",\"version\":1,\"state\":\"clean\",\"checked\":2,\"pending\":0,\"changed\":0,\"invalid\":0}]}\n")
 	if !bytes.Equal(out, want) {
 		t.Fatalf("cold CLI returned %q; want %q", out, want)

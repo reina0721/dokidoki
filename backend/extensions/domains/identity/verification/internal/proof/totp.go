@@ -9,7 +9,6 @@ import (
 
 	"github.com/pquerna/otp/hotp"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
-	"golang.org/x/crypto/bcrypt"
 )
 
 func (s *Service) CheckTOTP(ctx context.Context, uuid, pendingURI, code string, allowBackup, allowRecovery bool) (api.VerifiedTOTP, error) {
@@ -33,11 +32,8 @@ func (s *Service) CheckTOTP(ctx context.Context, uuid, pendingURI, code string, 
 		if !allowRecovery {
 			return proof, invalidFactor
 		}
-		if err := bcrypt.CompareHashAndPassword([]byte(device.Recovery), []byte(code)); err != nil {
-			if errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
-				return proof, invalidFactor
-			}
-			return proof, FromStore(err)
+		if !VerifySaltedCode(device.Recovery, code) {
+			return proof, invalidFactor
 		}
 		proof.Recovery = true
 		return proof, nil
@@ -51,11 +47,9 @@ func (s *Service) CheckTOTP(ctx context.Context, uuid, pendingURI, code string, 
 			if err := ctx.Err(); err != nil {
 				return proof, FromStore(err)
 			}
-			if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(code)); err == nil {
+			if VerifySaltedCode(hash, code) {
 				proof.BackupHash = hash
 				return proof, nil
-			} else if !errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
-				checkErr = err
 			}
 		}
 	}

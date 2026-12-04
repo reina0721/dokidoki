@@ -78,23 +78,13 @@
           "to": "in.Repository"
         },
         {
-          "to": "in.Subjects",
-          "name": "accounts.subject",
-          "range": "1.0"
-        },
-        {
           "to": "in.Decisions",
           "name": "sessionguard.decisions",
           "range": "1.0"
         },
         {
-          "to": "in.Cookies",
-          "name": "sessionguard.cookies",
-          "range": "1.0"
-        },
-        {
-          "to": "in.JSON",
-          "name": "webpolicy.json",
+          "to": "in.Responder",
+          "name": "webpolicy.responder",
           "range": "1.0"
         },
         {
@@ -125,10 +115,10 @@
           "slot": "transport.http.routes",
           "major": 1,
           "ids": [
-            "POST /user/createInvitationCode",
-            "GET /user/myInvitationCode",
-            "POST /user/checkInvitationCode",
-            "GET /user/getUserByInvitationCode"
+            "POST /api/v1/me/invitations",
+            "GET /api/v1/me/invitations",
+            "GET /api/v1/invitations/{code}/availability",
+            "GET /api/v1/admin/invitations/{code}"
           ]
         }
       ]

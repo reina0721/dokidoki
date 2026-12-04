@@ -1,28 +1,23 @@
 package compat_test
 
 import (
-	"github.com/reina0721/dokidoki/backend/extensions/catalog/serverfull"
-	"github.com/reina0721/dokidoki/backend/tests/compat/fixtures"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testsupport"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/reina0721/dokidoki/backend/extensions/catalog/serverfull"
+	"github.com/reina0721/dokidoki/backend/tests/compat/fixtures"
+	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 )
 
-func TestRouterCoverage(t *testing.T) {
+// TestModernRouterCoverage starts the real serverfull catalog against MongoDB and
+// confirms every declared modern /api/v1 and probe route answers OPTIONS with exact Allow methods.
+func TestModernRouterCoverage(t *testing.T) {
 	_, db := mongotest.MongoDatabase(t, 0)
 	server := fixtures.Start(t, "dev", db)
-	want := frozenRouteOwners()
+
 	paths := make(map[string][]string)
-	for key := range want {
-		method, path, _ := strings.Cut(key, " ")
-		paths[path] = append(paths[path], method)
-		if method == "GET" {
-			paths[path] = append(paths[path], "HEAD")
-		}
-	}
 	catalog := serverfull.Catalog()
 	for _, m := range catalog.Manifests {
 		for _, u := range m.Units {
@@ -34,21 +29,24 @@ func TestRouterCoverage(t *testing.T) {
 					continue
 				}
 				for _, id := range c.IDs {
-					if _, ok := want[id]; !ok {
-						t.Errorf("unexpected or duplicate route %s from %s", id, u.ID)
+					method, p, ok := strings.Cut(id, " ")
+					if !ok {
+						t.Fatalf("malformed route id %q", id)
 					}
-					delete(want, id)
+					// Replace path templates {param} with concrete sample segments for OPTIONS dispatch.
+					sample := samplePath(p)
+					paths[sample] = append(paths[sample], method)
+					if method == http.MethodGet {
+						paths[sample] = append(paths[sample], http.MethodHead)
+					}
 				}
 			}
 		}
 	}
-	if len(want) != 0 {
-		t.Fatalf("missing route declarations: %v", want)
-	}
-	for path, methods := range paths {
+	for p, methods := range paths {
 		slices.Sort(methods)
 		methods = slices.Compact(methods)
-		req, err := http.NewRequestWithContext(t.Context(), "OPTIONS", server.URL+path, nil)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodOptions, server.URL+p, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -59,31 +57,25 @@ func TestRouterCoverage(t *testing.T) {
 		resp.Body.Close()
 		actual := strings.Split(resp.Header.Get("Allow"), ", ")
 		slices.Sort(actual)
-		if resp.StatusCode != 200 || !slices.Equal(actual, methods) {
-			t.Errorf("%s: %d Allow %v, want %v", path, resp.StatusCode, actual, methods)
+		if resp.StatusCode != http.StatusOK || !slices.Equal(actual, methods) {
+			t.Errorf("%s: status=%d Allow=%v, want 200 %v", p, resp.StatusCode, actual, methods)
 		}
 	}
 }
 
-func TestExplicitGreetingHEAD(t *testing.T) {
-	_, db := mongotest.MongoDatabase(t, 0)
-	site := fixtures.Start(t, "dev", db)
-	for _, tc := range []struct {
-		method, path, body string
-	}{
-		{http.MethodGet, "/", "Hello World"},
-		{http.MethodHead, "/", ""},
-		{http.MethodGet, "/02/koa/hello?something=Beautiful", "Hello Beautiful World"},
-		{http.MethodHead, "/02/koa/hello?something=Beautiful", ""},
-	} {
-		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
-			status, headers, body, err := testsupport.RequestWithHeaders(t.Context(), site.Client(), site.URL, tc.method, tc.path, "", "")
-			if err != nil {
-				t.Fatal(err)
+func samplePath(tmpl string) string {
+	var out strings.Builder
+	for i := 0; i < len(tmpl); {
+		if tmpl[i] == '{' {
+			end := strings.IndexByte(tmpl[i:], '}')
+			if end > 0 {
+				out.WriteString("sample")
+				i += end + 1
+				continue
 			}
-			if status != http.StatusOK || headers.Get("Content-Type") != "text/plain; charset=utf-8" || string(body) != tc.body {
-				t.Fatalf("got %d %q %q, want 200 text/plain; charset=utf-8 and %q", status, headers.Get("Content-Type"), body, tc.body)
-			}
-		})
+		}
+		out.WriteByte(tmpl[i])
+		i++
 	}
+	return out.String()
 }

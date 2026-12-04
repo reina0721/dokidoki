@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/api"
@@ -21,28 +20,46 @@ func (s *Store) Invitation(ctx context.Context, code string) (api.Invitation, er
 	}
 	return api.Invitation(invitation), err
 }
-func (s *Store) MyInvitations(ctx context.Context, uid int64) ([]api.InvitationListItem, error) {
-	cursor, err := dbconn.Database(s.Database).Collection(invitations).Find(ctx, bson.M{"creatorUid": uid}, options.Find().SetProjection(bson.M{
-		"creatorUid": 1, "invitationCode": 1, "generationDateTime": 1, "isPending": 1, "assignee": 1, "usedDateTime": 1,
-	}))
+
+func (s *Store) MyInvitations(ctx context.Context, uid int64, page, pageSize int) (api.InvitationPage, error) {
+	col := dbconn.Database(s.Database).Collection(invitations)
+	filter := bson.M{"creatorUid": uid}
+	total, err := col.CountDocuments(ctx, filter)
 	if err != nil {
-		return nil, err
+		return api.InvitationPage{}, err
 	}
-	rows := []InvitationListItem{}
-	err = cursor.All(ctx, &rows)
+	if total == 0 {
+		return api.InvitationPage{Items: []api.InvitationListItem{}, Total: 0}, nil
+	}
+	skip := int64(page-1) * int64(pageSize)
+	opts := options.Find().
+		SetSort(bson.D{{Key: "generationDateTime", Value: -1}, {Key: "invitationId", Value: -1}}).
+		SetSkip(skip).
+		SetLimit(int64(pageSize)).
+		SetProjection(bson.M{
+			"_id": 0, "invitationId": 1, "creatorUid": 1, "invitationCode": 1,
+			"generationDateTime": 1, "disabled": 1, "assignee": 1, "assigneeUUID": 1, "usedDateTime": 1,
+		})
+	cursor, err := col.Find(ctx, filter, opts)
 	if err != nil {
-		return nil, err
+		return api.InvitationPage{}, err
+	}
+	var rows []Invitation
+	if err := cursor.All(ctx, &rows); err != nil {
+		return api.InvitationPage{}, err
 	}
 	items := make([]api.InvitationListItem, 0, len(rows))
 	for _, row := range rows {
-		var id []byte
-		if row.ID != nil {
-			id, err = json.Marshal(row.ID)
-			if err != nil {
-				return nil, err
-			}
-		}
-		items = append(items, api.InvitationListItem{ID: id, CreatorUID: row.CreatorUID, Code: row.Code, Generated: row.Generated, Pending: row.Pending, Assignee: row.Assignee, Used: row.Used})
+		items = append(items, api.InvitationListItem{
+			InvitationID: row.InvitationID,
+			CreatorUID:   row.CreatorUID,
+			Code:         row.Code,
+			Generated:    row.Generated,
+			Disabled:     row.Disabled,
+			Assignee:     row.Assignee,
+			AssigneeUUID: row.AssigneeUUID,
+			Used:         row.Used,
+		})
 	}
-	return items, nil
+	return api.InvitationPage{Items: items, Total: total}, nil
 }

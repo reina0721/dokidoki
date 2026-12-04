@@ -1,0 +1,188 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/shortcode"
+)
+
+type fakeRoutes map[string]http.Handler
+
+func (f fakeRoutes) AddRoute(r transport.Route) error { f[r.ID] = r.Handle; return nil }
+
+type fakeGuard struct{ p access.Principal }
+
+func (g fakeGuard) Optional(next func(http.ResponseWriter, *http.Request, *access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next(w, r, &g.p) }
+}
+func (g fakeGuard) RequireSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.p) }
+}
+func (g fakeGuard) RequirePermission(_ string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.p) }
+}
+
+type stubResponder struct{}
+
+func (stubResponder) OK(w http.ResponseWriter, _ *http.Request, data any, meta ...*transport.Meta) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	var m *transport.Meta
+	if len(meta) > 0 {
+		m = meta[0]
+	}
+	_ = json.NewEncoder(w).Encode(transport.Envelope[any]{Data: data, Meta: m})
+}
+func (stubResponder) Created(w http.ResponseWriter, _ *http.Request, data any, _ ...*transport.Meta) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusCreated)
+	_ = json.NewEncoder(w).Encode(transport.Envelope[any]{Data: data})
+}
+func (stubResponder) NoContent(w http.ResponseWriter, _ *http.Request) {
+	w.WriteHeader(http.StatusNoContent)
+}
+func (stubResponder) Error(w http.ResponseWriter, _ *http.Request, spec transport.ErrorSpec) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Content-Language", spec.Locale)
+	w.WriteHeader(spec.Status)
+	_ = json.NewEncoder(w).Encode(transport.ErrorEnvelope{Error: transport.ErrorBody{Code: spec.Code, Message: spec.Message}})
+}
+func (stubResponder) Decode(w http.ResponseWriter, r *http.Request, dst any) bool {
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
+type fakeHistory struct{ watches int }
+
+func (f *fakeHistory) RecordWatch(context.Context, string, int64, int64, time.Time) error {
+	f.watches++
+	return nil
+}
+func (f *fakeHistory) RecordHistory(context.Context, string, int64, int64, time.Time) error {
+	return nil
+}
+
+type fakeVideoStore struct {
+	draft api.Video
+}
+
+func (f *fakeVideoStore) CreateDraft(_ context.Context, in api.CreateDraftInput) (api.Video, error) {
+	f.draft = api.Video{VideoUUID: "01950000-0000-7000-8000-000000000100", Status: api.StatusPending, Title: in.Title, Duration: in.Duration, Parts: in.Parts, AuthorAccountID: in.AuthorAccountID, AuthorUID: in.AuthorUID}
+	return f.draft, nil
+}
+func (f *fakeVideoStore) ApproveDraft(_ context.Context, in api.ApproveInput) (api.Video, error) {
+	vidID := int64(42)
+	if in.AssignVideoID != nil {
+		vidID = *in.AssignVideoID
+	}
+	sc, _ := shortcode.Encode(vidID)
+	f.draft.VideoID = vidID
+	f.draft.ShortCode = sc
+	f.draft.Status = api.StatusPublished
+	return f.draft, nil
+}
+func (f *fakeVideoStore) DeleteByUUID(context.Context, string, string, bool, int64) (int64, error) {
+	return 42, nil
+}
+func (f *fakeVideoStore) GetByRef(context.Context, string, bool) (api.Video, error) {
+	return f.draft, nil
+}
+func (f *fakeVideoStore) ListPublished(context.Context, api.ListQuery) ([]api.Video, int64, error) {
+	return []api.Video{f.draft}, 1, nil
+}
+func (f *fakeVideoStore) ListPending(context.Context, int, int) ([]api.Video, int64, error) {
+	return []api.Video{f.draft}, 1, nil
+}
+func (f *fakeVideoStore) Resolve(context.Context, string) (api.ResolvedVideo, bool, error) {
+	return api.ResolvedVideo{VideoUUID: f.draft.VideoUUID, VideoID: f.draft.VideoID, ShortCode: f.draft.ShortCode, Published: true}, true, nil
+}
+func (f *fakeVideoStore) BatchByRefs(context.Context, []string) (map[string]api.VideoCard, error) {
+	return nil, nil
+}
+
+type fakeStreams struct{}
+
+func (fakeStreams) ReserveFor(context.Context, int64, StreamRequest) (string, error) {
+	return "https://uploads.example/tus/123", nil
+}
+
+func TestVideosD4DraftPublishPureReadAndTUS(t *testing.T) {
+	st := &fakeVideoStore{}
+	hist := &fakeHistory{}
+	routes := fakeRoutes{}
+	h := Handlers{
+		Store:     st,
+		History:   hist,
+		Streams:   fakeStreams{},
+		Guard:     fakeGuard{p: access.Principal{AccountID: "acct-1", UID: 10}},
+		Responder: stubResponder{},
+	}
+	if err := h.Register(routes); err != nil {
+		t.Fatal(err)
+	}
+	if len(routes) != 10 {
+		t.Fatalf("expected 10 videos routes, got %d", len(routes))
+	}
+
+	// 1. Draft creation binds ONLY videoUuid (videoId omitted!)
+	rec := httptest.NewRecorder()
+	routes["POST /api/v1/videos"].ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/videos", strings.NewReader(`{"title":"First Video","duration":120.5,"parts":[{"title":"P1","link":"stream-1"}]}`)))
+	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"videoUuid":"01950000-0000-7000-8000-000000000100"`) || strings.Contains(rec.Body.String(), `"videoId":`) {
+		t.Fatalf("draft must bind videoUuid without videoId: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 2. Admin approve allocates custom videoId 888 and emits DK1 shortcode
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/videos/01950000-0000-7000-8000-000000000100/approve", strings.NewReader(`{"assignVideoId":888}`))
+	req.SetPathValue("videoUuid", "01950000-0000-7000-8000-000000000100")
+	rec = httptest.NewRecorder()
+	routes["POST /api/v1/admin/videos/{videoUuid}/approve"].ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"videoId":888`) || !strings.Contains(rec.Body.String(), `"shortCode":"DK1`) {
+		t.Fatalf("approve must assign videoId + shortCode: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 3. GET /api/v1/videos/{videoRef} is a PURE READ (zero watch writes!)
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/videos/888", nil)
+	req.SetPathValue("videoRef", "888")
+	rec = httptest.NewRecorder()
+	routes["GET /api/v1/videos/{videoRef}"].ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || hist.watches != 0 {
+		t.Fatalf("GET must be pure read: code=%d watches=%d", rec.Code, hist.watches)
+	}
+
+	// 4. POST /api/v1/videos/{videoRef}/views records watch explicitly -> 204
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/videos/888/views", nil)
+	req.SetPathValue("videoRef", "888")
+	rec = httptest.NewRecorder()
+	routes["POST /api/v1/videos/{videoRef}/views"].ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent || hist.watches != 1 {
+		t.Fatalf("POST views must record watch: code=%d watches=%d", rec.Code, hist.watches)
+	}
+
+	// 5. TUS upload session rejects fileSizeBytes <= 0 and succeeds on positive size
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/videos/upload-sessions", strings.NewReader(`{"fileSizeBytes":0}`))
+	req = req.WithContext(transport.WithAcceptedLocales(req.Context(), []string{"zh-Hans"}))
+	rec = httptest.NewRecorder()
+	routes["POST /api/v1/videos/upload-sessions"].ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnprocessableEntity || rec.Header().Get("Content-Language") != "zh-Hans" {
+		t.Fatalf("expected 422 zh-Hans on 0-byte TUS upload: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	routes["POST /api/v1/videos/upload-sessions"].ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/videos/upload-sessions", strings.NewReader(`{"fileSizeBytes":4096}`)))
+	if rec.Code != http.StatusCreated || rec.Header().Get("Location") != "https://uploads.example/tus/123" {
+		t.Fatalf("unexpected upload grant: %d loc=%q", rec.Code, rec.Header().Get("Location"))
+	}
+}

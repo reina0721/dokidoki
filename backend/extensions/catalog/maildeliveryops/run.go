@@ -2,12 +2,11 @@ package maildeliveryops
 
 import (
 	"context"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/deployment"
 	"io"
 
 	"github.com/reina0721/dokidoki/backend/extensions/assemble"
 )
 
 func Run(ctx context.Context, diagnostics io.Writer) error {
-	return assemble.RunOnce(ctx, Catalog(), deployment.TerminalDiagnostics(diagnostics))
+	return assemble.RunOnce(ctx, Catalog(), diagnostics)
 }

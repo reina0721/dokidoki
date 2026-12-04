@@ -59,7 +59,7 @@ func command(t *testing.T, uri, owner string, want int) result {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, exe, args...)
 	cmd.Dir = t.TempDir()
-	cmd.Env = append(testcheckout.RuntimeEnv(), "RETENTION_CHILD=1", "MONGODB_NAME=governance", "MONGODB_URI="+uri, "MONGO_MAINTENANCE_MODE=retention", "MONGO_MAINTENANCE_REPORT="+owner, "GENERAL_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS=60000", "GENERAL_2FA_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS=86400000")
+	cmd.Env = append(testcheckout.RuntimeEnv(), "RETENTION_CHILD=1", "DATABASE_NAME=governance", "DATABASE_URI="+uri, "MAINTENANCE_MODE=retention", "MAINTENANCE_REPORT="+owner, "GENERAL_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS=60000", "GENERAL_2FA_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS=86400000")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()

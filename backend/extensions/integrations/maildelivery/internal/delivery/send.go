@@ -46,6 +46,10 @@ func (m *Mailer) Send(ctx context.Context, to, subject, html string) error {
 }
 
 func (m *Mailer) Submit(ctx context.Context, to, subject, html string) (result string, err error) {
+	return m.SubmitMultipart(ctx, to, subject, "", html)
+}
+
+func (m *Mailer) SubmitMultipart(ctx context.Context, to, subject, text, html string) (result string, err error) {
 	caller := ctx
 	var finish func(bool)
 	var attempted bool
@@ -87,7 +91,7 @@ func (m *Mailer) Submit(ctx context.Context, to, subject, html string) (result s
 	if err != nil || c.Host == "" || c.Username == "" || c.Password == "" || c.From == "" {
 		return "pre_send", errors.New("SMTP configuration is incomplete")
 	}
-	msg, err := message.Render(c.From, to, subject, html)
+	msg, err := message.Render(c.From, to, subject, text, html)
 	if err != nil {
 		return "pre_send", err
 	}

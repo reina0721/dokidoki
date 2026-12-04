@@ -109,7 +109,7 @@ func Load(ctx context.Context, section config.Section) (Settings, error) {
 
 func known(c admission.Class) bool {
 	switch c {
-	case admission.Login, admission.Register, admission.Mail, admission.Signing, admission.Credentials, admission.Guarded, admission.Secrets:
+	case admission.Login, admission.Register, admission.Mail, admission.Signing, admission.Credentials, admission.Guarded:
 		return true
 	}
 	return false

@@ -36,8 +36,10 @@
       "register": "BindPasswords",
       "load": "LoadPasswords",
       "config": [
-        "ACCOUNTS_BCRYPT_COST",
-        "ACCOUNTS_BCRYPT_MAX_IN_FLIGHT"
+        "ACCOUNTS_PASSWORD_MEMORY_KIB",
+        "ACCOUNTS_PASSWORD_TIME",
+        "ACCOUNTS_PASSWORD_THREADS",
+        "ACCOUNTS_PASSWORD_MAX_IN_FLIGHT"
       ],
       "requires": [
         {
@@ -57,20 +59,6 @@
       ]
     },
     {
-      "id": "domains.accounts.identifier",
-      "register": "RegisterIdentifier",
-      "contributes": [
-        {
-          "to": "out",
-          "slot": "validation.rules",
-          "major": 1,
-          "ids": [
-            "uid"
-          ]
-        }
-      ]
-    },
-    {
       "id": "domains.accounts.setup",
       "register": "RegisterSetups",
       "contributes": [
@@ -81,24 +69,6 @@
           "ids": [
             "accounts"
           ]
-        }
-      ]
-    },
-    {
-      "id": "domains.accounts.subject",
-      "register": "BindSubject",
-      "requires": [
-        {
-          "to": "db",
-          "name": "database.connection",
-          "range": "1.0"
-        }
-      ],
-      "provides": [
-        {
-          "from": "subjects",
-          "name": "accounts.subject",
-          "version": "1.0.0"
         }
       ]
     },
@@ -124,13 +94,13 @@
           "version": "1.0.0"
         },
         {
-          "from": "result.Factors",
-          "name": "account.factor",
+          "from": "result.Directory",
+          "name": "accounts.directory",
           "version": "1.0.0"
         },
         {
-          "from": "result.Bootstrap",
-          "name": "accounts.bootstrap",
+          "from": "result.Factors",
+          "name": "account.factor",
           "version": "1.0.0"
         },
         {
@@ -238,14 +208,14 @@
           "range": "1.0"
         },
         {
-          "to": "in.Subjects",
-          "name": "accounts.subject",
-          "range": "1.0"
-        },
-        {
           "to": "in.Proofs",
           "name": "verification.proof",
           "range": "2.0"
+        },
+        {
+          "to": "in.Guard",
+          "name": "sessionguard.decisions",
+          "range": "1.0"
         },
         {
           "to": "in.Cookies",
@@ -253,8 +223,8 @@
           "range": "1.0"
         },
         {
-          "to": "in.JSON",
-          "name": "webpolicy.json",
+          "to": "in.Responder",
+          "name": "webpolicy.responder",
           "range": "1.0"
         },
         {
@@ -299,14 +269,14 @@
           "slot": "transport.http.routes",
           "major": 1,
           "ids": [
-            "POST /user/registering",
-            "POST /user/login",
-            "GET /user/existsCheck",
-            "POST /user/update/email",
-            "GET /user/check",
-            "GET /user/logout",
-            "POST /user/update/password",
-            "POST /user/forgot/password"
+            "POST /api/v1/auth/register",
+            "POST /api/v1/auth/login",
+            "POST /api/v1/auth/logout",
+            "GET /api/v1/auth/session",
+            "GET /api/v1/accounts/availability",
+            "PATCH /api/v1/me/email",
+            "PATCH /api/v1/me/password",
+            "POST /api/v1/auth/password-reset"
           ]
         }
       ]
@@ -358,19 +328,19 @@
       "register": "ContributeSession",
       "requires": [
         {
-          "name": "accounts.subject",
+          "name": "accounts.credentials",
           "range": "1.0",
           "to": "in.Source"
         }
       ],
       "contributes": [
         {
-          "slot": "sessionguard.sessions",
+          "slot": "sessionguard.session-resolver",
           "major": 1,
           "ids": [
-            "session"
+            "session-resolver"
           ],
-          "to": "in.Proofs"
+          "to": "in.Resolvers"
         }
       ]
     }

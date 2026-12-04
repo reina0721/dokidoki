@@ -3,17 +3,40 @@ package store
 import (
 	"context"
 	"errors"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/naturalkey"
+
+	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/api"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"strconv"
 )
 
 type Writer struct{ conn dbconn.Connection }
 
-func NewWriter(conn dbconn.Connection) Writer { return Writer{conn} }
+func NewWriter(conn dbconn.Connection) Writer { return Writer{conn: conn} }
+
+type historyDoc struct {
+	AccountID  string `bson:"accountId"`
+	UID        int64  `bson:"uid"`
+	TargetType string `bson:"targetType"`
+	TargetID   string `bson:"targetId"`
+	Anchor     string `bson:"anchor,omitempty"`
+	Title      string `bson:"title,omitempty"`
+	UpdatedAt  int64  `bson:"updatedAt"`
+}
+
+func toAPIEntry(d historyDoc) api.Entry {
+	return api.Entry{
+		AccountID:  d.AccountID,
+		UID:        d.UID,
+		TargetType: d.TargetType,
+		TargetID:   d.TargetID,
+		Anchor:     d.Anchor,
+		Title:      d.Title,
+		UpdatedAt:  d.UpdatedAt,
+	}
+}
+
 func database(conn dbconn.Connection) (*mongo.Database, error) {
 	db := dbconn.Database(conn)
 	if db == nil {
@@ -21,27 +44,46 @@ func database(conn dbconn.Connection) (*mongo.Database, error) {
 	}
 	return db, nil
 }
-func singleDocument(result *mongo.SingleResult) (map[string]any, error) {
-	var row map[string]any
-	err := result.Decode(&row)
-	return row, err
-}
-func (w Writer) save(ctx context.Context, uuid string, uid int64, category, id string, anchor *string, setAnchor bool, now int64) (map[string]any, error) {
-	match := bson.M{"UUID": uuid, "uid": uid, "category": category, "id": id}
-	fields := bson.M{"lastUpdateDateTime": now, "editDateTime": now}
-	if setAnchor {
-		fields["anchor"] = anchor
-	}
-	insert := bson.M{"_id": bson.ObjectID(naturalkey.Digest12(uuid, strconv.FormatInt(uid, 10), category, id)), "__v": 0}
-	opts := options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)
+
+// Upsert records or refreshes a browsing history entry without clobbering existing
+// anchor or title fields when omitted (nil).
+func (w Writer) Upsert(ctx context.Context, in api.UpsertInput) (api.Entry, error) {
 	db, err := database(w.conn)
 	if err != nil {
-		return nil, err
+		return api.Entry{}, err
 	}
-	coll := dbconn.Adapters{}.Documents(db, "browsing-histories")
-	row, err := singleDocument(coll.FindOneAndUpdate(ctx, match, bson.M{"$set": fields, "$setOnInsert": insert}, opts))
+	match := bson.M{
+		"accountId":  in.AccountID,
+		"targetType": in.TargetType,
+		"targetId":   in.TargetID,
+	}
+	set := bson.M{
+		"uid":       in.UID,
+		"updatedAt": in.Now,
+	}
+	if in.Anchor != nil {
+		set["anchor"] = *in.Anchor
+	}
+	if in.Title != nil {
+		set["title"] = *in.Title
+	}
+	opts := options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)
+	coll := db.Collection("browsing-histories")
+	var doc historyDoc
+	err = coll.FindOneAndUpdate(ctx, match, bson.M{
+		"$set": set,
+		"$setOnInsert": bson.M{
+			"accountId":  in.AccountID,
+			"targetType": in.TargetType,
+			"targetId":   in.TargetID,
+			"createdAt":  in.Now,
+		},
+	}, opts).Decode(&doc)
 	if mongo.IsDuplicateKeyError(err) {
-		return singleDocument(coll.FindOneAndUpdate(ctx, match, bson.M{"$set": fields}, options.FindOneAndUpdate().SetReturnDocument(options.After)))
+		err = coll.FindOneAndUpdate(ctx, match, bson.M{"$set": set}, options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&doc)
 	}
-	return row, err
+	if err != nil {
+		return api.Entry{}, err
+	}
+	return toAPIEntry(doc), nil
 }

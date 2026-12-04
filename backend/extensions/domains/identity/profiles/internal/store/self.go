@@ -3,12 +3,10 @@ package store
 import (
 	"context"
 	"errors"
-	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/identity"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/profile"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -17,102 +15,202 @@ import (
 )
 
 type Source = dbconn.Connection
+
+type AccountSummary = struct {
+	AccountID string
+	UID       int64
+	Email     string
+	Roles     []string
+	CreatedAt int64
+}
+
+type AccountDirectory interface {
+	ByAccountID(ctx context.Context, accountID string) (AccountSummary, bool, error)
+	ByUID(ctx context.Context, uid int64) (AccountSummary, bool, error)
+	BatchByAccountIDs(ctx context.Context, accountIDs []string) (map[string]AccountSummary, error)
+	BatchByUIDs(ctx context.Context, uids []int64) (map[int64]AccountSummary, error)
+}
+
 type AssetReferences interface {
 	Attach(ctx context.Context, owner, purpose, entity, slot, name string) error
 }
+
+type Blocking interface {
+	BlockRelations(ctx context.Context, actorUUID, targetUUID string, targetUID int64) (blocked, byOther, hidden bool, err error)
+}
+
+type Following interface {
+	IsFollowing(ctx context.Context, actorUUID, targetUUID string) (bool, error)
+}
+
 type Profiles struct {
 	References AssetReferences
 	Tx         transaction.Transactor
 	Clock      clock.Source
-
-	Database  Source
-	Accounts  identity.Accounts
-	Blocking  identity.Blocking
-	Following identity.Following
+	Database   Source
+	Accounts   AccountDirectory
+	Blocking   Blocking
+	Following  Following
 }
 
-func (p *Profiles) accounts() *mongo.Collection {
-	return (dbconn.Adapters{}).Documents(dbconn.Database(p.Database), profileAccountCollection, options.Collection().SetReadPreference(readpref.Primary()))
+type profileDoc struct {
+	UUID          string `bson:"UUID"`
+	UID           int64  `bson:"uid"`
+	Username      string `bson:"username"`
+	Nickname      string `bson:"userNickname,omitempty"`
+	Avatar        string `bson:"avatar,omitempty"`
+	BannerImage   string `bson:"userBannerImage,omitempty"`
+	Signature     string `bson:"signature,omitempty"`
+	Gender        string `bson:"gender,omitempty"`
+	Birthday      string `bson:"userBirthday,omitempty"`
+	PendingReview bool   `bson:"isUpdatedAfterReview,omitempty"`
+	CreatedAt     int64  `bson:"createDateTime,omitempty"`
+	EditedAt      int64  `bson:"editDateTime,omitempty"`
 }
 
-func profileProjection(names string) bson.M {
-	projection := bson.M{}
-	for _, name := range strings.Fields(names) {
-		projection[name] = 1
+type privacyDoc struct {
+	Favorites      string `bson:"favorites,omitempty"`
+	Following      string `bson:"following,omitempty"`
+	Followers      string `bson:"followers,omitempty"`
+	History        string `bson:"history,omitempty"`
+	LinkedAccounts string `bson:"linkedAccounts,omitempty"`
+	Website        string `bson:"website,omitempty"`
+}
+
+type settingsDoc struct {
+	UUID                    string     `bson:"UUID"`
+	UID                     int64      `bson:"uid"`
+	Locale                  string     `bson:"locale,omitempty"`
+	Timezone                string     `bson:"timezone,omitempty"`
+	UnitSystem              string     `bson:"unitSystem,omitempty"`
+	ReducedMotion           bool       `bson:"reducedMotion,omitempty"`
+	ThemeType               string     `bson:"themeType,omitempty"`
+	ThemeColor              string     `bson:"themeColor,omitempty"`
+	ThemeColorCustom        string     `bson:"themeColorCustom,omitempty"`
+	Wallpaper               string     `bson:"wallpaper,omitempty"`
+	ColoredSidebar          bool       `bson:"coloredSidebar,omitempty"`
+	DataSaverMode           bool       `bson:"dataSaverMode,omitempty"`
+	NoSearchRecommendations bool       `bson:"noSearchRecommendations,omitempty"`
+	NoRelatedVideos         bool       `bson:"noRelatedVideos,omitempty"`
+	NoRecentSearch          bool       `bson:"noRecentSearch,omitempty"`
+	NoViewHistory           bool       `bson:"noViewHistory,omitempty"`
+	OpenInNewWindow         bool       `bson:"openInNewWindow,omitempty"`
+	DevMode                 bool       `bson:"devMode,omitempty"`
+	SharpAppearanceMode     bool       `bson:"sharpAppearanceMode,omitempty"`
+	FlatAppearanceMode      bool       `bson:"flatAppearanceMode,omitempty"`
+	ShowCSSDoodle           bool       `bson:"showCssDoodle,omitempty"`
+	Privacy                 privacyDoc `bson:"privacy,omitempty"`
+	EditedAt                int64      `bson:"editDateTime,omitempty"`
+}
+
+func (p *Profiles) infos() *mongo.Collection {
+	return dbconn.Database(p.Database).Collection("user-infos", options.Collection().SetReadPreference(readpref.Primary()))
+}
+
+func (p *Profiles) settingsCol() *mongo.Collection {
+	return dbconn.Database(p.Database).Collection("user-settings", options.Collection().SetReadPreference(readpref.Primary()))
+}
+
+func toAPIProfile(d profileDoc, acc *AccountSummary) api.Profile {
+	out := api.Profile{
+		AccountID:     d.UUID,
+		UID:           d.UID,
+		Username:      d.Username,
+		Nickname:      d.Nickname,
+		Avatar:        d.Avatar,
+		BannerImage:   d.BannerImage,
+		Signature:     d.Signature,
+		Gender:        d.Gender,
+		Birthday:      d.Birthday,
+		PendingReview: d.PendingReview,
+		CreatedAt:     d.CreatedAt,
+		UpdatedAt:     d.EditedAt,
 	}
-	return projection
-}
-
-func profileFrom(projection bson.M, alias, names string) {
-	for _, name := range strings.Fields(names) {
-		projection[name] = "$" + alias + "." + name
-	}
-}
-
-func joinProfile(collection, foreign, alias string, preserve bool) bson.A {
-	return bson.A{bson.M{"$lookup": bson.M{"from": collection, "localField": "UUID", "foreignField": foreign, "as": alias}}, bson.M{"$unwind": bson.M{"path": "$" + alias, "preserveNullAndEmptyArrays": preserve}}}
-}
-
-func oneProfile(result *mongo.SingleResult) (profile.Fields, error) {
-	var row profile.Fields
-	err := result.Decode(&row)
-	return row, err
-}
-
-func (p *Profiles) profileRows(ctx context.Context, c *mongo.Collection, pipeline bson.A) ([]profile.Fields, error) {
-	return (dbconn.Adapters{}).AggregateRows(ctx, c, pipeline, (dbconn.Adapters{}).SimpleCollation())
-}
-
-const profileBasic = "username userNickname avatar userBannerImage signature"
-const profileUI = "enableCookie themeType themeColor themeColorCustom wallpaper coloredSideBar dataSaverMode noSearchRecommendations noRelatedVideos noRecentSearch noViewHistory openInNewWindow currentLocale timezone unitSystemType devMode sharpAppearanceMode flatAppearanceMode"
-
-func accountStages(source mongo.Pipeline) bson.A {
-	stages := make(bson.A, 0, len(source))
-	for _, stage := range source {
-		stages = append(stages, stage)
-	}
-	return stages
-}
-
-func (p *Profiles) privateProfile(ctx context.Context, source mongo.Pipeline, project bson.M, bootstrap bool) (profile.Fields, error) {
-	stages := accountStages(source)
-	stages = append(stages, joinProfile("user-infos", "UUID", "profile", true)...)
-	profileFrom(project, "profile", profileBasic)
-	if bootstrap {
-		stages = append(stages, joinProfile("user-settings", "UUID", "settings", true)...)
-		profileFrom(project, "settings", profileUI)
-	} else {
-		for _, stage := range invitationProfileProjection() {
-			stages = append(stages, stage)
+	if acc != nil {
+		out.Email = acc.Email
+		out.Roles = acc.Roles
+		if acc.CreatedAt > 0 {
+			out.CreatedAt = acc.CreatedAt
 		}
-		project["invitationCode"] = "$invitation.invitationCode"
-		profileFrom(project, "profile", "gender label userBirthday")
 	}
-	rows, err := p.profileRows(ctx, p.accounts(), append(stages, bson.M{"$limit": 2}, bson.M{"$project": project}))
+	if out.Roles == nil {
+		out.Roles = []string{}
+	}
+	return out
+}
+
+func toAPISettings(d settingsDoc) api.Settings {
+	locale := d.Locale
+	if locale == "" {
+		locale = "en"
+	}
+	tz := d.Timezone
+	if tz == "" {
+		tz = "UTC"
+	}
+	unit := d.UnitSystem
+	if unit == "" {
+		unit = "metric"
+	}
+	theme := d.ThemeType
+	if theme == "" {
+		theme = "system"
+	}
+	return api.Settings{
+		Locale:                  locale,
+		Timezone:                tz,
+		UnitSystem:              unit,
+		ReducedMotion:           d.ReducedMotion,
+		ThemeType:               theme,
+		ThemeColor:              d.ThemeColor,
+		ThemeColorCustom:        d.ThemeColorCustom,
+		Wallpaper:               d.Wallpaper,
+		ColoredSidebar:          d.ColoredSidebar,
+		DataSaverMode:           d.DataSaverMode,
+		NoSearchRecommendations: d.NoSearchRecommendations,
+		NoRelatedVideos:         d.NoRelatedVideos,
+		NoRecentSearch:          d.NoRecentSearch,
+		NoViewHistory:           d.NoViewHistory,
+		OpenInNewWindow:         d.OpenInNewWindow,
+		DevMode:                 d.DevMode,
+		SharpAppearanceMode:     d.SharpAppearanceMode,
+		FlatAppearanceMode:      d.FlatAppearanceMode,
+		ShowCSSDoodle: d.ShowCSSDoodle,
+		Privacy: api.PrivacySettings{
+			Favorites:      d.Privacy.Favorites,
+			Following:      d.Privacy.Following,
+			Followers:      d.Privacy.Followers,
+			History:        d.Privacy.History,
+			LinkedAccounts: d.Privacy.LinkedAccounts,
+			Website:        d.Privacy.Website,
+		},
+		UpdatedAt: d.EditedAt,
+	}
+}
+
+func (p *Profiles) GetMe(ctx context.Context, accountID string) (api.Profile, api.Settings, error) {
+	if p.Accounts == nil {
+		return api.Profile{}, api.Settings{}, errors.New("account directory unavailable")
+	}
+	acc, found, err := p.Accounts.ByAccountID(ctx, accountID)
 	if err != nil {
-		return nil, err
+		return api.Profile{}, api.Settings{}, err
 	}
-	if len(rows) == 0 {
-		return nil, errors.Join(profile.ErrMissing, mongo.ErrNoDocuments)
+	if !found {
+		return api.Profile{}, api.Settings{}, api.ErrNotFound
 	}
-	if len(rows) > 1 {
-		return nil, errors.New("multiple records joined to a private user profile")
+	var info profileDoc
+	err = p.infos().FindOne(ctx, bson.M{"UUID": accountID}).Decode(&info)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		info = profileDoc{UUID: acc.AccountID, UID: acc.UID}
+	} else if err != nil {
+		return api.Profile{}, api.Settings{}, err
 	}
-	return rows[0], nil
-}
-
-func (p *Profiles) Self(ctx context.Context, uuid, token string) (profile.Fields, error) {
-	if uuid == "" || token == "" {
-		return nil, errors.Join(profile.ErrMissing, mongo.ErrNoDocuments)
+	settings, err := p.GetSettings(ctx, accountID)
+	if err != nil {
+		return api.Profile{}, api.Settings{}, err
 	}
-	stages, fields := selfProfileSource(uuid, token)
-	return p.privateProfile(ctx, stages, fields, false)
-}
-
-func (p *Profiles) Bootstrap(ctx context.Context, uid int64, hint string) (profile.Fields, error) {
-	if uid < 0 || uid > (1<<53-1) || hint == "" {
-		return nil, errors.Join(profile.ErrMissing, mongo.ErrNoDocuments)
-	}
-	stages, fields := bootstrapProfileSource(uid, hint)
-	return p.privateProfile(ctx, stages, fields, true)
+	prof := toAPIProfile(info, &acc)
+	prof.IsSelf = true
+	return prof, settings, nil
 }

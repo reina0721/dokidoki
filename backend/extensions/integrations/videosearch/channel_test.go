@@ -78,7 +78,7 @@ func TestLogicalGateCoversMetadataFailoverAndAcknowledgement(t *testing.T) {
 		}
 		return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(payload)), Request: r}, nil
 	})}
-	cfg, err := videosearch.LoadAccess(t.Context(), section{"ELASTICSEARCH_CLUSTER_HOST": "https://a.example.test,https://b.example.test", "ELASTICSEARCH_ADMIN_USERNAME": "fixture", "ELASTICSEARCH_ADMIN_PASSWORD": "synthetic"})
+	cfg, err := videosearch.LoadAccess(t.Context(), section{"VIDEO_SEARCH_ENDPOINTS": "https://a.example.test,https://b.example.test", "VIDEO_SEARCH_SHARED_USER": "fixture", "VIDEO_SEARCH_SHARED_PASSWORD": "synthetic"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestTotalBudgetStopsSecondNodeAndNextOperationRecovers(t *testing.T) {
 		}
 		return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"hits":{"hits":[]}}`)), Request: r}, nil
 	})}
-	cfg, err := videosearch.LoadAccess(t.Context(), section{"ELASTICSEARCH_CLUSTER_HOST": "https://a.example.test,https://b.example.test", "ELASTICSEARCH_ADMIN_USERNAME": "fixture", "ELASTICSEARCH_ADMIN_PASSWORD": "synthetic", "ELASTICSEARCH_VIDEO_INDEX": "catalog"})
+	cfg, err := videosearch.LoadAccess(t.Context(), section{"VIDEO_SEARCH_ENDPOINTS": "https://a.example.test,https://b.example.test", "VIDEO_SEARCH_SHARED_USER": "fixture", "VIDEO_SEARCH_SHARED_PASSWORD": "synthetic", "VIDEO_SEARCH_TARGET": "catalog"})
 	if err != nil {
 		t.Fatal(err)
 	}

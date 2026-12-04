@@ -1,0 +1,10 @@
+{
+  "favorites.invalid_input": "Invalid favorite folder parameters.",
+  "favorites.invalid_visibility": "Visibility must be public or private.",
+  "favorites.invalid_pagination": "Invalid pagination or sort parameters.",
+  "favorites.invalid_id": "Favorite folder ID must be a positive integer.",
+  "favorites.not_found": "Favorite folder not found.",
+  "favorites.forbidden": "You do not have permission to modify this favorite folder.",
+  "favorites.rate_limited": "Too many favorite folder requests. Please try again later.",
+  "favorites.service_unavailable": "Favorite folder service is temporarily unavailable."
+}

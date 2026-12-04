@@ -3,36 +3,35 @@ package feedgroups
 import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/internal/cover"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/api"
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/internal/http"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/internal/list"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/internal/members"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/internal/review"
-	"io"
 )
 
-type Repository interface {
-	members.Store
-	review.Store
-	list.Store
-}
+type Repository = api.Repository
+type Guard = httpapi.Guard
+type CoverSigner = httpapi.CoverSigner
+
 type RouteInputs struct {
 	Routes     transport.Routes
 	Repository Repository
-	Accounts   httpapi.Identity
-	Images     cover.Signer
-	Guard      httpapi.Guard
-	Cookies    httpapi.Cookies
-	JSON       httpapi.JSON
-	Validation httpapi.DTOValidator
+	Covers     CoverSigner
+	Guard      Guard
+	Responder  transport.Responder
 	Audit      audit.Recorder
 	Admission  admission.Policy
-	Random     io.Reader
+	Clock      clock.Source
 }
 
 func RegisterStoreHTTP(in RouteInputs) error {
-	return (httpapi.Handler{Guard: in.Guard, Identity: in.Accounts, Cookies: in.Cookies, JSON: in.JSON, Validator: in.Validation, Admission: in.Admission,
-		Members: members.Actions{Store: in.Repository, Random: in.Random}.Change, Review: review.Commands{Store: in.Repository, Audit: in.Audit}.Change,
-		Cover: cover.Issuer{Images: in.Images}.Cover, List: list.Query{Store: in.Repository}.List}).Register(in.Routes)
+	return httpapi.Handlers{
+		Store:     in.Repository,
+		Covers:    in.Covers,
+		Guard:     in.Guard,
+		Responder: in.Responder,
+		Audit:     in.Audit,
+		Admission: in.Admission,
+		Clock:     in.Clock,
+	}.Register(in.Routes)
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/api"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
@@ -14,9 +15,12 @@ import (
 )
 
 func (s *Store) CreateInvitation(ctx context.Context, uid int64, token, code string, now int64, allowed func() bool) (api.Invitation, error) {
+	id, err := entropy.UUIDv7(nil)
+	if err != nil {
+		return api.Invitation{}, err
+	}
 	var invite Invitation
-	err := s.Tx.Within(ctx, func(tx context.Context) error {
-		// Writing the issuer serializes concurrent weekly quota checks across application replicas.
+	err = s.Tx.Within(ctx, func(tx context.Context) error {
 		issuer, created, restore, err := s.Issuer.LockIssuer(tx, uid, token)
 		if err != nil {
 			return err
@@ -36,7 +40,15 @@ func (s *Store) CreateInvitation(ctx context.Context, uid int64, token, code str
 		if !errors.Is(recent, mongo.ErrNoDocuments) {
 			return recent
 		}
-		invite = Invitation{CreatorUID: uid, CreatorUUID: issuer, Code: code, Generated: now, Edited: now, Created: now}
+		invite = Invitation{
+			InvitationID: id,
+			CreatorUID:   uid,
+			CreatorUUID:  issuer,
+			Code:         code,
+			Generated:    now,
+			Edited:       now,
+			Created:      now,
+		}
 		if _, err = dbconn.Database(s.Database).Collection(invitations).InsertOne(tx, invite); err != nil {
 			return err
 		}

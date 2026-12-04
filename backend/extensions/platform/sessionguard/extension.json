@@ -32,28 +32,35 @@
           "range": "1.0",
           "optional": true,
           "fallback": "empty"
+        },
+        {
+          "to": "in.Responder",
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
         }
       ],
       "accepts": [
         {
-          "slot": "sessionguard.sessions",
+          "slot": "sessionguard.session-resolver",
           "major": 1,
           "afterContributors": true,
           "cardinality": "1",
-          "factory": "NewSessions",
-          "method": "AddSession",
+          "factory": "NewSessionResolvers",
+          "method": "AddResolver",
           "identity": "Identity",
-          "to": "in.Sessions"
+          "to": "in.SessionResolvers"
         },
         {
-          "slot": "sessionguard.paths",
+          "slot": "sessionguard.permission-check",
           "major": 1,
           "afterContributors": true,
           "cardinality": "1",
-          "factory": "NewPaths",
-          "method": "AddPath",
+          "factory": "NewPermissionChecks",
+          "method": "AddPermissionCheck",
           "identity": "Identity",
-          "to": "in.Paths"
+          "to": "in.PermissionChecks"
         }
       ]
     },
@@ -62,7 +69,15 @@
       "loadMode": "section",
       "id": "platform.sessionguard.cookies",
       "register": "BindCookies",
-      "requires": [{"to": "in.Clock", "name":"time.clock","range":"1.0","optional":true,"fallback":"empty"}],
+      "requires": [
+        {
+          "to": "in.Clock",
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        }
+      ],
       "load": "LoadCookies",
       "config": [
         "SERVER_ENV",

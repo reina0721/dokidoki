@@ -15,7 +15,7 @@ type Backend interface {
 }
 
 type Access struct {
-	api.Subjects
+	api.Directory
 	api.SessionLock
 	api.Roles
 	api.Factors
@@ -24,13 +24,15 @@ type Access struct {
 
 func New(t *testing.T, base Backend) Access {
 	t.Helper()
-	sub, err := accounts.BindSubject(base.Connection())
-	if err != nil {
-		t.Fatal(err)
-	}
 	ports, err := accounts.BindStore(accounts.StoreInputs{Database: base.Connection(), Transactions: base})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Access{Subjects: sub, SessionLock: ports.SessionLock, Roles: ports.Roles, Factors: ports.Factors, CredentialStore: ports.Credentials}
+	return Access{
+		Directory:       ports.Directory,
+		SessionLock:     ports.SessionLock,
+		Roles:           ports.Roles,
+		Factors:         ports.Factors,
+		CredentialStore: ports.Credentials,
+	}
 }

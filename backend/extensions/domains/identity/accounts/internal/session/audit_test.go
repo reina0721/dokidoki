@@ -4,13 +4,10 @@ import (
 	"context"
 	"testing"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/security"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/store"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 type auditCapture struct{ events []audit.Event }
@@ -20,49 +17,35 @@ func (c *auditCapture) Record(_ context.Context, e audit.Event) error {
 	return audit.ErrUnconfirmed
 }
 
-func TestLogoutAuditRequiresCommittedSessionMatch(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 0)
-	const actor = "verified-account"
-	const opaque = "private-session"
-	_, err := db.Collection("user-auths").InsertOne(ctx, bson.M{"UUID": actor, "token": opaque})
-	if err != nil {
-		t.Fatal(err)
-	}
+type fakeRevokeStore struct {
+	api.CredentialStore
+	revoked []string
+}
+
+func (f *fakeRevokeStore) RevokeSession(_ context.Context, sessionID string, _ int64) error {
+	f.revoked = append(f.revoked, sessionID)
+	return nil
+}
+
+func TestLogoutRevokesCurrentSessionAndEmitsAudit(t *testing.T) {
 	capture := new(auditCapture)
-	s := Accounts{Store: store.New(mongoadapters.ForDatabase(db).Connection(), nil), Audit: capture}
-	for _, tc := range []struct {
-		token string
-		want  audit.Outcome
-	}{
-		{"other-private-token", audit.Unchanged}, {opaque, audit.Succeeded}, {opaque, audit.Unchanged},
-	} {
-		before := len(capture.events)
-		reply := s.Logout(ctx, actor, tc.token)
-		if reply.State != security.LoggedOut || len(capture.events) != before+1 {
-			t.Fatal("logout wire or event count changed")
-		}
-		event := capture.events[before]
-		verified := audit.Reference{}
-		object := audit.Reference{}
-		if tc.want == audit.Succeeded {
-			verified = audit.UUID(actor)
-			object = audit.Ref("account", actor)
-		}
-		if event.Action.String() != "accounts.logout" || event.Outcome != tc.want || event.Actor != verified || event.Object != object {
-			t.Fatal("logout made an unsupported attribution or outcome", event)
-		}
+	st := &fakeRevokeStore{}
+	s := Accounts{Store: st, Audit: capture}
+	reply := s.Logout(t.Context(), access.Principal{AccountID: "acct-1", UID: 10, SessionID: "sess-1"})
+	if reply.State != security.LoggedOut || len(st.revoked) != 1 || st.revoked[0] != "sess-1" {
+		t.Fatalf("unexpected logout result: %+v revoked=%v", reply, st.revoked)
 	}
-	n, err := db.Collection("user-auths").CountDocuments(ctx, bson.M{"UUID": actor, "token": opaque})
-	if err != nil || n != 0 {
-		t.Fatalf("failed audit prevented session revocation %d %v", n, err)
+	if len(capture.events) != 1 || capture.events[0].Action.String() != "accounts.logout" || capture.events[0].Outcome != audit.Succeeded || capture.events[0].Actor != audit.UUID("acct-1") {
+		t.Fatalf("unexpected audit event: %+v", capture.events)
 	}
 }
 
 type interruptedLogout struct{ api.CredentialStore }
 
-func (interruptedLogout) LogoutMatched(context.Context, string, string, string, string, int64) (bool, error) {
+func (interruptedLogout) RevokeSession(context.Context, string, int64) error {
 	panic("interrupted logout")
 }
+
 func TestInterruptedLogoutCannotClaimSessionWasUnchanged(t *testing.T) {
 	capture := new(auditCapture)
 	accounts := Accounts{Store: interruptedLogout{}, Audit: capture}
@@ -70,10 +53,15 @@ func TestInterruptedLogoutCannotClaimSessionWasUnchanged(t *testing.T) {
 		if recover() != "interrupted logout" {
 			t.Fatal("original failure did not reach caller")
 		}
-		want := audit.Event{Action: audit.Define("accounts.logout"), Outcome: audit.Unconfirmed}
+		want := audit.Event{
+			Action:  audit.Define("accounts.logout"),
+			Actor:   audit.UUID("claimed-account"),
+			Object:  audit.Ref("account", "claimed-account"),
+			Outcome: audit.Unconfirmed,
+		}
 		if len(capture.events) != 1 || capture.events[0] != want {
 			t.Fatal("logout attributed an unconfirmed mutation", capture.events)
 		}
 	}()
-	accounts.Logout(t.Context(), "claimed-account", "private-token")
+	accounts.Logout(t.Context(), access.Principal{AccountID: "claimed-account", SessionID: "sess-99"})
 }

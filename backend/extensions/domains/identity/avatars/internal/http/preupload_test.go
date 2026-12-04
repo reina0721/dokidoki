@@ -36,15 +36,14 @@ func TestAvatarImagesContract(t *testing.T) {
 	if _, err := db.Collection("user-auths").InsertOne(ctx, bson.M{"uid": int64(7), "UUID": "viewer", "token": "signed-in", "email": "viewer@invalid.test", "emailLowerCase": "viewer@invalid.test"}); err != nil {
 		t.Fatal(err)
 	}
-	server := fixtures.StartWithConfig(t, "dev", db, map[string]string{"CF_IMAGES_ENDPOINT_URL": provider.URL, "CF_IMAGES_TOKEN": "images-test"})
+	server := fixtures.StartWithConfig(t, "dev", db, map[string]string{"IMAGE_UPLOAD_ENDPOINT": provider.URL, "IMAGE_UPLOAD_BEARER_TOKEN": "images-test"})
 	for _, valid := range []bool{false, true} {
-		req, err := http.NewRequestWithContext(t.Context(), "GET", server.URL+"/user/avatar/preUpload", nil)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL+"/api/v1/avatars/upload-sessions", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		req.AddCookie(&http.Cookie{Name: "uid", Value: "7"})
 		if valid {
-			req.AddCookie(&http.Cookie{Name: "token", Value: "signed-in"})
+			req.Header.Set("Authorization", "Bearer signed-in")
 		}
 		res, err := server.Client().Do(req)
 		if err != nil {
@@ -56,15 +55,19 @@ func TestAvatarImagesContract(t *testing.T) {
 			t.Fatal(err)
 		}
 		var body map[string]any
-		if err := json.Unmarshal(data, &body); err != nil || res.StatusCode != 200 || body["success"] != valid {
+		if err := json.Unmarshal(data, &body); err != nil {
 			t.Fatal(res.StatusCode, string(data))
 		}
 		if valid {
-			if matched, _ := regexp.MatchString("^avatar-7-[a-zA-Z0-9]{32}-[0-9]+$", id); !matched || body["userAvatarFilename"] != id || body["userAvatarUploadSignedUrl"] != "https://upload.example.test/once" {
+			if res.StatusCode != http.StatusCreated {
+				t.Fatal(res.StatusCode, string(data))
+			}
+			d, _ := body["data"].(map[string]any)
+			if matched, _ := regexp.MatchString("^avatar-7-[a-zA-Z0-9]{32}-[0-9]+$", id); !matched || d["assetKey"] != id || d["uploadUrl"] != "https://upload.example.test/once" {
 				t.Fatal(body)
 			}
-		} else if id != "" || len(body) != 2 {
-			t.Fatal(body)
+		} else if res.StatusCode != http.StatusUnauthorized || id != "" {
+			t.Fatal(res.StatusCode, string(data))
 		}
 	}
 }

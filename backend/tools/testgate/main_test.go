@@ -30,3 +30,24 @@ func TestEventAccounting(t *testing.T) {
 		})
 	}
 }
+
+func TestShortTierAllowsExplicitSkipsWhenOtherTestsPass(t *testing.T) {
+	input := `{"Action":"start","Package":"p"}
+{"Action":"run","Package":"p","Test":"Static"}
+{"Action":"pass","Package":"p","Test":"Static"}
+{"Action":"run","Package":"p","Test":"ColdBuild"}
+{"Action":"skip","Package":"p","Test":"ColdBuild"}
+{"Action":"pass","Package":"p"}`
+	var out bytes.Buffer
+	if err := verifyMode(strings.NewReader(input), &out, true); err != nil {
+		t.Fatalf("expected short mode to allow cold-build skip when static test passes: %v", err)
+	}
+	allSkipped := `{"Action":"start","Package":"p"}
+{"Action":"run","Package":"p","Test":"ColdBuild"}
+{"Action":"skip","Package":"p","Test":"ColdBuild"}
+{"Action":"pass","Package":"p"}`
+	out.Reset()
+	if err := verifyMode(strings.NewReader(allSkipped), &out, true); err == nil {
+		t.Fatal("expected short mode to fail when zero tests passed")
+	}
+}

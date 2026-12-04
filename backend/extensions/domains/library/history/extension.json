@@ -60,14 +60,54 @@
       ]
     },
     {
+      "id": "domains.history.filter",
+      "register": "BindFilter",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "telemetry.observe",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Observer"
+        },
+        {
+          "name": "profiles.cards",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "videos.cards",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Videos"
+        }
+      ],
+      "provides": [
+        {
+          "name": "history.search",
+          "version": "1.0.0",
+          "from": "query"
+        }
+      ]
+    },
+    {
       "id": "domains.history.http",
-      "register": "RegisterMerge",
+      "register": "RegisterHTTP",
       "contributes": [
         {
           "slot": "transport.http.routes",
           "major": 1,
           "ids": [
-            "POST /history/merge"
+            "PUT /api/v1/me/history/{targetType}/{targetId}",
+            "GET /api/v1/me/history"
           ],
           "to": "in.Routes"
         }
@@ -76,27 +116,29 @@
         {
           "name": "history.merge",
           "range": "1.0",
-          "to": "in.Merges"
+          "to": "in.Writer"
         },
         {
-          "name": "accounts.subject",
+          "name": "history.search",
           "range": "1.0",
-          "to": "in.Accounts"
+          "to": "in.Reader"
         },
         {
-          "name": "validation.dto",
+          "name": "sessionguard.decisions",
           "range": "1.0",
-          "to": "in.Validation"
+          "to": "in.Guard"
         },
         {
-          "name": "sessionguard.cookies",
+          "name": "webpolicy.responder",
           "range": "1.0",
-          "to": "in.Cookies"
+          "to": "in.Responder"
         },
         {
-          "name": "webpolicy.json",
+          "name": "webpolicy.complete-list",
           "range": "1.0",
-          "to": "in.JSON"
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Lists"
         },
         {
           "name": "admission.policy",
@@ -109,7 +151,7 @@
           "name": "time.clock",
           "range": "1.0",
           "optional": true,
-          "fallback": "empty",
+          "fallback": "local",
           "to": "in.Clock"
         }
       ]
@@ -132,74 +174,6 @@
           "name": "database.connection",
           "range": "1.0",
           "to": "in.Connection"
-        }
-      ]
-    },
-    {
-      "id": "domains.history.filter",
-      "register": "BindFilter",
-      "requires": [
-        {
-          "name": "database.connection",
-          "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "telemetry.observe",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Observer"
-        }
-      ],
-      "provides": [
-        {
-          "name": "history.search",
-          "version": "1.0.0",
-          "from": "query"
-        }
-      ]
-    },
-    {
-      "id": "domains.history.filter-http",
-      "register": "RegisterFilter",
-      "contributes": [
-        {
-          "slot": "transport.http.routes",
-          "major": 1,
-          "ids": [
-            "GET /history/filter"
-          ],
-          "to": "in.Routes"
-        }
-      ],
-      "requires": [
-        {
-          "name": "history.search",
-          "range": "1.0",
-          "to": "in.Query"
-        },
-        {
-          "name": "accounts.subject",
-          "range": "1.0",
-          "to": "in.Accounts"
-        },
-        {
-          "name": "sessionguard.cookies",
-          "range": "1.0",
-          "to": "in.Cookies"
-        },
-        {
-          "name": "webpolicy.json",
-          "range": "1.0",
-          "to": "in.JSON"
-        },
-        {
-          "name": "webpolicy.complete-list",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Lists"
         }
       ]
     }

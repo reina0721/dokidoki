@@ -6,7 +6,7 @@ import (
 )
 
 type EmailChange struct {
-	Old, New, PasswordHash, OldCode, NewCode string `json:"-"`
+	Old, New, Password, OldCode, NewCode string `json:"-"`
 }
 type PasswordChange struct {
 	Old, New, Code string `json:"-"`
@@ -37,6 +37,7 @@ const (
 	PasswordProofFailed
 	OldPasswordMismatch
 	OldPasswordCheckFailed
+	PasswordTooLong
 	PasswordWriteFailed
 	PasswordChanged
 	InvalidRecovery

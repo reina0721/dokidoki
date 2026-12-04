@@ -1,0 +1,9 @@
+{
+  "relationships.invalid_uid": "用户编号必须为正整数。",
+  "relationships.invalid_pagination": "分页参数不合法。",
+  "relationships.cannot_follow_self": "不能关注自己。",
+  "relationships.target_not_found": "目标用户不存在。",
+  "relationships.privacy_restricted": "该用户已设置关注/粉丝列表隐私保护。",
+  "relationships.rate_limited": "操作过于频繁，请稍后再试。",
+  "relationships.service_unavailable": "关注关系服务暂不可用。"
+}

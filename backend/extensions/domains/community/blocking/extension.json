@@ -24,27 +24,41 @@
     },
     {
       "id": "domains.blocking.http",
-      "register": "RegisterActions",
+      "register": "RegisterHTTP",
       "requires": [
+        {
+          "name": "blocking.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
         {
           "name": "patterncheck.classifier",
           "range": "1.0",
           "to": "in.Patterns"
         },
         {
-          "name": "sessionguard.cookies",
+          "name": "sessionguard.decisions",
           "range": "1.0",
-          "to": "in.Cookies"
+          "to": "in.Guard"
         },
         {
-          "name": "webpolicy.json",
+          "name": "webpolicy.responder",
           "range": "1.0",
-          "to": "in.JSON"
+          "to": "in.Responder"
         },
         {
-          "name": "blocking.mutations",
+          "name": "admission.policy",
           "range": "1.0",
-          "to": "in.Mutations"
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
         }
       ],
       "contributes": [
@@ -52,16 +66,9 @@
           "slot": "transport.http.routes",
           "major": 1,
           "ids": [
-            "POST /block/user",
-            "POST /block/hideuser",
-            "POST /block/tag",
-            "POST /block/keyword",
-            "POST /block/regex",
-            "DELETE /block/delete/user",
-            "DELETE /block/delete/hideuser",
-            "DELETE /block/delete/tag",
-            "DELETE /block/delete/keyword",
-            "DELETE /block/delete/regex"
+            "GET /api/v1/me/blocks",
+            "POST /api/v1/me/blocks",
+            "DELETE /api/v1/me/blocks/{ruleId}"
           ],
           "to": "in.Routes"
         }
@@ -89,8 +96,8 @@
       ]
     },
     {
-      "id": "domains.blocking.mutations",
-      "register": "BindMutations",
+      "id": "domains.blocking.store",
+      "register": "BindStore",
       "requires": [
         {
           "name": "database.connection",
@@ -103,82 +110,23 @@
           "to": "in.Transactions"
         },
         {
-          "name": "accounts.subject",
+          "name": "accounts.directory",
           "range": "1.0",
           "to": "in.Accounts"
         },
         {
-          "name": "accounts.session-lock",
-          "range": "1.0",
-          "to": "in.SessionLock"
-        },
-        {
-          "name": "admission.policy",
+          "name": "profiles.cards",
           "range": "1.0",
           "optional": true,
           "fallback": "empty",
-          "to": "in.Admission"
+          "to": "in.Profiles"
         },
         {
-          "name": "time.clock",
+          "name": "tags.cards",
           "range": "1.0",
           "optional": true,
           "fallback": "empty",
-          "to": "in.Clock"
-        }
-      ],
-      "provides": [
-        {
-          "name": "blocking.mutations",
-          "version": "1.0.0",
-          "from": "result"
-        }
-      ]
-    },
-    {
-      "id": "domains.blocking.list-http",
-      "register": "RegisterListHTTP",
-      "requires": [
-        {
-          "name": "accounts.subject",
-          "range": "1.0",
-          "to": "in.Accounts"
-        },
-        {
-          "name": "sessionguard.cookies",
-          "range": "1.0",
-          "to": "in.Cookies"
-        },
-        {
-          "name": "webpolicy.json",
-          "range": "1.0",
-          "to": "in.JSON"
-        },
-        {
-          "name": "blocking.list-page",
-          "range": "1.0",
-          "to": "in.Lists"
-        }
-      ],
-      "contributes": [
-        {
-          "slot": "transport.http.routes",
-          "major": 1,
-          "ids": [
-            "GET /block/list"
-          ],
-          "to": "in.Routes"
-        }
-      ]
-    },
-    {
-      "id": "domains.blocking.list",
-      "register": "BindList",
-      "requires": [
-        {
-          "name": "database.connection",
-          "range": "1.0",
-          "to": "in.Connection"
+          "to": "in.Tags"
         },
         {
           "name": "telemetry.observe",
@@ -190,9 +138,9 @@
       ],
       "provides": [
         {
-          "name": "blocking.list-page",
+          "name": "blocking.store",
           "version": "1.0.0",
-          "from": "reader"
+          "from": "result"
         }
       ]
     },
@@ -204,11 +152,6 @@
           "name": "database.connection",
           "range": "1.0",
           "to": "in.Connection"
-        },
-        {
-          "name": "accounts.subject",
-          "range": "1.0",
-          "to": "in.Accounts"
         },
         {
           "name": "telemetry.observe",

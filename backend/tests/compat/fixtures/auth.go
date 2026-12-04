@@ -5,10 +5,14 @@ import (
 	"net/url"
 )
 
-// SetSession attaches the UUID and token cookies used by the authenticated site.
-func SetSession(r *http.Request, uuid, token string) {
-	r.AddCookie(&http.Cookie{Name: "uuid", Value: uuid})
-	r.AddCookie(&http.Cookie{Name: "token", Value: token})
+// SetSession attaches the single opaque dokidoki_session cookie (Decision D3).
+func SetSession(r *http.Request, token string) {
+	r.AddCookie(&http.Cookie{Name: "dokidoki_session", Value: token})
+}
+
+// SetBearer attaches an Authorization: Bearer header for non-cookie API or admin calls.
+func SetBearer(r *http.Request, token string) {
+	r.Header.Set("Authorization", "Bearer "+token)
 }
 
 func (d *BrowserClient) Cookie(name string) string {

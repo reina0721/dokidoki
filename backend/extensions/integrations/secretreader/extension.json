@@ -11,19 +11,13 @@
     {
       "id": "integrations.secretreader.read",
       "register": "Bind",
-      "load": "LoadSelected",
+      "load": "Load",
       "config": [
         "SECRET_LOCATION",
-        "PREVIOUS_SECRET_LOCATION",
         "SECRET_ACCESS_ID",
-        "PREVIOUS_SECRET_ACCESS_ID",
         "SECRET_ACCESS_KEY",
-        "PREVIOUS_SECRET_ACCESS_KEY",
-        "PREVIOUS_RESOURCE_BINDINGS_FALLBACK",
         "SECRET_RESOURCE_BINDINGS",
-        "PREVIOUS_RESOURCE_BINDINGS",
-        "SECRET_READ_DEPENDENCY_POLICY",
-        "PREVIOUS_SECRET_READ_DEPENDENCY_POLICY"
+        "SECRET_READ_DEPENDENCY_POLICY"
       ],
       "requires": [
         {

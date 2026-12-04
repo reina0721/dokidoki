@@ -115,7 +115,7 @@ func TestInvalidReservationEndpointFailsOnlyOnUse(t *testing.T) {
 	run := reserve(t, "https://user:private@example.test/x", &http.Client{}, gate)
 	_, err := run(t.Context())
 	var field *config.FieldError
-	if !errors.As(err, &field) || field.Field != "CF_IMAGES_ENDPOINT_URL" || strings.Contains(err.Error(), "private") || gate.begin != 0 {
+	if !errors.As(err, &field) || field.Field != "IMAGE_UPLOAD_ENDPOINT" || strings.Contains(err.Error(), "private") || gate.begin != 0 {
 		t.Fatal("configuration error escaped or reached provider", err, gate)
 	}
 }

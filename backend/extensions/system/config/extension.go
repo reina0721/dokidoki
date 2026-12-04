@@ -3,7 +3,6 @@ package config
 import (
 	"context"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/deployment"
 	"github.com/reina0721/dokidoki/backend/extensions/system/config/internal/source"
 )
 
@@ -13,7 +12,13 @@ func Source(ctx context.Context, keys []string) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return deployment.Select(values, keys), nil
+	selected := make(map[string]string, len(keys))
+	for _, k := range keys {
+		if v, ok := values[k]; ok {
+			selected[k] = v
+		}
+	}
+	return selected, nil
 }
 
 func Register() error { return nil }

@@ -40,10 +40,10 @@ func printFailure(w io.Writer, err error) {
 
 func run(ctx context.Context, args []string) (result error) {
 	if len(args) == 0 {
-		return errors.New("usage: extcatalog generate|check|describe|config|template -root module-dir -profile name")
+		return errors.New("usage: extcatalog generate|check|describe|config|openapi|template -root module-dir -profile name")
 	}
 	mode := args[0]
-	inspect := mode == "config" || mode == "describe"
+	inspect := mode == "config" || mode == "describe" || mode == "openapi"
 	if mode != "generate" && mode != "check" && !inspect && mode != "template" {
 		return fmt.Errorf("unknown command %q", mode)
 	}
@@ -57,6 +57,7 @@ func run(ctx context.Context, args []string) (result error) {
 	arch := flags.String("goarch", runtime.GOARCH, "target GOARCH")
 	tags := flags.String("tags", "", "target build tags")
 	reverse := flags.Bool("reverse", false, "reverse discovery enumeration")
+	outPath := flags.String("out", "", "optional output file path (used by openapi)")
 	if err := flags.Parse(args[1:]); err != nil {
 		return err
 	}
@@ -157,6 +158,21 @@ func run(ctx context.Context, args []string) (result error) {
 		if err != nil {
 			return err
 		}
+	}
+	if mode == "openapi" {
+		var dst io.Writer = os.Stdout
+		if *outPath != "" {
+			if err := os.MkdirAll(filepath.Dir(*outPath), 0o755); err != nil {
+				return err
+			}
+			f, err := os.Create(*outPath)
+			if err != nil {
+				return err
+			}
+			defer f.Close()
+			dst = f
+		}
+		return writeOpenAPI(dst, root, input, target)
 	}
 	if inspect {
 		return writeInventory(os.Stdout, input, target, mode)

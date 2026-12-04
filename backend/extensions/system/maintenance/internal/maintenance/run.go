@@ -16,7 +16,6 @@ import (
 
 type Settings struct {
 	Mode, Repair, Report string
-	InputFields          map[string]string
 }
 
 func Load(ctx context.Context, s config.Section) (Settings, error) {

@@ -7,6 +7,14 @@ type Section interface {
 	Lookup(key string) (string, bool)
 }
 
+// Values implements Section over an in-memory map of configuration keys.
+type Values map[string]string
+
+func (v Values) Lookup(key string) (string, bool) {
+	value, ok := v[key]
+	return value, ok
+}
+
 type Revision interface {
 	Section
 	Number() uint64

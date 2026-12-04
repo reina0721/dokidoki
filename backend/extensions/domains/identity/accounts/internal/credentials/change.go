@@ -12,13 +12,13 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/identifier"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/security"
-	"golang.org/x/crypto/bcrypt"
 )
 
 type Proofs interface {
 	VerifyAccount(context.Context, string, string, string, string) error
 	VerifyEmail(context.Context, string, string, string) error
 }
+
 type Accounts struct {
 	Clock     clock.Source
 	Random    entropy.Generator
@@ -29,7 +29,7 @@ type Accounts struct {
 	Proofs    Proofs
 }
 
-func (s *Accounts) ChangeEmail(ctx context.Context, uuid, token string, in security.EmailChange) (reply security.Change) {
+func (s *Accounts) ChangeEmail(ctx context.Context, accountID string, in security.EmailChange) (reply security.Change) {
 	event := audit.Event{Action: audit.Define("accounts.email.change")}
 	defer func() {
 		if reply.Disposition == fault.NoFailure && reply.Cause != nil {
@@ -40,10 +40,13 @@ func (s *Accounts) ChangeEmail(ctx context.Context, uuid, token string, in secur
 		}
 		audit.Emit(ctx, s.Audit, event)
 	}()
-	if !identifier.Email.MatchString(in.Old) || !identifier.Email.MatchString(in.New) || in.PasswordHash == "" || in.OldCode == "" || in.NewCode == "" {
+	if !identifier.Email.MatchString(in.Old) || !identifier.Email.MatchString(in.New) || in.Password == "" || in.OldCode == "" || in.NewCode == "" {
 		return security.Change{Code: security.InvalidEmailChange, Disposition: fault.Rejected}
 	}
-	record, err := s.Store.BySession(ctx, uuid, token)
+	if len(in.Password) > MaxPasswordBytes {
+		return security.Change{Code: security.PasswordTooLong, Disposition: fault.Rejected}
+	}
+	record, err := s.Store.ByAccountID(ctx, accountID)
 	if err != nil {
 		return storeFailure(security.EmailSessionUnavailable, err)
 	}
@@ -58,13 +61,13 @@ func (s *Accounts) ChangeEmail(ctx context.Context, uuid, token string, in secur
 	if record.EmailLower != strings.ToLower(in.Old) {
 		return security.Change{Code: security.OldEmailMismatch, Disposition: fault.Rejected}
 	}
-	if err := s.Passwords.Compare(ctx, record.Password, in.PasswordHash); err != nil {
-		if fault.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
+	if err := s.Passwords.Compare(ctx, record.Password, in.Password); err != nil {
+		if fault.Is(err, ErrPasswordMismatch) {
 			return security.Change{Code: security.EmailPasswordMismatch, Disposition: fault.Rejected}
 		}
 		return security.Change{Code: security.EmailPasswordCheckFailed, Cause: err}
 	}
-	if err = s.Proofs.VerifyAccount(ctx, uuid, token, in.OldCode, "update-email"); err != nil {
+	if err = s.Proofs.VerifyAccount(ctx, record.UUID, record.Token, in.OldCode, "update-email"); err != nil {
 		return security.Change{Code: security.OldEmailProofFailed, Cause: err}
 	}
 	if err = s.Proofs.VerifyEmail(ctx, strings.ToLower(in.New), in.NewCode, "update-email"); err != nil {
@@ -77,7 +80,8 @@ func (s *Accounts) ChangeEmail(ctx context.Context, uuid, token string, in secur
 	}
 	return security.Change{Code: security.EmailChanged}
 }
-func (s *Accounts) ChangePassword(ctx context.Context, uuid, token string, in security.PasswordChange) (reply security.Change) {
+
+func (s *Accounts) ChangePassword(ctx context.Context, accountID, currentSessionID string, in security.PasswordChange) (reply security.Change) {
 	event := audit.Event{Action: audit.Define("accounts.password.change")}
 	defer func() {
 		if reply.Disposition == fault.NoFailure && reply.Cause != nil {
@@ -91,7 +95,10 @@ func (s *Accounts) ChangePassword(ctx context.Context, uuid, token string, in se
 	if in.Old == "" || in.New == "" || len(in.Code) != 6 {
 		return security.Change{Code: security.InvalidPasswordChange, Disposition: fault.Rejected}
 	}
-	account, err := s.Store.BySession(ctx, uuid, token)
+	if len(in.Old) > MaxPasswordBytes || len(in.New) > MaxPasswordBytes {
+		return security.Change{Code: security.PasswordTooLong, Disposition: fault.Rejected}
+	}
+	account, err := s.Store.ByAccountID(ctx, accountID)
 	if err != nil {
 		return storeFailure(security.PasswordSessionUnavailable, err)
 	}
@@ -105,17 +112,22 @@ func (s *Accounts) ChangePassword(ctx context.Context, uuid, token string, in se
 		return security.Change{Code: security.PasswordHashBusy, Cause: err}
 	}
 	defer releaseHash()
-	if err = s.Proofs.VerifyAccount(ctx, uuid, token, in.Code, "update-password"); err != nil {
+	if err = s.Proofs.VerifyAccount(ctx, account.UUID, account.Token, in.Code, "update-password"); err != nil {
 		return security.Change{Code: security.PasswordProofFailed, Cause: err}
 	}
 	if err := passwords.Compare(ctx, account.Password, in.Old); err != nil {
-		if fault.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
+		if fault.Is(err, ErrPasswordMismatch) {
 			return security.Change{Code: security.OldPasswordMismatch, Disposition: fault.Rejected}
 		}
 		return security.Change{Code: security.OldPasswordCheckFailed, Cause: err}
 	}
 	event.Outcome = audit.Unconfirmed
-	if err = s.rotatePassword(ctx, passwords, account, in.New); err != nil {
+	now := clock.Now(s.Clock).UnixMilli()
+	if err = s.rotatePassword(ctx, passwords, account, in.New, now); err != nil {
+		event.Outcome = audit.WriteFailure(err)
+		return storeFailure(security.PasswordWriteFailed, err)
+	}
+	if err = s.Store.RevokeAllSessions(ctx, account.UUID, currentSessionID, now); err != nil {
 		event.Outcome = audit.WriteFailure(err)
 		return storeFailure(security.PasswordWriteFailed, err)
 	}
@@ -133,8 +145,11 @@ func (s *Accounts) RecoverPassword(ctx context.Context, in security.PasswordReco
 		}
 		audit.Emit(ctx, s.Audit, event)
 	}()
-	if in.Email == "" || in.New == "" || len(in.Code) != 6 {
+	if !identifier.Email.MatchString(in.Email) || in.New == "" || len(in.Code) != 6 {
 		return security.Change{Code: security.InvalidRecovery, Disposition: fault.Rejected}
+	}
+	if len(in.New) > MaxPasswordBytes {
+		return security.Change{Code: security.PasswordTooLong, Disposition: fault.Rejected}
 	}
 	if !admission.AllowOrigin(ctx, s.Admission, admission.Credentials) {
 		return security.Change{Code: security.RecoveryOriginDenied, Disposition: fault.Rejected}
@@ -152,7 +167,11 @@ func (s *Accounts) RecoverPassword(ctx context.Context, in security.PasswordReco
 		event.Actor = audit.UUID(account.UUID)
 		event.Object = audit.Ref("account", account.UUID)
 		event.Outcome = audit.Unconfirmed
-		lookup = s.rotatePassword(ctx, passwords, account, in.New)
+		now := clock.Now(s.Clock).UnixMilli()
+		lookup = s.rotatePassword(ctx, passwords, account, in.New, now)
+		if lookup == nil {
+			lookup = s.Store.RevokeAllSessions(ctx, account.UUID, "", now)
+		}
 		if lookup != nil {
 			event.Outcome = audit.WriteFailure(lookup)
 		}
@@ -163,16 +182,16 @@ func (s *Accounts) RecoverPassword(ctx context.Context, in security.PasswordReco
 	return security.Change{Code: security.PasswordRecovered}
 }
 
-func (s *Accounts) rotatePassword(ctx context.Context, passwords *Passwords, account api.Credentials, newPassword string) error {
+func (s *Accounts) rotatePassword(ctx context.Context, passwords *Passwords, account api.Credentials, newPassword string, now int64) error {
 	hash, err := passwords.Hash(ctx, newPassword)
 	if err != nil {
 		return err
 	}
-	token, hint, err := NewSession(s.Random)
+	token, _, err := NewSession(s.Random)
 	if err != nil {
 		return err
 	}
-	return s.Store.SetPassword(ctx, account, hash, token, hint, clock.Now(s.Clock).UnixMilli())
+	return s.Store.SetPassword(ctx, account, hash, token, "", now)
 }
 
 func storeFailure(code security.ChangeCode, err error) security.Change {

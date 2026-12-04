@@ -29,19 +29,18 @@ func Parse(ctx context.Context, section configport.Section) (Config, error) {
 		return Config{}, err
 	}
 	values := make(map[string]string)
-	for _, name := range []string{"MONGODB_URI", "MONGODB_NAME", "MONGODB_USERNAME", "MONGODB_PASSWORD", "MONGODB_MAX_POOL_SIZE", "MONGODB_TIMEOUT", "MONGODB_PROTOCOL", "MONGODB_CLUSTER_HOST", "MONGODB_TLS_CA_BASE64", "MONGODB_TLS_CERT_BASE64", "MONGODB_TLS_KEY_BASE64"} {
+	for _, name := range []string{"DATABASE_URI", "DATABASE_NAME", "DATABASE_USERNAME", "DATABASE_PASSWORD", "DATABASE_MAX_POOL_SIZE", "DATABASE_TIMEOUT", "DATABASE_TLS_CA_BASE64", "DATABASE_TLS_CERT_BASE64", "DATABASE_TLS_KEY_BASE64"} {
 		if v, ok := section.Lookup(name); ok {
 			values[name] = v
 		}
 	}
 	type settings struct {
-		URI         string        `env:"MONGODB_URI"`
-		Name        string        `env:"MONGODB_NAME,notEmpty"`
-		Username    string        `env:"MONGODB_USERNAME"`
-		Password    string        `env:"MONGODB_PASSWORD"`
-		MaxPoolSize uint64        `env:"MONGODB_MAX_POOL_SIZE" envDefault:"100"`
-		Timeout     time.Duration `env:"MONGODB_TIMEOUT" envDefault:"8s"`
-		Protocol    string        `env:"MONGODB_PROTOCOL" envDefault:"mongodb"`
+		URI         string        `env:"DATABASE_URI,notEmpty"`
+		Name        string        `env:"DATABASE_NAME,notEmpty"`
+		Username    string        `env:"DATABASE_USERNAME"`
+		Password    string        `env:"DATABASE_PASSWORD"`
+		MaxPoolSize uint64        `env:"DATABASE_MAX_POOL_SIZE" envDefault:"100"`
+		Timeout     time.Duration `env:"DATABASE_TIMEOUT" envDefault:"8s"`
 	}
 	input, err := env.ParseAsWithOptions[settings](env.Options{Environment: values})
 	if err != nil {
@@ -62,37 +61,25 @@ func Parse(ctx context.Context, section configport.Section) (Config, error) {
 		Username: input.Username, Password: input.Password,
 		MaxPoolSize: input.MaxPoolSize, Timeout: input.Timeout, AppName: "DokiDoki",
 	}
-	if c.URI != "" {
-		c.Username, c.Password = "", ""
-	} else {
-		if input.Protocol != "mongodb" && input.Protocol != "mongodb+srv" {
-			return Config{}, &configport.FieldError{Field: "MONGODB_PROTOCOL"}
-		}
-		host := values["MONGODB_CLUSTER_HOST"]
-		if host == "" || strings.ContainsAny(host, "@/?#") {
-			return Config{}, &configport.FieldError{Field: "MONGODB_CLUSTER_HOST"}
-		}
+	if (c.Username == "") != (c.Password == "") {
 		if c.Username == "" {
-			return Config{}, &configport.FieldError{Field: "MONGODB_USERNAME"}
+			return Config{}, &configport.FieldError{Field: "DATABASE_USERNAME"}
 		}
-		if c.Password == "" {
-			return Config{}, &configport.FieldError{Field: "MONGODB_PASSWORD"}
-		}
-		c.URI = input.Protocol + "://" + host + "/"
+		return Config{}, &configport.FieldError{Field: "DATABASE_PASSWORD"}
 	}
 	// SRV parsing resolves DNS. Keep that driver work in resource initialization.
 	if !strings.HasPrefix(c.URI, connstring.SchemeMongoDBSRV+"://") {
 		if _, err := connstring.ParseAndValidate(c.URI); err != nil {
-			return Config{}, c.endpointError()
+			return Config{}, &configport.FieldError{Field: "DATABASE_URI"}
 		}
 	}
 	if c.MaxPoolSize == 0 || c.MaxPoolSize > math.MaxUint32 {
-		return Config{}, &configport.FieldError{Field: "MONGODB_MAX_POOL_SIZE"}
+		return Config{}, &configport.FieldError{Field: "DATABASE_MAX_POOL_SIZE"}
 	}
 	if _, err := c.initBudget(); err != nil {
 		return Config{}, err
 	}
-	c.TLS, err = clientTLS(values["MONGODB_TLS_CA_BASE64"], values["MONGODB_TLS_CERT_BASE64"], values["MONGODB_TLS_KEY_BASE64"])
+	c.TLS, err = clientTLS(values["DATABASE_TLS_CA_BASE64"], values["DATABASE_TLS_CERT_BASE64"], values["DATABASE_TLS_KEY_BASE64"])
 	if err != nil {
 		return Config{}, err
 	}
@@ -102,16 +89,13 @@ func Parse(ctx context.Context, section configport.Section) (Config, error) {
 func (c Config) initBudget() (time.Duration, error) {
 	const multiplier = 3
 	if c.Timeout <= 0 || c.Timeout > math.MaxInt64/multiplier {
-		return 0, &configport.FieldError{Field: "MONGODB_TIMEOUT"}
+		return 0, &configport.FieldError{Field: "DATABASE_TIMEOUT"}
 	}
 	return multiplier * c.Timeout, nil
 }
 
 func (c Config) endpointError() error {
-	if c.Username != "" {
-		return &configport.FieldError{Field: "MONGODB_CLUSTER_HOST"}
-	}
-	return &configport.FieldError{Field: "MONGODB_URI"}
+	return &configport.FieldError{Field: "DATABASE_URI"}
 }
 
 func clientTLS(ca, crt, key string) (*tls.Config, error) {
@@ -126,19 +110,19 @@ func clientTLS(ca, crt, key string) (*tls.Config, error) {
 		}
 		return nil, &configport.FieldError{Field: field}
 	}
-	caPEM, err := decode("MONGODB_TLS_CA_BASE64", ca)
+	caPEM, err := decode("DATABASE_TLS_CA_BASE64", ca)
 	if err != nil {
 		return nil, err
 	}
 	roots := x509.NewCertPool()
 	if !roots.AppendCertsFromPEM(caPEM) {
-		return nil, &configport.FieldError{Field: "MONGODB_TLS_CA_BASE64"}
+		return nil, &configport.FieldError{Field: "DATABASE_TLS_CA_BASE64"}
 	}
-	certPEM, err := decode("MONGODB_TLS_CERT_BASE64", crt)
+	certPEM, err := decode("DATABASE_TLS_CERT_BASE64", crt)
 	if err != nil {
 		return nil, err
 	}
-	keyPEM, err := decode("MONGODB_TLS_KEY_BASE64", key)
+	keyPEM, err := decode("DATABASE_TLS_KEY_BASE64", key)
 	if err != nil {
 		return nil, err
 	}
@@ -148,12 +132,12 @@ func clientTLS(ca, crt, key string) (*tls.Config, error) {
 		for block, rest := pem.Decode(certPEM); block != nil; block, rest = pem.Decode(rest) {
 			if block.Type == "CERTIFICATE" {
 				if _, parseErr := x509.ParseCertificate(block.Bytes); parseErr == nil {
-					return nil, &configport.FieldError{Field: "MONGODB_TLS_KEY_BASE64"}
+					return nil, &configport.FieldError{Field: "DATABASE_TLS_KEY_BASE64"}
 				}
 				break
 			}
 		}
-		return nil, &configport.FieldError{Field: "MONGODB_TLS_CERT_BASE64"}
+		return nil, &configport.FieldError{Field: "DATABASE_TLS_CERT_BASE64"}
 	}
 	return &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, Certificates: []tls.Certificate{pair}}, nil
 }

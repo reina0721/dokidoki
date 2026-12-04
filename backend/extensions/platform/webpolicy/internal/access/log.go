@@ -9,14 +9,13 @@ import (
 	"github.com/felixge/httpsnoop"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
-	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/api"
 )
 
 func AccessLog(log *slog.Logger) func(http.Handler) http.Handler {
-	return Observe(log, nil, nil)
+	return Observe(log, nil)
 }
 
-func Observe(log *slog.Logger, observer telemetry.Observer, responses api.ResponseObservation) func(http.Handler) http.Handler {
+func Observe(log *slog.Logger, observer telemetry.Observer) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx := r.Context()
@@ -32,10 +31,6 @@ func Observe(log *slog.Logger, observer telemetry.Observer, responses api.Respon
 				observer.Active(ctx, "http.server", 1)
 				defer observer.Active(ctx, "http.server", -1)
 				w = observeWriteErrors(w, ctx)
-				if responses != nil {
-					finish := responses.Track(w, ctx)
-					defer finish()
-				}
 				r = r.WithContext(ctx)
 			}
 			m := httpsnoop.CaptureMetrics(next, w, r)

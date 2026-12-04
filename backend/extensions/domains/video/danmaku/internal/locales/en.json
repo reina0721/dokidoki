@@ -1,0 +1,8 @@
+{
+  "danmaku.invalid_ref": "Invalid video reference.",
+  "danmaku.invalid_input": "Invalid danmaku parameters.",
+  "danmaku.invalid_range": "Invalid danmaku time range or limit.",
+  "danmaku.video_not_found": "Video not found.",
+  "danmaku.blocked": "You cannot send danmaku on this video.",
+  "danmaku.service_unavailable": "Danmaku service is temporarily unavailable."
+}

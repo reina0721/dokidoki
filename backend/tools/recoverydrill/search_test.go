@@ -77,7 +77,7 @@ func localSearch(t testing.TB, secret string) (*searchState, map[string]string) 
 		}
 	}))
 	t.Cleanup(peer.Close)
-	return state, map[string]string{"ELASTICSEARCH_CLUSTER_HOST": peer.URL, "ELASTICSEARCH_VIDEO_INDEX": "drill", "ELASTICSEARCH_ADMIN_USERNAME": "drill", "ELASTICSEARCH_ADMIN_PASSWORD": secret}
+	return state, map[string]string{"VIDEO_SEARCH_ENDPOINTS": peer.URL, "VIDEO_SEARCH_TARGET": "drill", "VIDEO_SEARCH_SHARED_USER": "drill", "VIDEO_SEARCH_SHARED_PASSWORD": secret}
 }
 
 func rebuildSearch(t testing.TB, db *mongo.Database, s *fixtures.Server, peer *searchState, token string) {

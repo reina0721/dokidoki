@@ -7,6 +7,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/locales"
 )
 
 type ListSettings struct{ Active, Waiting int }
@@ -35,17 +36,13 @@ func LoadLists(ctx context.Context, s config.Section) (ListSettings, error) {
 }
 
 type Lists struct {
-	writer interface {
-		Write(http.ResponseWriter, any)
-	}
 	active, waiting chan struct{}
 }
 
-func NewLists(writer interface {
-	Write(http.ResponseWriter, any)
-}, cfg ListSettings) *Lists {
-	return &Lists{writer: writer, active: make(chan struct{}, cfg.Active), waiting: make(chan struct{}, cfg.Waiting)}
+func NewLists(cfg ListSettings) *Lists {
+	return &Lists{active: make(chan struct{}, cfg.Active), waiting: make(chan struct{}, cfg.Waiting)}
 }
+
 func (l *Lists) acquire(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -73,18 +70,18 @@ func (l *Lists) acquire(ctx context.Context) error {
 	}
 }
 
-// Hold an instance slot before the repository materializes the full list.
-// Waiting requests own no rows. Returning from Encode completes the last write.
-func (l *Lists) WriteList(w http.ResponseWriter, r *http.Request, build func() any, unavailable any) {
+// RunBounded guards a heavy list handler with bounded concurrency, returning
+// HTTP 503 http.service_unavailable via resp when saturated or canceled.
+func (l *Lists) RunBounded(w http.ResponseWriter, r *http.Request, resp transport.Responder, fn func()) {
 	if cap(l.active) == 0 {
-		l.writer.Write(w, build())
+		fn()
 		return
 	}
 	if err := l.acquire(r.Context()); err != nil {
 		transport.ReportResult(r.Context(), transport.Failure(err))
-		l.writer.Write(w, unavailable)
+		transport.WriteError(resp, w, r, locales.Catalog(), http.StatusServiceUnavailable, "http.service_unavailable", nil)
 		return
 	}
 	defer func() { <-l.active }()
-	l.writer.Write(w, build())
+	fn()
 }

@@ -12,10 +12,10 @@ type Indexes interface {
 }
 
 func EnsureUserFactorIndexes(ctx context.Context, db *mongo.Database, indexes Indexes) error {
-	if err := indexes.EnsureUniqueFields(ctx, db.Collection("general-email-verification-codes"), "email", "emailLowerCase", "verificationCreatedDate"); err != nil {
+	if err := indexes.EnsureUniqueFields(ctx, db.Collection("general-email-verification-codes"), "email", "emailLowerCase"); err != nil {
 		return err
 	}
-	if err := indexes.EnsureUniqueFields(ctx, db.Collection("general-2fa-email-verification-codes"), "uuid", "verificationCreatedDate"); err != nil {
+	if err := indexes.EnsureUniqueFields(ctx, db.Collection("general-2fa-email-verification-codes"), "uuid"); err != nil {
 		return err
 	}
 	return indexes.EnsureIndexes(ctx, db.Collection("user-totp-authenticators"), true, []string{"otpAuth"}, []string{"UUID", "secret"})

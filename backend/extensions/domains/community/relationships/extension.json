@@ -9,6 +9,41 @@
   },
   "units": [
     {
+      "id": "domains.relationships.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "relationships"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.relationships.index-inspections",
+      "register": "RegisterIndexInspections",
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "relationships"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Connection"
+        }
+      ]
+    },
+    {
       "id": "domains.relationships.read",
       "register": "BindRead",
       "requires": [
@@ -32,8 +67,8 @@
       ]
     },
     {
-      "id": "domains.relationships.changes",
-      "register": "BindChanges",
+      "id": "domains.relationships.store",
+      "register": "BindStore",
       "requires": [
         {
           "name": "database.connection",
@@ -41,19 +76,51 @@
           "to": "in.Connection"
         },
         {
-          "name": "transaction.within",
-          "range": "1.0",
-          "to": "in.Transactions"
-        },
-        {
-          "name": "accounts.subject",
+          "name": "accounts.directory",
           "range": "1.0",
           "to": "in.Accounts"
         },
         {
-          "name": "accounts.session-lock",
+          "name": "profiles.cards",
           "range": "1.0",
-          "to": "in.SessionLock"
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "profiles.relationship-privacy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Privacy"
+        }
+      ],
+      "provides": [
+        {
+          "name": "relationships.store",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.relationships.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "relationships.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
         },
         {
           "name": "admission.policy",
@@ -66,111 +133,20 @@
           "name": "time.clock",
           "range": "1.0",
           "optional": true,
-          "fallback": "empty",
+          "fallback": "local",
           "to": "in.Clock"
         }
       ],
-      "provides": [
-        {
-          "name": "relationships.changes",
-          "version": "1.0.0",
-          "from": "repo"
-        }
-      ]
-    },
-    {
-      "id": "domains.relationships.http",
-      "register": "RegisterMutations",
-      "requires": [
-        {
-          "name": "relationships.changes",
-          "range": "1.0",
-          "to": "in.Changes"
-        },
-        {
-          "name": "sessionguard.decisions",
-          "range": "1.0",
-          "to": "in.Guard"
-        },
-        {
-          "name": "sessionguard.cookies",
-          "range": "1.0",
-          "to": "in.Cookies"
-        },
-        {
-          "name": "webpolicy.json",
-          "range": "1.0",
-          "to": "in.JSON"
-        }
-      ],
       "contributes": [
         {
           "slot": "transport.http.routes",
           "major": 1,
           "ids": [
-            "POST /feed/following",
-            "POST /feed/unfollowing"
-          ],
-          "to": "in.Routes"
-        }
-      ]
-    },
-    {
-      "id": "domains.relationships.pages",
-      "register": "BindPages",
-      "requires": [
-        {
-          "name": "database.connection",
-          "range": "1.0",
-          "to": "in.Connection"
-        },
-        {
-          "name": "accounts.subject",
-          "range": "1.0",
-          "to": "in.Accounts"
-        },
-        {
-          "name": "profiles.relationship-privacy",
-          "range": "1.0",
-          "to": "in.Privacy"
-        }
-      ],
-      "provides": [
-        {
-          "name": "relationships.pages",
-          "version": "1.0.0",
-          "from": "repo"
-        }
-      ]
-    },
-    {
-      "id": "domains.relationships.list-http",
-      "register": "RegisterLists",
-      "requires": [
-        {
-          "name": "relationships.pages",
-          "range": "1.0",
-          "to": "in.Pages"
-        },
-        {
-          "name": "sessionguard.cookies",
-          "range": "1.0",
-          "to": "in.Cookies"
-        },
-        {
-          "name": "webpolicy.json",
-          "range": "1.0",
-          "to": "in.JSON"
-        }
-      ],
-      "contributes": [
-        {
-          "slot": "transport.http.routes",
-          "major": 1,
-          "ids": [
-            "GET /feed/stats",
-            "GET /feed/following/list",
-            "GET /feed/follower/list"
+            "PUT /api/v1/me/following/{uid}",
+            "DELETE /api/v1/me/following/{uid}",
+            "GET /api/v1/users/{uid}/relationship-stats",
+            "GET /api/v1/users/{uid}/following",
+            "GET /api/v1/users/{uid}/followers"
           ],
           "to": "in.Routes"
         }

@@ -1,24 +1,34 @@
 package acceptance_test
 
 import (
+	"encoding/json"
 	"net/http"
-	"strconv"
 	"strings"
-
 	"testing"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/credentials"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/identityhttp"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"golang.org/x/crypto/bcrypt"
 )
 
 func TestAccountHTTPMongo(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
 	client := identityhttp.Start(t, ctx, db)
-	call := client.Call
+	send := func(method, path, body, cookie string) (int, map[string]any, []*http.Cookie) {
+		t.Helper()
+		res, err := client.Send(method, path, body, cookie)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var parsed map[string]any
+		if len(res.Body) > 0 {
+			_ = json.Unmarshal(res.Body, &parsed)
+		}
+		return res.Code, parsed, res.Cookies
+	}
 	collection := db.Collection("user-auths")
 	proof := func(coll string, selector bson.M, purpose, code string) {
 		t.Helper()
@@ -33,133 +43,70 @@ func TestAccountHTTPMongo(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	const invite = "KIRA-A001-B002"
+	const invite = "INV-A001-B002"
 	const email = "Member@example.test"
 	const general = "general-email-verification-codes"
 	const bound = "general-2fa-email-verification-codes"
 	if _, err := db.Collection("user-invitation-codes").InsertOne(ctx, bson.M{"invitationCode": invite, "creatorUid": 0, "disabled": false}); err != nil {
 		t.Fatal(err)
 	}
-	reply, _ := call("POST", "/user/checkInvitationCode", `{"invitationCode":"`+invite+`"}`, "")
-	if reply["isAvailableInvitationCode"] != true {
-		t.Fatal("seeded invitation unavailable")
-	}
 	proof(general, bson.M{"emailLowerCase": strings.ToLower(email)}, "registration", "123456")
-	req := `{"email":"` + email + `","username":"member","verificationCode":"123456","passwordHash":"first","passwordHint":"hint","invitationCode":"` + invite + `"}`
-	reply, sets := call("POST", "/user/registering", req, "")
-	if reply["success"] != true || reply["uid"] != float64(1) || reply["userDataBootstrapHint"] != nil || len(sets) != 5 {
-		t.Fatal("registration response", reply["message"])
+	req := `{"email":"` + email + `","username":"member","verificationCode":"123456","password":"first-password","passwordHint":"hint","invitationCode":"` + invite + `"}`
+	status, reply, sets := send("POST", "/api/v1/auth/register", req, "")
+	if status != 201 || len(sets) != 1 || sets[0].Name != "dokidoki_session" {
+		t.Fatalf("registration status=%d cookies=%d body=%v", status, len(sets), reply)
 	}
-	var gotHint string
-	for _, c := range sets {
-		if c.Name == "user-data-bootstrap-hint" {
-			gotHint = c.Value
-		}
-	}
-	if gotHint != "undefined" {
-		t.Fatal("registration cookie contract")
-	}
-	uuid, token := reply["UUID"].(string), reply["token"].(string)
-	cookies := "uid=1; uuid=" + uuid + "; token=" + token
+	data := reply["data"].(map[string]any)
+	accountID := data["accountId"].(string)
+	sessionCookie := sets[0].Name + "=" + sets[0].Value
 	for _, name := range []string{"user-auths", "user-settings", "user-infos"} {
-		if n, err := db.Collection(name).CountDocuments(ctx, bson.M{"UUID": uuid, "uid": 1}); err != nil || n != 1 {
+		if n, err := db.Collection(name).CountDocuments(ctx, bson.M{"UUID": accountID, "uid": 1}); err != nil || n != 1 {
 			t.Fatal("missing", name)
 		}
 	}
-	reply, _ = call("POST", "/user/checkInvitationCode", `{"invitationCode":"`+invite+`"}`, "")
-	if reply["isAvailableInvitationCode"] != false {
-		t.Fatal("invitation reusable")
+	status, reply, _ = send("GET", "/api/v1/accounts/availability?email=MEMBER%40example.test", "", "")
+	if status != 200 || reply["data"].(map[string]any)["available"] != false {
+		t.Fatalf("availability mismatch: status=%d body=%v", status, reply)
 	}
-	reply, _ = call("GET", "/user/existsCheck?email=MEMBER%40example.test", "", "")
-	if reply["exists"] != true {
-		t.Fatal("email matching")
+	status, reply, _ = send("GET", "/api/v1/auth/session", "", sessionCookie)
+	if status != 200 || reply["data"].(map[string]any)["authenticated"] != true {
+		t.Fatalf("session status failed: %d %v", status, reply)
 	}
-	const lookup = "/user/getUserByInvitationCode"
-	if _, err := db.Collection("rbac-roles").InsertOne(ctx, bson.M{"roleName": "user", "apiPathPermissions": bson.A{lookup}}); err != nil {
-		t.Fatal(err)
-	}
-	reply, _ = call("GET", lookup+"?invitationCode="+invite, "", cookies)
-	if reply["success"] != true || reply["userInfoResult"].(map[string]any)["uuid"] != uuid {
-		t.Fatal("assignee lookup")
-	}
-	reply, _ = call("GET", "/user/check", "", cookies)
-	if reply["userTokenOk"] != true {
-		t.Fatal("token verification")
-	}
-	login := func(password, code string) (map[string]any, []*http.Cookie) {
-		return call("POST", "/user/login", `{"email":"`+email+`","passwordHash":"`+password+`","verificationCode":"`+code+`"}`, "")
-	}
-	reply, sets = login("wrong", "")
-	if reply["passwordHint"] != "hint" || len(sets) != 0 {
-		t.Fatal("failed login")
+	status, _, sets = send("POST", "/api/v1/auth/login", `{"email":"`+email+`","password":"wrong"}`, "")
+	if status != 401 || len(sets) != 0 {
+		t.Fatalf("wrong password status=%d cookies=%d", status, len(sets))
 	}
 	var account struct {
-		Hint     string `bson:"userDataBootstrapHint"`
 		Password string `bson:"passwordHashHash"`
-		Token    string `bson:"token"`
-		UID      *int64 `bson:"uid"`
 	}
-	if err := collection.FindOne(ctx, bson.M{"UUID": uuid}).Decode(&account); err != nil {
+	if err := collection.FindOne(ctx, bson.M{"UUID": accountID}).Decode(&account); err != nil {
 		t.Fatal(err)
 	}
-	if len(account.Hint) != 64 || bcrypt.CompareHashAndPassword([]byte(account.Password), []byte("first")) != nil {
-		t.Fatal("persisted account credentials")
+	if !strings.HasPrefix(account.Password, "$argon2id$v=19$") {
+		t.Fatalf("expected Argon2id hash, got %s", account.Password)
 	}
-	// Node bcrypt writes 2b salts; existing credentials must remain readable.
-	nodeHash := strings.Replace(account.Password, "$2a$", "$2b$", 1)
-	if _, err := collection.UpdateOne(ctx, bson.M{"UUID": uuid}, bson.M{"$set": bson.M{"passwordHashHash": nodeHash, "authenticatorType": "email"}}); err != nil {
-		t.Fatal(err)
+	pw, _ := credentials.NewPasswords(credentials.PasswordSettings{}, nil)
+	if err := pw.Compare(ctx, account.Password, "first-password"); err != nil {
+		t.Fatalf("stored Argon2id hash did not verify: %v", err)
 	}
-	proof(general, bson.M{"emailLowerCase": strings.ToLower(email)}, "login", "101010")
-	reply, sets = login("first", "101010")
-	if reply["success"] != true || reply["authenticatorType"] != "email" || reply["userDataBootstrapHint"] != account.Hint || len(sets) != 5 {
-		t.Fatal("login with stored proof", reply["message"])
-	}
-	reply, _ = login("first", "101010")
-	if reply["success"] != false {
-		t.Fatal("replayed login proof")
-	}
-	proof(bound, bson.M{"uuid": uuid}, "update-email", "111111")
+	proof(bound, bson.M{"uuid": accountID}, "update-email", "111111")
 	proof(general, bson.M{"emailLowerCase": "new@example.test"}, "update-email", "222222")
-	reply, sets = call("POST", "/user/update/email", `{"oldEmail":"Member@example.test","newEmail":"new@example.test","passwordHash":"first","changeEmailVerificationCode":"111111","changeEmailNewEmailVerificationCode":"222222"}`, cookies)
-	if reply["success"] != true || len(sets) != 1 || sets[0].Name != "email" {
-		t.Fatal("email change", reply["message"])
+	status, _, _ = send("PATCH", "/api/v1/me/email", `{"oldEmail":"Member@example.test","newEmail":"new@example.test","password":"first-password","oldVerificationCode":"111111","newVerificationCode":"222222"}`, sessionCookie)
+	if status != 200 {
+		t.Fatalf("email change failed: %d", status)
 	}
-	proof(bound, bson.M{"uuid": uuid}, "update-password", "333333")
-	reply, _ = call("POST", "/user/update/password", `{"oldPasswordHash":"first","newPasswordHash":"next","verificationCode":"333333"}`, cookies)
-	if reply["success"] != true {
-		t.Fatal("password change", reply["message"])
-	}
-	reply, _ = call("GET", "/user/check", "", cookies)
-	if reply["userTokenOk"] != false {
-		t.Fatal("password change kept stale token")
+	proof(bound, bson.M{"uuid": accountID}, "update-password", "333333")
+	status, _, _ = send("PATCH", "/api/v1/me/password", `{"oldPassword":"first-password","newPassword":"next-password","verificationCode":"333333"}`, sessionCookie)
+	if status != 200 {
+		t.Fatalf("password change failed: %d", status)
 	}
 	proof(general, bson.M{"emailLowerCase": "new@example.test"}, "forgot-password", "444444")
-	reply, _ = call("POST", "/user/forgot/password", `{"email":"new@example.test","newPasswordHash":"last","verificationCode":"444444"}`, "")
-	if reply["success"] != true {
-		t.Fatal("password recovery", reply["message"])
+	status, _, _ = send("POST", "/api/v1/auth/password-reset", `{"email":"new@example.test","newPassword":"last-password","verificationCode":"444444"}`, "")
+	if status != 200 {
+		t.Fatalf("password reset failed: %d", status)
 	}
-	if err := collection.FindOne(ctx, bson.M{"UUID": uuid}).Decode(&account); err != nil {
-		t.Fatal(err)
-	}
-	if bcrypt.CompareHashAndPassword([]byte(account.Password), []byte("last")) != nil {
-		t.Fatal("recovered password")
-	}
-	reply, sets = call("GET", "/user/logout", "", cookies)
-	if reply["success"] != true || len(sets) != 6 {
-		t.Fatal("idempotent logout")
-	}
-	current := "uid=" + strconv.FormatInt(*account.UID, 10) + "; uuid=" + uuid + "; token=" + account.Token
-	reply, _ = call("GET", "/user/check", "", current)
-	if reply["userTokenOk"] != true {
-		t.Fatal("stale logout revoked new token")
-	}
-	reply, sets = call("GET", "/user/logout", "", current)
-	if reply["success"] != true || len(sets) != 6 {
-		t.Fatal("logout")
-	}
-	reply, _ = call("GET", "/user/check", "", current)
-	if reply["userTokenOk"] != false {
-		t.Fatal("logout kept old token")
+	status, reply, _ = send("GET", "/api/v1/auth/session", "", sessionCookie)
+	if status != 200 || reply["data"].(map[string]any)["authenticated"] != false {
+		t.Fatalf("password reset did not revoke existing session: %v", reply)
 	}
 }

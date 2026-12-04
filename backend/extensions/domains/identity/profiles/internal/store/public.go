@@ -3,66 +3,21 @@ package store
 import (
 	"context"
 	"errors"
-	"strconv"
+	"regexp"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/identity"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/profile"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-func (p *Profiles) SaveProfile(ctx context.Context, uuid string, uid int64, patch profile.Fields) (profile.Fields, error) {
-	return p.saveProfile(ctx, uuid, uid, patch, false)
-}
-func (p *Profiles) SaveUpdatedProfile(ctx context.Context, uuid string, uid int64, patch profile.Fields) (profile.Fields, error) {
-	return p.saveProfile(ctx, uuid, uid, patch, true)
-}
-
-type nameConflict struct{ error }
-
-func (e nameConflict) Unwrap() error           { return e.error }
-func (nameConflict) ProfileNameConflict() bool { return true }
-func (p *Profiles) saveProfile(ctx context.Context, uuid string, uid int64, patch profile.Fields, createIDs bool) (profile.Fields, error) {
-	patch, err := storedPatch(patch, createIDs)
-	if err != nil {
-		return nil, err
-	}
-	value, updatesAvatar := patch["avatar"]
-	name, _ := value.(string)
-	if !updatesAvatar || p.References == nil {
-		return p.writeProfile(ctx, uuid, uid, patch)
-	}
-	var saved profile.Fields
-	err = p.Tx.Within(ctx, func(tx context.Context) error {
-		var err error
-		saved, err = p.writeProfile(tx, uuid, uid, patch)
-		if err != nil {
-			return err
-		}
-		return p.References.Attach(tx, strconv.FormatInt(uid, 10), "avatar", "profile/"+uuid, "avatar", name)
-	})
-	if err != nil {
-		return nil, err
-	}
-	return saved, nil
-}
-func (p *Profiles) writeProfile(ctx context.Context, uuid string, uid int64, patch profile.Fields) (profile.Fields, error) {
-	row, err := oneProfile((dbconn.Adapters{}).Documents(dbconn.Database(p.Database), "user-infos").FindOneAndUpdate(ctx, bson.M{"UUID": uuid, "uid": uid}, bson.M{"$set": patch, "$inc": bson.M{"_publicDetailRevision": int64(1)}, "$setOnInsert": bson.M{"createDateTime": clock.Now(p.Clock).UnixMilli()}}, options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)))
-	delete(row, "_publicDetailRevision")
-	if mongo.IsDuplicateKeyError(err) {
-		return nil, nameConflict{err}
-	}
-	return row, err
-}
-
 type Names struct{ Database Source }
 
+// NameAvailable performs an anchored, ReDoS-safe case-insensitive username uniqueness check.
 func (p Names) NameAvailable(ctx context.Context, name, exclude string) (bool, error) {
-	filter := bson.M{"username": bson.Regex{Pattern: "\\b" + name + "\\b", Options: "i"}}
+	filter := bson.M{"username": bson.Regex{Pattern: "^" + regexp.QuoteMeta(name) + "$", Options: "i"}}
 	if exclude != "" {
 		filter["UUID"] = bson.M{"$ne": exclude}
 	}
@@ -73,58 +28,113 @@ func (p Names) NameAvailable(ctx context.Context, name, exclude string) (bool, e
 	return false, err
 }
 
-func (p *Profiles) Exists(ctx context.Context, uid int64) (bool, error) {
-	count, err := dbconn.Database(p.Database).Collection("user-infos").CountDocuments(ctx, bson.M{"uid": uid}, options.Count().SetLimit(2))
-	return count == 1, err
+func (p *Profiles) UpdateProfile(ctx context.Context, accountID string, uid int64, patch api.ProfilePatch) (api.Profile, error) {
+	set := bson.M{"editDateTime": patch.EditedAt}
+	if patch.Username != nil {
+		set["username"] = *patch.Username
+	}
+	if patch.Nickname != nil {
+		set["userNickname"] = *patch.Nickname
+	}
+	if patch.Avatar != nil {
+		set["avatar"] = *patch.Avatar
+	}
+	if patch.BannerImage != nil {
+		set["userBannerImage"] = *patch.BannerImage
+	}
+	if patch.Signature != nil {
+		set["signature"] = *patch.Signature
+	}
+	if patch.Gender != nil {
+		set["gender"] = *patch.Gender
+	}
+	if patch.Birthday != nil {
+		set["userBirthday"] = *patch.Birthday
+	}
+	if patch.PendingReview != nil {
+		set["isUpdatedAfterReview"] = *patch.PendingReview
+	}
+	if patch.EditorID != "" {
+		set["editOperatorUUID"] = patch.EditorID
+	}
+
+	writeDoc := func(wctx context.Context) (profileDoc, error) {
+		var saved profileDoc
+		err := p.infos().FindOneAndUpdate(
+			wctx,
+			bson.M{"UUID": accountID},
+			bson.M{
+				"$set":         set,
+				"$inc":         bson.M{"_publicDetailRevision": int64(1)},
+				"$setOnInsert": bson.M{"UUID": accountID, "uid": uid, "createDateTime": clock.Now(p.Clock).UnixMilli()},
+			},
+			options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
+		).Decode(&saved)
+		if mongo.IsDuplicateKeyError(err) {
+			return profileDoc{}, api.ErrUsernameTaken
+		}
+		return saved, err
+	}
+
+	var saved profileDoc
+	var err error
+	if patch.Avatar != nil && p.References != nil && p.Tx != nil {
+		err = p.Tx.Within(ctx, func(tx context.Context) error {
+			saved, err = writeDoc(tx)
+			if err != nil {
+				return err
+			}
+			return p.References.Attach(tx, accountID, "avatar", "profile/"+accountID, "avatar", *patch.Avatar)
+		})
+	} else {
+		saved, err = writeDoc(ctx)
+	}
+	if err != nil {
+		return api.Profile{}, err
+	}
+	return toAPIProfile(saved, nil), nil
 }
 
-func (p *Profiles) PublicProfile(ctx context.Context, uid int64, viewer, token string) (profile.Fields, profile.Visibility, error) {
-	var state profile.Visibility
-	account, err := p.lookupPublicProfile(ctx, uid)
+func (p *Profiles) GetPublicProfile(ctx context.Context, uid int64, viewerAccountID string) (api.Profile, error) {
+	if p.Accounts == nil {
+		return api.Profile{}, errors.New("account directory unavailable")
+	}
+	acc, found, err := p.Accounts.ByUID(ctx, uid)
 	if err != nil {
-		return nil, state, err
+		return api.Profile{}, err
 	}
-	target, _ := account["UUID"].(string)
-	if target == "" {
-		return nil, state, mongo.ErrNoDocuments
+	if !found {
+		return api.Profile{}, api.ErrNotFound
 	}
-	trusted := false
-	if viewer != "" && token != "" {
-		_, _, err := p.Accounts.ProfileAccount(ctx, identity.Subject{UUID: viewer}, token)
-		reason, absent := fault.As[interface {
-			error
-			AccountAbsent() bool
-		}](err)
-		if err != nil && !(absent && reason.AccountAbsent()) && !errors.Is(err, mongo.ErrNoDocuments) {
-			return nil, state, err
+	var follow bool
+	if viewerAccountID != "" && viewerAccountID != acc.AccountID {
+		if p.Blocking != nil {
+			blocked, _, _, berr := p.Blocking.BlockRelations(ctx, viewerAccountID, acc.AccountID, uid)
+			if berr != nil {
+				return api.Profile{}, berr
+			}
+			if blocked {
+				return api.Profile{}, api.ErrBlocked
+			}
 		}
-		trusted = err == nil
-	}
-	follow := false
-	if trusted {
-		state.Blocked, state.ByOther, state.Hidden, err = p.Blocking.BlockRelations(ctx, viewer, target, uid)
-		if err != nil {
-			return nil, state, err
-		}
-		if state.Blocked {
-			return nil, state, nil
-		}
-		if viewer != target {
-			follow, err = p.Following.IsFollowing(ctx, viewer, target)
+		if p.Following != nil {
+			follow, err = p.Following.IsFollowing(ctx, viewerAccountID, acc.AccountID)
 			if err != nil {
-				return nil, state, err
+				return api.Profile{}, err
 			}
 		}
 	}
-	data, err := oneProfile((dbconn.Adapters{}).Documents(dbconn.Database(p.Database), "user-infos").FindOne(ctx, bson.M{"uid": uid}, options.FindOne().SetProjection(profileProjection(profileBasic+" label gender"))))
+	var doc profileDoc
+	err = p.infos().FindOne(ctx, bson.M{"uid": uid}).Decode(&doc)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return api.Profile{}, api.ErrNotFound
+	}
 	if err != nil {
-		return nil, state, err
+		return api.Profile{}, err
 	}
-	for _, key := range []string{"roles", "userCreateDateTime"} {
-		if v, ok := account[key]; ok {
-			data[key] = v
-		}
-	}
-	data["isFollowing"], data["isSelf"] = follow, viewer == target
-	return data, state, nil
+	out := toAPIProfile(doc, &acc)
+	out.Email = "" // Public profiles never disclose email.
+	out.IsFollowing = follow
+	out.IsSelf = viewerAccountID != "" && viewerAccountID == acc.AccountID
+	return out, nil
 }

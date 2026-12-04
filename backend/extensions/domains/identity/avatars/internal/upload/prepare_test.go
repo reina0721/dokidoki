@@ -2,48 +2,41 @@ package upload
 
 import (
 	"context"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"errors"
 	"testing"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 )
 
-type fixture struct {
-	token  string
-	active bool
-	calls  int
+type fakeSigner struct {
+	url, key string
+	err      error
 }
 
-func (f *fixture) ValidSession(_ context.Context, subject Subject, token string) (bool, error) {
-	return subject.UID != nil && *subject.UID == 7 && token == f.token, nil
+func (f fakeSigner) AvatarUpload(context.Context, int64) (string, string, error) {
+	return f.url, f.key, f.err
 }
-func (*fixture) AllowOrigin(context.Context, admission.Class) bool { return true }
-func (f *fixture) Begin(context.Context, admission.Class, admission.Subject) (func(), bool) {
-	f.active = true
-	return func() { f.active = false }, true
+
+type denyAdmission struct{}
+
+func (denyAdmission) Begin(context.Context, admission.Class, admission.Subject) (func(), bool) {
+	return func() {}, false
 }
-func (f *fixture) AvatarUpload(context.Context, int64) (string, string, error) {
-	f.calls++
-	return "signed", "name", nil
-}
-func TestUploadSignsOnceForVerifiedSubject(t *testing.T) {
-	f := &fixture{token: "session"}
-	id := int64(7)
-	for _, tc := range []struct {
-		token string
-		want  Decision
-	}{{"", InvalidCredentials}, {"stale", SessionDenied}, {"session", Ready}} {
-		Prepare(t.Context(), f, f, f, &id, tc.token, func(r Result) {
-			if r.Decision != tc.want || f.active != (tc.want == Ready) {
-				t.Fatal("incorrect signing decision or lease lifetime")
-			}
-			if r.Decision == Ready && (r.URL != "signed" || r.Filename != "name") {
-				t.Fatal("provider credentials lost")
-			}
-		})
-		if f.active {
-			t.Fatal("unreleased signing slot")
-		}
+func (denyAdmission) AllowOrigin(context.Context, admission.Class) bool { return true }
+
+func TestCreateSessionDecisions(t *testing.T) {
+	p := access.Principal{AccountID: "0194f000-0000-7000-8000-000000000001", UID: 42}
+	r := CreateSession(t.Context(), p, fakeSigner{url: "https://img/u", key: "k1"}, nil)
+	if r.Decision != Ready || r.UploadURL != "https://img/u" || r.AssetKey != "k1" {
+		t.Fatalf("ready result = %+v", r)
 	}
-	if f.calls != 1 {
-		t.Fatal("unexpected signature count", f.calls)
+	r = CreateSession(t.Context(), p, fakeSigner{}, denyAdmission{})
+	if r.Decision != SigningDenied {
+		t.Fatalf("denied result = %+v", r)
+	}
+	r = CreateSession(t.Context(), p, fakeSigner{err: errors.New("boom")}, nil)
+	if r.Decision != SigningFailed || r.Cause == nil {
+		t.Fatalf("failed result = %+v", r)
 	}
 }

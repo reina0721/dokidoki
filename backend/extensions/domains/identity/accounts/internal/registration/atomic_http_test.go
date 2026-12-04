@@ -2,7 +2,6 @@ package registration_test
 
 import (
 	"encoding/json"
-	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -29,23 +28,24 @@ func TestFullSiteRegistrationRollsBackProfileAndSettingsConflicts(t *testing.T) 
 	insert("user-invitation-codes", bson.M{"invitationCode": invite, "disabled": false})
 	insert("user-infos", bson.M{"username": "taken", "uid": 100, "UUID": "prior"})
 	call := func(key, name string) (bool, string, error) {
-		input, err := json.Marshal(map[string]string{"email": key + "@example.test", "username": name, "passwordHash": "fixture-hash", "invitationCode": invite, "verificationCode": "123456"})
+		input, err := json.Marshal(map[string]string{"email": key + "@example.test", "username": name, "password": "fixture-password", "invitationCode": invite, "verificationCode": "123456"})
 		if err != nil {
 			return false, "", err
 		}
-		r, err := site.Send("POST", "/user/registering", string(input), "")
+		r, err := site.Send("POST", "/api/v1/auth/register", string(input), "")
 		if err != nil {
 			return false, "", err
 		}
-		if r.Code != 200 {
-			return false, "", fmt.Errorf("HTTP %d", r.Code)
+		if r.Code == 201 {
+			return true, "", nil
 		}
 		var reply struct {
-			Success bool
-			Message string
+			Error struct {
+				Code string `json:"code"`
+			} `json:"error"`
 		}
 		err = json.Unmarshal(r.Body, &reply)
-		return reply.Success, reply.Message, err
+		return false, reply.Error.Code, err
 	}
 	count := func(name string, filter bson.M, want int64) {
 		t.Helper()
@@ -58,9 +58,9 @@ func TestFullSiteRegistrationRollsBackProfileAndSettingsConflicts(t *testing.T) 
 		if entry.key == "settings" {
 			insert("user-settings", bson.M{"uid": 1, "UUID": "reserved-settings"})
 		}
-		ok, msg, err := call(entry.key, entry.name)
-		if err != nil || ok || msg != "用户注册失败：无法保存用户资料" {
-			t.Fatalf("unexpected %s conflict: %t, %s, %v", entry.key, ok, msg, err)
+		ok, code, err := call(entry.key, entry.name)
+		if err != nil || ok || code != "accounts.service_unavailable" {
+			t.Fatalf("unexpected %s conflict: %t, %s, %v", entry.key, ok, code, err)
 		}
 		count("user-auths", bson.M{}, 0)
 		count("sequence-values", bson.M{"_id": "user"}, 0)
@@ -79,9 +79,9 @@ func TestFullSiteRegistrationRollsBackProfileAndSettingsConflicts(t *testing.T) 
 	wins := make(chan bool, 2)
 	for _, key := range []string{"membera", "memberb"} {
 		wg.Go(func() {
-			ok, msg, err := call(key, key)
-			if err != nil || (!ok && msg != "用户注册失败：未提供邀请码或邀请码无效") {
-				t.Errorf("unexpected contender result: %t %s %v", ok, msg, err)
+			ok, code, err := call(key, key)
+			if err != nil || (!ok && code != "accounts.invitation_unavailable") {
+				t.Errorf("unexpected contender result: %t %s %v", ok, code, err)
 			}
 			wins <- ok
 		})

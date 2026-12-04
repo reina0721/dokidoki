@@ -9,6 +9,41 @@
   },
   "units": [
     {
+      "id": "domains.feedgroups.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "feedgroups"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.feedgroups.index-inspections",
+      "register": "RegisterIndexInspections",
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "feedgroups"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Connection"
+        }
+      ]
+    },
+    {
       "id": "domains.feedgroups.authors",
       "register": "BindAuthors",
       "requires": [
@@ -36,14 +71,9 @@
           "to": "in.Repository"
         },
         {
-          "name": "accounts.subject",
-          "range": "1.0",
-          "to": "in.Accounts"
-        },
-        {
           "name": "assets.group-cover",
           "range": "1.0",
-          "to": "in.Images"
+          "to": "in.Covers"
         },
         {
           "name": "sessionguard.decisions",
@@ -51,19 +81,9 @@
           "to": "in.Guard"
         },
         {
-          "name": "sessionguard.cookies",
+          "name": "webpolicy.responder",
           "range": "1.0",
-          "to": "in.Cookies"
-        },
-        {
-          "name": "webpolicy.json",
-          "range": "1.0",
-          "to": "in.JSON"
-        },
-        {
-          "name": "validation.dto",
-          "range": "1.0",
-          "to": "in.Validation"
+          "to": "in.Responder"
         },
         {
           "name": "audit.recorder",
@@ -80,11 +100,11 @@
           "to": "in.Admission"
         },
         {
-          "name": "random.bytes",
+          "name": "time.clock",
           "range": "1.0",
           "optional": true,
-          "fallback": "empty",
-          "to": "in.Random"
+          "fallback": "local",
+          "to": "in.Clock"
         }
       ],
       "contributes": [
@@ -92,15 +112,15 @@
           "slot": "transport.http.routes",
           "major": 1,
           "ids": [
-            "POST /feed/createFeedGroup",
-            "POST /feed/addNewUid2FeedGroup",
-            "POST /feed/removeUidFromFeedGroup",
-            "DELETE /feed/deleteFeedGroup",
-            "GET /feed/getFeedGroupCoverUploadSignedUrl",
-            "POST /feed/createOrEditFeedGroupInfo",
-            "POST /feed/administratorApproveFeedGroupInfoChange",
-            "DELETE /feed/administratorDeleteFeedGroup",
-            "GET /feed/getFeedGroupList"
+            "GET /api/v1/me/feed-groups",
+            "POST /api/v1/me/feed-groups",
+            "PATCH /api/v1/me/feed-groups/{groupId}",
+            "DELETE /api/v1/me/feed-groups/{groupId}",
+            "POST /api/v1/me/feed-groups/{groupId}/members",
+            "DELETE /api/v1/me/feed-groups/{groupId}/members/{uid}",
+            "POST /api/v1/feed-groups/cover-upload-sessions",
+            "POST /api/v1/admin/feed-groups/{groupId}/approve",
+            "DELETE /api/v1/admin/feed-groups/{groupId}"
           ],
           "to": "in.Routes"
         }
@@ -121,16 +141,9 @@
           "to": "in.Transactions"
         },
         {
-          "name": "accounts.subject",
+          "name": "accounts.directory",
           "range": "1.0",
           "to": "in.Accounts"
-        },
-        {
-          "name": "time.clock",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Clock"
         },
         {
           "name": "assets.references",
@@ -148,19 +161,22 @@
     },
     {
       "id": "domains.feedgroups.asset-uses",
-      "register": "BindAssetInspection",
+      "register": "RegisterAssetUses",
       "requires": [
         {
           "name": "database.connection",
           "range": "1.0",
-          "to": "db"
+          "to": "in.Database"
         }
       ],
-      "provides": [
+      "contributes": [
         {
-          "name": "assets.uses-feedgroups",
-          "version": "1.0.0",
-          "from": "reader"
+          "to": "in.Out",
+          "slot": "assets.uses",
+          "major": 1,
+          "ids": [
+            "groups"
+          ]
         }
       ]
     }

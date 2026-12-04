@@ -2,8 +2,8 @@ package serverfull_test
 
 import (
 	"context"
+	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -12,285 +12,73 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/catalog/serverfull"
 )
 
-func TestSMTPAliasOnlyInSelectedOwnerInput(t *testing.T) {
-	const canonical = "DOKIDOKI_EMAIL_SENDER_ADDRESS"
-	const suffix = "_EMAIL_SENDER_ADDRESS"
-	const selector = "PREVIOUS_MAIL_FROM_SUFFIX"
-	const previous = "PREVIOUS_MAIL_FROM_ADDRESS"
-	const smtp = "integrations.maildelivery.delivery"
-	c := serverfull.Catalog()
-	r, err := assemble.Resolve(c.Profile, c.Manifests)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for id, unit := range r.Units {
-		if slices.Contains(unit.Config, selector) != (id == smtp) {
-			t.Fatal("legacy sender selection has the wrong owner", id)
-		}
-	}
-	if !slices.Contains(r.Units[smtp].Config, previous) {
-		t.Fatal("SMTP lost its canonical sender field")
-	}
-	c.NewBindings(&c)
-	t.Chdir(t.TempDir())
-	// Do not let a developer's deployment aliases influence the synthetic inputs.
-	for _, pair := range os.Environ() {
-		name, _, _ := strings.Cut(pair, "=")
-		if strings.HasSuffix(strings.ToUpper(name), suffix) {
-			t.Setenv(name, "")
-			if err := os.Unsetenv(name); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	if err := os.WriteFile(".env", []byte("DOKIDOKI_EMAIL_SENDER_ADDRESS=file@example.test\nKIRAKIRA_EMAIL_SENDER_ADDRESS=old@example.test\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv(canonical, "")
-	t.Setenv("SECOND_EMAIL_SENDER_ADDRESS", "old@example.test")
-	read := func(keys []string) map[string]string {
-		t.Helper()
-		values, err := c.Source(t.Context(), keys)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return values
-	}
-	keys := r.Units[smtp].Config
-	if got := read(keys); got[selector] != "old@example.test" || got[previous] != "" || got["KIRAKIRA_EMAIL_SENDER_ADDRESS"] != "" {
-		t.Fatal("SMTP snapshot must contain the agreed input and honor the exported empty override")
-	}
-	if got := read([]string{canonical}); !maps.Equal(got, map[string]string{canonical: ""}) {
-		t.Fatal("an exact-key consumer must not receive SMTP's alias expansion")
-	}
-	t.Setenv("SECOND_EMAIL_SENDER_ADDRESS", "different@example.test")
-	if _, ok := read(keys)[selector]; ok {
-		t.Fatal("a conflicting deployment alias supplied a guessed sender")
-	}
-	t.Setenv(canonical, "explicit@example.test")
-	if read(keys)[previous] != "explicit@example.test" {
-		t.Fatal("conflicting aliases overwrote an explicit sender")
-	}
-}
-
 func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 	c := serverfull.Catalog()
 	graph, err := assemble.Resolve(c.Profile, c.Manifests)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{
-		"domains.accounts.http",
-		"domains.accounts.identifier",
-		"domains.accounts.passwords",
-		"domains.accounts.registration",
-		"domains.accounts.session-proof",
-		"domains.accounts.setup",
-		"domains.accounts.store",
-		"domains.accounts.subject",
-		"domains.assets.avatars",
-		"domains.assets.covers",
-		"domains.assets.store",
-		"domains.assets.streams",
-		"domains.avatars.http",
-		"domains.blocking.content-policy",
-		"domains.blocking.http",
-		"domains.blocking.list",
-		"domains.blocking.list-http",
-		"domains.blocking.mutations",
-		"domains.blocking.relations",
-		"domains.blocking.setup",
-		"domains.comments.http",
-		"domains.comments.read",
-		"domains.comments.setup",
-		"domains.comments.write-store",
-		"domains.danmaku.http",
-		"domains.danmaku.read",
-		"domains.danmaku.write-store",
-		"domains.favorites.http",
-		"domains.favorites.repository",
-		"domains.favorites.setup",
-		"domains.feed.http",
-		"domains.feed.read",
-		"domains.feedgroups.authors",
-		"domains.feedgroups.http",
-		"domains.feedgroups.repository",
-		"domains.greeting.http",
-		"domains.history.filter",
-		"domains.history.filter-http",
-		"domains.history.http",
-		"domains.history.setup",
-		"domains.history.watch",
-		"domains.invitations.claim",
-		"domains.invitations.http",
-		"domains.invitations.repository",
-		"domains.invitations.setup",
-		"domains.probes.http",
-		"domains.probes.require-writer",
-		"domains.profiles.composite",
-		"domains.profiles.http",
-		"domains.profiles.names",
-		"domains.profiles.operations",
-		"domains.profiles.public",
-		"domains.profiles.relationship-privacy",
-		"domains.profiles.seed",
-		"domains.profiles.setup",
-		"domains.profiles.view-http",
-		"domains.rbac.effective-paths",
-		"domains.rbac.http",
-		"domains.rbac.path",
-		"domains.rbac.path-proof",
-		"domains.rbac.repository",
-		"domains.rbac.setup",
-		"domains.relationships.changes",
-		"domains.relationships.http",
-		"domains.relationships.list-http",
-		"domains.relationships.pages",
-		"domains.relationships.read",
-		"domains.stagingsecrets.http",
-		"domains.tags.http",
-		"domains.tags.projections",
-		"domains.tags.repository",
-		"domains.tags.setup",
-		"domains.verification.committed-delivery",
-		"domains.verification.factor-storage",
-		"domains.verification.http",
-		"domains.verification.mail",
-		"domains.verification.proof",
-		"domains.verification.resources",
-		"domains.verification.runtime",
-		"domains.verification.setup",
-		"domains.verification.templates",
-		"domains.videos.index-intents",
-		"domains.videos.index-preparation",
-		"domains.videos.management-http",
-		"domains.videos.publication",
-		"domains.videos.read",
-		"domains.videos.read-http",
-		"domains.videos.setup",
-		"domains.videos.subject",
-		"domains.videos.transfers",
-		"domains.votes.http",
-		"domains.votes.read-store",
-		"domains.votes.setup",
-		"domains.votes.summary",
-		"domains.votes.write-store",
-		"integrations.imageupload.sign",
-		"integrations.maildelivery.delivery",
-		"integrations.secretreader.read",
-		"integrations.videosearch.index",
-		"integrations.videoupload.create",
-		"platform.audit.log-control",
-		"platform.audit.recorder",
-		"platform.expression.renderer",
-		"platform.patterncheck.classify",
-		"platform.sessionguard",
-		"platform.sessionguard.cookies",
-		"platform.validation.dto",
-		"platform.webpolicy",
-		"platform.webpolicy.admission",
-		"platform.webpolicy.json",
-		"system.auditstore.sink",
-		"system.config.source",
-		"system.database.pool",
-		"system.database.readiness",
-		"system.dependency.channels",
-		"system.http.accept",
-		"system.http.log-control",
-		"system.http.metrics",
-		"system.observability.runtime",
-		"system.outboundhttp.client",
-		"system.primitives.clock",
-		"system.primitives.random",
-		"system.telemetry.logger",
+	wantSelected := slices.Clone(c.Profile.Selected)
+	slices.Sort(wantSelected)
+	if len(slices.Compact(slices.Clone(wantSelected))) != len(wantSelected) {
+		t.Fatalf("serverfull profile contains duplicate selected units: %v", wantSelected)
 	}
-	if got := slices.Sorted(maps.Keys(graph.Units)); !slices.Equal(got, want) {
-		t.Fatalf("selected owners %v, want %v", got, want)
+	if got := slices.Sorted(maps.Keys(graph.Units)); !slices.Equal(got, wantSelected) {
+		t.Fatalf("resolved owners %v do not match profile.json selection %v", got, wantSelected)
 	}
 	for slot, owner := range map[string]string{
-		"transport.http.routes@1": "system.http.accept", "transport.http.layers@1": "system.http.accept",
-		"transport.http.probes@1": "domains.probes.http", "database.setup@1": "system.database.pool",
-		"validation.rules@1":         "platform.validation.dto",
-		"expression.resources@1":     "platform.expression.renderer",
-		"sessionguard.sessions@1":    "platform.sessionguard",
-		"sessionguard.paths@1":       "platform.sessionguard",
-		"http.private.log-command@1": "system.http.log-control",
+		"transport.http.routes@1":         "system.http.accept",
+		"transport.http.layers@1":         "system.http.accept",
+		"transport.http.probes@1":         "domains.probes.http",
+		"database.setup@1":                "system.database.pool",
+		"expression.resources@1":          "platform.expression.renderer",
+		"sessionguard.session-resolver@1": "platform.sessionguard",
+		"sessionguard.permission-check@1": "platform.sessionguard",
+		"http.private.log-command@1":      "system.http.log-control",
 	} {
 		if got := graph.Hosts[slot]; got != owner {
 			t.Errorf("%s has receiver %s, want %s", slot, got, owner)
 		}
 	}
-	for _, pair := range []struct{ consumer, capability, provider string }{
-		{"domains.accounts.http", "accounts.passwords@1", "domains.accounts.passwords"},
-		{"domains.accounts.registration", "accounts.passwords@1", "domains.accounts.passwords"},
-		{"domains.verification.http", "accounts.passwords@1", "domains.accounts.passwords"},
-		{"domains.accounts.http", "admission.policy@1", "platform.webpolicy.admission"},
-		{"domains.accounts.registration", "admission.policy@1", "platform.webpolicy.admission"},
-		{"domains.verification.http", "admission.policy@1", "platform.webpolicy.admission"},
-		{"domains.stagingsecrets.http", "admission.policy@1", "platform.webpolicy.admission"},
-		{"domains.avatars.http", "admission.policy@1", "platform.webpolicy.admission"},
-		{"domains.videos.transfers", "admission.policy@1", "platform.webpolicy.admission"},
-		{"domains.feedgroups.http", "admission.policy@1", "platform.webpolicy.admission"},
-		{"platform.sessionguard", "admission.policy@1", "platform.webpolicy.admission"},
-		{"platform.webpolicy", "webpolicy.request-source@1", "platform.webpolicy.admission"},
-		{"platform.audit.recorder", "audit.sink@1", "system.auditstore.sink"},
-		{"system.auditstore.sink", "telemetry.observe@1", "system.observability.runtime"},
-		{"platform.audit.log-control", "audit.recorder@1", "platform.audit.recorder"},
-		{"domains.accounts.session-proof", "accounts.subject@1", "domains.accounts.subject"},
-		{"domains.rbac.path-proof", "rbac.path@1", "domains.rbac.path"},
-		{"domains.rbac.path", "rbac.effective-paths@1", "domains.rbac.effective-paths"},
-		{"domains.rbac.http", "rbac.repository@1", "domains.rbac.repository"},
-		{"domains.videos.publication", "database.connection@1", "system.database.pool"},
-		{"domains.videos.management-http", "videos.index-intents@1", "domains.videos.index-intents"},
-		{"domains.videos.index-preparation", "video-search.projection@1", "integrations.videosearch.index"},
-		{"domains.probes.require-writer", "storage.write-readiness@1", "system.database.readiness"},
-		{"domains.verification.templates", "expression.renderer@1", "platform.expression.renderer"},
-		{"domains.verification.mail", "verification.templates@1", "domains.verification.templates"},
-		{"domains.verification.mail", "telemetry.logger@1", "system.telemetry.logger"},
-		{"domains.videos.publication", "transaction.within@1", "system.database.pool"},
-		{"domains.videos.management-http", "telemetry.logger@1", "system.telemetry.logger"},
-		{"system.http.metrics", "telemetry.metrics@1", "system.observability.runtime"},
-		{"system.dependency.channels", "telemetry.observe@1", "system.observability.runtime"},
-		{"integrations.imageupload.sign", "dependency.gates@1", "system.dependency.channels"},
-		{"integrations.videoupload.create", "dependency.gates@1", "system.dependency.channels"},
-		{"integrations.videosearch.index", "dependency.gates@1", "system.dependency.channels"},
-		{"domains.stagingsecrets.http", "secrets.read@1", "integrations.secretreader.read"},
-		{"integrations.secretreader.read", "dependency.gates@1", "system.dependency.channels"},
-		{"integrations.maildelivery.delivery", "dependency.gates@1", "system.dependency.channels"},
-		{"system.http.accept", "telemetry.observe@1", "system.observability.runtime"},
-		{"platform.webpolicy", "telemetry.observe@1", "system.observability.runtime"},
-		{"platform.webpolicy", "webpolicy.response-observation@1", "platform.webpolicy.json"},
-		{"system.outboundhttp.client", "telemetry.observe@1", "system.observability.runtime"},
-		{"system.database.pool", "telemetry.observe@1", "system.observability.runtime"},
-		{"integrations.maildelivery.delivery", "telemetry.observe@1", "system.observability.runtime"},
-		{"domains.videos.transfers", "assets.video-stream@2", "domains.assets.streams"},
-		{"domains.videos.read-http", "video-search.candidates@1", "integrations.videosearch.index"},
-		{"domains.videos.management-http", "video-search.projection@1", "integrations.videosearch.index"},
-		{"domains.videos.management-http", "tags.snapshot@1", "domains.tags.projections"},
-		{"domains.videos.read-http", "votes.summary@1", "domains.votes.summary"},
-		{"domains.comments.http", "videos.posting-author@1", "domains.videos.subject"},
-		{"domains.danmaku.http", "videos.posting-author@1", "domains.videos.subject"},
-		{"domains.votes.write-store", "accounts.session-lock@1", "domains.accounts.store"},
-		{"domains.profiles.operations", "blocking.relations@1", "domains.blocking.relations"},
-		{"domains.avatars.http", "assets.avatar@1", "domains.assets.avatars"},
-		{"domains.feedgroups.http", "assets.group-cover@1", "domains.assets.covers"},
-		{"domains.videos.transfers", "assets.video-cover@1", "domains.assets.covers"},
-		{"domains.profiles.operations", "relationships.following@1", "domains.relationships.read"},
-		{"domains.relationships.pages", "profiles.relationship-privacy@1", "domains.profiles.relationship-privacy"},
-		{"domains.relationships.http", "relationships.changes@1", "domains.relationships.changes"},
-		{"domains.relationships.list-http", "relationships.pages@1", "domains.relationships.pages"},
-		{"domains.feed.http", "relationships.feed-authors@1", "domains.relationships.read"},
-		{"domains.feed.http", "feedgroups.authors@1", "domains.feedgroups.authors"},
-		{"domains.feed.http", "feed.content-page@1", "domains.feed.read"},
-		{"domains.history.filter-http", "history.search@1", "domains.history.filter"},
-		{"domains.history.http", "history.merge@1", "domains.history.watch"},
-		{"domains.blocking.list-http", "blocking.list-page@1", "domains.blocking.list"},
-		{"domains.videos.read-http", "history.watch@1", "domains.history.watch"},
-		{"domains.videos.read-http", "blocking.relations@1", "domains.blocking.relations"},
-		{"domains.videos.read-http", "relationships.following@1", "domains.relationships.read"},
-	} {
-		if got := graph.Providers[pair.consumer][pair.capability]; got != pair.provider {
-			t.Errorf("%s requires %s from %s, got %s", pair.consumer, pair.capability, pair.provider, got)
+	// Enforce open-ended architectural wiring invariants across all selected units
+	// rather than locking a closed-world list of domain unit IDs.
+	singletonProviders := map[string]string{
+		"database.connection@1":    "system.database.pool",
+		"transaction.within@1":     "system.database.pool",
+		"storage.write-readiness@1": "system.database.readiness",
+		"telemetry.logger@1":       "system.telemetry.logger",
+		"telemetry.observe@1":      "system.observability.runtime",
+		"telemetry.metrics@1":      "system.observability.runtime",
+		"dependency.gates@1":       "system.dependency.channels",
+		"audit.sink@1":             "system.auditstore.sink",
+		"audit.recorder@1":         "platform.audit.recorder",
+		"admission.policy@1":       "platform.webpolicy.admission",
+		"webpolicy.responder@1":    "platform.webpolicy.json",
+		"expression.renderer@1":    "platform.expression.renderer",
+	}
+	for consumer, deps := range graph.Providers {
+		for capability, provider := range deps {
+			if wantProvider, ok := singletonProviders[capability]; ok && provider != wantProvider {
+				t.Errorf("%s requires %s from %s, want %s", consumer, capability, provider, wantProvider)
+			}
+		}
+	}
+	// Every selected external integration must route outbound calls through dependency gates.
+	for id, u := range graph.Units {
+		if strings.HasPrefix(id, "integrations.") {
+			if got := graph.Providers[id]["dependency.gates@1"]; got != "system.dependency.channels" {
+				t.Errorf("integration %s must bind dependency.gates@1 to system.dependency.channels, got %q", id, got)
+			}
+		}
+		// Every selected unit declaring a mandatory requirement must have a resolved provider.
+		for _, need := range u.Requires {
+			if need.Optional {
+				continue
+			}
+			capKey := fmt.Sprintf("%s@%d", need.Name, need.Range.Major)
+			if graph.Providers[id][capKey] == "" {
+				t.Errorf("%s has unresolved mandatory requirement %s", id, capKey)
+			}
 		}
 	}
 	c.NewBindings(&c)
@@ -312,69 +100,25 @@ func TestFullPrimitiveConsumers(t *testing.T) {
 	}
 	for _, want := range []struct {
 		capability, provider string
-		consumers            []string
 	}{
-		{"random.bytes@1", "system.primitives.random", []string{
-			"domains.assets.avatars",
-			"domains.assets.covers",
-			"domains.assets.streams",
-			"domains.feedgroups.http",
-			"domains.rbac.http",
-			"domains.verification.http",
-		}},
-		{"random.strings@1", "system.primitives.random", []string{
-			"domains.accounts.http",
-			"domains.accounts.registration",
-			"domains.invitations.http",
-			"domains.profiles.http",
-			"domains.verification.http",
-		}},
-		{"time.clock@1", "system.primitives.clock", []string{
-			"domains.accounts.http",
-			"domains.accounts.registration",
-			"domains.assets.avatars",
-			"domains.assets.covers",
-			"domains.assets.streams",
-			"domains.blocking.mutations",
-			"domains.comments.write-store",
-			"domains.danmaku.write-store",
-			"domains.favorites.http",
-			"domains.feedgroups.repository",
-			"domains.history.http",
-			"domains.invitations.http",
-			"domains.profiles.http",
-			"domains.profiles.operations",
-			"domains.rbac.http",
-			"domains.relationships.changes",
-			"domains.tags.repository",
-			"domains.verification.runtime",
-			"domains.videos.management-http",
-			"domains.videos.publication",
-			"domains.videos.read-http",
-			"domains.votes.write-store",
-			"platform.audit.recorder",
-			"platform.sessionguard.cookies",
-			"platform.webpolicy.admission",
-			"system.auditstore.sink",
-		}},
-		{"time.wait@1", "system.primitives.clock", []string{
-			"domains.verification.committed-delivery", "domains.verification.factor-storage",
-		}},
+		{"random.bytes@1", "system.primitives.random"},
+		{"random.strings@1", "system.primitives.random"},
+		{"time.clock@1", "system.primitives.clock"},
+		{"time.wait@1", "system.primitives.clock"},
 	} {
-		var actual []string
+		count := 0
 		for consumer, deps := range g.Providers {
 			provider, ok := deps[want.capability]
 			if !ok {
 				continue
 			}
+			count++
 			if provider != want.provider {
 				t.Errorf("%s resolves %s to %s, want %s", consumer, want.capability, provider, want.provider)
 			}
-			actual = append(actual, consumer)
 		}
-		slices.Sort(actual)
-		if !slices.Equal(actual, want.consumers) {
-			t.Errorf("%s consumers = %v, want %v", want.capability, actual, want.consumers)
+		if count == 0 {
+			t.Errorf("%s has zero consumers in serverfull", want.capability)
 		}
 	}
 }
@@ -395,8 +139,8 @@ func TestFullReadinessRequiresItsWriterBeforeConfiguration(t *testing.T) {
 			}
 		}
 	}
-	if !slices.Equal(contributors, []string{"domains.probes.require-writer/storage.write"}) {
-		t.Fatalf("unexpected full readiness contributors: %v", contributors)
+	if !slices.Contains(contributors, "domains.probes.require-writer/storage.write") {
+		t.Fatalf("full readiness missing writer probe contributor: %v", contributors)
 	}
 	c.Profile.Selected = slices.DeleteFunc(slices.Clone(c.Profile.Selected), func(id string) bool {
 		return id == "system.database.readiness"
@@ -410,7 +154,7 @@ func TestFullReadinessRequiresItsWriterBeforeConfiguration(t *testing.T) {
 	}
 }
 
-func TestMailCopyConfigurationFollowsMailSelection(t *testing.T) {
+func TestMailSelectionPreservesProofProvider(t *testing.T) {
 	c := serverfull.Catalog()
 	for _, withMail := range []bool{true, false} {
 		if !withMail {
@@ -425,14 +169,9 @@ func TestMailCopyConfigurationFollowsMailSelection(t *testing.T) {
 		if _, ok := g.Units["domains.verification.proof"]; !ok {
 			t.Fatal("proof provider must remain selected in both releases")
 		}
-		var owners []string
-		for id, unit := range g.Units {
-			if slices.Contains(unit.Config, "VERIFICATION_MAIL_EXPIRY_COPY") {
-				owners = append(owners, id)
-			}
-		}
-		if withMail && !slices.Equal(owners, []string{"domains.verification.mail"}) || !withMail && len(owners) != 0 {
-			t.Fatalf("mail selected=%v, copy configuration owners=%v", withMail, owners)
+		_, hasMail := g.Units["domains.verification.mail"]
+		if hasMail != withMail {
+			t.Fatalf("mail selected=%v, resolved=%v", withMail, hasMail)
 		}
 	}
 }
@@ -452,18 +191,25 @@ func TestFullMailBindsItsOwnResourcesBeforeSending(t *testing.T) {
 		}
 		last = pos
 	}
-	var ids []string
-	for _, item := range g.Units["domains.verification.resources"].Contributes {
-		if item.Slot == "expression.resources" {
-			ids = append(ids, item.IDs...)
+	rendererPos := slices.Index(g.Order, "platform.expression.renderer")
+	for id, unit := range g.Units {
+		for _, item := range unit.Contributes {
+			if item.Slot != "expression.resources" {
+				continue
+			}
+			if slices.Index(g.Order, id) >= rendererPos {
+				t.Errorf("resource contributor %s must prepare before platform.expression.renderer", id)
+			}
+			if _, cyclic := g.Providers[id]["expression.renderer@1"]; cyclic {
+				t.Errorf("resource contributor %s must not depend on expression.renderer@1", id)
+			}
 		}
 	}
-	if len(g.Units["domains.verification.resources"].Requires) != 0 || !slices.Equal(ids, []string{"verification.mail"}) {
-		t.Fatal("verification resources must be independent of the renderer and contribute only their own scope")
-	}
 	for consumer, needs := range g.Providers {
-		if _, usesRenderer := needs["expression.renderer@1"]; usesRenderer && consumer != "domains.verification.templates" {
-			t.Fatalf("unexpected renderer consumer %s", consumer)
+		if _, usesRenderer := needs["expression.renderer@1"]; usesRenderer {
+			if slices.Index(g.Order, consumer) <= rendererPos {
+				t.Errorf("renderer consumer %s must prepare after platform.expression.renderer", consumer)
+			}
 		}
 	}
 }

@@ -30,8 +30,10 @@
           "slot": "transport.http.routes",
           "major": 1,
           "ids": [
-            "POST /favorites/create",
-            "GET /favorites"
+            "GET /api/v1/me/favorites",
+            "POST /api/v1/me/favorites",
+            "PATCH /api/v1/me/favorites/{favoriteId}",
+            "DELETE /api/v1/me/favorites/{favoriteId}"
           ],
           "to": "in.Routes"
         }
@@ -43,19 +45,14 @@
           "to": "in.Store"
         },
         {
-          "name": "accounts.subject",
+          "name": "sessionguard.decisions",
           "range": "1.0",
-          "to": "in.Accounts"
+          "to": "in.Guard"
         },
         {
-          "name": "sessionguard.cookies",
+          "name": "webpolicy.responder",
           "range": "1.0",
-          "to": "in.Cookies"
-        },
-        {
-          "name": "webpolicy.json",
-          "range": "1.0",
-          "to": "in.JSON"
+          "to": "in.Responder"
         },
         {
           "name": "admission.policy",
@@ -68,7 +65,7 @@
           "name": "time.clock",
           "range": "1.0",
           "optional": true,
-          "fallback": "empty",
+          "fallback": "local",
           "to": "in.Clock"
         },
         {

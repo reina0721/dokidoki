@@ -1,6 +1,0 @@
-{
- "format":1,"id":"domains.contextfixture","version":"1.0.0","spi":{"major":1,"minMinor":0,"maxMinor":0},
- "units":[{"id":"domains.contextfixture.http","register":"RegisterHTTP",
- "contributes":[{"slot":"transport.http.routes","major":1,"ids":["GET /test-extension"]}],
- "requires":[{"name":"database.connection","range":{"major":1,"minMinor":0,"maxMinor":0}},{"name":"transaction.within","range":{"major":1,"minMinor":0,"maxMinor":0}}]}]
-}

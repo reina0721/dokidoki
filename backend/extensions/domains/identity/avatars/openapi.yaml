@@ -1,0 +1,45 @@
+paths:
+  /api/v1/avatars/upload-sessions:
+    post:
+      operationId: createAvatarUploadSession
+      summary: Create a signed direct-upload session for the authenticated user's avatar
+      tags: [identity, avatars]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "201":
+          description: Signed avatar upload grant
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [uploadUrl, assetKey]
+                    properties:
+                      uploadUrl:
+                        type: string
+                        format: uri
+                      assetKey:
+                        type: string
+        "401":
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        "429":
+          description: Signing rate or origin limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        "503":
+          description: Upload provider unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'

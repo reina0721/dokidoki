@@ -6,7 +6,6 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
-	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -22,39 +21,17 @@ import (
 
 type ownershipUse struct{ Owner, File string }
 
-func deploymentOwner(slot string) string {
-	for _, rule := range []struct{ prefix, owner string }{
-		{"PREVIOUS_CONNECTION_", "system.database.pool"}, {"PREVIOUS_DATABASE_", "system.database.pool"},
-		{"PREVIOUS_MAINTENANCE_", "system.maintenance.run"}, {"PREVIOUS_TELEMETRY_", "system.observability.runtime"},
-		{"PREVIOUS_EMAIL_DELIVERY_", "integrations.maildelivery.delivery"}, {"PREVIOUS_MAIL_", "integrations.maildelivery.delivery"},
-		{"PREVIOUS_IMAGE_", "integrations.imageupload.sign"}, {"PREVIOUS_VIDEO_INDEX_", "integrations.videosearch.index"},
-		{"PREVIOUS_VIDEO_SEARCH_", "integrations.videosearch.index"}, {"PREVIOUS_VIDEO_UPLOAD_", "integrations.videoupload.create"},
-		{"PREVIOUS_RESOURCE_BINDINGS", "integrations.secretreader.read"}, {"PREVIOUS_SECRET_", "integrations.secretreader.read"},
-	} {
-		if strings.HasPrefix(slot, rule.prefix) {
-			return rule.owner
-		}
-	}
-	return ""
-}
-
-// The deployed sender suffix is a private lookup under one selected slot.
-func unexpectedConfigSelector(owner, unit string, keys []string) string {
+// Wildcard selectors and legacy PREVIOUS_* aliases are permanently forbidden.
+func unexpectedConfigSelector(_ string, _ string, keys []string) string {
 	for _, key := range keys {
-		if strings.Contains(key, "*") {
-			return key
-		}
-		if strings.HasPrefix(key, "PREVIOUS_") && (deploymentOwner(key) != unit || !slices.Contains(slices.Collect(maps.Values(previousSlot)), key)) {
-			return key
-		}
-		if key == "PREVIOUS_MAIL_FROM_SUFFIX" && (owner != "extensions/integrations/maildelivery" || unit != "integrations.maildelivery.delivery" || !slices.Contains(keys, "MAIL_FROM_ADDRESS")) {
+		if strings.Contains(key, "*") || strings.HasPrefix(key, "PREVIOUS_") {
 			return key
 		}
 	}
 	return ""
 }
 
-func TestLegacyConfigSelectorOwnership(t *testing.T) {
+func TestConfigSelectorOwnership(t *testing.T) {
 	tree := os.DirFS(projectRoot(t))
 	for _, pattern := range []string{"extensions/*/*/extension.json", "extensions/domains/*/*/extension.json"} {
 		files, err := fs.Glob(tree, pattern)
@@ -77,14 +54,14 @@ func TestLegacyConfigSelectorOwnership(t *testing.T) {
 			}
 			for _, u := range manifest.Units {
 				if key := unexpectedConfigSelector(path.Dir(file), u.ID, u.Config); key != "" {
-					t.Error(architectureDiagnostic(file, u.ID+" "+key, "use an exact owner-scoped configuration key; a legacy suffix requires a reviewed owner and canonical field"))
+					t.Error(architectureDiagnostic(file, u.ID+" "+key, "use an exact owner-scoped configuration key; wildcard and PREVIOUS_* selectors are forbidden"))
 				}
 			}
 		}
 	}
 }
 
-func TestLegacyConfigSelectorExamples(t *testing.T) {
+func TestConfigSelectorExamples(t *testing.T) {
 	const owner = "extensions/integrations/maildelivery"
 	const unit = "integrations.maildelivery.delivery"
 	const key = "MAIL_FROM_ADDRESS"
@@ -95,12 +72,9 @@ func TestLegacyConfigSelectorExamples(t *testing.T) {
 		want              string
 	}{
 		{"wildcard in public declaration", owner, unit, []string{key, "*_EMAIL_SENDER_ADDRESS"}, "*_EMAIL_SENDER_ADDRESS"},
-		{"declared legacy sender", owner, unit, []string{key, alias}, ""},
+		{"legacy previous alias", owner, unit, []string{key, alias}, alias},
 		{"exact keys need no exception", "extensions/system/http", "system.http", []string{"PRIVATE_KEY"}, ""},
-		{"missing canonical", owner, unit, []string{alias}, alias},
-		{"wrong leaf", "extensions/system/http", unit, []string{key, alias}, alias},
-		{"wrong unit in same leaf", owner, "integrations.maildelivery.other", []string{key, alias}, alias},
-		{"arbitrary secrets", owner, unit, []string{key, alias, "*_PASSWORD"}, "*_PASSWORD"},
+		{"arbitrary secrets", owner, unit, []string{key, "*_PASSWORD"}, "*_PASSWORD"},
 		{"wide wildcard", owner, unit, []string{"*"}, "*"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -181,7 +155,7 @@ func TestSelectedResourceOwnership(t *testing.T) {
 				}
 				pos := set.PositionFor(lit.Pos(), false).String()
 				if fn.Sel.Name == "Lookup" {
-					if (configKey.MatchString(name) || strings.Contains(name, "*")) && !keys[name] && !keys[previousSlot[name]] {
+					if (configKey.MatchString(name) || strings.Contains(name, "*")) && !keys[name] {
 						t.Error(architectureDiagnostic(pos, name, "declare the configuration input in backend/"+owner+"/extension.json"))
 					}
 					return true

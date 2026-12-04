@@ -1,0 +1,12 @@
+{
+  "comments.invalid_ref": "视频或评论标识不合法。",
+  "comments.invalid_input": "评论内容不合法或超出长度限制。",
+  "comments.invalid_direction": "投票方向必须为 up 或 down。",
+  "comments.invalid_pagination": "分页或排序参数不合法。",
+  "comments.video_not_found": "未找到该视频。",
+  "comments.not_found": "未找到该评论。",
+  "comments.forbidden": "无权删除该评论。",
+  "comments.blocked": "无法在此视频下发表评论。",
+  "comments.rate_limited": "评论操作过于频繁，请稍后再试。",
+  "comments.service_unavailable": "评论服务暂不可用。"
+}

@@ -1,0 +1,46 @@
+paths:
+  /api/v1/me/blocks:
+    get:
+      tags: [blocking]
+      summary: List current user's block rules
+      parameters:
+        - name: kind
+          in: query
+          schema: { type: string, enum: [user, hide_user, tag, keyword, regex] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Paginated block rules
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [blocking]
+      summary: Create a block rule
+      responses:
+        "201":
+          description: Block rule created
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/blocks/{ruleId}:
+    delete:
+      tags: [blocking]
+      summary: Delete a block rule
+      parameters:
+        - name: ruleId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Block rule deleted
+        "404":
+          $ref: "#/components/responses/Error"

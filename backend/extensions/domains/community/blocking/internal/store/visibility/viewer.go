@@ -2,40 +2,20 @@ package visibility
 
 import (
 	"context"
-	"errors"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/api"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/rules"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-type AccountReader interface {
-	ValidSession(context.Context, rules.Subject, string) (bool, error)
-	HintUUID(context.Context, int64, string) (string, error)
-}
-type BlockFilterSource uint8
-
-const (
-	BlockHomepage BlockFilterSource = iota + 1
-	BlockComments
-	BlockDanmaku
-)
-
-type BlockViewer struct {
-	UID           int64
-	UUID          string
-	Token         string
-	BootstrapHint string
-}
-
-func loadRules(ctx context.Context, db *mongo.Database, accounts AccountReader, source BlockFilterSource, viewer BlockViewer, observer telemetry.Observer) (string, rules.Stored, error) {
-	uuid, err := blockViewerUUID(ctx, accounts, source, viewer)
-	if err != nil || uuid == "" {
-		return "", rules.Stored{}, err
+// FactsForAccount loads active block rules directly for a verified accountID.
+func FactsForAccount(ctx context.Context, db *mongo.Database, accountID string, observer telemetry.Observer) (api.RuleSet, error) {
+	if accountID == "" {
+		return api.RuleSet{}, nil
 	}
 	var active rules.Stored
 	outcome := "unknown"
@@ -44,9 +24,9 @@ func loadRules(ctx context.Context, db *mongo.Database, accounts AccountReader, 
 		defer func() { telemetry.RecordWork(ctx, observer, "stored_regex", outcome, time.Since(start)) }()
 	}
 	projection := bson.M{"_id": 0, "type": 1, "value": 1}
-	cur, err := db.Collection("blocklists").Find(ctx, bson.M{"operatorUUID": uuid}, options.Find().SetProjection(projection))
+	cur, err := db.Collection("blocklists").Find(ctx, bson.M{"operatorUUID": accountID}, options.Find().SetProjection(projection))
 	if err != nil {
-		return "", rules.Stored{}, err
+		return api.RuleSet{}, err
 	}
 	defer cur.Close(ctx)
 	for cur.Next(ctx) {
@@ -55,43 +35,17 @@ func loadRules(ctx context.Context, db *mongo.Database, accounts AccountReader, 
 			Value *string         `bson:"value"`
 		}
 		if err := cur.Decode(&row); err != nil {
-			return "", rules.Stored{}, err
+			return api.RuleSet{}, err
 		}
 		if err := active.Add(row.Type, row.Value); err != nil {
-			return "", rules.Stored{}, err
+			return api.RuleSet{}, err
 		}
 	}
 	if err := cur.Err(); err != nil {
-		return "", rules.Stored{}, err
+		return api.RuleSet{}, err
 	}
 	if observer != nil {
 		outcome = active.RegexWork()
 	}
-	return uuid, active, nil
-}
-func Facts(ctx context.Context, db *mongo.Database, accounts AccountReader, source BlockFilterSource, viewer BlockViewer, observer telemetry.Observer) (api.RuleSet, error) {
-	uuid, active, err := loadRules(ctx, db, accounts, source, viewer, observer)
-	if err != nil {
-		return api.RuleSet{}, err
-	}
-	return active.Facts(uuid), nil
-}
-func blockViewerUUID(ctx context.Context, accounts AccountReader, source BlockFilterSource, viewer BlockViewer) (string, error) {
-	switch source {
-	case BlockComments:
-		if viewer.UUID == "" || viewer.Token == "" {
-			return "", nil
-		}
-		ok, err := accounts.ValidSession(ctx, rules.Subject{UUID: viewer.UUID}, viewer.Token)
-		if err != nil || !ok {
-			return "", err
-		}
-		return viewer.UUID, nil
-	case BlockHomepage, BlockDanmaku:
-		// Verify the hint and resolve the UUID from the same primary snapshot.
-		// A duplicate UID is ambiguous even if just one of the hints matches.
-		return accounts.HintUUID(ctx, viewer.UID, viewer.BootstrapHint)
-	default:
-		return "", errors.New("unknown block filter source")
-	}
+	return active.Facts(accountID), nil
 }

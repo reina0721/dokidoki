@@ -1,7 +1,8 @@
 package acceptance_test
 
 import (
-	"encoding/json"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"testing"
 	"time"
@@ -15,44 +16,47 @@ func TestInvitationOriginChecksOnlyLockedIssuerAndRestoresPreimage(t *testing.T)
 	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
 	site, stop := fixtures.Open(t, "dev", db, map[string]string{"ADMISSION_ENFORCE_ORIGIN": "guarded", "ADMISSION_ALLOWED_ORIGINS": "https://issuer.example.test"})
 	defer stop()
-	_, err := db.Collection("user-auths").InsertOne(ctx, bson.M{"UUID": "member", "uid": int64(9), "token": "session", "userCreateDateTime": time.Now().Add(-9 * 24 * time.Hour).UnixMilli(), "editDateTime": int64(47)})
+	const rawToken = "origin-test-session"
+	sum := sha256.Sum256([]byte(rawToken))
+	now := time.Now().UnixMilli()
+	_, err := db.Collection("user-auths").InsertOne(ctx, bson.M{"UUID": "member", "uid": int64(9), "userCreateDateTime": time.Now().Add(-9 * 24 * time.Hour).UnixMilli(), "editDateTime": int64(47)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Collection("user_sessions").InsertOne(ctx, bson.M{
+		"sessionId": "0194a1b2-0000-7000-8000-000000000022",
+		"accountId": "member", "uid": int64(9), "tokenHash": hex.EncodeToString(sum[:]),
+		"createdAt": now, "lastSeenAt": now, "expiresAt": now + int64(time.Hour/time.Millisecond),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
 		origin, token string
+		wantStatus    int
 		count         int64
-		success       bool
 	}{
-		{"https://issuer.example.test", "stale", 0, false},
-		{"https://different.example.test", "session", 0, false},
-		{"https://issuer.example.test", "session", 1, true},
+		{"https://issuer.example.test", "stale", http.StatusUnauthorized, 0},
+		{"https://different.example.test", rawToken, http.StatusForbidden, 0},
+		{"https://issuer.example.test", rawToken, http.StatusCreated, 1},
 	} {
-		req, err := http.NewRequestWithContext(ctx, "POST", site.URL+"/user/createInvitationCode", nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, site.URL+"/api/v1/me/invitations", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		req.Header.Set("Origin", tc.origin)
-		req.AddCookie(&http.Cookie{Name: "uid", Value: "9"})
-		req.AddCookie(&http.Cookie{Name: "token", Value: tc.token})
+		req.AddCookie(&http.Cookie{Name: "dokidoki_session", Value: tc.token})
 		res, err := site.Client().Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var out struct {
-			Success bool
-			Message string
-			Cooling *bool           `json:"isCoolingDown"`
-			Invite  json.RawMessage `json:"invitationCodeResult"`
-		}
-		err = json.NewDecoder(res.Body).Decode(&out)
 		res.Body.Close()
-		if err != nil || res.StatusCode != 200 || out.Success != tc.success || out.Cooling == nil || *out.Cooling || (!tc.success && (out.Message != "生成邀请码失败，非法用户！" || len(out.Invite) > 0)) {
-			t.Fatal("issuer rejection or reply fields changed")
+		if res.StatusCode != tc.wantStatus {
+			t.Fatalf("origin=%s status=%d want %d", tc.origin, res.StatusCode, tc.wantStatus)
 		}
 		n, err := db.Collection("user-invitation-codes").CountDocuments(ctx, bson.M{"creatorUid": int64(9)})
 		if err != nil || n != tc.count {
-			t.Fatalf("invitation count %d", n)
+			t.Fatalf("invitation count %d want %d", n, tc.count)
 		}
 		if err := db.Collection("user-auths").FindOne(ctx, bson.M{"UUID": "member", "editDateTime": int64(47)}).Err(); err != nil {
 			t.Fatal("transaction did not restore its issuer preimage")

@@ -1,32 +1,31 @@
 package comments
 
 import (
-	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
-	persistence "github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/store"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/api"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 )
-
-type PageInputs struct {
-	Connection dbconn.Connection
-	Blocking   persistence.Policy
-	Observer   telemetry.Observer
-}
-
-func BindPage(in PageInputs) (result PageReader, err error) {
-	return persistence.NewPage(in.Connection, in.Blocking, in.Observer), nil
-}
 
 type StoreInputs struct {
 	Connection   dbconn.Connection
 	Transactions transaction.Transactor
-	Profiles     Sender
-	Clock        clock.Source
+	Resolver     store.VideoResolver
+	Profiles     store.ProfileCards
+	Blocking     store.ContentPolicy
+	Relations    store.BlockRelations
+	Observer     telemetry.Observer
 }
 
-func BindStore(in StoreInputs) (store WriteStore, err error) {
-	return persistence.NewDiscussion(in.Connection, in.Transactions, in.Profiles, in.Clock), nil
+func BindStore(in StoreInputs) (result api.Store, err error) {
+	return &store.CommentStore{
+		DB:        in.Connection,
+		Tx:        in.Transactions,
+		Resolver:  in.Resolver,
+		Profiles:  in.Profiles,
+		Blocking:  in.Blocking,
+		Relations: in.Relations,
+		Observer:  in.Observer,
+	}, nil
 }
-
-type Sender = persistence.Sender

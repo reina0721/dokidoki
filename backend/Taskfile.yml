@@ -51,6 +51,15 @@ tasks:
   verify:
     deps: [vet]
     cmds: ['{{.go_command}} run ./tools/testgate']
+  arch-static:
+    deps: [prepare]
+    cmds: ['{{.go_command}} run ./tools/testgate -tier=l1 -pkgs=./tests/arch']
+  test-l1:
+    deps: [prepare]
+    cmds:
+      - '{{.go_command}} -C kernel test -count=1 ./...'
+      - '{{.go_command}} -C contracts test -count=1 ./...'
+      - '{{.go_command}} run ./tools/testgate -tier=l1 -pkgs=./tests/arch'
   doccheck:
     cmds: ['node --test tools/doccheck/check.test.mjs','node tools/doccheck/check.mjs']
   release:

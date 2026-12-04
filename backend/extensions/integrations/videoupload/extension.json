@@ -11,14 +11,11 @@
     {
       "id": "integrations.videoupload.create",
       "register": "Bind",
-      "load": "LoadSelected",
+      "load": "Load",
       "config": [
         "VIDEO_UPLOAD_DEPENDENCY_POLICY",
-        "PREVIOUS_VIDEO_UPLOAD_DEPENDENCY_POLICY",
         "VIDEO_UPLOAD_ENDPOINT",
-        "PREVIOUS_VIDEO_UPLOAD_ENDPOINT",
-        "VIDEO_UPLOAD_BEARER_TOKEN",
-        "PREVIOUS_VIDEO_UPLOAD_BEARER_TOKEN"
+        "VIDEO_UPLOAD_BEARER_TOKEN"
       ],
       "provides": [
         {

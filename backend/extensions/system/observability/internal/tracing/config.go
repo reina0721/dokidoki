@@ -16,9 +16,9 @@ func Load(ctx context.Context, section config.Section) (Settings, error) {
 	if err := ctx.Err(); err != nil {
 		return cfg, err
 	}
-	cfg.Endpoint, _ = section.Lookup("TELEMETRY_ZIPKIN_URL")
+	cfg.Endpoint, _ = section.Lookup("TELEMETRY_TRACE_ENDPOINT")
 	if cfg.Endpoint != "" && !validEndpoint(cfg.Endpoint) {
-		return Settings{}, &config.FieldError{Field: "TELEMETRY_ZIPKIN_URL"}
+		return Settings{}, &config.FieldError{Field: "TELEMETRY_TRACE_ENDPOINT"}
 	}
 	cfg.SampleRatio = 0.1
 	if raw, _ := section.Lookup("TELEMETRY_TRACE_SAMPLE_RATIO"); raw != "" {

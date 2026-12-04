@@ -2,31 +2,67 @@ package api
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 )
 
-// Comment names the exact visible fields. An absent legacy value and an explicit
-// null are distinct; original integral precision is retained in historical fields.
+const (
+	VoteUp   = "up"
+	VoteDown = "down"
+)
+
+var (
+	ErrVideoNotFound = errors.New("video not found")
+	ErrNotFound      = errors.New("comment not found")
+	ErrForbidden     = errors.New("comment operation forbidden")
+	ErrBlocked       = errors.New("commenting blocked by video author")
+)
+
 type Comment struct {
-	ID            json.RawMessage
-	Author        json.RawMessage
-	Index         json.RawMessage
-	Route         json.RawMessage
-	Content       json.RawMessage
-	DownvoteCount json.RawMessage
-	Edited        json.RawMessage
-	Emitted       json.RawMessage
-	Blocked       *bool
-	Downvoted     *bool
-	Upvoted       *bool
-	Children      json.RawMessage
-	ChildCount    json.RawMessage
-	Text          json.RawMessage
-	UID           json.RawMessage
-	UpvoteCount   json.RawMessage
-	User          json.RawMessage
-	VideoID       json.RawMessage
+	CommentID       string
+	VideoUUID       string
+	VideoID         int64
+	Floor           int64
+	AuthorAccountID string
+	AuthorUID       int64
+	AuthorUsername  string
+	AuthorNickname  string
+	AuthorAvatar    string
+	Text            string
+	Upvotes         int64
+	Downvotes       int64
+	ViewerVote      string
+	CreatedAt       int64
+	UpdatedAt       int64
 }
-type PageReader interface {
-	Page(ctx context.Context, id, page, size int64, uuid, token string) ([]Comment, int64, error)
+
+type CreateInput struct {
+	VideoRef        string
+	AuthorAccountID string
+	AuthorUID       int64
+	Text            string
+	Now             int64
+}
+
+type ListQuery struct {
+	VideoRef        string
+	ViewerAccountID string
+	Page            int
+	PageSize        int
+	SortBy          string
+	SortOrder       string
+}
+
+type VoteSummary struct {
+	CommentID  string
+	Upvotes    int64
+	Downvotes  int64
+	ViewerVote string
+}
+
+type Store interface {
+	Create(ctx context.Context, in CreateInput) (Comment, error)
+	List(ctx context.Context, q ListQuery) ([]Comment, int64, error)
+	Delete(ctx context.Context, commentID, actorAccountID string, isAdmin bool, now int64) error
+	Vote(ctx context.Context, commentID, accountID string, direction string, now int64) (VoteSummary, error)
+	RemoveVote(ctx context.Context, commentID, accountID string) error
 }

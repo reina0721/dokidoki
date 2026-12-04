@@ -1,0 +1,14 @@
+{
+  "blocking.invalid_kind": "Invalid block rule kind.",
+  "blocking.invalid_input": "Invalid block rule parameters.",
+  "blocking.invalid_regex": "The regular expression syntax is invalid.",
+  "blocking.unsafe_regex": "The regular expression is too complex to execute safely.",
+  "blocking.invalid_pagination": "Invalid pagination parameters.",
+  "blocking.cannot_block_self": "You cannot block or hide yourself.",
+  "blocking.target_not_found": "Target user not found.",
+  "blocking.already_exists": "This block rule already exists.",
+  "blocking.quota_exceeded": "You have reached the maximum number of rules for this category.",
+  "blocking.not_found": "Block rule not found.",
+  "blocking.rate_limited": "Too many block requests. Please try again later.",
+  "blocking.service_unavailable": "Blocking service is temporarily unavailable."
+}

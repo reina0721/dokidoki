@@ -1,36 +1,31 @@
 package relationships
 
 import (
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
-	wire "github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/internal/http"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/internal/relations"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/api"
+	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/internal/http"
 )
 
-type Guard = wire.Guard
-type Cookies = wire.Cookies
-type JSON = wire.JSON
-type Changes interface{ relations.Changes }
-type Pages interface{ relations.Pages }
+type Store = api.Store
+type Guard = httpapi.Guard
 
-type HTTPInputs struct {
-	Routes  transport.Routes
-	Changes Changes
-	Guard   Guard
-	Cookies Cookies
-	JSON    JSON
+type RouteInputs struct {
+	Routes    transport.Routes
+	Store     Store
+	Guard     Guard
+	Responder transport.Responder
+	Admission admission.Policy
+	Clock     clock.Source
 }
 
-func RegisterMutations(in HTTPInputs) error {
-	return wire.RegisterFollow(in.Routes, &relations.Mutations{Store: in.Changes}, in.Guard, in.Cookies, in.JSON)
-}
-
-type ListInputs struct {
-	Routes  transport.Routes
-	Pages   Pages
-	Cookies Cookies
-	JSON    JSON
-}
-
-func RegisterLists(in ListInputs) error {
-	return wire.RegisterLists(in.Routes, &relations.Feed{Store: in.Pages}, in.Cookies, in.JSON)
+func RegisterHTTP(in RouteInputs) error {
+	return httpapi.Handlers{
+		Store:     in.Store,
+		Guard:     in.Guard,
+		Responder: in.Responder,
+		Admission: in.Admission,
+		Clock:     in.Clock,
+	}.Register(in.Routes)
 }

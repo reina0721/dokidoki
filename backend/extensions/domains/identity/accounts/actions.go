@@ -24,6 +24,7 @@ type Proofs interface {
 }
 type Invitations = registration.Invitations
 type Profiles = registration.Profiles
+
 type RegistrationDependencies struct {
 	Store       api.CredentialStore
 	Tx          transaction.Transactor
@@ -53,32 +54,40 @@ type RegistrationInputs struct {
 }
 
 func BindRegistrationSources(in RegistrationInputs) (result Registration, err error) {
-	return &registration.Accounts{Clock: in.Clock, Random: in.Random, Passwords: in.Passwords.accountWork(), Admission: in.Admission, Audit: in.Audit, Store: in.Credentials, Tx: in.Transactions, Proofs: in.Proofs, Invitations: in.Invitations, Profiles: in.Profiles}, nil
+	return &registration.Accounts{
+		Clock: in.Clock, Random: in.Random, Passwords: in.Passwords.accountWork(),
+		Admission: in.Admission, Audit: in.Audit, Store: in.Credentials,
+		Tx: in.Transactions, Proofs: in.Proofs, Invitations: in.Invitations, Profiles: in.Profiles,
+	}, nil
 }
 
+type Guard = endpoint.Guard
 type Cookies = endpoint.CookiePolicy
-type JSON = endpoint.JSON
+
 type HTTPDependencies struct {
 	Registration Registration
 	Store        api.CredentialStore
-	Subjects     api.Subjects
 	Proofs       Proofs
+	Guard        Guard
 	Cookies      Cookies
-	JSON         JSON
+	Responder    transport.Responder
 }
 
 func RegisterHTTP(routes transport.Routes, deps HTTPDependencies) error {
-	return BindHTTPSources(HTTPInputs{Routes: routes, Registration: deps.Registration, Credentials: deps.Store, Subjects: deps.Subjects, Proofs: deps.Proofs, Cookies: deps.Cookies, JSON: deps.JSON})
+	return BindHTTPSources(HTTPInputs{
+		Routes: routes, Registration: deps.Registration, Credentials: deps.Store,
+		Proofs: deps.Proofs, Guard: deps.Guard, Cookies: deps.Cookies, Responder: deps.Responder,
+	})
 }
 
 type HTTPInputs struct {
 	Routes       transport.Routes
 	Registration Registration
 	Credentials  api.CredentialStore
-	Subjects     api.Subjects
 	Proofs       Proofs
+	Guard        Guard
 	Cookies      Cookies
-	JSON         JSON
+	Responder    transport.Responder
 	Audit        audit.Recorder
 	Passwords    *Passwords
 	Admission    admission.Policy
@@ -87,7 +96,17 @@ type HTTPInputs struct {
 }
 
 func BindHTTPSources(in HTTPInputs) error {
-	sessions := &session.Accounts{Clock: in.Clock, Random: in.Random, Passwords: in.Passwords.accountWork(), Admission: in.Admission, Audit: in.Audit, Store: in.Credentials, Identity: in.Subjects, Proofs: in.Proofs}
-	changes := &credentials.Accounts{Clock: in.Clock, Random: in.Random, Passwords: in.Passwords.accountWork(), Admission: in.Admission, Audit: in.Audit, Store: in.Credentials, Proofs: in.Proofs}
-	return endpoint.Register(in.Routes, endpoint.Actions{RegistrationAction: in.Registration, Sessions: sessions, Changes: changes}, in.Cookies, in.JSON)
+	sessions := &session.Accounts{
+		Clock: in.Clock, Random: in.Random, Passwords: in.Passwords.accountWork(),
+		Admission: in.Admission, Audit: in.Audit, Store: in.Credentials, Proofs: in.Proofs,
+	}
+	changes := &credentials.Accounts{
+		Clock: in.Clock, Random: in.Random, Passwords: in.Passwords.accountWork(),
+		Admission: in.Admission, Audit: in.Audit, Store: in.Credentials, Proofs: in.Proofs,
+	}
+	return endpoint.Register(in.Routes, endpoint.Actions{
+		RegistrationAction: in.Registration,
+		Sessions:           sessions,
+		Changes:            changes,
+	}, in.Guard, in.Cookies, in.Responder)
 }

@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
-	"golang.org/x/crypto/bcrypt"
 )
 
 type passwordSamples struct {
@@ -19,7 +18,7 @@ type passwordSamples struct {
 }
 
 func (s *passwordSamples) Active(_ context.Context, signal string, n int64) {
-	if signal != "bcrypt.work" {
+	if signal != "password.work" {
 		panic("unexpected signal")
 	}
 	s.mu.Lock()
@@ -27,40 +26,44 @@ func (s *passwordSamples) Active(_ context.Context, signal string, n int64) {
 	s.current += n
 	s.peak = max(s.peak, s.current)
 }
+
 func (s *passwordSamples) Record(_ context.Context, m telemetry.Sample) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.results[m.Operation+"/"+m.Outcome]++
 }
-func TestPasswordCostsAndLegacyHashesSurviveRollback(t *testing.T) {
+
+func TestArgon2idParametersSurvivePolicyChanges(t *testing.T) {
 	ctx := t.Context()
-	defaults, err := NewPasswords(PasswordSettings{}, nil)
+	light, err := NewPasswords(PasswordSettings{MemoryKiB: 1024, Time: 1, Threads: 1}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	changed, err := NewPasswords(PasswordSettings{Cost: 9}, nil)
+	stronger, err := NewPasswords(PasswordSettings{MemoryKiB: 2048, Time: 2, Threads: 1}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	prefix := strings.Repeat("p", 71) + "界"
+	prefix := strings.Repeat("p", 80) + "界"
 	for _, tc := range []struct {
 		engine *Passwords
-		cost   int
-	}{{nil, 8}, {changed, 9}, {defaults, 8}} {
+		want   string
+	}{
+		{light, "m=1024,t=1,p=1"},
+		{stronger, "m=2048,t=2,p=1"},
+	} {
 		hash, err := tc.engine.Hash(ctx, prefix+"tail")
 		if err != nil {
 			t.Fatal(err)
 		}
-		cost, err := bcrypt.Cost([]byte(hash))
-		if err != nil || cost != tc.cost {
-			t.Fatal("unexpected new cost", cost)
+		if !strings.Contains(hash, tc.want) {
+			t.Fatalf("expected params %s in %s", tc.want, hash)
 		}
-		for _, view := range []*Passwords{defaults, changed, nil} {
-			if err := view.Compare(ctx, hash, prefix+"different tail"); err != nil {
-				t.Fatal("72-byte legacy prefix or cost compatibility")
+		for _, view := range []*Passwords{light, stronger, nil} {
+			if err := view.Compare(ctx, hash, prefix+"tail"); err != nil {
+				t.Fatalf("cross-parameter verify failed: %v", err)
 			}
-			if err := view.Compare(ctx, hash, "different prefix"); err != bcrypt.ErrMismatchedHashAndPassword {
-				t.Fatal("mismatch changed")
+			if err := view.Compare(ctx, hash, prefix+"different"); err != ErrPasswordMismatch {
+				t.Fatalf("expected ErrPasswordMismatch, got %v", err)
 			}
 		}
 	}
@@ -70,11 +73,11 @@ func TestPasswordBudgetRetainsSlotUntilSynchronousWorkEnds(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	samples := &passwordSamples{results: map[string]int{}}
-	p, err := NewPasswords(PasswordSettings{MaxInFlight: 1, Cost: 4}, samples)
+	p, err := NewPasswords(PasswordSettings{MemoryKiB: 1024, Time: 1, Threads: 1, MaxInFlight: 1}, samples)
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, _ := NewPasswords(PasswordSettings{MaxInFlight: 1, Cost: 4}, nil)
+	other, _ := NewPasswords(PasswordSettings{MemoryKiB: 1024, Time: 1, Threads: 1, MaxInFlight: 1}, nil)
 	entered, finish := make(chan struct{}), make(chan struct{})
 	worker := make(chan error, 1)
 	go func() { worker <- p.work(ctx, "compare", func() error { close(entered); <-finish; return nil }) }()

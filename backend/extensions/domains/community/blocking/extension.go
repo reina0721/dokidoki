@@ -1,36 +1,34 @@
 package blocking
 
 import (
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
-	wire "github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/http"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/list"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/mutation"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/rules"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/api"
+	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/http"
 )
 
-type Writes interface{ mutation.Store }
+type Store = api.Store
+type Guard = httpapi.Guard
+type PatternClassifier = httpapi.PatternClassifier
 
-type Lists interface{ list.Reader }
-type ActionInputs struct {
+type RouteInputs struct {
 	Routes    transport.Routes
-	Mutations Writes
-	Patterns  rules.Pattern
-	Cookies   wire.Cookies
-	JSON      wire.JSON
+	Store     Store
+	Patterns  PatternClassifier
+	Guard     Guard
+	Responder transport.Responder
+	Admission admission.Policy
+	Clock     clock.Source
 }
 
-func RegisterActions(in ActionInputs) error {
-	return wire.RegisterMutations(in.Routes, mutation.Actions{Store: in.Mutations, Patterns: in.Patterns}, in.Cookies, in.JSON)
-}
-
-type ListInputs struct {
-	Routes   transport.Routes
-	Lists    Lists
-	Accounts rules.Identity
-	Cookies  wire.Cookies
-	JSON     wire.JSON
-}
-
-func RegisterListHTTP(in ListInputs) error {
-	return wire.RegisterList(in.Routes, list.Query{Store: in.Lists, Identity: in.Accounts}, in.Cookies, in.JSON)
+func RegisterHTTP(in RouteInputs) error {
+	return httpapi.Handlers{
+		Store:     in.Store,
+		Patterns:  in.Patterns,
+		Guard:     in.Guard,
+		Responder: in.Responder,
+		Admission: in.Admission,
+		Clock:     in.Clock,
+	}.Register(in.Routes)
 }

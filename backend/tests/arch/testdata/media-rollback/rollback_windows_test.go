@@ -163,7 +163,7 @@ func TestMediaRollback(t *testing.T) {
 		base := "http://" + socket.Addr().String()
 		port := socket.Addr().(*net.TCPAddr).Port
 		must(t, socket.Close())
-		env := append(localEnvironment(db.Name()), fmt.Sprintf("SERVER_PORT=%d", port), "CF_STREAM_TUS_ENDPOINT_URL="+witness.URL+"/session", "CF_STREAM_TOKEN=local-stream", "ELASTICSEARCH_VIDEO_INDEX=fixture", "ELASTICSEARCH_CLUSTER_HOST="+witness.URL, "ELASTICSEARCH_READ_USERNAME=reader", "ELASTICSEARCH_READ_PASSWORD=fixture-r", "ELASTICSEARCH_WRITE_USERNAME=writer", "ELASTICSEARCH_WRITE_PASSWORD=fixture-w")
+		env := append(localEnvironment(db.Name()), fmt.Sprintf("SERVER_PORT=%d", port), "VIDEO_UPLOAD_ENDPOINT="+witness.URL+"/session", "VIDEO_UPLOAD_BEARER_TOKEN=local-stream", "VIDEO_SEARCH_TARGET=fixture", "VIDEO_SEARCH_ENDPOINTS="+witness.URL, "VIDEO_SEARCH_READ_USER=reader", "VIDEO_SEARCH_READ_PASSWORD=fixture-r", "VIDEO_SEARCH_WRITE_USER=writer", "VIDEO_SEARCH_WRITE_PASSWORD=fixture-w")
 		cmd := child(path, root, env)
 		log, err := os.Create(filepath.Join(root, fmt.Sprintf("process-%d.txt", i)))
 		must(t, err)

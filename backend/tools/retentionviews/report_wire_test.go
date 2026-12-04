@@ -64,7 +64,7 @@ func TestDataMaintenanceInspectionAndRetentionWire(t *testing.T) {
 		defer stop()
 		cmd := exec.CommandContext(scope, exe, args...)
 		cmd.Dir = t.TempDir()
-		cmd.Env = append(testcheckout.RuntimeEnv(), "RETENTION_CHILD=1", "MONGODB_NAME="+db.Name(), "MONGODB_URI="+uri, "MONGO_MAINTENANCE_MODE="+mode, "MONGO_MAINTENANCE_REPORT="+owner, "GENERAL_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS="+ttl)
+		cmd.Env = append(testcheckout.RuntimeEnv(), "RETENTION_CHILD=1", "DATABASE_NAME="+db.Name(), "DATABASE_URI="+uri, "MAINTENANCE_MODE="+mode, "MAINTENANCE_REPORT="+owner, "GENERAL_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS="+ttl)
 		var out, log bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &out, &log
 		err := cmd.Run()

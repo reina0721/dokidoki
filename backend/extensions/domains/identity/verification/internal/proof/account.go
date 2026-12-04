@@ -38,10 +38,8 @@ func (s *Service) VerifyAccount(ctx context.Context, uuid, token, proof, purpose
 			return err
 		}
 		return FromStore(s.Store.ResetTOTP(ctx, p, s.Now().UnixMilli()))
-	case "email":
+	case "email", "none", "":
 		return s.emailProof(ctx, true, uuid, proof, purpose)
-	case "none", "":
-		return s.emailProof(ctx, true, uuid, proof, "update-email")
 	default:
 		return invalidFactor
 	}

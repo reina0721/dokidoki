@@ -274,30 +274,3 @@ func TestPureCapabilityClosures(t *testing.T) {
 	inspect("contracts and kernel", true, product+"/contracts/...", product+"/kernel/...")
 	inspect("extensions", false, "./extensions/platform/...", "./extensions/domains/...")
 }
-
-func TestDeploymentBoundaryOperations(t *testing.T) {
-	for _, tc := range []struct {
-		file, operation string
-		ok              bool
-	}{
-		{"extensions/system/config/extension.go", "Select", true},
-		{"extensions/catalog/videoindexops/run.go", "TerminalDiagnostics", true},
-		{"extensions/catalog/videoindexops/run.go", "Select", false},
-		{"extensions/domains/site/greeting/extension.go", "Select", false},
-		{"extensions/platform/sessionguard/internal/policy.go", "DiagnosticLocation", false},
-		{"tests/compat/command_test.go", "Select", false},
-	} {
-		source := "package example\nimport projected \"" + product + "/" + deploymentPackage + "\"\nvar operation=projected." + tc.operation + "\n"
-		problems, err := auditSource(tc.file, []byte(source), map[string]bool{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if (len(problems) == 0) != tc.ok {
-			t.Errorf("%s using %s: %v", tc.file, tc.operation, problems)
-		}
-	}
-	problems, err := auditSource(deploymentPackage+"/compat.go", []byte("package deployment\nimport _ \""+product+"/contracts/transport\"\n"), nil)
-	if err != nil || len(problems) == 0 {
-		t.Fatalf("deployment acquired a product dependency: %v %v", problems, err)
-	}
-}

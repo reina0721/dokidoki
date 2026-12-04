@@ -2,7 +2,7 @@
 
 `server` 启动站点，`data-maintenance` 执行一次索引诊断、序列计划或受控修复，并可用 `retention` 模式读取由数据所有者声明的保留报告。维护发行 `datamaintain` 选择自己的 Mongo 池、检查和修复贡献，运行后即排空；`minimal` 是空选集，`archive` 是独立消费夹具。[维护命令](data-maintenance/main.go) · [维护选集](../extensions/catalog/datamaintain/profile.json) · [底座实施批次](../../docs/architecture-upgrade/foundation-review/implementation.md) 每个独立启动的程序在 `cmd/<形态>/main.go` 持有进程入口。参考 [server 的信号与退出处理](server/main.go)。发行选集在 `extensions/catalog/<形态>/profile.json`，每个 profile 独占一个 Go 包。参考 [完整服务的选集](../extensions/catalog/serverfull/profile.json)和[宿主启动、等待与排空](../extensions/catalog/serverfull/run.go)。
 
-站点用 `VIDEO_DETAIL_MODE=direct` 逐次读取视频详情，这是默认配置。旧写者仍在线时沿用该模式。所有发布、下架和作者资料写者都已维护修订后，给这组写者及数据指定 `VIDEO_DETAIL_WRITER_EPOCH`，再用 `shadow` 对照输出、`flight` 合并在途读取或 `l1` 复用有界快照。`VIDEO_DETAIL_PERCENT` 取 0 到 100，按视频号稳定分流。换主或从备份恢复后使用新代际，回切时恢复 `direct`。身份与个人观看、历史仍按每次请求处理。[热读配置](../extensions/domains/video/videos/internal/publicdetail/settings.go) · [一致性与灰度](../../docs/architecture-upgrade/community-evolution/hot-reads.md)
+视频详情读链路（`GET /api/v1/videos/{videoRef}`）保持无写副作用纯读，观看记录与浏览历史由显式 `POST /api/v1/videos/{videoRef}/views` 触发。[现代 API 契约](../../docs/architecture-upgrade/modern-api-and-i18n/02-modern-api-spec.md)
 
 `HISTORY_WATCH_MODE=coalesce` 让同一主体、视频和当地自然日的重叠观看在写入确认后返回。切回 `sync` 时正常停止并排空站点，再以同步配置启动。原有行和显式浏览进度继续可读。共享出站连接池的空闲上限、单主机上限、拨号及响应头超时由 outboundhttp 的当前配置段控制。[观看模式](../extensions/domains/library/history/watch.go) · [传输池参数](../extensions/system/outboundhttp/internal/pool/settings.go)
 

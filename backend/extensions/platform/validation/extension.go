@@ -2,16 +2,42 @@ package validation
 
 import (
 	"context"
+	"net/http"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/validation/internal/binding"
+	"github.com/reina0721/dokidoki/backend/extensions/platform/validation/internal/locales"
 )
 
 type Validator interface {
 	ValidDTO(any, ...string) bool
 	ValidHexColor(string) bool
+}
+
+// Localizer returns validation's leaf-owned i18n catalog for validation.* codes.
+func Localizer() transport.Localizer { return locales.Catalog() }
+
+// LocalizeFieldErrors translates field validation errors into the request's negotiated locale.
+func LocalizeFieldErrors(r *http.Request, errs []transport.FieldError) []transport.FieldError {
+	if len(errs) == 0 {
+		return nil
+	}
+	accepted := transport.AcceptedLocales(r.Context())
+	cat := locales.Catalog()
+	out := make([]transport.FieldError, len(errs))
+	for i, fe := range errs {
+		params := map[string]any{"field": fe.Field}
+		for k, v := range fe.Params {
+			params[k] = v
+		}
+		_, msg := cat.Render(accepted, fe.Code, params)
+		fe.Message = msg
+		out[i] = fe
+	}
+	return out
 }
 type Rules = binding.Rules
 type Settings struct{ ObserveBudget time.Duration }

@@ -8,8 +8,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/api"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 const (
@@ -22,26 +20,35 @@ var (
 	ErrRBACReference = api.ErrRBACReference
 )
 
-type Subject = struct {
-	UUID string
-	UID  *int64
-}
 type Database = dbconn.Connection
 
-func readRoles(ctx context.Context, db Database, collection string, stages mongo.Pipeline) (*mongo.Cursor, error) {
-	source := dbconn.Database(db).Collection(collection, options.Collection().SetReadPreference(readpref.Primary()))
-	return source.Aggregate(ctx, stages, options.Aggregate().SetCollation(&options.Collation{Locale: "simple"}))
+type AccountSummary = struct {
+	AccountID string
+	UID       int64
+	Email     string
+	Roles     []string
+	CreatedAt int64
+}
+
+type AccountDirectory interface {
+	ByAccountID(ctx context.Context, accountID string) (AccountSummary, bool, error)
+	ByUID(ctx context.Context, uid int64) (AccountSummary, bool, error)
+	BatchByAccountIDs(ctx context.Context, accountIDs []string) (map[string]AccountSummary, error)
+	BatchByUIDs(ctx context.Context, uids []int64) (map[int64]AccountSummary, error)
 }
 
 type RoleWriter interface {
-	SetRoles(context.Context, Subject, []string, int64) error
+	SetRoles(context.Context, string, []string, int64) error
 }
+
 type Indexes interface {
 	EnsureUniqueFields(context.Context, *mongo.Collection, ...string) error
 }
+
 type RBAC struct {
 	Observer telemetry.Observer
 	DB       Database
 	Tx       transaction.Transactor
 	Grants   RoleWriter
+	Accounts AccountDirectory
 }

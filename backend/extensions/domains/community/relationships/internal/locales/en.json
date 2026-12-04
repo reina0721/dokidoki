@@ -1,0 +1,9 @@
+{
+  "relationships.invalid_uid": "User ID must be a positive integer.",
+  "relationships.invalid_pagination": "Invalid pagination parameters.",
+  "relationships.cannot_follow_self": "You cannot follow yourself.",
+  "relationships.target_not_found": "Target user not found.",
+  "relationships.privacy_restricted": "This user's relationship list is private.",
+  "relationships.rate_limited": "Too many relationship requests. Please try again later.",
+  "relationships.service_unavailable": "Relationships service is temporarily unavailable."
+}

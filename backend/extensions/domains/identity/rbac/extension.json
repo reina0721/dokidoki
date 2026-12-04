@@ -30,6 +30,11 @@
           "to": "in.Database",
           "name": "database.connection",
           "range": "1.0"
+        },
+        {
+          "to": "in.Accounts",
+          "name": "accounts.directory",
+          "range": "1.0"
         }
       ],
       "provides": [
@@ -78,6 +83,11 @@
           "range": "1.0"
         },
         {
+          "to": "in.Accounts",
+          "name": "accounts.directory",
+          "range": "1.0"
+        },
+        {
           "to": "in.Observer",
           "name": "telemetry.observe",
           "range": "1.0",
@@ -108,18 +118,8 @@
           "range": "1.0"
         },
         {
-          "to": "in.Cookies",
-          "name": "sessionguard.cookies",
-          "range": "1.0"
-        },
-        {
-          "to": "in.JSON",
-          "name": "webpolicy.json",
-          "range": "1.0"
-        },
-        {
-          "to": "in.Validator",
-          "name": "validation.dto",
+          "to": "in.Responder",
+          "name": "webpolicy.responder",
           "range": "1.0"
         },
         {
@@ -135,13 +135,6 @@
           "range": "1.0",
           "optional": true,
           "fallback": "local"
-        },
-        {
-          "to": "in.RandomBytes",
-          "name": "random.bytes",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "local"
         }
       ],
       "contributes": [
@@ -150,15 +143,15 @@
           "slot": "transport.http.routes",
           "major": 1,
           "ids": [
-            "POST /rbac/createRbacApiPath",
-            "DELETE /rbac/deleteRbacApiPath",
-            "GET /rbac/getRbacApiPath",
-            "POST /rbac/createRbacRole",
-            "DELETE /rbac/deleteRbacRole",
-            "GET /rbac/getRbacRole",
-            "POST /rbac/updateApiPathPermissionsForRole",
-            "POST /rbac/adminUpdateUserRole",
-            "GET /rbac/adminGetUserRolesByUid"
+            "GET /api/v1/admin/rbac/permissions",
+            "POST /api/v1/admin/rbac/permissions",
+            "DELETE /api/v1/admin/rbac/permissions/{permissionId}",
+            "GET /api/v1/admin/rbac/roles",
+            "POST /api/v1/admin/rbac/roles",
+            "DELETE /api/v1/admin/rbac/roles/{roleId}",
+            "PUT /api/v1/admin/rbac/roles/{roleId}/permissions",
+            "GET /api/v1/admin/users/{uid}/roles",
+            "PUT /api/v1/admin/users/{uid}/roles"
           ]
         }
       ]
@@ -196,12 +189,12 @@
       ],
       "contributes": [
         {
-          "slot": "sessionguard.paths",
+          "slot": "sessionguard.permission-check",
           "major": 1,
           "ids": [
-            "path"
+            "permission-check"
           ],
-          "to": "in.Proofs"
+          "to": "in.PermissionChecks"
         }
       ]
     }

@@ -1,0 +1,26 @@
+paths:
+  /api/v1/videos/{videoRef}/vote:
+    put:
+      tags: [votes]
+      summary: Cast or change an upvote/downvote on a video (idempotent)
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Updated vote summary
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [votes]
+      summary: Remove current user's vote on a video (idempotent)
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Vote removed

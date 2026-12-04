@@ -1,0 +1,7 @@
+{
+  "history.invalid_target": "Invalid history target type or identifier.",
+  "history.invalid_input": "Invalid history update parameters.",
+  "history.invalid_pagination": "Invalid pagination parameters.",
+  "history.rate_limited": "Too many history requests. Please try again later.",
+  "history.service_unavailable": "Browsing history service is temporarily unavailable."
+}

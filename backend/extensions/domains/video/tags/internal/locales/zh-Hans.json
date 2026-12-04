@@ -1,0 +1,9 @@
+{
+  "tags.invalid_input": "标签参数不合法。",
+  "tags.invalid_locale": "标签语言代码必须为合法的 BCP-47 格式。",
+  "tags.invalid_id": "标签编号必须为正整数。",
+  "tags.invalid_pagination": "分页参数不合法。",
+  "tags.duplicate_name": "已存在同名标签。",
+  "tags.not_found": "未找到该标签。",
+  "tags.service_unavailable": "标签服务暂不可用。"
+}

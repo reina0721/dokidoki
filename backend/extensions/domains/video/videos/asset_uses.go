@@ -6,6 +6,11 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 )
 
-func BindAssetInspection(connection dbconn.Connection) (reader media.Reader, err error) {
-	return persistence.AssetReader{Database: connection}, nil
+type AssetUseInputs struct {
+	Database dbconn.Connection
+	Out      media.SourceSink
+}
+
+func RegisterAssetUses(in AssetUseInputs) error {
+	return in.Out.AddSource(media.Source{ID: "videos", Reader: persistence.AssetReader{Database: in.Database}})
 }

@@ -13,23 +13,23 @@ func allowed(s telemetry.Sample) bool {
 			slices.Contains([]string{"ok", "completed", "degraded", "business_failure", "client_error", "server_error", "timeout", "canceled", "panic", "write_error", "encode_error"}, s.Outcome)
 	case "http.client":
 		return s.Operation == "request" && slices.Contains([]string{"success", "error", "canceled", "timeout", "server_error", "client_error"}, s.Outcome)
-	case "mongo.command":
+	case "database.command":
 		return slices.Contains([]string{"startup", "probe", "read", "write", "other", "commit", "abort", "transaction.read", "transaction.write", "transaction.other"}, s.Operation) &&
 			slices.Contains([]string{"ok", "error", "canceled", "timeout"}, s.Outcome)
-	case "mongo.pool":
+	case "database.pool":
 		return s.Operation == "checkout" && slices.Contains([]string{"ok", "error", "timeout", "closed"}, s.Outcome)
-	case "smtp.send":
+	case "mail.delivery":
 		return s.Operation == "send" && slices.Contains([]string{"ok", "error", "canceled", "timeout"}, s.Outcome)
 	case "dependency.gate":
 		return slices.Contains([]string{"limited", "open", "timeout", "failed", "ok", "canceled"}, s.Outcome)
 	case "admission.rate":
 		return slices.Contains([]string{"login", "register", "mail", "signing"}, s.Operation) && slices.Contains([]string{"allowed", "would_rate", "rate", "would_concurrency", "concurrency", "canceled"}, s.Outcome)
 	case "admission.origin":
-		return slices.Contains([]string{"login", "register", "mail", "signing", "credentials", "guarded", "secrets"}, s.Operation) && slices.Contains([]string{"trusted", "absent", "would_cross", "cross"}, s.Outcome)
-	case "bcrypt.work":
+		return slices.Contains([]string{"login", "register", "mail", "signing", "credentials", "guarded"}, s.Operation) && slices.Contains([]string{"trusted", "absent", "would_cross", "cross"}, s.Outcome)
+	case "password.work":
 		return slices.Contains([]string{"hash", "compare"}, s.Operation) && slices.Contains([]string{"ok", "mismatch", "error", "canceled", "timeout", "busy"}, s.Outcome)
-	case "video.detail":
-		return s.Operation == "public_base" && slices.Contains([]string{"hit", "join", "load", "bypass", "unversioned", "shadow_equal", "shadow_different", "shadow_dropped", "superseded", "wait_canceled", "oversize"}, s.Outcome)
+	case "read.cache":
+		return slices.Contains([]string{"hit", "join", "load", "bypass", "unversioned", "shadow_equal", "shadow_different", "shadow_dropped", "superseded", "wait_canceled", "oversize"}, s.Outcome)
 	case "storage.confirm":
 		return s.Operation == "admit" && slices.Contains([]string{"enqueued", "joined", "direct"}, s.Outcome) ||
 			s.Operation == "settle" && slices.Contains([]string{"ok", "error", "canceled", "timeout", "closed", "rejected"}, s.Outcome)

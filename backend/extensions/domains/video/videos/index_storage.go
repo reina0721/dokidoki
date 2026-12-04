@@ -2,7 +2,6 @@ package videos
 
 import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/publication"
 	persistence "github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/store/indexrepair"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
@@ -20,10 +19,14 @@ func BindInventory(in InventoryInputs) (out IndexInventory, err error) {
 type RestoreInputs struct {
 	Connection   dbconn.Connection
 	Transactions transaction.Transactor
-	Index        publication.Index
+	Index        persistence.SearchWriter
 }
 
 func BindRestorer(in RestoreInputs) (out IndexRestorer, err error) {
-	service := publication.Service{Writes: persistence.NewWriter(in.Connection, in.Transactions, nil, nil, nil, nil), Index: in.Index}
-	return indexrepair.Restore{Next: service}, nil
+	st := &persistence.VideoStore{
+		DB:    in.Connection,
+		Tx:    in.Transactions,
+		Index: in.Index,
+	}
+	return indexrepair.Restore{Next: st}, nil
 }

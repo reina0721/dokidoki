@@ -14,24 +14,40 @@ type Registration struct{ Database Source }
 
 func (Registration) NormalizeUsername(name string) string { return profile.NormalizeUsername(name) }
 
-// Seed writes the two profile documents on the transaction opened by registration.
+// Seed writes the initial profile and settings documents inside the registration transaction.
 func (s Registration) Seed(tx context.Context, uuid string, uid int64, username string, nickname *string, created int64) error {
 	db := dbconn.Database(s.Database)
 	session := mongo.SessionFromContext(tx)
 	if db == nil || session == nil || !session.TransactionRunning() || session.Client() != db.Client() {
 		return errors.New("profile initialization requires the registration transaction")
 	}
-	info := bson.M{"UUID": uuid, "uid": uid, "username": username, "label": bson.A{}, "userLinkedAccounts": bson.A{},
-		"_publicDetailRevision": int64(1), "isUpdatedAfterReview": true, "editDateTime": created, "createDateTime": created, "__v": 0}
+	info := bson.M{
+		"UUID":                  uuid,
+		"uid":                   uid,
+		"username":              username,
+		"_publicDetailRevision": int64(1),
+		"isUpdatedAfterReview":  true,
+		"editDateTime":          created,
+		"createDateTime":        created,
+	}
 	if nickname != nil {
 		info["userNickname"] = *nickname
 	}
 	if _, err := db.Collection("user-infos").InsertOne(tx, info); err != nil {
 		return err
 	}
-	_, err := db.Collection("user-settings").InsertOne(tx, bson.M{"UUID": uuid, "uid": uid,
-		"userPrivaryVisibilitiesSetting": bson.A{}, "userLinkedAccountsVisibilitiesSetting": bson.A{},
-		"editDateTime": created, "createDateTime": created, "__v": 0})
+	_, err := db.Collection("user-settings").InsertOne(tx, bson.M{
+		"UUID":           uuid,
+		"uid":            uid,
+		"locale":         "en",
+		"timezone":       "UTC",
+		"unitSystem":     "metric",
+		"reducedMotion":  false,
+		"themeType":      "system",
+		"privacy":        bson.M{},
+		"editDateTime":   created,
+		"createDateTime": created,
+	})
 	return err
 }
 

@@ -18,7 +18,7 @@ func TestProductReplacesAWSSecretsWithExternalVault(t *testing.T) {
 	if err := testcheckout.Copy(f.dir, filepath.Join(f.root, "tests/arch/testdata/secret-replacement")); err != nil {
 		t.Fatal(err)
 	}
-	consumer := filepath.Join(f.dir, "extensions/domains/site/stagingsecrets")
+	consumer := filepath.Join(f.dir, "extensions/domains/site/secrets")
 	hashes := func() map[string]string { return archiveHashes(t, consumer, func(string) bool { return true }) }
 	before := hashes()
 	native := filepath.Join(f.dir, "extensions/integrations/secretreader")

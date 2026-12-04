@@ -9,17 +9,6 @@
   },
   "units": [
     {
-      "id": "domains.tags.projections",
-      "register": "BindSnapshots",
-      "provides": [
-        {
-          "name": "tags.snapshot",
-          "version": "1.0.0",
-          "from": "result"
-        }
-      ]
-    },
-    {
       "id": "domains.tags.setup",
       "register": "RegisterSetup",
       "contributes": [
@@ -48,19 +37,16 @@
           "to": "in.Guard"
         },
         {
-          "name": "validation.dto",
+          "name": "webpolicy.responder",
           "range": "1.0",
-          "to": "in.Validation"
+          "to": "in.Responder"
         },
         {
-          "name": "patterncheck.classifier",
+          "name": "time.clock",
           "range": "1.0",
-          "to": "in.Patterns"
-        },
-        {
-          "name": "webpolicy.json",
-          "range": "1.0",
-          "to": "in.JSON"
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
         }
       ],
       "contributes": [
@@ -68,9 +54,9 @@
           "slot": "transport.http.routes",
           "major": 1,
           "ids": [
-            "POST /video/tag/create",
-            "GET /video/tag/search",
-            "POST /video/tag/get"
+            "GET /api/v1/tags",
+            "POST /api/v1/tags",
+            "GET /api/v1/tags/{tagId}"
           ],
           "to": "in.Routes"
         }
@@ -130,7 +116,12 @@
         {
           "name": "tags.repository",
           "version": "1.0.0",
-          "from": "result"
+          "from": "out.Repository"
+        },
+        {
+          "name": "tags.cards",
+          "version": "1.0.0",
+          "from": "out.Cards"
         }
       ],
       "load": "LoadSearch",

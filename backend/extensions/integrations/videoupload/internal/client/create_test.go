@@ -8,7 +8,30 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/videoupload/api"
 )
+
+func TestUploadRejectsMissingOrNonPositiveByteCount(t *testing.T) {
+	var calls atomic.Int32
+	provider := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer provider.Close()
+	adapter := New(Settings{Endpoint: provider.URL + "/tus", Token: "stream"}, provider.Client())
+	zero := int64(0)
+	neg := int64(-5)
+	for _, bc := range []*int64{nil, &zero, &neg} {
+		grant, err := adapter.Reserve(t.Context(), api.UploadRequest{ByteCount: bc})
+		if !errors.Is(err, ErrInvalidByteCount) || grant.Destination != "" {
+			t.Fatalf("expected ErrInvalidByteCount for %v, got grant=%+v err=%v", bc, grant, err)
+		}
+	}
+	if calls.Load() != 0 {
+		t.Fatalf("invalid byte counts must not hit upstream, got %d calls", calls.Load())
+	}
+}
 
 func TestUploadRequestContracts(t *testing.T) {
 	var calls atomic.Int32
@@ -17,14 +40,14 @@ func TestUploadRequestContracts(t *testing.T) {
 		if r.URL.Query().Get("account") != "local" || r.Method != "POST" || r.TLS == nil {
 			t.Error(r.Method, r.URL)
 		}
-		if r.Header.Get("Upload-Length") != "NaN" || r.Header.Get("Upload-Metadata") != "" || r.Header.Get("Tus-Resumable") != "1.0.0" || r.Header.Get("Authorization") != "Bearer stream" || r.ContentLength != 0 {
+		if r.Header.Get("Upload-Length") != "1024" || r.Header.Get("Upload-Metadata") != "" || r.Header.Get("Tus-Resumable") != "1.0.0" || r.Header.Get("Authorization") != "Bearer stream" || r.ContentLength != 0 {
 			t.Errorf("TUS headers %v, length %d", r.Header, r.ContentLength)
 		}
 		w.WriteHeader(http.StatusServiceUnavailable)
 	}))
 	defer provider.Close()
 	adapter := New(Settings{Endpoint: provider.URL + "/tus?account=local", Token: "stream"}, provider.Client())
-	if location, err := adapter.create(t.Context(), "NaN", ""); err == nil || location != "" {
+	if location, err := adapter.create(t.Context(), "1024", ""); err == nil || location != "" {
 		t.Fatal("accepted failed upstream response")
 	}
 	if calls.Load() != 1 {
@@ -44,7 +67,7 @@ func TestUploadConfigurationErrors(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			adapter := New(Settings{Endpoint: tc.endpoint, Token: tc.token}, nil)
-			if location, err := adapter.create(t.Context(), "NaN", ""); err == nil || err.Error() != tc.want || location != "" {
+			if location, err := adapter.create(t.Context(), "1024", ""); err == nil || err.Error() != tc.want || location != "" {
 				t.Errorf("error = %v, want %q", err, tc.want)
 			}
 		})
@@ -83,7 +106,7 @@ func TestSlowReservationSeesCancellation(t *testing.T) {
 			}
 			defer cancel()
 			done := make(chan error, 1)
-			go func() { _, err := adapter.create(ctx, "NaN", ""); done <- err }()
+			go func() { _, err := adapter.create(ctx, "1024", ""); done <- err }()
 			select {
 			case <-entered:
 			case <-time.After(time.Until(deadline)):

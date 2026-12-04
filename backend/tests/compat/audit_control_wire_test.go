@@ -117,3 +117,7 @@ func verifyLogControlLease(t *testing.T, site *fixtures.Server, operator, anonym
 		t.Fatal("the recorded lease expired before its one-second duration")
 	}
 }
+
+type wireFact struct {
+	Occurred time.Time `bson:"occurredAt"`
+}

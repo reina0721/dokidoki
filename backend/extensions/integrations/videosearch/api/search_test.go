@@ -29,9 +29,9 @@ func TestReaderUnconfiguredAndCancelled(t *testing.T) {
 	tr := new(counter)
 	client := &http.Client{Transport: tr}
 	for _, s := range []section{
-		{"ELASTICSEARCH_CLUSTER_HOST": "https://test.invalid", "ELASTICSEARCH_ADMIN_USERNAME": "name"},
-		{"ELASTICSEARCH_CLUSTER_HOST": "https://test.invalid", "ELASTICSEARCH_ADMIN_PASSWORD": "secret"},
-		{"ELASTICSEARCH_CLUSTER_HOST": "ftp://test.invalid, https://u:p@test.invalid/path, https://test.invalid?query=x", "ELASTICSEARCH_ADMIN_USERNAME": "name", "ELASTICSEARCH_ADMIN_PASSWORD": "secret"},
+		{"VIDEO_SEARCH_ENDPOINTS": "https://test.invalid", "VIDEO_SEARCH_SHARED_USER": "name"},
+		{"VIDEO_SEARCH_ENDPOINTS": "https://test.invalid", "VIDEO_SEARCH_SHARED_PASSWORD": "secret"},
+		{"VIDEO_SEARCH_ENDPOINTS": "ftp://test.invalid, https://u:p@test.invalid/path, https://test.invalid?query=x", "VIDEO_SEARCH_SHARED_USER": "name", "VIDEO_SEARCH_SHARED_PASSWORD": "secret"},
 	} {
 		cfg, err := videosearch.LoadAccess(t.Context(), s)
 		if err != nil {
@@ -49,7 +49,7 @@ func TestReaderUnconfiguredAndCancelled(t *testing.T) {
 	if tr.calls.Load() != 0 {
 		t.Fatal("unconfigured index performed HTTP")
 	}
-	cfg, err := videosearch.LoadAccess(t.Context(), section{"ELASTICSEARCH_CLUSTER_HOST": "https://test.invalid", "ELASTICSEARCH_ADMIN_USERNAME": "name", "ELASTICSEARCH_ADMIN_PASSWORD": "secret", "ELASTICSEARCH_VIDEO_INDEX": "configured"})
+	cfg, err := videosearch.LoadAccess(t.Context(), section{"VIDEO_SEARCH_ENDPOINTS": "https://test.invalid", "VIDEO_SEARCH_SHARED_USER": "name", "VIDEO_SEARCH_SHARED_PASSWORD": "secret", "VIDEO_SEARCH_TARGET": "configured"})
 	if err != nil {
 		t.Fatal(err)
 	}

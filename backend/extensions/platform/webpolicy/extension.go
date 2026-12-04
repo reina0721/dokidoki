@@ -13,7 +13,9 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/api"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/access"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/cors"
+	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/locale"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/recover"
+	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/responder"
 )
 
 type Settings = cors.Settings
@@ -26,9 +28,9 @@ func Register(cfg Settings, out transport.Layers, log *slog.Logger) error {
 type LayerInputs struct {
 	Settings      Settings
 	Layers        transport.Layers
+	ErrorHandlers transport.FallbackErrorHandlers
 	Logger        *slog.Logger
 	Observer      telemetry.Observer
-	Responses     api.ResponseObservation
 	RequestSource api.RequestSource
 }
 
@@ -43,13 +45,22 @@ func BindAdmission(in LayerInputs) error {
 		}
 	}
 	for _, l := range []transport.Layer{
-		{ID: "access-log", Order: 10, Wrap: access.Observe(in.Logger, in.Observer, in.Responses)},
+		{ID: "access-log", Order: 10, Wrap: access.Observe(in.Logger, in.Observer)},
 		{ID: "recovery", Order: 20, Wrap: recover.Recover(in.Logger)},
 		{ID: "cors", Order: 30, Wrap: cors.CORS(in.Settings)},
+		{ID: "locale", Order: 35, Wrap: locale.Middleware()},
 		{ID: "head", Order: 40, Wrap: middleware.GetHead},
 		{ID: "request-timeout", Order: 50, Wrap: wrap},
 	} {
 		if err := in.Layers.AddLayer(l); err != nil {
+			return err
+		}
+	}
+	if in.ErrorHandlers != nil {
+		if err := in.ErrorHandlers.AddErrorHandler(transport.FallbackErrorHandler{
+			ID:     "webpolicy-json-errors",
+			Handle: responder.FallbackError,
+		}); err != nil {
 			return err
 		}
 	}

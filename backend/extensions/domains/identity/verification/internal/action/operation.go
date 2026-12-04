@@ -2,21 +2,18 @@ package action
 
 import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/maillocale"
 )
 
 type Input struct {
-	Language     maillocale.Choice
-	UUID         string
-	Token        string
-	Email        string
-	Purpose      string
-	Locale       string
-	Template     *string
-	OTP          string
-	OTPAuth      string
-	PasswordHash string
-	Code         string
+	Locales  []string
+	UUID     string
+	Token    string
+	Email    string
+	Purpose  string
+	OTP      string
+	OTPAuth  string
+	Password string
+	Code     string
 }
 
 type FactorCode uint8
@@ -57,6 +54,7 @@ type MethodData struct {
 	Backup                      []string
 	Recovery, Email, EmailLower string
 }
+
 type Factor struct {
 	Code         FactorCode
 	Disposition  fault.Kind
@@ -97,6 +95,8 @@ type Delivery struct {
 	Disposition                    fault.Kind
 	Cause                          error
 	Cooling, MaxSends, MaxAttempts bool
+	CooldownSeconds                int
+	TTLSeconds                     int
 }
 
 func (r Delivery) Applied() bool { return r.Code == Sent }

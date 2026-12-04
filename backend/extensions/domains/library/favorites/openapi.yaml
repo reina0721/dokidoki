@@ -1,0 +1,66 @@
+paths:
+  /api/v1/me/favorites:
+    get:
+      tags: [favorites]
+      summary: List current user's favorite folders
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [createdAt, updatedAt, favoriteId] }
+        - name: order
+          in: query
+          schema: { type: string, enum: [asc, desc] }
+      responses:
+        "200":
+          description: Paginated favorite folders
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [favorites]
+      summary: Create a favorite folder
+      responses:
+        "201":
+          description: Favorite folder created
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/favorites/{favoriteId}:
+    patch:
+      tags: [favorites]
+      summary: Update a favorite folder
+      parameters:
+        - name: favoriteId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Favorite folder updated
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [favorites]
+      summary: Delete a favorite folder
+      parameters:
+        - name: favoriteId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "204":
+          description: Favorite folder deleted
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"

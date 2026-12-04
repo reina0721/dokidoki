@@ -29,14 +29,14 @@ type Streams struct {
 // The historical protocol reveals the media identity only to the browser after
 // upload. Location and client metadata are never treated as proof of ownership.
 func (s Streams) ReserveFor(ctx context.Context, owner int64, request Request) (string, error) {
-	id, err := entropy.UUIDv4(s.Random)
+	if request.ByteCount == nil || *request.ByteCount <= 0 {
+		return "", api.ErrInvalidByteCount
+	}
+	id, err := entropy.UUIDv7(s.Random)
 	if err != nil {
 		return "", err
 	}
-	r := api.Reservation{ID: id, Owner: strconv.FormatInt(owner, 10), Purpose: "video-stream", Created: clock.Now(s.Clock)}
-	if request.ByteCount != nil && *request.ByteCount >= 0 {
-		r.DeclaredBytes = request.ByteCount
-	}
+	r := api.Reservation{ID: id, Owner: strconv.FormatInt(owner, 10), Purpose: "video-stream", Created: clock.Now(s.Clock), DeclaredBytes: request.ByteCount}
 	if err := s.Journal.Reserve(ctx, r); err != nil {
 		return "", err
 	}

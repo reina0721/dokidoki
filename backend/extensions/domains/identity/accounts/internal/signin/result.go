@@ -2,7 +2,7 @@
 package signin
 
 type Input struct {
-	Email, PasswordHash, OTP, Code string `json:"-"`
+	Email, Password, OTP, Code, UserAgent string `json:"-"`
 }
 
 type Decision uint8
@@ -11,6 +11,7 @@ const (
 	Unknown Decision = iota
 	Authenticated
 	InvalidInput
+	PasswordTooLong
 	OriginDenied
 	CapacityDenied
 	AccountMissing
@@ -23,6 +24,7 @@ const (
 	EmailCodeRequired
 	EmailCodeMalformed
 	EmailProofFailed
+	SessionCreateFailed
 )
 
 type Result struct {
@@ -32,6 +34,8 @@ type Result struct {
 	PasswordHint *string `json:"-"`
 	Factor       string
 	UID          *int64
-	UUID         string
-	Token, Hint  string `json:"-"`
+	AccountID    string
+	SessionID    string
+	Token        string `json:"-"`
+	ExpiresAt    int64
 }

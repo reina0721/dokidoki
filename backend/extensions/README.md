@@ -6,14 +6,14 @@
 
 单元声明只使用一个具名输入根和一个具名输出根，按实际需要省略任一侧，注册函数末尾返回 `error`。接收贡献的单元声明 `factory`、`method`、`identity` 以及可选 `ownedMethod`，注册时仅交付构造结果或生命周期回调。实际客户端连接、监听与任务启动属于宿主生命周期。同一 Go 类型可以承担两种业务能力；在消费测试中分别送入可辨认的值并检查最终去向，能发现作者显式互换两个合法字段的错误。[双向跨格式与反序消费测试](../tools/extcatalog/named_wiring_test.go) · [生产具名守卫](../tests/arch/named_production_test.go)
 
-每个叶目录持有自己的 `extension.json` 和注册代码。从[问候路由声明](domains/site/greeting/extension.json)、[注册函数](domains/site/greeting/extension.go)和[实际处理函数](domains/site/greeting/internal/http.go)开始。声明写明稳定 ID、端口版本、必需能力和贡献槽。提供者可在自己的 `api/` 发布输出类型，也可直接提供标准库类型（如遥测的 `*slog.Logger`），消费方在本叶构造器声明所需的窄接口。生成的发行包导入双方并校验赋值，叶之间直接导入其他叶的包（含 `api/`）会触发守卫。私有实现放在各叶的 `internal/`。[提供者示例](internal/dbconn/connection.go) · [生成绑定](catalog/serverfull/catalog_gen.go) · [导入守卫](../tests/arch/imports_test.go)
+每个叶目录持有自己的 `extension.json` 和注册代码。从[机密读取路由声明](domains/site/secrets/extension.json)、[注册函数](domains/site/secrets/extension.go)和[实际处理函数](domains/site/secrets/internal/httpapi/handler.go)开始。声明写明稳定 ID、端口版本、必需能力和贡献槽。提供者可在自己的 `api/` 发布输出类型，也可直接提供标准库类型（如遥测的 `*slog.Logger`），消费方在本叶构造器声明所需的窄接口。生成的发行包导入双方并校验赋值，叶之间直接导入其他叶的包（含 `api/`）会触发守卫。私有实现放在各叶的 `internal/`。[提供者示例](internal/dbconn/connection.go) · [生成绑定](catalog/serverfull/catalog_gen.go) · [导入守卫](../tests/arch/imports_test.go)
 
 | 新增内容 | 落位和活模板 |
 |---|---|
 | 宿主资源、传输或配置源 | `system/<名称>/`，参照 [HTTP](system/http/extension.go)、[配置源](system/config/extension.go) |
 | 跨业务策略 | `platform/<名称>/`，参照[会话守卫](platform/sessionguard/extension.go) |
 | 可复用的文本或 HTML | 将布局、译文和加载函数放在资源所属叶。资源单元向 `expression.resources@1` 贡献唯一 ID；消费单元按需取得 `expression.renderer@1`，在初始化后用该 ID 取得视图。[verification 的资源](domains/identity/verification/internal/mailcopy/embed.go) · [跨叶协议](../contracts/expression/expression.go) |
-| 业务用例与路由 | `domains/<identity、community、library、video 或 site>/<名称>/`，参照[轻量问候](domains/site/greeting/extension.go)或[视频](domains/video/videos/extension.go) |
+| 业务用例与路由 | `domains/<identity、community、library、video 或 site>/<名称>/`，参照[轻量机密读取](domains/site/secrets/extension.go)或[视频](domains/video/videos/extension.go) |
 | 外部服务适配 | `integrations/<名称>/`，参照[图片签名](integrations/imageupload/extension.go) |
 
 将所需单元加入目标发行的 [profile.json](catalog/serverfull/profile.json)。从仓库根运行下列命令，对其他发行替换 profile 名。全量验证使用 `DOKIDOKI_TEST_MONGODB_URI` 指定的专用可写副本集。
@@ -32,12 +32,12 @@
 
 `datamaintain` 接收域提供的 `maintenance.inspect@1`、`maintenance.repair@1` 与 `maintenance.retention@1` 动作。域的私有适配持有检查条件、集合和序列规则。命令通过所选账本运行器按批调用修复动作，保留 owner 的进度。HTTP 与 minimal 的构建闭包独立于维护执行器。[维护发行](catalog/datamaintain/profile.json) · [命令与权限](../../docs/architecture-upgrade/foundation-review/evidence/13-maintenance.md)
 
-业务时间、可取消等待和安全随机分别按实际用途注入。业务域决定何时取样、输出格式和故障后的事务行为。`system.primitives.clock` 提供 `time.clock@1` 与 `time.wait@1`，`system.primitives.random` 提供 `random.strings@1` 与 `random.bytes@1`。域的私有存储适配持有取号及历史计数器规则。需要沿用 12 字节历史键时，由域按原参数序调用 `naturalkey.Digest12`，在存储适配内转换为本地键型。宿主、HTTP deadline 和 TLS 使用真实的系统截止时间。[系统原语](system/primitives/extension.json) · [事务内 UID 取号](domains/identity/accounts/internal/store/account.go) · [历史摘要](../contracts/infra/naturalkey/digest.go) · [完整发行消费表](catalog/serverfull/catalog_test.go)
+业务时间、可取消等待和安全随机分别按实际用途注入。业务域决定何时取样、输出格式和故障后的事务行为。`system.primitives.clock` 提供 `time.clock@1` 与 `time.wait@1`，`system.primitives.random` 提供 `random.strings@1` 与 `random.bytes@1`。域的私有存储适配持有取号及索引规则，内部主键统一采用纯标准库 RFC 9562 UUIDv7（`contracts/infra/entropy`）。宿主、HTTP deadline 和 TLS 使用真实的系统截止时间。[系统原语](system/primitives/extension.json) · [事务内 UID 取号](domains/identity/accounts/internal/store/account.go) · [UUIDv7 原语](../contracts/infra/entropy/uuidv7.go) · [完整发行消费表](catalog/serverfull/catalog_test.go)
 
 高风险用例在业务裁决处显式消费可选 `audit.recorder@1`，普通扩展无需接线。动作和引用种类在 owner 代码中声明为字面量。只在身份已经证明时填写操作者，持久适配器通过生成选集注入平台。部署的保留天数、检索角色、补投文件及运维调级入口见[审计策略与启用](../../docs/architecture-upgrade/foundation-review/evidence/09-audit-policy.md)。
 
 同一视图以语言、词条和模板名选择输出。各资源 ID 的词条可以同名。将每次调用的参数传入 `View.Render`，静态译文字段与参数分别声明。平台在每个实例的 Init 中加载所选资源，编译并校验所有布局和词条。邮件主题可预先计算，HTML 在使用验证码时按上下文转义。[平台接收者](platform/expression/extension.json) · [编译与渲染](../contracts/expression/compile.go)
 
-上传站点通过 `assets.video-stream@1` 预约视频直传，由资产用例向 `media.resumable-upload@1` 申请地址。头像、视频封面和动态分组封面分别消费 assets.avatar、assets.video-cover、assets.group-cover，资产用例先分配并持久化稳定对象名与到期时间，再经 media.image-upload 签发。选择自有提供方时，可用独立测试中的三种图片签发、TUS、搜索、审核和修复任务验证完整消费链。[视频注册](domains/video/videos/transfer.go) · [可替换适配验收](../tests/arch/media_replacement_test.go)
+上传站点通过 `assets.video-stream@2` 预约视频直传，由资产用例向 `media.resumable-upload@1` 申请地址。头像、视频封面和动态分组封面分别消费 assets.avatar、assets.video-cover、assets.group-cover，资产用例先分配并持久化稳定对象名与到期时间，再经 media.image-upload 签发。选择自有提供方时，可用独立测试中的三种图片签发、TUS、搜索、审核和修复任务验证完整消费链。[视频注册](domains/video/videos/extension.go) · [可替换适配验收](../tests/arch/media_replacement_test.go)
 
 持久化叶在原根包通过具名注册接收 `database.connection`，将引用传给本叶私有仓储。本叶的 `database.setup` 准备以候选连接创建原有约束，返回后候选访问失效。业务结果、投影及审核继续通过领域端口传递。替换整个叶或其存储时，移除未选择的注册及其私有实现，使用常规 `go build` 验证剩余选集。[连接边界](internal/dbconn/connection.go) · [身份存储替换](../tests/arch/identity_storage_replacement_test.go)

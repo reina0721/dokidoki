@@ -1,46 +1,54 @@
 package relationships
 
 import (
-	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
+	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/api"
+	storage "github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/internal/maintenance"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 )
+
+type AccountDirectory = store.AccountDirectory
+type ProfileCards = store.ProfileCards
+type Privacy = store.Privacy
 
 type ReadOutputs struct {
 	Following   api.Following
 	FeedAuthors api.FeedAuthors
 }
 
-func BindRead(db dbconn.Connection) (result ReadOutputs, bindErr error) {
-	following, authors := store.NewRead(db)
-	return ReadOutputs{
-		Following:   struct{ api.Following }{following},
-		FeedAuthors: struct{ api.FeedAuthors }{authors},
+func BindRead(db dbconn.Connection) (result ReadOutputs, err error) {
+	s := &store.Store{DB: db}
+	return ReadOutputs{Following: s, FeedAuthors: s}, nil
+}
+
+type StoreInputs struct {
+	Connection dbconn.Connection
+	Accounts   AccountDirectory
+	Profiles   ProfileCards
+	Privacy    Privacy
+}
+
+func BindStore(in StoreInputs) (result api.Store, err error) {
+	return &store.Store{
+		DB:       in.Connection,
+		Accounts: in.Accounts,
+		Profiles: in.Profiles,
+		Privacy:  in.Privacy,
 	}, nil
 }
 
-type ChangesInputs struct {
-	Connection   dbconn.Connection
-	Transactions transaction.Transactor
-	Accounts     store.Accounts
-	SessionLock  store.SessionLock
-	Admission    admission.Policy
-	Clock        clock.Source
+type SetupInputs struct{ Setups dbconn.Preparations }
+
+func RegisterSetup(in SetupInputs) error {
+	return in.Setups.AddSetup(store.Preparation())
 }
 
-func BindChanges(in ChangesInputs) (repo Changes, err error) {
-	return store.NewChanges(in.Connection, in.Transactions, in.Accounts, in.SessionLock, in.Admission, in.Clock), nil
-}
-
-type PagesInputs struct {
+type InspectionInputs struct {
 	Connection dbconn.Connection
-	Accounts   store.Accounts
-	Privacy    store.Privacy
+	Out        port.InspectionSink
 }
 
-func BindPages(in PagesInputs) (repo Pages, err error) {
-	return store.NewPages(in.Connection, in.Accounts, in.Privacy), nil
+func RegisterIndexInspections(in InspectionInputs) error {
+	return in.Out.AddInspection(storage.Inspection(in.Connection))
 }

@@ -140,9 +140,17 @@ func TestJoinedProjectionUsesItsBoundConnection(t *testing.T) {
 	root := projectRoot(t)
 	const owner = "extensions/domains/community/feed"
 	graph := readGateInventory(t, root)
-	unit, ok := graph.units["domains.feed.read"]
-	if !ok || len(unit.Requires) != 1 || !bindsProjection(t, root, owner, unit.Register, unit.Requires[0].To) {
-		t.Fatal("feed reader must use the registered connection")
+	if _, legacyExists := graph.units["domains.feed.read"]; legacyExists {
+		t.Fatal("domains.feed.read must be retired now that feed is a pure DB-free orchestration leaf")
+	}
+	if httpUnit, ok := graph.units["domains.feed.http"]; !ok {
+		t.Fatal("domains.feed.http missing")
+	} else {
+		for _, need := range httpUnit.Requires {
+			if need.Name == "database.connection" {
+				t.Fatal("domains.feed.http must not require database.connection")
+			}
+		}
 	}
 	for _, tc := range []struct {
 		body string

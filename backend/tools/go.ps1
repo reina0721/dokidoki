@@ -93,12 +93,24 @@ try {
         & (Get-TaskExecutable) --temp-dir .cache/task $args[1]
     } else {
         $go = if ($env:GO) { $env:GO } else { 'go' }
-        if ($args.Count -gt 0 -and $args[0] -ne 'version') { Initialize-Checkout $args }
-        if ($args -contains './tools/extcatalog' -and $args -contains 'run') {
-            $catalogArgs = @($args)
+        $fast = $false
+        $goArgs = @($args)
+        if ($goArgs.Count -gt 0 -and $goArgs[0] -eq '-Fast') {
+            $fast = $true
+            if ($goArgs.Count -gt 1) { $goArgs = @($goArgs[1..($goArgs.Count - 1)]) } else { $goArgs = @() }
+        }
+        if ($goArgs.Count -gt 0 -and $goArgs[0] -ne 'version') {
+            if ($fast) {
+                if (-not [IO.File]::Exists((Join-Path $cache 'go.work'))) { Initialize-Checkout @('env') }
+            } else {
+                Initialize-Checkout $goArgs
+            }
+        }
+        if ($goArgs -contains './tools/extcatalog' -and $goArgs -contains 'run') {
+            $catalogArgs = @($goArgs)
             $targetOS, $targetArch = $env:GOOS, $env:GOARCH
-            if ($targetOS -and !($args -match '^-goos(=|$)') -and $args -notcontains 'template') { $catalogArgs += @('-goos',$targetOS) }
-            if ($targetArch -and !($args -match '^-goarch(=|$)') -and $args -notcontains 'template') { $catalogArgs += @('-goarch',$targetArch) }
+            if ($targetOS -and !($goArgs -match '^-goos(=|$)') -and $goArgs -notcontains 'template') { $catalogArgs += @('-goos',$targetOS) }
+            if ($targetArch -and !($goArgs -match '^-goarch(=|$)') -and $goArgs -notcontains 'template') { $catalogArgs += @('-goarch',$targetArch) }
             try {
                 $env:GOOS = $null
                 $env:GOARCH = $null
@@ -107,7 +119,7 @@ try {
                 $env:GOOS = $targetOS
                 $env:GOARCH = $targetArch
             }
-        } else { & $go @args }
+        } else { & $go @goArgs }
     }
     $code = $LASTEXITCODE
 } finally {

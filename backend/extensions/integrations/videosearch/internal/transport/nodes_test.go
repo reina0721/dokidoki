@@ -70,7 +70,7 @@ func TestEachNodeReceivesItsOwnEightSecondBudget(t *testing.T) {
 			}
 			return
 		}
-		fmt.Fprint(w, `{"hits":{"hits":[{"_source":{"kvid":9}}]}}`)
+		fmt.Fprint(w, `{"hits":{"hits":[{"_source":{"videoId":9}}]}}`)
 	})
 	a := httptest.NewTLSServer(serve)
 	defer a.Close()

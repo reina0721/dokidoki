@@ -21,7 +21,7 @@ func (s *Sender) reserve(ctx context.Context, in api.EmailReservationInput, coun
 }
 
 func (s *Sender) send(ctx context.Context, to string, mail api.Email) (string, error) {
-	result, err := s.Mailer.Deliver(ctx, api.Message{Recipient: to, Subject: mail.Subject, HTML: mail.HTML})
+	result, err := s.Mailer.Deliver(ctx, api.Message{Recipient: to, Subject: mail.Subject, Text: mail.Text, HTML: mail.HTML})
 	if err == nil {
 		return "accepted", nil
 	}

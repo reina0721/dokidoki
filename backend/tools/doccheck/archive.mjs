@@ -2,6 +2,7 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 
 export const evidenceRevision = 'e82dc0a549695549b03bd27789f343b90a937462';
+export const preModernRevision = '45c76241f0177eda8b4f11188ed013069b571d7b';
 
 export function historicalDocument(name) {
   const base = 'docs/architecture-upgrade/';
@@ -9,6 +10,15 @@ export function historicalDocument(name) {
     name.startsWith(base + '01-current-state/') && name !== base + '01-current-state/routes-and-setups.md' ||
     name === base + '05-tech-stack/evaluation-matrix.md' || name === base + '06-migration-and-acceptance/phased-roadmap.md' ||
     name === 'docs/architecture-upgrade-plan.md' || name === 'docs/wheel-replace-plan.md';
+}
+
+export function preModernDocument(name) {
+  const base = 'docs/architecture-upgrade/';
+  return name === 'docs/distill-spec.md' ||
+    name === base + '01-current-state/routes-and-setups.md' ||
+    name.startsWith(base + '02-kernel-and-contexts/') ||
+    name.startsWith(base + '03-extension-ecosystem/') ||
+    name === base + '05-tech-stack/minimal-custom-scope.md';
 }
 
 // All lookups share the same Git tree. New and edited pages keep checking the working tree.

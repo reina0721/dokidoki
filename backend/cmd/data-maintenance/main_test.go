@@ -7,5 +7,5 @@ import (
 )
 
 func TestInvalidSelectedConfigurationExitsBeforeStarting(t *testing.T) {
-	testcheckout.RejectCommandConfig(t, main, "datamaintain", "MONGO_MAINTENANCE_MODE")
+	testcheckout.RejectCommandConfig(t, main, "datamaintain", "MAINTENANCE_MODE")
 }

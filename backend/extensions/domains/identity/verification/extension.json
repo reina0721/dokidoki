@@ -140,14 +140,8 @@
     },
     {
       "unitSink": "in.Units",
-      "settings": "in.Settings",
-      "loadMode": "section",
       "id": "domains.verification.mail",
       "register": "BindMailSender",
-      "load": "LoadMail",
-      "config": [
-        "VERIFICATION_MAIL_EXPIRY_COPY"
-      ],
       "requires": [
         {
           "name": "verification.committed-delivery",
@@ -205,13 +199,13 @@
           "range": "1.0"
         },
         {
-          "to": "in.JSON",
-          "name": "webpolicy.json",
+          "to": "in.Guard",
+          "name": "sessionguard.decisions",
           "range": "1.0"
         },
         {
-          "to": "in.Cookies",
-          "name": "sessionguard.cookies",
+          "to": "in.Responder",
+          "name": "webpolicy.responder",
           "range": "1.0"
         },
         {
@@ -249,15 +243,15 @@
           "slot": "transport.http.routes",
           "major": 1,
           "ids": [
-            "GET /user/checkUserHave2FAByEmail",
-            "GET /user/checkUserHave2FAByUUID",
-            "POST /user/createTotpAuthenticator",
-            "POST /user/createEmailAuthenticator",
-            "POST /user/confirmUserTotpAuthenticator",
-            "DELETE /user/deleteTotpAuthenticatorByTotpVerificationCodeController",
-            "DELETE /user/deleteUserEmailAuthenticator",
-            "POST /user/sendGeneral2FAEmailVerificationCode",
-            "POST /user/sendGeneralEmailVerificationCode"
+            "GET /api/v1/auth/2fa/status",
+            "GET /api/v1/me/2fa",
+            "POST /api/v1/me/2fa/totp",
+            "POST /api/v1/me/2fa/totp/confirm",
+            "POST /api/v1/me/2fa/totp/disable",
+            "POST /api/v1/me/2fa/email",
+            "POST /api/v1/me/2fa/email/disable",
+            "POST /api/v1/verification/email-codes",
+            "POST /api/v1/me/2fa/email-codes"
           ]
         }
       ]

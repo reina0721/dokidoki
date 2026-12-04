@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
@@ -18,7 +19,10 @@ func EnsureIndex(indexes Indexes) func(context.Context, *mongo.Database) error {
 		if readIndexes, ok := indexes.(interface {
 			EnsureReadIndex(context.Context, *mongo.Collection, ...string) error
 		}); ok {
-			return readIndexes.EnsureReadIndex(ctx, folders, "creator")
+			if err := readIndexes.EnsureReadIndex(ctx, folders, "creator"); err != nil {
+				return err
+			}
+			return readIndexes.EnsureReadIndex(ctx, folders, "ownerAccountId", "createdAt")
 		}
 		return nil
 	}

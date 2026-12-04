@@ -12,7 +12,10 @@ type Indexes interface {
 
 func EnsureBlockIndexes(ctx context.Context, db *mongo.Database, indexes Indexes) error {
 	coll := db.Collection("blocklists")
-	if err := indexes.EnsureIndexes(ctx, coll, false, []string{"createDateTime"}, []string{"operatorUUID", "type", "value"}); err != nil {
+	if err := indexes.EnsureIndexes(ctx, coll, true, []string{"ruleId"}, []string{"operatorUUID", "type", "value"}); err != nil {
+		return err
+	}
+	if err := indexes.EnsureIndexes(ctx, coll, false, []string{"createDateTime"}); err != nil {
 		return err
 	}
 	if read, ok := indexes.(interface {

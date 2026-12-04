@@ -11,7 +11,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/action"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/proof"
-	"golang.org/x/crypto/bcrypt"
 )
 
 func factorRecoveryCodes(ctx context.Context, random entropy.Generator) (*action.MethodData, []string, string, error) {
@@ -23,7 +22,7 @@ func factorRecoveryCodes(ctx context.Context, random entropy.Generator) (*action
 	if err != nil {
 		return nil, nil, "", err
 	}
-	recoveryHash, err := bcrypt.GenerateFromPassword([]byte(recovery), 8)
+	recoveryHash, err := proof.HashSaltedCode(recovery)
 	if err != nil {
 		return nil, nil, "", err
 	}
@@ -41,16 +40,17 @@ func factorRecoveryCodes(ctx context.Context, random entropy.Generator) (*action
 		if seen[code] {
 			continue
 		}
-		hash, err := bcrypt.GenerateFromPassword([]byte(code), 8)
+		hash, err := proof.HashSaltedCode(code)
 		if err != nil {
 			return nil, nil, "", err
 		}
 		seen[code] = true
-		hashes = append(hashes, string(hash))
+		hashes = append(hashes, hash)
 		result.Backup = append(result.Backup, code)
 	}
-	return result, hashes, string(recoveryHash), nil
+	return result, hashes, recoveryHash, nil
 }
+
 func (s *Actions) DeleteFactor(ctx context.Context, in action.Input, isTOTP bool) (resp action.Factor) {
 	outcome := fault.NoFailure
 	var cause error
@@ -67,7 +67,7 @@ func (s *Actions) DeleteFactor(ctx context.Context, in action.Input, isTOTP bool
 		code = in.OTP
 	}
 	fail := func(code action.FactorCode) action.Factor { return action.Factor{Code: code} }
-	if in.PasswordHash == "" || code == "" {
+	if in.Password == "" || code == "" {
 		outcome = fault.Rejected
 		return fail(action.DisableInvalid)
 	}
@@ -91,14 +91,13 @@ func (s *Actions) DeleteFactor(ctx context.Context, in action.Input, isTOTP bool
 		outcome = fault.Rejected
 		return fail(action.FactorMismatch)
 	}
-	if s.Passwords != nil {
-		err = s.Passwords.Compare(ctx, a.Password, in.PasswordHash)
-	} else {
-		// Legacy direct construction uses the pre-existing account hash check.
-		err = bcrypt.CompareHashAndPassword([]byte(a.Password), []byte(in.PasswordHash))
+	if s.Passwords == nil {
+		cause = errors.New("password verifier unavailable")
+		outcome = fault.Dependency
+		return fail(action.PasswordMismatch)
 	}
-	if err != nil {
-		if errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
+	if err = s.Passwords.Compare(ctx, a.Password, in.Password); err != nil {
+		if fault.Classify(err) == fault.Rejected {
 			outcome = fault.Rejected
 		} else {
 			cause = err

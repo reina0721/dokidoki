@@ -21,7 +21,7 @@ func TestHostDrainsTheLastConsumerSpanBeforeReleasingTheCollector(t *testing.T) 
 	var received atomic.Int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var spans []model.SpanModel
-		if json.NewDecoder(r.Body).Decode(&spans) != nil || len(spans) != 1 || spans[0].Name != "smtp.send" {
+		if json.NewDecoder(r.Body).Decode(&spans) != nil || len(spans) != 1 || spans[0].Name != "mail.delivery" {
 			t.Error("collector did not receive the final consumer span")
 		}
 		received.Add(int64(len(spans)))

@@ -10,7 +10,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/expression"
 )
 
-//go:embed locales/*.json verification.html
+//go:embed locales/*.json verification.html verification.txt
 var assets embed.FS
 
 type message struct {
@@ -35,7 +35,7 @@ type languagePack struct {
 
 const ResourceID = "verification.mail"
 
-var locales = [...]string{"en", "zh-Hans-CN", "zh-Hant-TW", "ja", "ko", "vi", "id", "fr", "yue"}
+var supportedLocales = [...]string{"en", "zh-Hans", "zh-Hant", "ja", "ko", "vi", "id", "fr", "yue"}
 
 var scenarios = [...]string{
 	"SendRegistrationVerificationCode",
@@ -49,30 +49,31 @@ var scenarios = [...]string{
 }
 
 // Resource carries only the loader during binding. Verification owns the
-// layout, translations, required scenarios, and their mapping to template fields.
+// HTML/plain-text layouts, translations, required scenarios, and field mappings.
 func Resource() expression.Resource {
 	return expression.Resource{ID: ResourceID, Load: func() (expression.Definition, error) { return definition(assets) }}
 }
 
 func definition(files fs.FS) (expression.Definition, error) {
-	layout, err := fs.ReadFile(files, "verification.html")
+	htmlLayout, err := fs.ReadFile(files, "verification.html")
 	if err != nil {
 		return expression.Definition{}, err
 	}
-	// Both versions use the same HTML layout. The locale pack controls the
-	// position of the quantity and its translated units within the sentence.
-	const originalNotice = `{{define "notice"}}{{.Notice}}{{end}}`
+	textLayout, err := fs.ReadFile(files, "verification.txt")
+	if err != nil {
+		return expression.Definition{}, err
+	}
 	const expiryNotice = `{{define "notice"}}{{.ExpiryPrefix}}{{.TTLCount}}{{.Separator}}{{if eq .TTLUnit "minute"}}{{.Minute}}{{else if eq .TTLUnit "second"}}{{.Second}}{{else}}{{.Millisecond}}{{end}}{{if .TTLPlural}}{{.PluralSuffix}}{{end}}{{.ExpirySuffix}}{{end}}`
 	d := expression.Definition{
 		Programs: map[string]expression.Source{
 			"subject": {Body: "DokiDoki · {{.Subject}}", Static: true},
-			"html":    {Body: string(layout) + originalNotice, HTML: true},
-			"html-v2": {Body: string(layout) + expiryNotice, HTML: true},
+			"html":    {Body: string(htmlLayout) + expiryNotice, HTML: true},
+			"text":    {Body: string(textLayout) + expiryNotice, HTML: false},
 		},
 		Parameters: []string{"Code", "TTLCount", "TTLUnit", "TTLPlural"},
-		Messages:   make(map[expression.Key]map[string]string, len(locales)*len(scenarios)),
+		Messages:   make(map[expression.Key]map[string]string, len(supportedLocales)*len(scenarios)),
 	}
-	for _, locale := range locales {
+	for _, locale := range supportedLocales {
 		data, err := fs.ReadFile(files, "locales/"+locale+".json")
 		if err != nil {
 			return expression.Definition{}, err
@@ -80,9 +81,6 @@ func definition(files fs.FS) (expression.Definition, error) {
 		var pack languagePack
 		if err := json.Unmarshal(data, &pack); err != nil {
 			return expression.Definition{}, fmt.Errorf("invalid catalog for verification locale %s", locale)
-		}
-		if pack.Notice == "" {
-			return expression.Definition{}, fmt.Errorf("locale %s has no verification notice", locale)
 		}
 		v2 := pack.ExpiryV2
 		before, after, found := strings.Cut(v2.Notice, "{duration}")
@@ -96,7 +94,7 @@ func definition(files fs.FS) (expression.Definition, error) {
 				return expression.Definition{}, fmt.Errorf("locale %s lacks verification copy for %s", locale, scenario)
 			}
 			d.Messages[expression.Key{Locale: locale, Name: scenario}] = map[string]string{
-				"Locale": locale, "Subject": msg.Subject, "Instruction": msg.Instruction, "Notice": pack.Notice,
+				"Locale": locale, "Subject": msg.Subject, "Instruction": msg.Instruction,
 				"ExpiryPrefix": before, "ExpirySuffix": after, "Minute": v2.Minute, "Second": v2.Second,
 				"Millisecond": v2.Millisecond, "Separator": *v2.Separator, "PluralSuffix": *v2.PluralSuffix,
 			}

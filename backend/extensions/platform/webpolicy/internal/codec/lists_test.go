@@ -4,61 +4,66 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/responder"
 )
 
-type listWriter struct{}
-
-func (listWriter) Write(w http.ResponseWriter, v any) { Write(w, v) }
-func TestFullListBudgetBoundsQueryAndEncodeIncludingCanceledAndLateFailedRows(t *testing.T) {
-	l := NewLists(listWriter{}, ListSettings{Active: 1, Waiting: 1})
+func TestRunBoundedGuardsConcurrencyAndReleasesSlots(t *testing.T) {
+	l := NewLists(ListSettings{Active: 1, Waiting: 1})
+	resp := responder.New()
 	begin, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
-	req := httptest.NewRequest("GET", "/", nil)
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	go func() {
 		defer close(done)
-		l.WriteList(httptest.NewRecorder(), req, func() any { close(begin); <-release; return "ok" }, "busy")
+		l.RunBounded(httptest.NewRecorder(), req, resp, func() { close(begin); <-release })
 	}()
 	<-begin
+
 	ctx, cancel := context.WithCancel(t.Context())
 	queued := make(chan struct{})
-	w := httptest.NewRecorder()
+	wQueued := httptest.NewRecorder()
 	go func() {
 		defer close(queued)
-		l.WriteList(w, req.WithContext(ctx), func() any { t.Error("canceled query ran"); return nil }, "busy")
+		l.RunBounded(wQueued, req.WithContext(ctx), resp, func() { t.Error("canceled handler ran") })
 	}()
 	deadline := time.Now().Add(time.Second)
 	for len(l.waiting) != 1 && time.Now().Before(deadline) {
 		time.Sleep(time.Millisecond)
 	}
+
 	full := httptest.NewRecorder()
-	l.WriteList(full, req, func() any { t.Fatal("overflow materialized a list"); return nil }, "busy")
-	if full.Body.String() != "\"busy\"\n" || len(l.active) != 1 || len(l.waiting) != 1 {
-		t.Fatal("incorrect bounded overflow response", full.Body.String())
+	l.RunBounded(full, req, resp, func() { t.Fatal("overflow handler ran") })
+	if full.Code != http.StatusServiceUnavailable || !strings.Contains(full.Body.String(), `"http.service_unavailable"`) {
+		t.Fatalf("unexpected overflow response: %d %s", full.Code, full.Body.String())
 	}
+
 	cancel()
 	<-queued
-	if w.Body.String() != full.Body.String() || len(l.waiting) != 0 {
-		t.Fatal("canceled claim leaked")
+	if wQueued.Code != http.StatusServiceUnavailable || len(l.waiting) != 0 {
+		t.Fatalf("canceled claim leaked: %d waiting=%d", wQueued.Code, len(l.waiting))
 	}
+
 	close(release)
 	<-done
-	broken := httptest.NewRecorder()
-	l.WriteList(broken, req, func() any { return []any{"first", func() {}} }, "busy")
-	if broken.Body.Len() != 0 || len(l.active) != 0 || broken.Header().Get("Cache-Control") != "no-store" {
-		t.Fatal("late failure published a prefix or leaked its slot")
+	if len(l.active) != 0 {
+		t.Fatalf("active slot leaked: %d", len(l.active))
 	}
+
 	defer func() {
 		if recover() == nil || len(l.active) != 0 {
 			t.Error("panic leaked list slot")
 		}
 	}()
-	l.WriteList(httptest.NewRecorder(), req, func() any { panic("aborted") }, "busy")
+	l.RunBounded(httptest.NewRecorder(), req, resp, func() { panic("aborted") })
 }
 
 type listSection map[string]string
 
 func (s listSection) Lookup(k string) (string, bool) { v, ok := s[k]; return v, ok }
+
 func TestCompleteListLimitsValidateBeforeReads(t *testing.T) {
 	for _, bad := range []listSection{{"WEBPOLICY_LIST_ACTIVE": "129"}, {"WEBPOLICY_LIST_WAITING": "-1"}, {"WEBPOLICY_LIST_ACTIVE": "text"}} {
 		if _, err := LoadLists(t.Context(), bad); err == nil {
@@ -69,13 +74,13 @@ func TestCompleteListLimitsValidateBeforeReads(t *testing.T) {
 	if err != nil || cfg.Active != 8 || cfg.Waiting != 128 {
 		t.Fatal(cfg, err)
 	}
-	rollback, err := LoadLists(t.Context(), listSection{"WEBPOLICY_LIST_ACTIVE": "0"})
+	unbounded, err := LoadLists(t.Context(), listSection{"WEBPOLICY_LIST_ACTIVE": "0"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := httptest.NewRecorder()
-	NewLists(listWriter{}, rollback).WriteList(w, httptest.NewRequest("GET", "/", nil), func() any { return "rollback" }, "busy")
-	if w.Body.String() != "\"rollback\"\n" {
-		t.Fatal(w.Body.String())
+	var ran bool
+	NewLists(unbounded).RunBounded(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil), responder.New(), func() { ran = true })
+	if !ran {
+		t.Fatal("zero active limit should bypass bound")
 	}
 }

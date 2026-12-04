@@ -2,10 +2,14 @@ package store
 
 import (
 	"context"
+	"errors"
 
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/api"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 func lockRBACReferences(ctx context.Context, c *mongo.Collection, key string, values []string) error {
@@ -20,47 +24,67 @@ func lockRBACReferences(ctx context.Context, c *mongo.Collection, key string, va
 		return err
 	}
 	if matched.MatchedCount != int64(len(values)) {
-		return ErrRBACReference
+		return api.ErrRBACReference
 	}
 	_, err = c.UpdateMany(ctx, bson.M{key: names, marker: true}, bson.M{"$unset": bson.M{marker: ""}})
 	return err
 }
 
-func (r *RBAC) SetUserRoles(ctx context.Context, user Subject, roles []string, now int64) error {
-	if user.UUID == "" && user.UID == nil {
-		return mongo.ErrNoDocuments
+func (r *RBAC) SetUserRoles(ctx context.Context, uid int64, roles []string, now int64) error {
+	if r.Accounts == nil {
+		return errors.New("account directory unavailable")
 	}
-	if user.UUID != "" {
-		user.UID = nil
+	summary, found, err := r.Accounts.ByUID(ctx, uid)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return api.ErrAbsent
 	}
 	return r.Tx.Within(ctx, func(tx context.Context) error {
 		if err := lockRBACReferences(tx, dbconn.Database(r.DB).Collection(rbacRoles), "roleName", roles); err != nil {
 			return err
 		}
-		return r.Grants.SetRoles(tx, user, roles, now)
+		err := r.Grants.SetRoles(tx, summary.AccountID, roles, now)
+		return accountError(err)
 	})
 }
 
-func (r *RBAC) UserRoles(ctx context.Context, uid int64) (RBACUserRoles, error) {
-	var user RBACUserRoles
-	collection, stages, ok := roleSource(Subject{UID: &uid}, bson.D{{Key: "UUID", Value: 1}, {Key: "uid", Value: 1}, {Key: "roles", Value: 1}})
-	if !ok {
-		return user, mongo.ErrNoDocuments
+func (r *RBAC) GetUserRoles(ctx context.Context, uid int64) (api.UserRolesRecord, error) {
+	if r.Accounts == nil {
+		return api.UserRolesRecord{}, errors.New("account directory unavailable")
 	}
-	stages = append(stages, bson.D{{Key: "$lookup", Value: bson.M{"from": rbacRoles, "localField": "roles", "foreignField": "roleName", "as": "userRole"}}})
-	stages = append(stages, bson.D{{Key: "$lookup", Value: bson.D{{Key: "from", Value: "user-infos"}, {Key: "localField", Value: "UUID"}, {Key: "foreignField", Value: "UUID"}, {Key: "as", Value: "userInfo"}}}}, bson.D{{Key: "$unwind", Value: "$userInfo"}})
-	stages = append(stages, bson.D{{Key: "$project", Value: bson.M{"uid": 1, "uuid": "$UUID", "roles": "$userRole", "username": "$userInfo.username", "userNickname": "$userInfo.userNickname", "avatar": "$userInfo.avatar"}}}, bson.D{{Key: "$limit", Value: 1}})
-	cursor, err := readRoles(ctx, r.DB, collection, stages)
+	summary, found, err := r.Accounts.ByUID(ctx, uid)
 	if err != nil {
-		return user, err
+		return api.UserRolesRecord{}, err
 	}
-	defer cursor.Close(ctx)
-	if !cursor.Next(ctx) {
-		if err := cursor.Err(); err != nil {
-			return user, err
-		}
-		return user, mongo.ErrNoDocuments
+	if !found {
+		return api.UserRolesRecord{}, api.ErrAbsent
 	}
-	err = cursor.Decode(&user)
-	return user, err
+	out := api.UserRolesRecord{
+		AccountID: summary.AccountID,
+		UID:       summary.UID,
+		Email:     summary.Email,
+		RoleNames: summary.Roles,
+		Roles:     []api.RoleRecord{},
+	}
+	if out.RoleNames == nil {
+		out.RoleNames = []string{}
+	}
+	if len(summary.Roles) == 0 {
+		return out, nil
+	}
+	col := dbconn.Database(r.DB).Collection(rbacRoles, options.Collection().SetReadPreference(readpref.Primary()))
+	cur, err := col.Find(ctx, bson.M{"roleName": bson.M{"$in": summary.Roles}})
+	if err != nil {
+		return api.UserRolesRecord{}, err
+	}
+	var docs []roleDoc
+	if err := cur.All(ctx, &docs); err != nil {
+		return api.UserRolesRecord{}, err
+	}
+	for _, d := range docs {
+		out.Roles = append(out.Roles, toRoleRecord(d))
+	}
+	return out, nil
 }

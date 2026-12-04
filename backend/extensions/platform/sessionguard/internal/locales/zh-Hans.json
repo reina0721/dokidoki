@@ -1,0 +1,7 @@
+{
+  "auth.unauthenticated": "访问此资源需要身份认证。",
+  "auth.bearer_required": "该接口仅接受 Bearer 令牌认证，不接受浏览器 Cookie。",
+  "auth.forbidden": "你没有执行此操作的权限。",
+  "auth.origin_forbidden": "当前请求来源不被允许执行基于 Cookie 的写操作。",
+  "auth.unavailable": "身份认证服务暂时不可用，请稍后重试。"
+}

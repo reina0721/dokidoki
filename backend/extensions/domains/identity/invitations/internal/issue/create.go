@@ -12,6 +12,8 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/api"
 )
 
+const CooldownRetryAfterSeconds = 7 * 24 * 3600
+
 type Accounts struct {
 	Clock     clock.Source
 	Random    entropy.Generator
@@ -38,8 +40,8 @@ type Result struct {
 	Invitation api.Invitation
 }
 
-func (s *Accounts) CreateInvitation(ctx context.Context, uid int64, token string) Result {
-	if token == "" || uid < 0 || uid > 1<<53-1 {
+func (s *Accounts) CreateInvitation(ctx context.Context, uid int64) Result {
+	if uid <= 0 || uid > 1<<53-1 {
 		return Result{State: InvalidIssuer}
 	}
 	var allowed func() bool
@@ -55,7 +57,7 @@ func (s *Accounts) CreateInvitation(ctx context.Context, uid int64, token string
 		if err != nil {
 			return Result{State: RandomUnavailable, Cause: err}
 		}
-		invite, err := s.Store.CreateInvitation(ctx, uid, token, code, clock.Now(s.Clock).UnixMilli(), allowed)
+		invite, err := s.Store.CreateInvitation(ctx, uid, "", code, clock.Now(s.Clock).UnixMilli(), allowed)
 		switch {
 		case err == nil:
 			return Result{State: Issued, Invitation: invite}
@@ -78,13 +80,17 @@ func (s *Accounts) CreateInvitation(ctx context.Context, uid int64, token string
 
 func invitationCode(random entropy.Generator) (string, error) {
 	const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-	first, err := random.Generate(alphabet, 4)
+	a, err := random.Generate(alphabet, 4)
 	if err != nil {
 		return "", err
 	}
-	second, err := random.Generate(alphabet, 4)
+	b, err := random.Generate(alphabet, 4)
 	if err != nil {
 		return "", err
 	}
-	return "KIRA-" + first + "-" + second, nil
+	c, err := random.Generate(alphabet, 4)
+	if err != nil {
+		return "", err
+	}
+	return a + "-" + b + "-" + c, nil
 }

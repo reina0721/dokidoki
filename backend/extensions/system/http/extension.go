@@ -22,22 +22,25 @@ import (
 type Settings = transporttls.Settings
 type Routes = router.Routes
 type Layers = router.Layers
+type ErrorHandlers = router.ErrorHandlers
 
 func NewRoutes() *Routes                                           { return &Routes{} }
 func NewLayers() *Layers                                           { return &Layers{} }
+func NewErrorHandlers() *ErrorHandlers                             { return &ErrorHandlers{} }
 func Load(ctx context.Context, s config.Section) (Settings, error) { return transporttls.Load(ctx, s) }
 
 type Inputs struct {
-	Units    spi.UnitSink
-	Settings Settings
-	Routes   *Routes
-	Layers   *Layers
-	Logger   *slog.Logger
-	Observer telemetry.Observer
+	Units         spi.UnitSink
+	Settings      Settings
+	Routes        *Routes
+	Layers        *Layers
+	ErrorHandlers *ErrorHandlers
+	Logger        *slog.Logger
+	Observer      telemetry.Observer
 }
 
 func Bind(in Inputs) error {
-	handler, err := in.Routes.Build(in.Layers)
+	handler, err := in.Routes.BuildWithErrors(in.Layers, in.ErrorHandlers)
 	if err != nil {
 		return err
 	}

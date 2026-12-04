@@ -1,8 +1,6 @@
 package blocking
 
 import (
-	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/api"
@@ -10,41 +8,44 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 )
 
-type Identity = store.AccountReader
-type VisibilityInputs struct {
-	Connection dbconn.Connection
-	Accounts   Identity
-	Observer   telemetry.Observer
-}
-type MutationInputs struct {
-	Connection   dbconn.Connection
+type Connection = dbconn.Connection
+type AccountDirectory = store.AccountDirectory
+type ProfileCards = store.ProfileCards
+type TagCards = store.TagCards
+
+type StoreInputs struct {
+	Connection   Connection
 	Transactions transaction.Transactor
-	Accounts     store.Targets
-	SessionLock  store.Locks
-	Admission    admission.Policy
-	Clock        clock.Source
+	Accounts     AccountDirectory
+	Profiles     ProfileCards
+	Tags         TagCards
+	Observer     telemetry.Observer
 }
 
-func BindMutations(in MutationInputs) (result Writes, err error) {
-	return struct{ Writes }{store.NewMutations(in.Connection, in.Transactions, in.Accounts, in.SessionLock, in.Admission, in.Clock)}, nil
+func BindStore(in StoreInputs) (result api.Store, err error) {
+	return &store.BlockStore{
+		DB:       in.Connection,
+		Tx:       in.Transactions,
+		Accounts: in.Accounts,
+		Profiles: in.Profiles,
+		Tags:     in.Tags,
+		Observer: in.Observer,
+	}, nil
 }
 
-type ListReaderInputs struct {
-	Connection dbconn.Connection
+type ContentPolicyInputs struct {
+	Connection Connection
 	Observer   telemetry.Observer
 }
 
-func BindList(in ListReaderInputs) (reader Lists, err error) {
-	query := store.NewList(in.Connection, in.Observer)
-	return struct{ Lists }{query}, nil
+func BindContentPolicy(in ContentPolicyInputs) (policy api.ContentPolicy, err error) {
+	return store.Visibility{DB: in.Connection, Observer: in.Observer}, nil
 }
 
-func BindContentPolicy(in VisibilityInputs) (policy api.ContentPolicy, err error) {
-	return struct{ api.ContentPolicy }{store.NewVisibility(in.Connection, in.Accounts, in.Observer)}, nil
+type RelationsInputs struct {
+	Connection Connection
 }
 
-type RelationInputs struct{ Connection dbconn.Connection }
-
-func BindRelations(in RelationInputs) (result api.Relations, err error) {
-	return struct{ api.Relations }{store.NewVisibility(in.Connection, nil, nil)}, nil
+func BindRelations(in RelationsInputs) (result api.Relations, err error) {
+	return store.Visibility{DB: in.Connection}, nil
 }

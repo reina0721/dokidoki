@@ -1,37 +1,59 @@
 package factorhttp
 
 import (
-	"context"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/action"
+	"net/http"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/action"
 )
 
-func addDevices(out transport.Routes, j JSON, c Cookies, s FactorOperations) error {
-	if err := route(out, "POST", "/user/createTotpAuthenticator", handler(j, c, func(ctx context.Context, in FactorInput) any {
-		return factorReply(ctx, s.CreateFactor(ctx, action.Input(in), true), true, true)
+func addDevices(out transport.Routes, guard Guard, resp transport.Responder, s FactorOperations) error {
+	if err := route(out, http.MethodPost, "/api/v1/me/2fa/totp", guard.RequireSession(func(w http.ResponseWriter, r *http.Request, p access.Principal) {
+		writeFactorResult(resp, w, r, s.CreateFactor(r.Context(), action.Input{UUID: p.AccountID}, true), true)
 	})); err != nil {
 		return err
 	}
-	if err := route(out, "POST", "/user/createEmailAuthenticator", handler(j, c, func(ctx context.Context, in FactorInput) any {
-		return factorReply(ctx, s.CreateFactor(ctx, action.Input(in), false), false, true)
+	if err := route(out, http.MethodPost, "/api/v1/me/2fa/totp/confirm", guard.RequireSession(func(w http.ResponseWriter, r *http.Request, p access.Principal) {
+		var in ConfirmTOTPRequest
+		if !resp.Decode(w, r, &in) {
+			return
+		}
+		writeFactorResult(resp, w, r, s.ConfirmTOTP(r.Context(), action.Input{
+			UUID:    p.AccountID,
+			OTPAuth: in.OTPAuth,
+			OTP:     in.TOTPCode,
+		}), false)
 	})); err != nil {
 		return err
 	}
-	if err := route(out, "POST", "/user/confirmUserTotpAuthenticator", handler(j, c, func(ctx context.Context, in FactorInput) any {
-		return factorReply(ctx, s.ConfirmTOTP(ctx, action.Input(in)), true, false)
+	if err := route(out, http.MethodPost, "/api/v1/me/2fa/totp/disable", guard.RequireSession(func(w http.ResponseWriter, r *http.Request, p access.Principal) {
+		var in DisableTOTPRequest
+		if !resp.Decode(w, r, &in) {
+			return
+		}
+		writeFactorResult(resp, w, r, s.DeleteFactor(r.Context(), action.Input{
+			UUID:     p.AccountID,
+			Password: in.Password,
+			OTP:      in.TOTPCode,
+		}, true), false)
 	})); err != nil {
 		return err
 	}
-	if err := route(out, "DELETE", "/user/deleteTotpAuthenticatorByTotpVerificationCodeController", handler(j, c, func(ctx context.Context, in FactorInput) any {
-		return factorReply(ctx, s.DeleteFactor(ctx, action.Input(in), true), true, false)
+	if err := route(out, http.MethodPost, "/api/v1/me/2fa/email", guard.RequireSession(func(w http.ResponseWriter, r *http.Request, p access.Principal) {
+		writeFactorResult(resp, w, r, s.CreateFactor(r.Context(), action.Input{UUID: p.AccountID}, false), true)
 	})); err != nil {
 		return err
 	}
-	if err := route(out, "DELETE", "/user/deleteUserEmailAuthenticator", handler(j, c, func(ctx context.Context, in FactorInput) any {
-		return factorReply(ctx, s.DeleteFactor(ctx, action.Input(in), false), false, false)
-	})); err != nil {
-		return err
-	}
-	return nil
+	return route(out, http.MethodPost, "/api/v1/me/2fa/email/disable", guard.RequireSession(func(w http.ResponseWriter, r *http.Request, p access.Principal) {
+		var in DisableEmail2FARequest
+		if !resp.Decode(w, r, &in) {
+			return
+		}
+		writeFactorResult(resp, w, r, s.DeleteFactor(r.Context(), action.Input{
+			UUID:     p.AccountID,
+			Password: in.Password,
+			Code:     in.VerificationCode,
+		}, false), false)
+	}))
 }

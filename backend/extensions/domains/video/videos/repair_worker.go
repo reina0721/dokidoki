@@ -10,8 +10,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/indexworker"
-
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/publication"
+	persistence "github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/store"
 )
 
 type IndexWorkerSettings = indexworker.Settings
@@ -27,7 +26,7 @@ type IndexWorkerInputs struct {
 	IndexIntents IndexClaims
 	Inventory    indexworker.PageReader
 	Restore      IndexRestorer
-	Index        publication.Index
+	Index        persistence.SearchWriter
 	Wait         clock.Waiter
 }
 

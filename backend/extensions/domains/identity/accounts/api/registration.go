@@ -2,14 +2,15 @@ package api
 
 import (
 	"context"
+
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
 )
 
 // RegistrationInput and RegistrationResult belong to the registration use case.
 // The HTTP owner maps the incoming and outgoing wire formats separately.
 type RegistrationInput struct {
-	Email, Username, VerificationCode, PasswordHash, InvitationCode string  `json:"-"`
-	PasswordHint, Nickname                                          *string `json:"-"`
+	Email, Username, VerificationCode, Password, InvitationCode, UserAgent string  `json:"-"`
+	PasswordHint, Nickname                                                 *string `json:"-"`
 }
 
 // RegistrationState identifies the decision reached by the registration owner.
@@ -19,6 +20,7 @@ const (
 	RegistrationUnknown RegistrationState = iota
 	AccountRegistered
 	RegistrationInvalid
+	RegistrationPasswordTooLong
 	RegistrationOriginDenied
 	RegistrationBusy
 	InvitationCheckFailed
@@ -37,9 +39,11 @@ type RegistrationResult struct {
 	State       RegistrationState
 	Disposition fault.Kind `json:"-"`
 	Cause       error      `json:"-"`
-	UUID        string
+	AccountID   string
 	UID         *int64
+	SessionID   string
 	Token       string `json:"-"`
+	ExpiresAt   int64
 }
 
 type Registration interface {

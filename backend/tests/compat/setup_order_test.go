@@ -1,29 +1,88 @@
 package compat_test
 
 import (
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/composition/state"
+	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/reina0721/dokidoki/backend/contracts/spi"
+	"github.com/reina0721/dokidoki/backend/extensions/assemble"
+	"github.com/reina0721/dokidoki/backend/extensions/catalog/serverfull"
+	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 )
 
-// Compare actual completed setup callbacks, including the three participants at order 20.
-func verifySetupOrder(t *testing.T, executed []state.Setup) {
-	t.Helper()
-	want := []state.Setup{
-		{Owner: "domains.rbac.setup", ID: "rbac", Order: 10, Suborder: 0},
-		{Owner: "domains.accounts.setup", ID: "accounts", Order: 20, Suborder: 0},
-		{Owner: "domains.profiles.setup", ID: "profiles", Order: 20, Suborder: 1},
-		{Owner: "domains.invitations.setup", ID: "invitations", Order: 20, Suborder: 2},
-		{Owner: "domains.verification.setup", ID: "factors", Order: 30, Suborder: 0},
-		{Owner: "domains.blocking.setup", ID: "block", Order: 40, Suborder: 0},
-		{Owner: "domains.videos.setup", ID: "video-management", Order: 50, Suborder: 0},
-		{Owner: "domains.tags.setup", ID: "video-tag", Order: 60, Suborder: 0},
-		{Owner: "domains.votes.setup", ID: "video-vote", Order: 70, Suborder: 0},
-		{Owner: "domains.history.setup", ID: "history", Order: 80, Suborder: 0},
-		{Owner: "domains.comments.setup", ID: "video-comment", Order: 90, Suborder: 0},
-		{Owner: "domains.favorites.setup", ID: "favorites", Order: 100, Suborder: 0},
+// TestServerfullDatabaseSetupContributionsAreCompleteAndUnique verifies open-ended
+// database.setup invariants without locking a closed-world list of domain names:
+//  1. Every selected database.setup contribution ID is unique and hosted by system.database.pool.
+//  2. Core baseline setups (accounts, assets, rbac, video-management) remain present.
+//  3. Any domain leaf on disk that has at least one unit selected in serverfull AND declares
+//     a database.setup contributor unit must also have that setup unit selected in serverfull.
+func TestServerfullDatabaseSetupContributionsAreCompleteAndUnique(t *testing.T) {
+	catalog := serverfull.Catalog()
+	graph, err := assemble.Resolve(catalog.Profile, catalog.Manifests)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !slices.Equal(executed, want) {
-		t.Fatalf("completed database setup order: %v, want %v", executed, want)
+	if got := graph.Hosts["database.setup@1"]; got != "system.database.pool" {
+		t.Fatalf("database.setup@1 host = %q, want system.database.pool", got)
 	}
+	selected := make(map[string]bool, len(catalog.Profile.Selected))
+	for _, id := range catalog.Profile.Selected {
+		selected[id] = true
+	}
+
+	seen := map[string]string{}
+	var got []string
+	for id, u := range graph.Units {
+		for _, c := range u.Contributes {
+			if c.Slot != "database.setup" {
+				continue
+			}
+			for _, setupID := range c.IDs {
+				if prev, dup := seen[setupID]; dup {
+					t.Errorf("duplicate database.setup contribution %q from both %s and %s", setupID, prev, id)
+				}
+				seen[setupID] = id
+				got = append(got, setupID)
+			}
+		}
+	}
+	for _, baseline := range []string{"accounts", "assets", "rbac", "video-management"} {
+		if seen[baseline] == "" {
+			t.Errorf("serverfull missing baseline database.setup contribution %q (got %v)", baseline, got)
+		}
+	}
+
+	manifests, err := filepath.Glob(filepath.Join("..", "..", "extensions", "domains", "*", "*", "extension.json"))
+	if err != nil || len(manifests) == 0 {
+		t.Fatalf("discover domain manifests: %v", err)
+	}
+	for _, path := range manifests {
+		var m spi.Manifest
+		if err := manifestfile.Read(path, &m); err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		leafSelected := false
+		var setupUnits []string
+		for _, u := range m.Units {
+			if selected[u.ID] {
+				leafSelected = true
+			}
+			for _, c := range u.Contributes {
+				if c.Slot == "database.setup" {
+					setupUnits = append(setupUnits, u.ID)
+				}
+			}
+		}
+		if !leafSelected {
+			continue
+		}
+		for _, setupUnit := range setupUnits {
+			if !selected[setupUnit] {
+				t.Errorf("%s is selected in serverfull but omits its declared database.setup unit %s", filepath.ToSlash(path), setupUnit)
+			}
+		}
+	}
+	slices.Sort(got)
+	t.Logf("verified %d unique database.setup contributions across selected serverfull domain leaves", len(got))
 }

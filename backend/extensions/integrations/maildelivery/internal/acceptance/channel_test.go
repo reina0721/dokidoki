@@ -47,14 +47,14 @@ func TestUnavailableSMTPIsRejectedBeforeTransport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := disabled.Deliver(t.Context(), maildelivery.Message{"to@example.test", "subject", "body"}); err == nil || g.starts != 0 {
+	if _, err := disabled.Deliver(t.Context(), maildelivery.Message{Recipient: "to@example.test", Subject: "subject", HTML: "body"}); err == nil || g.starts != 0 {
 		t.Fatal("missing credentials consumed admission")
 	}
 	sender, err := maildelivery.BindChannels(maildelivery.Inputs{Settings: maildelivery.Settings{Host: "127.0.0.1", Port: "1", Username: "test", Password: "synthetic", From: "from@example.test"}, Gates: g})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := sender.Deliver(t.Context(), maildelivery.Message{"to@example.test", "subject", "body"}); !errors.Is(err, g.deny) || g.starts != 1 || len(g.failed) != 0 {
+	if _, err := sender.Deliver(t.Context(), maildelivery.Message{Recipient: "to@example.test", Subject: "subject", HTML: "body"}); !errors.Is(err, g.deny) || g.starts != 1 || len(g.failed) != 0 {
 		t.Fatal("admission rejection was lost")
 	}
 }

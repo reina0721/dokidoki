@@ -1,0 +1,4 @@
+{
+  "avatars.signing_denied": "由于频率或来源限制，头像上传签名请求已被拒绝。",
+  "avatars.signing_failed": "创建头像上传会话失败，请稍后重试。"
+}

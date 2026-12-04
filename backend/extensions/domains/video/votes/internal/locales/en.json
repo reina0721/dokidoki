@@ -1,0 +1,6 @@
+{
+  "votes.invalid_ref": "Invalid video reference.",
+  "votes.invalid_direction": "Vote direction must be up or down.",
+  "votes.video_not_found": "Video not found.",
+  "votes.service_unavailable": "Voting service is temporarily unavailable."
+}

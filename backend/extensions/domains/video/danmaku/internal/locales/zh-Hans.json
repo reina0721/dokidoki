@@ -1,0 +1,8 @@
+{
+  "danmaku.invalid_ref": "视频标识不合法。",
+  "danmaku.invalid_input": "弹幕参数不合法。",
+  "danmaku.invalid_range": "弹幕时间区间或数量限制不合法。",
+  "danmaku.video_not_found": "未找到该视频。",
+  "danmaku.blocked": "无法在此视频发送弹幕。",
+  "danmaku.service_unavailable": "弹幕服务暂不可用。"
+}

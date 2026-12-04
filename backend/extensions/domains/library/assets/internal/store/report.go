@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
@@ -74,22 +76,24 @@ func (s Store) count(ctx context.Context, asOf time.Time) ([]maintenance.Tally, 
 	return append(facts, maintenance.Tally{Group: reservations, Class: "oldest-pending-age-seconds", Count: seconds}), nil
 }
 
-func (s Store) Inventory(profiles, groups, videos media.Reader) maintenance.Retention {
+func (s Store) Inventory(sources []media.Source) maintenance.Retention {
+	ordered := slices.Clone(sources)
+	slices.SortFunc(ordered, func(a, b media.Source) int { return strings.Compare(a.ID, b.ID) })
 	report := s.Report()
 	report.Count = func(ctx context.Context, asOf time.Time) ([]maintenance.Tally, error) {
 		facts, err := s.count(ctx, asOf)
 		if err != nil {
 			return nil, err
 		}
-		for _, source := range []struct {
-			id     string
-			reader media.Reader
-		}{{"profiles", profiles}, {"groups", groups}, {"videos", videos}} {
-			missing, scanned, err := scanInventory(ctx, source.reader, s.untracked)
+		for _, source := range ordered {
+			if source.Reader == nil {
+				continue
+			}
+			missing, scanned, err := scanInventory(ctx, source.Reader, s.untracked)
 			if err != nil {
 				return nil, err
 			}
-			facts = append(facts, maintenance.Tally{Group: source.id, Class: "untracked", Count: missing}, maintenance.Tally{Group: source.id, Class: "scanned-slots", Count: scanned})
+			facts = append(facts, maintenance.Tally{Group: source.ID, Class: "untracked", Count: missing}, maintenance.Tally{Group: source.ID, Class: "scanned-slots", Count: scanned})
 		}
 		return facts, nil
 	}

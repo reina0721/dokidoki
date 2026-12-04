@@ -1,0 +1,13 @@
+{
+  "videos.invalid_ref": "视频标识不合法。",
+  "videos.invalid_input": "视频参数不合法。",
+  "videos.invalid_pagination": "分页或排序参数不合法。",
+  "videos.invalid_video_id": "视频编号必须为有效的正整数。",
+  "videos.not_found": "未找到该视频。",
+  "videos.forbidden": "无权操作该视频。",
+  "videos.already_published": "该视频已发布，无需重复审核。",
+  "videos.video_id_taken": "指定的视频编号已被占用。",
+  "videos.upload_unavailable": "媒体上传服务暂不可用。",
+  "videos.rate_limited": "请求过于频繁，请稍后再试。",
+  "videos.service_unavailable": "视频服务暂不可用。"
+}

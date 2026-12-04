@@ -1,0 +1,11 @@
+{
+  "feedgroups.invalid_input": "Invalid feed group parameters.",
+  "feedgroups.invalid_uid": "User ID must be a positive integer.",
+  "feedgroups.invalid_pagination": "Invalid pagination parameters.",
+  "feedgroups.not_found": "Feed group not found.",
+  "feedgroups.invalid_members": "One or more member user IDs could not be found.",
+  "feedgroups.capacity_exceeded": "Feed group has reached its maximum member capacity.",
+  "feedgroups.cover_upload_unavailable": "Feed group cover upload is temporarily unavailable.",
+  "feedgroups.rate_limited": "Too many feed group requests. Please try again later.",
+  "feedgroups.service_unavailable": "Feed group service is temporarily unavailable."
+}

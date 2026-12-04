@@ -19,16 +19,16 @@ func Load(ctx context.Context, section configport.Section) (Settings, error) {
 		return Settings{}, err
 	}
 	var s Settings
-	s.Hosts, _ = section.Lookup("ELASTICSEARCH_CLUSTER_HOST")
-	s.User, _ = section.Lookup("ELASTICSEARCH_ADMIN_USERNAME")
-	s.Password, _ = section.Lookup("ELASTICSEARCH_ADMIN_PASSWORD")
-	s.Index, _ = section.Lookup("ELASTICSEARCH_VIDEO_INDEX")
+	s.Hosts, _ = section.Lookup("VIDEO_SEARCH_ENDPOINTS")
+	s.User, _ = section.Lookup("VIDEO_SEARCH_SHARED_USER")
+	s.Password, _ = section.Lookup("VIDEO_SEARCH_SHARED_PASSWORD")
+	s.Index, _ = section.Lookup("VIDEO_SEARCH_TARGET")
 	return s, ValidateIndex(s.Index)
 }
 
 func ValidateIndex(name string) error {
 	if strings.ContainsAny(name, `*,/?#\ `) || strings.HasPrefix(name, "_") || name == "." || name == ".." {
-		return &configport.FieldError{Field: "ELASTICSEARCH_VIDEO_INDEX"}
+		return &configport.FieldError{Field: "VIDEO_SEARCH_TARGET"}
 	}
 	return nil
 }

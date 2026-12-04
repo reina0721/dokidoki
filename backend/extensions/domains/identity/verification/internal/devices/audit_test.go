@@ -60,7 +60,7 @@ func (interruptedDeviceStore) EnableEmail(context.Context, string, string, int64
 }
 
 func TestInterruptedFactorDecisionPreservesRecoveryAndAudit(t *testing.T) {
-	in := action.Input{UUID: "untrusted-input", Token: "secret", PasswordHash: "password", Code: "123456"}
+	in := action.Input{UUID: "untrusted-input", Token: "secret", Password: "password", Code: "123456"}
 	create := func(s *devices.Actions, ctx context.Context) { s.CreateFactor(ctx, in, false) }
 	for _, tc := range []struct {
 		name, action string

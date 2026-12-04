@@ -27,7 +27,7 @@ func TestSecurityChangeAuditIsTiedToCommittedWrite(t *testing.T) {
 		}
 	}
 	for _, command := range []any{
-		EmailChange{Old: "address", New: "new", PasswordHash: "secret", OldCode: "once", NewCode: "twice"},
+		EmailChange{Old: "address", New: "new", Password: "secret", OldCode: "once", NewCode: "twice"},
 		PasswordChange{Old: "old", New: "new", Code: "code"},
 		PasswordRecovery{Email: "address", New: "password", Code: "code"},
 	} {

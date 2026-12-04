@@ -1,33 +1,25 @@
 package votes
 
 import (
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/api"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/internal/ballot"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/internal/httpapi"
+	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/internal/http"
 )
 
-type ReadStore interface {
-	ballot.Viewer
-	ballot.Counts
-}
-type WriteStore = ballot.VoteStore
-type Guard = httpapi.Guard
-type Cookies = httpapi.Cookies
-type JSON = httpapi.JSON
-
-func SelectSummary(store ReadStore) (result api.Reader, err error) {
-	return ballot.Summary{Accounts: store, Counts: store}, nil
-}
-
 type RouteInputs struct {
-	Routes  transport.Routes
-	Store   WriteStore
-	Guard   Guard
-	Cookies Cookies
-	JSON    JSON
+	Routes    transport.Routes
+	Store     api.Store
+	Guard     httpapi.Guard
+	Responder transport.Responder
+	Clock     clock.Source
 }
 
 func RegisterStoreHTTP(in RouteInputs) error {
-	return httpapi.Register(in.Routes, ballot.Ballot{Store: in.Store}, in.Guard, in.Cookies, in.JSON)
+	return httpapi.Handlers{
+		Store:     in.Store,
+		Guard:     in.Guard,
+		Responder: in.Responder,
+		Clock:     in.Clock,
+	}.Register(in.Routes)
 }

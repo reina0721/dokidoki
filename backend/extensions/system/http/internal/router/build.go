@@ -22,9 +22,26 @@ type Layers struct {
 	items  []transport.Layer
 	owners map[string]string
 }
+type ErrorHandlers struct {
+	handler transport.FallbackErrorHandler
+	set     bool
+}
 
-func (*Routes) RouteID(r transport.Route) string { return r.ID }
-func (*Layers) LayerID(l transport.Layer) string { return l.ID }
+func (*Routes) RouteID(r transport.Route) string                           { return r.ID }
+func (*Layers) LayerID(l transport.Layer) string                           { return l.ID }
+func (*ErrorHandlers) ErrorHandlerID(h transport.FallbackErrorHandler) string { return h.ID }
+
+func (e *ErrorHandlers) AddErrorHandler(h transport.FallbackErrorHandler) error {
+	if h.ID == "" || h.Handle == nil {
+		return errors.New("incomplete error handler contribution")
+	}
+	if e.set {
+		return fmt.Errorf("duplicate error handler %q conflicts with %q", h.ID, e.handler.ID)
+	}
+	e.handler = h
+	e.set = true
+	return nil
+}
 
 func (r *Routes) AddRoute(v transport.Route) error {
 	return r.AddOwnedRoute(v.OperationOwner, v)
@@ -84,6 +101,11 @@ func (routes *Routes) Operations() []operation.Info {
 
 // Build checks both the submitted declarations and chi's compiled patterns.
 func (routes *Routes) Build(layers *Layers) (*chi.Mux, error) {
+	return routes.BuildWithErrors(layers, nil)
+}
+
+// BuildWithErrors installs optional router-level 404/405/501 handling alongside routes and layers.
+func (routes *Routes) BuildWithErrors(layers *Layers, errHandlers *ErrorHandlers) (*chi.Mux, error) {
 	mux := chi.NewRouter()
 	mux.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -93,10 +115,12 @@ func (routes *Routes) Build(layers *Layers) (*chi.Mux, error) {
 			next.ServeHTTP(w, r.WithContext(transport.BeginRequest(r.Context(), info)))
 		})
 	})
-	ordered := slices.Clone(layers.items)
-	slices.SortFunc(ordered, func(a, b transport.Layer) int { return cmp.Compare(a.Order, b.Order) })
-	for _, l := range ordered {
-		mux.Use(l.Wrap)
+	if layers != nil {
+		ordered := slices.Clone(layers.items)
+		slices.SortFunc(ordered, func(a, b transport.Layer) int { return cmp.Compare(a.Order, b.Order) })
+		for _, l := range ordered {
+			mux.Use(l.Wrap)
+		}
 	}
 	owners := make(map[string]string, len(routes.items))
 	for _, r := range routes.items {
@@ -112,6 +136,13 @@ func (routes *Routes) Build(layers *Layers) (*chi.Mux, error) {
 	if err := checkMountedRoutes(mux, owners); err != nil {
 		return nil, err
 	}
-	negotiation.Install(mux, routes.items)
+	var fallback func(http.ResponseWriter, *http.Request, int, []string)
+	if errHandlers != nil && errHandlers.set {
+		fallback = errHandlers.handler.Handle
+		mux.NotFound(func(w http.ResponseWriter, r *http.Request) {
+			fallback(w, r, http.StatusNotFound, nil)
+		})
+	}
+	negotiation.Install(mux, routes.items, fallback)
 	return mux, nil
 }

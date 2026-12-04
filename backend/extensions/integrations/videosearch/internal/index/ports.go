@@ -21,7 +21,7 @@ type projectionView struct{ writer *Index }
 func (v projectionView) Enabled() bool                              { return v.writer.Enabled() }
 func (v projectionView) Delete(ctx context.Context, id int64) error { return v.writer.Delete(ctx, id) }
 func (v projectionView) Publish(ctx context.Context, p api.Projection) error {
-	doc := map[string]any{"kvid": p.VideoID}
+	doc := map[string]any{"videoId": p.VideoID}
 	if p.Title != nil {
 		doc["title"] = p.Title
 	}

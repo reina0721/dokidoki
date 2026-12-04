@@ -8,11 +8,11 @@ import (
 
 type PathProofInputs struct {
 	Source interface {
-		AllowedPath(context.Context, access.Subject, string) (bool, error)
+		AllowedPermission(context.Context, access.Principal, string) (bool, error)
 	}
-	Proofs interface{ AddPath(access.PathProof) error }
+	PermissionChecks interface{ AddPermissionCheck(access.PermissionCheck) error }
 }
 
 func ContributePath(in PathProofInputs) error {
-	return in.Proofs.AddPath(in.Source.AllowedPath)
+	return in.PermissionChecks.AddPermissionCheck(in.Source.AllowedPermission)
 }

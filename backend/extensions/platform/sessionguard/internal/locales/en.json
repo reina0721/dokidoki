@@ -1,0 +1,7 @@
+{
+  "auth.unauthenticated": "Authentication is required to access this resource.",
+  "auth.bearer_required": "This endpoint requires Bearer token authentication; browser cookies are not accepted.",
+  "auth.forbidden": "You do not have permission to perform this action.",
+  "auth.origin_forbidden": "This request origin is not permitted for cookie-authenticated mutations.",
+  "auth.unavailable": "Authentication service is temporarily unavailable."
+}

@@ -21,16 +21,15 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/email"
 	factorhttp "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/mailcopy"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/maillocale"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/proof"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 )
 
 type Settings = settings.Verification
 type AccountPasswords = devices.AccountPasswords
-type JSON = factorhttp.JSON
-type Cookies = factorhttp.Cookies
+type Guard = factorhttp.Guard
 type State = factorhttp.State
+
 type Runtime struct {
 	use     *proof.Service
 	repo    api.FactorStorage
@@ -75,21 +74,19 @@ type Templates struct {
 	library atomic.Pointer[mailcopy.Catalog]
 }
 
-// RenderVerificationEmail exposes the verification namespace without giving
-// callers access to templates belonging to other resource owners.
+// RenderVerificationEmail renders a verification email for the given locale, scenario, and code.
 func (t *Templates) RenderVerificationEmail(locale, scenario, code string) (Email, error) {
-	return mailTemplates{t}.RenderMail(maillocale.Select(locale), scenario, code, 0, false)
+	return mailTemplates{t}.RenderMail([]string{locale}, scenario, code, 30*time.Minute)
 }
 
-// mailTemplates carries the typed request through the internal sending path.
 type mailTemplates struct{ templates *Templates }
 
-func (m mailTemplates) RenderMail(language maillocale.Choice, scenario, code string, ttl time.Duration, effectiveExpiry bool) (Email, error) {
+func (m mailTemplates) RenderMail(accepted []string, scenario, code string, ttl time.Duration) (Email, error) {
 	library := m.templates.library.Load()
 	if library == nil {
 		return Email{}, errors.New("verification templates not ready")
 	}
-	return library.RenderMail(language, scenario, code, ttl, effectiveExpiry)
+	return library.RenderMail(accepted, scenario, code, ttl)
 }
 
 func RegisterTemplates(out spi.UnitSink) (*Templates, error) {
@@ -134,9 +131,9 @@ func newSender(p *Runtime, t *Templates, m api.Delivery) *Sender {
 	return &Sender{&email.Sender{Service: p.use, Challenges: p.repo, Templates: mailTemplates{t}, Mailer: m}}
 }
 
-func RegisterHTTP(out transport.Routes, state State, p *Runtime, s *Sender, j JSON, c Cookies) error {
+func RegisterHTTP(out transport.Routes, state State, p *Runtime, s *Sender, guard Guard, resp transport.Responder) error {
 	return BindHTTPSources(HTTPInputs{
-		Routes: out, Proofs: state, Runtime: p, Sender: s, JSON: j, Cookies: c,
+		Routes: out, Proofs: state, Runtime: p, Sender: s, Guard: guard, Responder: resp,
 	})
 }
 
@@ -145,8 +142,8 @@ type HTTPInputs struct {
 	Proofs      State
 	Runtime     *Runtime
 	Sender      *Sender
-	JSON        JSON
-	Cookies     Cookies
+	Guard       Guard
+	Responder   transport.Responder
 	Passwords   AccountPasswords
 	Admission   admission.Policy
 	Random      entropy.Generator
@@ -162,5 +159,5 @@ func BindHTTPSources(in HTTPInputs) error {
 	send := *in.Sender.sender
 	send.Random = in.Random
 	send.Admission = in.Admission
-	return factorhttp.Add(in.Routes, in.JSON, in.Cookies, in.Proofs, &deviceActions, &send)
+	return factorhttp.Add(in.Routes, in.Guard, in.Responder, in.Proofs, &deviceActions, &send)
 }
