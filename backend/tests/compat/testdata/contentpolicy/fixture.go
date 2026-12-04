@@ -6,12 +6,13 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/api"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 )
 
-func New(t testing.TB, db mongoadapters.Database, identity blocking.Identity) api.ContentPolicy {
+type Inputs = blocking.VisibilityInputs
+
+func New(t testing.TB, in Inputs) api.ContentPolicy {
 	t.Helper()
-	policy, err := blocking.BindContentPolicy(blocking.VisibilityInputs{Connection: db.Connection(), Accounts: identity})
+	policy, err := blocking.BindContentPolicy(in)
 	if err != nil {
 		t.Fatal(err)
 	}

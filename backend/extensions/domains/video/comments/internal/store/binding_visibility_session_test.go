@@ -106,7 +106,7 @@ func TestCommentListHandlesVisibilityProofErrorsBeforeReading(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			checks := &sessionSequence{steps: tc.steps}
-			view := contentpolicy.New(t, source, checks)
+			view := contentpolicy.New(t, contentpolicy.Inputs{Connection: source.Connection(), Accounts: checks})
 			reader, err := comments.BindPage(comments.PageInputs{Connection: source.Connection(), Blocking: view})
 			if err != nil {
 				t.Fatal(err)

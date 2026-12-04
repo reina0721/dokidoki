@@ -54,7 +54,7 @@ func TestCommentPageReadCapacity(t *testing.T) {
 	if err := a.EnsureIndexes(f.Context, f.DB.Collection("blocklists"), false, []string{"operatorUUID", "type", "value"}); err != nil {
 		t.Fatal(err)
 	}
-	reader, err := comments.BindPage(comments.PageInputs{Connection: a.Connection(), Blocking: contentpolicy.New(t, a, verifiedReader{})})
+	reader, err := comments.BindPage(comments.PageInputs{Connection: a.Connection(), Blocking: contentpolicy.New(t, contentpolicy.Inputs{Connection: a.Connection(), Accounts: verifiedReader{}})})
 	if err != nil {
 		t.Fatal(err)
 	}
