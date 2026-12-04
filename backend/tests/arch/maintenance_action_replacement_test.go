@@ -47,7 +47,7 @@ func TestOfflineCommandAcceptsIndependentReadActionsWithoutDomains(t *testing.T)
 	copyFile("tests/arch/testdata/maintenanceactions/extension.go.txt", "extensions/platform/papertrail/extension.go")
 	selected := []string{"platform.papertrail.reads"}
 	for _, id := range release.Selected {
-		if strings.HasPrefix(id, "system.") && id != "system.mongo.maintenance-reader" {
+		if strings.HasPrefix(id, "system.") {
 			selected = append(selected, id)
 		}
 	}

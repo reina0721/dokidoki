@@ -19,18 +19,23 @@ func TestMaintenanceHostUsesNeutralActions(t *testing.T) {
 	}
 	g := readGateInventory(t, root)
 	for _, u := range g.declarations() {
+		connected := false
 		for _, need := range u.Requires {
 			switch need.Name {
-			case "mongo.repair-step", "mongo.maintenance-reader":
-				if len(u.Contributes) == 0 {
-					t.Errorf("%s: %s receives %s outside a native maintenance contribution", u.file, u.Register, need.Name)
-				}
-				for _, contribution := range u.Contributes {
-					if need.Name == "mongo.repair-step" && contribution.Slot != "maintenance.repair" ||
-						need.Name == "mongo.maintenance-reader" && contribution.Slot != "maintenance.inspect" && contribution.Slot != "maintenance.retention" {
-						t.Errorf("%s: %s receives %s for unrelated slot %s", u.file, u.Register, need.Name, contribution.Slot)
-					}
-				}
+			case "mongo.maintenance-reader", "mongo.repair-step":
+				t.Errorf("%s requires retired maintenance capability %s", u.ID, need.Name)
+			case "database.connection":
+				connected = true
+			}
+		}
+		for _, offer := range u.Provides {
+			if offer.Name == "mongo.maintenance-reader" || offer.Name == "mongo.repair-step" {
+				t.Errorf("%s publishes retired maintenance capability %s", u.ID, offer.Name)
+			}
+		}
+		for _, action := range u.Contributes {
+			if strings.HasPrefix(u.ID, "domains.") && strings.HasPrefix(action.Slot, "maintenance.") && !connected {
+				t.Errorf("%s must bind its own private maintenance store for %s", u.ID, action.Slot)
 			}
 		}
 	}

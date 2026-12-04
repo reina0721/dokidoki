@@ -16,7 +16,7 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(g.Units) != 28 {
+	if len(g.Units) != 27 {
 		t.Fatalf("unexpected maintenance selection %d", len(g.Units))
 	}
 	run := "system.mongomaintenance.run"

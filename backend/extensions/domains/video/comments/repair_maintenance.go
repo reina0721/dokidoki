@@ -1,20 +1,19 @@
-//go:build !dokidoki_independent_store
-
 package comments
 
 import (
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
-	native "github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/mongo/maintenance"
+	storage "github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/maintenance"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 )
 
 type RepairSink interface{ AddRepair(port.Repair) error }
 type RepairInputs struct {
-	Native native.RepairBuilder
-	Out    RepairSink
+	Connection dbconn.Connection
+	Out        RepairSink
 }
 
 func RegisterRepair(in RepairInputs) error {
-	action, err := native.Repair(in.Native)
+	action, err := storage.Repair(in.Connection)
 	if err != nil {
 		return err
 	}

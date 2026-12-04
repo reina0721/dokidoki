@@ -158,3 +158,6 @@ func TestInspectIndexDefinitionsAndHistoricCountsWithoutWriting(t *testing.T) {
 		t.Fatal("diagnostic exposed raw server error")
 	}
 }
+
+var AccessDenied = errDenied
+var FindingCount = finding

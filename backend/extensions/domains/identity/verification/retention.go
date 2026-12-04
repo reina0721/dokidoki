@@ -1,5 +1,3 @@
-//go:build !dokidoki_independent_store
-
 package verification
 
 import (
@@ -7,7 +5,8 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
 	settings "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal"
-	native "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/mongo/maintenance"
+	storage "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/maintenance"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"time"
 )
 
@@ -25,11 +24,11 @@ func LoadRetention(ctx context.Context, section config.Section) (RetentionSettin
 }
 
 type RetentionInputs struct {
-	Reader   native.Counter
-	Reports  port.RetentionSink
-	Settings RetentionSettings
+	Connection dbconn.Connection
+	Reports    port.RetentionSink
+	Settings   RetentionSettings
 }
 
 func RegisterRetention(in RetentionInputs) error {
-	return in.Reports.AddReport(native.Retention(in.Reader, in.Settings.general, in.Settings.factor, in.Settings.invalid))
+	return in.Reports.AddReport(storage.Retention(in.Connection, in.Settings.general, in.Settings.factor, in.Settings.invalid))
 }

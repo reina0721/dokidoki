@@ -1,17 +1,16 @@
-//go:build !dokidoki_independent_store
-
 package accounts
 
 import (
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
-	native "github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/mongo/maintenance"
+	storage "github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/maintenance"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 )
 
 type RetentionInputs struct {
-	Reader  native.Counter
-	Reports port.RetentionSink
+	Connection dbconn.Connection
+	Reports    port.RetentionSink
 }
 
 func RegisterRetention(in RetentionInputs) error {
-	return in.Reports.AddReport(native.Retention(in.Reader))
+	return in.Reports.AddReport(storage.Retention(in.Connection))
 }

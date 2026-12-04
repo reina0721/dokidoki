@@ -22,3 +22,8 @@ func NewSequenceBuilder(conn Connection) sequence.SequenceBuilder {
 }
 
 func SequenceRace(err error) bool { return errors.Is(err, sequence.ErrRace) }
+
+// Physical definitions used only by the owning private maintenance actions.
+type IndexPlan = diagnostics.Plan
+type SequencePlan = sequence.SequencePlan
+type SequenceSource = sequence.Source

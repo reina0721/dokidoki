@@ -25,11 +25,6 @@
       ],
       "provides": [
         {
-          "name": "mongo.repair-step",
-          "version": "1.0.0",
-          "from": "result.Builder"
-        },
-        {
           "name": "maintenance.repair-runner",
           "version": "1.0.0",
           "from": "result.Runner"

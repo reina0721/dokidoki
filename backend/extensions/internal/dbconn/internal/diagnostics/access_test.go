@@ -1,8 +1,10 @@
-package diagnostics
+package diagnostics_test
 
 import (
 	"crypto/rand"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn/internal/diagnostics"
 	"reflect"
 	"testing"
 
@@ -34,7 +36,7 @@ func TestRealHistoryOwnerInspectsLegacyWatchDayWithReadRole(t *testing.T) {
 		t.Fatal("could not provision fixture reader")
 	}
 	reader := rs.Client(t, db.Name(), "inspector", password).Database(db.Name())
-	selected := historyinspections.Owner(t, historyinspections.Inputs{Reader: Reader{Handle: fixedDB{reader}}})
+	selected := historyinspections.Owner(t, historyinspections.Inputs{Connection: dbconn.New(func() *mongo.Database { return reader })})
 	before, err := watch.Indexes().ListSpecifications(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -45,7 +47,7 @@ func TestRealHistoryOwnerInspectsLegacyWatchDayWithReadRole(t *testing.T) {
 	}
 	check := func(id, class, field, typ string, n int64) {
 		t.Helper()
-		if x, ok := finding(out, id, class, field, typ); !ok || x != n {
+		if x, ok := diagnostics.FindingCount(out, id, class, field, typ); !ok || x != n {
 			t.Fatalf("unexpected count for %s %s %s %s", id, class, field, typ)
 		}
 	}
@@ -71,9 +73,9 @@ func TestRealHistoryOwnerInspectsLegacyWatchDayWithReadRole(t *testing.T) {
 	directDenied(err)
 	_, err = reader.Collection(history.Name()).Indexes().CreateOne(ctx, mongo.IndexModel{Keys: bson.D{{Key: "x", Value: 1}}})
 	directDenied(err)
-	outside := historyinspections.Owner(t, historyinspections.Inputs{Reader: Reader{Handle: fixedDB{reader.Client().Database("outside_reader_grant")}}})
+	outside := historyinspections.Owner(t, historyinspections.Inputs{Connection: dbconn.New(func() *mongo.Database { return reader.Client().Database("outside_reader_grant") })})
 	out, err = outside.Inspect(ctx)
-	if !errors.Is(err, errDenied) || out != nil {
+	if !errors.Is(err, diagnostics.AccessDenied) || out != nil {
 		t.Fatal("partial report or unsanitized authorization failure")
 	}
 	if n, err := history.CountDocuments(ctx, bson.M{}); err != nil || n != 2 {

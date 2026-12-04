@@ -7,17 +7,15 @@ import (
 )
 
 type RepairRunner = maintenance.RepairRunner
-type RepairBuilder = migrations.SequenceBuilder
 
 type NativeRepairInputs struct {
 	Database   Database
 	Transactor transaction.Transactor
 }
 type RepairOutputs struct {
-	Builder RepairBuilder
-	Runner  RepairRunner
+	Runner RepairRunner
 }
 
 func BindRepairStep(in NativeRepairInputs) (result RepairOutputs, err error) {
-	return RepairOutputs{Builder: migrations.SequenceBuilder{Handle: in.Database}, Runner: migrations.Runner{Handle: in.Database, Tx: in.Transactor}}, nil
+	return RepairOutputs{Runner: migrations.Runner{Handle: in.Database, Tx: in.Transactor}}, nil
 }

@@ -30,9 +30,9 @@
       ],
       "requires": [
         {
-          "name": "mongo.maintenance-reader",
+          "name": "database.connection",
           "range": "1.0",
-          "to": "in.Reader"
+          "to": "in.Connection"
         }
       ]
     },
@@ -298,9 +298,9 @@
       ],
       "requires": [
         {
-          "name": "mongo.maintenance-reader",
+          "name": "database.connection",
           "range": "1.0",
-          "to": "in.Reader"
+          "to": "in.Connection"
         }
       ]
     },
