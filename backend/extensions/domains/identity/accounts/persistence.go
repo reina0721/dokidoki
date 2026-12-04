@@ -3,32 +3,10 @@
 package accounts
 
 import (
-	"context"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/store"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 )
-
-type Preparation = struct {
-	ID       string
-	Order    int
-	Suborder int
-	Ensure   func(context.Context, *mongo.Database) error
-}
-type SetupSink interface{ AddSetup(Preparation) error }
-type Indexes interface {
-	EnsureUniqueFields(context.Context, *mongo.Collection, ...string) error
-}
-
-type SetupInputs struct {
-	Setups  SetupSink
-	Indexes Indexes
-}
-
-func RegisterSetups(in SetupInputs) error {
-	return in.Setups.AddSetup(Preparation{ID: "accounts", Order: 20, Suborder: 0, Ensure: func(ctx context.Context, db *mongo.Database) error { return store.Ensure(ctx, db, in.Indexes) }})
-}
 
 func BindSubject(db Database) (subjects api.Subjects, err error) {
 	return store.New(db, nil), nil

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"net"
 	"os"
 	"slices"
@@ -29,7 +30,7 @@ func testConfig(t *testing.T) Config {
 
 func appFor(t *testing.T, p *Pool) *host.App {
 	t.Helper()
-	app, err := host.New(host.Plan{Units: []host.Unit{{ID: "system.mongo.pool", Init: p.Init}}}, host.Options{})
+	app, err := host.New(host.Plan{Units: []host.Unit{{ID: "system.database.pool", Init: p.Init}}}, host.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,11 +40,14 @@ func appFor(t *testing.T, p *Pool) *host.App {
 func TestSetupRollbackAndPublication(t *testing.T) {
 	var store *Pool
 	var opened *mongo.Database
+	var borrowed dbconn.Connection
 	var order []string
 	sentinel := errors.New("incompatible index")
 	setupFailure := sentinel
 	cfg := testConfig(t)
-	first := func(ctx context.Context, db *mongo.Database) error {
+	first := func(ctx context.Context, conn dbconn.Connection) error {
+		borrowed = conn
+		db := dbconn.Database(conn)
 		if store.Database() != nil {
 			t.Error("database exposed during setup")
 		}
@@ -54,7 +58,10 @@ func TestSetupRollbackAndPublication(t *testing.T) {
 		order = append(order, "first")
 		return nil
 	}
-	last := func(ctx context.Context, db *mongo.Database) error {
+	last := func(ctx context.Context, conn dbconn.Connection) error {
+		if dbconn.Database(borrowed) != nil || dbconn.Database(conn) != opened {
+			t.Fatal("candidate lifetime crossed preparation boundary")
+		}
 		order = append(order, "last")
 		return setupFailure
 	}
@@ -72,7 +79,7 @@ func TestSetupRollbackAndPublication(t *testing.T) {
 	if err := failed.Start(t.Context()); !errors.Is(err, sentinel) || !strings.Contains(err.Error(), "last") {
 		t.Fatalf("setup failure: %v", err)
 	}
-	if opened == nil || store.Database() != nil {
+	if opened == nil || store.Database() != nil || dbconn.Database(borrowed) != nil {
 		t.Fatal("failed startup published the database")
 	}
 	if err := opened.Client().Ping(t.Context(), readpref.Primary()); !errors.Is(err, mongo.ErrClientDisconnected) {
@@ -110,9 +117,11 @@ func TestSetupPanicAndCanceledStartupNeverPublish(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			var candidate *mongo.Database
+			var borrowed dbconn.Connection
 			list := &setup.Collection{}
-			if err := list.AddSetup(setup.Entry{ID: "partial", Order: 1, Ensure: func(_ context.Context, db *mongo.Database) error {
-				candidate = db
+			if err := list.AddSetup(setup.Entry{ID: "partial", Order: 1, Ensure: func(_ context.Context, conn dbconn.Connection) error {
+				borrowed = conn
+				candidate = dbconn.Database(conn)
 				if kind == "panic" {
 					panic("private setup data")
 				}
@@ -126,7 +135,7 @@ func TestSetupPanicAndCanceledStartupNeverPublish(t *testing.T) {
 			if err := app.Start(ctx); err == nil || strings.Contains(err.Error(), "private setup data") {
 				t.Fatal(err)
 			}
-			if app.Ready() || p.Database() != nil || candidate == nil {
+			if app.Ready() || p.Database() != nil || candidate == nil || dbconn.Database(borrowed) != nil {
 				t.Fatal("published unsuccessful setup")
 			}
 			if err := candidate.Client().Ping(t.Context(), readpref.Primary()); !errors.Is(err, mongo.ErrClientDisconnected) {
@@ -150,7 +159,7 @@ func TestClientOptionsAndUnavailablePrimary(t *testing.T) {
 	}
 	called := false
 	list := &setup.Collection{}
-	if err := list.AddSetup(setup.Entry{ID: "requires-primary", Ensure: func(context.Context, *mongo.Database) error { called = true; return nil }}); err != nil {
+	if err := list.AddSetup(setup.Entry{ID: "requires-primary", Ensure: func(context.Context, dbconn.Connection) error { called = true; return nil }}); err != nil {
 		t.Fatal(err)
 	}
 	p := New(cfg, list)

@@ -20,31 +20,8 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/publicdetail"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/read"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 	"log/slog"
 )
-
-type Indexes = persistence.Indexes
-type Setup = struct {
-	ID       string
-	Order    int
-	Suborder int
-	Ensure   func(context.Context, *mongo.Database) error
-}
-type SetupSink interface{ AddSetup(Setup) error }
-
-type SetupInputs struct {
-	Setups  SetupSink
-	Indexes Indexes
-}
-
-func RegisterSetup(in SetupInputs) error {
-	indexes := in.Indexes
-
-	return in.Setups.AddSetup(Setup{ID: "video-management", Order: 50, Ensure: func(ctx context.Context, db *mongo.Database) error {
-		return persistence.EnsureIndexes(ctx, db, indexes)
-	}})
-}
 
 type Database = persistence.Database
 type Documents = persistence.Documents

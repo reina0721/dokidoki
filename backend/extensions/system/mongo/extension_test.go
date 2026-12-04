@@ -3,6 +3,7 @@ package mongo_test
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"maps"
 	"os"
 	"slices"
@@ -45,13 +46,14 @@ func TestLoadUsesOnlyDeclaredFieldsAndPreservesConfig(t *testing.T) {
 		t.Fatal("missing system.mongo.pool in extension manifest")
 	}
 	fields := slices.Clone(manifest.Units[pool].Config)
-	supplied := &section{values: map[string]string{"MONGODB_NAME": "media", "MONGODB_USERNAME": "reader", "MONGODB_PASSWORD": "fixture-secret", "MONGODB_CLUSTER_HOST": "first.invalid:27017,second.invalid:27017"}}
-	cfg, err := extension.Load(t.Context(), supplied)
+	supplied := &section{values: map[string]string{"DATABASE_NAME": "media", "DATABASE_USERNAME": "reader", "DATABASE_PASSWORD": "fixture-secret", "PREVIOUS_CONNECTION_HOST": "first.invalid:27017,second.invalid:27017"}}
+	cfg, err := extension.LoadSelected(t.Context(), supplied)
 	if err != nil {
 		t.Fatal(err)
 	}
 	slices.Sort(fields)
 	slices.Sort(supplied.keys)
+	supplied.keys = slices.Compact(supplied.keys)
 	if !slices.Equal(fields, supplied.keys) {
 		t.Fatal("configuration declarations differ from reads", supplied.keys)
 	}
@@ -59,16 +61,16 @@ func TestLoadUsesOnlyDeclaredFieldsAndPreservesConfig(t *testing.T) {
 		t.Fatal("cluster defaults changed")
 	}
 	for _, tt := range []struct{ field, value string }{
-		{"MONGODB_NAME", ""}, {"MONGODB_PROTOCOL", "unknown"}, {"MONGODB_CLUSTER_HOST", "unsafe@host"}, {"MONGODB_MAX_POOL_SIZE", "4294967296"}, {"MONGODB_TIMEOUT", "0s"}, {"MONGODB_TLS_KEY_BASE64", "bad"}, {"MONGODB_TIMEOUT", "fixture-secret"},
+		{"DATABASE_NAME", ""}, {"PREVIOUS_CONNECTION_PROTOCOL", "unknown"}, {"PREVIOUS_CONNECTION_HOST", "unsafe@host"}, {"DATABASE_MAX_POOL_SIZE", "4294967296"}, {"DATABASE_TIMEOUT", "0s"}, {"DATABASE_TLS_KEY_BASE64", "bad"}, {"DATABASE_TIMEOUT", "fixture-secret"},
 	} {
 		values := maps.Clone(supplied.values)
 		values[tt.field] = tt.value
-		if _, err = extension.Load(t.Context(), &section{values: values}); err == nil || strings.Contains(err.Error(), "fixture-secret") {
+		if _, err = extension.LoadSelected(t.Context(), &section{values: values}); err == nil || strings.Contains(err.Error(), "fixture-secret") {
 			t.Fatal("unrejected or unsafe configuration", tt.field, err)
 		}
 	}
-	supplied.values["MONGODB_URI"] = "mongodb://127.0.0.1/"
-	direct, err := extension.Load(t.Context(), supplied)
+	supplied.values["DATABASE_URI"] = "mongodb://127.0.0.1/"
+	direct, err := extension.LoadSelected(t.Context(), supplied)
 	if err != nil || direct.URI != "mongodb://127.0.0.1/" || direct.Username != "" || direct.Password != "" {
 		t.Fatal("explicit URI credential precedence", err)
 	}
@@ -143,7 +145,8 @@ func TestPassiveSetupNativeFacetsAndPrimaryProbe(t *testing.T) {
 	}
 	// A consumer binds after its provider and can still declare a passive setup.
 	var setups int
-	err = recv.AddSetup(api.Setup{ID: "input", Order: 1, Ensure: func(ctx context.Context, db *mongo.Database) error {
+	err = recv.AddSetup(api.Setup{ID: "input", Order: 1, Ensure: func(ctx context.Context, conn dbconn.Connection) error {
+		db := dbconn.Database(conn)
 		setups++
 		coll := db.Collection("samples")
 		_, err := coll.Indexes().CreateOne(ctx, mongo.IndexModel{Keys: bson.D{{Key: "name", Value: -1}}, Options: options.Index().SetName("alias_desc").SetUnique(true)})

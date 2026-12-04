@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 )
 
 func TestSetupValidationAndOrdering(t *testing.T) {
-	ensure := func(context.Context, *mongo.Database) error { return nil }
+	ensure := func(context.Context, dbconn.Connection) error { return nil }
 	for _, tc := range []struct {
 		entries []Entry
 		message string
@@ -53,7 +53,7 @@ func TestSetupValidationAndOrdering(t *testing.T) {
 
 func TestCompatibleSetupSuborder(t *testing.T) {
 	var c Collection
-	ensure := func(context.Context, *mongo.Database) error { return nil }
+	ensure := func(context.Context, dbconn.Connection) error { return nil }
 	for _, e := range []Entry{{"invitations", 20, 2, ensure}, {"verification", 30, 0, ensure}, {"profiles", 20, 1, ensure}, {"accounts", 20, 0, ensure}} {
 		if err := c.AddSetup(e); err != nil {
 			t.Fatal(err)

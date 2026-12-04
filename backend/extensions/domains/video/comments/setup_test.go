@@ -2,22 +2,23 @@ package comments
 
 import (
 	"errors"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 	"testing"
 )
 
 type setupCapture struct {
-	item Preparation
+	item dbconn.Preparation
 	err  error
 }
 
-func (s *setupCapture) AddSetup(v Preparation) error { s.item = v; return s.err }
+func (s *setupCapture) AddSetup(v dbconn.Preparation) error { s.item = v; return s.err }
 func TestSetupPreservesCompatibilityOrderAndAddsOnlyReadIndexes(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	capture := new(setupCapture)
-	if err := RegisterSetup(SetupInputs{Setups: capture, Indexes: mongoadapters.Adapters()}); err != nil || capture.item.ID != "video-comment" || capture.item.Order != 90 || capture.item.Suborder != 0 || capture.item.Ensure == nil {
+	if err := RegisterSetup(SetupInputs{Setups: capture}); err != nil || capture.item.ID != "video-comment" || capture.item.Order != 90 || capture.item.Suborder != 0 || capture.item.Ensure == nil {
 		t.Fatal(capture, err)
 	}
 	before, err := db.ListCollectionNames(ctx, bson.D{})
@@ -25,7 +26,7 @@ func TestSetupPreservesCompatibilityOrderAndAddsOnlyReadIndexes(t *testing.T) {
 		t.Fatal(before, err)
 	}
 	for range 2 {
-		if err = capture.item.Ensure(ctx, db); err != nil {
+		if err = capture.item.Ensure(ctx, dbconn.New(func() *mongo.Database { return db })); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -58,7 +59,7 @@ func TestSetupPreservesCompatibilityOrderAndAddsOnlyReadIndexes(t *testing.T) {
 		t.Fatal(after, err)
 	}
 	capture.err = errors.New("closed")
-	if err = RegisterSetup(SetupInputs{Setups: capture, Indexes: nil}); !errors.Is(err, capture.err) {
+	if err = RegisterSetup(SetupInputs{Setups: capture}); !errors.Is(err, capture.err) {
 		t.Fatal(err)
 	}
 }

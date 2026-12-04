@@ -4,14 +4,15 @@ import (
 	"context"
 	"errors"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"testing"
 )
 
-type sink struct{ got Setup }
+type sink struct{ got dbconn.Preparation }
 
-func (s *sink) AddSetup(v Setup) error { s.got = v; return nil }
+func (s *sink) AddSetup(v dbconn.Preparation) error { s.got = v; return nil }
 
 type indexProbe struct{}
 
@@ -37,7 +38,7 @@ type database struct{ db *mongo.Database }
 func (d database) Database() *mongo.Database { return d.db }
 func TestSetupWaitsForMongoAndPathUsesSelectedSource(t *testing.T) {
 	var s sink
-	if err := RegisterSetup(SetupInputs{Setups: &s, Indexes: indexProbe{}}); err != nil || s.got.ID != "rbac" || s.got.Order != 10 || s.got.Suborder != 0 || s.got.Ensure == nil {
+	if err := RegisterSetup(SetupInputs{Setups: &s}); err != nil || s.got.ID != "rbac" || s.got.Order != 10 || s.got.Suborder != 0 || s.got.Ensure == nil {
 		t.Fatal("wrong passive setup", err)
 	}
 	client, err := mongo.Connect()

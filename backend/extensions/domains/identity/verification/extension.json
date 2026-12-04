@@ -265,17 +265,10 @@
     {
       "id": "domains.verification.setup",
       "register": "RegisterSetup",
-      "requires": [
-        {
-          "to": "in.Indexes",
-          "name": "mongo.adapters",
-          "range": "1.0"
-        }
-      ],
       "contributes": [
         {
           "to": "in.Setups",
-          "slot": "mongo.setup",
+          "slot": "database.setup",
           "major": 1,
           "ids": [
             "factors"

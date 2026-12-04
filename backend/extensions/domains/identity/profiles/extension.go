@@ -3,35 +3,15 @@
 package profiles
 
 import (
-	"context"
-
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/identity"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/store"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
-type Setup = struct {
-	ID       string
-	Order    int
-	Suborder int
-	Ensure   func(context.Context, *mongo.Database) error
-}
-type SetupSink interface{ AddSetup(Setup) error }
-type Indexes = store.Indexes
 type Database = store.Source
-
-type SetupInputs struct {
-	Setups  SetupSink
-	Indexes Indexes
-}
-
-func RegisterSetups(in SetupInputs) error {
-	return in.Setups.AddSetup(Setup{ID: "profiles", Order: 20, Suborder: 1, Ensure: store.Ensure(in.Indexes)})
-}
 
 func RegisterSeed(database Database) (result api.Registration, err error) {
 	return store.Registration{Database: database}, nil

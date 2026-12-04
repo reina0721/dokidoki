@@ -13,19 +13,12 @@
       "register": "RegisterSetups",
       "contributes": [
         {
-          "slot": "mongo.setup",
+          "slot": "database.setup",
           "major": 1,
           "ids": [
             "favorites"
           ],
           "to": "in.Setups"
-        }
-      ],
-      "requires": [
-        {
-          "name": "mongo.adapters",
-          "range": "1.0",
-          "to": "in.Indexes"
         }
       ]
     },

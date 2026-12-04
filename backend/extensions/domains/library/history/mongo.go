@@ -3,7 +3,6 @@
 package history
 
 import (
-	"context"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
@@ -14,21 +13,11 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/watch"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 )
-
-type Setup = struct {
-	ID       string
-	Order    int
-	Suborder int
-	Ensure   func(context.Context, *mongo.Database) error
-}
-type SetupSink interface{ AddSetup(Setup) error }
 
 type Database = store.Database
 type Documents = store.Documents
 type CollectionSource = store.CollectionSource
-type Indexes = store.Indexes
 type Profiles = store.Profiles
 type Videos = store.Videos
 
@@ -60,15 +49,6 @@ func BindWatch(in WatchInputs) (result Writers, err error) {
 		unit = b.Unit(id)
 	}
 	return result, in.Units.Add(unit)
-}
-
-type SetupInputs struct {
-	Setups  SetupSink
-	Indexes Indexes
-}
-
-func RegisterSetups(in SetupInputs) error {
-	return in.Setups.AddSetup(Setup{ID: "history", Order: 80, Ensure: store.EnsureLookup(in.Indexes)})
 }
 
 type FilterSources struct {

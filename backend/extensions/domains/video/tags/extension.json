@@ -22,16 +22,9 @@
     {
       "id": "domains.tags.setup",
       "register": "RegisterSetup",
-      "requires": [
-        {
-          "name": "mongo.adapters",
-          "range": "1.0",
-          "to": "in.Indexes"
-        }
-      ],
       "contributes": [
         {
-          "slot": "mongo.setup",
+          "slot": "database.setup",
           "major": 1,
           "ids": [
             "video-tag"

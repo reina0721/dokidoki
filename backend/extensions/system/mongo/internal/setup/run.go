@@ -5,19 +5,16 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
-type Entry = struct {
-	ID       string
-	Order    int
-	Suborder int
-	Ensure   func(context.Context, *mongo.Database) error
-}
+type Entry = dbconn.Preparation
 
 // Collection is populated synchronously by the generated binding, then frozen during Init.
 type Collection struct {
@@ -63,9 +60,18 @@ func Run(ctx context.Context, db *mongo.Database, entries []Entry) error {
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("mongo setup %q: %w", entry.ID, err)
 		}
-		if err := entry.Ensure(ctx, db); err != nil {
+		if err := ensure(ctx, db, entry); err != nil {
 			return fmt.Errorf("mongo setup %q: %w", entry.ID, err)
 		}
 	}
 	return ctx.Err()
+}
+
+// Each owner sees the candidate only during its own preparation. Revocation also
+// runs on panic, before the enclosing resource scope disconnects the client.
+func ensure(ctx context.Context, db *mongo.Database, entry Entry) error {
+	var candidate atomic.Pointer[mongo.Database]
+	candidate.Store(db)
+	defer candidate.Store(nil)
+	return entry.Ensure(ctx, dbconn.New(candidate.Load))
 }

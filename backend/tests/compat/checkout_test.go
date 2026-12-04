@@ -153,7 +153,7 @@ func prepareCheckout(dir string) error {
 	}
 	for _, observer := range []struct{ leaf, pkg, source, unit, slot, method string }{
 		{"system/http", "internal/router", "routeobserver", "system.http.accept", "transport.http.routes", "ObserveRoute"},
-		{"system/mongo", "", "setupobserver", "system.mongo.pool", "mongo.setup", "ObserveSetup"},
+		{"system/mongo", "", "setupobserver", "system.mongo.pool", "database.setup", "ObserveSetup"},
 	} {
 		leaf := filepath.Join(extensions, filepath.FromSlash(observer.leaf))
 		if err = copyFile(filepath.Join(fixture, observer.source, "fixture.go"), filepath.Join(leaf, filepath.FromSlash(observer.pkg), "observe_fixture.go")); err != nil {

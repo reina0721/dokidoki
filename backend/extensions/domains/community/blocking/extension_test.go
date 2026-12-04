@@ -4,31 +4,32 @@ package blocking
 
 import (
 	"errors"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 	"testing"
 
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 type setupCapture struct {
-	setup Setup
+	setup dbconn.Preparation
 	err   error
 }
 
-func (s *setupCapture) AddSetup(v Setup) error { s.setup = v; return s.err }
+func (s *setupCapture) AddSetup(v dbconn.Preparation) error { s.setup = v; return s.err }
 
 func TestBlockPreparationUsesCompatibilityOrderAndReadIndexes(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	sink := new(setupCapture)
-	if err := RegisterSetup(SetupInputs{Setups: sink, Indexes: mongoadapters.Adapters()}); err != nil || sink.setup.ID != "block" || sink.setup.Order != 40 || sink.setup.Suborder != 0 || sink.setup.Ensure == nil {
+	if err := RegisterSetup(SetupInputs{Setups: sink}); err != nil || sink.setup.ID != "block" || sink.setup.Order != 40 || sink.setup.Suborder != 0 || sink.setup.Ensure == nil {
 		t.Fatalf("setup registration: %+v, %v", sink.setup, err)
 	}
 	names, err := db.ListCollectionNames(ctx, bson.D{})
 	if err != nil || len(names) != 0 {
 		t.Fatalf("registration created collections: %v, %v", names, err)
 	}
-	if err := sink.setup.Ensure(ctx, db); err != nil {
+	if err := sink.setup.Ensure(ctx, dbconn.New(func() *mongo.Database { return db })); err != nil {
 		t.Fatal(err)
 	}
 	indexes, err := db.Collection("blocklists").Indexes().ListSpecifications(ctx)
@@ -50,7 +51,7 @@ func TestBlockPreparationUsesCompatibilityOrderAndReadIndexes(t *testing.T) {
 		}
 	}
 	sink.err = errors.New("closed receiver")
-	if err := RegisterSetup(SetupInputs{Setups: sink, Indexes: nil}); !errors.Is(err, sink.err) {
+	if err := RegisterSetup(SetupInputs{Setups: sink}); !errors.Is(err, sink.err) {
 		t.Fatalf("contribution error %v", err)
 	}
 }

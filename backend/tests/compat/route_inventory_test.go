@@ -32,7 +32,7 @@ func TestProductInventoryBeforeStartup(t *testing.T) {
 		t.Fatalf("missing history routes: %v", err)
 	}
 	state.Mode = "without-favorites-setup"
-	if _, err := assemble.Build(t.Context(), catalog, load); err == nil || !strings.Contains(err.Error(), "unit domains.favorites.setup did not contribute to mongo.setup@1") {
+	if _, err := assemble.Build(t.Context(), catalog, load); err == nil || !strings.Contains(err.Error(), "unit domains.favorites.setup did not contribute to database.setup@1") {
 		t.Fatalf("missing index setup: %v", err)
 	}
 }

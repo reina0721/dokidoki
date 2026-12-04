@@ -215,7 +215,7 @@ func nativeRegistrations(g gateInventory, pkg string, info *types.Info, file *as
 			native = native || strings.HasPrefix(n.Name, "mongo.")
 		}
 		for _, s := range u.Contributes {
-			native = native || s.Slot == "mongo.setup" || strings.HasPrefix(s.Slot, "maintenance.")
+			native = native || s.Slot == "database.setup" || strings.HasPrefix(s.Slot, "maintenance.")
 			route = route || s.Slot == "transport.http.routes"
 		}
 		if native && !route {

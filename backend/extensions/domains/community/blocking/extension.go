@@ -3,7 +3,6 @@
 package blocking
 
 import (
-	"context"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 
@@ -15,7 +14,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/rules"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/store/visibility"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 type Database = store.Database
@@ -24,7 +22,6 @@ type Accounts interface {
 	store.Targets
 }
 type Identity = visibility.AccountReader
-type Indexes = store.Indexes
 type SessionLock = store.Locks
 type Profiles = store.Profiles
 type Tags = store.Tags
@@ -32,24 +29,6 @@ type Adapters = store.Adapters
 type Patterns = rules.Pattern
 type Cookies = wire.Cookies
 type JSON = wire.JSON
-type Setup = struct {
-	ID       string
-	Order    int
-	Suborder int
-	Ensure   func(context.Context, *mongo.Database) error
-}
-type SetupSink interface{ AddSetup(Setup) error }
-
-type SetupInputs struct {
-	Setups  SetupSink
-	Indexes Indexes
-}
-
-func RegisterSetup(in SetupInputs) error {
-	indexes := in.Indexes
-
-	return in.Setups.AddSetup(Setup{ID: "block", Order: 40, Ensure: func(ctx context.Context, db *mongo.Database) error { return store.EnsureBlockIndexes(ctx, db, indexes) }})
-}
 
 type VisibilityInputs struct {
 	Database Database

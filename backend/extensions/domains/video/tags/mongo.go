@@ -14,7 +14,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/internal/httpapi"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/internal/persistence"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 type Database = persistence.Database
@@ -39,25 +38,6 @@ func LoadSearch(ctx context.Context, section config.Section) (SearchSettings, er
 		return SearchSettings{}, &config.FieldError{Field: key}
 	}
 	return SearchSettings{Timeout: limit}, nil
-}
-
-type Setup = struct {
-	ID       string
-	Order    int
-	Suborder int
-	Ensure   func(context.Context, *mongo.Database) error
-}
-
-type SetupSink interface{ AddSetup(Setup) error }
-type Indexes = persistence.Indexes
-
-type SetupInputs struct {
-	Setups  SetupSink
-	Indexes Indexes
-}
-
-func RegisterSetup(in SetupInputs) error {
-	return in.Setups.AddSetup(Setup{ID: "video-tag", Order: 60, Ensure: persistence.EnsureIndexes(in.Indexes)})
 }
 
 // These registration signatures are used by applications built before clock and entropy injection.

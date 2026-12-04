@@ -143,7 +143,7 @@ func TestVendorCapabilitiesAndHTTPNativeNeeds(t *testing.T) {
 	if len(issues) != 2 {
 		t.Fatalf("expected separate vendor key and raw HTTP needs, got %v", issues)
 	}
-	u.Contributes = []spi.Contribution{{Slot: "mongo.setup"}}
+	u.Contributes = []spi.Contribution{{Slot: "database.setup"}}
 	u.Provides = nil
 	v.units[u.ID] = u
 	if r := graphNeutralPorts(v); len(r) != 0 {

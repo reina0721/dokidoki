@@ -210,7 +210,7 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 	}
 	for slot, owner := range map[string]string{
 		"transport.http.routes@1": "system.http.accept", "transport.http.layers@1": "system.http.accept",
-		"transport.http.probes@1": "domains.probes.http", "mongo.setup@1": "system.mongo.pool",
+		"transport.http.probes@1": "domains.probes.http", "database.setup@1": "system.mongo.pool",
 		"validation.rules@1":         "platform.validation.dto",
 		"expression.resources@1":     "platform.expression.renderer",
 		"sessionguard.sessions@1":    "platform.sessionguard",
