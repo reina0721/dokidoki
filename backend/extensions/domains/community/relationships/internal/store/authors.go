@@ -9,9 +9,8 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-func (f *Feed) IsFollowing(ctx context.Context, viewer, target string) (bool, error) {
-	n, err := dbconn.Database(f.DB).Collection("followings").CountDocuments(ctx, bson.M{"followerUuid": viewer, "followingUuid": target}, options.Count().SetLimit(2))
-	return n == 1, err
+func (f *Feed) countMembership(ctx context.Context, viewer, target string) (int64, error) {
+	return dbconn.Database(f.DB).Collection("followings").CountDocuments(ctx, bson.M{"followerUuid": viewer, "followingUuid": target}, options.Count().SetLimit(2))
 }
 func (f *Feed) FollowingAuthors(ctx context.Context, owner string) ([]string, error) {
 	cur, err := f.primary("followings").Find(ctx, bson.M{"followerUuid": owner}, options.Find().SetProjection(bson.M{"followingUuid": 1, "_id": 0}))

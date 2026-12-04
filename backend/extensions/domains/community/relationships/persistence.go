@@ -15,8 +15,11 @@ type ReadOutputs struct {
 }
 
 func BindRead(db dbconn.Connection) (result ReadOutputs, bindErr error) {
-	s := store.NewRead(db)
-	return ReadOutputs{Following: struct{ api.Following }{s}, FeedAuthors: struct{ api.FeedAuthors }{s}}, nil
+	following, authors := store.NewRead(db)
+	return ReadOutputs{
+		Following:   struct{ api.Following }{following},
+		FeedAuthors: struct{ api.FeedAuthors }{authors},
+	}, nil
 }
 
 type ChangesInputs struct {
