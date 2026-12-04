@@ -1,18 +1,17 @@
 {
   "format": 2,
-  "id": "integrations.awssecrets",
+  "id": "integrations.secretreader",
   "version": "1.0.0",
   "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
   "units": [
     {
-      "id": "integrations.awssecrets.read",
+      "id": "integrations.secretreader.read",
       "register": "Bind",
       "load": "Load",
       "config": [
         "AWS_SECRET_REGION",
         "AWS_SECRET_ACCESS_KEY",
         "AWS_SECRET_ACCESS_SECRET",
-        "SERVER_ENV",
         "AWS_SECRET_NAME",
         "AWS_STAGING_BACKEND_SECRET_ID",
         "SECRET_READ_DEPENDENCY_POLICY",

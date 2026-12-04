@@ -50,7 +50,7 @@ func TestStagingEnvelopesAndProviderErrors(t *testing.T) {
 		t.Fatal("invoked upstream before validation")
 		return "", false, nil
 	})
-	for _, s := range []*Secrets{nil, New("stg", unavailable), New("prod", nil), New("dev", unboundReader{})} {
+	for _, s := range []*Secrets{nil, New("", unavailable), New("stg", unavailable), New("prod", nil), New("dev", unboundReader{})} {
 		if _, err := s.Staging(ctx); err == nil {
 			t.Fatal("unavailable configuration accepted")
 		}

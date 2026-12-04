@@ -19,9 +19,9 @@ func TestFullReleaseVendorConfigurationAliases(t *testing.T) {
 		{"integrations.imageupload.sign", "IMAGE_SIGNING_DEPENDENCY_POLICY", "DEPENDENCY_CFIMAGES_POLICY"},
 		{"integrations.videoupload.create", "VIDEO_UPLOAD_DEPENDENCY_POLICY", "DEPENDENCY_CFSTREAM_POLICY"},
 		{"integrations.videosearch.index", "VIDEO_INDEX_DEPENDENCY_POLICY", "DEPENDENCY_ELASTICVIDEO_POLICY"},
-		{"integrations.awssecrets.read", "SECRET_READ_DEPENDENCY_POLICY", "DEPENDENCY_AWSSECRETS_POLICY"},
+		{"integrations.secretreader.read", "SECRET_READ_DEPENDENCY_POLICY", "DEPENDENCY_AWSSECRETS_POLICY"},
 		{"integrations.smtp.delivery", "EMAIL_DELIVERY_DEPENDENCY_POLICY", "DEPENDENCY_SMTP_POLICY"},
-		{"integrations.awssecrets.read", "AWS_STAGING_BACKEND_SECRET_ID", "AWS_SECRET_NAME"},
+		{"integrations.secretreader.read", "AWS_STAGING_BACKEND_SECRET_ID", "AWS_SECRET_NAME"},
 	}
 	base := map[string]string{"SERVER_ENV": "prod", "SERVER_TLS_MODE": "proxy", "MONGODB_URI": "mongodb://127.0.0.1:1", "MONGODB_NAME": "fixture",
 		"AWS_SECRET_REGION": "us-east-1", "AWS_SECRET_ACCESS_KEY": "fixture-id", "AWS_SECRET_ACCESS_SECRET": "private-fixture-aws",
@@ -80,7 +80,7 @@ func TestSelectedAdaptersOpenFiveOwnerBudgets(t *testing.T) {
 		{"image.sign", "", "IMAGE_SIGNING_DEPENDENCY_POLICY"},
 		{"video.upload", "", "VIDEO_UPLOAD_DEPENDENCY_POLICY"},
 		{"video.index", "", "VIDEO_INDEX_DEPENDENCY_POLICY"},
-		{"secret.read", "awssecrets", "SECRET_READ_DEPENDENCY_POLICY"},
+		{"secret.read", "", "SECRET_READ_DEPENDENCY_POLICY"},
 		{"mail.deliver", "smtp", "EMAIL_DELIVERY_DEPENDENCY_POLICY"},
 	} {
 		cfg[v.key] = fmt.Sprintf(`{"maxInFlight":%d}`, i+1)

@@ -1,7 +1,6 @@
-package awssecrets
+package secretreader
 
 import (
-	"context"
 	"io"
 	"net/http"
 	"strings"
@@ -10,20 +9,18 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/secrets"
 )
 
-var _ func(Config, *http.Client) (Client, error) = Register
-
 type section map[string]string
 
 func (s section) Lookup(k string) (string, bool) { v, ok := s[k]; return v, ok }
 
-func TestExplicitEmptyEnvironmentDisablesSecretClient(t *testing.T) {
+func TestReaderUsesCredentialsIndependentlyOfHostingEnvironment(t *testing.T) {
 	cfg, err := Load(t.Context(), section{"SERVER_ENV": "", "AWS_SECRET_REGION": "eu-west-1", "AWS_SECRET_ACCESS_KEY": "fixture", "AWS_SECRET_ACCESS_SECRET": "test-only"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	client, err := Register(cfg, http.DefaultClient)
-	if err != nil || cfg.Environment != "" || client.Configured() {
-		t.Fatal("explicitly empty environment enabled the secrets client")
+	client, err := Bind(Inputs{Settings: cfg, Client: http.DefaultClient})
+	if err != nil || !client.Configured() {
+		t.Fatal("site environment altered the independent resource reader")
 	}
 }
 
@@ -43,16 +40,18 @@ func TestConfiguredClientUsesSelectedTransport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := Register(cfg, h)
+	cfg.Resources = map[string]string{"app.key": "staging"}
+	c, err := Bind(Inputs{Settings: cfg, Client: h})
 	if err != nil || !c.Configured() {
 		t.Fatal("missing configured client")
 	}
-	v, ok, err := c.GetString(context.Background(), "staging")
+	result, err := c.ReadResource(t.Context(), "app.key")
+	v, ok := result.Value, result.State == secrets.Present
 	if calls != 1 || err != nil || !ok || v != "{}" {
 		t.Fatalf("SDK: %d/%t/%v", calls, ok, err)
 	}
-	for _, c := range []Config{{}, {Environment: "prod", Region: "", KeyID: "id", KeySecret: "secret"}, {Environment: "dev", Region: "us-east-1", KeyID: "", KeySecret: "secret"}, {Environment: "dev", Region: "us-east-1", KeyID: "id", KeySecret: ""}, {Environment: "stg", Region: "us-east-1", KeyID: "id", KeySecret: "secret"}} {
-		p, err := Register(c, h)
+	for _, c := range []Config{{}, {Region: "", KeyID: "id", KeySecret: "secret"}, {Region: "us-east-1", KeyID: "", KeySecret: "secret"}, {Region: "us-east-1", KeyID: "id", KeySecret: ""}} {
+		p, err := Bind(Inputs{Settings: c, Client: h})
 		if err != nil || p.Configured() {
 			t.Fatal("incomplete client consulted ambient configuration")
 		}
@@ -69,7 +68,7 @@ func TestResourceBindingAndExplicitEmptySecretName(t *testing.T) {
 		{section{"AWS_STAGING_BACKEND_SECRET_ID": "", "AWS_SECRET_NAME": "old"}, "", true},
 	} {
 		cfg, err := Load(t.Context(), tc.input)
-		if (err != nil) != tc.reject || cfg.StagingSecretID != tc.physical {
+		if (err != nil) != tc.reject || cfg.Resources["console.staging-backend"] != tc.physical {
 			t.Fatal("unexpected physical binding")
 		}
 	}
@@ -77,13 +76,13 @@ func TestResourceBindingAndExplicitEmptySecretName(t *testing.T) {
 		t.Fatal("unbound logical resource reached AWS")
 		return nil, nil
 	})}
-	cfg := Config{Environment: "dev", Region: "us-east-1", KeyID: "fixture", KeySecret: "private"}
+	cfg := Config{Region: "us-east-1", KeyID: "fixture", KeySecret: "private"}
 	for _, tc := range []struct {
 		id       string
 		resource secrets.Resource
 	}{{"", "console.staging-backend"}, {"bound", "other.resource"}} {
-		cfg.StagingSecretID = tc.id
-		c, err := Register(cfg, client)
+		cfg.Resources = map[string]string{"console.staging-backend": tc.id}
+		c, err := Bind(Inputs{Settings: cfg, Client: client})
 		if err != nil {
 			t.Fatal(err)
 		}

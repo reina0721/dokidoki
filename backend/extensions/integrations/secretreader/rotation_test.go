@@ -1,4 +1,4 @@
-package awssecrets
+package secretreader
 
 import (
 	"crypto/hmac"
@@ -100,12 +100,12 @@ func TestRotatedAWSKeysSignOnlyAuthorizedSecretReads(t *testing.T) {
 		return localTransport.RoundTrip(clone)
 	})}
 	bind := func(id, key, name string) func() error {
-		c, err := Register(Config{Environment: "prod", Region: "us-east-1", KeyID: id, KeySecret: key, StagingSecretID: name}, client)
+		c, err := Bind(Inputs{Settings: Config{Region: "us-east-1", KeyID: id, KeySecret: key, Resources: map[string]string{"app.fixture": name}}, Client: client})
 		if err != nil {
 			t.Fatal("synthetic client unavailable")
 		}
 		return func() error {
-			response, err := c.ReadResource(t.Context(), "console.staging-backend")
+			response, err := c.ReadResource(t.Context(), "app.fixture")
 			v, present := response.Value, response.State == secrets.Present
 			if err != nil {
 				if v != "" || present {

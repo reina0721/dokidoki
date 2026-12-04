@@ -1,4 +1,4 @@
-package awssecrets
+package secretreader
 
 import (
 	"context"
@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/secrets"
 )
 
 type secretGate struct {
@@ -24,7 +25,7 @@ type secretGate struct {
 }
 
 func (g *secretGate) Open(d dependency.Descriptor, _ dependency.Policy) (dependency.Gate, error) {
-	if d.Purpose != "secret.read" || d.LegacyMetric != "awssecrets" {
+	if d.Purpose != "secret.read" {
 		g.t.Fatal("unexpected operation", d)
 	}
 	return g, nil
@@ -76,21 +77,21 @@ func TestSignedRequestsUseOnlySDKOriginAndOneChannelAcrossRetries(t *testing.T) 
 		resp.Body = io.NopCloser(strings.NewReader(body))
 		return resp, nil
 	})
-	c, err := Bind(Inputs{Settings: Config{Environment: "prod", Region: "us-east-1", KeyID: "fixture", KeySecret: "synthetic"}, Client: h, Gates: g})
+	c, err := Bind(Inputs{Settings: Config{Resources: map[string]string{"app.fixture": "fixture"}, Region: "us-east-1", KeyID: "fixture", KeySecret: "synthetic"}, Client: h, Gates: g})
 	if err != nil || !c.Configured() {
 		t.Fatal("client unavailable", err)
 	}
-	if _, _, err := c.GetString(t.Context(), "fixture"); err == nil || attempts != 1 || redirects != 0 {
+	if _, err := c.ReadResource(t.Context(), "app.fixture"); err == nil || attempts != 1 || redirects != 0 {
 		t.Fatal("redirect replayed a signed operation")
 	}
-	if v, present, err := c.GetString(t.Context(), "fixture"); err != nil || !present || v != "fixture" || attempts != 3 {
+	if res, err := c.ReadResource(t.Context(), "app.fixture"); err != nil || res.State != secrets.Present || res.Value != "fixture" || attempts != 3 {
 		t.Fatal("SDK retry did not recover within one logical call", err)
 	}
-	if _, _, err := c.GetString(ctx, "fixture"); err == nil || attempts != 4 {
+	if _, err := c.ReadResource(ctx, "app.fixture"); err == nil || attempts != 4 {
 		t.Fatal("caller cancellation was lost")
 	}
 	g.deny = true
-	if _, _, err := c.GetString(t.Context(), "fixture"); err == nil || attempts != 4 {
+	if _, err := c.ReadResource(t.Context(), "app.fixture"); err == nil || attempts != 4 {
 		t.Fatal("rejected work touched the transport")
 	}
 	if g.starts != 4 || !slices.Equal(g.failed, []bool{true, false, false}) {
@@ -99,11 +100,11 @@ func TestSignedRequestsUseOnlySDKOriginAndOneChannelAcrossRetries(t *testing.T) 
 	if h.Jar != jar || h.CheckRedirect(nil, nil) != nil || redirects != 1 {
 		t.Fatal("borrowed client settings were mutated")
 	}
-	disabled, err := Bind(Inputs{Settings: Config{}, Client: h, Gates: g})
+	disabled, err := Bind(Inputs{Settings: Config{Resources: map[string]string{"app.fixture": "fixture"}}, Client: h, Gates: g})
 	if err != nil || disabled.Configured() {
 		t.Fatal("empty configuration enabled AWS")
 	}
-	if _, _, err := disabled.GetString(t.Context(), "fixture"); err == nil || g.starts != 4 {
+	if _, err := disabled.ReadResource(t.Context(), "app.fixture"); err == nil || g.starts != 4 {
 		t.Fatal("missing configuration charged the dependency")
 	}
 }

@@ -1,26 +1,24 @@
-package awssecrets
+package secretreader
 
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/secrets"
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/awssecrets/internal/client"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/secretreader/internal/client"
 )
 
 type Config struct {
-	Environment, Region, KeyID, KeySecret, StagingSecretID string
-	Budget                                                 dependency.Policy
+	Region, KeyID, KeySecret string
+	Resources                map[string]string
+	Budget                   dependency.Policy
 }
 
 func Load(ctx context.Context, s configport.Section) (Config, error) {
-	mode, present := s.Lookup("SERVER_ENV")
-	if !present {
-		mode = "dev"
-	}
 	region, _ := s.Lookup("AWS_SECRET_REGION")
 	id, _ := s.Lookup("AWS_SECRET_ACCESS_KEY")
 	secret, _ := s.Lookup("AWS_SECRET_ACCESS_SECRET")
@@ -36,18 +34,19 @@ func Load(ctx context.Context, s configport.Section) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	return Config{Environment: mode, Region: region, KeyID: id, KeySecret: secret, StagingSecretID: physical, Budget: budget}, ctx.Err()
+	return Config{Region: region, KeyID: id, KeySecret: secret, Resources: map[string]string{"console.staging-backend": physical}, Budget: budget}, ctx.Err()
 }
 
-// Client adapts the AWS Secrets Manager GetSecretValue operation.
-type Client struct {
-	physical string
-	adapter  client.Client
-	gate     dependency.Gate
+type Reader = secrets.Reader
+
+type reader struct {
+	resources map[string]string
+	adapter   client.Client
+	gate      dependency.Gate
 }
 
-func (c Client) Configured() bool { return c.adapter.Configured() }
-func (c Client) GetString(ctx context.Context, name string) (value string, present bool, err error) {
+func (c reader) Configured() bool { return c.adapter.Configured() }
+func (c reader) getString(ctx context.Context, name string) (value string, present bool, err error) {
 	if !c.Configured() {
 		return "", false, errors.New("secret reader is not configured")
 	}
@@ -60,11 +59,12 @@ func (c Client) GetString(ctx context.Context, name string) (value string, prese
 }
 
 // ReadResource resolves a declared logical resource inside this adapter.
-func (c Client) ReadResource(ctx context.Context, resource secrets.Resource) (secrets.Text, error) {
-	if resource != "console.staging-backend" || c.physical == "" {
+func (c reader) ReadResource(ctx context.Context, resource secrets.Resource) (secrets.Text, error) {
+	physical := c.resources[string(resource)]
+	if physical == "" {
 		return secrets.Text{State: secrets.Unbound}, nil
 	}
-	value, present, err := c.GetString(ctx, c.physical)
+	value, present, err := c.getString(ctx, physical)
 	if err != nil {
 		return secrets.Text{}, err
 	}
@@ -74,23 +74,16 @@ func (c Client) ReadResource(ctx context.Context, resource secrets.Resource) (se
 	return secrets.Text{State: secrets.Present, Value: value}, nil
 }
 
-func Register(c Config, h *http.Client) (Client, error) {
-	return Bind(Inputs{Settings: c, Client: h})
-}
-
 type Inputs struct {
 	Settings Config
 	Client   *http.Client
 	Gates    dependency.Factory
 }
 
-func Bind(in Inputs) (secrets Client, err error) {
-	gate, err := dependency.Open(in.Gates, dependency.Descriptor{Purpose: "secret.read", LegacyMetric: "awssecrets"}, in.Settings.Budget)
+func Bind(in Inputs) (secrets Reader, err error) {
+	gate, err := dependency.Open(in.Gates, dependency.Descriptor{Purpose: "secret.read"}, in.Settings.Budget)
 	if err != nil {
-		return Client{}, err
+		return nil, err
 	}
-	if in.Settings.Environment != "dev" && in.Settings.Environment != "prod" {
-		return Client{}, nil
-	}
-	return Client{physical: in.Settings.StagingSecretID, adapter: client.New(in.Settings.Region, in.Settings.KeyID, in.Settings.KeySecret, in.Client), gate: gate}, nil
+	return reader{resources: maps.Clone(in.Settings.Resources), adapter: client.New(in.Settings.Region, in.Settings.KeyID, in.Settings.KeySecret, in.Client), gate: gate}, nil
 }

@@ -21,7 +21,7 @@ func TestProductReplacesAWSSecretsWithExternalVault(t *testing.T) {
 	consumer := filepath.Join(f.dir, "extensions/domains/site/stagingsecrets")
 	hashes := func() map[string]string { return archiveHashes(t, consumer, func(string) bool { return true }) }
 	before := hashes()
-	native := filepath.Join(f.dir, "extensions/integrations/awssecrets")
+	native := filepath.Join(f.dir, "extensions/integrations/secretreader")
 	archive := filepath.Join(t.TempDir(), "removed-vendor")
 	if err := os.Rename(native, archive); err != nil {
 		t.Fatal(err)
@@ -32,12 +32,12 @@ func TestProductReplacesAWSSecretsWithExternalVault(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.catalog("generate", "serverfull", 0)
-	f.checkFullPreflight("required native reader missing", []string{"integrations.awssecrets.read"}, `missing selected unit "integrations.awssecrets.read"`)
+	f.checkFullPreflight("required native reader missing", []string{"integrations.secretreader.read"}, `missing selected unit "integrations.secretreader.read"`)
 	var p spi.Profile
 	if err = json.Unmarshal(input, &p); err != nil {
 		t.Fatal(err)
 	}
-	i := slices.Index(p.Selected, "integrations.awssecrets.read")
+	i := slices.Index(p.Selected, "integrations.secretreader.read")
 	if i < 0 {
 		t.Fatal("missing native provider")
 	}
@@ -52,7 +52,7 @@ func TestProductReplacesAWSSecretsWithExternalVault(t *testing.T) {
 	f.catalog("generate", "serverfull", 0)
 	f.catalog("check", "serverfull", 0)
 	deps := f.command("external vault build closure", "go", []string{"list", "-deps", "./cmd/server"}, 0)
-	if bytes.Contains(deps, []byte("aws-sdk-go")) || bytes.Contains(deps, []byte("integrations/awssecrets")) || !bytes.Contains(deps, []byte("integrations/textvault")) {
+	if bytes.Contains(deps, []byte("aws-sdk-go")) || bytes.Contains(deps, []byte("integrations/secretreader")) || !bytes.Contains(deps, []byte("integrations/textvault")) {
 		t.Fatal("unexpected server dependency closure")
 	}
 	result := f.databaseTest("selected external logical resource over real HTTP", "secretreplacement")

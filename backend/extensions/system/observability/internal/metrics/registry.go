@@ -102,6 +102,8 @@ func (m *Registry) AddExport(outcome string, count int64) {
 // dependencyExportName preserves deployed metric labels at the scrape boundary.
 func dependencyExportName(purpose string) string {
 	switch purpose {
+	case "secret.read":
+		return "awssecrets"
 	case "video.index":
 		return "elasticvideo"
 	case "video.upload":
