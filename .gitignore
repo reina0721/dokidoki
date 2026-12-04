@@ -1,6 +1,8 @@
 # Local workspace
 /.references/
 /AGENTS.md
+/.agents/worktrees/
+/.agents/scratch/
 /.cache/
 /dist/
 node_modules/
