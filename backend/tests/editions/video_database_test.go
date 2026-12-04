@@ -61,6 +61,10 @@ func videoSQL(t *testing.T, db *sql.DB, q videofacts.Request) (s videofacts.Stat
 	}
 	id := q.ID
 	switch q.Op {
+	case "upload-evidence":
+		f := q.Receipt
+		row("SELECT count(*) FROM asset_upload_receipts c JOIN asset_reservations a ON a.id=c.reservation WHERE a.owner='1' AND a.purpose='video-stream' AND c.version=? AND c.bytes=? AND c.object=? AND c.playback=?", []any{f.Version, f.Bytes, f.Object, f.Playback}, &s.Confirmed)
+		row("SELECT count(*) FROM asset_references WHERE asset=?", []any{f.Playback}, &s.References)
 	case "setup":
 		exec("UPDATE accounts SET bootstrap_hint='hint-reader' WHERE uuid='reader'")
 	case "expire":

@@ -158,7 +158,7 @@ func (s *Blocks) Inspection() maintenance.Inspection {
 			if match {
 				n = 1
 			}
-			out = append(out, maintenance.Finding{ID: x.id, Class: "sqlite.index", Dimension: x.cols, Count: n})
+			out = append(out, maintenance.Finding{ID: x.id, Class: "sqlite.index", Dimension: x.name, Count: n})
 		}
 		return out, nil
 	}}

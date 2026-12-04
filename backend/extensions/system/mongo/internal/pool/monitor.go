@@ -11,7 +11,7 @@ import (
 
 func commandMonitor(observer telemetry.Observer) *event.CommandMonitor {
 	record := func(ctx context.Context, finished event.CommandFinishedEvent, outcome string) {
-		observer.Record(ctx, telemetry.Sample{Signal: "mongo.command", Operation: commandClass(ctx, finished.CommandName),
+		observer.Record(ctx, telemetry.Sample{Signal: "storage.command", Operation: commandClass(ctx, finished.CommandName),
 			Outcome: outcome, Duration: finished.Duration})
 	}
 	return &event.CommandMonitor{
@@ -57,10 +57,10 @@ func checkoutMonitor(observer telemetry.Observer) *event.PoolMonitor {
 		outcome := "ok"
 		switch e.Type {
 		case event.ConnectionCheckedIn:
-			observer.Active(ctx, "mongo.checkout", -1)
+			observer.Active(ctx, "storage.pool.acquire", -1)
 			return
 		case event.ConnectionCheckedOut:
-			observer.Active(ctx, "mongo.checkout", 1)
+			observer.Active(ctx, "storage.pool.acquire", 1)
 		case event.ConnectionCheckOutFailed:
 			switch e.Reason {
 			case event.ReasonTimedOut:
@@ -73,6 +73,6 @@ func checkoutMonitor(observer telemetry.Observer) *event.PoolMonitor {
 		default:
 			return
 		}
-		observer.Record(ctx, telemetry.Sample{Signal: "mongo.pool", Operation: "checkout", Outcome: outcome, Duration: e.Duration})
+		observer.Record(ctx, telemetry.Sample{Signal: "storage.pool.acquire", Operation: "checkout", Outcome: outcome, Duration: e.Duration})
 	}}
 }

@@ -3,6 +3,7 @@ package state
 
 import (
 	"context"
+	port "github.com/reina0721/dokidoki/backend/contracts/infra/mail"
 	"sync/atomic"
 )
 
@@ -11,7 +12,7 @@ var Deliveries MailCapture
 
 type MailCapture struct{ Count atomic.Int32 }
 
-func (m *MailCapture) SendVerificationResult(context.Context, string, string, string) (string, error) {
+func (m *MailCapture) Deliver(context.Context, port.RenderedMessage) (port.DeliveryOutcome, error) {
 	m.Count.Add(1)
 	return "accepted", nil
 }

@@ -32,14 +32,14 @@ func (r *mongoRecorder) Record(_ context.Context, s telemetry.Sample) {
 func (r *mongoRecorder) Active(_ context.Context, signal string, delta int64) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if signal != "mongo.checkout" {
+	if signal != "storage.pool.acquire" {
 		panic("unexpected signal")
 	}
 	r.active += int(delta)
 }
 
 func (r *mongoRecorder) Start(ctx context.Context, name string) (context.Context, func(error)) {
-	if name != "mongo.transaction" {
+	if name != "storage.transaction" {
 		panic("unexpected span")
 	}
 	r.mu.Lock()
@@ -98,8 +98,8 @@ func TestOptionalMongoObservationOnReplicaSet(t *testing.T) {
 	}
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
-	for _, key := range []sampleKey{{"mongo.command", "startup", "ok"}, {"mongo.command", "probe", "ok"}, {"mongo.command", "write", "ok"},
-		{"mongo.command", "transaction.read", "ok"}, {"mongo.command", "commit", "ok"}, {"mongo.command", "other", "error"}, {"mongo.pool", "checkout", "ok"}} {
+	for _, key := range []sampleKey{{"storage.command", "startup", "ok"}, {"storage.command", "probe", "ok"}, {"storage.command", "write", "ok"},
+		{"storage.command", "transaction.read", "ok"}, {"storage.command", "commit", "ok"}, {"storage.command", "other", "error"}, {"storage.pool.acquire", "checkout", "ok"}} {
 		if rec.samples[key] == 0 {
 			t.Errorf("missing driver observation %+v", key)
 		}
@@ -127,8 +127,8 @@ func TestDriverCallbacksProjectBeforeObserving(t *testing.T) {
 	for _, reason := range []string{event.ReasonPoolClosed, event.ReasonTimedOut, "private-reason"} {
 		pool.Event(&event.PoolEvent{Type: event.ConnectionCheckOutFailed, Reason: reason, Address: "private-address", Error: errors.New("private-pool")})
 	}
-	want := []sampleKey{{"mongo.command", "other", "ok"}, {"mongo.command", "other", "canceled"}, {"mongo.command", "other", "timeout"},
-		{"mongo.pool", "checkout", "closed"}, {"mongo.pool", "checkout", "timeout"}, {"mongo.pool", "checkout", "error"}}
+	want := []sampleKey{{"storage.command", "other", "ok"}, {"storage.command", "other", "canceled"}, {"storage.command", "other", "timeout"},
+		{"storage.pool.acquire", "checkout", "closed"}, {"storage.pool.acquire", "checkout", "timeout"}, {"storage.pool.acquire", "checkout", "error"}}
 	if len(rec.samples) != len(want) {
 		t.Fatal("unexpected number of safe observations")
 	}

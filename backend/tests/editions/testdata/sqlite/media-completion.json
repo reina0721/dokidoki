@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "datamaintain",
+  "selected": [
+    "domains.assets.adapter.sqlite.setup",
+    "domains.assets.adapter.sqlite.store",
+    "domains.assets.verify-upload",
+    "integrations.video-gateway.reserve",
+    "system.config.source",
+    "system.outboundhttp.client",
+    "system.sqlite.pool"
+  ]
+}

@@ -14,20 +14,35 @@ import (
 )
 
 type Registry struct {
-	labelsMu         sync.RWMutex
-	dependencyLabels map[string]string
-	events           *prometheus.CounterVec
-	retired          *prometheus.CounterVec
-	latency          *prometheus.HistogramVec
-	inflight         *prometheus.GaugeVec
-	spans            *prometheus.CounterVec
-	handler          http.Handler
+	dependenciesV1, signalsV1 map[string]previousName
+	labelsMu                  sync.RWMutex
+	operations                map[string]bool
+	sources                   map[string]bool
+	v2Events                  *prometheus.CounterVec
+	v2Latency                 *prometheus.HistogramVec
+	v2Inflight                *prometheus.GaugeVec
+	events                    *prometheus.CounterVec
+	retired                   *prometheus.CounterVec
+	latency                   *prometheus.HistogramVec
+	inflight                  *prometheus.GaugeVec
+	spans                     *prometheus.CounterVec
+	handler                   http.Handler
 }
 
 // New creates no sockets or workers. Metric children appear only for observed combinations.
 func New() *Registry {
 	local := prometheus.NewRegistry()
-	m := &Registry{dependencyLabels: make(map[string]string),
+	m := &Registry{dependenciesV1: v1DependencyLabels(), signalsV1: v1SignalLabels(), operations: make(map[string]bool), sources: make(map[string]bool),
+		v2Events: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "dokidoki_observations_v2_total", Help: "Completed observations by signal, operation and outcome.",
+		}, []string{"signal", "operation", "outcome"}),
+		v2Latency: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Name: "dokidoki_operation_duration_v2_seconds", Help: "Elapsed time of completed operations.",
+			Buckets: []float64{.001, .005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5, 10, 20, 30},
+		}, []string{"signal", "operation"}),
+		v2Inflight: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Name: "dokidoki_operations_in_flight_v2", Help: "Operations currently in progress.",
+		}, []string{"signal"}),
 		events: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "dokidoki_observations_total", Help: "Completed observations by signal, operation and outcome.",
 		}, []string{"signal", "operation", "outcome"}),
@@ -45,7 +60,7 @@ func New() *Registry {
 			Name: "dokidoki_trace_export_spans_total", Help: "Spans by final export outcome.",
 		}, []string{"outcome"}),
 	}
-	local.MustRegister(m.events, m.retired, m.latency, m.inflight, m.spans)
+	local.MustRegister(m.events, m.retired, m.latency, m.inflight, m.spans, m.v2Events, m.v2Latency, m.v2Inflight)
 	m.handler = promhttp.HandlerFor(local, promhttp.HandlerOpts{DisableCompression: true, MaxRequestsInFlight: 2})
 	return m
 }
@@ -56,18 +71,19 @@ func (m *Registry) Record(_ context.Context, s telemetry.Sample) {
 	if s.Duration < 0 || !allowed(s) {
 		return
 	}
-	// v1 dashboards and alerts use the historical operation in both metric families.
-	if s.Signal == "input.work" && s.Operation == "query_pattern" {
-		s.Operation = "mongo_regex"
-	}
 	if s.Signal == "dependency.gate" {
 		m.labelsMu.RLock()
-		label, known := m.dependencyLabels[s.Operation]
+		known := m.operations[s.Operation]
 		m.labelsMu.RUnlock()
 		if !known {
 			return
 		}
-		s.Operation = label
+	}
+	m.v2Events.WithLabelValues(s.Signal, s.Operation, s.Outcome).Inc()
+	m.v2Latency.WithLabelValues(s.Signal, s.Operation).Observe(s.Duration.Seconds())
+	s, ok := m.previousSample(s)
+	if !ok {
+		return
 	}
 	m.events.WithLabelValues(s.Signal, s.Operation, s.Outcome).Inc()
 	m.latency.WithLabelValues(s.Signal, s.Operation).Observe(s.Duration.Seconds())
@@ -87,8 +103,11 @@ func (m *Registry) Active(_ context.Context, signal string, delta int64) {
 		return
 	}
 	switch signal {
-	case "http.server", "http.client", "mongo.checkout", "bcrypt.work", "storage.confirm":
-		m.inflight.WithLabelValues(signal).Add(float64(delta))
+	case "http.server", "http.client", "storage.pool.acquire", "credential.password", "storage.confirm":
+		m.v2Inflight.WithLabelValues(signal).Add(float64(delta))
+		if exported, ok := m.previousActive(signal); ok {
+			m.inflight.WithLabelValues(exported).Add(float64(delta))
+		}
 	}
 }
 
@@ -99,23 +118,15 @@ func (m *Registry) AddExport(outcome string, count int64) {
 	}
 }
 
-func (m *Registry) RegisterDependency(purpose, legacy string) error {
-	if !dependency.ValidName(purpose) || (legacy != "" && !dependency.ValidName(legacy)) {
-		return errors.New("invalid dependency metric selector")
-	}
-	if legacy == "" {
-		legacy = purpose
+func (m *Registry) RegisterOperation(purpose string) error {
+	if !dependency.ValidName(purpose) {
+		return errors.New("invalid dependency operation")
 	}
 	m.labelsMu.Lock()
 	defer m.labelsMu.Unlock()
-	if _, exists := m.dependencyLabels[purpose]; exists || len(m.dependencyLabels) >= dependency.MaxOperations {
-		return errors.New("duplicate dependency metric selector or capacity exceeded")
+	if m.operations[purpose] || len(m.operations) >= dependency.MaxOperations {
+		return errors.New("duplicate dependency operation or capacity exceeded")
 	}
-	for _, label := range m.dependencyLabels {
-		if label == legacy {
-			return errors.New("duplicate dependency metric export label")
-		}
-	}
-	m.dependencyLabels[purpose] = legacy
+	m.operations[purpose] = true
 	return nil
 }

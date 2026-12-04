@@ -3,6 +3,7 @@ package verificationtest
 import (
 	"context"
 	"errors"
+	port "github.com/reina0721/dokidoki/backend/contracts/infra/mail"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store/mongo/testdata/independent"
 	"regexp"
 	"strings"
@@ -56,17 +57,18 @@ type MailCapture struct {
 	Fail  bool
 }
 
-func (m *MailCapture) SendVerification(_ context.Context, to string, subject, html string) error {
+func (m *MailCapture) Deliver(_ context.Context, v port.RenderedMessage) (port.DeliveryOutcome, error) {
+	to, subject, html := v.Recipient, v.Subject, v.HTML
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.Fail {
-		return errors.New("simulated transport error")
+		return port.Unknown, errors.New("simulated transport error")
 	}
 	match := regexp.MustCompile(`>([0-9]{6})<`).FindStringSubmatch(html)
 	if len(match) != 2 || !strings.HasPrefix(subject, "DokiDoki") {
-		return errors.New("bad mail rendering")
+		return port.Unknown, errors.New("bad mail rendering")
 	}
 	m.To, m.Code = to, match[1]
 	m.Count++
-	return nil
+	return port.Accepted, nil
 }

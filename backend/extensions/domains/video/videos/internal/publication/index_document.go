@@ -2,7 +2,7 @@ package publication
 
 import (
 	"context"
-	"encoding/json"
+	search "github.com/reina0721/dokidoki/backend/contracts/infra/videosearch"
 )
 
 func (s Service) syncIndex(ctx context.Context, id int64, doc IndexSource, publish bool) error {
@@ -20,7 +20,4 @@ func SyncIndex(ctx context.Context, index Index, id int64, doc IndexSource, publ
 	return index.Publish(ctx, Projection{VideoID: id, Title: doc.Title, Description: doc.Description, Category: doc.Category, Tags: doc.Tags})
 }
 
-type Projection = struct {
-	VideoID                            int64
-	Title, Description, Category, Tags json.RawMessage
-}
+type Projection = search.Projection

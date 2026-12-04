@@ -16,12 +16,12 @@ import (
 // existing native settings and independently parsed, equivalent policy JSON.
 func TestFullReleaseVendorConfigurationAliases(t *testing.T) {
 	pairs := []struct{ owner, canonical, legacy string }{
-		{"integrations.cfimages.sign", "IMAGE_SIGNING_DEPENDENCY_POLICY", "DEPENDENCY_CFIMAGES_POLICY"},
-		{"integrations.cfstream.create", "VIDEO_UPLOAD_DEPENDENCY_POLICY", "DEPENDENCY_CFSTREAM_POLICY"},
-		{"integrations.elasticvideo.index", "VIDEO_INDEX_DEPENDENCY_POLICY", "DEPENDENCY_ELASTICVIDEO_POLICY"},
-		{"integrations.awssecrets.read", "SECRET_READ_DEPENDENCY_POLICY", "DEPENDENCY_AWSSECRETS_POLICY"},
-		{"integrations.smtp.delivery", "EMAIL_DELIVERY_DEPENDENCY_POLICY", "DEPENDENCY_SMTP_POLICY"},
-		{"integrations.awssecrets.read", "AWS_STAGING_BACKEND_SECRET_ID", "AWS_SECRET_NAME"},
+		{"integrations.image-upload.sign", "IMAGE_SIGNING_DEPENDENCY_POLICY", "DEPENDENCY_CFIMAGES_POLICY"},
+		{"integrations.video-upload.reserve", "VIDEO_UPLOAD_DEPENDENCY_POLICY", "DEPENDENCY_CFSTREAM_POLICY"},
+		{"integrations.video-search.index", "VIDEO_INDEX_DEPENDENCY_POLICY", "DEPENDENCY_ELASTICVIDEO_POLICY"},
+		{"integrations.secret-reader.read", "SECRET_READ_DEPENDENCY_POLICY", "DEPENDENCY_AWSSECRETS_POLICY"},
+		{"integrations.mail-delivery.send", "EMAIL_DELIVERY_DEPENDENCY_POLICY", "DEPENDENCY_SMTP_POLICY"},
+		{"integrations.secret-reader.read", "AWS_STAGING_BACKEND_SECRET_ID", "AWS_SECRET_NAME"},
 	}
 	base := map[string]string{"SERVER_ENV": "prod", "SERVER_TLS_MODE": "proxy", "MONGODB_URI": "mongodb://127.0.0.1:1", "MONGODB_NAME": "fixture",
 		"AWS_SECRET_REGION": "us-east-1", "AWS_SECRET_ACCESS_KEY": "fixture-id", "AWS_SECRET_ACCESS_SECRET": "private-fixture-aws",
@@ -76,15 +76,15 @@ func (b registeredBudgets) Open(d dependency.Descriptor, p dependency.Policy) (d
 func TestSelectedAdaptersOpenFiveOwnerBudgets(t *testing.T) {
 	cfg := map[string]string{"SERVER_ENV": "dev", "SERVER_TLS_MODE": "proxy", "MONGODB_URI": "mongodb://127.0.0.1:1", "MONGODB_NAME": "fixture"}
 	want, got := registeredBudgets{}, registeredBudgets{}
-	for i, v := range []struct{ purpose, label, key string }{
-		{"image.sign", "cfimages", "IMAGE_SIGNING_DEPENDENCY_POLICY"},
-		{"video.upload", "cfstream", "VIDEO_UPLOAD_DEPENDENCY_POLICY"},
-		{"video.index", "elasticvideo", "VIDEO_INDEX_DEPENDENCY_POLICY"},
-		{"secret.read", "awssecrets", "SECRET_READ_DEPENDENCY_POLICY"},
-		{"mail.deliver", "smtp", "EMAIL_DELIVERY_DEPENDENCY_POLICY"},
+	for i, v := range []struct{ purpose, key string }{
+		{"image.sign", "IMAGE_SIGNING_DEPENDENCY_POLICY"},
+		{"video.upload", "VIDEO_UPLOAD_DEPENDENCY_POLICY"},
+		{"video.index", "VIDEO_INDEX_DEPENDENCY_POLICY"},
+		{"secret.read", "SECRET_READ_DEPENDENCY_POLICY"},
+		{"mail.deliver", "EMAIL_DELIVERY_DEPENDENCY_POLICY"},
 	} {
 		cfg[v.key] = fmt.Sprintf(`{"maxInFlight":%d}`, i+1)
-		want[dependency.Descriptor{Purpose: v.purpose, LegacyMetric: v.label}] = dependency.Policy{MaxInFlight: i + 1}
+		want[dependency.Descriptor{Purpose: v.purpose}] = dependency.Policy{MaxInFlight: i + 1}
 	}
 	c := serverfull.Catalog()
 	install := c.NewBindings
@@ -92,6 +92,9 @@ func TestSelectedAdaptersOpenFiveOwnerBudgets(t *testing.T) {
 		install(c)
 		c.Bindings["system.dependency.channels"] = func(s *assemble.Scope) error {
 			if _, err := assemble.Require[telemetry.Observer](s, "telemetry.observe", 1); err != nil {
+				return err
+			}
+			if _, err := assemble.Require[telemetry.Operations](s, "telemetry.operations", 1); err != nil {
 				return err
 			}
 			return assemble.Provide(s, "dependency.gates", 1, dependency.Factory(got))

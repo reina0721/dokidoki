@@ -1,0 +1,45 @@
+{
+  "format": 2,
+  "id": "integrations.image-gateway",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "integrations.image-gateway.sign",
+      "register": "Bind",
+      "load": "Load",
+      "config": [
+        "IMAGE_SIGNING_DEPENDENCY_POLICY",
+        "IMAGE_GATEWAY_ENDPOINT",
+        "IMAGE_GATEWAY_BEARER_TOKEN"
+      ],
+      "provides": [
+        {
+          "from": "result",
+          "name": "media.image-upload",
+          "version": "1.0.0"
+        }
+      ],
+      "requires": [
+        {
+          "name": "outboundhttp.client",
+          "range": "1.0",
+          "to": "in.Client"
+        },
+        {
+          "name": "dependency.gates",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Gates"
+        }
+      ],
+      "settings": "in.Settings",
+      "loadMode": "section"
+    }
+  ]
+}

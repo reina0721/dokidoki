@@ -48,6 +48,7 @@ func Bind(out spi.UnitSink, cfg api.Config, probes transport.Probes, setups *Set
 }
 
 type PoolInputs struct {
+	Sources  telemetry.Sources
 	Units    spi.UnitSink
 	Settings api.Config
 	Setups   *Setups
@@ -61,6 +62,7 @@ type PoolOutputs struct {
 }
 
 func RegisterPool(in PoolInputs) (result PoolOutputs, err error) {
+	telemetry.SelectSource(in.Sources, "system.mongo.pool")
 	p, err := bindPool(in.Units, in.Settings, in.Setups, in.Observer, nil)
 	if err != nil {
 		return result, err

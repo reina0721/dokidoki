@@ -39,7 +39,7 @@
         {
           "name": "video-search.candidates",
           "range": {
-            "major": 1,
+            "major": 2,
             "minMinor": 0,
             "maxMinor": 0
           }
@@ -47,7 +47,7 @@
         {
           "name": "video-search.projection",
           "range": {
-            "major": 1,
+            "major": 2,
             "minMinor": 0,
             "maxMinor": 0
           }

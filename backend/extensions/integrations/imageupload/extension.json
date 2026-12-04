@@ -1,0 +1,55 @@
+{
+  "format": 2,
+  "id": "integrations.image-upload",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "integrations.image-upload.sign",
+      "register": "Bind",
+      "load": "Load",
+      "config": [
+        "IMAGE_SIGNING_DEPENDENCY_POLICY",
+        "DEPENDENCY_CFIMAGES_POLICY",
+        "CF_IMAGES_ENDPOINT_URL",
+        "CF_IMAGES_TOKEN",
+        "IMAGE_UPLOAD_ENDPOINT",
+        "IMAGE_UPLOAD_BEARER_TOKEN"
+      ],
+      "provides": [
+        {
+          "from": "result",
+          "name": "media.image-upload",
+          "version": "1.0.0"
+        }
+      ],
+      "requires": [
+        {
+          "name": "outboundhttp.client",
+          "range": "1.0",
+          "to": "in.Client"
+        },
+        {
+          "name": "dependency.gates",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Gates"
+        },
+        {
+          "name": "telemetry.sources",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Sources"
+        }
+      ],
+      "settings": "in.Settings",
+      "loadMode": "section"
+    }
+  ]
+}

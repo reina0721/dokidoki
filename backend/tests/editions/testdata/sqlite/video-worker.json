@@ -8,7 +8,7 @@
     "domains.videos.adapter.sqlite.index-setup",
     "domains.videos.index-restorer",
     "domains.videos.index-worker",
-    "integrations.elasticvideo.index",
+    "integrations.video-search.index",
     "system.config.source",
     "system.outboundhttp.client",
     "system.primitives.clock",

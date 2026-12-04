@@ -131,163 +131,159 @@ func verifyMissingReadOnlyDatabase(t *testing.T, bin string) {
 	}
 }
 
-func TestMaintenanceServerEditions(t *testing.T) {
-	for _, edition := range []string{"sqlite", "mongo"} {
-		t.Run(edition, func(t *testing.T) {
-			bin := buildEditionCommand(t, edition, "data-maintenance", "datamaintain", filepath.Join("testdata", edition, "datamaintain.json"), []string{"extensions/system/maintenance", "extensions/system/maintenance/adapters/" + edition})
-			if edition == "sqlite" {
-				verifyMissingReadOnlyDatabase(t, bin)
-			}
-			db := operationsDatabase(t, edition)
-			call := func(mode string, env []string, exitCode int) maintenanceOutput {
-				t.Helper()
-				r, code := startMaintenance(t, bin, mode, env, "").wait(t)
-				if code != exitCode {
-					t.Fatalf("%s exited %d, want %d", mode, code, exitCode)
-				}
-				return r
-			}
-			want := func(r maintenanceOutput, state string, pending, changed int64) {
-				t.Helper()
-				v := repairResult{"accounts.uid", 1, state, 1, pending, changed, 0}
-				if r.Failure != "" || !slices.Equal(r.Repairs, []repairResult{v}) {
-					t.Fatalf("%s: unexpected repair report %+v", r.Mode, r)
-				}
-			}
-			// Provision the writer once, then restore business rows without a counter
-			// or checkpoint. All observations below use independent reader processes.
-			want(call("apply", db.Writer, 0), "clean", 0, 0)
-			db.observe(t, "seed")
-			inspect := call("inspect", db.Reader, 0)
-			if !slices.ContainsFunc(inspect.Inspections, func(x struct {
-				ID, Class string
-				Count     int64
-			}) bool {
-				return x.ID == "accounts.uid" && x.Class != ""
-			}) {
-				t.Fatal("UID inspections missing")
-			}
-			plan := call("plan", db.Reader, 0)
-			want(plan, "pending", 1, 0)
-			archive, err := os.ReadFile(filepath.Join("..", "compat", "testdata", "cli", "maintenance.json"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			var samples map[string]struct{ Stdout json.RawMessage }
-			if err := json.Unmarshal(archive, &samples); err != nil {
-				t.Fatal(err)
-			}
-			var frozen bytes.Buffer
-			if err := json.Compact(&frozen, samples["plan"].Stdout); err != nil {
-				t.Fatal(err)
-			}
-			frozen.WriteByte('\n')
-			if !bytes.Equal(plan.wire, frozen.Bytes()) {
-				t.Fatal("plan differs from the frozen CLI byte stream")
-			}
-			for _, prefixes := range [][]string{{"MONGO_"}, {"", "MONGO_"}} {
-				other, code := startMaintenance(t, bin, "plan", db.Reader, prefixes...).wait(t)
-				if code != 0 || !bytes.Equal(other.wire, frozen.Bytes()) {
-					t.Fatal("legacy or dual config differs from the frozen plan")
-				}
-			}
-			want(call("verify", db.Reader, 1), "pending", 1, 0)
-			report := call("retention", db.Reader, 0)
-			if report.AsOf.IsZero() || len(report.Retention) != 6 {
-				t.Fatal("retention report incomplete")
-			}
-			for i, view := range []string{"bootstrapHintPresent", "factorConfigured", "passwordDigestPresent", "passwordHintPresent", "records", "tokenPresent"} {
-				v := report.Retention[i]
-				n := int64(1)
-				if i >= 4 {
-					n = 130
-				}
-				if v.Owner != "accounts" || v.View != "retention-accounts-auth" || v.Class != view || v.Count != n {
-					t.Fatalf("unexpected report row %+v", v)
-				}
-			}
-			normalizeReport := func(r maintenanceOutput) []byte {
-				var stamped struct{ AsOf string }
-				if err := json.Unmarshal(r.wire, &stamped); err != nil || r.AsOf.IsZero() {
-					t.Fatal("invalid report clock")
-				}
-				return bytes.Replace(r.wire, []byte(`"asOf":"`+stamped.AsOf+`"`), []byte(`"asOf":"<timestamp>"`), 1)
-			}
-			for _, prefixes := range [][]string{{"MONGO_"}, {"", "MONGO_"}} {
-				other, code := startMaintenance(t, bin, "retention", db.Reader, prefixes...).wait(t)
-				if code != 0 || !bytes.Equal(normalizeReport(report), normalizeReport(other)) {
-					t.Fatal("legacy or dual config changed the report")
-				}
-			}
-			denied := call("apply", db.Reader, 1)
-			if denied.Failure != "database_or_definition" || len(denied.Repairs) != 0 {
-				t.Fatal("read-only identity obtained repair permission")
-			}
-			if s := db.observe(t, "state"); s.Counter != 0 || s.Fence != 0 {
-				t.Fatal("inspection or denied apply mutated the database")
-			}
-			db.observe(t, "block-checkpoint")
-			failed := call("apply", db.Writer, 1)
-			if failed.Failure != "database_or_definition" {
-				t.Fatal("failed final page was reported as successful")
-			}
-			first := db.observe(t, "state")
-			if first.Counter != 0 || first.Fence != 1 || first.Phase != 2 || first.Status != "running" || first.Owner == "" {
-				t.Fatalf("counter update escaped failed checkpoint transaction: %+v", first)
-			}
-			db.observe(t, "busy")
-			busy := call("apply", db.Writer, 1)
-			if busy.Failure != "lease_busy" {
-				t.Fatal("another process acquired an unexpired lease")
-			}
-			db.observe(t, "allow-checkpoint")
-			db.observe(t, "expire")
-			// Start both actual processes before collecting either exit. A process
-			// racing the takeover may see a live lease or the completed work.
-			firstWriter := startMaintenance(t, bin, "apply", db.Writer, "")
-			secondWriter := startMaintenance(t, bin, "apply", db.Writer, "")
-			applied := 0
-			for _, p := range []*maintenanceProcess{firstWriter, secondWriter} {
-				result, code := p.wait(t)
-				switch {
-				case code == 1 && result.Failure == "lease_busy":
-				case code == 0 && len(result.Repairs) == 1 && result.Repairs[0].State == "applied":
-					want(result, "applied", 1, 1)
-					applied++
-				case code == 0:
-					want(result, "clean", 0, 0)
-				default:
-					t.Fatalf("competing process failed with %q", result.Failure)
-				}
-			}
-			if applied != 1 {
-				t.Fatal("expected one committing repair owner")
-			}
-			finished := db.observe(t, "state")
-			if finished.Counter != 130 || (finished.Fence < first.Fence+1 || finished.Fence > first.Fence+2) || finished.Owner == first.Owner || finished.Status != "complete" {
-				t.Fatal("new operator did not resume the stored definition under a new fence")
-			}
-			want(call("verify", db.Reader, 0), "clean", 0, 0)
-			want(call("apply", db.Writer, 0), "clean", 0, 0)
-			last := db.observe(t, "state")
-			if last.Counter != finished.Counter || last.Fence != finished.Fence {
-				t.Fatal("replay reallocated the counter")
-			}
-			db.observe(t, "invalid-account")
-			invalid := call("verify", db.Reader, 1)
-			if len(invalid.Repairs) != 1 || invalid.Repairs[0].State != "invalid" || invalid.Repairs[0].Invalid != 1 || invalid.Repairs[0].Changed != 0 {
-				t.Fatal("invalid restored UID was treated as clean")
-			}
-			if s := db.observe(t, "state"); s.Counter != 130 || s.Fence != finished.Fence {
-				t.Fatal("verification changed the high-water mark")
-			}
-			db.observe(t, "replace-with-max")
-			want(call("apply", db.Writer, 0), "applied", 1, 1)
-			if state := db.observe(t, "state"); state.Counter != math.MaxInt64 {
-				t.Fatal("repair rounded the maximum 64-bit account number")
-			}
-			want(call("verify", db.Reader, 0), "clean", 0, 0)
-
-		})
+func verifyMaintenance(t *testing.T, edition string) {
+	bin := buildProductCommand(t, edition, "data-maintenance", "datamaintain", []string{"extensions/system/maintenance", "extensions/system/maintenance/adapters/" + edition})
+	if edition == "sqlite" {
+		verifyMissingReadOnlyDatabase(t, bin)
 	}
+	db := operationsDatabase(t, edition)
+	call := func(mode string, env []string, exitCode int) maintenanceOutput {
+		t.Helper()
+		r, code := startMaintenance(t, bin, mode, env, "").wait(t)
+		if code != exitCode {
+			t.Fatalf("%s exited %d, want %d", mode, code, exitCode)
+		}
+		return r
+	}
+	want := func(r maintenanceOutput, state string, pending, changed int64) {
+		t.Helper()
+		v := repairResult{"accounts.uid", 1, state, 1, pending, changed, 0}
+		if r.Failure != "" || !slices.Equal(r.Repairs, []repairResult{v}) {
+			t.Fatalf("%s: unexpected repair report %+v", r.Mode, r)
+		}
+	}
+	// Provision the writer once, then restore business rows without a counter
+	// or checkpoint. All observations below use independent reader processes.
+	want(call("apply", db.Writer, 0), "clean", 0, 0)
+	db.observe(t, "seed")
+	inspect := call("inspect", db.Reader, 0)
+	if !slices.ContainsFunc(inspect.Inspections, func(x struct {
+		ID, Class string
+		Count     int64
+	}) bool {
+		return x.ID == "accounts.uid" && x.Class != ""
+	}) {
+		t.Fatal("UID inspections missing")
+	}
+	plan := call("plan", db.Reader, 0)
+	want(plan, "pending", 1, 0)
+	archive, err := os.ReadFile(filepath.Join("..", "compat", "testdata", "cli", "maintenance.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var samples map[string]struct{ Stdout json.RawMessage }
+	if err := json.Unmarshal(archive, &samples); err != nil {
+		t.Fatal(err)
+	}
+	var frozen bytes.Buffer
+	if err := json.Compact(&frozen, samples["plan"].Stdout); err != nil {
+		t.Fatal(err)
+	}
+	frozen.WriteByte('\n')
+	if !bytes.Equal(plan.wire, frozen.Bytes()) {
+		t.Fatal("plan differs from the frozen CLI byte stream")
+	}
+	for _, prefixes := range [][]string{{"MONGO_"}, {"", "MONGO_"}} {
+		other, code := startMaintenance(t, bin, "plan", db.Reader, prefixes...).wait(t)
+		if code != 0 || !bytes.Equal(other.wire, frozen.Bytes()) {
+			t.Fatal("legacy or dual config differs from the frozen plan")
+		}
+	}
+	want(call("verify", db.Reader, 1), "pending", 1, 0)
+	report := call("retention", db.Reader, 0)
+	if report.AsOf.IsZero() || len(report.Retention) != 6 {
+		t.Fatal("retention report incomplete")
+	}
+	for i, view := range []string{"bootstrapHintPresent", "factorConfigured", "passwordDigestPresent", "passwordHintPresent", "records", "tokenPresent"} {
+		v := report.Retention[i]
+		n := int64(1)
+		if i >= 4 {
+			n = 130
+		}
+		if v.Owner != "accounts" || v.View != "retention-accounts-auth" || v.Class != view || v.Count != n {
+			t.Fatalf("unexpected report row %+v", v)
+		}
+	}
+	normalizeReport := func(r maintenanceOutput) []byte {
+		var stamped struct{ AsOf string }
+		if err := json.Unmarshal(r.wire, &stamped); err != nil || r.AsOf.IsZero() {
+			t.Fatal("invalid report clock")
+		}
+		return bytes.Replace(r.wire, []byte(`"asOf":"`+stamped.AsOf+`"`), []byte(`"asOf":"<timestamp>"`), 1)
+	}
+	for _, prefixes := range [][]string{{"MONGO_"}, {"", "MONGO_"}} {
+		other, code := startMaintenance(t, bin, "retention", db.Reader, prefixes...).wait(t)
+		if code != 0 || !bytes.Equal(normalizeReport(report), normalizeReport(other)) {
+			t.Fatal("legacy or dual config changed the report")
+		}
+	}
+	denied := call("apply", db.Reader, 1)
+	if denied.Failure != "database_or_definition" || len(denied.Repairs) != 0 {
+		t.Fatal("read-only identity obtained repair permission")
+	}
+	if s := db.observe(t, "state"); s.Counter != 0 || s.Fence != 0 {
+		t.Fatal("inspection or denied apply mutated the database")
+	}
+	db.observe(t, "block-checkpoint")
+	failed := call("apply", db.Writer, 1)
+	if failed.Failure != "database_or_definition" {
+		t.Fatal("failed final page was reported as successful")
+	}
+	first := db.observe(t, "state")
+	if first.Counter != 0 || first.Fence != 1 || first.Phase != 2 || first.Status != "running" || first.Owner == "" {
+		t.Fatalf("counter update escaped failed checkpoint transaction: %+v", first)
+	}
+	db.observe(t, "busy")
+	busy := call("apply", db.Writer, 1)
+	if busy.Failure != "lease_busy" {
+		t.Fatal("another process acquired an unexpired lease")
+	}
+	db.observe(t, "allow-checkpoint")
+	db.observe(t, "expire")
+	// Start both actual processes before collecting either exit. A process
+	// racing the takeover may see a live lease or the completed work.
+	firstWriter := startMaintenance(t, bin, "apply", db.Writer, "")
+	secondWriter := startMaintenance(t, bin, "apply", db.Writer, "")
+	applied := 0
+	for _, p := range []*maintenanceProcess{firstWriter, secondWriter} {
+		result, code := p.wait(t)
+		switch {
+		case code == 1 && result.Failure == "lease_busy":
+		case code == 0 && len(result.Repairs) == 1 && result.Repairs[0].State == "applied":
+			want(result, "applied", 1, 1)
+			applied++
+		case code == 0:
+			want(result, "clean", 0, 0)
+		default:
+			t.Fatalf("competing process failed with %q", result.Failure)
+		}
+	}
+	if applied != 1 {
+		t.Fatal("expected one committing repair owner")
+	}
+	finished := db.observe(t, "state")
+	if finished.Counter != 130 || (finished.Fence < first.Fence+1 || finished.Fence > first.Fence+2) || finished.Owner == first.Owner || finished.Status != "complete" {
+		t.Fatal("new operator did not resume the stored definition under a new fence")
+	}
+	want(call("verify", db.Reader, 0), "clean", 0, 0)
+	want(call("apply", db.Writer, 0), "clean", 0, 0)
+	last := db.observe(t, "state")
+	if last.Counter != finished.Counter || last.Fence != finished.Fence {
+		t.Fatal("replay reallocated the counter")
+	}
+	db.observe(t, "invalid-account")
+	invalid := call("verify", db.Reader, 1)
+	if len(invalid.Repairs) != 1 || invalid.Repairs[0].State != "invalid" || invalid.Repairs[0].Invalid != 1 || invalid.Repairs[0].Changed != 0 {
+		t.Fatal("invalid restored UID was treated as clean")
+	}
+	if s := db.observe(t, "state"); s.Counter != 130 || s.Fence != finished.Fence {
+		t.Fatal("verification changed the high-water mark")
+	}
+	db.observe(t, "replace-with-max")
+	want(call("apply", db.Writer, 0), "applied", 1, 1)
+	if state := db.observe(t, "state"); state.Counter != math.MaxInt64 {
+		t.Fatal("repair rounded the maximum 64-bit account number")
+	}
+	want(call("verify", db.Reader, 0), "clean", 0, 0)
+
 }

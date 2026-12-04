@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/system/sqlite/api"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
@@ -21,6 +22,7 @@ import (
 
 type Settings struct{ Path, Mode string }
 type Pool struct {
+	observer          telemetry.Observer
 	settings          Settings
 	setups            *Setups
 	owner             transaction.Owner
@@ -34,7 +36,7 @@ type connection struct {
 	readOnly bool
 }
 
-func New(cfg Settings, setups *Setups) (*Pool, error) {
+func New(cfg Settings, setups *Setups, observer telemetry.Observer) (*Pool, error) {
 	if strings.TrimSpace(cfg.Path) == "" || cfg.Path == ":memory:" || strings.HasPrefix(cfg.Path, "file:") {
 		return nil, errors.New("a SQLite file path is required")
 	}
@@ -47,7 +49,7 @@ func New(cfg Settings, setups *Setups) (*Pool, error) {
 	if setups == nil {
 		return nil, errors.New("missing SQLite schema preparations")
 	}
-	return &Pool{settings: cfg, setups: setups}, nil
+	return &Pool{settings: cfg, setups: setups, observer: observer}, nil
 }
 
 // RestrictToReader is a one-way assembly input. Init snapshots it before any

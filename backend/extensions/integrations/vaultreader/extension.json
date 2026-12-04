@@ -1,0 +1,46 @@
+{
+  "format": 2,
+  "id": "integrations.vault-reader",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "integrations.vault-reader.read",
+      "register": "Bind",
+      "load": "Load",
+      "settings": "in.Settings",
+      "loadMode": "section",
+      "config": [
+        "VAULT_READ_ENDPOINT",
+        "VAULT_READ_TOKEN",
+        "SECRET_RESOURCE_BINDINGS",
+        "SECRET_READ_DEPENDENCY_POLICY"
+      ],
+      "requires": [
+        {
+          "name": "outboundhttp.client",
+          "range": "1.0",
+          "to": "in.Client"
+        },
+        {
+          "name": "dependency.gates",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Gates"
+        }
+      ],
+      "provides": [
+        {
+          "name": "secrets.read",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    }
+  ]
+}

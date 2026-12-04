@@ -29,7 +29,6 @@ type Sender struct {
 	*proof.Service
 	Templates  Templates
 	Mailer     api.Mailer
-	Classified api.ClassifiedMailer
 	ExpiryCopy string
 }
 
@@ -104,7 +103,7 @@ func (s *Sender) SendCode(ctx context.Context, in action.Input, bound bool) (res
 		resp.Code = action.TemplateFailed
 		return resp
 	}
-	if s.Mailer == nil && s.Classified == nil {
+	if s.Mailer == nil {
 		outcome = fault.Dependency
 		resp.Code = action.MailerMissing
 		return resp

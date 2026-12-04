@@ -42,6 +42,10 @@ func videoMongo(t *testing.T, db *mongo.Database, q videofacts.Request) (s video
 		return n
 	}
 	switch q.Op {
+	case "upload-evidence":
+		f := q.Receipt
+		s.Confirmed = count("media-asset-reservations", bson.M{"owner": "1", "purpose": "video-stream", "correlation": "verified", "completedObject": f.Object, "completedPlayback": f.Playback, "completedVersion": f.Version, "completedBytes": f.Bytes})
+		s.References = count("media-asset-references", bson.M{"asset": f.Playback})
 	case "setup":
 		var spec bson.D
 		if err := bson.UnmarshalExtJSON([]byte(q.View), false, &spec); err != nil {

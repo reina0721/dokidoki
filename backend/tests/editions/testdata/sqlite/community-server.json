@@ -49,7 +49,7 @@
     "domains.tags.adapter.sqlite.block-setup",
     "domains.videos.adapter.sqlite.feed-setup",
     "domains.videos.adapter.sqlite.feed-source",
-    "integrations.cfimages.sign",
+    "integrations.image-upload.sign",
     "platform.patterncheck.classify",
     "platform.sessionguard",
     "platform.sessionguard.cookies",

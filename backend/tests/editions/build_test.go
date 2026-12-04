@@ -2,6 +2,8 @@ package editions_test
 
 import (
 	"embed"
+	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -49,6 +51,36 @@ func buildRelease(t *testing.T, edition string) string {
 
 func buildEditionCommand(t *testing.T, edition, command, profile, source string, need []string, stage ...func(*testing.T, string)) string {
 	t.Helper()
+	cfg, err := releaseProfiles.ReadFile(filepath.ToSlash(source))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return buildCommandWithProfile(t, edition, command, profile, cfg, need, stage...)
+}
+
+func buildProductCommand(t *testing.T, edition, command, profile string, need []string, stage ...func(*testing.T, string)) string {
+	t.Helper()
+	if dir := os.Getenv("DOKIDOKI_SCENARIO_BIN_" + strings.ToUpper(edition)); dir != "" && len(stage) == 0 {
+		b, err := os.ReadFile(filepath.Join(dir, command+".deps"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkRequiredPackages(t, edition, command, strings.Fields(string(b)), need)
+		return executable(dir, command)
+	}
+	name := "profile.json"
+	if edition == "sqlite" {
+		name = "relational.profile.json"
+	}
+	cfg, err := testcheckout.ReadFile(filepath.Join("..", "..", "extensions", "catalog", profile, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return buildCommandWithProfile(t, edition, command, profile, cfg, need, stage...)
+}
+
+func buildCommandWithProfile(t *testing.T, edition, command, profile string, cfg []byte, need []string, stage ...func(*testing.T, string)) string {
+	t.Helper()
 	root := filepath.Join("..", "..")
 	dir := t.TempDir()
 	for _, part := range []string{"kernel", "contracts", "extensions", "cmd/" + command, "tools/extcatalog"} {
@@ -70,10 +102,6 @@ func buildEditionCommand(t *testing.T, edition, command, profile, source string,
 	for _, sub := range []string{"kernel", "contracts"} {
 		goCommand(t, dir, work, "work", "edit", "-replace", module+"/"+sub+"@v0.0.0=./"+sub)
 	}
-	cfg, err := releaseProfiles.ReadFile(filepath.ToSlash(source))
-	if err != nil {
-		t.Fatal(err)
-	}
 	if err := os.WriteFile(filepath.Join(dir, "extensions", "catalog", profile, "profile.json"), cfg, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -82,10 +110,35 @@ func buildEditionCommand(t *testing.T, edition, command, profile, source string,
 	}
 	goCommand(t, dir, work, "run", "-mod=readonly", "./tools/extcatalog", "generate", "-profile", profile)
 	goCommand(t, dir, work, "run", "-mod=readonly", "./tools/extcatalog", "check", "-profile", profile, "-reverse")
-	deps := strings.Fields(goCommand(t, dir, work, "list", "-mod=readonly", "-deps", "./cmd/"+command))
-	for _, pkg := range need {
-		if !slices.Contains(deps, module+"/"+pkg) {
-			t.Fatalf("%s missing from %s command", pkg, edition)
+	deps := releaseDependencies(t, edition, command, goCommand(t, dir, work, "list", "-mod=readonly", "-deps", "-json=ImportPath,Module", "./cmd/"+command))
+	checkRequiredPackages(t, edition, command, deps, need)
+	binary := executable(dir, command)
+	goCommand(t, dir, work, "build", "-mod=readonly", "-buildvcs=false", "-trimpath", "-o", binary, "./cmd/"+command)
+	return binary
+}
+
+func releaseDependencies(t *testing.T, edition, command, raw string) []string {
+	t.Helper()
+	decoder := json.NewDecoder(strings.NewReader(raw))
+	var deps []string
+	for {
+		var dep struct {
+			ImportPath string
+			Module     *struct{ Path string }
+		}
+		if err := decoder.Decode(&dep); err == io.EOF {
+			break
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		deps = append(deps, dep.ImportPath)
+		if edition == "sqlite" {
+			if dep.Module != nil && strings.HasPrefix(dep.Module.Path, "go.mongodb.org/mongo-driver") ||
+				strings.HasPrefix(dep.ImportPath, "go.mongodb.org/mongo-driver") ||
+				strings.Contains(dep.ImportPath, module+"/extensions/system/mongo") ||
+				strings.Contains(dep.ImportPath, "/adapters/mongo") || strings.Contains(dep.ImportPath, "/internal/store/mongo") {
+				t.Fatalf("%s imported Mongo package %s", command, dep.ImportPath)
+			}
 		}
 	}
 	banned := "go.mongodb.org/mongo-driver/"
@@ -97,7 +150,14 @@ func buildEditionCommand(t *testing.T, edition, command, profile, source string,
 			t.Fatalf("%s release links %s", edition, dep)
 		}
 	}
-	binary := executable(dir, command)
-	goCommand(t, dir, work, "build", "-mod=readonly", "-buildvcs=false", "-trimpath", "-o", binary, "./cmd/"+command)
-	return binary
+	return deps
+}
+
+func checkRequiredPackages(t *testing.T, edition, command string, deps, need []string) {
+	t.Helper()
+	for _, pkg := range need {
+		if !slices.Contains(deps, module+"/"+pkg) {
+			t.Fatalf("%s missing from %s %s", pkg, edition, command)
+		}
+	}
 }

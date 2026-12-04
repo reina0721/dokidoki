@@ -119,6 +119,9 @@ func (s Store) Attach(ctx context.Context, owner, purpose, entity, slot, name st
 		var who, kind string
 		var n int64
 		err = r.QueryRowContext(ctx, "SELECT owner,purpose,generation FROM asset_reservations WHERE id=?", fingerprint).Scan(&who, &kind, &n)
+		if errors.Is(err, sql.ErrNoRows) && purpose == "video-stream" {
+			err = r.QueryRowContext(ctx, `SELECT a.owner,a.purpose,a.generation FROM asset_upload_receipts c JOIN asset_reservations a ON a.id=c.reservation WHERE c.object=? OR c.playback=?`, fingerprint, fingerprint).Scan(&who, &kind, &n)
+		}
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			source = "historical"

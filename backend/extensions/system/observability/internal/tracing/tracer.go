@@ -96,6 +96,10 @@ func (t *Tracer) WaitRunning(ctx context.Context) error {
 }
 
 func (t *Tracer) Start(ctx context.Context, name string) (context.Context, func(error)) {
+	return t.StartAs(ctx, name, name)
+}
+
+func (t *Tracer) StartAs(ctx context.Context, name, exportName string) (context.Context, func(error)) {
 	if t.sdk == nil && len(t.peers) == 0 && len(t.origins) == 0 {
 		return ctx, ignoreEnd
 	}
@@ -103,7 +107,7 @@ func (t *Tracer) Start(ctx context.Context, name string) (context.Context, func(
 	switch name {
 	case "http.server":
 		kind = model.Server
-	case "http.client", "mongo.transaction", "smtp.send":
+	case "http.client", "storage.transaction", "mail.deliver":
 		kind = model.Client
 	default:
 		return ctx, ignoreEnd
@@ -121,7 +125,7 @@ func (t *Tracer) Start(ctx context.Context, name string) (context.Context, func(
 	if parent.IsValid() {
 		opts = append(opts, zipkin.Parent(toZipkin(parent)))
 	}
-	span := t.sdk.StartSpan(name, opts...)
+	span := t.sdk.StartSpan(exportName, opts...)
 	current := fromZipkin(span.Context())
 	child := link(oteltrace.ContextWithSpanContext(ctx, current), current)
 	var finished sync.Once

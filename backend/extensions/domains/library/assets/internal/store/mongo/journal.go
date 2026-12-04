@@ -111,6 +111,9 @@ func (s Store) Attach(ctx context.Context, owner, purpose, entity, slot, name st
 		Generation             int64
 	}
 	err = db.Collection(reservations).FindOne(ctx, bson.M{"_id": keyID}).Decode(&record)
+	if errors.Is(err, mongo.ErrNoDocuments) && purpose == "video-stream" {
+		err = db.Collection(completions).FindOne(ctx, bson.M{"_id": keyID}).Decode(&record)
+	}
 	source := "pending"
 	switch {
 	case errors.Is(err, mongo.ErrNoDocuments):

@@ -1,0 +1,8 @@
+{
+  "format":2,"id":"integrations.video-search-http","version":"1.0.0","spi":{"major":1,"minMinor":0,"maxMinor":0},"units":[{
+    "id":"integrations.video-search-http.index","register":"BindSearch","load":"Load","loadMode":"section","settings":"in.Settings",
+    "config":["VIDEO_SEARCH_ENDPOINTS","VIDEO_SEARCH_TARGET","VIDEO_SEARCH_SHARED_USER","VIDEO_SEARCH_SHARED_PASSWORD","VIDEO_SEARCH_READ_USER","VIDEO_SEARCH_READ_PASSWORD","VIDEO_SEARCH_WRITE_USER","VIDEO_SEARCH_WRITE_PASSWORD","VIDEO_INDEX_DEPENDENCY_POLICY"],
+    "requires":[{"name":"outboundhttp.client","range":"1.0","to":"in.Client"},{"name":"dependency.gates","range":"1.0","to":"in.Gates","optional":true,"fallback":"empty"}],
+    "provides":[{"name":"video-search.candidates","version":"2.0.0","from":"ports.Candidates"},{"name":"video-search.projection","version":"2.0.0","from":"ports.Projections"}]
+  }]
+}

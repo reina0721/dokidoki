@@ -20,14 +20,20 @@ type observation struct {
 	*metrics.Registry
 }
 
+func (o *observation) Start(ctx context.Context, name string) (context.Context, func(error)) {
+	return o.Tracer.StartAs(ctx, name, o.Registry.TraceName(name))
+}
+
 type Inputs struct {
 	Units    spi.UnitSink
 	Settings Settings
 }
 
 type Outputs struct {
-	Observer telemetry.Observer
-	Metrics  http.Handler
+	Observer   telemetry.Observer
+	Metrics    http.Handler
+	Operations telemetry.Operations
+	Sources    telemetry.Sources
 }
 
 func Register(in Inputs) (result Outputs, err error) {
@@ -67,5 +73,5 @@ func Register(in Inputs) (result Outputs, err error) {
 	if err = in.Units.Add(unit); err != nil {
 		return Outputs{}, err
 	}
-	return Outputs{Observer: &observation{trace, registry}, Metrics: registry.Handler()}, nil
+	return Outputs{Observer: &observation{trace, registry}, Metrics: registry.Handler(), Operations: registry, Sources: registry}, nil
 }

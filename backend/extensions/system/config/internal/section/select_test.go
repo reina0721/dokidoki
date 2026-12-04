@@ -42,3 +42,21 @@ func TestSuffixSelectsOneUnambiguousValueOnlyWhenRequested(t *testing.T) {
 		t.Fatal("unsupported wildcard syntax exposed input")
 	}
 }
+
+func TestNewMailKeySeesOnlyPresenceOfConflictingLegacySenders(t *testing.T) {
+	const wildcard = "*_EMAIL_SENDER_ADDRESS"
+	const current = "MAIL_FROM_ADDRESS"
+	src := map[string]string{"A_EMAIL_SENDER_ADDRESS": "one", "B_EMAIL_SENDER_ADDRESS": "two", current: "three"}
+	if _, ok := Select(src, []string{wildcard})[wildcard]; ok {
+		t.Fatal("pure legacy ambiguity must remain absent")
+	}
+	m := Select(src, []string{current, wildcard})
+	v, ok := m[wildcard]
+	if !ok || v != "" || len(m) != 2 {
+		t.Fatal("missing conflict marker or leaked value")
+	}
+	delete(src, current)
+	if m = Select(src, []string{current, wildcard}); len(m) != 0 {
+		t.Fatal("absence of the new key changed historical selection")
+	}
+}

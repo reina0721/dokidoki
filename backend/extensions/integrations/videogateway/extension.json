@@ -1,0 +1,50 @@
+{
+  "format": 2,
+  "id": "integrations.video-gateway",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "integrations.video-gateway.reserve",
+      "register": "Bind",
+      "load": "Load",
+      "config": [
+        "VIDEO_UPLOAD_DEPENDENCY_POLICY",
+        "VIDEO_GATEWAY_ENDPOINT",
+        "VIDEO_GATEWAY_BEARER_TOKEN"
+      ],
+      "provides": [
+        {
+          "name": "media.resumable-upload",
+          "version": "2.0.0",
+          "from": "out.Reservations"
+        },
+        {
+          "name": "media.video-completion",
+          "version": "1.0.0",
+          "from": "out.Completion"
+        }
+      ],
+      "requires": [
+        {
+          "name": "outboundhttp.client",
+          "range": "1.0",
+          "to": "in.Client"
+        },
+        {
+          "name": "dependency.gates",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Gates"
+        }
+      ],
+      "settings": "in.Settings",
+      "loadMode": "section"
+    }
+  ]
+}

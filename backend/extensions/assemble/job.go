@@ -26,6 +26,11 @@ func Supervise(ctx context.Context, catalog Catalog, diagnostics io.Writer) erro
 	return runJob(ctx, catalog, diagnostics, true, nil)
 }
 
+// SuperviseWithConfigOwner projects legacy configuration diagnostics at the command edge.
+func SuperviseWithConfigOwner(ctx context.Context, catalog Catalog, diagnostics io.Writer, ownerName func(string, string) string) error {
+	return runJob(ctx, catalog, diagnostics, true, ownerName)
+}
+
 func runJob(ctx context.Context, catalog Catalog, diagnostics io.Writer, supervised bool, ownerName func(owner, field string) string) (err error) {
 	phase := "assemble"
 	defer func() {

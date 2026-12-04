@@ -229,161 +229,157 @@ func checkRegistered(t *testing.T, reply identityResponse, s identityState, mail
 		}
 	}
 }
-func TestIdentityServerAndMailEditions(t *testing.T) {
-	for _, edition := range []string{"sqlite", "mongo"} {
-		t.Run(edition, func(t *testing.T) {
-			server := buildEditionCommand(t, edition, "server", "serverfull", filepath.Join("testdata", edition, "identity-server.json"), []string{"extensions/domains/identity/rbac/adapters/" + edition, "extensions/domains/identity/accounts", "extensions/domains/identity/verification", "extensions/integrations/smtp"})
-			ops := buildEditionCommand(t, edition, "mail-delivery-ops", "maildeliveryops", filepath.Join("testdata", edition, "mail-ops.json"), []string{"extensions/domains/identity/verification/adapters/" + edition})
-			if edition == "sqlite" {
-				missing := filepath.Join(t.TempDir(), "absent.db")
-				review(t, ops, []string{"SQLITE_PATH=" + missing}, "list", "", 0, 1)
-				if _, err := os.Stat(missing); !errors.Is(err, os.ErrNotExist) {
-					t.Fatal("inspection created a missing database", err)
-				}
+func verifyIdentity(t *testing.T, edition string) {
+	server := buildProductCommand(t, edition, "server", "serverfull", []string{"extensions/domains/identity/rbac/adapters/" + edition, "extensions/domains/identity/accounts", "extensions/domains/identity/verification", "extensions/integrations/maildelivery"})
+	ops := buildProductCommand(t, edition, "mail-delivery-ops", "maildeliveryops", []string{"extensions/domains/identity/verification/adapters/" + edition})
+	if edition == "sqlite" {
+		missing := filepath.Join(t.TempDir(), "absent.db")
+		review(t, ops, []string{"SQLITE_PATH=" + missing}, "list", "", 0, 1)
+		if _, err := os.Stat(missing); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("inspection created a missing database", err)
+		}
+	}
+	db := identityStorage(t, edition)
+	smtp := verificationPeer(t)
+	env := append(slices.Clone(db.Writer), smtp.settings...)
+	env = append(env, "CORS_ALLOWED_ORIGINS=https://identity.example", "ADMISSION_ALLOWED_ORIGINS=https://identity.example", "ADMISSION_ENFORCE_ORIGIN=guarded")
+	start := func() (identitySite, func()) {
+		c, u, stop := siteprocess.StartWithReadiness(t, server, t.TempDir(), env, http.StatusOK)
+		return identitySite{c, u}, stop
+	}
+	site, stop := start()
+	code, lost := site.challenge(t, db, smtp, "uncertain@example.test", "lost")
+	site.challenge(t, db, smtp, "refused@example.test", "reject")
+	site.challenge(t, db, smtp, "superseded@example.test", "superseded")
+	listed := review(t, ops, db.Reader, "list", "", 0, 0, code)
+	if len(listed.Items) != 1 || listed.Items[0].ID != lost.ID || listed.Items[0].Revision != lost.Revision {
+		t.Fatal("review did not return the sole open receipt")
+	}
+	if r := review(t, ops, db.Reader, "acknowledge", lost.ID, lost.Revision, 1, code); r.Failure != "operation_failed" {
+		t.Fatal(r.Failure)
+	}
+	assertUnchanged := func() {
+		for _, r := range db.state("uncertain@example.test", "").Receipts {
+			if r.ID == lost.ID && r == lost {
+				return
 			}
-			db := identityStorage(t, edition)
-			smtp := verificationPeer(t)
-			env := append(slices.Clone(db.Writer), smtp.settings...)
-			env = append(env, "CORS_ALLOWED_ORIGINS=https://identity.example", "ADMISSION_ALLOWED_ORIGINS=https://identity.example", "ADMISSION_ENFORCE_ORIGIN=guarded")
-			start := func() (identitySite, func()) {
-				c, u, stop := siteprocess.StartWithReadiness(t, server, t.TempDir(), env, http.StatusOK)
-				return identitySite{c, u}, stop
+		}
+		t.Fatal("unaccepted review changed the open receipt")
+	}
+	assertUnchanged()
+	if r := review(t, ops, db.Confirm, "acknowledge", lost.ID, lost.Revision+1, 1, code); r.Failure != "changed_or_closed" {
+		t.Fatal(r.Failure)
+	}
+	assertUnchanged()
+	if r := review(t, ops, db.Confirm, "acknowledge", lost.ID, lost.Revision, 0, code); !r.Acknowledged {
+		t.Fatal("receipt review was not acknowledged")
+	}
+	stop()
+	site, stop = start()
+	if r := review(t, ops, db.Confirm, "acknowledge", lost.ID, lost.Revision, 1, code); r.Failure != "changed_or_closed" {
+		t.Fatal(r.Failure)
+	}
+	if r := review(t, ops, db.Reader, "list", "", 0, 0); len(r.Items) != 0 {
+		t.Fatal("closed receipt still listed")
+	}
+	const admin = "registration@example.test"
+	const invite = "KIRA-AAAA-BBBB"
+	db.do("invite", "", invite)
+	code, _ = site.challenge(t, db, smtp, admin, "accept")
+	ok := site.call(t, true, "POST", "/user/registering", registrationBody(admin, "testerA", code, invite), "")
+	adminState := db.state(admin, invite)
+	checkRegistered(t, ok, adminState, admin)
+	const fail = "rollback@example.test"
+	const spare = "KIRA-CCCC-DDDD"
+	db.do("invite", "", spare)
+	code, _ = site.challenge(t, db, smtp, fail, "accept")
+	db.do("block-profile", "", "")
+	site.call(t, false, "POST", "/user/registering", registrationBody(fail, "testerB", code, spare), "")
+	db.do("allow-profile", "", "")
+	rollback := db.state(fail, spare)
+	if rollback.UUID != "" || rollback.ClaimUID != 0 || rollback.Accounts != adminState.Accounts || rollback.Profiles != adminState.Profiles || rollback.Settings != adminState.Settings || rollback.Counter != adminState.Counter || !rollback.Used {
+		t.Fatal("registration failure left a partial transaction or failed to consume its preceding proof")
+	}
+	emails := [2]string{"left@example.test", "right@example.test"}
+	var codes [2]string
+	for i, email := range emails {
+		codes[i], _ = site.challenge(t, db, smtp, email, "accept")
+	}
+	type concurrent struct {
+		idx    int
+		result identityResponse
+	}
+	done := make(chan concurrent, 2)
+	barrier := make(chan struct{})
+	for i, email := range emails {
+		go func() {
+			<-barrier
+			done <- concurrent{i, site.request(t.Context(), "POST", "/user/registering", registrationBody(email, fmt.Sprintf("tester%d", i), codes[i], spare), "")}
+		}()
+	}
+	close(barrier)
+	var member identityState
+	for range emails {
+		m := <-done
+		if m.result.err != nil {
+			t.Fatal(m.result.err)
+		}
+		if m.result.Success {
+			if member.UID != 0 {
+				t.Fatal("one invitation admitted two registrations")
 			}
-			site, stop := start()
-			code, lost := site.challenge(t, db, smtp, "uncertain@example.test", "lost")
-			site.challenge(t, db, smtp, "refused@example.test", "reject")
-			site.challenge(t, db, smtp, "superseded@example.test", "superseded")
-			listed := review(t, ops, db.Reader, "list", "", 0, 0, code)
-			if len(listed.Items) != 1 || listed.Items[0].ID != lost.ID || listed.Items[0].Revision != lost.Revision {
-				t.Fatal("review did not return the sole open receipt")
-			}
-			if r := review(t, ops, db.Reader, "acknowledge", lost.ID, lost.Revision, 1, code); r.Failure != "operation_failed" {
-				t.Fatal(r.Failure)
-			}
-			assertUnchanged := func() {
-				for _, r := range db.state("uncertain@example.test", "").Receipts {
-					if r.ID == lost.ID && r == lost {
-						return
-					}
-				}
-				t.Fatal("unaccepted review changed the open receipt")
-			}
-			assertUnchanged()
-			if r := review(t, ops, db.Confirm, "acknowledge", lost.ID, lost.Revision+1, 1, code); r.Failure != "changed_or_closed" {
-				t.Fatal(r.Failure)
-			}
-			assertUnchanged()
-			if r := review(t, ops, db.Confirm, "acknowledge", lost.ID, lost.Revision, 0, code); !r.Acknowledged {
-				t.Fatal("receipt review was not acknowledged")
-			}
-			stop()
-			site, stop = start()
-			if r := review(t, ops, db.Confirm, "acknowledge", lost.ID, lost.Revision, 1, code); r.Failure != "changed_or_closed" {
-				t.Fatal(r.Failure)
-			}
-			if r := review(t, ops, db.Reader, "list", "", 0, 0); len(r.Items) != 0 {
-				t.Fatal("closed receipt still listed")
-			}
-			const admin = "registration@example.test"
-			const invite = "KIRA-AAAA-BBBB"
-			db.do("invite", "", invite)
-			code, _ = site.challenge(t, db, smtp, admin, "accept")
-			ok := site.call(t, true, "POST", "/user/registering", registrationBody(admin, "testerA", code, invite), "")
-			adminState := db.state(admin, invite)
-			checkRegistered(t, ok, adminState, admin)
-			const fail = "rollback@example.test"
-			const spare = "KIRA-CCCC-DDDD"
-			db.do("invite", "", spare)
-			code, _ = site.challenge(t, db, smtp, fail, "accept")
-			db.do("block-profile", "", "")
-			site.call(t, false, "POST", "/user/registering", registrationBody(fail, "testerB", code, spare), "")
-			db.do("allow-profile", "", "")
-			rollback := db.state(fail, spare)
-			if rollback.UUID != "" || rollback.ClaimUID != 0 || rollback.Accounts != adminState.Accounts || rollback.Profiles != adminState.Profiles || rollback.Settings != adminState.Settings || rollback.Counter != adminState.Counter || !rollback.Used {
-				t.Fatal("registration failure left a partial transaction or failed to consume its preceding proof")
-			}
-			emails := [2]string{"left@example.test", "right@example.test"}
-			var codes [2]string
-			for i, email := range emails {
-				codes[i], _ = site.challenge(t, db, smtp, email, "accept")
-			}
-			type concurrent struct {
-				idx    int
-				result identityResponse
-			}
-			done := make(chan concurrent, 2)
-			barrier := make(chan struct{})
-			for i, email := range emails {
-				go func() {
-					<-barrier
-					done <- concurrent{i, site.request(t.Context(), "POST", "/user/registering", registrationBody(email, fmt.Sprintf("tester%d", i), codes[i], spare), "")}
-				}()
-			}
-			close(barrier)
-			var member identityState
-			for range emails {
-				m := <-done
-				if m.result.err != nil {
-					t.Fatal(m.result.err)
-				}
-				if m.result.Success {
-					if member.UID != 0 {
-						t.Fatal("one invitation admitted two registrations")
-					}
-					member = db.state(emails[m.idx], spare)
-					checkRegistered(t, m.result, member, emails[m.idx])
-				}
-			}
-			if member.UID != adminState.UID+1 || member.Accounts != 2 || member.Profiles != 2 || member.Settings != 2 || member.Counter != member.UID {
-				t.Fatal("competition did not commit exactly one full registration")
-			}
-			db.do("operator", admin, "")
-			login := site.call(t, true, "POST", "/user/login", fmt.Sprintf(`{"email":%q,"passwordHash":"fixture-password"}`, admin), "")
-			adminState = db.state(admin, invite)
-			if login.Token != "" && login.Token != adminState.Token {
-				t.Fatal("login token differs from committed value")
-			}
-			actor, target := cookiesFor(adminState), cookiesFor(member)
-			const route = "/rbac/getRbacApiPath"
-			const read = "/rbac/getRbacApiPath?page=1"
-			site.forbidden(t, member)
-			site.call(t, true, "POST", "/rbac/createRbacApiPath", `{"apiPath":"/rbac/getRbacApiPath"}`, actor)
-			site.call(t, true, "POST", "/rbac/createRbacRole", `{"roleName":"reader"}`, actor)
-			site.call(t, true, "POST", "/rbac/updateApiPathPermissionsForRole", fmt.Sprintf(`{"roleName":"reader","apiPathPermissions":[%q]}`, route), actor)
-			assign := func(list string) {
-				site.call(t, true, "POST", "/rbac/adminUpdateUserRole", fmt.Sprintf(`{"uid":%d,"newRoles":%s}`, member.UID, list), actor)
-			}
-			assign(`["reader"]`)
-			site.call(t, true, "GET", read, "", target)
-			details := site.call(t, true, "GET", "/rbac/adminGetUserRolesByUid?uid="+strconv.FormatInt(member.UID, 10), "", actor)
-			if !bytes.Contains(details.Result, []byte(`"roleName":"reader"`)) {
-				t.Fatal("granted role absent from identity projection")
-			}
-			db.do("age-issuer", member.UUID, "")
-			issued := site.call(t, true, "POST", "/user/createInvitationCode", "{}", target)
-			if issued.Message != "生成邀请码成功" || issued.Invitation.Code == "" {
-				t.Fatal("eligible account did not issue an invitation")
-			}
-			if got := db.state("", issued.Invitation.Code); got.Issuer != member.UID {
-				t.Fatal("issued invitation did not persist")
-			}
-			assign("[]")
-			site.forbidden(t, member)
-			stop()
-			site, stop = start()
-			defer stop()
-			site.forbidden(t, member)
-			if current := db.state(admin, invite); current.UUID != adminState.UUID || current.Token != adminState.Token {
-				t.Fatal("restart lost committed identity")
-			}
-			select {
-			case <-smtp.received:
-				t.Fatal("retry delivered an extra message")
-			case err := <-smtp.failures:
-				t.Fatal(err)
-			default:
-			}
-		})
+			member = db.state(emails[m.idx], spare)
+			checkRegistered(t, m.result, member, emails[m.idx])
+		}
+	}
+	if member.UID != adminState.UID+1 || member.Accounts != 2 || member.Profiles != 2 || member.Settings != 2 || member.Counter != member.UID {
+		t.Fatal("competition did not commit exactly one full registration")
+	}
+	db.do("operator", admin, "")
+	login := site.call(t, true, "POST", "/user/login", fmt.Sprintf(`{"email":%q,"passwordHash":"fixture-password"}`, admin), "")
+	adminState = db.state(admin, invite)
+	if login.Token != "" && login.Token != adminState.Token {
+		t.Fatal("login token differs from committed value")
+	}
+	actor, target := cookiesFor(adminState), cookiesFor(member)
+	const route = "/rbac/getRbacApiPath"
+	const read = "/rbac/getRbacApiPath?page=1"
+	site.forbidden(t, member)
+	site.call(t, true, "POST", "/rbac/createRbacApiPath", `{"apiPath":"/rbac/getRbacApiPath"}`, actor)
+	site.call(t, true, "POST", "/rbac/createRbacRole", `{"roleName":"reader"}`, actor)
+	site.call(t, true, "POST", "/rbac/updateApiPathPermissionsForRole", fmt.Sprintf(`{"roleName":"reader","apiPathPermissions":[%q]}`, route), actor)
+	assign := func(list string) {
+		site.call(t, true, "POST", "/rbac/adminUpdateUserRole", fmt.Sprintf(`{"uid":%d,"newRoles":%s}`, member.UID, list), actor)
+	}
+	assign(`["reader"]`)
+	site.call(t, true, "GET", read, "", target)
+	details := site.call(t, true, "GET", "/rbac/adminGetUserRolesByUid?uid="+strconv.FormatInt(member.UID, 10), "", actor)
+	if !bytes.Contains(details.Result, []byte(`"roleName":"reader"`)) {
+		t.Fatal("granted role absent from identity projection")
+	}
+	db.do("age-issuer", member.UUID, "")
+	issued := site.call(t, true, "POST", "/user/createInvitationCode", "{}", target)
+	if issued.Message != "生成邀请码成功" || issued.Invitation.Code == "" {
+		t.Fatal("eligible account did not issue an invitation")
+	}
+	if got := db.state("", issued.Invitation.Code); got.Issuer != member.UID {
+		t.Fatal("issued invitation did not persist")
+	}
+	assign("[]")
+	site.forbidden(t, member)
+	stop()
+	site, stop = start()
+	defer stop()
+	site.forbidden(t, member)
+	if current := db.state(admin, invite); current.UUID != adminState.UUID || current.Token != adminState.Token {
+		t.Fatal("restart lost committed identity")
+	}
+	select {
+	case <-smtp.received:
+		t.Fatal("retry delivered an extra message")
+	case err := <-smtp.failures:
+		t.Fatal(err)
+	default:
 	}
 }
 

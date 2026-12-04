@@ -19,7 +19,7 @@ type passwordSamples struct {
 }
 
 func (s *passwordSamples) Active(_ context.Context, signal string, n int64) {
-	if signal != "bcrypt.work" {
+	if signal != "credential.password" {
 		panic("unexpected signal")
 	}
 	s.mu.Lock()

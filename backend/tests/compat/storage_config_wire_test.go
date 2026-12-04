@@ -95,3 +95,24 @@ func TestAuditConfigurationRetainsOperatorDiagnostics(t *testing.T) {
 		})
 	}
 }
+
+func TestProviderReplacementRetainsDeployedDiagnosticOwners(t *testing.T) {
+	dir := t.TempDir()
+	server := buildCommand(t, dir, "server")
+	for _, tc := range []struct{ field, owner string }{
+		{"DEPENDENCY_CFIMAGES_POLICY", "integrations.cfimages.sign"},
+		{"DEPENDENCY_CFSTREAM_POLICY", "integrations.cfstream.create"},
+		{"DEPENDENCY_ELASTICVIDEO_POLICY", "integrations.elasticvideo.index"},
+		{"DEPENDENCY_AWSSECRETS_POLICY", "integrations.awssecrets.read"},
+		{"DEPENDENCY_SMTP_POLICY", "integrations.smtp.delivery"},
+		{"SECRET_RESOURCE_BINDINGS", "integrations.secret-reader.read"},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			verifyConfigDiagnostic(t, dir, server, "serverfull", "server stopped", tc.owner, tc.field, tc.field+"=private-input")
+		})
+	}
+	t.Run("worker", func(t *testing.T) {
+		worker := buildCommand(t, dir, "video-index-worker")
+		verifyConfigDiagnostic(t, dir, worker, "videoindexworker", "maintenance failed", "integrations.elasticvideo.index", "DEPENDENCY_ELASTICVIDEO_POLICY", "DEPENDENCY_ELASTICVIDEO_POLICY=private-input")
+	})
+}

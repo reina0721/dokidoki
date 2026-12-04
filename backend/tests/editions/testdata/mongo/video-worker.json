@@ -7,7 +7,7 @@
     "domains.videos.adapter.mongo.index-inventory",
     "domains.videos.index-restorer",
     "domains.videos.index-worker",
-    "integrations.elasticvideo.index",
+    "integrations.video-search.index",
     "system.config.source",
     "system.mongo.pool",
     "system.outboundhttp.client",

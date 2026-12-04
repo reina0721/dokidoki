@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	port "github.com/reina0721/dokidoki/backend/contracts/infra/mail"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"strings"
 	"testing"
@@ -16,8 +17,12 @@ import (
 
 type deliveryFunc func(context.Context, string, string, string) error
 
-func (f deliveryFunc) SendVerification(ctx context.Context, to, subject, html string) error {
-	return f(ctx, to, subject, html)
+func (f deliveryFunc) Deliver(ctx context.Context, v port.RenderedMessage) (port.DeliveryOutcome, error) {
+	err := f(ctx, v.Recipient, v.Subject, v.HTML)
+	if err != nil {
+		return port.Unknown, err
+	}
+	return port.Accepted, nil
 }
 
 func TestCancelledDeliveryRestoresOnlyItsOwnGeneration(t *testing.T) {

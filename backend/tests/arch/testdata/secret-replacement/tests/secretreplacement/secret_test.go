@@ -1,8 +1,10 @@
 package secretreplacement_test
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/tests/compat/fixtures"
@@ -27,7 +29,32 @@ func TestExternalVaultOverTheOriginalConsoleRoute(t *testing.T) {
 		{"unbound", `{"success":false,"message":"获取预生产环境后端环境变量机密失败，环境变量中未提供机密名","result":{}}`},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
-			site := fixtures.StartWithConfig(t, "dev", db, map[string]string{"TEXT_VAULT_STATE": tc.mode, "AWS_SECRET_NAME": "old-ignored", "AWS_STAGING_BACKEND_SECRET_ID": "conflicting-unused", "DEPENDENCY_AWSSECRETS_POLICY": "unused-invalid"})
+			var calls int
+			vault := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				var data struct{ Selector string }
+				if r.Method != "POST" || r.Header.Get("Authorization") != "Bearer private-token" || json.NewDecoder(r.Body).Decode(&data) != nil || data.Selector != "selected" {
+					t.Error("incorrect vault protocol request")
+					w.WriteHeader(403)
+					return
+				}
+				switch tc.mode {
+				case "down":
+					http.Error(w, "private-fixture-diagnostic", 503)
+				case "absent":
+					w.WriteHeader(404)
+				case "invalid":
+					io.WriteString(w, `{"text":"[]"}`)
+				default:
+					json.NewEncoder(w).Encode(map[string]string{"text": `{"served":"by external vault"}`})
+				}
+			}))
+			defer vault.Close()
+			mapping := `{"console.staging-backend":"selected","other":"second"}`
+			if tc.mode == "unbound" {
+				mapping = `{"other":"second"}`
+			}
+			site := fixtures.StartWithConfig(t, "dev", db, map[string]string{"VAULT_READ_ENDPOINT": vault.URL, "VAULT_READ_TOKEN": "private-token", "SECRET_RESOURCE_BINDINGS": mapping, "AWS_SECRET_NAME": "old-ignored", "AWS_STAGING_BACKEND_SECRET_ID": "conflicting-unused", "DEPENDENCY_AWSSECRETS_POLICY": "unused-invalid"})
 			req, err := http.NewRequestWithContext(t.Context(), "GET", site.URL+route, nil)
 			if err != nil {
 				t.Fatal(err)
@@ -38,6 +65,9 @@ func TestExternalVaultOverTheOriginalConsoleRoute(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer res.Body.Close()
+			if (tc.mode == "unbound" && calls != 0) || (tc.mode != "unbound" && calls != 1) {
+				t.Fatal("unexpected vault reads", calls)
+			}
 			body, err := io.ReadAll(res.Body)
 			if err != nil || res.StatusCode != 200 || res.Header.Get("Content-Type") != "application/json; charset=utf-8" || len(res.Header.Values("Set-Cookie")) != 0 || string(body) != tc.want+"\n" {
 				t.Fatalf("unexpected public response: %d %s", res.StatusCode, body)

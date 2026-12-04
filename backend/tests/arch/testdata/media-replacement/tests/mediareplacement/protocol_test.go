@@ -123,7 +123,7 @@ func TestSiteConsumesNeutralMediaProtocols(t *testing.T) {
 	add("videos", bson.M{"videoId": int64(7), "title": "visible", "uploaderUUID": "actor", "pendingReview": false})
 	add("videos", bson.M{"videoId": int64(8), "title": "pending", "uploaderUUID": "actor", "pendingReview": true, "description": nil, "videoTagList": bson.A{}})
 	add("videos", bson.M{"videoId": int64(9), "pendingReview": true, "uploaderUUID": "actor", "title": "ack lost"})
-	site := fixtures.StartWithConfig(t, "dev", db, map[string]string{"MEDIA_FIXTURE_ENDPOINT": url})
+	site := fixtures.StartWithConfig(t, "dev", db, map[string]string{"MEDIA_FIXTURE_ENDPOINT": url, "VIDEO_GATEWAY_ENDPOINT": url})
 	call := func(method, path, body, length string, wantStatus int) (*http.Response, string) {
 		t.Helper()
 		req, err := http.NewRequestWithContext(ctx, method, site.URL+path, strings.NewReader(body))

@@ -23,6 +23,9 @@ func LoadPolicy(s config.Section, key, legacy string) (Policy, error) {
 	var selected Policy
 	found := false
 	for _, name := range []string{key, legacy} {
+		if name == "" {
+			continue
+		}
 		raw, ok := s.Lookup(name)
 		if !ok {
 			continue

@@ -1,0 +1,301 @@
+package editions_test
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"io"
+	"maps"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
+	"github.com/reina0721/dokidoki/backend/tools/edition/selection"
+)
+
+type providerSwap struct {
+	name, oldDir, newDir, oldUnit, newUnit string
+	capabilities, sdk                      []string
+}
+
+var providerSwaps = []providerSwap{
+	{"image", "imageupload", "imagegateway", "integrations.image-upload.sign", "integrations.image-gateway.sign", []string{"media.image-upload"}, nil},
+	{"video", "videoupload", "videogateway", "integrations.video-upload.reserve", "integrations.video-gateway.reserve", []string{"media.resumable-upload"}, nil},
+	{"search", "videosearch", "videosearchhttp", "integrations.video-search.index", "integrations.video-search-http.index", []string{"video-search.candidates", "video-search.projection"}, []string{"github.com/elastic/elastic-transport-go"}},
+	{"secret", "secretreader", "vaultreader", "integrations.secret-reader.read", "integrations.vault-reader.read", []string{"secrets.read"}, []string{"github.com/aws/aws-sdk-go-v2", "github.com/aws/smithy-go"}},
+	{"mail", "maildelivery", "httpmail", "integrations.mail-delivery.send", "integrations.http-mail.send", []string{"mail.delivery"}, []string{"net/smtp"}},
+}
+
+// TestColdProviderReplacementMatrix is the independent five-branch release
+// gate. Each child receives its own build and module caches, source checkout,
+// full static edition selection and a genuinely absent provider.
+func TestColdProviderReplacementMatrix(t *testing.T) {
+	for _, swap := range providerSwaps {
+		t.Run(swap.name, func(t *testing.T) {
+			prepareColdCaches(t)
+			var editionDigest, consumerDigest [sha256.Size]byte
+			binary := buildProductCommand(t, "sqlite", "server", "serverfull", []string{"extensions/integrations/" + swap.newDir}, func(t *testing.T, dir string) {
+				profilePath := filepath.Join(dir, "extensions", "catalog", "serverfull", "profile.json")
+				profileBytes, err := os.ReadFile(profilePath)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var initial editionSelection
+				if err = json.Unmarshal(profileBytes, &initial); err != nil {
+					t.Fatal(err)
+				}
+				baselineRoutes := selectedRoutes(t, dir, initial)
+				official, err := selection.Load(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				change, ok := official[swap.name]
+				if len(official) != len(providerSwaps) || !ok || change.Original != swap.oldUnit || change.Replacement != swap.newUnit {
+					t.Fatalf("release replacement %s does not match its physical witness: %+v", swap.name, change)
+				}
+				selected, err := change.Apply(&initial)
+				if err != nil || !selected {
+					t.Fatal("release did not select replacement", err)
+				}
+				consumerDigest = domainSourceDigest(t, dir)
+				source := filepath.Join(dir, "extensions", "integrations", swap.oldDir)
+				if _, err := os.Stat(filepath.Join(source, "extension.json")); err != nil {
+					t.Fatal("original provider absent before deletion", err)
+				}
+				if err := os.RemoveAll(source); err != nil {
+					t.Fatal(err)
+				}
+				generated, err := filepath.Glob(filepath.Join(dir, "extensions", "catalog", "*", "catalog*_gen.go"))
+				if err != nil || len(generated) == 0 {
+					t.Fatal("no prior catalogs in staged checkout", err)
+				}
+				for _, f := range generated {
+					if err = os.Remove(f); err != nil {
+						t.Fatal(err)
+					}
+				}
+				dropProviderSDK(t, dir, swap)
+				before := editProductProvider(t, dir, swap.oldUnit, "")
+				checkProviderMissing(t, dir, swap)
+				after := editProductProvider(t, dir, "", swap.newUnit)
+				expected := append(slices.Clone(before.Selected), swap.newUnit)
+				slices.Sort(expected)
+				if !slices.Equal(expected, after.Selected) || !slices.Equal(initial.Selected, after.Selected) || !maps.Equal(initial.Providers, after.Providers) {
+					t.Fatal("unrelated units changed")
+				}
+				routes := selectedRoutes(t, dir, after)
+				if len(routes) != 111 || !maps.Equal(routes, baselineRoutes) {
+					t.Fatalf("HTTP route owners changed across the replacement (%d before, %d after)", len(baselineRoutes), len(routes))
+				}
+				b, err := os.ReadFile(filepath.Join(dir, "extensions", "catalog", "serverfull", "profile.json"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				editionDigest = sha256.Sum256(b)
+			})
+			dir := filepath.Dir(binary)
+			if domainSourceDigest(t, dir) != consumerDigest {
+				t.Fatal("domain consumer source changed during replacement")
+			}
+			work := filepath.Join(dir, "go.work")
+			deps := strings.Fields(goCommand(t, dir, work, "list", "-mod=readonly", "-deps", "-test", "./cmd/server"))
+			prefix := module + "/extensions/integrations/" + swap.oldDir
+			for _, d := range deps {
+				if moduleUnder(d, prefix) || vendorSDK(swap, d) {
+					t.Fatalf("server/test dependency on removed provider %s", d)
+				}
+			}
+			if _, err := os.Stat(filepath.Join(dir, "extensions", "integrations", swap.oldDir)); !os.IsNotExist(err) {
+				t.Fatal("provider returned after regeneration", err)
+			}
+			switch swap.name {
+			case "image", "video":
+				checkGatewayReplacement(t, swap.name, binary)
+			case "search":
+				checkSearchReplacement(t, binary)
+			case "secret", "mail":
+				checkSecretMailReplacement(t, swap.name, binary)
+			}
+			cat, err := os.ReadFile(filepath.Join(dir, "extensions", "catalog", "serverfull", "catalog_gen.go"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			f, err := os.Open(binary)
+			if err != nil {
+				t.Fatal(err)
+			}
+			hash := sha256.New()
+			_, err = io.Copy(hash, f)
+			f.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("cold replacement %s -> %s: routes=111 consumers=%x profile=%x catalog=%x server=%x", swap.oldUnit, swap.newUnit, consumerDigest, editionDigest, sha256.Sum256(cat), hash.Sum(nil))
+		})
+	}
+}
+func moduleUnder(path, prefix string) bool {
+	return path == prefix || strings.HasPrefix(path, prefix+"/")
+}
+func vendorSDK(s providerSwap, path string) bool {
+	for _, prefix := range s.sdk {
+		if moduleUnder(path, prefix) {
+			return true
+		}
+	}
+	return false
+}
+func dropProviderSDK(t *testing.T, dir string, s providerSwap) {
+	t.Helper()
+	if len(s.sdk) == 0 {
+		return
+	}
+	work := filepath.Join(dir, "go.work")
+	var mod struct{ Require []struct{ Path string } }
+	if err := json.Unmarshal([]byte(goCommand(t, dir, work, "mod", "edit", "-json")), &mod); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range mod.Require {
+		if vendorSDK(s, r.Path) {
+			goCommand(t, dir, work, "mod", "edit", "-droprequire", r.Path)
+		}
+	}
+	sum := filepath.Join(dir, "go.sum")
+	raw, err := os.ReadFile(sum)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for _, line := range strings.Split(string(raw), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) > 0 && !vendorSDK(s, fields[0]) {
+			lines = append(lines, line)
+		}
+	}
+	if err = os.WriteFile(sum, []byte(strings.Join(lines, "\n")+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+func checkProviderMissing(t *testing.T, dir string, s providerSwap) {
+	t.Helper()
+	var message string
+	for _, action := range []string{"generate", "check"} {
+		cmd := exec.CommandContext(t.Context(), "go", "run", "-mod=readonly", "./tools/extcatalog", action, "-profile", "serverfull")
+		cmd.Dir = dir
+		cmd.Env = append(testcheckout.BuildEnv(), "GOWORK="+filepath.Join(dir, "go.work"))
+		raw, err := cmd.CombinedOutput()
+		if err != nil {
+			message = string(raw)
+			break
+		}
+	}
+	if message == "" {
+		t.Fatal("missing provider produced a valid full HTTP release")
+	}
+	for _, cap := range s.capabilities {
+		if strings.Contains(message, " requires "+cap+"@") {
+			t.Logf("absent %s diagnosed by capability %s", s.oldUnit, cap)
+			return
+		}
+	}
+	t.Fatalf("failure unrelated to removed capabilities: %s", message)
+}
+func selectedRoutes(t *testing.T, dir string, profile editionSelection) map[string]string {
+	t.Helper()
+	routes := map[string]string{}
+	err := filepath.WalkDir(filepath.Join(dir, "extensions"), func(path string, e os.DirEntry, err error) error {
+		if err != nil || e.IsDir() || e.Name() != "extension.json" {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		var m struct {
+			Units []struct {
+				ID          string
+				Contributes []struct {
+					Slot string
+					IDs  []string
+				}
+			}
+		}
+		if err = json.Unmarshal(raw, &m); err != nil {
+			return err
+		}
+		for _, u := range m.Units {
+			if slices.Contains(profile.Selected, u.ID) {
+				for _, c := range u.Contributes {
+					if c.Slot == "transport.http.routes" {
+						for _, r := range c.IDs {
+							if _, dup := routes[r]; dup {
+								return fmt.Errorf("duplicate %s", r)
+							}
+							routes[r] = u.ID
+						}
+					}
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return routes
+}
+
+func domainSourceDigest(t *testing.T, dir string) [sha256.Size]byte {
+	t.Helper()
+	root := filepath.Join(dir, "extensions", "domains")
+	h := sha256.New()
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		relative, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(h, "%s\x00%x\n", filepath.ToSlash(relative), sha256.Sum256(raw))
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result [sha256.Size]byte
+	copy(result[:], h.Sum(nil))
+	return result
+}
+
+func prepareColdCaches(t *testing.T) {
+	t.Helper()
+	moduleCache := strings.TrimSpace(goCommand(t, ".", "", "env", "GOMODCACHE"))
+	proxy := url.URL{Scheme: "file", Path: filepath.ToSlash(filepath.Join(moduleCache, "cache", "download"))}
+	t.Setenv("GOPROXY", proxy.String())
+	t.Setenv("GOCACHE", t.TempDir())
+	privateModules := t.TempDir()
+	t.Setenv("GOMODCACHE", privateModules)
+	// Downloaded modules have read-only directories. Restore permissions
+	// only inside this disposable cache so TempDir can remove each branch.
+	t.Cleanup(func() {
+		if err := filepath.WalkDir(privateModules, func(path string, entry os.DirEntry, err error) error {
+			if err == nil && entry.IsDir() {
+				return os.Chmod(path, 0700)
+			}
+			return err
+		}); err != nil {
+			t.Error(err)
+		}
+	})
+	t.Setenv("CGO_ENABLED", "0")
+}

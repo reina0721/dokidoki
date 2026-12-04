@@ -1,0 +1,65 @@
+package videosearch_test
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"sync/atomic"
+	"testing"
+
+	api "github.com/reina0721/dokidoki/backend/contracts/infra/videosearch"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/videosearch"
+)
+
+type counter struct{ calls atomic.Int32 }
+
+func (c *counter) RoundTrip(r *http.Request) (*http.Response, error) {
+	c.calls.Add(1)
+	if err := r.Context().Err(); err != nil {
+		return nil, err
+	}
+	return nil, errors.New("unexpected transport call")
+}
+
+func TestReaderUnconfiguredAndCancelled(t *testing.T) {
+	tr := new(counter)
+	client := &http.Client{Transport: tr}
+	for _, s := range []section{
+		{"VIDEO_SEARCH_ENDPOINTS": "https://test.invalid", "VIDEO_SEARCH_SHARED_USER": "name"},
+		{"VIDEO_SEARCH_ENDPOINTS": "https://test.invalid", "VIDEO_SEARCH_SHARED_PASSWORD": "secret"},
+		{"VIDEO_SEARCH_ENDPOINTS": "ftp://test.invalid, https://u:p@test.invalid/path, https://test.invalid?query=x", "VIDEO_SEARCH_SHARED_USER": "name", "VIDEO_SEARCH_SHARED_PASSWORD": "secret"},
+	} {
+		cfg, err := videosearch.LoadAccess(t.Context(), s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ports, err := videosearch.BindSearch(videosearch.Inputs{Settings: cfg, Client: client})
+		r := ports.Candidates
+		if err != nil || r.Enabled() {
+			t.Fatalf("unconfigured index enabled: %v", err)
+		}
+		if ids, err := r.Candidates(t.Context(), api.Query{Keyword: "term"}); ids.IDs != nil || err == nil {
+			t.Fatalf("unconfigured: ids %v err %v", ids, err)
+		}
+	}
+	if tr.calls.Load() != 0 {
+		t.Fatal("unconfigured index performed HTTP")
+	}
+	cfg, err := videosearch.LoadAccess(t.Context(), section{"VIDEO_SEARCH_ENDPOINTS": "https://test.invalid", "VIDEO_SEARCH_SHARED_USER": "name", "VIDEO_SEARCH_SHARED_PASSWORD": "secret", "VIDEO_SEARCH_TARGET": "configured"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ports, err := videosearch.BindSearch(videosearch.Inputs{Settings: cfg, Client: client})
+	r := ports.Candidates
+	if err != nil || !r.Enabled() {
+		t.Fatal("configured index unavailable", err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err = r.Candidates(ctx, api.Query{Keyword: "term"}); !errors.Is(err, context.Canceled) {
+		t.Fatal("cancelled search", err)
+	}
+	if tr.calls.Load() > 1 {
+		t.Fatalf("retried cancelled or unconfigured request %d times", tr.calls.Load())
+	}
+}

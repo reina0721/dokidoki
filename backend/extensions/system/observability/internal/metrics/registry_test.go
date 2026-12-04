@@ -44,7 +44,8 @@ func TestScraperSeparatesInstancesAndDecodesFamilies(t *testing.T) {
 	first.Record(ctx, telemetry.Sample{Signal: "http.server", Operation: "GET", Outcome: "business_failure", Duration: 250 * time.Millisecond})
 	first.Active(ctx, "http.server", 1)
 	first.AddExport("dropped", 1800)
-	second.Record(ctx, telemetry.Sample{Signal: "smtp.send", Operation: "send", Outcome: "error", Duration: time.Second})
+	second.SelectSource("integrations.mail-delivery.send")
+	second.Record(ctx, telemetry.Sample{Signal: "mail.deliver", Operation: "send", Outcome: "error", Duration: time.Second})
 	s1, s2 := httptest.NewServer(first.Handler()), httptest.NewServer(second.Handler())
 	defer s1.Close()
 	defer s2.Close()
@@ -59,7 +60,7 @@ func TestScraperSeparatesInstancesAndDecodesFamilies(t *testing.T) {
 		return decodeScrape(t, resp)
 	}
 	a, b := fetch(s1.URL), fetch(s2.URL)
-	if len(a) != 4 || len(b) != 2 {
+	if len(a) != 7 || len(b) != 4 {
 		t.Fatalf("unexpected families for two private registries (%d,%d)", len(a), len(b))
 	}
 	counts := map[string]float64{}
@@ -92,7 +93,7 @@ func TestScraperSeparatesInstancesAndDecodesFamilies(t *testing.T) {
 		resp.Body.Close()
 		t.Fatal("stopped target remained reachable")
 	}
-	if len(fetch(s2.URL)) != 2 {
+	if len(fetch(s2.URL)) != 4 {
 		t.Fatal("stopping one target affected the remaining target")
 	}
 }
@@ -101,7 +102,8 @@ func TestMetricsRejectUnboundedAndCrossSignalLabels(t *testing.T) {
 	m := New()
 	ctx := t.Context()
 	m.Record(ctx, telemetry.Sample{Signal: "http.server", Operation: "POST", Outcome: "completed"})
-	m.Active(ctx, "mongo.checkout", 1)
+	m.SelectSource("system.mongo.pool")
+	m.Active(ctx, "storage.pool.acquire", 1)
 	m.AddExport("ok", 2)
 	for i := range 1000 {
 		value := fmt.Sprintf("private-input-%d", i)
@@ -111,10 +113,10 @@ func TestMetricsRejectUnboundedAndCrossSignalLabels(t *testing.T) {
 		m.Active(ctx, value, 1)
 		m.AddExport(value, 10)
 	}
-	m.Record(ctx, telemetry.Sample{Signal: "smtp.send", Operation: "read", Outcome: "ok"})
+	m.Record(ctx, telemetry.Sample{Signal: "mail.deliver", Operation: "read", Outcome: "ok"})
 	m.Record(ctx, telemetry.Sample{Signal: "http.client", Operation: "request", Outcome: "business_failure"})
 	m.Record(ctx, telemetry.Sample{Signal: "http.server", Operation: "POST", Outcome: "completed", Duration: -time.Nanosecond})
-	m.Active(ctx, "mongo.checkout", 42)
+	m.Active(ctx, "storage.pool.acquire", 42)
 	m.AddExport("ok", -1)
 	w := httptest.NewRecorder()
 	m.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics?private-query=1", nil))
@@ -122,7 +124,7 @@ func TestMetricsRejectUnboundedAndCrossSignalLabels(t *testing.T) {
 		t.Fatal("private input or default collectors appeared")
 	}
 	got := decodeScrape(t, w.Result())
-	if len(got) != 4 || len(got["dokidoki_observations_total"].GetMetric()) != 1 || got["dokidoki_observations_total"].Metric[0].Counter.GetValue() != 1 ||
+	if len(got) != 7 || len(got["dokidoki_observations_total"].GetMetric()) != 1 || got["dokidoki_observations_total"].Metric[0].Counter.GetValue() != 1 ||
 		got["dokidoki_operations_in_flight"].Metric[0].Gauge.GetValue() != 1 || got["dokidoki_trace_export_spans_total"].Metric[0].Counter.GetValue() != 2 {
 		t.Fatal("rejected samples changed series count or values")
 	}
@@ -206,16 +208,21 @@ func BenchmarkInstanceMetrics(b *testing.B) {
 // identifiers shared by different signals and options with no successful outcome.
 func TestAllDeclaredMetricCombinations(t *testing.T) {
 	m := New()
+	for _, names := range []map[string]previousName{m.signalsV1, m.dependenciesV1} {
+		for _, n := range names {
+			m.SelectSource(n.source)
+		}
+	}
 	for _, v := range []struct{ signal, operations, outcomes string }{
 		{"http.server", "GET HEAD POST PUT PATCH DELETE OPTIONS CONNECT TRACE OTHER probe", "ok completed degraded business_failure client_error server_error timeout canceled panic write_error encode_error"},
 		{"http.client", "request", "success error canceled timeout server_error client_error"},
-		{"mongo.command", "startup probe read write other commit abort transaction.read transaction.write transaction.other", "ok error canceled timeout"},
-		{"mongo.pool", "checkout", "ok error timeout closed"},
-		{"smtp.send", "send", "ok error canceled timeout"},
-		{"dependency.gate", "cfimages cfstream elasticvideo awssecrets smtp", "limited open timeout failed ok canceled"},
+		{"storage.command", "startup probe read write other commit abort transaction.read transaction.write transaction.other", "ok error canceled timeout"},
+		{"storage.pool.acquire", "checkout", "ok error timeout closed"},
+		{"mail.deliver", "send", "ok error canceled timeout"},
+		{"dependency.gate", "image.sign video.upload video.index secret.read mail.deliver", "limited open timeout failed ok canceled"},
 		{"admission.rate", "login register mail signing", "allowed would_rate rate would_concurrency concurrency canceled"},
 		{"admission.origin", "login register mail signing credentials guarded secrets", "trusted absent would_cross cross"},
-		{"bcrypt.work", "hash compare", "ok mismatch error canceled timeout busy"},
+		{"credential.password", "hash compare", "ok mismatch error canceled timeout busy"},
 		{"video.detail", "public_base", "hit join load bypass unversioned shadow_equal shadow_different shadow_dropped superseded wait_canceled oversize"},
 		{"storage.confirm", "admit", "enqueued joined direct"},
 		{"storage.confirm", "settle", "ok error canceled timeout closed rejected"},
@@ -228,7 +235,7 @@ func TestAllDeclaredMetricCombinations(t *testing.T) {
 	} {
 		for _, op := range strings.Fields(v.operations) {
 			if v.signal == "dependency.gate" {
-				if err := m.RegisterDependency(op, op); err != nil {
+				if err := m.RegisterOperation(op); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -237,7 +244,7 @@ func TestAllDeclaredMetricCombinations(t *testing.T) {
 			}
 		}
 	}
-	for _, signal := range []string{"http.server", "http.client", "mongo.checkout", "bcrypt.work", "storage.confirm"} {
+	for _, signal := range []string{"http.server", "http.client", "storage.pool.acquire", "credential.password", "storage.confirm"} {
 		m.Active(t.Context(), signal, 1)
 	}
 	for _, out := range []string{"ok", "error", "dropped"} {
@@ -254,16 +261,17 @@ func TestAllDeclaredMetricCombinations(t *testing.T) {
 }
 func TestGateSelectorUsesOnlyRegisteredInstanceOperations(t *testing.T) {
 	a, b := New(), New()
-	if err := a.RegisterDependency("image.sign", "cfimages"); err != nil {
+	a.SelectSource("integrations.image-upload.sign")
+	if err := a.RegisterOperation("image.sign"); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.RegisterDependency("mirror.sign", "cfimages"); err == nil {
-		t.Fatal("duplicate export name")
+	if err := a.RegisterOperation("invalid name"); err == nil {
+		t.Fatal("invalid operation name")
 	}
-	if err := a.RegisterDependency("image.sign", "newname"); err == nil {
+	if err := a.RegisterOperation("image.sign"); err == nil {
 		t.Fatal("duplicate logical purpose")
 	}
-	if err := a.RegisterDependency("cloud.lookup", ""); err != nil {
+	if err := a.RegisterOperation("cloud.lookup"); err != nil {
 		t.Fatal(err)
 	}
 	for _, r := range []*Registry{a, b} {
@@ -277,8 +285,16 @@ func TestGateSelectorUsesOnlyRegisteredInstanceOperations(t *testing.T) {
 		return w.Body.String()
 	}
 	first, second := measure(a), measure(b)
-	if !strings.Contains(first, `operation="cfimages"`) || !strings.Contains(first, `operation="cloud.lookup"`) || strings.Contains(first, "private-sample") || strings.Contains(first, "image.sign") || strings.Contains(second, "dependency.gate") {
+	if !strings.Contains(first, `operation="cfimages"`) || !strings.Contains(first, `operation="cloud.lookup"`) || strings.Contains(first, "private-sample") || !strings.Contains(first, `dokidoki_observations_v2_total{operation="image.sign",outcome="ok",signal="dependency.gate"} 1`) || strings.Contains(second, "dependency.gate") {
 		t.Fatal("dependency labels escaped the selected exporter")
+	}
+	if err := b.RegisterOperation("image.sign"); err != nil {
+		t.Fatal(err)
+	}
+	b.Record(t.Context(), telemetry.Sample{Signal: "dependency.gate", Operation: "image.sign", Outcome: "ok"})
+	second = measure(b)
+	if strings.Contains(second, "cfimages") || !strings.Contains(second, "image.sign") {
+		t.Fatal("replacement acquired original provider identity")
 	}
 }
 

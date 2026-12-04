@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "id": "videoindexworker",
+  "selected": [
+    "domains.videos.adapter.sqlite.authoritative",
+    "domains.videos.adapter.sqlite.feed-setup",
+    "domains.videos.adapter.sqlite.index-intents",
+    "domains.videos.adapter.sqlite.index-inventory",
+    "domains.videos.adapter.sqlite.index-setup",
+    "domains.videos.adapter.sqlite.inventory-setup",
+    "domains.videos.adapter.sqlite.publication-setup",
+    "domains.videos.index-restorer",
+    "domains.videos.index-worker",
+    "integrations.video-search.index",
+    "system.config.source",
+    "system.dependency.channels",
+    "system.outboundhttp.client",
+    "system.primitives.clock",
+    "system.sqlite.pool"
+  ]
+}

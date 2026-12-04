@@ -46,11 +46,13 @@ func LoadPasswords(ctx context.Context, s config.Section) (PasswordSettings, err
 }
 
 type PasswordInputs struct {
+	Sources  telemetry.Sources
 	Settings PasswordSettings
 	Observer telemetry.Observer
 }
 
 func BindPasswords(in PasswordInputs) (result *Passwords, err error) {
+	telemetry.SelectSource(in.Sources, "domains.accounts.passwords")
 	work, err := credentials.NewPasswords(in.Settings, in.Observer)
 	if err != nil {
 		return nil, err

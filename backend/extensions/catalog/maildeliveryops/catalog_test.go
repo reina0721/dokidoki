@@ -31,7 +31,7 @@ func TestMailDeliveryReviewUsesIsolatedSelection(t *testing.T) {
 	if err != nil || site.Providers["domains.verification.mail"]["verification.committed-delivery@1"] != "domains.verification.adapter.mongo.committed-delivery" {
 		t.Fatal("full release has no durable sender")
 	}
-	for _, id := range []string{"integrations.smtp.delivery", "domains.verification.mail", "domains.verification.http", "system.http.accept", "domains.verification.runtime", "domains.verification.adapter.mongo.setup"} {
+	for _, id := range []string{"integrations.mail-delivery.send", "domains.verification.mail", "domains.verification.http", "system.http.accept", "domains.verification.runtime", "domains.verification.adapter.mongo.setup"} {
 		if _, ok := graph.Units[id]; ok {
 			t.Fatal("unrelated capability", id)
 		}

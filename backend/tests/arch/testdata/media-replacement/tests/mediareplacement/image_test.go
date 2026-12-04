@@ -27,7 +27,10 @@ func TestSiteReplacesImageGrantProviderAndCancels(t *testing.T) {
 	var mode string
 	entered, cancelled := make(chan struct{}), make(chan struct{})
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var message struct{ Kind, Subject, Name string }
+		var message struct {
+			AssetName string
+			ExpiresAt time.Time
+		}
 		if r.Method != "POST" || r.URL.Path != "/grant-image" {
 			t.Errorf("unexpected image protocol %s %s", r.Method, r.URL.Path)
 			http.NotFound(w, r)
@@ -37,7 +40,18 @@ func TestSiteReplacesImageGrantProviderAndCancels(t *testing.T) {
 			t.Error(err)
 			return
 		}
-		q := request{message.Kind, message.Subject, message.Name}
+		kind, subject := "", ""
+		for _, v := range []struct{ prefix, kind string }{{"avatar-", "avatar"}, {"video-cover-", "video"}, {"feed-group-cover-", "group"}} {
+			if raw, ok := strings.CutPrefix(message.AssetName, v.prefix); ok {
+				kind = v.kind
+				subject, _, _ = strings.Cut(raw, "-")
+				break
+			}
+		}
+		if kind == "" || message.ExpiresAt.IsZero() {
+			t.Error("missing owner ticket")
+		}
+		q := request{kind, subject, message.AssetName}
 		mu.Lock()
 		attempts = append(attempts, q)
 		current := mode
@@ -55,9 +69,9 @@ func TestSiteReplacesImageGrantProviderAndCancels(t *testing.T) {
 			w.WriteHeader(http.StatusServiceUnavailable)
 		default:
 			if current == "mismatch" {
-				message.Name = "unrelated-name"
+				message.AssetName = "unrelated-name"
 			}
-			if err := json.NewEncoder(w).Encode(struct{ URL, Filename string }{"https://images.invalid/" + q.Kind, message.Name}); err != nil {
+			if err := json.NewEncoder(w).Encode(struct{ URL, Filename string }{"https://images.invalid/" + q.Kind, message.AssetName}); err != nil {
 				t.Error(err)
 			}
 		}
@@ -66,7 +80,7 @@ func TestSiteReplacesImageGrantProviderAndCancels(t *testing.T) {
 	if _, err := db.Collection("user-auths").InsertOne(ctx, bson.M{"uid": int64(17), "UUID": "actor", "token": "local"}); err != nil {
 		t.Fatal(err)
 	}
-	site := fixtures.StartWithConfig(t, "dev", db, map[string]string{"IMAGE_FIXTURE_ENDPOINT": upstream.URL})
+	site := fixtures.StartWithConfig(t, "dev", db, map[string]string{"IMAGE_GATEWAY_ENDPOINT": upstream.URL})
 	call := func(ctx context.Context, route, token string) (*http.Response, error) {
 		rq, err := http.NewRequestWithContext(ctx, "GET", site.URL+route, nil)
 		if err != nil {

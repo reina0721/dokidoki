@@ -2,7 +2,11 @@
   "format": 2,
   "id": "system.mongo",
   "version": "1.0.0",
-  "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
   "units": [
     {
       "id": "system.mongo.maintenance-reader",
@@ -33,6 +37,13 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Observer"
+        },
+        {
+          "to": "in.Sources",
+          "name": "telemetry.sources",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
         }
       ],
       "provides": [

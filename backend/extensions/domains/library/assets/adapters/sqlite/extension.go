@@ -15,6 +15,7 @@ type Inputs struct {
 type Outputs struct {
 	Journal    api.Journal
 	References api.References
+	Completion api.CompletionStore
 }
 
 func BindStore(in Inputs) (out Outputs, err error) {
@@ -22,7 +23,7 @@ func BindStore(in Inputs) (out Outputs, err error) {
 		return out, errors.New("missing asset storage dependency")
 	}
 	s := store.Store{DB: in.Database, Boundary: in.Boundary}
-	return Outputs{Journal: s, References: s}, nil
+	return Outputs{Journal: s, References: s, Completion: s}, nil
 }
 
 type Setup = struct {
@@ -33,7 +34,10 @@ type Setup = struct {
 type Setups interface{ AddSetup(Setup) error }
 
 func RegisterSetups(s Setups) error {
-	return s.AddSetup(Setup{ID: "assets", Version: 1, Statements: store.Schema()})
+	if err := s.AddSetup(Setup{ID: "assets", Version: 1, Statements: store.Schema()}); err != nil {
+		return err
+	}
+	return s.AddSetup(Setup{ID: "assets-upload-completion", Version: 1, Statements: store.CompletionSchema()})
 }
 
 type Database interface{ store.Database }

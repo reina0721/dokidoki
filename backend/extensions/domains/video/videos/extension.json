@@ -44,7 +44,7 @@
         },
         {
           "name": "video-search.candidates",
-          "range": "1.0",
+          "range": "2.0",
           "to": "in.Search"
         },
         {
@@ -102,7 +102,7 @@
         },
         {
           "name": "video-search.projection",
-          "range": "1.0",
+          "range": "2.0",
           "to": "in.Index"
         },
         {
@@ -239,7 +239,7 @@
         },
         {
           "name": "video-search.projection",
-          "range": "1.0",
+          "range": "2.0",
           "to": "in.Index"
         }
       ],
@@ -272,7 +272,7 @@
         },
         {
           "name": "video-search.projection",
-          "range": "1.0",
+          "range": "2.0",
           "to": "in.Index"
         },
         {
@@ -335,7 +335,7 @@
         {
           "to": "in.Index",
           "name": "video-search.projection",
-          "range": "1.0"
+          "range": "2.0"
         }
       ],
       "provides": [

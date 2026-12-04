@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/extensions/system/sqlite/api"
@@ -38,6 +39,7 @@ func Load(ctx context.Context, section config.Section) (Settings, error) {
 }
 
 type Inputs struct {
+	Observer telemetry.Observer
 	Units    spi.UnitSink
 	Settings Settings
 	Setups   *Setups
@@ -55,7 +57,7 @@ func Bind(in Inputs) (result Outputs, err error) {
 	if in.Units == nil || in.Setups == nil {
 		return Outputs{}, errors.New("missing SQLite host bindings")
 	}
-	p, err := pool.New(in.Settings, &in.Setups.items)
+	p, err := pool.New(in.Settings, &in.Setups.items, in.Observer)
 	if err != nil {
 		return Outputs{}, err
 	}

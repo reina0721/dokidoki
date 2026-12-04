@@ -2,6 +2,8 @@ package email
 
 import (
 	"context"
+	"errors"
+	port "github.com/reina0721/dokidoki/backend/contracts/infra/mail"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
@@ -21,25 +23,20 @@ func (s *Sender) reserve(ctx context.Context, in api.EmailReservationInput, coun
 }
 
 func (s *Sender) send(ctx context.Context, to string, mail api.Email) (string, error) {
-	if sender := s.Classified; sender != nil {
-		state, err := sender.SendVerificationResult(ctx, to, mail.Subject, mail.HTML)
-		if err == nil {
-			return "accepted", nil
-		}
-		switch state {
-		case "pre_send", "rejected":
-			return state, err
-		default:
-			return "unknown", err
-		}
+	outcome, err := s.Mailer.Deliver(ctx, port.RenderedMessage{Recipient: to, Subject: mail.Subject, HTML: mail.HTML})
+	if outcome == port.Accepted && err == nil {
+		return string(outcome), nil
 	}
-	if err := s.Mailer.SendVerification(ctx, to, mail.Subject, mail.HTML); err != nil {
-		return "unknown", err
+	if err == nil {
+		err = errors.New("mail acceptance was not confirmed")
 	}
-	return "accepted", nil
+	if outcome != port.PreSend && outcome != port.Rejected {
+		outcome = port.Unknown
+	}
+	return string(outcome), err
 }
 
-// SMTP is invoked only after the reservation transaction returns. Every live
+// The delivery service is invoked only after the reservation transaction returns. Every live
 // sender error gets the original, full compensation budget before bookkeeping.
 func (s *Sender) deliver(ctx context.Context, to string, mail api.Email, receipt *api.DeliveryReservation) (error, error) {
 	state, sendErr := s.send(ctx, to, mail)

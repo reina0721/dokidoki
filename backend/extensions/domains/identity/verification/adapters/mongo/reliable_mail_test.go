@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	port "github.com/reina0721/dokidoki/backend/contracts/infra/mail"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store/mongo/testdata/independent"
 	"io"
 	"net/http"
@@ -45,20 +46,14 @@ func (c receiptCookies) Read(*http.Request) factorhttp.CookieValues { return c.C
 
 type receiptMail func(context.Context, string, string, string) error
 
-func (f receiptMail) SendVerification(ctx context.Context, to, subject, body string) error {
-	return f(ctx, to, subject, body)
-}
-
 type stagedMail struct {
 	old    receiptMail
 	result func(context.Context, string, string, string) (string, error)
 }
 
-func (m stagedMail) SendVerification(ctx context.Context, to, subject, body string) error {
-	return m.old(ctx, to, subject, body)
-}
-func (m stagedMail) SendVerificationResult(ctx context.Context, to, subject, body string) (string, error) {
-	return m.result(ctx, to, subject, body)
+func (m stagedMail) Deliver(ctx context.Context, v port.RenderedMessage) (port.DeliveryOutcome, error) {
+	state, err := m.result(ctx, v.Recipient, v.Subject, v.HTML)
+	return port.DeliveryOutcome(state), err
 }
 
 type receiptClock func() time.Time
@@ -68,8 +63,8 @@ func (c receiptClock) Now() time.Time { return c() }
 type unitSink struct{ unit host.Unit }
 
 func (s *unitSink) Add(u host.Unit) error { s.unit = u; return nil }
-func (f receiptMail) SendVerificationResult(ctx context.Context, to, subject, body string) (string, error) {
-	if err := f(ctx, to, subject, body); err != nil {
+func (f receiptMail) Deliver(ctx context.Context, v port.RenderedMessage) (port.DeliveryOutcome, error) {
+	if err := f(ctx, v.Recipient, v.Subject, v.HTML); err != nil {
 		return "unknown", err
 	}
 	return "accepted", nil
@@ -82,10 +77,7 @@ type receiptFixture struct {
 	proof  api.Proofs
 }
 
-func newReceiptFixture(t *testing.T, reliable bool, mailer interface {
-	api.Mailer
-	api.ClassifiedMailer
-}) *receiptFixture {
+func newReceiptFixture(t *testing.T, reliable bool, mailer api.Mailer) *receiptFixture {
 	t.Helper()
 	_, db := mongotest.MongoDatabase(t, 0)
 	f := &receiptFixture{db: db, routes: receiptRoutes{}}
@@ -111,6 +103,9 @@ func newReceiptFixture(t *testing.T, reliable bool, mailer interface {
 	gen := entropy.GenerateFunc(func(string, int) (string, error) { return fmt.Sprintf("%06d", next.Add(1)), nil })
 	cookies := receiptCookies{factorhttp.CookieValues{UUID: account.UUID, Token: account.Token}}
 	if !reliable {
+		if legacy, ok := mailer.(stagedMail); ok {
+			mailer = receiptMail(legacy.old)
+		}
 		// Retain the previous release's unclassified sender as an independent wire oracle.
 		service := proof.New(repo, verification.Settings{})
 		service.Now = func() time.Time { return time.UnixMilli(f.millis.Load()).UTC() }

@@ -74,4 +74,4 @@ node backend/tools/doccheck/check.mjs
 
 逐批提交及实测记录随实现归档。[分批执行表](10-batches-and-gates.md) · [批 0 运行基线](evidence/batch-0.md) · [批 1 双后端事务](evidence/batch-1.md) · [批 2 维护与审计](evidence/batch-2.md) · [批 3 身份与邮件收据](evidence/batch-3.md) · [批 4 社区与动态](evidence/batch-4.md)
 
-[批 5 资产、个人库与互动验收记录](evidence/batch-5.md) · [批 6 投稿、审核、恢复与归档](evidence/batch-6.md)
+[批 5 资产、个人库与互动验收记录](evidence/batch-5.md) · [批 6 投稿、审核、恢复与归档](evidence/batch-6.md) · [批 7 双发行与上游替换](evidence/batch-7.md)

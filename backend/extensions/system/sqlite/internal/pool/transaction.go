@@ -4,6 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"modernc.org/sqlite"
@@ -39,7 +42,7 @@ func (p *Pool) OwnCommit(ctx context.Context, fn func(context.Context) error) er
 	return p.Within(ctx, fn)
 }
 
-func (p *Pool) Within(ctx context.Context, fn func(context.Context) error) error {
+func (p *Pool) Within(ctx context.Context, fn func(context.Context) error) (result error) {
 	if fn == nil {
 		return errors.New("missing SQLite transaction callback")
 	}
@@ -64,7 +67,23 @@ func (p *Pool) Within(ctx context.Context, fn func(context.Context) error) error
 	if db.lifetime.Err() != nil {
 		return errUnavailable
 	}
-	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: db.readOnly})
+	if p.observer != nil {
+		var end func(error)
+		ctx, end = p.observer.Start(ctx, "storage.transaction")
+		defer func() {
+			if result != nil && ctx.Err() == nil {
+				end(errors.New("transaction failed"))
+				return
+			}
+			end(ctx.Err())
+		}()
+	}
+	conn, err := p.acquire(ctx, db.DB)
+	if err != nil {
+		return storageError(err)
+	}
+	defer conn.Close()
+	tx, err := conn.BeginTx(ctx, &sql.TxOptions{ReadOnly: db.readOnly})
 	if err != nil {
 		return storageError(err)
 	}
@@ -77,6 +96,26 @@ func (p *Pool) Within(ctx context.Context, fn func(context.Context) error) error
 		return err
 	}
 	return commitError(tx.Commit())
+}
+
+func (p *Pool) acquire(ctx context.Context, db *sql.DB) (*sql.Conn, error) {
+	if p.observer == nil {
+		return db.Conn(ctx)
+	}
+	const signal = "storage.pool.acquire"
+	started := time.Now()
+	p.observer.Active(ctx, signal, 1)
+	defer p.observer.Active(ctx, signal, -1)
+	conn, err := db.Conn(ctx)
+	outcome := "ok"
+	if err != nil {
+		outcome = "error"
+		if errors.Is(err, context.DeadlineExceeded) {
+			outcome = "timeout"
+		}
+	}
+	p.observer.Record(ctx, telemetry.Sample{Signal: signal, Operation: "checkout", Outcome: outcome, Duration: time.Since(started)})
+	return conn, err
 }
 
 func (p *Pool) invoke(ctx context.Context, tx *sql.Tx, fn func(context.Context) error) error {

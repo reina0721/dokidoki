@@ -53,7 +53,7 @@ func (p *Passwords) ReserveHash(ctx context.Context) (*Passwords, func(), error)
 		return &Passwords{cost: p.cost, observer: p.observer}, func() { <-p.permits }, nil
 	default:
 		if p.observer != nil {
-			p.observer.Record(ctx, telemetry.Sample{Signal: "bcrypt.work", Operation: "hash", Outcome: "busy"})
+			p.observer.Record(ctx, telemetry.Sample{Signal: "credential.password", Operation: "hash", Outcome: "busy"})
 		}
 		return nil, noop, errBusy
 	}
@@ -101,7 +101,7 @@ func (p *Passwords) work(ctx context.Context, op string, run func() error) (err 
 			case err != nil:
 				outcome = "error"
 			}
-			p.observer.Record(ctx, telemetry.Sample{Signal: "bcrypt.work", Operation: op, Outcome: outcome, Duration: time.Since(start)})
+			p.observer.Record(ctx, telemetry.Sample{Signal: "credential.password", Operation: op, Outcome: outcome, Duration: time.Since(start)})
 		}()
 	}
 	if err = ctx.Err(); err != nil {
@@ -116,8 +116,8 @@ func (p *Passwords) work(ctx context.Context, op string, run func() error) (err 
 		}
 	}
 	if p != nil && p.observer != nil {
-		p.observer.Active(ctx, "bcrypt.work", 1)
-		defer p.observer.Active(ctx, "bcrypt.work", -1)
+		p.observer.Active(ctx, "credential.password", 1)
+		defer p.observer.Active(ctx, "credential.password", -1)
 	}
 	if err = ctx.Err(); err != nil {
 		return err

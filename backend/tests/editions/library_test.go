@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -76,54 +75,50 @@ func value[T any](t *testing.T, raw json.RawMessage) T {
 	}
 	return v
 }
-func TestLibraryServerEditions(t *testing.T) {
-	for _, edition := range []string{"mongo", "sqlite"} {
-		t.Run(edition, func(t *testing.T) {
-			bin := buildEditionCommand(t, edition, "server", "serverfull", filepath.Join("testdata", edition, "library-server.json"), []string{"extensions/domains/video/votes/adapters/" + edition, "extensions/domains/video/comments/adapters/" + edition, "extensions/domains/library/history/adapters/" + edition})
-			db := identityStorage(t, edition)
-			peer := newLibraryMediaPeer(t)
-			env := slices.Concat(db.Writer, peer.env(), []string{"CORS_ALLOWED_ORIGINS=https://community.example", "ADMISSION_ALLOWED_ORIGINS=https://community.example", "ADMISSION_ENFORCE_ORIGIN=guarded"})
-			start := func() (librarySite, func()) {
-				c, u, stop := siteprocess.StartWithReadiness(t, bin, t.TempDir(), env, 200)
-				return librarySite{c, u}, stop
-			}
-			s, stop := start()
-			db.group("seed", "")
-			db.library("seed")
-			avatar := libraryMedia(t, s, db, peer).Avatar
-			historyID, tagID := libraryCollections(t, s)
-			libraryVotes(t, s, db)
-			libraryDiscussion(t, s, db)
-			before := db.library("state")
-			if before.Avatar != avatar || before.Asset != media.Fingerprint(avatar) || before.Reservations != 4 || before.References != 2 || before.Favorites != 1 || before.Tags != 2 || before.Histories != 1 || before.HistoryID != historyID || before.Anchor != `"0:05"` || before.Danmaku != 1 || before.Comments != 1 || before.Removed != 1 || before.Floors != 2 || before.Ballots != 1 {
-				t.Fatalf("unexpected independent outcome %+v", before)
-			}
-			stop()
-			fresh, stop := start()
-			defer stop()
-			if rows := value[[]wire](t, fresh.call(t, true, "GET", "/history/filter?videoTitle=%5Etitle9", nil, "reader")["result"]); len(rows) != 1 || string(rows[0]["anchor"]) != `"0:05"` || string(rows[0]["uploader"]) != `"second"` || string(rows[0]["id"]) != "9" {
-				t.Fatal("stored progress response", rows)
-			}
-			if rows := value[[]wire](t, fresh.call(t, true, "GET", "/favorites", nil, "reader")["result"]); len(rows) != 1 || string(rows[0]["favoritesTitle"]) != `"shelf"` {
-				t.Fatal("stored favorites", rows)
-			}
-			tags := value[[]wire](t, fresh.call(t, true, "POST", "/video/tag/get", map[string]any{"tagId": []int64{tagID}}, "")["result"])
-			if len(tags) != 1 || string(tags[0]["tagId"]) != fmt.Sprint(tagID) {
-				t.Fatal(tags)
-			}
-			cs := fresh.call(t, true, "GET", "/video/comment?videoId=9&page=1", nil, "reader")
-			if string(cs["videoCommentCount"]) != "1" || string(value[[]wire](t, cs["videoCommentList"])[0]["commentRoute"]) != `"9.2"` {
-				t.Fatal(cs)
-			}
-			if got := value[[]wire](t, fresh.call(t, true, "GET", "/video/danmaku?videoId=9", nil, "")["danmaku"]); len(got) != 1 || string(got[0]["text"]) != `"moving"` {
-				t.Fatal(got)
-			}
-			checkLibraryInventory(t, edition, db.Writer)
-			after := db.library("state")
-			if !reflect.DeepEqual(before, after) {
-				t.Fatal("durability", before, after)
-			}
-		})
+func verifyLibrary(t *testing.T, edition string) {
+	bin := buildProductCommand(t, edition, "server", "serverfull", []string{"extensions/domains/video/votes/adapters/" + edition, "extensions/domains/video/comments/adapters/" + edition, "extensions/domains/library/history/adapters/" + edition})
+	db := identityStorage(t, edition)
+	peer := newLibraryMediaPeer(t)
+	env := slices.Concat(db.Writer, peer.env(), []string{"CORS_ALLOWED_ORIGINS=https://community.example", "ADMISSION_ALLOWED_ORIGINS=https://community.example", "ADMISSION_ENFORCE_ORIGIN=guarded"})
+	start := func() (librarySite, func()) {
+		c, u, stop := siteprocess.StartWithReadiness(t, bin, t.TempDir(), env, 200)
+		return librarySite{c, u}, stop
+	}
+	s, stop := start()
+	db.group("seed", "")
+	db.library("seed")
+	avatar := libraryMedia(t, s, db, peer).Avatar
+	historyID, tagID := libraryCollections(t, s)
+	libraryVotes(t, s, db)
+	libraryDiscussion(t, s, db)
+	before := db.library("state")
+	if before.Avatar != avatar || before.Asset != media.Fingerprint(avatar) || before.Reservations != 4 || before.References != 2 || before.Favorites != 1 || before.Tags != 2 || before.Histories != 1 || before.HistoryID != historyID || before.Anchor != `"0:05"` || before.Danmaku != 1 || before.Comments != 1 || before.Removed != 1 || before.Floors != 2 || before.Ballots != 1 {
+		t.Fatalf("unexpected independent outcome %+v", before)
+	}
+	stop()
+	fresh, stop := start()
+	defer stop()
+	if rows := value[[]wire](t, fresh.call(t, true, "GET", "/history/filter?videoTitle=%5Etitle9", nil, "reader")["result"]); len(rows) != 1 || string(rows[0]["anchor"]) != `"0:05"` || string(rows[0]["uploader"]) != `"second"` || string(rows[0]["id"]) != "9" {
+		t.Fatal("stored progress response", rows)
+	}
+	if rows := value[[]wire](t, fresh.call(t, true, "GET", "/favorites", nil, "reader")["result"]); len(rows) != 1 || string(rows[0]["favoritesTitle"]) != `"shelf"` {
+		t.Fatal("stored favorites", rows)
+	}
+	tags := value[[]wire](t, fresh.call(t, true, "POST", "/video/tag/get", map[string]any{"tagId": []int64{tagID}}, "")["result"])
+	if len(tags) != 1 || string(tags[0]["tagId"]) != fmt.Sprint(tagID) {
+		t.Fatal(tags)
+	}
+	cs := fresh.call(t, true, "GET", "/video/comment?videoId=9&page=1", nil, "reader")
+	if string(cs["videoCommentCount"]) != "1" || string(value[[]wire](t, cs["videoCommentList"])[0]["commentRoute"]) != `"9.2"` {
+		t.Fatal(cs)
+	}
+	if got := value[[]wire](t, fresh.call(t, true, "GET", "/video/danmaku?videoId=9", nil, "")["danmaku"]); len(got) != 1 || string(got[0]["text"]) != `"moving"` {
+		t.Fatal(got)
+	}
+	checkLibraryInventory(t, edition, db.Writer)
+	after := db.library("state")
+	if !reflect.DeepEqual(before, after) {
+		t.Fatal("durability", before, after)
 	}
 }
 func libraryCollections(t *testing.T, s librarySite) (string, int64) {

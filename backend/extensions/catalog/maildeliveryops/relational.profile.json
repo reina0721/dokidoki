@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "maildeliveryops",
+  "selected": [
+    "domains.verification.adapter.sqlite.delivery-statements",
+    "domains.verification.adapter.sqlite.setup",
+    "domains.verification.delivery-ops",
+    "system.config.source",
+    "system.primitives.clock",
+    "system.sqlite.pool"
+  ]
+}

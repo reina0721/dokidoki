@@ -13,6 +13,7 @@ type Database = mongoassets.Pool
 type StoreOutputs struct {
 	Journal    api.Journal
 	References api.References
+	Completion api.CompletionStore
 }
 
 type StoreInputs struct {
@@ -25,7 +26,7 @@ func BindStore(in StoreInputs) (out StoreOutputs, err error) {
 		return out, errors.New("missing asset storage dependency")
 	}
 	store := mongoassets.Store{Pool: in.Database, Transactions: in.Boundary}
-	return StoreOutputs{store, store}, nil
+	return StoreOutputs{store, store, store}, nil
 }
 
 func BindInventory(db Database) (result api.InventoryFacts, err error) {

@@ -26,7 +26,7 @@ func Inspection(db Database) maintenance.Inspection {
 			if e != nil {
 				return nil, e
 			}
-			out = append(out, maintenance.Finding{ID: i.id, Class: "sqlite.index", Dimension: i.columns, Count: n})
+			out = append(out, maintenance.Finding{ID: i.id, Class: "sqlite.index", Count: n})
 		}
 		return out, nil
 	}}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	search "github.com/reina0721/dokidoki/backend/contracts/infra/videosearch"
 	"net/http"
 	"os"
 	"slices"
@@ -93,8 +94,8 @@ type Ballot = struct {
 type Voting interface {
 	Votes(context.Context, int64, string) (Ballot, error)
 }
-type Keyword = struct{ Keyword string }
-type Candidates = struct{ IDs []int64 }
+type Keyword = search.Query
+type Candidates = search.Candidates
 type Index interface {
 	Enabled() bool
 	Candidates(context.Context, Keyword) (Candidates, error)

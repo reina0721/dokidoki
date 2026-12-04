@@ -2,13 +2,12 @@ package editions_test
 
 import (
 	"maps"
-	"path/filepath"
 	"testing"
 )
 
 func checkLibraryInventory(t *testing.T, edition string, env []string) {
 	t.Helper()
-	bin := buildEditionCommand(t, edition, "data-maintenance", "datamaintain", filepath.Join("testdata", edition, "library-maintenance.json"), []string{"extensions/domains/library/assets", "extensions/domains/library/assets/adapters/" + edition})
+	bin := buildProductCommand(t, edition, "data-maintenance", "datamaintain", []string{"extensions/domains/library/assets", "extensions/domains/library/assets/adapters/" + edition})
 	env = append(append([]string{}, env...), "MAINTENANCE_MODE=retention", "MAINTENANCE_REPORT=assets")
 	if edition == "sqlite" {
 		env = append(env, "SQLITE_MODE=reader")

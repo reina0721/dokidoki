@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -127,7 +126,7 @@ func (c communitySite) feed(t *testing.T, page, size int, group, lonely string, 
 	}
 }
 func verifyCommunity(t *testing.T, edition string) {
-	server := buildEditionCommand(t, edition, "server", "serverfull", filepath.Join("testdata", edition, "community-server.json"), []string{"extensions/domains/community/feed/adapters/" + edition, "extensions/domains/community/feedgroups/adapters/" + edition, "extensions/domains/community/relationships/adapters/" + edition, "extensions/domains/community/blocking/adapters/" + edition})
+	server := buildProductCommand(t, edition, "server", "serverfull", []string{"extensions/domains/community/feed/adapters/" + edition, "extensions/domains/community/feedgroups/adapters/" + edition, "extensions/domains/community/relationships/adapters/" + edition, "extensions/domains/community/blocking/adapters/" + edition})
 	db := identityStorage(t, edition)
 	var signed atomic.Int32
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -246,11 +245,6 @@ func verifyCommunity(t *testing.T, edition string) {
 		t.Fatal("durable cleanup", state)
 	}
 	t.Run("legacy groups and claims", func(t *testing.T) { verifyGroupCompatibility(t, s, db) })
-}
-func TestCommunityServerEditions(t *testing.T) {
-	for _, ed := range []string{"sqlite", "mongo"} {
-		t.Run(ed, func(t *testing.T) { verifyCommunity(t, ed) })
-	}
 }
 
 func verifyGroupCompatibility(t *testing.T, s communitySite, db identityDatabase) {

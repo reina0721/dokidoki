@@ -36,7 +36,7 @@ func TestGeneratedMailLocalePolicy(t *testing.T) {
 	if err := json.Unmarshal(raw, &site); err != nil {
 		t.Fatal(err)
 	}
-	index := slices.Index(site.Selected, "integrations.smtp.delivery")
+	index := slices.Index(site.Selected, "integrations.mail-delivery.send")
 	if index < 0 {
 		t.Fatal("full profile has no SMTP adapter to substitute")
 	}

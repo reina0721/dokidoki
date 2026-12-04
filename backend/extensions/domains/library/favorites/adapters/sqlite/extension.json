@@ -49,6 +49,27 @@
           "from": "result"
         }
       ]
+    },
+    {
+      "id": "domains.favorites.adapter.sqlite.index-inspections",
+      "register": "RegisterIndexInspections",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "in.Database"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "favorites"
+          ],
+          "to": "in.Out"
+        }
+      ]
     }
   ]
 }

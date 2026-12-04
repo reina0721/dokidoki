@@ -42,7 +42,7 @@ type MailInputs struct {
 	Settings  MailSettings
 	Runtime   *Runtime
 	Templates *Templates
-	Mailer    api.ClassifiedMailer
+	Mailer    api.Mailer
 	Logger    *slog.Logger
 	Storage   api.DeliveryStorage
 }
@@ -55,7 +55,7 @@ func BindMailSender(in MailInputs) (result *Sender, err error) {
 	if in.Storage == nil || in.Runtime == nil || in.Templates == nil {
 		return nil, errors.New("verification mail dependencies unavailable")
 	}
-	sender := &Sender{sender: &email.Sender{Service: in.Runtime.use, Challenges: in.Runtime.repo, Templates: mailTemplates{in.Templates}, Deliveries: in.Storage, Classified: in.Mailer, ExpiryCopy: cfg.ExpiryCopy}}
+	sender := &Sender{sender: &email.Sender{Service: in.Runtime.use, Challenges: in.Runtime.repo, Templates: mailTemplates{in.Templates}, Deliveries: in.Storage, Mailer: in.Mailer, ExpiryCopy: cfg.ExpiryCopy}}
 	unit := host.Unit{ID: "domains.verification.mail"}
 	unit.Init = func(ctx context.Context, _ host.ResourceScope, _ host.TaskScope) error {
 		if err := in.Storage.Prepare(ctx); err != nil {

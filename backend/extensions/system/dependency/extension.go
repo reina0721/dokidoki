@@ -10,22 +10,26 @@ import (
 )
 
 type factory struct {
-	mu       sync.Mutex
-	names    map[string]bool
-	observer telemetry.Observer
+	mu         sync.Mutex
+	names      map[string]bool
+	observer   telemetry.Observer
+	operations telemetry.Operations
 }
 
-type Inputs struct{ Observer telemetry.Observer }
+type Inputs struct {
+	Observer   telemetry.Observer
+	Operations telemetry.Operations
+}
 
 func Register(in Inputs) (available port.Factory, err error) {
-	return &factory{names: make(map[string]bool), observer: in.Observer}, nil
+	return &factory{names: make(map[string]bool), observer: in.Observer, operations: in.Operations}, nil
 }
 
 func (f *factory) Open(d port.Descriptor, p port.Policy) (port.Gate, error) {
 	if p.Timeout < 0 || p.OpenFor < 0 || p.MaxInFlight < 0 || (p.Failures == 0) != (p.OpenFor == 0) {
 		return nil, errors.New("invalid dependency budget")
 	}
-	if !port.ValidName(d.Purpose) || (d.LegacyMetric != "" && !port.ValidName(d.LegacyMetric)) {
+	if !port.ValidName(d.Purpose) {
 		return nil, errors.New("invalid dependency operation")
 	}
 	f.mu.Lock()
@@ -33,8 +37,8 @@ func (f *factory) Open(d port.Descriptor, p port.Policy) (port.Gate, error) {
 	if f.names[d.Purpose] || len(f.names) >= port.MaxOperations {
 		return nil, errors.New("duplicate dependency operation or capacity exceeded")
 	}
-	if r, ok := f.observer.(interface{ RegisterDependency(string, string) error }); ok {
-		if err := r.RegisterDependency(d.Purpose, d.LegacyMetric); err != nil {
+	if f.operations != nil {
+		if err := f.operations.RegisterOperation(d.Purpose); err != nil {
 			return nil, err
 		}
 	}

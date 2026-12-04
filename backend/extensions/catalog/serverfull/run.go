@@ -65,6 +65,7 @@ func reportFailure(w io.Writer, phase string, err error) {
 				owner = "system.auditstore.sink"
 			}
 		}
+		owner = deployedConfigOwner(owner, field)
 		attrs = append(attrs, slog.String("owner", owner))
 		if field != "" {
 			attrs = append(attrs, slog.String("field", field))
@@ -84,4 +85,36 @@ func startupTimeout(plan host.Plan) time.Duration {
 		total += max(0, unit.InitBudget)
 	}
 	return total
+}
+
+// Operators running a deployment with the original keys retain their diagnostic owner.
+func deployedConfigOwner(owner, field string) string {
+	switch owner {
+	case "integrations.image-upload.sign":
+		switch field {
+		case "CF_IMAGES_ENDPOINT_URL", "CF_IMAGES_TOKEN", "DEPENDENCY_CFIMAGES_POLICY", "IMAGE_SIGNING_DEPENDENCY_POLICY":
+			return "integrations.cfimages.sign"
+		}
+	case "integrations.video-upload.reserve":
+		switch field {
+		case "CF_STREAM_TOKEN", "CF_STREAM_TUS_ENDPOINT_URL", "DEPENDENCY_CFSTREAM_POLICY", "VIDEO_UPLOAD_DEPENDENCY_POLICY":
+			return "integrations.cfstream.create"
+		}
+	case "integrations.video-search.index":
+		switch field {
+		case "DEPENDENCY_ELASTICVIDEO_POLICY", "ELASTICSEARCH_ADMIN_PASSWORD", "ELASTICSEARCH_ADMIN_USERNAME", "ELASTICSEARCH_CLUSTER_HOST", "ELASTICSEARCH_READ_PASSWORD", "ELASTICSEARCH_READ_USERNAME", "ELASTICSEARCH_VIDEO_INDEX", "ELASTICSEARCH_WRITE_PASSWORD", "ELASTICSEARCH_WRITE_USERNAME", "VIDEO_INDEX_DEPENDENCY_POLICY":
+			return "integrations.elasticvideo.index"
+		}
+	case "integrations.secret-reader.read":
+		switch field {
+		case "AWS_SECRET_ACCESS_KEY", "AWS_SECRET_ACCESS_SECRET", "AWS_SECRET_NAME", "AWS_SECRET_REGION", "AWS_STAGING_BACKEND_SECRET_ID", "DEPENDENCY_AWSSECRETS_POLICY", "SECRET_READ_DEPENDENCY_POLICY", "SERVER_ENV":
+			return "integrations.awssecrets.read"
+		}
+	case "integrations.mail-delivery.send":
+		switch field {
+		case "*_EMAIL_SENDER_ADDRESS", "DEPENDENCY_SMTP_POLICY", "DOKIDOKI_EMAIL_SENDER_ADDRESS", "EMAIL_DELIVERY_DEPENDENCY_POLICY", "SMTP_ENDPOINT", "SMTP_PASSWORD", "SMTP_PORT", "SMTP_USER_NAME":
+			return "integrations.smtp.delivery"
+		}
+	}
+	return owner
 }

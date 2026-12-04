@@ -25,7 +25,7 @@ func (s Store) Tallies(ctx context.Context, asOf time.Time) ([]maintenance.Tally
 	}{
 		{reservations, "SELECT status,count(*) FROM asset_reservations GROUP BY status", []string{"reserved", "issued", "issuing-unknown"}},
 		{references, "SELECT source,count(*) FROM asset_references GROUP BY source", []string{"pending", "default", "external", "historical", "ownership-mismatch"}},
-		{reservations, "SELECT correlation,count(*) FROM asset_reservations GROUP BY correlation", []string{"unknown"}},
+		{reservations, "SELECT correlation,count(*) FROM asset_reservations a WHERE NOT EXISTS (SELECT 1 FROM asset_upload_receipts c WHERE c.reservation=a.id) GROUP BY correlation", []string{"unknown"}},
 		{references, "SELECT entity_stage,count(*) FROM asset_references WHERE entity_stage IS NOT NULL GROUP BY entity_stage", []string{"approved", "archived"}},
 	} {
 		rows, err := db.QueryContext(ctx, q.query)

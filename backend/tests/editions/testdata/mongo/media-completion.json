@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "datamaintain",
+  "selected": [
+    "domains.assets.adapter.mongo.store",
+    "domains.assets.verify-upload",
+    "integrations.video-gateway.reserve",
+    "system.config.source",
+    "system.mongo.pool",
+    "system.outboundhttp.client"
+  ]
+}

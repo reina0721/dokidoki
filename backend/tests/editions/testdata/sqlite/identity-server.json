@@ -37,7 +37,7 @@
     "domains.verification.resources",
     "domains.verification.runtime",
     "domains.verification.templates",
-    "integrations.smtp.delivery",
+    "integrations.mail-delivery.send",
     "platform.expression.renderer",
     "platform.sessionguard",
     "platform.sessionguard.cookies",

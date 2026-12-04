@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
+	"github.com/reina0721/dokidoki/backend/tools/edition/selection"
 	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 )
 
@@ -56,6 +57,36 @@ func TestStorageMigrationInventory(t *testing.T) {
 	selected := map[string]bool{}
 	for _, profile := range inventory.profiles {
 		for _, id := range profile.Selected {
+			selected[id] = true
+		}
+	}
+	// Production editions and supported provider switches contribute actual selections.
+	paths, err := filepath.Glob(filepath.Join(root, "extensions/catalog/*/relational.profile.json"))
+	if err != nil || len(paths) != 5 {
+		t.Fatalf("incomplete relational release: %v", err)
+	}
+	for _, file := range paths {
+		var p spi.Profile
+		if err := manifestfile.Read(file, &p); err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range p.Selected {
+			selected[id] = true
+		}
+	}
+	replacements, err := selection.Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, r := range replacements {
+		var p spi.Profile
+		if err := manifestfile.Read(filepath.Join(root, "extensions/catalog/serverfull/profile.json"), &p); err != nil {
+			t.Fatal(err)
+		}
+		if changed, err := r.Apply(&p); err != nil || !changed {
+			t.Fatalf("%s replacement never selected: %v", name, err)
+		}
+		for _, id := range p.Selected {
 			selected[id] = true
 		}
 	}

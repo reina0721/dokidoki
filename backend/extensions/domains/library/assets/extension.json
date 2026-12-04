@@ -154,6 +154,34 @@
           ]
         }
       ]
+    },
+    {
+      "id": "domains.assets.verify-upload",
+      "register": "BindVerification",
+      "unitSink": "in.Units",
+      "load": "LoadReceipt",
+      "loadMode": "section",
+      "config": [
+        "ASSET_COMPLETION_RECEIPT"
+      ],
+      "settings": "in.Receipt",
+      "requires": [
+        {
+          "name": "media.video-completion",
+          "range": "1.0",
+          "to": "in.Verifier"
+        },
+        {
+          "name": "assets.upload-completion",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        }
+      ]
     }
   ]
 }

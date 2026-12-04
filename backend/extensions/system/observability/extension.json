@@ -2,7 +2,11 @@
   "format": 2,
   "id": "system.observability",
   "version": "1.0.0",
-  "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
   "units": [
     {
       "id": "system.observability.runtime",
@@ -24,6 +28,16 @@
           "name": "telemetry.metrics",
           "version": "1.0.0",
           "from": "result.Metrics"
+        },
+        {
+          "from": "result.Operations",
+          "name": "telemetry.operations",
+          "version": "1.0.0"
+        },
+        {
+          "from": "result.Sources",
+          "name": "telemetry.sources",
+          "version": "1.0.0"
         }
       ],
       "unitSink": "in.Units",

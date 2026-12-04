@@ -3,6 +3,7 @@ package read
 import (
 	"context"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	search "github.com/reina0721/dokidoki/backend/contracts/infra/videosearch"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
@@ -39,8 +40,8 @@ type Ballot = struct {
 type Votes interface {
 	Votes(context.Context, int64, string) (Ballot, error)
 }
-type KeywordQuery = struct{ Keyword string }
-type Candidates = struct{ IDs []int64 }
+type KeywordQuery = search.Query
+type Candidates = search.Candidates
 type SearchIndex interface {
 	Enabled() bool
 	Candidates(context.Context, KeywordQuery) (Candidates, error)

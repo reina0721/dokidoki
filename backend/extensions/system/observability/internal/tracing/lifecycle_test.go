@@ -30,12 +30,12 @@ func TestHostDrainsTheLastConsumerSpanBeforeReleasingTheCollector(t *testing.T) 
 	defer server.Close()
 	var binding capture
 	bound, err := observability.Register(observability.Inputs{Units: &binding, Settings: observability.Settings{Endpoint: server.URL + "/api/v2/spans", SampleRatio: 1}})
-	observer := bound.Observer
 	if err != nil {
 		t.Fatal(err)
 	}
+	bound.Sources.SelectSource("integrations.mail-delivery.send")
 	consumer := host.Unit{ID: "test.consumer", Quiesce: func(ctx context.Context) error {
-		_, end := observer.Start(ctx, "smtp.send")
+		_, end := bound.Observer.Start(ctx, "mail.deliver")
 		end(nil)
 		return nil
 	}}

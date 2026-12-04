@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "replacements": {
+    "image": {"original": "integrations.image-upload.sign", "replacement": "integrations.image-gateway.sign"},
+    "video": {"original": "integrations.video-upload.reserve", "replacement": "integrations.video-gateway.reserve"},
+    "search": {"original": "integrations.video-search.index", "replacement": "integrations.video-search-http.index"},
+    "secret": {"original": "integrations.secret-reader.read", "replacement": "integrations.vault-reader.read"},
+    "mail": {"original": "integrations.mail-delivery.send", "replacement": "integrations.http-mail.send"}
+  }
+}

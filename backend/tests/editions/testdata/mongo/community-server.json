@@ -45,7 +45,7 @@
     "domains.tags.adapter.mongo.block-documents",
     "domains.videos.adapter.mongo.feed-setup",
     "domains.videos.adapter.mongo.feed-source",
-    "integrations.cfimages.sign",
+    "integrations.image-upload.sign",
     "platform.patterncheck.classify",
     "platform.sessionguard",
     "platform.sessionguard.cookies",

@@ -17,7 +17,7 @@ func TestVideoRepairReleaseBoundaries(t *testing.T) {
 		required map[string]string
 	}{
 		{videoindexworker.Catalog(), "domains.videos.index-worker", map[string]string{
-			"videos.index-claims@1": "domains.videos.adapter.mongo.index-intents", "video-search.projection@1": "integrations.elasticvideo.index",
+			"videos.index-claims@1": "domains.videos.adapter.mongo.index-intents", "video-search.projection@2": "integrations.video-search.index",
 			"videos.index-inventory@1": "domains.videos.adapter.mongo.index-inventory", "videos.index-restorer@1": "domains.videos.index-restorer",
 			"time.wait@1": "system.primitives.clock",
 		}},
@@ -53,7 +53,7 @@ func TestVideoRepairReleaseBoundaries(t *testing.T) {
 			}
 		}
 	}
-	if slices.Contains(videoindexops.Catalog().Profile.Selected, "integrations.elasticvideo.index") {
+	if slices.Contains(videoindexops.Catalog().Profile.Selected, "integrations.video-search.index") {
 		t.Fatal("operator's database-only command acquired search access")
 	}
 }

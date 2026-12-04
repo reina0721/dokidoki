@@ -334,8 +334,12 @@ func portDeclaration(issues portIssues, owner, pkg, file, symbol string, typ typ
 				issues.add(owner, file, symbol, "SQL statement", strings.Fields(strings.ToUpper(v))[0])
 			}
 			tag := supplier(v)
-			if pkg == product+"/extensions/system/observability/internal/metrics" && v == "mongo_regex" {
-				return true
+			// The historic scraper protocol has a bounded, private vocabulary.
+			if file == "extensions/system/observability/internal/metrics/compatibility.go" {
+				if symbol == "v1DependencyLabels" && slices.Contains([]string{"cfimages", "cfstream", "elasticvideo", "awssecrets", "smtp"}, v) ||
+					symbol == "Registry.previousSample" && v == "mongo_regex" {
+					return true
+				}
 			}
 			// Historical HTTP/BSON field tags and operator configuration are
 			// retained by their actual adapter, never treated as capability keys.

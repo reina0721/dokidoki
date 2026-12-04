@@ -69,7 +69,7 @@ func (p *Pool) Within(ctx context.Context, fn func(context.Context) error) error
 	if p.observer == nil || view == transaction.Active {
 		return session.Within(ctx, p.Database(), operation)
 	}
-	traced, end := p.observer.Start(ctx, "mongo.transaction")
+	traced, end := p.observer.Start(ctx, "storage.transaction")
 	err = session.Within(traced, p.Database(), operation)
 	if err != nil && ctx.Err() != nil {
 		end(ctx.Err())

@@ -55,6 +55,15 @@
           "identity": "Identity",
           "to": "in.Setups"
         }
+      ],
+      "requires": [
+        {
+          "to": "in.Observer",
+          "name": "telemetry.observe",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        }
       ]
     }
   ]

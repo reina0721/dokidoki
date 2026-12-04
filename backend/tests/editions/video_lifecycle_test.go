@@ -15,141 +15,137 @@ import (
 	"time"
 )
 
-func TestVideoLifecycleEditions(t *testing.T) {
-	for _, edition := range []string{"mongo", "sqlite"} {
-		t.Run(edition, func(t *testing.T) {
-			v := &videoRelease{edition: edition}
-			build := func(kind, cmd, profile string, needed []string, prepare ...func(*testing.T, string)) string {
-				return buildEditionCommand(t, edition, cmd, profile, filepath.Join("testdata", edition, "video-"+kind+".json"), needed, prepare...)
+func verifyVideoLifecycle(t *testing.T, edition string) {
+	v := &videoRelease{edition: edition}
+	build := func(kind, cmd, profile string, needed []string, prepare ...func(*testing.T, string)) string {
+		return buildProductCommand(t, edition, cmd, profile, needed, prepare...)
+	}
+	adapters := []string{"extensions/domains/video/videos/adapters/" + edition, "extensions/system/" + edition}
+	v.server = build("server", "server", "serverfull", adapters)
+	v.worker = build("worker", "video-index-worker", "videoindexworker", adapters)
+	v.ops = build("ops", "video-index-ops", "videoindexops", adapters)
+	v.maintenance = build("maintenance", "data-maintenance", "datamaintain", adapters)
+	v.db = identityStorage(t, edition)
+	v.up = videoUpstream(t)
+	v.images = newLibraryMediaPeer(t)
+	v.env = slices.Concat(v.db.Writer, v.db.Audit, v.up.env(), v.images.env(), []string{"AUDIT_DESTINATION_ID=video-lifecycle", "AUDIT_RETENTION_DAYS=30", "AUDIT_JOURNAL_PATH=" + filepath.Join(testcheckout.PrivateDir(t), "audit.db"), "CORS_ALLOWED_ORIGINS=https://community.example", "ADMISSION_ALLOWED_ORIGINS=https://community.example", "ADMISSION_ENFORCE_ORIGIN=guarded"})
+	v.start(t)
+	v.db.seedVideo(t)
+	assets := libraryMedia(t, v.s, v.db, v.images)
+	secondPart := transferVideoBytes(t, v.s, v.images, []byte("a different second part for the application"))
+	if assets.Stream == secondPart {
+		t.Fatal("distinct TUS grants produced same media ID")
+	}
+	payload := func(title string) map[string]any {
+		return map[string]any{"title": title, "videoPart": []any{map[string]any{"id": 0, "videoPartTitle": "Part one", "link": assets.Stream}, map[string]any{"id": 1, "videoPartTitle": "Part two", "link": secondPart}}, "image": assets.Cover, "uploaderId": 1, "duration": 3.5, "videoCategory": "music", "copyright": "original", "originalAuthor": "Author", "originalLink": "source", "pushToFeed": true, "ensureOriginal": true, "videoTagList": []any{}}
+	}
+	post := func(title string) int64 {
+		t.Helper()
+		out := v.s.call(t, true, "POST", "/video/upload", payload(title), "reader")
+		return value[int64](t, out["videoId"])
+	}
+	v.db.video("reject-stream-reference", 0)
+	v.s.call(t, false, "POST", "/video/upload", payload("rolled back"), "reader")
+	if s := v.db.video("state", 1); s.Live || s.Counter != 0 || s.References != 0 {
+		t.Fatal("failed part reference persisted a submission", s)
+	}
+	v.db.video("allow-stream-reference", 0)
+	id := post("Edition song")
+	if first := v.db.video("state", id); !first.Live || !first.Pending || first.Archived || first.Counter != id || first.Image != assets.Cover || first.Part != assets.Stream || first.References != 3 || first.ImageSource != "pending" || first.PartSource != "historical" {
+		t.Fatalf("persisted pending submission %+v", first)
+	}
+	v.s.call(t, true, "POST", "/feed/following", map[string]int{"followingUid": 1}, "second")
+	v.s.call(t, true, "GET", "/video/pending", nil, "reader")
+	v.feedCount(t, id, 0)
+	v.up.setFailure(true)
+	r := v.review(t, id, false, false)
+	if !strings.Contains(value[string](t, r["message"]), "请求更新时出错") {
+		t.Fatal(r)
+	}
+	if s := v.db.video("state", id); !s.Pending || s.Generation <= 0 || s.Intent != "waiting" || v.up.has(id) {
+		t.Fatal("clear ES rejection", s)
+	}
+	v.up.setFailure(false)
+	v.review(t, id, false, true)
+	if s := v.db.video("state", id); s.Pending || s.Intent != "clean" || !v.up.has(id) {
+		t.Fatal("successful approval", s)
+	}
+	v.feedCount(t, id, 1)
+	v.detailAndProgress(t, id)
+	// The bound account can rotate while the external projection waits. A
+	// committed rotation prevents phase three from publishing on its old token.
+	v.server = build("server", "server", "serverfull", append(slices.Clone(adapters), "extensions/system/videobarrier"), videoBarrierEdition)
+	v.p.Stop()
+	v.start(t)
+	rotation := post("rotation proof")
+	g := v.up.arm(t, "remote-done", rotation, 204)
+	inflight := v.asyncReview(t, rotation, false)
+	g.await(t)
+	v.db.video("revoke", 0)
+	g.resume()
+	wireResult(t, inflight, false)
+	v.db.video("restore", 0)
+	if s := v.db.video("state", rotation); !s.Pending {
+		t.Fatal("old session approved a video", s)
+	}
+	v.recover(t, rotation, false)
+	for _, phase := range []string{"prepared", "remote-written", "remote-done", "finalized"} {
+		cutID := post("crash " + phase)
+		gate := v.up.arm(t, phase, cutID, 204)
+		httpResult := v.asyncReview(t, cutID, false)
+		gate.await(t)
+		before := v.db.video("state", cutID)
+		public := phase == "finalized"
+		if before.Generation == 0 || before.Pending == public || before.References != 3 || v.up.has(cutID) != (phase != "prepared") {
+			t.Fatalf("wrong pre-kill state at %s: %+v", phase, before)
+		}
+		v.p.Kill()
+		gate.resume()
+		lost := <-httpResult
+		if lost.err == nil || len(lost.raw) != 0 {
+			t.Fatal("killed process returned HTTP confirmation", phase, string(lost.raw))
+		}
+		t.Logf("killed %s server at %s, generation %d, published=%t", edition, phase, before.Generation, public)
+		v.start(t)
+		if after := v.db.video("state", cutID); after.Pending == public || after.Generation != before.Generation {
+			t.Fatalf("restart changed truth at %s: %+v", phase, after)
+		}
+		if public {
+			if !v.up.has(cutID) {
+				t.Fatal("lost committed projection")
 			}
-			adapters := []string{"extensions/domains/video/videos/adapters/" + edition, "extensions/system/" + edition}
-			v.server = build("server", "server", "serverfull", adapters)
-			v.worker = build("worker", "video-index-worker", "videoindexworker", adapters)
-			v.ops = build("ops", "video-index-ops", "videoindexops", adapters)
-			v.maintenance = build("maintenance", "data-maintenance", "datamaintain", adapters)
-			v.db = identityStorage(t, edition)
-			v.up = videoUpstream(t)
-			v.images = newLibraryMediaPeer(t)
-			v.env = slices.Concat(v.db.Writer, v.db.Audit, v.up.env(), v.images.env(), []string{"AUDIT_DESTINATION_ID=video-lifecycle", "AUDIT_RETENTION_DAYS=30", "AUDIT_JOURNAL_PATH=" + filepath.Join(testcheckout.PrivateDir(t), "audit.db"), "CORS_ALLOWED_ORIGINS=https://community.example", "ADMISSION_ALLOWED_ORIGINS=https://community.example", "ADMISSION_ENFORCE_ORIGIN=guarded"})
-			v.start(t)
-			v.db.seedVideo(t)
-			assets := libraryMedia(t, v.s, v.db, v.images)
-			secondPart := transferVideoBytes(t, v.s, v.images, []byte("a different second part for the application"))
-			if assets.Stream == secondPart {
-				t.Fatal("distinct TUS grants produced same media ID")
+		} else {
+			v.recover(t, cutID, false)
+			if x := v.db.video("state", cutID); !x.Pending {
+				t.Fatal("worker completed the user's interrupted approval", x)
 			}
-			payload := func(title string) map[string]any {
-				return map[string]any{"title": title, "videoPart": []any{map[string]any{"id": 0, "videoPartTitle": "Part one", "link": assets.Stream}, map[string]any{"id": 1, "videoPartTitle": "Part two", "link": secondPart}}, "image": assets.Cover, "uploaderId": 1, "duration": 3.5, "videoCategory": "music", "copyright": "original", "originalAuthor": "Author", "originalLink": "source", "pushToFeed": true, "ensureOriginal": true, "videoTagList": []any{}}
-			}
-			post := func(title string) int64 {
-				t.Helper()
-				out := v.s.call(t, true, "POST", "/video/upload", payload(title), "reader")
-				return value[int64](t, out["videoId"])
-			}
-			v.db.video("reject-stream-reference", 0)
-			v.s.call(t, false, "POST", "/video/upload", payload("rolled back"), "reader")
-			if s := v.db.video("state", 1); s.Live || s.Counter != 0 || s.References != 0 {
-				t.Fatal("failed part reference persisted a submission", s)
-			}
-			v.db.video("allow-stream-reference", 0)
-			id := post("Edition song")
-			if first := v.db.video("state", id); !first.Live || !first.Pending || first.Archived || first.Counter != id || first.Image != assets.Cover || first.Part != assets.Stream || first.References != 3 || first.ImageSource != "pending" || first.PartSource != "historical" {
-				t.Fatalf("persisted pending submission %+v", first)
-			}
-			v.s.call(t, true, "POST", "/feed/following", map[string]int{"followingUid": 1}, "second")
-			v.s.call(t, true, "GET", "/video/pending", nil, "reader")
-			v.feedCount(t, id, 0)
-			v.up.setFailure(true)
-			r := v.review(t, id, false, false)
-			if !strings.Contains(value[string](t, r["message"]), "请求更新时出错") {
-				t.Fatal(r)
-			}
-			if s := v.db.video("state", id); !s.Pending || s.Generation <= 0 || s.Intent != "waiting" || v.up.has(id) {
-				t.Fatal("clear ES rejection", s)
-			}
-			v.up.setFailure(false)
-			v.review(t, id, false, true)
-			if s := v.db.video("state", id); s.Pending || s.Intent != "clean" || !v.up.has(id) {
-				t.Fatal("successful approval", s)
-			}
-			v.feedCount(t, id, 1)
-			v.detailAndProgress(t, id)
-			// The bound account can rotate while the external projection waits. A
-			// committed rotation prevents phase three from publishing on its old token.
-			v.server = build("server", "server", "serverfull", append(slices.Clone(adapters), "extensions/system/videobarrier"), videoBarrierEdition)
-			v.p.Stop()
-			v.start(t)
-			rotation := post("rotation proof")
-			g := v.up.arm(t, "remote-done", rotation, 204)
-			inflight := v.asyncReview(t, rotation, false)
-			g.await(t)
-			v.db.video("revoke", 0)
-			g.resume()
-			wireResult(t, inflight, false)
-			v.db.video("restore", 0)
-			if s := v.db.video("state", rotation); !s.Pending {
-				t.Fatal("old session approved a video", s)
-			}
-			v.recover(t, rotation, false)
-			for _, phase := range []string{"prepared", "remote-written", "remote-done", "finalized"} {
-				cutID := post("crash " + phase)
-				gate := v.up.arm(t, phase, cutID, 204)
-				httpResult := v.asyncReview(t, cutID, false)
-				gate.await(t)
-				before := v.db.video("state", cutID)
-				public := phase == "finalized"
-				if before.Generation == 0 || before.Pending == public || before.References != 3 || v.up.has(cutID) != (phase != "prepared") {
-					t.Fatalf("wrong pre-kill state at %s: %+v", phase, before)
-				}
-				v.p.Kill()
-				gate.resume()
-				lost := <-httpResult
-				if lost.err == nil || len(lost.raw) != 0 {
-					t.Fatal("killed process returned HTTP confirmation", phase, string(lost.raw))
-				}
-				t.Logf("killed %s server at %s, generation %d, published=%t", edition, phase, before.Generation, public)
-				v.start(t)
-				if after := v.db.video("state", cutID); after.Pending == public || after.Generation != before.Generation {
-					t.Fatalf("restart changed truth at %s: %+v", phase, after)
-				}
-				if public {
-					if !v.up.has(cutID) {
-						t.Fatal("lost committed projection")
-					}
-				} else {
-					v.recover(t, cutID, false)
-					if x := v.db.video("state", cutID); !x.Pending {
-						t.Fatal("worker completed the user's interrupted approval", x)
-					}
-				}
-			}
-			unknown := post("lost commit ack")
-			ack := v.up.arm(t, "finalized", unknown, 202)
-			result := v.asyncReview(t, unknown, false)
-			ack.await(t)
-			ack.resume()
-			wireResult(t, result, false)
-			if s := v.db.video("state", unknown); !s.Live || s.Pending || !v.up.has(unknown) {
-				t.Fatal("uncertain response lost committed truth", s)
-			}
-			v.checkAudit(t, "video.approve", unknown, "unconfirmed")
-			v.workerLease(t, post("lost worker"))
-			v.staleGeneration(t, id)
-			v.manualReplay(t, post("manual recovery"))
-			highest := post("archived high water")
-			v.review(t, highest, false, true)
-			v.review(t, highest, true, true)
-			v.review(t, highest, true, false)
-			v.videoMaintenance(t, highest)
-			v.p.Stop()
-			v.start(t)
-			if fresh := post("allocated after repair"); fresh != highest+1 {
-				t.Fatal("first allocated video after repair", fresh, highest)
-			}
-			if s := v.db.video("state", id); s.Live || !s.Archived || s.ArchivedRefs != 3 {
-				t.Fatal("archived business rows or references lost", s)
-			}
-		})
+		}
+	}
+	unknown := post("lost commit ack")
+	ack := v.up.arm(t, "finalized", unknown, 202)
+	result := v.asyncReview(t, unknown, false)
+	ack.await(t)
+	ack.resume()
+	wireResult(t, result, false)
+	if s := v.db.video("state", unknown); !s.Live || s.Pending || !v.up.has(unknown) {
+		t.Fatal("uncertain response lost committed truth", s)
+	}
+	v.checkAudit(t, "video.approve", unknown, "unconfirmed")
+	v.workerLease(t, post("lost worker"))
+	v.staleGeneration(t, id)
+	v.manualReplay(t, post("manual recovery"))
+	highest := post("archived high water")
+	v.review(t, highest, false, true)
+	v.review(t, highest, true, true)
+	v.review(t, highest, true, false)
+	v.videoMaintenance(t, highest)
+	v.p.Stop()
+	v.start(t)
+	if fresh := post("allocated after repair"); fresh != highest+1 {
+		t.Fatal("first allocated video after repair", fresh, highest)
+	}
+	if s := v.db.video("state", id); s.Live || !s.Archived || s.ArchivedRefs != 3 {
+		t.Fatal("archived business rows or references lost", s)
 	}
 }
 

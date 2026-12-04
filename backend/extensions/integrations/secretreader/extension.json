@@ -1,0 +1,57 @@
+{
+  "format": 2,
+  "id": "integrations.secret-reader",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "integrations.secret-reader.read",
+      "register": "Bind",
+      "load": "Load",
+      "config": [
+        "AWS_SECRET_REGION",
+        "AWS_SECRET_ACCESS_KEY",
+        "AWS_SECRET_ACCESS_SECRET",
+        "AWS_SECRET_NAME",
+        "AWS_STAGING_BACKEND_SECRET_ID",
+        "SECRET_READ_DEPENDENCY_POLICY",
+        "DEPENDENCY_AWSSECRETS_POLICY",
+        "SECRET_RESOURCE_BINDINGS"
+      ],
+      "requires": [
+        {
+          "name": "outboundhttp.client",
+          "range": "1.0",
+          "to": "in.Client"
+        },
+        {
+          "name": "dependency.gates",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Gates"
+        },
+        {
+          "name": "telemetry.sources",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Sources"
+        }
+      ],
+      "provides": [
+        {
+          "name": "secrets.read",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ],
+      "settings": "in.Settings",
+      "loadMode": "section"
+    }
+  ]
+}

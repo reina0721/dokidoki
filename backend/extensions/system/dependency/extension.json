@@ -2,7 +2,11 @@
   "format": 2,
   "id": "system.dependency",
   "version": "1.0.0",
-  "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
   "units": [
     {
       "id": "system.dependency.channels",
@@ -14,6 +18,13 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Observer"
+        },
+        {
+          "to": "in.Operations",
+          "name": "telemetry.operations",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
         }
       ],
       "provides": [

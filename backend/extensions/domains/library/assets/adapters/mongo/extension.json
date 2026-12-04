@@ -33,6 +33,11 @@
           "from": "out.References",
           "name": "assets.references",
           "version": "1.0.0"
+        },
+        {
+          "name": "assets.upload-completion",
+          "version": "1.0.0",
+          "from": "out.Completion"
         }
       ]
     },

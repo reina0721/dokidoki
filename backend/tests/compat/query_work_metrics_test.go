@@ -53,7 +53,7 @@ func TestQueryPatternLegacyMetricFamiliesOverHTTP(t *testing.T) {
 			if !strings.Contains(line, `signal="input.work"`) {
 				continue
 			}
-			if strings.Contains(line, `operation="query_pattern"`) {
+			if (strings.HasPrefix(line, "dokidoki_observations_total{") || strings.HasPrefix(line, "dokidoki_operation_duration_seconds_")) && strings.Contains(line, `operation="query_pattern"`) {
 				t.Fatal("published a duplicate series")
 			}
 			if !strings.Contains(line, `operation="mongo_regex"`) {

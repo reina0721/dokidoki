@@ -31,18 +31,18 @@ func TestVideoAcceptsIndependentUploadAndSearchProviders(t *testing.T) {
 		return hashes
 	}
 	original := hashConsumers()
-	for _, leaf := range []string{"cfimages", "cfstream", "elasticvideo"} {
+	for _, leaf := range []string{"imageupload", "videoupload", "videosearch"} {
 		f.remove("extensions/integrations/" + leaf)
 	}
 	const selected = "integrations.mediafixture.ports"
 	for _, name := range []string{"serverfull", "videoindexworker"} {
 		editPermissionJSON(t, filepath.Join(f.dir, "extensions/catalog", name, "profile.json"), func(p *spi.Profile) {
 			p.Selected = slices.DeleteFunc(p.Selected, func(id string) bool {
-				return id == "integrations.cfimages.sign" || id == "integrations.cfstream.create" || id == "integrations.elasticvideo.index"
+				return id == "integrations.image-upload.sign" || id == "integrations.video-upload.reserve" || id == "integrations.video-search.index"
 			})
 			p.Selected = append(p.Selected, selected)
 			if name == "serverfull" {
-				p.Selected = append(p.Selected, "integrations.imagefixture.sign")
+				p.Selected = append(p.Selected, "integrations.image-gateway.sign", "integrations.video-gateway.reserve")
 			}
 			slices.Sort(p.Selected)
 		})
@@ -51,14 +51,14 @@ func TestVideoAcceptsIndependentUploadAndSearchProviders(t *testing.T) {
 	}
 	f.startCold()
 	for _, command := range []string{"server", "video-index-worker"} {
-		absent := []string{"extensions/integrations/cfimages", "extensions/integrations/cfstream", "extensions/integrations/elasticvideo"}
+		absent := []string{"extensions/integrations/imageupload", "extensions/integrations/videoupload", "extensions/integrations/videosearch"}
 		if command == "video-index-worker" {
-			absent = append(absent, "extensions/integrations/imagefixture")
+			absent = append(absent, "extensions/integrations/imagegateway", "extensions/integrations/videogateway")
 		}
 		f.platformDependencies(command, absent...)
 		expected := []string{"mediafixture"}
 		if command == "server" {
-			expected = append(expected, "imagefixture")
+			expected = append(expected, "imagegateway", "videogateway")
 		}
 		for _, provider := range expected {
 			seen := slices.ContainsFunc(f.data.Dependencies[command], func(p archivePackage) bool {
@@ -84,13 +84,13 @@ func TestVideoAcceptsIndependentUploadAndSearchProviders(t *testing.T) {
 	editPermissionJSON(t, path, func(m *spi.Manifest) {
 		for i, p := range m.Units[0].Provides {
 			if p.Name == "video-search.projection" {
-				m.Units[0].Provides[i].Version.Major = 2
+				m.Units[0].Provides[i].Version.Major = 3
 			}
 		}
 	})
 	for _, shape := range []struct{ profile, owner string }{
 		{"serverfull", "domains.videos.management-http"},
-		{"videoindexworker", "domains.videos.index-worker"},
+		{"videoindexworker", "domains.videos.index-restorer"},
 	} {
 		f.catalog("generate", shape.profile, 0)
 		diagnostic := f.catalog("check", shape.profile, 1)

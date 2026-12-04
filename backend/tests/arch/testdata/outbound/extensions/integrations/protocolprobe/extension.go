@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
+	search "github.com/reina0721/dokidoki/backend/contracts/infra/videosearch"
 	"net/http"
 	"os"
 	"slices"
@@ -16,12 +17,9 @@ import (
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 )
 
-type Query = struct{ Keyword string }
-type Candidates = struct{ IDs []int64 }
-type Projection = struct {
-	VideoID                            int64
-	Title, Description, Category, Tags json.RawMessage
-}
+type Query = search.Query
+type Candidates = search.Candidates
+type Projection = search.Projection
 type Search interface {
 	Enabled() bool
 	Candidates(context.Context, Query) (Candidates, error)

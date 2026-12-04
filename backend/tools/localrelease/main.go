@@ -47,6 +47,7 @@ type source struct {
 	Dirty    *bool
 }
 type manifest struct {
+	Edition    string
 	Format     int
 	Target     target
 	Source     source
@@ -187,6 +188,26 @@ func build(t target) error {
 			}
 			a.Modules = append(a.Modules, module{dep.Path, dep.Version, dep.Sum})
 		}
+		edition := ""
+		for _, dep := range a.Modules {
+			var observed string
+			switch dep.Path {
+			case "modernc.org/sqlite":
+				observed = "sqlite"
+			case "go.mongodb.org/mongo-driver/v2":
+				observed = "mongo"
+			default:
+				continue
+			}
+			if edition != "" {
+				return fmt.Errorf("%s contains both storage drivers", in.Command)
+			}
+			edition = observed
+		}
+		if edition == "" || m.Edition != "" && m.Edition != edition {
+			return fmt.Errorf("inconsistent storage release at %s", in.Command)
+		}
+		m.Edition = edition
 		m.Binaries = append(m.Binaries, a)
 	}
 	name := "release-" + t.name() + ".json"

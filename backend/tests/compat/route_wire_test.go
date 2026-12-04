@@ -13,17 +13,13 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/tests/compat/fixtures"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testsupport"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"github.com/reina0721/dokidoki/backend/tests/support/siteprocess"
+	"github.com/reina0721/dokidoki/backend/tests/support/wirecheck"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type wireResponse struct {
-	Status int         `json:"status"`
-	Header http.Header `json:"header"`
-	Body   string      `json:"body"`
-}
+type wireResponse = wirecheck.Response
 
 // Each route receives one anonymous request with no query, entity, or cookie.
 // Keep its oracle separate from the handlers and from the sorted route registry.
@@ -33,9 +29,11 @@ func TestFullHTTPAnonymousWire(t *testing.T) {
 	client, url := siteprocess.Start(t, buildCommand(t, dir, "server"), dir, []string{
 		"MONGODB_URI=" + os.Getenv("DOKIDOKI_TEST_MONGODB_URI"), "MONGODB_NAME=" + db.Name(),
 	})
-	checkRouteWires(t, "anonymous", slices.Sorted(maps.Keys(frozenRouteOwners())), func(t *testing.T, route string) wireResponse {
-		return anonymousResponse(t, client, url, route)
-	})
+	want := wirecheck.Read(t, "testdata/wire/anonymous.json")
+	if !slices.Equal(slices.Sorted(maps.Keys(frozenRouteOwners())), slices.Sorted(maps.Keys(want))) {
+		t.Fatal("wire fixture and frozen product route inventory differ")
+	}
+	wirecheck.Anonymous(t, client, url, want)
 }
 
 func checkRouteWires(t *testing.T, fixture string, routes []string, request func(*testing.T, string) wireResponse) {
@@ -61,27 +59,8 @@ func checkRouteWires(t *testing.T, fixture string, routes []string, request func
 	}
 }
 
-func anonymousResponse(t *testing.T, client *http.Client, url, route string) wireResponse {
-	t.Helper()
-	method, path, _ := strings.Cut(route, " ")
-	status, header, raw, err := testsupport.RequestWithHeaders(t.Context(), client, url, method, path, "", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return stableWire(t, status, header, string(raw))
-}
-
 func stableWire(t *testing.T, status int, header http.Header, body string) wireResponse {
-	t.Helper()
-	date := header.Values("Date")
-	if len(date) != 1 {
-		t.Fatalf("Date header count %d", len(date))
-	}
-	if _, err := http.ParseTime(date[0]); err != nil {
-		t.Fatalf("invalid Date header %q", date)
-	}
-	header.Del("Date")
-	return wireResponse{Status: status, Header: header, Body: body}
+	return wirecheck.Stable(t, status, header, body)
 }
 
 // Send incomplete JSON past an authenticated, permitted origin to the content
