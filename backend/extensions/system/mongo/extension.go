@@ -4,6 +4,7 @@ package mongo
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
@@ -51,13 +52,17 @@ type PoolInputs struct {
 }
 
 type PoolOutputs struct {
+	Connection dbconn.Connection
 	Database   api.Database
 	Transactor transaction.Transactor
 }
 
 func RegisterPool(in PoolInputs) (result PoolOutputs, err error) {
 	db, tx, err := bindPool(in.Units, in.Settings, in.Setups, in.Observer, nil)
-	return PoolOutputs{Database: db, Transactor: tx}, err
+	if err != nil {
+		return PoolOutputs{}, err
+	}
+	return PoolOutputs{Database: db, Connection: dbconn.New(db.Database), Transactor: tx}, nil
 }
 
 func bindPool(out spi.UnitSink, cfg api.Config, setups *Setups, observer telemetry.Observer, before func(api.Database) error) (api.Database, transaction.Transactor, error) {

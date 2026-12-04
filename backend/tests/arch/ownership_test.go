@@ -105,8 +105,8 @@ func TestSelectedResourceOwnership(t *testing.T) {
 			t.Fatal(err)
 		}
 		var proven map[string][]string
-		if independentProjection(manifest) {
-			proven = projectionReads(t, root, owner)
+		if register := projectionRegister(manifest); register != "" && bindsProjection(t, root, owner, register) {
+			proven = projectionReads(t, root, path.Join(owner, "internal/projection"))
 		}
 		keys := map[string]bool{}
 		for _, unit := range manifest.Units {

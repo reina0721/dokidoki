@@ -11,7 +11,7 @@ import (
 )
 
 func TestIndependentProjectionDeclaration(t *testing.T) {
-	unit := spi.Declaration{ID: "catalog.cards", Register: "Build", Provides: []spi.Capability{{Name: "cards.page", From: "page"}}, Requires: []spi.Need{{Name: "mongo.database", To: "settings.Store"}}}
+	unit := spi.Declaration{ID: "catalog.cards", Register: "Build", Provides: []spi.Capability{{Name: "cards.page", From: "page"}}, Requires: []spi.Need{{Name: "database.connection", To: "settings.Store"}}}
 	cases := []struct {
 		name string
 		edit func(*spi.Manifest)
@@ -19,7 +19,10 @@ func TestIndependentProjectionDeclaration(t *testing.T) {
 	}{
 		{"renamed data provider", func(*spi.Manifest) {}, true},
 		{"HTTP contribution", func(m *spi.Manifest) { m.Units[0].Contributes = []spi.Contribution{{Slot: "transport.http.routes"}} }, false},
-		{"second unit", func(m *spi.Manifest) { m.Units = append(m.Units, unit) }, false},
+		{"duplicate provider", func(m *spi.Manifest) { m.Units = append(m.Units, unit) }, false},
+		{"unrelated HTTP unit", func(m *spi.Manifest) {
+			m.Units = append(m.Units, spi.Declaration{ID: "cards.http", Register: "Routes", Contributes: []spi.Contribution{{Slot: "transport.http.routes"}}})
+		}, true},
 		{"second output", func(m *spi.Manifest) {
 			m.Units[0].Provides = append(m.Units[0].Provides, spi.Capability{Name: "items.writer", From: "writer"})
 		}, false},
@@ -33,7 +36,7 @@ func TestIndependentProjectionDeclaration(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m := spi.Manifest{Format: spi.NamedFormat, Units: []spi.Declaration{unit}}
 			tc.edit(&m)
-			if independentProjection(m) != tc.want {
+			if (projectionRegister(m) != "") != tc.want {
 				t.Fatal("unexpected projection eligibility")
 			}
 		})

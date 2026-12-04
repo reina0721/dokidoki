@@ -42,6 +42,11 @@
           "from": "result.Database"
         },
         {
+          "name": "database.connection",
+          "version": "1.0.0",
+          "from": "result.Connection"
+        },
+        {
           "name": "transaction.within",
           "version": "1.0.0",
           "from": "result.Transactor"

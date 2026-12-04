@@ -17,20 +17,77 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 )
 
-// The manifest selects candidates, not privileges. Only a single independent
-// data provider may prove its reads. A route, lifecycle, second dependency or
-// second unit stays subject to the ordinary exclusive collection-owner rule.
-func independentProjection(m spi.Manifest) bool {
-	if m.Format != spi.NamedFormat || len(m.Units) != 1 {
-		return false
+// A named read registration only nominates its own private package for proof.
+// The rest of the leaf, including HTTP and mutation code, never inherits it.
+func projectionRegister(m spi.Manifest) string {
+	if m.Format != spi.NamedFormat {
+		return ""
 	}
-	u := m.Units[0]
-	return len(u.Requires) == 1 && u.Requires[0].Name == "mongo.database" &&
-		!u.Requires[0].Optional && len(u.Provides) == 1 && u.Provides[0].From != "" &&
-		len(u.Contributes)+len(u.Accepts)+len(u.Config)+len(u.After)+len(u.AfterIfSelected) == 0 &&
-		u.UnitSink == "" && u.Settings == "" && u.Load == "" && u.LoadMode == "" && u.ConfigSource == ""
+	register := ""
+	for _, u := range m.Units {
+		if len(u.Requires) != 1 || u.Requires[0].Name != "database.connection" || u.Requires[0].Optional ||
+			len(u.Provides) != 1 || u.Provides[0].From == "" || len(u.Contributes)+len(u.Accepts)+len(u.Config)+len(u.After)+len(u.AfterIfSelected) != 0 ||
+			u.UnitSink != "" || u.Settings != "" || u.Load != "" || u.LoadMode != "" || u.ConfigSource != "" {
+			continue
+		}
+		if register != "" {
+			return ""
+		}
+		register = u.Register
+	}
+	return register
 }
 
+func bindsProjection(t *testing.T, root, owner, register string) bool {
+	t.Helper()
+	target := product + "/" + owner + "/internal/projection"
+	files, err := filepath.Glob(filepath.Join(root, owner, "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		syntax, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, spec := range syntax.Imports {
+			pkg, err := strconv.Unquote(spec.Path.Value)
+			if err != nil || pkg != target {
+				continue
+			}
+			name := "projection"
+			if spec.Name != nil {
+				name = spec.Name.Name
+			}
+			for _, decl := range syntax.Decls {
+				f, ok := decl.(*ast.FuncDecl)
+				if !ok || f.Name.Name != register || f.Recv != nil || f.Body == nil || len(f.Body.List) != 1 {
+					continue
+				}
+				ret, ok := f.Body.List[0].(*ast.ReturnStmt)
+				if !ok || len(ret.Results) != 2 {
+					continue
+				}
+				call, ok := ret.Results[0].(*ast.CallExpr)
+				if !ok {
+					continue
+				}
+				selector, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok {
+					continue
+				}
+				source, ok := selector.X.(*ast.Ident)
+				if ok && source.Name == name && selector.Sel.Name == "New" {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
 func projectionReads(t *testing.T, root, owner string) map[string][]string {
 	t.Helper()
 	pkgs := packages(t, root, "-export", "./"+owner+"/...")

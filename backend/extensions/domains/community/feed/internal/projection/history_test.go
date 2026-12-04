@@ -1,14 +1,15 @@
-package api_test
+package projection_test
 
 import (
 	"encoding/json"
 	"testing"
 
-	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feedmongo"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feedmongo/api"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feed/internal/content"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feed/internal/projection"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 func TestReaderExposesNullAndMissingHistoricalFieldsSeparately(t *testing.T) {
@@ -19,11 +20,7 @@ func TestReaderExposesNullAndMissingHistoricalFieldsSeparately(t *testing.T) {
 	if _, err := db.Collection("videos").InsertOne(ctx, bson.M{"uploaderUUID": "u", "videoId": int64(9007199254740993), "image": nil, "pendingReview": false}); err != nil {
 		t.Fatal(err)
 	}
-	var reader api.Reader
-	reader, err := feedmongo.Bind(feedmongo.Inputs{Database: mongoadapters.ForDatabase(db)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	var reader content.Reader = projection.New(dbconn.New(func() *mongo.Database { return db }))
 	page, err := reader.Page(ctx, []string{"u"}, 1, 10)
 	if err != nil || page.Count != 1 || len(page.Cards) != 1 {
 		t.Fatal(page, err)

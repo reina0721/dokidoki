@@ -149,7 +149,7 @@ func serveReadRequests(t *testing.T, exe string, env []string, scenarios []readC
 	}
 	return observed
 }
-func TestFeedReplacesMongoReadModelAndDropsDriver(t *testing.T) {
+func TestFeedReplacesPrivateReadModelAndDropsDriver(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 4*time.Minute)
 	f := platformCheckout(t, "feed-read-model")
 	if err := testcheckout.Copy(f.dir, filepath.Join(f.root, "tests/arch/testdata/feed-reader")); err != nil {
@@ -199,16 +199,22 @@ func TestFeedReplacesMongoReadModelAndDropsDriver(t *testing.T) {
 	}
 	writeRemovalFile(t, file, source)
 	consumers := filepath.Join(f.dir, "extensions/domains/community/feed")
-	hash := func() map[string]string { return archiveHashes(t, consumers, func(string) bool { return true }) }
+	// Only the binding and its private query are replaced. Protect the actual
+	// manifest, HTTP entry, wire types, domain service and caller tests byte for byte.
+	hash := func() map[string]string {
+		return archiveHashes(t, consumers, func(file string) bool {
+			return file != "persistence.go" && file != "persistence_test.go" && !under(file, "internal/projection")
+		})
+	}
 	before := hash()
 	build := func(name string) string {
 		path := filepath.Join(f.binDir, exeName(name))
 		f.command("build "+name, "go", []string{"build", "-mod=readonly", "-p=3", "-o", path, "./cmd/feedreader"}, 0)
 		return path
 	}
-	selectReader("domains.feedmongo.read", "system.mongo.pool")
+	selectReader("domains.feed.read", "system.mongo.pool")
 	nativeDeps := string(f.command("native Go closure", "go", []string{"list", "-mod=readonly", "-deps", "./cmd/feedreader"}, 0))
-	if !strings.Contains(nativeDeps, "domains/community/feedmongo") || !strings.Contains(nativeDeps, "go.mongodb.org/mongo-driver/") {
+	if !strings.Contains(nativeDeps, "domains/community/feed/internal/projection") || !strings.Contains(nativeDeps, "go.mongodb.org/mongo-driver/") {
 		t.Fatal("baseline has no native store")
 	}
 	native := build("native")
@@ -218,13 +224,15 @@ func TestFeedReplacesMongoReadModelAndDropsDriver(t *testing.T) {
 	if err != nil || n != 5 {
 		t.Fatal("one joined page aggregation per admitted data lookup", n, err)
 	}
-	f.remove("extensions/domains/community/feedmongo")
+	f.remove("extensions/domains/community/feed/persistence.go")
+	f.remove("extensions/domains/community/feed/persistence_test.go")
+	f.remove("extensions/domains/community/feed/internal/projection")
 	f.remove("extensions/system/mongo")
 	selectReader("domains.feedfixture.pages")
-	poison := filepath.Join(f.dir, "cmd/feedreader/old_reader.go")
-	writeRemovalFile(t, poison, []byte("package main\nimport _ \""+product+"/extensions/domains/community/feedmongo\"\n"))
+	poison := filepath.Join(f.dir, "extensions/domains/community/feed/old_reader.go")
+	writeRemovalFile(t, poison, []byte("package feed\nimport _ \""+product+"/extensions/domains/community/feed/internal/projection\"\n"))
 	bad := f.command("intentional legacy import after removal", "go", []string{"list", "-mod=readonly", "-deps", "./cmd/feedreader"}, 1)
-	if !bytes.Contains(bad, []byte("community/feedmongo")) {
+	if !bytes.Contains(bad, []byte("community/feed/internal/projection")) {
 		t.Fatal("failure did not identify deleted reader")
 	}
 	if err := os.Remove(poison); err != nil {
@@ -237,7 +245,7 @@ func TestFeedReplacesMongoReadModelAndDropsDriver(t *testing.T) {
 	}
 	alternate := build("file")
 	info := string(f.command("read linked modules", "go", []string{"version", "-m", alternate}, 0))
-	for _, removed := range []string{"community/feedmongo", "extensions/system/mongo", "go.mongodb.org/mongo-driver/"} {
+	for _, removed := range []string{"community/feed/internal/projection", "extensions/system/mongo", "go.mongodb.org/mongo-driver/"} {
 		if strings.Contains(deps, removed) || strings.Contains(info, removed) {
 			t.Fatal("alternate retains", removed)
 		}

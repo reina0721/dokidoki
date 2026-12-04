@@ -1,14 +1,14 @@
-package feedmongo_test
+package feed_test
 
 import (
 	"math"
 	"testing"
 
-	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feedmongo"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feed"
 )
 
 func TestBindingRejectsInvalidOffsetsBeforeTheFirstRead(t *testing.T) {
-	reader, err := feedmongo.Bind(feedmongo.Inputs{})
+	reader, err := feed.BindPage(feed.PageInputs{})
 	if err != nil {
 		t.Fatal(err)
 	}

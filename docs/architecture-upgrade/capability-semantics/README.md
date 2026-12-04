@@ -33,7 +33,7 @@
 |---|---|---|
 | system/mongo、system.mongo.pool、system.mongo.readiness | system/database、system.database.pool、system.database.readiness | 保留 transaction.within 和 storage.write-readiness。连接、方言、候选句柄与发布操作仅在实现内。 |
 | mongo.database、mongo.adapters | database.connection；通用适配器能力退役 | 根注册将不透明连接传给自治仓储；原生访问仅在私有存储边界。 |
-| mongo.setup、mongo.maintenance-reader、mongo.repair-step；system/mongomaintenance | database.prepare、各领域既有维护检查/报告/修复槽；system/maintenance | 每叶拥有准备及维护动作，宿主调度并验证旧 12 项顺序、权限及检查点。 |
+| mongo.setup、mongo.maintenance-reader、mongo.repair-step；system/mongomaintenance | database.setup、各领域既有维护检查/报告/修复槽；system/maintenance | 每叶拥有准备及维护动作，宿主调度并验证旧 12 项顺序、权限及检查点。 |
 | integrations/cfimages、cfstream、elasticvideo、awssecrets、smtp | 同一象限内原位更名为 imageupload、videoupload、videosearch、secretreader、maildelivery | 单元依次为 integrations.imageupload.sign、integrations.videoupload.create、integrations.videosearch.index、integrations.secretreader.read、integrations.maildelivery.delivery。仅在实际公共签名/语义有不兼容变化时提升能力 major。 |
 | domains/community/feedmongo 的 domains.feedmongo.read；domains.blocking.mongo-list | domains.feed.read / BindPage；domains.blocking.list / BindList | 保留 feed.content-page、blocking.list-page 及各自独立的 HTTP 单元。 |
 | MONGODB_URI、MONGO_MAINTENANCE_MODE、CF_IMAGES_ENDPOINT_URL 等 | DATABASE_URI、MAINTENANCE_MODE、IMAGE_UPLOAD_ENDPOINT 等 | 私有旧键翻译只为选中 owner 生效；声明、错误位置及存量脚本如何衔接以逐键表为准。[逐键对照](07-process-config.md) |

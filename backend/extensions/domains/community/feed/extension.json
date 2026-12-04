@@ -53,6 +53,24 @@
           "to": "in.Routes"
         }
       ]
+    },
+    {
+      "id": "domains.feed.read",
+      "register": "BindPage",
+      "provides": [
+        {
+          "name": "feed.content-page",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ],
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        }
+      ]
     }
   ]
 }
