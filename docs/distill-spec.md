@@ -110,31 +110,31 @@ RBAC 拒绝正文为纯文本。HTTP 403 使用 `用户 {身份} 在访问 {路�
 
 | 方法 | 路径 | 鉴权 | 输入 | 输出及失败 | 验收用例 |
 |---|---|---|---|---|---|
-| POST | `/video/upload` | RBAC 取 uid，uid、token 会话 | JSON `{title:string,videoPart:Part[],image:string,uploaderId:number,duration:number,description?:string,videoCategory:string,copyright:string,originalAuthor?:string,originalLink?:string,pushToFeed:boolean,ensureOriginal:boolean,videoTagList?:Tag[]}`。分 P 非空，分类取 anime、music、otomad、tech、design、game、misc，标签缺省为 []。 | M + `videoId?:number`。新视频待审。提交者与 uploaderId 不同、参数或写入失败时无 videoId。 | [TestVideoManagementMongo](../backend/extensions/domains/video/videos/internal/httpapi/moderation_test.go) |
-| GET | `/video/home` | 公开，可选 uid、uuid、user-data-bootstrap-hint | 无 | 列表，行另含 `editDateTime,uploader?,uploaderNickname?,isBlockedByOther?`，已审视频经屏蔽过滤，管道先限 100 条再按 uploadDate 降序。失败 0、[]。 | [TestVideoReadHTTPMongo](../backend/extensions/domains/video/videos/internal/httpapi/read_test.go) |
-| GET | `/video/exists` | 公开 | query `videoId:number` | M + `exist:boolean`。仅已审且匹配一条为 true，不存在、待审、错误均返回 success=false、exist=false。 | [TestVideoReadHTTPMongo](../backend/extensions/domains/video/videos/internal/httpapi/read_test.go) |
-| GET | `/video` | 公开，可选 uuid、token | query `videoId:number` | M + 屏蔽状态 + `video?:详情`。仅已审视频，主动屏蔽作者时 success=true 且无 video。不存在时 success=false。登录且通过屏蔽检查后记录浏览历史并尝试按日累计播放。 | [TestVideoReadHTTPMongo](../backend/extensions/domains/video/videos/internal/httpapi/read_test.go) |
-| GET | `/video/user` | 公开，可选 uuid、token | query `uid:number`（作者） | 列表 + 顶层屏蔽状态，行另含 `videoPart,editDateTime`。无作品或主动屏蔽均可成功返回 0、[]，失败也有 0、[] 和屏蔽状态。 | [TestVideoReadHTTPMongo](../backend/extensions/domains/video/videos/internal/httpapi/read_test.go) |
-| GET | `/video/search` | 公开 | query `keyword:string`，非空 | 列表，行另含 `uploader?:string`。搜索索引按 kvid 去重，再从 Mongo 确认已审，无匹配成功返回 0、[]，搜索失败亦返回 0、[] 但 success=false。 | [TestVideoReadHTTPMongo](../backend/extensions/domains/video/videos/internal/httpapi/read_test.go) |
-| POST | `/video/search/tag` | 公开 | JSON `{tagId:number[]}`，至少一项 | 列表，行另含 `videoPart,editDateTime,videoCategory,copyright,videoTagList,uploaderInfo?`。须同时含所有指定标签且已审，无结果为成功空列表，非法输入或查询失败为失败空列表。 | [TestVideoReadHTTPMongo](../backend/extensions/domains/video/videos/internal/httpapi/read_test.go) |
-| POST | `/video/tus` | RBAC 取 uid，uid、token 会话 | 头 `Upload-Length`（字节数）、`Upload-Metadata`（TUS 元数据，缺省空串），无 JSON 请求体 | 成功为 HTTP 200、纯文本 `true`、`Location` 上传地址，控制器设置 `Access-Control-Expose-Headers: Location`。通过 RBAC 后，令牌无效、上游失败或缺少 Location 均返回 HTTP 500、纯文本 `Internal Server Error`。 | [TestVideoTransfers](../backend/extensions/domains/video/videos/internal/httpapi/transfer_test.go) |
-| GET | `/video/cover/preUpload` | uid、token 会话 | 无 | M + `result?:{signedUrl:string,fileName:string}`。Images 签名有效期为 660 秒。身份校验返回错误或拒绝时，返回原身份校验失败 M，签发器调用零次。签发错误（含上游无有效 URL）返回 204 空正文。 | [TestVideoTransfers](../backend/extensions/domains/video/videos/internal/httpapi/transfer_test.go) |
-| DELETE | `/video/delete` | RBAC 取 uid，uid、token 会话 | JSON `{videoId:number}`，正数 | M。将视频归档后删除并清理索引，仅删除已公开视频，以 Mongo 事务内锁定的完整 BSON 文档归档。 | [TestVideoManagementMongo](../backend/extensions/domains/video/videos/internal/httpapi/moderation_test.go) |
-| GET | `/video/pending` | RBAC 取 uid，uid、token 会话 | 无 | 列表，行另含 `videoPart,editDateTime,uploaderInfo?,uploader?:string`（昵称优先）。待审数据按 editDateTime 降序，无待审记录为 success=false、0、[]。 | [TestVideoManagementMongo](../backend/extensions/domains/video/videos/internal/httpapi/moderation_test.go) |
-| POST | `/video/pending/approved` | RBAC 取 uid，uid、token 会话 | JSON `{videoId:number}`，正数 | M。以视频 ID 作索引文档 ID。在 Mongo 事务内设 pendingReview=false，索引同步成功后提交。索引不可用、视频不存在或更新失败走业务失败。 | [TestVideoManagementMongo](../backend/extensions/domains/video/videos/internal/httpapi/moderation_test.go) |
+| POST | `/video/upload` | RBAC 取 uid，uid、token 会话 | JSON `{title:string,videoPart:Part[],image:string,uploaderId:number,duration:number,description?:string,videoCategory:string,copyright:string,originalAuthor?:string,originalLink?:string,pushToFeed:boolean,ensureOriginal:boolean,videoTagList?:Tag[]}`。分 P 非空，分类取 anime、music、otomad、tech、design、game、misc，标签缺省为 []。 | M + `videoId?:number`。新视频待审。提交者与 uploaderId 不同、参数或写入失败时无 videoId。 | [TestVideoManagementMongo](../backend/extensions/domains/video/videos/internal/store/integration/moderation_test.go) |
+| GET | `/video/home` | 公开，可选 uid、uuid、user-data-bootstrap-hint | 无 | 列表，行另含 `editDateTime,uploader?,uploaderNickname?,isBlockedByOther?`，已审视频经屏蔽过滤，管道先限 100 条再按 uploadDate 降序。失败 0、[]。 | [TestVideoReadHTTPMongo](../backend/extensions/domains/video/videos/internal/store/integration/read_test.go) |
+| GET | `/video/exists` | 公开 | query `videoId:number` | M + `exist:boolean`。仅已审且匹配一条为 true，不存在、待审、错误均返回 success=false、exist=false。 | [TestVideoReadHTTPMongo](../backend/extensions/domains/video/videos/internal/store/integration/read_test.go) |
+| GET | `/video` | 公开，可选 uuid、token | query `videoId:number` | M + 屏蔽状态 + `video?:详情`。仅已审视频，主动屏蔽作者时 success=true 且无 video。不存在时 success=false。登录且通过屏蔽检查后记录浏览历史并尝试按日累计播放。 | [TestVideoReadHTTPMongo](../backend/extensions/domains/video/videos/internal/store/integration/read_test.go) |
+| GET | `/video/user` | 公开，可选 uuid、token | query `uid:number`（作者） | 列表 + 顶层屏蔽状态，行另含 `videoPart,editDateTime`。无作品或主动屏蔽均可成功返回 0、[]，失败也有 0、[] 和屏蔽状态。 | [TestVideoReadHTTPMongo](../backend/extensions/domains/video/videos/internal/store/integration/read_test.go) |
+| GET | `/video/search` | 公开 | query `keyword:string`，非空 | 列表，行另含 `uploader?:string`。搜索索引按 kvid 去重，再从 Mongo 确认已审，无匹配成功返回 0、[]，搜索失败亦返回 0、[] 但 success=false。 | [TestVideoReadHTTPMongo](../backend/extensions/domains/video/videos/internal/store/integration/read_test.go) |
+| POST | `/video/search/tag` | 公开 | JSON `{tagId:number[]}`，至少一项 | 列表，行另含 `videoPart,editDateTime,videoCategory,copyright,videoTagList,uploaderInfo?`。须同时含所有指定标签且已审，无结果为成功空列表，非法输入或查询失败为失败空列表。 | [TestVideoReadHTTPMongo](../backend/extensions/domains/video/videos/internal/store/integration/read_test.go) |
+| POST | `/video/tus` | RBAC 取 uid，uid、token 会话 | 头 `Upload-Length`（字节数）、`Upload-Metadata`（TUS 元数据，缺省空串），无 JSON 请求体 | 成功为 HTTP 200、纯文本 `true`、`Location` 上传地址，控制器设置 `Access-Control-Expose-Headers: Location`。通过 RBAC 后，令牌无效、上游失败或缺少 Location 均返回 HTTP 500、纯文本 `Internal Server Error`。 | [TestVideoTransfers](../backend/extensions/domains/video/videos/internal/store/integration/transfer_test.go) |
+| GET | `/video/cover/preUpload` | uid、token 会话 | 无 | M + `result?:{signedUrl:string,fileName:string}`。Images 签名有效期为 660 秒。身份校验返回错误或拒绝时，返回原身份校验失败 M，签发器调用零次。签发错误（含上游无有效 URL）返回 204 空正文。 | [TestVideoTransfers](../backend/extensions/domains/video/videos/internal/store/integration/transfer_test.go) |
+| DELETE | `/video/delete` | RBAC 取 uid，uid、token 会话 | JSON `{videoId:number}`，正数 | M。将视频归档后删除并清理索引，仅删除已公开视频，以 Mongo 事务内锁定的完整 BSON 文档归档。 | [TestVideoManagementMongo](../backend/extensions/domains/video/videos/internal/store/integration/moderation_test.go) |
+| GET | `/video/pending` | RBAC 取 uid，uid、token 会话 | 无 | 列表，行另含 `videoPart,editDateTime,uploaderInfo?,uploader?:string`（昵称优先）。待审数据按 editDateTime 降序，无待审记录为 success=false、0、[]。 | [TestVideoManagementMongo](../backend/extensions/domains/video/videos/internal/store/integration/moderation_test.go) |
+| POST | `/video/pending/approved` | RBAC 取 uid，uid、token 会话 | JSON `{videoId:number}`，正数 | M。以视频 ID 作索引文档 ID。在 Mongo 事务内设 pendingReview=false，索引同步成功后提交。索引不可用、视频不存在或更新失败走业务失败。 | [TestVideoManagementMongo](../backend/extensions/domains/video/videos/internal/store/integration/moderation_test.go) |
 
 网页端在请求 TUS 入口时发送会话 Cookie，TUS 元数据含 `name,maxDurationSeconds,expiry`，分片直传后从上传服务的后续响应读 `stream-media-id`。封面文件另发到 `signedUrl`，客户端 60 秒上传超时与签名有效期不同。同一账户同日重复打开视频写一条观看记录，并刷新浏览时间、保留播放锚点。`watchedCount` 保持原值。`duration` 原值读写，DTO 注释标作毫秒，网页历史页按秒展示。
 
 ## VideoVote
 
-请求体含正数 videoId。成功计数对应当前方向有效票数。Go 在同一 Mongo 事务内确认会话并更新本方向和反向记录、统计票数，失败保留原业务响应。已生效的本方向、已失效的旧记录和旧 UID 票分别处理。[投票事务](../backend/extensions/domains/video/votes/internal/persistence/change.go)
+请求体含正数 videoId。成功计数对应当前方向有效票数。Go 在同一 Mongo 事务内确认会话并更新本方向和反向记录、统计票数，失败保留原业务响应。已生效的本方向、已失效的旧记录和旧 UID 票分别处理。[投票事务](../backend/extensions/domains/video/votes/internal/store/change.go)
 
 | 方法 | 路径 | 鉴权 | 输入 | 输出及失败 | 验收用例 |
 |---|---|---|---|---|---|
-| POST | `/video/upvote` | RBAC 取 uuid，uuid、token 会话 | JSON `{videoId:number}` | M + `videoUpvoteCount?:number`，重复有效点赞失败。 | [TestVideoVoteRoutesMongo](../backend/extensions/domains/video/votes/internal/httpapi/routes_test.go) |
-| POST | `/video/downvote` | RBAC 取 uuid，uuid、token 会话 | JSON `{videoId:number}` | M + `videoDownvoteCount?:number`，重复有效点踩失败。 | [TestVideoVoteRoutesMongo](../backend/extensions/domains/video/votes/internal/httpapi/routes_test.go) |
-| DELETE | `/video/upvote/cancel` | RBAC 取 uuid，uuid、token 会话 | JSON `{videoId:number}` | M + `videoUpvoteCount?:number`，无有效点赞失败。 | [TestVideoVoteRoutesMongo](../backend/extensions/domains/video/votes/internal/httpapi/routes_test.go) |
-| DELETE | `/video/downvote/cancel` | RBAC 取 uuid，uuid、token 会话 | JSON `{videoId:number}` | M + `videoDownvoteCount?:number`，无有效点踩失败。 | [TestVideoVoteRoutesMongo](../backend/extensions/domains/video/votes/internal/httpapi/routes_test.go) |
+| POST | `/video/upvote` | RBAC 取 uuid，uuid、token 会话 | JSON `{videoId:number}` | M + `videoUpvoteCount?:number`，重复有效点赞失败。 | [TestVideoVoteRoutesMongo](../backend/extensions/domains/video/votes/internal/store/integration/routes_test.go) |
+| POST | `/video/downvote` | RBAC 取 uuid，uuid、token 会话 | JSON `{videoId:number}` | M + `videoDownvoteCount?:number`，重复有效点踩失败。 | [TestVideoVoteRoutesMongo](../backend/extensions/domains/video/votes/internal/store/integration/routes_test.go) |
+| DELETE | `/video/upvote/cancel` | RBAC 取 uuid，uuid、token 会话 | JSON `{videoId:number}` | M + `videoUpvoteCount?:number`，无有效点赞失败。 | [TestVideoVoteRoutesMongo](../backend/extensions/domains/video/votes/internal/store/integration/routes_test.go) |
+| DELETE | `/video/downvote/cancel` | RBAC 取 uuid，uuid、token 会话 | JSON `{videoId:number}` | M + `videoDownvoteCount?:number`，无有效点踩失败。 | [TestVideoVoteRoutesMongo](../backend/extensions/domains/video/votes/internal/store/integration/routes_test.go) |
 
 ## VideoTag
 
@@ -142,9 +142,9 @@ RBAC 拒绝正文为纯文本。HTTP 403 使用 `用户 {身份} 在访问 {路�
 
 | 方法 | 路径 | 鉴权 | 输入 | 输出及失败 | 验收用例 |
 |---|---|---|---|---|---|
-| POST | `/video/tag/create` | RBAC 取 uid，uid、token 会话 | JSON `{tagNameList:TagLang[]}` | M + `result?:Tag`。编号由服务生成，输入、认证、取号或写入失败时省略 result。 | [TestVideoTagRoutesMongo](../backend/extensions/domains/video/tags/internal/httpapi/routes_test.go) |
-| GET | `/video/tag/search` | 公开 | query `tagName:string`，非空 | M + `result?:Tag[]`。对各语言名称作忽略大小写的正则匹配，无命中成功返回 []，出错省略 result。 | [TestVideoTagRoutesMongo](../backend/extensions/domains/video/tags/internal/httpapi/routes_test.go) |
-| POST | `/video/tag/get` | 公开 | JSON `{tagId:number[]}`，非空 | M + `result?:Tag[]`。匹配任一 ID，无命中为 []，非法输入或错误省略 result。 | [TestVideoTagRoutesMongo](../backend/extensions/domains/video/tags/internal/httpapi/routes_test.go) |
+| POST | `/video/tag/create` | RBAC 取 uid，uid、token 会话 | JSON `{tagNameList:TagLang[]}` | M + `result?:Tag`。编号由服务生成，输入、认证、取号或写入失败时省略 result。 | [TestVideoTagRoutesMongo](../backend/extensions/domains/video/tags/internal/store/integration/routes_test.go) |
+| GET | `/video/tag/search` | 公开 | query `tagName:string`，非空 | M + `result?:Tag[]`。对各语言名称作忽略大小写的正则匹配，无命中成功返回 []，出错省略 result。 | [TestVideoTagRoutesMongo](../backend/extensions/domains/video/tags/internal/store/integration/routes_test.go) |
+| POST | `/video/tag/get` | 公开 | JSON `{tagId:number[]}`，非空 | M + `result?:Tag[]`。匹配任一 ID，无命中为 []，非法输入或错误省略 result。 | [TestVideoTagRoutesMongo](../backend/extensions/domains/video/tags/internal/store/integration/routes_test.go) |
 
 ## VideoComment
 
@@ -154,14 +154,14 @@ RBAC 拒绝正文为纯文本。HTTP 403 使用 `用户 {身份} 在访问 {路�
 
 | 方法 | 路径 | 鉴权 | 输入 | 输出及失败 | 验收用例 |
 |---|---|---|---|---|---|
-| POST | `/video/comment/emit` | RBAC 取 uuid，uuid、token 会话 | JSON `{videoId:number,text:string}`，非空且长度小于 20000（JS UTF-16 码元） | M + `videoComment?:评论`。与作者存在任一方向屏蔽、取楼层或写入失败均省略 videoComment。 | [TestVideoDiscussionHTTPMongo](../backend/extensions/domains/video/comments/internal/httpapi/discussion_test.go) |
-| GET | `/video/comment` | 公开，可选 uid、uuid、token，同时给出 uuid 和非空 token 时验证失败即返回失败 | query `videoId:number,page?:number,pageSize?:number`，page 默认 1，仅在两者均为正时分页 | M + `{videoCommentCount?:number,videoCommentList:评论[]}`。按 commentIndex 升序，总数经相同屏蔽过滤。成功且无结果时列表为 []，聚合无计数行会省略 videoCommentCount，失败明确返回 0、[]。 | [TestVideoDiscussionHTTPMongo](../backend/extensions/domains/video/comments/internal/httpapi/discussion_test.go) |
-| POST | `/video/comment/upvote` | uid、token 会话 | JSON `{videoId:number,id:string}` | M。点赞，撤销反向票，已有有效点赞时 success=false。 | [TestVideoDiscussionHTTPMongo](../backend/extensions/domains/video/comments/internal/httpapi/discussion_test.go) |
-| POST | `/video/comment/downvote` | uid、token 会话 | JSON `{videoId:number,id:string}` | M。点踩，撤销反向票，已有有效点踩时 success=false。 | [TestVideoDiscussionHTTPMongo](../backend/extensions/domains/video/comments/internal/httpapi/discussion_test.go) |
-| DELETE | `/video/comment/upvote/cancel` | uid、token 会话 | JSON `{videoId:number,id:string}` | M。无有效点赞、参数或认证错误返回 success=false。 | [TestVideoDiscussionHTTPMongo](../backend/extensions/domains/video/comments/internal/httpapi/discussion_test.go) |
-| DELETE | `/video/comment/downvote/cancel` | uid、token 会话 | JSON `{videoId:number,id:string}` | M。无有效点踩、参数或认证错误返回 success=false。 | [TestVideoDiscussionHTTPMongo](../backend/extensions/domains/video/comments/internal/httpapi/discussion_test.go) |
-| DELETE | `/video/comment/deleteSelfComment` | uid、token 会话，校验评论作者 | JSON `{videoId:number,commentRoute:string}` | M。匹配失败、非本人或归档/删除失败返回 success=false。 | [TestVideoDiscussionHTTPMongo](../backend/extensions/domains/video/comments/internal/httpapi/discussion_test.go) |
-| DELETE | `/video/comment/adminDeleteComment` | RBAC 取 uid，uid、token 会话 | JSON `{videoId:number,commentRoute:string}` | M。匹配失败或归档/删除失败返回 success=false。 | [TestVideoDiscussionHTTPMongo](../backend/extensions/domains/video/comments/internal/httpapi/discussion_test.go) |
+| POST | `/video/comment/emit` | RBAC 取 uuid，uuid、token 会话 | JSON `{videoId:number,text:string}`，非空且长度小于 20000（JS UTF-16 码元） | M + `videoComment?:评论`。与作者存在任一方向屏蔽、取楼层或写入失败均省略 videoComment。 | [TestVideoDiscussionHTTPMongo](../backend/extensions/domains/video/comments/internal/store/integration/discussion_test.go) |
+| GET | `/video/comment` | 公开，可选 uid、uuid、token，同时给出 uuid 和非空 token 时验证失败即返回失败 | query `videoId:number,page?:number,pageSize?:number`，page 默认 1，仅在两者均为正时分页 | M + `{videoCommentCount?:number,videoCommentList:评论[]}`。按 commentIndex 升序，总数经相同屏蔽过滤。成功且无结果时列表为 []，聚合无计数行会省略 videoCommentCount，失败明确返回 0、[]。 | [TestVideoDiscussionHTTPMongo](../backend/extensions/domains/video/comments/internal/store/integration/discussion_test.go) |
+| POST | `/video/comment/upvote` | uid、token 会话 | JSON `{videoId:number,id:string}` | M。点赞，撤销反向票，已有有效点赞时 success=false。 | [TestVideoDiscussionHTTPMongo](../backend/extensions/domains/video/comments/internal/store/integration/discussion_test.go) |
+| POST | `/video/comment/downvote` | uid、token 会话 | JSON `{videoId:number,id:string}` | M。点踩，撤销反向票，已有有效点踩时 success=false。 | [TestVideoDiscussionHTTPMongo](../backend/extensions/domains/video/comments/internal/store/integration/discussion_test.go) |
+| DELETE | `/video/comment/upvote/cancel` | uid、token 会话 | JSON `{videoId:number,id:string}` | M。无有效点赞、参数或认证错误返回 success=false。 | [TestVideoDiscussionHTTPMongo](../backend/extensions/domains/video/comments/internal/store/integration/discussion_test.go) |
+| DELETE | `/video/comment/downvote/cancel` | uid、token 会话 | JSON `{videoId:number,id:string}` | M。无有效点踩、参数或认证错误返回 success=false。 | [TestVideoDiscussionHTTPMongo](../backend/extensions/domains/video/comments/internal/store/integration/discussion_test.go) |
+| DELETE | `/video/comment/deleteSelfComment` | uid、token 会话，校验评论作者 | JSON `{videoId:number,commentRoute:string}` | M。匹配失败、非本人或归档/删除失败返回 success=false。 | [TestVideoDiscussionHTTPMongo](../backend/extensions/domains/video/comments/internal/store/integration/discussion_test.go) |
+| DELETE | `/video/comment/adminDeleteComment` | RBAC 取 uid，uid、token 会话 | JSON `{videoId:number,commentRoute:string}` | M。匹配失败或归档/删除失败返回 success=false。 | [TestVideoDiscussionHTTPMongo](../backend/extensions/domains/video/comments/internal/store/integration/discussion_test.go) |
 
 ## Danmaku
 
@@ -169,8 +169,8 @@ RBAC 拒绝正文为纯文本。HTTP 403 使用 `用户 {身份} 在访问 {路�
 
 | 方法 | 路径 | 鉴权 | 输入 | 输出及失败 | 验收用例 |
 |---|---|---|---|---|---|
-| POST | `/video/danmaku/emit` | RBAC 取 uuid，uuid、token 会话 | JSON 弹幕，全部字段必填 | M + `danmaku?:弹幕`，成功回显输入。参数、会话、屏蔽或存储错误可返回失败。Go 将插入错误映射为业务失败；旧 Koa 服务有落空返回路径。 | [TestDanmakuHTTPMongo](../backend/extensions/domains/video/danmaku/internal/httpapi/danmaku_test.go) |
-| GET | `/video/danmaku` | 公开，可选 uid、uuid、user-data-bootstrap-hint | query `videoId:number` | M + `danmaku?:弹幕[]`，每条另含 `_id:string,uid:number,UUID:string,uuid:string,editDateTime:number,isBlockedByOther?:boolean`。按 editDateTime 升序，未知字号映射到 medium。无数据成功返回 []，查询失败无 danmaku。 | [TestDanmakuHTTPMongo](../backend/extensions/domains/video/danmaku/internal/httpapi/danmaku_test.go) |
+| POST | `/video/danmaku/emit` | RBAC 取 uuid，uuid、token 会话 | JSON 弹幕，全部字段必填 | M + `danmaku?:弹幕`，成功回显输入。参数、会话、屏蔽或存储错误可返回失败。Go 将插入错误映射为业务失败；旧 Koa 服务有落空返回路径。 | [TestDanmakuHTTPMongo](../backend/extensions/domains/video/danmaku/internal/store/integration/danmaku_test.go) |
+| GET | `/video/danmaku` | 公开，可选 uid、uuid、user-data-bootstrap-hint | query `videoId:number` | M + `danmaku?:弹幕[]`，每条另含 `_id:string,uid:number,UUID:string,uuid:string,editDateTime:number,isBlockedByOther?:boolean`。按 editDateTime 升序，未知字号映射到 medium。无数据成功返回 []，查询失败无 danmaku。 | [TestDanmakuHTTPMongo](../backend/extensions/domains/video/danmaku/internal/store/integration/danmaku_test.go) |
 
 ## Feed
 
@@ -345,13 +345,13 @@ RBAC 拒绝正文为纯文本。HTTP 403 使用 `用户 {身份} 在访问 {路�
 
 - system/mongo 拥有共享连接。分项凭据使用 admin 认证库，传完整 URI 时使用 URI 凭据。普通读取缺省 secondaryPreferred，账户证明指定 primary。TLS CA、客户端证书、私钥按三项组合验证。Go 直接选择 BSON 查询字段及投影；strictQuery 属于旧 Mongoose 设置。[连接参数](../backend/extensions/system/database/internal/pool/config.go) · [驱动选项](../backend/extensions/system/database/internal/pool/client.go)
 - `transaction.Transactor.Within` 用同一 client 的 Mongo session，在活跃事务中复用传入 ctx，跨客户端 session 拒绝。新事务用 snapshot/primary/majority 和驱动 WithTransaction 重试语义。调用者传递请求截止时间；引用 TS 的 MongoDBSessionTool 或固定 60 秒不能描述该 Go 接口。[事务边界](../backend/extensions/system/database/internal/session/transaction.go)
-- 注册之前验证邮箱证明；`registration.Accounts.Persist` 将 UID 序列、邀请码条件占用、账户、资料和设置写入同一事务，任一写入失败即回滚。旧 TS 存在邀请码处理与账号事务分离的路径；Go 的兼容验收以原子注册为准。邮件投递发生在预留提交之后。审核/删除视频则在 Mongo 提交以前明确调用 ES，进程中断可留下暂时的跨系统不一致。视频域在 ES 调用前独立持久确认修复意图，独立工作进程读取 Mongo 当前已提交状态，按代修复并定期复核旧进程留下的业务键。[视频索引恢复与回切](architecture-upgrade/foundation-review/evidence/14-video-index.md)[注册写入](../backend/extensions/domains/identity/accounts/internal/registration/transaction.go) · [视频索引写入边界](../backend/extensions/domains/video/videos/internal/persistence/moderation.go)
+- 注册之前验证邮箱证明；`registration.Accounts.Persist` 将 UID 序列、邀请码条件占用、账户、资料和设置写入同一事务，任一写入失败即回滚。旧 TS 存在邀请码处理与账号事务分离的路径；Go 的兼容验收以原子注册为准。邮件投递发生在预留提交之后。审核/删除视频则在 Mongo 提交以前明确调用 ES，进程中断可留下暂时的跨系统不一致。视频域在 ES 调用前独立持久确认修复意图，独立工作进程读取 Mongo 当前已提交状态，按代修复并定期复核旧进程留下的业务键。[视频索引恢复与回切](architecture-upgrade/foundation-review/evidence/14-video-index.md)[注册写入](../backend/extensions/domains/identity/accounts/internal/registration/transaction.go) · [视频索引写入边界](../backend/extensions/domains/video/videos/internal/store/moderation.go)
 - 评论赞踩以评论修订作为写冲突点，归并旧票及反向票后计数。视频赞踩在正反向集合上也使用同一个事务。收藏夹取号与插入、RBAC 的引用验证及写入均沿相应事务传递 ctx。
-- 序列键为 user、video、video-tag、favorites 和评论楼层 KVID-{videoId}。视频取号跳过 9、42、233、404、2233、10388、10492、114514；启动取 videos 与 removed-videos 的最大号修复视频序列。其余分别由实际要写入的用例及 setup 管理。[视频取号](../backend/extensions/domains/video/videos/internal/persistence/sequence.go) · [各集合的启动行为](architecture-upgrade/01-current-state/routes-and-setups.md#mongo-启动准备)
+- 序列键为 user、video、video-tag、favorites 和评论楼层 KVID-{videoId}。视频取号跳过 9、42、233、404、2233、10388、10492、114514；启动取 videos 与 removed-videos 的最大号修复视频序列。其余分别由实际要写入的用例及 setup 管理。[视频取号](../backend/extensions/domains/video/videos/internal/store/sequence.go) · [各集合的启动行为](architecture-upgrade/01-current-state/routes-and-setups.md#mongo-启动准备)
 
 ### 屏蔽列表与内容聚合
 
-旧 TS 的 `buildBlockListMongooseFilter` 将条件和投影交给查询方。Go 的 blocking 可见性端口按首页、弹幕或评论选主体来源。评论以 UUID/token 核验，首页/弹幕以 uid/hint 解析 UUID，读取到的规则由各查询仓储编成原生聚合，筛选和附加标记仍在旧分页位置执行。无法验证或查询出错时保留各入口原有的匿名/失败响应，不将依赖故障当成空屏蔽表放行。[主体与读取](../backend/extensions/domains/community/blocking/internal/store/visibility/viewer.go) · [首页聚合](../backend/extensions/domains/video/videos/internal/persistence/joins.go) · [三类消费者](../backend/tests/compat/testdata/filterconsumers/policy_test.go)
+旧 TS 的 `buildBlockListMongooseFilter` 将条件和投影交给查询方。Go 的 blocking 可见性端口按首页、弹幕或评论选主体来源。评论以 UUID/token 核验，首页/弹幕以 uid/hint 解析 UUID，读取到的规则由各查询仓储编成原生聚合，筛选和附加标记仍在旧分页位置执行。无法验证或查询出错时保留各入口原有的匿名/失败响应，不将依赖故障当成空屏蔽表放行。[主体与读取](../backend/extensions/domains/community/blocking/internal/store/visibility/viewer.go) · [首页聚合](../backend/extensions/domains/video/videos/internal/store/joins.go) · [三类消费者](../backend/tests/compat/testdata/filterconsumers/policy_test.go)
 
 | 规则 | 对每个目标字段生成的阶段 |
 |---|---|
@@ -379,7 +379,7 @@ RBAC 拒绝正文为纯文本。HTTP 403 使用 `用户 {身份} 在访问 {路�
 
 serverfull 将头像、分组封面、视频封面与流创建交给 [资产叶](../backend/extensions/domains/library/assets/extension.json)。资料写入、分组编辑和投稿在原生业务事务中更新引用。历史外链、默认封面及无法关联的流继续沿用原路由。运维运行 data-maintenance 的显式 assets 报告，核对未决签发、过期、已追踪引用与存量写者。[命令与权限](../backend/cmd/README.md) · [资产请求、写入与盘点](../backend/tests/compat/asset_lifecycle_test.go)
 
-固定 TS 源码里可见跳过搜索 TLS 证书验证和 Cloudflare 的“两项同时为空”判断。Go 的 HTTPS 节点使用可信根验证，Cloudflare 的 endpoint、token 缺任一项即失败；测试仅走本地上游。Mongo 删除从锁定的完整文档归档，保留原字段。生产 CA、节点权限、索引映射与云服务可用性需按实际部署核对。[ES 传输](../backend/extensions/integrations/videosearch/internal/transport/nodes.go) · [图片签发](../backend/extensions/integrations/imageupload/internal/client/direct_upload.go) · [完整文档锁定](../backend/extensions/domains/video/videos/internal/persistence/review_lock.go)
+固定 TS 源码里可见跳过搜索 TLS 证书验证和 Cloudflare 的“两项同时为空”判断。Go 的 HTTPS 节点使用可信根验证，Cloudflare 的 endpoint、token 缺任一项即失败；测试仅走本地上游。Mongo 删除从锁定的完整文档归档，保留原字段。生产 CA、节点权限、索引映射与云服务可用性需按实际部署核对。[ES 传输](../backend/extensions/integrations/videosearch/internal/transport/nodes.go) · [图片签发](../backend/extensions/integrations/imageupload/internal/client/direct_upload.go) · [完整文档锁定](../backend/extensions/domains/video/videos/internal/store/review_lock.go)
 
 ### 邮件与语言
 
