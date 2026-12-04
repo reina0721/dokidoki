@@ -44,10 +44,11 @@ type Inputs struct {
 }
 
 type Outputs struct {
-	Database   api.Database
-	Transactor transaction.Transactor
-	Boundary   transaction.Boundary
-	Writable   func(context.Context) error
+	Database         api.Database
+	Transactor       transaction.Transactor
+	Boundary         transaction.Boundary
+	Writable         func(context.Context) error
+	RestrictToReader func()
 }
 
 func Bind(in Inputs) (result Outputs, err error) {
@@ -61,5 +62,5 @@ func Bind(in Inputs) (result Outputs, err error) {
 	if err := in.Units.Add(host.Unit{ID: "system.sqlite.pool", InitBudget: 30 * time.Second, Init: p.Init}); err != nil {
 		return Outputs{}, err
 	}
-	return Outputs{Database: p, Transactor: p, Boundary: p, Writable: p.Writable}, nil
+	return Outputs{Database: p, Transactor: p, Boundary: p, Writable: p.Writable, RestrictToReader: p.RestrictToReader}, nil
 }

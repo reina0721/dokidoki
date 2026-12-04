@@ -21,15 +21,17 @@ import (
 
 type Settings struct{ Path, Mode string }
 type Pool struct {
-	settings Settings
-	setups   *Setups
-	owner    transaction.Owner
-	ready    atomic.Pointer[connection]
+	settings          Settings
+	setups            *Setups
+	owner             transaction.Owner
+	ready             atomic.Pointer[connection]
+	readOnlyRequested atomic.Bool
 }
 
 type connection struct {
 	*sql.DB
 	lifetime context.Context
+	readOnly bool
 }
 
 func New(cfg Settings, setups *Setups) (*Pool, error) {
@@ -48,7 +50,11 @@ func New(cfg Settings, setups *Setups) (*Pool, error) {
 	return &Pool{settings: cfg, setups: setups}, nil
 }
 
-func (p *Pool) connect() (*sql.DB, error) {
+// RestrictToReader is a one-way assembly input. Init snapshots it before any
+// file is created, opened, or migrated.
+func (p *Pool) RestrictToReader() { p.readOnlyRequested.Store(true) }
+
+func (p *Pool) connect(writable bool) (*sql.DB, error) {
 	path, err := filepath.Abs(p.settings.Path)
 	if err != nil {
 		return nil, err
@@ -57,7 +63,7 @@ func (p *Pool) connect() (*sql.DB, error) {
 	// SQLite owns the WAL and SHM permissions relative to the main file.
 	mode := "ro"
 	pragmas := []string{"busy_timeout(3000)", "foreign_keys(ON)"}
-	if p.settings.Mode == "writer" {
+	if writable {
 		file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
 		if err != nil && !errors.Is(err, os.ErrExist) {
 			return nil, err
@@ -91,12 +97,13 @@ func (p *Pool) Init(ctx context.Context, resources host.ResourceScope, _ host.Ta
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	db, err := p.connect()
+	writable := p.settings.Mode == "writer" && !p.readOnlyRequested.Load()
+	db, err := p.connect(writable)
 	if err != nil {
 		return err
 	}
 	lifetime, stop := context.WithCancel(context.Background())
-	conn := &connection{db, lifetime}
+	conn := &connection{DB: db, lifetime: lifetime, readOnly: !writable}
 	if err := resources.Defer("SQLite file", func(context.Context) error {
 		p.ready.CompareAndSwap(conn, nil)
 		stop()
@@ -107,13 +114,13 @@ func (p *Pool) Init(ctx context.Context, resources host.ResourceScope, _ host.Ta
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	if err := prepare(ctx, db, p.setups.freeze(), p.settings.Mode == "writer"); err != nil {
+	if err := prepare(ctx, db, p.setups.freeze(), writable); err != nil {
 		return err
 	}
 	if err := readable(ctx, db); err != nil {
 		return err
 	}
-	if p.settings.Mode == "writer" {
+	if writable {
 		if err := writeProbe(ctx, db); err != nil {
 			return err
 		}
@@ -147,7 +154,7 @@ func (p *Pool) Writable(ctx context.Context) error {
 	if db == nil {
 		return errUnavailable
 	}
-	if p.settings.Mode != "writer" {
+	if db.readOnly {
 		return errors.New("SQLite host has read-only access")
 	}
 	if err := readable(ctx, db.DB); err != nil {

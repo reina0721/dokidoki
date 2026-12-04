@@ -5,14 +5,14 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
 	"golang.org/x/sys/windows"
 )
 
 func TestBroadWindowsACLRejectedOnDirectoryAndExistingFile(t *testing.T) {
-	dir := mongotest.PrivateDir(t)
+	dir := testcheckout.PrivateDir(t)
 	path := filepath.Join(dir, "journal.db")
-	cfg := Settings{Database: "isolated", Journal: path, Capacity: 2, Days: 30}
+	cfg := Settings{Journal: path, Capacity: 2}
 	allowEveryone := func(path string) {
 		t.Helper()
 		user, err := windows.GetCurrentProcessToken().GetTokenUser()
@@ -32,15 +32,15 @@ func TestBroadWindowsACLRejectedOnDirectoryAndExistingFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	allowEveryone(path)
-	if j, err := openJournal(cfg); err == nil {
+	if j, err := openJournal(cfg, fixtureID("fixture")); err == nil {
 		j.db.Close()
 		t.Fatal("existing file allows external readers")
 	}
 	// Broaden only an empty synthetic sibling; other fixture data remains private.
-	other := mongotest.PrivateDir(t)
+	other := testcheckout.PrivateDir(t)
 	allowEveryone(other)
 	cfg.Journal = filepath.Join(other, "journal.db")
-	if j, err := openJournal(cfg); err == nil {
+	if j, err := openJournal(cfg, fixtureID("fixture")); err == nil {
 		j.db.Close()
 		t.Fatal("directory allows external readers")
 	}

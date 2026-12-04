@@ -2,11 +2,13 @@ package ledger
 
 import (
 	"context"
+	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"time"
 )
 
-func (s *Store) replay(ctx context.Context, after string) (string, error) {
+func (s *Store) ReplayOnce(ctx context.Context, after string) (string, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.journal == nil {
@@ -32,7 +34,7 @@ func (s *Store) replay(ctx context.Context, after string) (string, error) {
 		}
 		started := time.Now()
 		attempt, cancel := context.WithTimeout(ctx, 750*time.Millisecond)
-		err := s.primary.put(attempt, p.fact)
+		err := s.primary.Append(attempt, p.fact)
 		cancel()
 		if err == nil {
 			err = s.submit(ctx, journalRequest{remove: p.id})
@@ -45,8 +47,8 @@ func (s *Store) replay(ctx context.Context, after string) (string, error) {
 			s.observe(ctx, telemetry.Sample{Signal: "audit.replay", Operation: "replay", Outcome: outcome, Duration: time.Since(started)})
 		}
 		if err != nil {
-			if err == errConflict {
-				failure = errConflict
+			if errors.Is(err, audit.ErrFactConflict) {
+				failure = audit.ErrFactConflict
 				continue
 			}
 			return previous, errJournal
@@ -66,7 +68,7 @@ func (s *Store) Run(ctx context.Context) error {
 	failedPass := false
 	for {
 		var err error
-		after, err = s.replay(ctx, after)
+		after, err = s.ReplayOnce(ctx, after)
 		if ctx.Err() != nil {
 			return nil
 		}

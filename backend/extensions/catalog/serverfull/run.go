@@ -58,6 +58,13 @@ func reportFailure(w io.Writer, phase string, err error) {
 		attrs = append(attrs, slog.Any("missing_units", ids))
 	}
 	if owner, field, ok := assemble.ConfigurationLocation(err); ok {
+		// These deployment keys predate the pluggable audit destination.
+		if owner == "system.auditstore.adapter.mongo.destination" {
+			switch field {
+			case "AUDIT_DATABASE", "AUDIT_READER_USER", "AUDIT_READER_ROLE", "AUDIT_RETENTION_DAYS", "AUDIT_JOURNAL_PATH", "AUDIT_JOURNAL_CAPACITY":
+				owner = "system.auditstore.sink"
+			}
+		}
 		attrs = append(attrs, slog.String("owner", owner))
 		if field != "" {
 			attrs = append(attrs, slog.String("field", field))

@@ -12,15 +12,21 @@ import (
 
 // RunOnce executes all selected Start steps, including any one-shot work, and drains.
 func RunOnce(ctx context.Context, catalog Catalog, diagnostics io.Writer) error {
-	return runJob(ctx, catalog, diagnostics, false)
+	return runJob(ctx, catalog, diagnostics, false, nil)
+}
+
+// RunOnceWithConfigOwner lets a command preserve its published diagnostic names
+// when a configuration key moves to a different selected unit.
+func RunOnceWithConfigOwner(ctx context.Context, catalog Catalog, diagnostics io.Writer, ownerName func(owner, field string) string) error {
+	return runJob(ctx, catalog, diagnostics, false, ownerName)
 }
 
 // Supervise waits for a process signal or critical task failure before draining.
 func Supervise(ctx context.Context, catalog Catalog, diagnostics io.Writer) error {
-	return runJob(ctx, catalog, diagnostics, true)
+	return runJob(ctx, catalog, diagnostics, true, nil)
 }
 
-func runJob(ctx context.Context, catalog Catalog, diagnostics io.Writer, supervised bool) (err error) {
+func runJob(ctx context.Context, catalog Catalog, diagnostics io.Writer, supervised bool, ownerName func(owner, field string) string) (err error) {
 	phase := "assemble"
 	defer func() {
 		if err == nil || diagnostics == nil {
@@ -31,6 +37,9 @@ func runJob(ctx context.Context, catalog Catalog, diagnostics io.Writer, supervi
 			fields = append(fields, slog.Any("missing_units", ids))
 		}
 		if owner, field, ok := ConfigurationLocation(err); ok {
+			if ownerName != nil {
+				owner = ownerName(owner, field)
+			}
 			fields = append(fields, slog.String("owner", owner))
 			if field != "" {
 				fields = append(fields, slog.String("field", field))

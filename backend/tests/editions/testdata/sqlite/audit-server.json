@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "id": "serverfull",
+  "selected": [
+    "domains.probes.http",
+    "domains.probes.require-writer",
+    "platform.audit.log-control",
+    "platform.audit.recorder",
+    "system.auditstore.adapter.sqlite.destination",
+    "system.auditstore.adapter.sqlite.schema",
+    "system.auditstore.sink",
+    "system.config.source",
+    "system.http.accept",
+    "system.http.log-control",
+    "system.primitives.clock",
+    "system.sqlite.pool",
+    "system.telemetry.logger"
+  ]
+}

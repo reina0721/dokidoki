@@ -2,20 +2,125 @@
   "format": 2,
   "id": "domains.accounts.adapter.sqlite",
   "version": "1.0.0",
-  "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
   "units": [
     {
       "id": "domains.accounts.adapter.sqlite.setup",
       "register": "RegisterSetup",
       "contributes": [
-        {"to": "sink", "slot": "sqlite.setup", "major": 1, "ids": ["accounts"]}
+        {
+          "to": "sink",
+          "slot": "sqlite.setup",
+          "major": 1,
+          "ids": [
+            "accounts"
+          ]
+        }
       ]
     },
     {
       "id": "domains.accounts.adapter.sqlite.subject",
       "register": "BindSubjects",
-      "requires": [{"to": "db", "name": "sqlite.database", "range": "1.0"}],
-      "provides": [{"from": "subjects", "name": "accounts.subject", "version": "1.0.0"}]
+      "requires": [
+        {
+          "to": "db",
+          "name": "sqlite.database",
+          "range": "1.0"
+        }
+      ],
+      "provides": [
+        {
+          "from": "subjects",
+          "name": "accounts.subject",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.accounts.adapter.sqlite.maintenance-setup",
+      "register": "RegisterMaintenanceSetup",
+      "contributes": [
+        {
+          "to": "sink",
+          "slot": "sqlite.setup",
+          "major": 1,
+          "ids": [
+            "accounts-maintenance"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.accounts.adapter.sqlite.inspection",
+      "register": "RegisterInspection",
+      "requires": [
+        {
+          "to": "in.Database",
+          "name": "sqlite.database",
+          "range": "1.0"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "accounts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.accounts.adapter.sqlite.retention",
+      "register": "RegisterRetention",
+      "requires": [
+        {
+          "to": "in.Database",
+          "name": "sqlite.database",
+          "range": "1.0"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "maintenance.retention",
+          "major": 1,
+          "ids": [
+            "accounts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.accounts.adapter.sqlite.repair",
+      "register": "RegisterRepair",
+      "requires": [
+        {
+          "to": "in.Database",
+          "name": "sqlite.database",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Boundary",
+          "name": "transaction.boundary",
+          "range": "1.0"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "maintenance.repair",
+          "major": 1,
+          "ids": [
+            "accounts.uid"
+          ]
+        }
+      ]
     }
   ]
 }

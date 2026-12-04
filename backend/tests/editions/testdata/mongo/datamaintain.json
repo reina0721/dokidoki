@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "datamaintain",
+  "selected": [
+    "domains.accounts.index-inspections",
+    "domains.accounts.repair",
+    "domains.accounts.retention",
+    "system.config.source",
+    "system.maintenance.adapter.mongo.checkpoints",
+    "system.maintenance.adapter.mongo.repair-step",
+    "system.maintenance.repair-runner",
+    "system.maintenance.run",
+    "system.mongo.maintenance-reader",
+    "system.mongo.pool",
+    "system.primitives.clock"
+  ]
+}

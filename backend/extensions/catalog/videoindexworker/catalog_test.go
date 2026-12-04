@@ -47,7 +47,7 @@ func TestVideoRepairReleaseBoundaries(t *testing.T) {
 				t.Fatalf("%s: expected %s from %s", tc.unit, need, provider)
 			}
 		}
-		for _, id := range []string{"system.http.accept", "system.mongo.readiness", "domains.videos.management-http", "system.mongomaintenance.run", "domains.videos.setup"} {
+		for _, id := range []string{"system.http.accept", "system.mongo.readiness", "domains.videos.management-http", "system.maintenance.run", "domains.videos.setup"} {
 			if _, ok := graph.Units[id]; ok {
 				t.Fatal("unrelated component selected", id)
 			}

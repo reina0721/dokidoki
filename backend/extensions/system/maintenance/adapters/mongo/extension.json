@@ -1,0 +1,53 @@
+{
+  "format": 2,
+  "id": "system.maintenance.adapter.mongo",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "system.maintenance.adapter.mongo.checkpoints",
+      "register": "BindCheckpoints",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.boundary",
+          "range": "1.0",
+          "to": "in.Boundary"
+        }
+      ],
+      "provides": [
+        {
+          "name": "maintenance.checkpoints",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "system.maintenance.adapter.mongo.repair-step",
+      "register": "BindRepairStep",
+      "requires": [
+        {
+          "name": "mongo.database",
+          "range": "1.0",
+          "to": "in.Database"
+        }
+      ],
+      "provides": [
+        {
+          "name": "mongo.repair-step",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    }
+  ]
+}

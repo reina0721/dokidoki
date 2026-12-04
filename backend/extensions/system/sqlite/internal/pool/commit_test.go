@@ -69,7 +69,7 @@ func TestUnconfirmedSQLiteCommitIsDurable(t *testing.T) {
 	db := sql.OpenDB(&lostAck{path, cancel})
 	defer db.Close()
 	p := new(Pool)
-	p.ready.Store(&connection{db, t.Context()})
+	p.ready.Store(&connection{DB: db, lifetime: t.Context()})
 	attempts := 0
 	err = p.OwnCommit(ctx, func(tx context.Context) error {
 		attempts++

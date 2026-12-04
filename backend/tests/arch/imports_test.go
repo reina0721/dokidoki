@@ -286,11 +286,8 @@ func TestSourceBoundaries(t *testing.T) {
 			return err
 		}
 		rel = filepath.ToSlash(rel)
-		if inCatalogPackage(rel) {
-			// The generator reads the profile and its declarations and compares the
-			// expected output with the file's bytes. A marker alone proves nothing.
-			goOutput(t, root, "run", "./tools/extcatalog", "check", "-profile", path.Base(path.Dir(rel)))
-		}
+		// TestCheckedInCatalogs independently verifies the bytes of every
+		// generated variant. This walk checks the source and its imports.
 		owner := leaf(path.Dir(rel))
 		if owner != "" {
 			if _, err := os.Stat(filepath.Join(root, owner, "extension.json")); err != nil {

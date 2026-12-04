@@ -20,6 +20,6 @@
 
 各组失败、跳过均为零。五个受影响的生产选集分别通过 extcatalog check 和本机 go build。Mongo 完整 server 的收藏夹线协议使用批 0 的原始期望。SQLite 小发行的命令闭包和共享验收程序（含测试）均未引入 Mongo。两种引擎各使用两个同时运行的 server 检查并发发号，并分别验证写入失败后状态和计数器一起回滚。
 
-[实际两端的选集与进程测试](../../../../backend/tests/editions) · [收藏夹多连接与历史值测试](../../../../backend/extensions/domains/library/favorites/adapters/sqlite/repository_test.go) · [宿主许可、准备、故障与生命周期](../../../../backend/extensions/system/sqlite) · [实际 Mongo 事务边界](../../../../backend/extensions/system/mongo/internal/pool/neutral_boundary_test.go) · [注册发现负例](../../../../backend/tools/extcatalog/internal/scan/adapter_test.go)
+[实际两端的选集与进程测试](../../../../backend/tests/editions) · [收藏夹多连接与历史值测试](../../../../backend/tests/editions/testdata/favorites-sqlite/repository_test.go) · [宿主许可、准备、故障与生命周期](../../../../backend/extensions/system/sqlite) · [实际 Mongo 事务边界](../../../../backend/extensions/system/mongo/internal/pool/neutral_boundary_test.go) · [注册发现负例](../../../../backend/tools/extcatalog/internal/scan/adapter_test.go)
 
 回滚时可重新部署批 0 的五件 Mongo 制品。Mongo 的收藏夹集合、索引、字段、编号高水位和 HTTP 保持兼容。SQLite 用独立文件，在受控验证环境启用，不承担线上双写。后续批次继续扩大该发行的真实消费者。

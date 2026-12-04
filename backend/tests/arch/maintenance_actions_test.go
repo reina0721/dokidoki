@@ -11,10 +11,10 @@ import (
 
 func TestMaintenanceHostUsesNeutralActions(t *testing.T) {
 	root := projectRoot(t)
-	out := goOutput(t, root, "list", "-mod=readonly", "-deps", "./extensions/system/mongomaintenance/internal/maintenance", product+"/contracts/infra/maintenance")
+	out := goOutput(t, root, "list", "-mod=readonly", "-deps", "-test", "./extensions/system/maintenance", "./extensions/system/maintenance/internal/maintenance", "./extensions/system/maintenance/internal/runner", "./extensions/system/auditstore", "./extensions/system/auditstore/internal/ledger", product+"/contracts/infra/maintenance", product+"/contracts/infra/audit")
 	for _, pkg := range strings.Fields(string(out)) {
-		if vendorSDK(pkg) || strings.HasSuffix(pkg, "/mongomaintenance/internal/migrations") {
-			t.Errorf("maintenance command host depends on native adapter %s", pkg)
+		if vendorSDK(pkg) || strings.Contains(pkg, "/internal/store/") || adapterRegistration(strings.TrimPrefix(pkg, product+"/")) {
+			t.Errorf("neutral maintenance/audit package depends on native adapter %s", pkg)
 		}
 	}
 	g := readGateInventory(t, root)
@@ -48,7 +48,7 @@ func TestDataMaintenanceReplacesRepairOwnerAndLedger(t *testing.T) {
 	if err := testcheckout.Copy(filepath.Join(f.dir, "extensions/system/localrepair"), filepath.Join(f.root, "tests/arch/testdata/repair-action")); err != nil {
 		t.Fatal(err)
 	}
-	writeRemovalProfile(f, "datamaintain", []string{"system.config.source", "system.localrepair", "system.mongomaintenance.run"})
+	writeRemovalProfile(f, "datamaintain", []string{"system.config.source", "system.localrepair", "system.maintenance.run"})
 	f.catalog("generate", "datamaintain", 0)
 	f.catalog("check", "datamaintain", 0)
 	f.startCold()

@@ -64,7 +64,7 @@ func (p *Pool) Within(ctx context.Context, fn func(context.Context) error) error
 	if db.lifetime.Err() != nil {
 		return errUnavailable
 	}
-	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: p.settings.Mode == "reader"})
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: db.readOnly})
 	if err != nil {
 		return storageError(err)
 	}

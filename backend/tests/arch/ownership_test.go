@@ -93,9 +93,28 @@ func TestLegacyConfigSelectorExamples(t *testing.T) {
 	}
 }
 
+// A registered adapter owns both its binder and the matching private dialect
+// implementation. A private directory with no manifest remains the leaf's
+// responsibility. Config declarations therefore cannot bleed across providers.
+func storageRegistration(tree fs.FS, file string) string {
+	owner := leaf(file)
+	sub := strings.TrimPrefix(file, owner+"/")
+	for _, prefix := range []string{"adapters/", "internal/store/"} {
+		if tail, ok := strings.CutPrefix(sub, prefix); ok {
+			engine, _, _ := strings.Cut(tail, "/")
+			adapter := path.Join(owner, "adapters", engine)
+			if _, err := fs.Stat(tree, path.Join(adapter, "extension.json")); err == nil {
+				return adapter
+			}
+		}
+	}
+	return owner
+}
+
 func TestSelectedResourceOwnership(t *testing.T) {
 	root := projectRoot(t)
 	selected := selectedLeaves(t, root, "serverfull")
+	tree := os.DirFS(root)
 	collections := map[string]ownershipUse{}
 	readers := map[string][]ownershipUse{}
 	configKey := regexp.MustCompile("^[A-Z][A-Z0-9_]+$")
@@ -114,14 +133,14 @@ func TestSelectedResourceOwnership(t *testing.T) {
 				keys[key] = true
 			}
 		}
-		err := fs.WalkDir(os.DirFS(root), owner, func(file string, d fs.DirEntry, err error) error {
+		err := fs.WalkDir(tree, leaf(owner), func(file string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
 			}
 			if d.IsDir() && d.Name() == "testdata" {
 				return fs.SkipDir
 			}
-			if d.IsDir() || !strings.HasSuffix(file, ".go") || strings.HasSuffix(file, "_test.go") {
+			if d.IsDir() || !strings.HasSuffix(file, ".go") || strings.HasSuffix(file, "_test.go") || storageRegistration(tree, file) != owner {
 				return nil
 			}
 			set := token.NewFileSet()
@@ -196,7 +215,7 @@ func TestSelectedResourceOwnership(t *testing.T) {
 							t.Errorf("%s: unresolved embedded resource %q", set.Position(comment.Pos()), pattern)
 						}
 						for _, match := range paths {
-							if !under(match, owner) {
+							if !under(match, leaf(owner)) {
 								t.Error(architectureDiagnostic(set.Position(comment.Pos()).String(), match, "keep assets within backend/"+owner))
 							}
 						}

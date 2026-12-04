@@ -16,12 +16,22 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(g.Units) != 28 {
+	if len(g.Units) != 31 {
 		t.Fatalf("unexpected maintenance selection %d", len(g.Units))
 	}
-	run := "system.mongomaintenance.run"
-	if g.Providers[run]["maintenance.repair-runner@1"] != "system.mongomaintenance.repair-step" || g.Providers["system.mongomaintenance.repair-step"]["transaction.within@1"] != "system.mongo.pool" {
-		t.Fatal("maintenance command did not select its own pool")
+	const runner = "system.maintenance.repair-runner"
+	const checkpoints = "system.maintenance.adapter.mongo.checkpoints"
+	for _, edge := range []struct{ consumer, port, provider string }{
+		{"system.maintenance.run", "maintenance.repair-runner@1", runner},
+		{"system.maintenance.run", "time.clock@1", "system.primitives.clock"},
+		{runner, "maintenance.checkpoints@1", checkpoints},
+		{runner, "transaction.boundary@1", "system.mongo.pool"},
+		{checkpoints, "mongo.database@1", "system.mongo.pool"},
+		{"domains.accounts.repair", "mongo.repair-step@1", "system.maintenance.adapter.mongo.repair-step"},
+	} {
+		if got := g.Providers[edge.consumer][edge.port]; got != edge.provider {
+			t.Errorf("%s requires %s from %s, got %s", edge.consumer, edge.port, edge.provider, got)
+		}
 	}
 	var indexes, repairs, reports []string
 	for id, u := range g.Units {
@@ -49,7 +59,7 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 	}
 	full := serverfull.Catalog().Profile
 	for _, id := range c.Profile.Selected {
-		if id != "system.config.source" && id != "system.mongo.pool" && slices.Contains(full.Selected, id) {
+		if id != "system.config.source" && id != "system.mongo.pool" && id != "system.primitives.clock" && slices.Contains(full.Selected, id) {
 			t.Fatal("public server acquired offline maintenance", id)
 		}
 	}

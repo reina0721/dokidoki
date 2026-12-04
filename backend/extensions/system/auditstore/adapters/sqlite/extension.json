@@ -1,0 +1,59 @@
+{
+  "format": 2,
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "id": "system.auditstore.adapter.sqlite",
+  "units": [
+    {
+      "register": "Bind",
+      "load": "Load",
+      "loadMode": "section",
+      "settings": "in.Settings",
+      "id": "system.auditstore.adapter.sqlite.destination",
+      "config": [
+        "AUDIT_DESTINATION_ID",
+        "AUDIT_RETENTION_DAYS"
+      ],
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "to": "in.Clock",
+          "optional": true,
+          "fallback": "empty"
+        }
+      ],
+      "provides": [
+        {
+          "name": "audit.destination",
+          "version": "1.0.0",
+          "from": "destination"
+        }
+      ],
+      "unitSink": "in.Units"
+    },
+    {
+      "id": "system.auditstore.adapter.sqlite.schema",
+      "register": "Schema",
+      "contributes": [
+        {
+          "slot": "sqlite.setup",
+          "major": 1,
+          "ids": [
+            "audit-facts"
+          ],
+          "to": "setups"
+        }
+      ]
+    }
+  ]
+}

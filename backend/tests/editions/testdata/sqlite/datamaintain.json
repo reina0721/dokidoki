@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "id": "datamaintain",
+  "selected": [
+    "domains.accounts.adapter.sqlite.inspection",
+    "domains.accounts.adapter.sqlite.maintenance-setup",
+    "domains.accounts.adapter.sqlite.repair",
+    "domains.accounts.adapter.sqlite.retention",
+    "domains.accounts.adapter.sqlite.setup",
+    "system.config.source",
+    "system.maintenance.adapter.sqlite.checkpoints",
+    "system.maintenance.adapter.sqlite.setup",
+    "system.maintenance.repair-runner",
+    "system.maintenance.run",
+    "system.primitives.clock",
+    "system.sqlite.pool"
+  ]
+}

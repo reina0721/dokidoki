@@ -26,9 +26,12 @@
     "domains.videos.retention",
     "domains.votes.index-inspections",
     "system.config.source",
+    "system.maintenance.adapter.mongo.checkpoints",
+    "system.maintenance.adapter.mongo.repair-step",
+    "system.maintenance.repair-runner",
+    "system.maintenance.run",
     "system.mongo.maintenance-reader",
     "system.mongo.pool",
-    "system.mongomaintenance.repair-step",
-    "system.mongomaintenance.run"
+    "system.primitives.clock"
   ]
 }

@@ -1,6 +1,7 @@
 package editions_test
 
 import (
+	"embed"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +12,12 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
 )
+
+// The source staging helper follows real embed declarations, so a copied
+// acceptance checkout carries the same selected units as the main workspace.
+//
+//go:embed testdata/*/*.json
+var releaseProfiles embed.FS
 
 const module = "github.com/reina0721/dokidoki/backend"
 
@@ -37,10 +44,14 @@ func goCommand(t *testing.T, dir, workspace string, args ...string) string {
 }
 
 func buildRelease(t *testing.T, edition string) string {
+	return buildEditionCommand(t, edition, "server", "serverfull", filepath.Join("testdata", edition, "profile.json"), []string{"extensions/domains/library/favorites", "extensions/domains/site/probes", "extensions/domains/library/favorites/adapters/" + edition, "extensions/system/" + edition})
+}
+
+func buildEditionCommand(t *testing.T, edition, command, profile, source string, need []string) string {
 	t.Helper()
 	root := filepath.Join("..", "..")
 	dir := t.TempDir()
-	for _, part := range []string{"kernel", "contracts", "extensions", "cmd/server", "tools/extcatalog"} {
+	for _, part := range []string{"kernel", "contracts", "extensions", "cmd/" + command, "tools/extcatalog"} {
 		if err := testcheckout.Copy(filepath.Join(dir, part), filepath.Join(root, part)); err != nil {
 			t.Fatal(err)
 		}
@@ -59,17 +70,17 @@ func buildRelease(t *testing.T, edition string) string {
 	for _, sub := range []string{"kernel", "contracts"} {
 		goCommand(t, dir, work, "work", "edit", "-replace", module+"/"+sub+"@v0.0.0=./"+sub)
 	}
-	cfg, err := os.ReadFile(filepath.Join("testdata", edition, "profile.json"))
+	cfg, err := releaseProfiles.ReadFile(filepath.ToSlash(source))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "extensions", "catalog", "serverfull", "profile.json"), cfg, 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "extensions", "catalog", profile, "profile.json"), cfg, 0600); err != nil {
 		t.Fatal(err)
 	}
-	goCommand(t, dir, work, "run", "-mod=readonly", "./tools/extcatalog", "generate", "-profile", "serverfull")
-	goCommand(t, dir, work, "run", "-mod=readonly", "./tools/extcatalog", "check", "-profile", "serverfull", "-reverse")
-	deps := strings.Fields(goCommand(t, dir, work, "list", "-mod=readonly", "-deps", "./cmd/server"))
-	for _, pkg := range []string{"extensions/domains/library/favorites", "extensions/domains/site/probes", "extensions/domains/library/favorites/adapters/" + edition, "extensions/system/" + edition} {
+	goCommand(t, dir, work, "run", "-mod=readonly", "./tools/extcatalog", "generate", "-profile", profile)
+	goCommand(t, dir, work, "run", "-mod=readonly", "./tools/extcatalog", "check", "-profile", profile, "-reverse")
+	deps := strings.Fields(goCommand(t, dir, work, "list", "-mod=readonly", "-deps", "./cmd/"+command))
+	for _, pkg := range need {
 		if !slices.Contains(deps, module+"/"+pkg) {
 			t.Fatalf("%s missing from %s command", pkg, edition)
 		}
@@ -83,7 +94,7 @@ func buildRelease(t *testing.T, edition string) string {
 			t.Fatalf("%s release links %s", edition, dep)
 		}
 	}
-	binary := executable(dir, "server")
-	goCommand(t, dir, work, "build", "-mod=readonly", "-buildvcs=false", "-trimpath", "-o", binary, "./cmd/server")
+	binary := executable(dir, command)
+	goCommand(t, dir, work, "build", "-mod=readonly", "-buildvcs=false", "-trimpath", "-o", binary, "./cmd/"+command)
 	return binary
 }

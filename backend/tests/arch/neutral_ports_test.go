@@ -176,7 +176,7 @@ func nativeAdapter(pkg string) bool {
 	if strings.HasPrefix(owner, "extensions/integrations/") {
 		return !under(strings.TrimPrefix(local, owner+"/"), "api")
 	}
-	for _, p := range []string{"extensions/system/sqlite", "extensions/system/mongo", "extensions/system/mongomaintenance", "extensions/system/auditstore"} {
+	for _, p := range []string{"extensions/system/sqlite", "extensions/system/mongo", "extensions/system/maintenance/internal/store/mongo", "extensions/system/maintenance/internal/store/sqlite", "extensions/system/auditstore/internal/store/mongo", "extensions/system/auditstore/internal/store/sqlite"} {
 		if under(local, p) {
 			return true
 		}

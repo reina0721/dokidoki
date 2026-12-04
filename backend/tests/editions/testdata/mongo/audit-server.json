@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "id": "serverfull",
+  "selected": [
+    "domains.probes.http",
+    "domains.probes.require-writer",
+    "platform.audit.log-control",
+    "platform.audit.recorder",
+    "system.auditstore.adapter.mongo.destination",
+    "system.auditstore.sink",
+    "system.config.source",
+    "system.http.accept",
+    "system.http.log-control",
+    "system.mongo.pool",
+    "system.mongo.readiness",
+    "system.primitives.clock",
+    "system.telemetry.logger"
+  ]
+}

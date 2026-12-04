@@ -201,6 +201,43 @@ func executionViolation(f *types.Func, owner string) string {
 	return ""
 }
 
+// The file driver propagates one active native transaction across ordinary
+// context wrappers. Verify the key's type and the payload/consumer type on the
+// concrete call, so that a second key or a service handle still trips the guard.
+func sqlTransactionContextCall(pkg string, info *types.Info, call *ast.CallExpr, parent ast.Node) *ast.Ident {
+	const pool = product + "/extensions/system/sqlite/internal/pool"
+	if pkg != pool {
+		return nil
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return nil
+	}
+	f, ok := info.ObjectOf(sel.Sel).(*types.Func)
+	if !ok || f.Pkg() == nil || f.Pkg().Path() != "context" {
+		return nil
+	}
+	var key ast.Expr
+	var payload types.Type
+	switch {
+	case f.Name() == "WithValue" && len(call.Args) == 3:
+		key, payload = call.Args[1], info.TypeOf(call.Args[2])
+	case f.Name() == "Value" && len(call.Args) == 1:
+		read, ok := parent.(*ast.TypeAssertExpr)
+		if !ok || read.X != call || read.Type == nil {
+			return nil
+		}
+		key, payload = call.Args[0], info.TypeOf(read.Type)
+	default:
+		return nil
+	}
+	lit, ok := key.(*ast.CompositeLit)
+	if !ok || len(lit.Elts) != 0 || types.TypeString(info.TypeOf(key), nil) != pool+".sqlTxKey" || types.TypeString(payload, nil) != "*database/sql.Tx" {
+		return nil
+	}
+	return sel.Sel
+}
+
 type callNode struct {
 	calls      []string
 	violations []string
@@ -270,7 +307,7 @@ func checkTypedLeaf(t *testing.T, root string, pkg listedPackage, imp types.Impo
 	rel, _ := filepath.Rel(root, pkg.Dir)
 	owner := leaf(filepath.ToSlash(rel))
 	command := strings.HasPrefix(filepath.ToSlash(rel), "cmd/")
-	unitRoot := filepath.ToSlash(rel) == owner
+	unitRoot := filepath.ToSlash(rel) == owner || adapterRegistration(filepath.ToSlash(rel))
 	aliases := functionAliases(files, info)
 	registers := map[string]bool{}
 	if unitRoot {
@@ -287,6 +324,17 @@ func checkTypedLeaf(t *testing.T, root string, pkg listedPackage, imp types.Impo
 		}
 	}
 	for _, file := range files {
+		transactionRefs := map[*ast.Ident]bool{}
+		if pkg.ImportPath == product+"/extensions/system/sqlite/internal/pool" {
+			ast.PreorderStack(file, nil, func(n ast.Node, stack []ast.Node) bool {
+				if call, ok := n.(*ast.CallExpr); ok && len(stack) > 0 {
+					if id := sqlTransactionContextCall(pkg.ImportPath, info, call, stack[len(stack)-1]); id != nil {
+						transactionRefs[id] = true
+					}
+				}
+				return true
+			})
+		}
 		lifecycle := map[*ast.Field]bool{}
 		ast.Inspect(file, func(n ast.Node) bool {
 			ft, ok := n.(*ast.FuncType)
@@ -330,7 +378,7 @@ func checkTypedLeaf(t *testing.T, root string, pkg listedPackage, imp types.Impo
 			case *ast.Ident:
 				f, ok := info.ObjectOf(v).(*types.Func)
 				if ok {
-					if why := executionViolation(f, owner); why != "" {
+					if why := executionViolation(f, owner); why != "" && !transactionRefs[v] {
 						issues = append(issues, architectureDiagnostic(fset.Position(v.Pos()).String(), f.FullName(), why))
 					}
 				}

@@ -9,11 +9,12 @@ import (
 	"path"
 	"path/filepath"
 
-	"github.com/reina0721/dokidoki/backend/contracts/spi"
-	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/reina0721/dokidoki/backend/contracts/spi"
+	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 )
 
 // This ledger is the batch 0 inventory. Match owners and symbols individually:
@@ -25,15 +26,26 @@ func TestStorageMigrationInventory(t *testing.T) {
 		t.Fatal(err)
 	}
 	permitted := make(map[string]bool)
+	seen := make(map[string]bool)
 	for _, row := range strings.Split(strings.TrimSpace(string(data)), "\n") {
 		if strings.HasPrefix(row, "#") {
 			continue
 		}
 		batch, key, ok := strings.Cut(row, "\t")
-		if !ok || !strings.Contains("12345678", batch) || len(batch) != 1 || permitted[key] {
+		if !ok || !strings.Contains("12345678", batch) || len(batch) != 1 || seen[key] {
 			t.Fatalf("invalid migration inventory entry %q", row)
 		}
-		permitted[key] = true
+		seen[key] = true
+		// Keep the frozen record for evidence, but revoke allowances for
+		// completed owners. Reintroducing the exact old path must fail too.
+		_, tail, ok := strings.Cut(key, "\t")
+		file, _, valid := strings.Cut(tail, "\t")
+		if !ok || !valid {
+			t.Fatalf("invalid migration inventory path %q", row)
+		}
+		if batch != "2" && !under(file, "extensions/domains/library/favorites") {
+			permitted[key] = true
+		}
 	}
 	check := func(kind, file, symbol string) {
 		if !permitted[kind+"\t"+file+"\t"+symbol] {
@@ -48,7 +60,7 @@ func TestStorageMigrationInventory(t *testing.T) {
 			selected[id] = true
 		}
 	}
-	editions, err := filepath.Glob(filepath.Join(root, "tests/editions/testdata/*/profile.json"))
+	editions, err := filepath.Glob(filepath.Join(root, "tests/editions/testdata/*/*.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

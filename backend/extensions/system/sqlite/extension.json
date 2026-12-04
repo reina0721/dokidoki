@@ -39,6 +39,11 @@
           "name": "storage.write-readiness",
           "version": "1.0.0",
           "from": "result.Writable"
+        },
+        {
+          "name": "storage.restrict-to-reader",
+          "version": "1.0.0",
+          "from": "result.RestrictToReader"
         }
       ],
       "accepts": [

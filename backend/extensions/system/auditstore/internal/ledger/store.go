@@ -3,7 +3,7 @@ package ledger
 import (
 	"context"
 	"errors"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"log/slog"
 	"sync"
 	"sync/atomic"
@@ -11,20 +11,19 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 type Settings struct {
-	Database, Reader, Role, Journal string
-	Days, Capacity                  int
+	Journal  string
+	Capacity int
 }
 
 type destination interface {
-	put(context.Context, audit.Fact) error
+	Append(context.Context, audit.Fact) error
 }
 
 type Store struct {
-	clock         clock.Source
+	view          func(context.Context) (transaction.View, error)
 	requests      chan journalRequest
 	admitted      chan struct{}
 	closed        chan struct{}
@@ -39,22 +38,15 @@ type Store struct {
 	replayProblem atomic.Bool
 }
 
-func New(cfg Settings, log *slog.Logger, observer telemetry.Observer) *Store {
-	return NewWithClock(cfg, log, observer, nil)
-}
-func NewWithClock(cfg Settings, log *slog.Logger, observer telemetry.Observer, source clock.Source) *Store {
-	return &Store{clock: source, settings: cfg, log: log, observer: observer, wake: make(chan struct{}, 1), requests: make(chan journalRequest), admitted: make(chan struct{}, 32), closed: make(chan struct{})}
+func New(cfg Settings, log *slog.Logger, observer telemetry.Observer, view func(context.Context) (transaction.View, error)) *Store {
+	return &Store{view: view, settings: cfg, log: log, observer: observer, wake: make(chan struct{}, 1), requests: make(chan journalRequest), admitted: make(chan struct{}, 32), closed: make(chan struct{})}
 }
 
 // Enabled reports the instance's configured policy without allocating a fact.
-func (s *Store) Enabled() bool { return s.settings.Database != "" }
+func (s *Store) Enabled() bool { return s.settings.Journal != "" }
 
-func (s *Store) Open(ctx context.Context, business *mongo.Database) error {
-	dest, err := setup(ctx, business, s.settings, s.clock)
-	if err != nil {
-		return err
-	}
-	j, err := openJournal(s.settings)
+func (s *Store) Open(dest audit.Destination, id audit.DestinationIdentity) error {
+	j, err := openJournal(s.settings, id)
 	if err != nil {
 		return err
 	}
@@ -133,8 +125,13 @@ func (s *Store) Store(ctx context.Context, f audit.Fact) error {
 
 	// Strong callers own their transaction. A local receipt cannot confirm
 	// an audit write that must roll back with its business change.
-	if session := mongo.SessionFromContext(ctx); session != nil && session.TransactionRunning() {
-		err := s.primary.put(ctx, f)
+	view, err := s.view(ctx)
+	if err != nil {
+		s.alarm(ctx, 3)
+		return transactionFailure{err}
+	}
+	if view == transaction.Active {
+		err := s.primary.Append(ctx, f)
 		if err != nil {
 			s.alarm(ctx, 3)
 			return transactionFailure{err}
@@ -144,14 +141,14 @@ func (s *Store) Store(ctx context.Context, f audit.Fact) error {
 		return nil
 	}
 	budget, cancel := context.WithTimeout(ctx, 750*time.Millisecond)
-	err := s.primary.put(budget, f)
+	err = s.primary.Append(budget, f)
 	cancel()
 	if err == nil {
 		outcome = "confirmed"
 		s.alarm(ctx, 0)
 		return nil
 	}
-	if err == errConflict {
+	if errors.Is(err, audit.ErrFactConflict) {
 		s.alarm(ctx, 3)
 		return audit.ErrUnconfirmed
 	}

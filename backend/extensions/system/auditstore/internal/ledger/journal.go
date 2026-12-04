@@ -15,6 +15,7 @@ import (
 
 const pendingName = "pending"
 
+var errDestination = errors.New("audit journal destination does not match AUDIT_DESTINATION_ID")
 var errFull = errors.New("audit journal capacity reached")
 var errJournal = errors.New("audit journal unavailable")
 
@@ -23,7 +24,7 @@ type journal struct {
 	capacity int
 }
 
-func openJournal(cfg Settings) (*journal, error) {
+func openJournal(cfg Settings, id audit.DestinationIdentity) (*journal, error) {
 	dir := filepath.Dir(cfg.Journal)
 	canonical, err := filepath.EvalSymlinks(dir)
 	if err != nil || canonical != dir {
@@ -58,17 +59,38 @@ func openJournal(cfg Settings) (*journal, error) {
 		if err != nil {
 			return err
 		}
-		name := []byte("database")
-		if stored := meta.Get(name); stored != nil && string(stored) != cfg.Database {
+		if id.Physical == "" || id.Logical == "" {
 			return errJournal
+		}
+		version := meta.Get([]byte("version"))
+		if version != nil && (string(version) != "2" || string(meta.Get([]byte("logical"))) != id.Logical || string(meta.Get([]byte("physical"))) != id.Physical) {
+			return errDestination
+		}
+		name := []byte("database")
+		if version == nil && b.Sequence() > 0 && meta.Get(name) == nil {
+			return errDestination
+		}
+		if stored := meta.Get(name); stored != nil && (string(stored) != id.Legacy || version == nil && b.Sequence() > 0 && !id.Explicit) {
+			return errDestination
 		}
 		if b.Sequence() > uint64(cfg.Capacity) {
 			return errFull
 		}
-		return meta.Put(name, []byte(cfg.Database))
+		for _, item := range [][2]string{{"version", "2"}, {"logical", id.Logical}, {"physical", id.Physical}} {
+			if err := meta.Put([]byte(item[0]), []byte(item[1])); err != nil {
+				return err
+			}
+		}
+		if id.Legacy != "" {
+			return meta.Put(name, []byte(id.Legacy))
+		}
+		return nil
 	})
 	if err != nil {
 		_ = db.Close()
+		if errors.Is(err, errDestination) {
+			return nil, errDestination
+		}
 		return nil, errJournal
 	}
 	if err := syncDirectory(dir); err != nil {
@@ -88,8 +110,8 @@ func (j *journal) add(f audit.Fact) error {
 		b := tx.Bucket([]byte(pendingName))
 		if old := b.Get(key); old != nil {
 			var existing audit.Fact
-			if json.Unmarshal(old, &existing) != nil || !existing.Valid() || !entry(existing, 0, existing.OccurredAt).same(entry(f, 0, f.OccurredAt)) {
-				return errConflict
+			if json.Unmarshal(old, &existing) != nil || !existing.Valid() || !audit.SameFact(existing, f) {
+				return audit.ErrFactConflict
 			}
 			return nil
 		}
@@ -104,7 +126,7 @@ func (j *journal) add(f audit.Fact) error {
 	switch {
 	case errors.Is(err, berrors.ErrMaxSizeReached):
 		return errFull
-	case err != nil && err != errFull && err != errConflict:
+	case err != nil && err != errFull && err != audit.ErrFactConflict:
 		return errJournal
 	default:
 		return err

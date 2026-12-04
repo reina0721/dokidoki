@@ -112,6 +112,7 @@
     "platform.webpolicy",
     "platform.webpolicy.admission",
     "platform.webpolicy.json",
+    "system.auditstore.adapter.mongo.destination",
     "system.auditstore.sink",
     "system.config.source",
     "system.dependency.channels",
