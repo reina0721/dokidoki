@@ -55,6 +55,21 @@ func communitySQL(t *testing.T, db *sql.DB, a communityfacts.Request) (s communi
 		}{{8, "orphan", false}, {9, "second", false}, {10, "second", true}} {
 			exec(`INSERT INTO videos(kvid,uploader_uuid,pending_review,compat_ordinal,doc_json) VALUES(?,?,?,?,json_object('_id',?,'videoId',?,'title',?,'uploadDate',7,'privateSentinel','private'))`, v.key, v.owner, v.pending, v.key, fmt.Sprint("v", v.key), v.key, fmt.Sprint("title", v.key))
 		}
+	case "capacity":
+		tx, err := db.BeginTx(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback()
+		for i := 1; i <= communityfacts.CapacityRows; i++ {
+			value := communityfacts.CapacityValue(i)
+			if _, err = tx.Exec("INSERT INTO block_rules(wire_id,owner_uuid,kind,value,created_ms) VALUES(json_quote(?),'reader','keyword',?,?)", value, value, i); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err = tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
 	case "legacy-groups":
 		exec(`INSERT INTO feed_groups(wire_id,doc_json,members_form) VALUES('9007199254740993','{"feedGroupUuid":"legacy","feedGroupCreatorUuid":"reader","customCover":null,"extra":{"n":9007199254740993}}','missing'),('"limit"','{"feedGroupUuid":"saturated","feedGroupCreatorUuid":"reader"}','array')`)
 		exec(`WITH RECURSIVE n(i) AS(VALUES(0) UNION ALL SELECT i+1 FROM n WHERE i<9999) INSERT INTO feed_group_members(group_row,ordinal,uuid) SELECT g.row_id,i,printf('member-%d',i) FROM feed_groups g,n WHERE g.group_uuid='saturated'`)

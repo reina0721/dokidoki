@@ -116,7 +116,6 @@ func TestSelectedResourceOwnership(t *testing.T) {
 	selected := selectedLeaves(t, root, "serverfull")
 	tree := os.DirFS(root)
 	collections := map[string]ownershipUse{}
-	readers := map[string][]ownershipUse{}
 	configKey := regexp.MustCompile("^[A-Z][A-Z0-9_]+$")
 	shared, missing := videoLoaderOwnership(t, productionSemantics(t, root), readGateInventory(t, root))
 	for _, msg := range missing {
@@ -127,10 +126,6 @@ func TestSelectedResourceOwnership(t *testing.T) {
 		var manifest spi.Manifest
 		if err := manifestfile.Read(filepath.Join(root, owner, "extension.json"), &manifest); err != nil {
 			t.Fatal(err)
-		}
-		var proven map[string][]string
-		if independentProjection(manifest) {
-			proven = projectionReads(t, root, owner)
 		}
 		keys := map[string]bool{}
 		for _, unit := range manifest.Units {
@@ -188,26 +183,8 @@ func TestSelectedResourceOwnership(t *testing.T) {
 					}
 					return true
 				}
-				if names, ok := proven[pos]; ok {
-					for _, resource := range names {
-						use := ownershipUse{owner, file}
-						if !slices.Contains(readers[resource], use) {
-							readers[resource] = append(readers[resource], use)
-						}
-					}
-					return true
-				}
-				// Sequence documents have distinct per-domain keys in the same collection.
-				if name == "sequence-values" {
-					return true
-				}
-				// Collection ownership belongs to the business leaf. Its versioned
-				// export and its writer can be separate selected registration units.
-				resourceOwner := leaf(owner)
-				if previous, found := collections[name]; found && previous.Owner != resourceOwner {
-					t.Error(architectureDiagnostic(pos, name, "use the collection owner's narrow projection or write port; other owner "+previous.Owner+" at "+previous.File))
-				} else {
-					collections[name] = ownershipUse{resourceOwner, file}
+				if conflict := claimPhysicalCollection(collections, name, owner, file); conflict != "" {
+					t.Error(architectureDiagnostic(pos, name, conflict))
 				}
 				return true
 			})
@@ -237,5 +214,4 @@ func TestSelectedResourceOwnership(t *testing.T) {
 		}
 	}
 	writeMatrixEvidence(t, "collection-owners", collections)
-	writeMatrixEvidence(t, "collection-readers", readers)
 }

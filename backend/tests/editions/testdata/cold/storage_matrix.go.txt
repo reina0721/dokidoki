@@ -1,0 +1,496 @@
+package editions_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"maps"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/reina0721/dokidoki/backend/contracts/spi"
+	"github.com/reina0721/dokidoki/backend/extensions/assemble"
+	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
+	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
+)
+
+// The observer lives in the control checkout. Every product operation below
+// runs a binary built from the checkout after removal, including the workers.
+func TestColdStorageDeletionMatrix(t *testing.T) {
+	for _, variant := range []struct{ letter, keep, drop string }{{"A", "sqlite", "mongo"}, {"B", "mongo", "sqlite"}} {
+		t.Run(variant.letter, func(t *testing.T) {
+			prepareColdCaches(t)
+			src := coldStorageCheckout(t)
+			provider := storageSDK(variant.drop)
+			removed := removeEngine(t, src, variant.drop, provider)
+			dropProviderSDK(t, src, provider)
+			saveColdEvidence(t, variant.letter, "removed-paths.txt", []byte(strings.Join(removed, "\n")+"\n"))
+			product := filepath.Join(t.TempDir(), "backend")
+			bins := stageProductFrom(t, variant.keep, src, product)
+			work := filepath.Join(product, ".cache", "go.work")
+			for _, rel := range removed {
+				if _, err := os.Stat(filepath.Join(product, filepath.FromSlash(rel))); !errors.Is(err, fs.ErrNotExist) {
+					t.Fatalf("removed path %s returned: %v", rel, err)
+				}
+			}
+			receipts := map[string]string{}
+			for command, profile := range commands {
+				deps := goCommand(t, product, work, "list", "-mod=readonly", "-deps", "-test", "./cmd/"+command)
+				assertEngineAbsent(t, variant.drop, provider, strings.Fields(deps))
+				requireSelectedEngine(t, bins, command, variant.keep)
+				binary := executable(bins, command)
+				receipts[command] = fileDigest(t, binary)
+				saveColdEvidence(t, variant.letter, command+".deps", []byte(deps))
+				saveColdEvidence(t, variant.letter, command+".deps.json", []byte(goCommand(t, product, work, "list", "-mod=readonly", "-deps", "-json=ImportPath,Module", "./cmd/"+command)))
+				saveColdEvidence(t, variant.letter, command+".metadata", []byte(goCommand(t, product, work, "version", "-m", binary)))
+				profileDir := filepath.Join(product, "extensions", "catalog", profile)
+				log := fmt.Sprintf("profile=%s profile_sha256=%s bindings_sha256=%s executable=%s binary_sha256=%s\n", profile, fileDigest(t, filepath.Join(profileDir, "profile.json")), fileDigest(t, filepath.Join(profileDir, "catalog_gen.go")), command, receipts[command])
+				saveColdEvidence(t, variant.letter, command+".sha256", []byte(log))
+				t.Log(strings.TrimSpace(log))
+			}
+			deps := goCommand(t, product, work, "list", "-mod=readonly", "-deps", "-test", "./tests/editions")
+			assertEngineAbsent(t, variant.drop, provider, strings.Fields(deps))
+			saveColdEvidence(t, variant.letter, "scenario-tests.deps", []byte(deps))
+			for _, prefix := range provider.sdk {
+				dirs, err := filepath.Glob(filepath.Join(os.Getenv("GOMODCACHE"), filepath.FromSlash(prefix)+"*"))
+				if err != nil || len(dirs) > 0 {
+					t.Fatal("cold cache contains an excluded SDK", prefix, dirs, err)
+				}
+			}
+			t.Run("registration-and-mail-ops", func(t *testing.T) { verifyIdentity(t, variant.keep) })
+			t.Run("maintenance", func(t *testing.T) { verifyMaintenance(t, variant.keep) })
+			t.Run("index-worker-and-ops", func(t *testing.T) { coldIndexRecovery(t, variant.keep, bins) })
+			for command, want := range receipts {
+				if fileDigest(t, executable(bins, command)) != want {
+					t.Fatalf("%s changed between build and execution", command)
+				}
+			}
+		})
+	}
+}
+
+func requireSelectedEngine(t *testing.T, bins, command, engine string) {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(bins, command+".deps"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkRequiredPackages(t, engine, command, strings.Fields(string(b)), []string{"extensions/system/" + engine})
+}
+
+func coldStorageCheckout(t *testing.T) string {
+	t.Helper()
+	root := filepath.Join("..", "..")
+	dir := t.TempDir()
+	for _, part := range []string{"kernel", "contracts", "extensions", "cmd", "tools", "tests"} {
+		if err := os.CopyFS(filepath.Join(dir, part), os.DirFS(filepath.Join(root, part))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, part := range []string{"go.mod", "go.sum"} {
+		b, err := testcheckout.ReadFile(filepath.Join(root, part))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(filepath.Join(dir, part), b, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	goCommand(t, dir, "off", "work", "init", ".", "./kernel", "./contracts")
+	for _, sub := range []string{"kernel", "contracts"} {
+		goCommand(t, dir, filepath.Join(dir, "go.work"), "work", "edit", "-replace", module+"/"+sub+"@v0.0.0=./"+sub)
+	}
+	generated, err := filepath.Glob(filepath.Join(dir, "extensions", "catalog", "*", "catalog*_gen.go"))
+	if err != nil || len(generated) < 6 {
+		t.Fatal("missing baseline catalog inventory", generated, err)
+	}
+	for _, file := range generated {
+		if err = os.Remove(file); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func storageSDK(engine string) providerSwap {
+	if engine == "mongo" {
+		return providerSwap{sdk: []string{"go.mongodb.org/mongo-driver", "github.com/xdg-go/scram", "github.com/xdg-go/stringprep", "github.com/youmark/pkcs8"}}
+	}
+	return providerSwap{sdk: []string{"modernc.org/sqlite", "modernc.org/libc", "modernc.org/mathutil", "modernc.org/memory", "github.com/dustin/go-humanize", "github.com/ncruces/go-strftime", "github.com/remyoudompheng/bigfft"}}
+}
+
+func isEnginePath(name, engine string) bool {
+	return moduleUnder(name, "extensions/system/"+engine) || strings.Contains("/"+name+"/", "/adapters/"+engine+"/") || strings.Contains("/"+name+"/", "/internal/store/"+engine+"/")
+}
+
+func removedFixture(name, engine string) bool {
+	if !strings.HasPrefix(name, "tests/") {
+		return false
+	}
+	part := filepath.Base(name)
+	return strings.Contains(part, engine) && (strings.Contains(name, "/testdata/") || strings.HasPrefix(name, "tests/support/")) && part != engine
+}
+
+func importUsesEngine(path, engine string, sdk providerSwap) bool {
+	rel := strings.TrimPrefix(path, module+"/")
+	return vendorSDK(sdk, path) || isEnginePath(rel, engine) || engine == "mongo" && moduleUnder(rel, "tests/support/mongotest")
+}
+
+func removeEngine(t *testing.T, root, engine string, sdk providerSwap) []string {
+	t.Helper()
+	var deleted []string
+	for _, part := range []string{"extensions", "tests"} {
+		err := fs.WalkDir(os.DirFS(root), part, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			remove := false
+			if d.IsDir() {
+				remove = isEnginePath(path, engine) || removedFixture(path, engine) ||
+					engine == "mongo" && (path == "extensions/domains/community/feedmongo" || path == "extensions/integrations/feedmongo")
+			} else if strings.HasPrefix(path, "tests/") && strings.HasSuffix(path, ".go") {
+				file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root, filepath.FromSlash(path)), nil, parser.ImportsOnly)
+				if err != nil {
+					return err
+				}
+				for _, spec := range file.Imports {
+					name, err := strconv.Unquote(spec.Path.Value)
+					if err != nil {
+						return err
+					}
+					if importUsesEngine(name, engine, sdk) {
+						remove = true
+						break
+					}
+				}
+			}
+			if !remove {
+				return nil
+			}
+			deleted = append(deleted, path)
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Contains(deleted, "extensions/system/"+engine) {
+		t.Fatal("host absent before removal", engine)
+	}
+	for _, rel := range deleted {
+		if err := os.RemoveAll(filepath.Join(root, filepath.FromSlash(rel))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	slices.Sort(deleted)
+	return deleted
+}
+
+func assertEngineAbsent(t *testing.T, engine string, sdk providerSwap, deps []string) {
+	t.Helper()
+	if len(deps) == 0 {
+		t.Fatal("empty package closure")
+	}
+	for _, dep := range deps {
+		if importUsesEngine(dep, engine, sdk) {
+			t.Fatalf("%s survived engine deletion", dep)
+		}
+	}
+}
+
+func saveColdEvidence(t *testing.T, branch, name string, data []byte) {
+	t.Helper()
+	if branch == "" || name == "" || !filepath.IsLocal(name) || filepath.Base(name) != name || !filepath.IsLocal(branch) || filepath.Base(branch) != branch {
+		t.Fatal("invalid evidence path", branch, name)
+	}
+	base := os.Getenv("DOKIDOKI_COLD_EVIDENCE")
+	if base == "" {
+		return
+	}
+	dir := filepath.Join(base, "cold-"+branch)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func coldIndexRecovery(t *testing.T, engine, bins string) {
+	t.Helper()
+	v := &videoRelease{edition: engine, server: executable(bins, "server"), ops: executable(bins, "video-index-ops"), worker: executable(bins, "video-index-worker"), db: identityStorage(t, engine), up: videoUpstream(t)}
+	v.env = slices.Concat(v.db.Writer, v.db.Audit, v.up.env(), []string{"AUDIT_DESTINATION_ID=cold-index-recovery", "AUDIT_RETENTION_DAYS=30", "AUDIT_JOURNAL_PATH=" + filepath.Join(testcheckout.PrivateDir(t), "audit.db"), "CORS_ALLOWED_ORIGINS=https://community.example", "ADMISSION_ALLOWED_ORIGINS=https://community.example", "ADMISSION_ENFORCE_ORIGIN=guarded"})
+	v.start(t)
+	v.db.seedVideo(t)
+	const title = "Cold recovery"
+	payload := map[string]any{"title": title, "videoPart": []any{map[string]any{"id": 0, "videoPartTitle": title, "link": "historical-cold-link"}}, "image": "historical-cold-cover", "uploaderId": 1, "duration": 1, "videoCategory": "music", "copyright": "original", "originalAuthor": "Author", "originalLink": "source", "pushToFeed": true, "ensureOriginal": true, "videoTagList": []any{}}
+	id := value[int64](t, v.s.call(t, true, "POST", "/video/upload", payload, "reader")["videoId"])
+	if s := v.db.video("state", id); !s.Live || !s.Pending || s.References != 2 {
+		t.Fatal("missing committed pending submission", s)
+	}
+	v.manualReplay(t, id)
+	// The inventory command enqueues the next generation after replay.
+	v.recover(t, id, false)
+	if s := v.db.video("state", id); !s.Pending || s.Intent != "clean" || s.Dirty || v.up.has(id) {
+		t.Fatal("bad recovery outcome", s)
+	}
+	v.review(t, id, false, true)
+	s := v.db.video("state", id)
+	if s.Pending || !s.Live || s.Generation < 1 || s.Intent != "clean" || !v.up.has(id) {
+		t.Fatal("approval did not reach stock search", s)
+	}
+	t.Logf("durable video=%d live=%t pending=%t intent=%s references=%d generation=%d search_visible=true", id, s.Live, s.Pending, s.Intent, s.References, s.Generation)
+	v.p.Stop()
+}
+
+// Test all required endpoints against each real product profile. Physically
+// removing each engine host also exercises the generated diagnostic executable.
+func TestColdMissingProviders(t *testing.T) {
+	t.Run("D", func(t *testing.T) {
+		prepareColdCaches(t)
+		dir := coldStorageCheckout(t)
+		inventory := coldManifests(t, dir)
+		for _, engine := range []string{"mongo", "sqlite"} {
+			t.Run(engine, func(t *testing.T) {
+				for _, profile := range slices.Sorted(maps.Values(commands)) {
+					p := readColdProfile(t, dir, engine, profile)
+					verifyMissingBindings(t, engine, p, inventory)
+				}
+				// Separate fresh trees ensure the second engine still has a
+				// pristine selected host before the negative mutation.
+				coldDiagnosticExecutables(t, engine, coldStorageCheckout(t))
+			})
+		}
+	})
+}
+
+func coldManifests(t *testing.T, dir string) []spi.Manifest {
+	t.Helper()
+	var ms []spi.Manifest
+	err := fs.WalkDir(os.DirFS(dir), "extensions", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() && (entry.Name() == "internal" || entry.Name() == "testdata" || entry.Name() == "catalog") {
+			return fs.SkipDir
+		}
+		if entry.Name() != "extension.json" {
+			return nil
+		}
+		var info manifestfile.ExtensionFile
+		if err := manifestfile.Read(filepath.Join(dir, filepath.FromSlash(path)), &info); err != nil {
+			return err
+		}
+		ms = append(ms, info.Manifest)
+		return nil
+	})
+	if err != nil || len(ms) == 0 {
+		t.Fatal("missing inventory", err)
+	}
+	return ms
+}
+
+func readColdProfile(t *testing.T, root, engine, profile string) spi.Profile {
+	t.Helper()
+	name := "profile.json"
+	if engine == "sqlite" {
+		name = "relational.profile.json"
+	}
+	var p spi.Profile
+	if err := manifestfile.Read(filepath.Join(root, "extensions", "catalog", profile, name), &p); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func verifyMissingBindings(t *testing.T, engine string, p spi.Profile, ms []spi.Manifest) {
+	t.Helper()
+	base, err := assemble.Resolve(p, ms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Group consumers by provider. One real deletion can break multiple
+	// endpoints; every affected consumer and capability must appear by name.
+	missing := map[string][]string{}
+	for id, d := range base.Units {
+		for _, r := range d.Requires {
+			k := fmt.Sprintf("%s@%d", r.Name, r.Range.Major)
+			if r.Optional && p.Providers[k] == "" {
+				continue
+			}
+			from := base.Providers[id][k]
+			if from == "" {
+				t.Fatalf("valid release has no %s for %s", k, id)
+			}
+			missing[from] = append(missing[from], fmt.Sprintf("consumer %s requires %s ", id, k))
+		}
+		for _, pre := range d.After {
+			missing[pre] = append(missing[pre], fmt.Sprintf("unit %s requires missing predecessor %s", id, pre))
+		}
+		for _, c := range d.Contributes {
+			k := fmt.Sprintf("%s@%d", c.Slot, c.Major)
+			to := base.Hosts[k]
+			missing[to] = append(missing[to], fmt.Sprintf("unit %s orphan contribution %s: no selected receiver", id, k))
+			for _, h := range base.Units[to].Accepts {
+				if h.Slot == c.Slot && h.Major == c.Major && h.Cardinality == "1" {
+					missing[id] = append(missing[id], fmt.Sprintf("unit %s requires exactly one contributor for %s", to, k))
+				}
+			}
+		}
+	}
+	if len(missing) == 0 {
+		t.Fatal("no actual mandatory bindings", engine, p.ID)
+	}
+	witnesses := map[string][]string{}
+	for _, dropped := range slices.Sorted(maps.Keys(missing)) {
+		cut := slices.Clone(ms)
+		for i, m := range cut {
+			if slices.ContainsFunc(m.Units, func(u spi.Declaration) bool { return u.ID == dropped }) {
+				cut[i].Units = slices.DeleteFunc(slices.Clone(m.Units), func(u spi.Declaration) bool { return u.ID == dropped })
+				break
+			}
+		}
+		ioCalls := 0
+		c := assemble.Catalog{Profile: p, Manifests: cut, NewBindings: func(*assemble.Catalog) { ioCalls++ }}
+		plan, err := assemble.Build(t.Context(), c, func(context.Context, []string) (map[string]string, error) {
+			ioCalls++
+			return nil, errors.New("unexpected configuration read")
+		})
+		if err == nil || ioCalls != 0 || len(plan.Units) != 0 {
+			t.Fatalf("missing %s ran setup: io=%d units=%d err=%v", dropped, ioCalls, len(plan.Units), err)
+		}
+		msg := err.Error()
+		if !strings.Contains(msg, fmt.Sprintf("missing selected unit %q", dropped)) {
+			t.Fatal("wrong missing provider", dropped, msg)
+		}
+		for _, endpoint := range missing[dropped] {
+			if !strings.Contains(msg, endpoint) {
+				t.Fatalf("removing %s from %s lost diagnostic %q: %s", dropped, p.ID, endpoint, msg)
+			}
+		}
+		slices.Sort(missing[dropped])
+		witnesses[dropped] = missing[dropped]
+	}
+	raw, err := json.MarshalIndent(witnesses, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	saveColdEvidence(t, "D", engine+"-"+p.ID+"-required.json", raw)
+	t.Logf("%s %s: %d mandatory providers removed individually; no configurations, registrations or lifecycle units executed", engine, p.ID, len(witnesses))
+}
+
+func coldDiagnosticExecutables(t *testing.T, engine, dir string) {
+	t.Helper()
+	host := "system." + engine + ".pool"
+	storage := filepath.Join(dir, "extensions", "system", engine)
+	if _, err := os.Stat(filepath.Join(storage, "extension.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(storage); err != nil {
+		t.Fatal(err)
+	}
+	// The command checks both assembly phase isolation and the absence of the
+	// real network, database and journal owners from its executable closure.
+	work := filepath.Join(dir, "go.work")
+	for _, command := range slices.Sorted(maps.Keys(commands)) {
+		profile := commands[command]
+		p := readColdProfile(t, dir, engine, profile)
+		if !slices.Contains(p.Selected, host) {
+			t.Fatal("representative release never selected host", profile, host)
+		}
+		m, err := json.MarshalIndent(p, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(filepath.Join(dir, "extensions", "catalog", profile, "profile.json"), m, 0600); err != nil {
+			t.Fatal(err)
+		}
+		goCommand(t, dir, work, "run", "-mod=readonly", "./tools/extcatalog", "generate", "-profile", profile)
+		check := exec.CommandContext(t.Context(), "go", "run", "-mod=readonly", "./tools/extcatalog", "check", "-reverse", "-profile", profile)
+		check.Dir = dir
+		check.Env = append(testcheckout.BuildEnv(), "GOWORK="+work)
+		raw, err := check.CombinedOutput()
+		if err == nil || !bytes.Contains(raw, []byte(fmt.Sprintf("missing selected unit %q", host))) || !bytes.Contains(raw, []byte(" requires ")) {
+			t.Fatalf("check accepted missing %s or produced unrelated diagnostic: %s", host, raw)
+		}
+		saveColdEvidence(t, "D", engine+"-"+command+"-check.txt", raw)
+		deps := strings.Fields(goCommand(t, dir, work, "list", "-deps", "./cmd/"+command))
+		for _, d := range deps {
+			for _, owner := range []string{"extensions/system/http", "extensions/system/auditstore", "extensions/system/mongo", "extensions/system/sqlite"} {
+				if moduleUnder(d, module+"/"+owner) {
+					t.Fatalf("diagnostic command %s links I/O owner %s", command, d)
+				}
+			}
+		}
+		bin := executable(t.TempDir(), command)
+		goCommand(t, dir, work, "build", "-mod=readonly", "-trimpath", "-buildvcs=false", "-o", bin, "./cmd/"+command)
+		runRejectedProduct(t, engine, profile, host, bin)
+	}
+}
+
+func runRejectedProduct(t *testing.T, engine, profile, host, bin string) {
+	t.Helper()
+	// A listening TCP canary records any driver connection in its accept queue;
+	// the same occupied endpoint ensures an attempted HTTP bind cannot succeed.
+	guard, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer guard.Close()
+	port := strconv.Itoa(guard.Addr().(*net.TCPAddr).Port)
+	dir := t.TempDir()
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin)
+	cmd.Dir = dir
+	cmd.Env = append(testcheckout.RuntimeEnv(), "SERVER_HOST=127.0.0.1", "SERVER_PORT="+port,
+		"SQLITE_PATH="+filepath.Join(dir, "db.sqlite"), "MONGODB_NAME=missing", "MONGODB_URI=mongodb://"+guard.Addr().String(),
+		"AUDIT_JOURNAL_PATH="+filepath.Join(dir, "audit.db"), "AUDIT_RETENTION_DAYS=30", "AUDIT_READER_USER=reader", "AUDIT_READER_ROLE=reader", "AUDIT_DATABASE=audit")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err = cmd.Run()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 || stdout.Len() != 0 {
+		t.Fatalf("%s invalid diagnostic exit %v", profile, err)
+	}
+	var diag struct {
+		Profile, Phase string
+		Missing        []string `json:"missing_units"`
+	}
+	if err = json.Unmarshal(stderr.Bytes(), &diag); err != nil || diag.Phase != "assemble" || diag.Profile != profile || !slices.Contains(diag.Missing, host) {
+		t.Fatalf("%s: unexpected diagnosis %s", profile, stderr.Bytes())
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Fatalf("diagnostic %s opened files: %v %v", profile, entries, err)
+	}
+	if err := guard.SetDeadline(time.Now().Add(5 * time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := guard.Accept()
+	if conn != nil {
+		conn.Close()
+		t.Fatal("diagnostic contacted storage", profile)
+	}
+	var timeout net.Error
+	if !errors.As(err, &timeout) || !timeout.Timeout() {
+		t.Fatal("cannot verify empty TCP accept queue", err)
+	}
+	saveColdEvidence(t, "D", engine+"-"+profile+"-stderr.json", stderr.Bytes())
+	t.Logf("%s %s missing=%s phase=assemble exit=1 stdout=0 database_files=0 database_connections=0 sha256=%s", engine, profile, host, fileDigest(t, bin))
+}

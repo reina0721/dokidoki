@@ -13,3 +13,5 @@
 两版均要求 A–F 和 F 的 maintenance、audit 子项分别通过。SQLite 匿名测试逐条比对既有冻结路由名及真实 HTTP 响应。完整发行场景为 server、data-maintenance、mail-delivery-ops、video-index-ops、video-index-worker 检查依赖闭包、构建静态程序。SQLite 的结构化依赖检查覆盖 Mongo 驱动、宿主与存储适配包。
 
 每次运行都会打印本次 `.cache/architecture-evidence/ci/run-*/` 目录。可从 `result.json` 查看模式、最终状态及错误，`*.jsonl` 保存包与测试的终态。全仓运行的 `*-packages.json` 包含模块枚举，`<edition>-release.json` 包含五个程序的选集、绑定与二进制散列及依赖包数量。失败步骤另存 `*.log`，包括编译诊断或按包标记的测试输出。物理移除 provider 的冷检验使用独立的 `tools/editiongate` 入口。
+
+`make verify-sqlite` 可独立执行 SQLite 发行门禁。运行 `make verify-providers` 前准备两版所需的固定模块下载、专用 Mongo 副本集、mongod 和 ffmpeg。各删源分支从本机模块下载目录读取已校验的源包，使用独立空 GOCACHE 和 GOMODCACHE 冷编译。程序、编译清单、负例和端到端的测试事件写入本次 .cache/architecture-evidence/cold/run-* 目录。CI 的 verify 作业在原三模块验证后执行两项门禁。

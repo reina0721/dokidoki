@@ -49,19 +49,19 @@ func wireID(id string) (string, error) {
 	}
 	return strings.ToLower(id), nil
 }
-func creation(t api.TagSnapshot) (storedDoc, error) {
+func (s Store) CreateSnapshot(ctx context.Context, t api.TagSnapshot) (int64, error) {
 	id, err := wireID(t.ID)
 	if err != nil || id == "" {
-		return storedDoc{}, errors.New("invalid tag identifier")
+		return 0, errors.New("invalid tag identifier")
 	}
-	d := storedDoc{ID: id, Edited: t.EditDateTime}
+	doc := storedDoc{ID: id, Edited: t.EditDateTime}
 	if t.TagNameList != nil {
-		d.Languages = make([]storedLang, 0, len(t.TagNameList))
+		doc.Languages = make([]storedLang, 0, len(t.TagNameList))
 	}
 	for _, g := range t.TagNameList {
 		id, err := wireID(g.ID)
 		if err != nil || id == "" {
-			return storedDoc{}, errors.New("invalid tag language identifier")
+			return 0, errors.New("invalid tag language identifier")
 		}
 		l := storedLang{ID: id, Lang: g.Lang}
 		if g.TagName != nil {
@@ -70,18 +70,11 @@ func creation(t api.TagSnapshot) (storedDoc, error) {
 		for _, n := range g.TagName {
 			id, err := wireID(n.ID)
 			if err != nil || id == "" {
-				return storedDoc{}, errors.New("invalid tag name identifier")
+				return 0, errors.New("invalid tag name identifier")
 			}
 			l.Names = append(l.Names, storedName{id, n.Name, n.IsDefault, n.IsOriginalTagName})
 		}
-		d.Languages = append(d.Languages, l)
-	}
-	return d, nil
-}
-func (s Store) CreateSnapshot(ctx context.Context, t api.TagSnapshot) (int64, error) {
-	doc, err := creation(t)
-	if err != nil {
-		return 0, err
+		doc.Languages = append(doc.Languages, l)
 	}
 	var next int64
 	err = s.Tx.Within(ctx, func(tx context.Context) error {

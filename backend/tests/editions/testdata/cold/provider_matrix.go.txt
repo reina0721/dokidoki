@@ -28,7 +28,7 @@ var providerSwaps = []providerSwap{
 	{"video", "videoupload", "videogateway", "integrations.video-upload.reserve", "integrations.video-gateway.reserve", []string{"media.resumable-upload"}, nil},
 	{"search", "videosearch", "videosearchhttp", "integrations.video-search.index", "integrations.video-search-http.index", []string{"video-search.candidates", "video-search.projection"}, []string{"github.com/elastic/elastic-transport-go"}},
 	{"secret", "secretreader", "vaultreader", "integrations.secret-reader.read", "integrations.vault-reader.read", []string{"secrets.read"}, []string{"github.com/aws/aws-sdk-go-v2", "github.com/aws/smithy-go"}},
-	{"mail", "maildelivery", "httpmail", "integrations.mail-delivery.send", "integrations.http-mail.send", []string{"mail.delivery"}, []string{"net/smtp"}},
+	{"mail", "maildelivery", "httpmail", "integrations.mail-delivery.send", "integrations.http-mail.send", []string{"mail.delivery"}, []string{"net/smtp", "github.com/wneessen/go-mail"}},
 }
 
 // TestColdProviderReplacementMatrix is the independent five-branch release
@@ -97,13 +97,16 @@ func TestColdProviderReplacementMatrix(t *testing.T) {
 					t.Fatal(err)
 				}
 				editionDigest = sha256.Sum256(b)
+				saveColdEvidence(t, "C-"+swap.name, "profile.json", b)
 			})
 			dir := filepath.Dir(binary)
 			if domainSourceDigest(t, dir) != consumerDigest {
 				t.Fatal("domain consumer source changed during replacement")
 			}
 			work := filepath.Join(dir, "go.work")
-			deps := strings.Fields(goCommand(t, dir, work, "list", "-mod=readonly", "-deps", "-test", "./cmd/server"))
+			rawDeps := goCommand(t, dir, work, "list", "-mod=readonly", "-deps", "-test", "-json=ImportPath,Module", "./cmd/server")
+			saveColdEvidence(t, "C-"+swap.name, "server.deps.json", []byte(rawDeps))
+			deps := releaseDependencies(t, "sqlite", "server", rawDeps)
 			prefix := module + "/extensions/integrations/" + swap.oldDir
 			for _, d := range deps {
 				if moduleUnder(d, prefix) || vendorSDK(swap, d) {
@@ -118,6 +121,7 @@ func TestColdProviderReplacementMatrix(t *testing.T) {
 				checkGatewayReplacement(t, swap.name, binary)
 			case "search":
 				checkSearchReplacement(t, binary)
+				coldReplacementWorker(t, dir, swap)
 			case "secret", "mail":
 				checkSecretMailReplacement(t, swap.name, binary)
 			}
@@ -135,9 +139,65 @@ func TestColdProviderReplacementMatrix(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			saveColdEvidence(t, "C-"+swap.name, "catalog_gen.go", cat)
+			saveColdEvidence(t, "C-"+swap.name, "build.txt", []byte(goCommand(t, dir, work, "version", "-m", binary)))
 			t.Logf("cold replacement %s -> %s: routes=111 consumers=%x profile=%x catalog=%x server=%x", swap.oldUnit, swap.newUnit, consumerDigest, editionDigest, sha256.Sum256(cat), hash.Sum(nil))
 		})
 	}
+}
+func coldReplacementWorker(t *testing.T, dir string, swap providerSwap) {
+	t.Helper()
+	const command = "video-index-worker"
+	const profile = "videoindexworker"
+	work := filepath.Join(dir, "go.work")
+	// buildProductCommand staged server only. Add the real worker entry to that
+	// same checkout after the original provider, SDK and catalogs were removed.
+	for _, part := range []string{filepath.Join("cmd", command), filepath.Join("tests", "support", "testcheckout")} {
+		if err := testcheckout.Copy(filepath.Join(dir, part), filepath.Join("..", "..", part)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	saveColdEvidence(t, "C-search", "worker-profile.json", selectSearchWorker(t, dir))
+	goCommand(t, dir, work, "run", "-mod=readonly", "./tools/extcatalog", "generate", "-profile", profile)
+	goCommand(t, dir, work, "run", "-mod=readonly", "./tools/extcatalog", "check", "-profile", profile, "-reverse")
+	raw := goCommand(t, dir, work, "list", "-mod=readonly", "-deps", "-test", "-json=ImportPath,Module", "./cmd/"+command)
+	deps := releaseDependencies(t, "sqlite", command, raw)
+	checkRequiredPackages(t, "sqlite", command, deps, []string{"extensions/integrations/" + swap.newDir, "extensions/domains/video/videos/adapters/sqlite"})
+	decoder := json.NewDecoder(strings.NewReader(raw))
+	for {
+		var d struct {
+			ImportPath string
+			Module     *struct{ Path string }
+		}
+		err := decoder.Decode(&d)
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if moduleUnder(d.ImportPath, module+"/extensions/integrations/"+swap.oldDir) || vendorSDK(swap, d.ImportPath) || d.Module != nil && vendorSDK(swap, d.Module.Path) {
+			t.Fatalf("replacement worker linked removed provider %s", d.ImportPath)
+		}
+	}
+	saveColdEvidence(t, "C-search", "worker.deps.json", []byte(raw))
+	binary := executable(dir, command)
+	goCommand(t, dir, work, "build", "-mod=readonly", "-trimpath", "-buildvcs=false", "-o", binary, "./cmd/"+command)
+	cat, err := os.ReadFile(filepath.Join(dir, "extensions", "catalog", profile, "catalog_gen.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	saveColdEvidence(t, "C-search", "worker-catalog_gen.go", cat)
+	saveColdEvidence(t, "C-search", "worker-build.txt", []byte(goCommand(t, dir, work, "version", "-m", binary)))
+	receipt := checkSearchWorker(t, binary)
+	result, err := json.MarshalIndent(struct {
+		BinarySHA256 string
+		Recovery     searchWorkerReceipt
+	}{fileDigest(t, binary), receipt}, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	saveColdEvidence(t, "C-search", "worker-recovery.json", result)
 }
 func moduleUnder(path, prefix string) bool {
 	return path == prefix || strings.HasPrefix(path, prefix+"/")

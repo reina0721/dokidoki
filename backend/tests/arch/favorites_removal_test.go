@@ -82,6 +82,7 @@ func checkRemovalProfile(f *archiveFixture, id string, selected []string, favori
 		"domains.greeting.http": true, "domains.profiles.http": true, "domains.accounts.http": true,
 		"domains.history.http": true, "domains.history.adapter.mongo.setup": true, "domains.history.adapter.mongo.filter": true, "domains.history.filter-http": true,
 		"domains.favorites.adapter.mongo.repository": favorites, "domains.tags.projections": false,
+		"domains.videos.adapter.mongo.history-source": true, "domains.videos.adapter.mongo.history-setup": true,
 		"domains.tags.adapter.mongo.block-documents": true, "domains.profiles.adapter.mongo.community-source": true, "domains.profiles.adapter.mongo.community-setup": true,
 		"domains.videos.read-http": false, "domains.videos.management-http": false, "domains.videos.transfers": false,
 		"domains.videos.adapter.mongo.setup": false, "domains.tags.adapter.mongo.setup": false, "domains.comments.adapter.mongo.setup": false, "domains.votes.adapter.mongo.setup": false,
@@ -190,6 +191,27 @@ func serveRemovalProfile(t *testing.T, exe string, db *mongo.Database, favorites
 	}
 }
 
+func favoritesRemovalSelections(selected []string) (thin, without []string) {
+	// The history and block-list repositories own their complete queries.
+	// The block list still uses the tag owner’s narrow document reader.
+	thin = slices.DeleteFunc(slices.Clone(selected), func(id string) bool {
+		switch id {
+		case "domains.tags.adapter.mongo.block-documents", "domains.videos.adapter.mongo.history-source", "domains.videos.adapter.mongo.history-setup":
+			return false
+		case "domains.assets.avatars", "domains.assets.covers", "domains.assets.streams", "domains.avatars.http", "domains.feed.http", "domains.feed.adapter.mongo.read", "domains.feedgroups.http", "domains.stagingsecrets.http":
+			return true
+		}
+		for _, owner := range []string{"domains.videos.", "domains.tags.", "domains.comments.", "domains.danmaku.", "domains.votes.", "integrations.image-upload.", "integrations.video-upload.", "integrations.video-search."} {
+			if strings.HasPrefix(id, owner) {
+				return true
+			}
+		}
+		return false
+	})
+	without = slices.DeleteFunc(slices.Clone(thin), func(id string) bool { return strings.HasPrefix(id, "domains.favorites.") })
+	return thin, without
+}
+
 func TestFavoritesPhysicalRemoval(t *testing.T) {
 	f := platformCheckout(t, "matrix3-favorites")
 	_, db := mongotest.MongoDatabase(t, 0)
@@ -211,23 +233,7 @@ func TestFavoritesPhysicalRemoval(t *testing.T) {
 	if err = json.Unmarshal(data, &full); err != nil {
 		t.Fatal(err)
 	}
-	// The history and block-list repositories own their complete queries.
-	// The block list still uses the tag owner’s narrow document reader.
-	thin := slices.DeleteFunc(slices.Clone(full.Selected), func(id string) bool {
-		switch id {
-		case "domains.tags.adapter.mongo.block-documents", "domains.videos.adapter.mongo.history-source", "domains.videos.adapter.mongo.history-setup":
-			return false
-		case "domains.assets.avatars", "domains.assets.covers", "domains.assets.streams", "domains.avatars.http", "domains.feed.http", "domains.feed.adapter.mongo.read", "domains.feedgroups.http", "domains.stagingsecrets.http":
-			return true
-		}
-		for _, owner := range []string{"domains.videos.", "domains.tags.", "domains.comments.", "domains.danmaku.", "domains.votes.", "integrations.cfimages.", "integrations.cfstream.", "integrations.elasticvideo."} {
-			if strings.HasPrefix(id, owner) {
-				return true
-			}
-		}
-		return false
-	})
-	without := slices.DeleteFunc(slices.Clone(thin), func(id string) bool { return strings.HasPrefix(id, "domains.favorites.") })
+	thin, without := favoritesRemovalSelections(full.Selected)
 	if len(thin)-len(without) != 3 || len(thin) == len(full.Selected) {
 		t.Fatal("missing positive control with favorites routes, repository and setup")
 	}

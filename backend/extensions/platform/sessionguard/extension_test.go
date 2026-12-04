@@ -9,32 +9,27 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/platform/sessionguard/api"
 )
 
-type permission func(context.Context, api.Subject, string) (bool, error)
-
-func (f permission) AllowedPath(ctx context.Context, s api.Subject, path string) (bool, error) {
-	return f(ctx, s, path)
-}
-
-type session func(context.Context, api.Subject, string) (bool, error)
-
-func (f session) ValidSession(ctx context.Context, s api.Subject, token string) (bool, error) {
-	return f(ctx, s, token)
-}
-
 func TestEachDecisionUsesItsSelectedProof(t *testing.T) {
 	want := api.Subject{UUID: "member"}
 	unavailable := errors.New("permission storage unavailable")
 	var calls int
-	p, err := sessionguard.Register(session(func(ctx context.Context, s api.Subject, token string) (bool, error) {
+	sessions, paths := sessionguard.NewSessions(), sessionguard.NewPaths()
+	if err := sessions.AddSession(func(ctx context.Context, s api.Subject, token string) (bool, error) {
 		calls++
 		return ctx == t.Context() && s == want && token == "fixture", nil
-	}), permission(func(ctx context.Context, s api.Subject, path string) (bool, error) {
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := paths.AddPath(func(ctx context.Context, s api.Subject, path string) (bool, error) {
 		calls++
 		if ctx != t.Context() || s != want || path != "/feed/following" {
 			t.Fatal("lost path decision input")
 		}
 		return false, unavailable
-	}))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := sessionguard.BindProofs(sessionguard.ProofInputs{Sessions: sessions, Paths: paths})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +39,7 @@ func TestEachDecisionUsesItsSelectedProof(t *testing.T) {
 	if valid, err := p.ValidSession(t.Context(), want, "fixture"); !valid || err != nil || calls != 2 {
 		t.Fatal("session proof was not delegated")
 	}
-	if _, err = sessionguard.Register(nil, nil); err == nil {
+	if _, err = sessionguard.BindProofs(sessionguard.ProofInputs{}); err == nil {
 		t.Fatal("missing proofs were accepted")
 	}
 }

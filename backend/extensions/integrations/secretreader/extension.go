@@ -19,8 +19,11 @@ func Load(ctx context.Context, s configport.Section) (Config, error) { return cl
 // reader adapts the AWS Secrets Manager GetSecretValue operation.
 type reader struct {
 	bindings secrets.Bindings
-	adapter  client.Client
-	gate     dependency.Gate
+	adapter  interface {
+		Configured() bool
+		GetString(context.Context, string) (string, bool, error)
+	}
+	gate dependency.Gate
 }
 
 func (c reader) Configured() bool { return c.adapter.Configured() }

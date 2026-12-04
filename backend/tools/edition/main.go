@@ -18,7 +18,7 @@ import (
 
 var workloads = []string{"serverfull", "datamaintain", "maildeliveryops", "videoindexops", "videoindexworker", "minimal"}
 
-func run(root, out, edition, replacement, targetOS, targetArch string) error {
+func run(root, out, edition, replacement, operation, targetOS, targetArch string) error {
 	if out == "" || (edition != "mongo" && edition != "sqlite") {
 		return errors.New("use -out NEW_DIRECTORY and -edition mongo or sqlite")
 	}
@@ -48,6 +48,13 @@ func run(root, out, edition, replacement, targetOS, targetArch string) error {
 		var ok bool
 		if swap, ok = choices[replacement]; !ok {
 			return fmt.Errorf("unknown provider replacement %q", replacement)
+		}
+	}
+	var operationPath string
+	if operation != "" {
+		operationPath, err = selection.OperationProfile(abs, edition, operation)
+		if err != nil {
+			return err
 		}
 	}
 	if err = os.Mkdir(dir, 0755); err != nil {
@@ -90,8 +97,15 @@ func run(root, out, edition, replacement, targetOS, targetArch string) error {
 	work := filepath.Join(dir, ".cache", "go.work")
 	for _, profile := range workloads {
 		base := filepath.Join(dir, "extensions", "catalog", profile)
+		source := ""
 		if edition == "sqlite" && profile != "minimal" {
-			b, err := os.ReadFile(filepath.Join(base, "relational.profile.json"))
+			source = filepath.Join(base, "relational.profile.json")
+		}
+		if profile == "datamaintain" && operationPath != "" {
+			source = operationPath
+		}
+		if source != "" {
+			b, err := os.ReadFile(source)
 			if err != nil {
 				return err
 			}
@@ -99,7 +113,7 @@ func run(root, out, edition, replacement, targetOS, targetArch string) error {
 				return err
 			}
 		}
-		if replacement != "" {
+		if replacement != "" && (profile != "datamaintain" || operationPath == "") {
 			file := filepath.Join(base, "profile.json")
 			var p spi.Profile
 			if err = manifestfile.Read(file, &p); err != nil {
@@ -143,6 +157,7 @@ func main() {
 	out := flag.String("out", "", "new isolated backend directory")
 	edition := flag.String("edition", "", "mongo or sqlite")
 	replacement := flag.String("replace", "", "single provider replacement declared by serverfull")
+	operation := flag.String("operation", "", "single-purpose data-maintenance selection (verify-upload)")
 	targetOS := flag.String("goos", runtime.GOOS, "target operating system")
 	targetArch := flag.String("goarch", runtime.GOARCH, "target architecture")
 	flag.Parse()
@@ -150,7 +165,7 @@ func main() {
 		flag.Usage()
 		os.Exit(2)
 	}
-	if err := run(*root, *out, *edition, *replacement, *targetOS, *targetArch); err != nil {
+	if err := run(*root, *out, *edition, *replacement, *operation, *targetOS, *targetArch); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

@@ -5,8 +5,8 @@ import (
 	"github.com/reina0721/dokidoki/backend/tests/observationinputs"
 )
 
-// This suite exercises the legacy dependency-only route projection, while the
-// independently supervised probe test exercises Bind and its recovery worker.
+// The observation fixture controls readiness directly. BindHTTP and its
+// supervised recovery worker are exercised by the independent probe test.
 type FixtureRoutesInputs struct {
 	Routes      transport.Routes
 	Observation *observationinputs.Instance
@@ -17,5 +17,5 @@ func FixtureRoutes(in FixtureRoutesInputs) error {
 	if err := checks.AddProbe(transport.Probe{ID: "fixture", Check: in.Observation.Ready}); err != nil {
 		return err
 	}
-	return RegisterHTTP(in.Routes, checks)
+	return registerRoutes(in.Routes, checks.check)
 }

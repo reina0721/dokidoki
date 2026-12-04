@@ -4,9 +4,9 @@
 
 ## 工作、账本与历史检查点
 
-域用 `NewRepair` 提供 ID、版本、定义摘要、位置验证和一页操作。公开 `Step` 先校验 owner、版本、位置和批限，之后检查计数单调、只读结果和非终止状态的进展。每次读取 1 至 128 条，原生分组修复每个事务最多变动一个计数器。检查点最多保留 16 MiB 的续读键，以兼容历史主键。Mongo 适配只接受含一个 `_id` 的合法 BSON 键，并以字面值继续混合类型的排序。报告只使用汇总计数。[工作契约](../../../../backend/contracts/infra/maintenance/repair.go) · [原生序列适配](../../../../backend/extensions/system/mongomaintenance/internal/migrations/sequence.go)
+域用 `NewRepair` 提供 ID、版本、定义摘要、位置验证和一页操作。公开 `Step` 先校验 owner、版本、位置和批限，之后检查计数单调、只读结果和非终止状态的进展。每次读取 1 至 128 条，原生分组修复每个事务最多变动一个计数器。检查点最多保留 16 MiB 的续读键，以兼容历史主键。Mongo 适配只接受含一个 `_id` 的合法 BSON 键，并以字面值继续混合类型的排序。报告只使用汇总计数。[工作契约](../../../../backend/contracts/infra/maintenance/repair.go) · [原生序列适配](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/system/mongomaintenance/internal/migrations/sequence.go)
 
-命令只依赖所选 `maintenance.repair-runner@1`。对其私有主机包执行 `go list -deps`，结果中 Mongo/SQL 驱动及原生 migrations 包均为零。默认原生运行器沿用 `maintenance-checkpoints` 的 owner、version、digest、fence、leaseUntil、status、stage、cursor、pageAfter 与计数布局，源页和台账推进使用同一事务上下文。并发领取只成功一次，超时旧所有者的计数器插入与失败的台账更新一起回滚。重新领取从已提交的组或混合 BSON 键所在页继续。重复 apply 检查后来恢复的历史记录，保持计数器只增。[台账](../../../../backend/extensions/system/mongomaintenance/internal/migrations/ledger.go) · [竞争与恢复试验](../../../../backend/extensions/system/mongomaintenance/internal/migrations/run_test.go)
+命令只依赖所选 `maintenance.repair-runner@1`。对其私有主机包执行 `go list -deps`，结果中 Mongo/SQL 驱动及原生 migrations 包均为零。默认原生运行器沿用 `maintenance-checkpoints` 的 owner、version、digest、fence、leaseUntil、status、stage、cursor、pageAfter 与计数布局，源页和台账推进使用同一事务上下文。并发领取只成功一次，超时旧所有者的计数器插入与失败的台账更新一起回滚。重新领取从已提交的组或混合 BSON 键所在页继续。重复 apply 检查后来恢复的历史记录，保持计数器只增。[台账](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/system/mongomaintenance/internal/migrations/ledger.go) · [竞争与恢复试验](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/system/mongomaintenance/internal/migrations/run_test.go)
 
 ## 真实验证
 

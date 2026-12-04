@@ -29,7 +29,3 @@ func BindWrites(db Database) (result Writes, err error) { return &store.Feed{DB:
 func BindList(in PageInputs) (result Pages, err error) {
 	return &store.Feed{DB: in.Database, Profiles: in.Profiles}, nil
 }
-func RegisterRead(db Database) (api.Following, api.FeedAuthors, error) {
-	out, err := BindRead(db)
-	return out.Following, out.FeedAuthors, err
-}

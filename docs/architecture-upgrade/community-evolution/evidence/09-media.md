@@ -14,15 +14,15 @@
 
 ## 从签发到引用
 
-已登录用户取得头像文件名和上传 URL 时，测试逐字节检查响应，包括换行。供应商替身在接收签发时先查询本地账本。成功重交同一头像只保留一份业务槽位。另一账号引用同名资产列为归属不符；旧外链正常写入资料，空值恢复默认。供应商断线后保留签发未确认状态。引用随资料事务回滚，不会把尚未提交的业务结果返回给调用方。[头像与资料 HTTP](../../../../backend/tests/compat/asset_lifecycle_test.go) · [签发顺序与取消](../../../../backend/extensions/domains/library/assets/internal/issue/images_test.go) · [账本更新](../../../../backend/extensions/domains/library/assets/internal/mongo/journal_test.go)
+已登录用户取得头像文件名和上传 URL 时，测试逐字节检查响应，包括换行。供应商替身在接收签发时先查询本地账本。成功重交同一头像只保留一份业务槽位。另一账号引用同名资产列为归属不符；旧外链正常写入资料，空值恢复默认。供应商断线后保留签发未确认状态。引用随资料事务回滚，不会把尚未提交的业务结果返回给调用方。[头像与资料 HTTP](../../../../backend/tests/compat/asset_lifecycle_test.go) · [签发顺序与取消](../../../../backend/extensions/domains/library/assets/internal/issue/images_test.go) · [账本更新](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/library/assets/internal/mongo/journal_test.go)
 
-分组和视频封面保留原名称、上传响应及审核行为。视频分段可以沿用旧链接。投稿、审核与删除归档更新本地引用，业务事务失败时引用一起回滚。多槽引用、重复确认、未识别的确认、迟到的成功和迟到的不确定状态都在原生副本集上验过。没有可信完结回执时账本只记录签发及已观察到的业务引用；本次发行只开放盘点，拒绝销毁模式。[分组路由](../../../../backend/extensions/domains/community/feedgroups/internal/acceptance/routes_test.go) · [视频 HTTP](../../../../backend/extensions/domains/video/videos/internal/httpapi/) · [账本行为](../../../../backend/extensions/domains/library/assets/internal/mongo/journal_test.go)
+分组和视频封面保留原名称、上传响应及审核行为。视频分段可以沿用旧链接。投稿、审核与删除归档更新本地引用，业务事务失败时引用一起回滚。多槽引用、重复确认、未识别的确认、迟到的成功和迟到的不确定状态都在原生副本集上验过。没有可信完结回执时账本只记录签发及已观察到的业务引用；本次发行只开放盘点，拒绝销毁模式。[分组路由](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/community/feedgroups/internal/acceptance/routes_test.go) · [视频 HTTP](../../../../backend/extensions/domains/video/videos/internal/httpapi/) · [账本行为](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/library/assets/internal/mongo/journal_test.go)
 
 ## 旧写入与只读盘点
 
 回切试验实际启动既有 Windows 站点，停止为其配置签发服务，用旧资料接口提交一条引用。所用发行源码为 `0a219704514d71846b9415d4fdcc6193db16fa64`，程序 SHA-256 为 `0b09fc5c63a10ea51077796b42331ce4af28a050f46e183888bfdddc78c6e45b`。新维护二进制以 `MONGO_MAINTENANCE_MODE=retention`、`MONGO_MAINTENANCE_REPORT=assets` 连跑两遍，两次均找到旧资料、分组和视频各一项未追踪引用。尝试 `delete` 返回失败，账本与引用表计数保持 2 和 2。既有四项报告按原默认选集输出。[旧站点启动与写回](../../../../backend/tests/compat/asset_rollback_test.go) · [命令黑盒](../../../../backend/tests/compat/asset_lifecycle_test.go) · [原报告字节](../../../../backend/tools/retentionviews/report_wire_test.go)
 
-独立认证试验只为六张集合授予 `find`，即 `media-asset-reservations`、`media-asset-references`、`user-infos`、`feed-groups`、`videos` 和 `removed-videos`。原生授权粒度为集合；命令输出包含分类、数量、最老待核实记录的年龄，测试检查凭据和实际媒体定位符不进入报告。该账号无法查账号表，六张集合都拒绝更新和删除。撤销角色后命令退出失败，原始记录仍在。每个读取批次上限 128；试验扫描资料 132、分组 131、视频 262 个槽，分别发现 2、1、3 个未追踪引用，包括第 129 个资料、分组与视频封面，以及归档分段第 65 和 129 项。零进度、重复页、跳页和循环均使报告失败。[认证与跨页用例](../../../../backend/tools/retentionviews/asset_report_test.go) · [读取协议测试](../../../../backend/extensions/domains/library/assets/internal/mongo/report_test.go)
+独立认证试验只为六张集合授予 `find`，即 `media-asset-reservations`、`media-asset-references`、`user-infos`、`feed-groups`、`videos` 和 `removed-videos`。原生授权粒度为集合；命令输出包含分类、数量、最老待核实记录的年龄，测试检查凭据和实际媒体定位符不进入报告。该账号无法查账号表，六张集合都拒绝更新和删除。撤销角色后命令退出失败，原始记录仍在。每个读取批次上限 128；试验扫描资料 132、分组 131、视频 262 个槽，分别发现 2、1、3 个未追踪引用，包括第 129 个资料、分组与视频封面，以及归档分段第 65 和 129 项。零进度、重复页、跳页和循环均使报告失败。[认证与跨页用例](../../../../backend/tools/retentionviews/asset_report_test.go) · [读取协议测试](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/library/assets/internal/mongo/report_test.go)
 
 ## 控制进程与对象直传
 

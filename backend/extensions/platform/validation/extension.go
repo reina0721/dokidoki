@@ -70,5 +70,4 @@ func (v observed) ValidDTO(dto any, fields ...string) bool {
 	return valid
 }
 
-func NewRules() *Rules                     { return &Rules{} }
-func Register(r *Rules) (Validator, error) { return binding.Bind(r) }
+func NewRules() *Rules { return &Rules{} }

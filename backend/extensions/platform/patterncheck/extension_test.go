@@ -3,7 +3,7 @@ package patterncheck
 import "testing"
 
 func TestSyntaxAndRepetitionRemainIndependent(t *testing.T) {
-	c, err := Register()
+	c, err := Bind(nil)
 	if err != nil {
 		t.Fatal(err)
 	}

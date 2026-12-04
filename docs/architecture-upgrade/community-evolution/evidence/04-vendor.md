@@ -2,9 +2,9 @@
 
 ## 机密读取与既有控制台
 
-站点只用 `secrets.read@1` 读取逻辑资源 `console.staging-backend`。存储端分别返回未绑定、无文本、已找到。站点沿原来的顺序先做路径授权，再检查运行环境与客户端可用性，再检查会话。会话通过后，未绑定映射到缺名字，缺文本、非对象或无效 JSON 映射到解析失败，厂商故障映射到获取失败。取消与上游 deadline 保留原类别。物理标识、区域、凭据和签名只在 AWS 叶使用。公开旧控制台文案仍由站点的 HTTP 边缘投影。[机密读取](../../../../backend/extensions/domains/site/stagingsecrets/internal/read/envs.go) · [AWS 加载与映射](../../../../backend/extensions/integrations/awssecrets/extension.go)
+站点只用 `secrets.read@1` 读取逻辑资源 `console.staging-backend`。存储端分别返回未绑定、无文本、已找到。站点沿原来的顺序先做路径授权，再检查运行环境与客户端可用性，再检查会话。会话通过后，未绑定映射到缺名字，缺文本、非对象或无效 JSON 映射到解析失败，厂商故障映射到获取失败。取消与上游 deadline 保留原类别。物理标识、区域、凭据和签名只在 AWS 叶使用。公开旧控制台文案仍由站点的 HTTP 边缘投影。[机密读取](../../../../backend/extensions/domains/site/stagingsecrets/internal/read/envs.go) · [AWS 加载与映射](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/integrations/awssecrets/extension.go)
 
-完整发行的隔离副本实际移除 AWS 叶、选择 `integrations.textvault.serve` 并重新生成。服务命令的依赖包含独立 vault，未链接 AWS SDK。提供者仅接受自己的配置和上述逻辑资源。在专用副本集随机库中建立角色与会话，通过带 Cookie 的原 GET 路由实测有值、无文本、非法 JSON、上游失败、未绑定五种情形。逐次核对 HTTP 200、Content-Type、无 Set-Cookie、完整响应体和换行。刻意冲突的两份 AWS 资源设置和非法 AWS 预算均未传给替身。原生 AWS 实验调用 SDK、经本地 TLS 接收端重算 SigV4，对旧新签名、轮换窗口、错误签名和错误物理资源共观察 8 次签名尝试、4 次成功。全部使用测试凭据。[独立替换](../../../../backend/tests/arch/secret_replacement_test.go) · [真实 HTTP 断言](../../../../backend/tests/arch/testdata/secret-replacement/tests/secretreplacement/secret_test.go) · [本地签名校验](../../../../backend/extensions/integrations/awssecrets/rotation_test.go)
+完整发行的隔离副本实际移除 AWS 叶、选择 `integrations.textvault.serve` 并重新生成。服务命令的依赖包含独立 vault，未链接 AWS SDK。提供者仅接受自己的配置和上述逻辑资源。在专用副本集随机库中建立角色与会话，通过带 Cookie 的原 GET 路由实测有值、无文本、非法 JSON、上游失败、未绑定五种情形。逐次核对 HTTP 200、Content-Type、无 Set-Cookie、完整响应体和换行。刻意冲突的两份 AWS 资源设置和非法 AWS 预算均未传给替身。原生 AWS 实验调用 SDK、经本地 TLS 接收端重算 SigV4，对旧新签名、轮换窗口、错误签名和错误物理资源共观察 8 次签名尝试、4 次成功。全部使用测试凭据。[独立替换](../../../../backend/tests/arch/secret_replacement_test.go) · [真实 HTTP 断言](../../../../backend/tests/arch/testdata/secret-replacement/tests/secretreplacement/secret_test.go) · [本地签名校验](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/integrations/awssecrets/rotation_test.go)
 
 ## 配置所有者与退出窗口
 

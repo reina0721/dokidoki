@@ -9,7 +9,7 @@
 | 实例所有者 | 为每个实例准备可以跨重启挂回的专用私有目录，并显式填写绝对文件路径 `AUDIT_JOURNAL_PATH`。卷需同时限制操作系统身份的读写权限。容量 `AUDIT_JOURNAL_CAPACITY` 按待投记录条数计算，缺省 10000。多实例分别持有自己的日志文件和文件锁。 |
 | 运维控制面 | 需要在线调级时显式设置数值环回地址 `LOG_CONTROL_LISTEN`、独立监听端的 PEM 证书和私钥 `LOG_CONTROL_SERVER_CERT`、`LOG_CONTROL_SERVER_KEY`，以及只签发给获准操作员的 `LOG_CONTROL_CLIENT_CA`。证书、专用 CA 的授权及私钥托管由部署管理。未配置这四项时不创建调级监听。 |
 
-应用在 Init 中校验读取角色和 TTL 索引，并打开补投文件。启用审计的实例无法完成这些初始化时会报告启动失败。已有业务实例可继续承载请求，待新实例就绪后再滚动切换。审计的六个配置项全空时，该实例不会创建持久审计资源。[配置解析](../../../../backend/extensions/system/auditstore/config.go) · [权限核验](../../../../backend/extensions/system/auditstore/internal/ledger/permissions.go) · [配置样例](../../../../backend/.env.example)
+应用在 Init 中校验读取角色和 TTL 索引，并打开补投文件。启用审计的实例无法完成这些初始化时会报告启动失败。已有业务实例可继续承载请求，待新实例就绪后再滚动切换。审计的六个配置项全空时，该实例不会创建持久审计资源。[配置解析](../../../../backend/extensions/system/auditstore/config.go) · [权限核验](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/system/auditstore/internal/ledger/permissions.go) · [配置样例](../../../../backend/.env.example)
 
 ## 谁产生事实，谁看得见
 
@@ -24,7 +24,7 @@
 
 ## 补投、容量与回切
 
-主库确认的记录以唯一事实 ID 只追加。出现可补投的主库故障时，持久适配器把同一事实同步记入本实例的 bbolt 文件；主库或本地提交确认后才返回持久回执。使用 bbolt 可在同一文件事务内更新记录与计数，并在重启后继续读取。完整发行复用现有 Mongo 驱动，补投文件独立于 Mongo 网络。已采用的 bbolt 版本为 v1.5.0。[落库与唯一键](../../../../backend/extensions/system/auditstore/internal/ledger/mongo.go) · [补投文件](../../../../backend/extensions/system/auditstore/internal/ledger/journal.go) · [bbolt 事务说明](https://pkg.go.dev/go.etcd.io/bbolt@v1.5.0)
+主库确认的记录以唯一事实 ID 只追加。出现可补投的主库故障时，持久适配器把同一事实同步记入本实例的 bbolt 文件；主库或本地提交确认后才返回持久回执。使用 bbolt 可在同一文件事务内更新记录与计数，并在重启后继续读取。完整发行复用现有 Mongo 驱动，补投文件独立于 Mongo 网络。已采用的 bbolt 版本为 v1.5.0。[落库与唯一键](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/system/auditstore/internal/ledger/mongo.go) · [补投文件](../../../../backend/extensions/system/auditstore/internal/ledger/journal.go) · [bbolt 事务说明](https://pkg.go.dev/go.etcd.io/bbolt@v1.5.0)
 
 容量耗尽或两处均不能持久确认时，兼容发行保留原业务结果并产生固定故障告警。此时存在实际审计缺口。查看 `audit.delivery` 的 `queued`、`capacity`、`unconfirmed` 与 `audit.replay` 的结果，核对卷空间、文件权限和主库写权限。重放只在主库确认同 ID 同事实后删除本地项。补投路径限制同时准入的调用数，并由一个宿主写任务等候磁盘确认。已经开始的系统刷盘可能晚于调用预算完成；超期调用按未确认返回，迟到的事实仍可按原 ID 恢复。卷完全失去响应时，运维需处置挂起的系统 I/O 并保留原卷。给同一 ID 发送不同事实会显式失败。强事务适配测试检查同一 Mongo 客户端和同一会话内的原子提交及回滚，`staged` 只表示会话内已写。生产默认采用提交后记录。[重放循环](../../../../backend/extensions/system/auditstore/internal/ledger/replay.go) · [主库事务与独立补投](../../../../backend/extensions/system/auditstore/internal/ledger/store.go)
 

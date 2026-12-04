@@ -33,7 +33,7 @@ func singleDocument(result *mongo.SingleResult) (map[string]any, error) {
 	return row, err
 }
 func (w Writer) save(ctx context.Context, uuid string, uid int64, category, id string, anchor *string, setAnchor bool, now int64) (map[string]any, error) {
-	if _, err := w.contextView(ctx); err != nil {
+	if _, err := w.Boundary.View(ctx); err != nil {
 		return nil, err
 	}
 	match := bson.M{"UUID": uuid, "uid": uid, "category": category, "id": id}
@@ -49,22 +49,4 @@ func (w Writer) save(ctx context.Context, uuid string, uid int64, category, id s
 		return singleDocument(coll.FindOneAndUpdate(ctx, match, bson.M{"$set": fields}, options.FindOneAndUpdate().SetReturnDocument(options.After)))
 	}
 	return row, err
-}
-
-func (w Writer) contextView(ctx context.Context) (transaction.View, error) {
-	if w.Boundary != nil {
-		return w.Boundary.View(ctx)
-	}
-	// Direct native embedders can pass driver sessions without a kernel host.
-	s := mongo.SessionFromContext(ctx)
-	if s == nil {
-		return transaction.Public, nil
-	}
-	if s.Client() != w.Database.Database().Client() {
-		return transaction.Public, mongo.ErrWrongClient
-	}
-	if s.TransactionRunning() {
-		return transaction.Active, nil
-	}
-	return transaction.Private, nil
 }

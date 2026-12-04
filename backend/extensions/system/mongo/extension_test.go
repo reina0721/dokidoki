@@ -134,8 +134,13 @@ func TestPassiveSetupNativeFacetsAndPrimaryProbe(t *testing.T) {
 	cfg := api.Config{URI: uri, Name: "dokidoki_test_" + bson.NewObjectID().Hex(), Timeout: 4 * time.Second}
 	recv := extension.NewSetups()
 	var fixture registration
-	native, tx, err := extension.Register(&fixture, cfg, &fixture, recv)
-	if err != nil || native.Database() != nil || fixture.unit.ID != "system.mongo.pool" || fixture.probe.ID != "mongo.primary" || fixture.probe.Check(t.Context()) == nil {
+	bound, err := extension.RegisterPool(extension.PoolInputs{Units: &fixture, Settings: cfg, Setups: recv})
+	if err != nil {
+		t.Fatal(err)
+	}
+	native, tx := bound.Database, bound.Transactor
+	check, err := extension.RegisterWriteReadiness(native)
+	if err != nil || native.Database() != nil || fixture.unit.ID != "system.mongo.pool" || check == nil || check(t.Context()) == nil {
 		t.Fatal("invalid unstarted binding", err)
 	}
 	if err := tx.Within(t.Context(), func(context.Context) error { t.Fatal("invoked before publication"); return nil }); err == nil {
@@ -186,7 +191,7 @@ func TestPassiveSetupNativeFacetsAndPrimaryProbe(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if err = fixture.probe.Check(t.Context()); err != nil {
+	if err = check(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	coll := api.Documents(db, "samples")

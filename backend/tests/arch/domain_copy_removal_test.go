@@ -7,17 +7,18 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
-	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 )
 
 // The HTTP and mail leaves own frozen wire fragments. Assets has no route or public copy;
@@ -94,7 +95,7 @@ func TestDomainExpressionPhysicalRemoval(t *testing.T) {
 			if name == "greeting" {
 				survivor, route, want = "domains.probes.http", "/healthz", `{"status":"ok"}`
 			}
-			selected := []string{"system.config.source", "system.telemetry.logger", "system.http.accept", survivor}
+			selected := copyRemovalSelection(survivor)
 			writeRemovalProfile(&cut, "copycut", selected)
 			regenerateRemovalProfile(&cut, "copycut")
 			cut.catalog("check", "copycut", 0)
@@ -126,36 +127,27 @@ func TestDomainExpressionPhysicalRemoval(t *testing.T) {
 		}
 	}
 }
+func copyRemovalSelection(survivor string) []string {
+	return []string{"system.config.source", "system.telemetry.logger", "system.http.accept", survivor}
+}
+
 func domainRemovalManifests(t *testing.T, module string) []string {
 	t.Helper()
-	paths, err := filepath.Glob(filepath.Join(module, "extensions/domains/*/*/extension.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var owners []string
-	for _, path := range paths {
-		var manifest spi.Manifest
-		if err := manifestfile.Read(path, &manifest); err != nil {
-			t.Fatalf("%s: %v", path, err)
+	owners := map[string]bool{}
+	for _, u := range readGateInventory(t, module).declarations() {
+		if !strings.HasPrefix(u.owner, "extensions/domains/") {
+			continue
 		}
-		found := false
-		for _, unit := range manifest.Units {
-			for _, capability := range unit.Provides {
-				if capability.Name == "assets.journal" {
-					found = true
-				}
-			}
-			for _, contribution := range unit.Contributes {
-				if contribution.Slot == "transport.http.routes" {
-					found = true
-				}
-			}
-		}
-		if found {
-			owners = append(owners, path)
+		routes := slices.ContainsFunc(u.Contributes, func(c spi.Contribution) bool { return c.Slot == "transport.http.routes" })
+		journal := slices.ContainsFunc(u.Provides, func(c spi.Capability) bool { return c.Name == "assets.journal" })
+		if routes || journal {
+			// The Mongo and SQLite journals each live in their asset owner's
+			// adapter; removal always cuts the whole business leaf.
+			owner, _, _ := strings.Cut(u.owner, "/adapters/")
+			owners[filepath.Join(module, filepath.FromSlash(owner), "extension.json")] = true
 		}
 	}
-	return owners
+	return slices.Sorted(maps.Keys(owners))
 }
 
 func linkedDomain(deps []string, owner string) bool {

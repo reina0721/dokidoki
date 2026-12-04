@@ -1,6 +1,6 @@
 # 批次 15 · 验证码同步投递与 HTTP 兼容
 
-普通邮箱和绑定邮箱 2FA 仍在邮件适配器返回后给出原响应。完整发行在同一 Mongo 事务写入挑战和一张投递记录。后者回答“本进程已得到什么投递结果、同步恢复做到了哪一步”。它仅含不透明代号、类别、时间及处理状态，不带验证码、邮箱、身份、业务用途、邮件正文或旧挑战副本。[同步用例](../../../../backend/extensions/domains/identity/verification/internal/email/send.go) · [预留事务](https://github.com/reina0721/dokidoki/blob/142908c623abd573bf72ae14a5c212aea559058c/backend/extensions/domains/identity/verification/internal/challenge/reserve.go) · [记录结构](../../../../backend/extensions/domains/identity/verification/internal/mongo/statement/ledger.go)
+普通邮箱和绑定邮箱 2FA 仍在邮件适配器返回后给出原响应。完整发行在同一 Mongo 事务写入挑战和一张投递记录。后者回答“本进程已得到什么投递结果、同步恢复做到了哪一步”。它仅含不透明代号、类别、时间及处理状态，不带验证码、邮箱、身份、业务用途、邮件正文或旧挑战副本。[同步用例](../../../../backend/extensions/domains/identity/verification/internal/email/send.go) · [预留事务](https://github.com/reina0721/dokidoki/blob/142908c623abd573bf72ae14a5c212aea559058c/backend/extensions/domains/identity/verification/internal/challenge/reserve.go) · [记录结构](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/identity/verification/internal/mongo/statement/ledger.go)
 
 ## 原协议和装配
 
@@ -10,7 +10,7 @@
 
 ## 单次发送与崩溃窗口
 
-邮件适配器可实现 `SendVerificationResult(context.Context,string,string,string)(string,error)`；选中此方法时只调用一次。原签名替代者返回 nil 即表示已接受，返回 error 则记为未明。适配器报告的未识别结果和错误详情不会成为持久字段。HTTP 继续以原 error 决定成功或补偿。[邮件调用](../../../../backend/extensions/domains/identity/verification/internal/email/delivery.go) · [原 mailer 约定](../../../../backend/extensions/domains/identity/verification/api/mailer.go) · [SMTP 判定](../../../../backend/extensions/integrations/smtp/internal/delivery/send.go)
+邮件适配器可实现 `SendVerificationResult(context.Context,string,string,string)(string,error)`；选中此方法时只调用一次。原签名替代者返回 nil 即表示已接受，返回 error 则记为未明。适配器报告的未识别结果和错误详情不会成为持久字段。HTTP 继续以原 error 决定成功或补偿。[邮件调用](../../../../backend/extensions/domains/identity/verification/internal/email/delivery.go) · [原 mailer 约定](../../../../backend/extensions/domains/identity/verification/api/mailer.go) · [SMTP 判定](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/integrations/smtp/internal/delivery/send.go)
 
 | 收到的确定事实 | 投递记录 | 本次请求的行为 |
 |---|---|---|
@@ -20,9 +20,9 @@
 | DATA 得到接受确认 `accepted` | `accepted / none` | 保留挑战，返回原“成功”。此确认指 SMTP 中继已接受，邮箱最终到达不在本协议的可观察范围内。 |
 | 已交出邮件正文，最终确认丢失 `unknown`；仅旧接口返回 error | `unknown` 加实际恢复结果，保留待核查状态 | 与原 sender 一样尝试一次恢复并返回原错误分支。即使 CAS 已恢复，SMTP 是否接受依旧未明。 |
 
-恢复沿用原独立五秒预算，保留请求关联与脱离客户端取消的行为。原 CAS 检查拥有者、创建毫秒、验证码、未使用及尝试数。可靠写方另加不透明 `deliveryGeneration`。首次挑战命中则删除，已有挑战命中则从内存还原原始 BSON。若稍后的请求已取得新代、挑战已消费或尝试数变动，恢复不会覆写新状态。原始 BSON 仅在本次活进程内保留。[恢复写操作](../../../../backend/extensions/domains/identity/verification/internal/mongo/challenge/restore.go) · [同代与前镜像测试](https://github.com/reina0721/dokidoki/blob/142908c623abd573bf72ae14a5c212aea559058c/backend/extensions/domains/identity/verification/internal/challenge/delivery_test.go) · [取消后原字段字节比对](../../../../backend/extensions/domains/identity/verification/internal/email/compensation_test.go)
+恢复沿用原独立五秒预算，保留请求关联与脱离客户端取消的行为。原 CAS 检查拥有者、创建毫秒、验证码、未使用及尝试数。可靠写方另加不透明 `deliveryGeneration`。首次挑战命中则删除，已有挑战命中则从内存还原原始 BSON。若稍后的请求已取得新代、挑战已消费或尝试数变动，恢复不会覆写新状态。原始 BSON 仅在本次活进程内保留。[恢复写操作](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/identity/verification/internal/mongo/challenge/restore.go) · [同代与前镜像测试](https://github.com/reina0721/dokidoki/blob/142908c623abd573bf72ae14a5c212aea559058c/backend/extensions/domains/identity/verification/internal/challenge/delivery_test.go) · [取消后原字段字节比对](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/identity/verification/internal/email/compensation_test.go)
 
-活进程先完成同步恢复，再以另一个有界预算记录投递和恢复两个事实。成功投递只记接受。若最后这次记录未写成，客户端仍获得既有投递或恢复结果。若进程死在 relay 接受与入账之间、收到拒绝与恢复之间、或恢复完成与入账之间，持久可见状态都可能是 `reserved / pending`。记录本身无法区分这三种情况。运维复核只能依据可验证事实处理待核查条目；没有自动发信、自动重置配额或重建旧验证码的路径。[状态转换](../../../../backend/extensions/domains/identity/verification/internal/mongo/statement/ledger.go) · [运维动作](../../../../backend/extensions/domains/identity/verification/internal/deliveryops/ops.go)
+活进程先完成同步恢复，再以另一个有界预算记录投递和恢复两个事实。成功投递只记接受。若最后这次记录未写成，客户端仍获得既有投递或恢复结果。若进程死在 relay 接受与入账之间、收到拒绝与恢复之间、或恢复完成与入账之间，持久可见状态都可能是 `reserved / pending`。记录本身无法区分这三种情况。运维复核只能依据可验证事实处理待核查条目；没有自动发信、自动重置配额或重建旧验证码的路径。[状态转换](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/identity/verification/internal/mongo/statement/ledger.go) · [运维动作](../../../../backend/extensions/domains/identity/verification/internal/deliveryops/ops.go)
 
 ## 实测覆盖与复跑
 
@@ -36,7 +36,7 @@
 | `TestUnrecognizedSenderStageBecomesUnknown`、`TestSMTPResultUsesSingleAuthenticatedDataExchange` | 非枚举结果只进入 `unknown`。独立 SMTP 专项用本地 STARTTLS/AUTH 中继覆盖 RCPT/DATA 拒绝、最终确认丢失/超期，以及接受后 QUIT 断开，核对每次 DATA 数量和既有 error。 |
 | `TestGeneratedMailLocalePolicy`、`TestTemplateCapabilityUsesOnlyItsInitializedScope` | 已生成的 full 发行注入旧签名邮件适配器，两个实例分别走普通及 2FA，语言、各自有效期和 v1 回切继续按原邮件金样工作。作用域专项逐项比对九语八场景共 72 组主题与 HTML。 |
 
-[HTTP 与真实 Mongo 专项](../../../../backend/extensions/domains/identity/verification/reliable_mail_test.go) · [SMTP 协议专项](../../../../backend/extensions/integrations/smtp/internal/acceptance/result_test.go) · [全发行邮件语言外圈](../../../../backend/tests/arch/mail_locale_test.go) · [72 组原邮件金样](../../../../backend/extensions/domains/identity/verification/extension_test.go)
+[HTTP 与真实 Mongo 专项](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/identity/verification/reliable_mail_test.go) · [SMTP 协议专项](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/integrations/smtp/internal/acceptance/result_test.go) · [全发行邮件语言外圈](../../../../backend/tests/arch/mail_locale_test.go) · [72 组原邮件金样](../../../../backend/extensions/domains/identity/verification/extension_test.go)
 
 从仓库根运行，环境变量 `DOKIDOKI_TEST_MONGODB_URI` 指向专用可写副本集。此次两条命令退出码均为 0，输出在 `backend/.cache/architecture-evidence/foundation-review/15/sync-domain.txt` 和 `sync-wire.txt`。
 

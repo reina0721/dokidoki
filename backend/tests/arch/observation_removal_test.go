@@ -35,7 +35,10 @@ func TestServiceWithoutObservationSDKs(t *testing.T) {
 		}
 	}
 	exe := filepath.Join(f.binDir, exeName("unobserved.test"))
-	f.command("compile service without observation", "go", []string{"test", "-c", "-mod=readonly", "-o", exe, "./cmd/server"}, 0)
-	f.command("start, serve probes and drain without observation", exe, []string{"-test.run", "^TestRunServesProbesAndStopsOnCancel$", "-test.v"}, 0, "DOKIDOKI_TEST_MONGODB_URI="+os.Getenv("DOKIDOKI_TEST_MONGODB_URI"))
+	f.command("compile service without observation", "go", []string{"test", "-c", "-mod=readonly", "-o", exe, "./tests/compat/serverlifecycle"}, 0)
+	result := f.command("start, serve probes and drain without observation", exe, []string{"-test.run", "^TestRunServesProbesAndStopsOnCancel$", "-test.v"}, 0, "DOKIDOKI_TEST_MONGODB_URI="+os.Getenv("DOKIDOKI_TEST_MONGODB_URI"))
+	if !strings.Contains(string(result), "--- PASS: TestRunServesProbesAndStopsOnCancel ") {
+		t.Fatal("missing service lifecycle assertion")
+	}
 	writeMatrixEvidence(t, f.data.Case, f.data.Commands)
 }

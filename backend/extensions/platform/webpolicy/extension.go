@@ -19,9 +19,6 @@ import (
 type Settings = cors.Settings
 
 func Load(ctx context.Context, s config.Section) (Settings, error) { return cors.Load(ctx, s) }
-func Register(cfg Settings, out transport.Layers, log *slog.Logger) error {
-	return BindAdmission(LayerInputs{Settings: cfg, Layers: out, Logger: log})
-}
 
 type LayerInputs struct {
 	Settings      Settings

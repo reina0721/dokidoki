@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import {historicalLinks} from './history.mjs';
 import { parsers } from './dependencies.mjs';
 
 const toolDir = path.dirname(fileURLToPath(import.meta.url));
@@ -40,6 +41,12 @@ const textOf = tokens => tokens.map(token => {
 function readMarkdown(filename) {
   if (documents.has(filename)) return documents.get(filename);
   const source = fs.readFileSync(filename, 'utf8');
+  const result = parseMarkdown(source);
+  documents.set(filename, result);
+  return result;
+}
+
+function parseMarkdown(source) {
   const tokens = md.parse(source, {});
   const slugger = new GithubSlugger();
   const ids = new Set();
@@ -70,18 +77,17 @@ function readMarkdown(filename) {
     if (t.type === 'heading_open') ids.add(slugger.slug(textOf(tokens[i + 1].children || [])));
     visit([t], blockLine);
   }
-  const result = { source, ids, links };
-  documents.set(filename, result);
-  return result;
+  return { source, ids, links };
 }
 
+const verifyHistorical = historicalLinks(root, parseMarkdown);
 const names = git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '*.md']).split('\0').filter(Boolean);
 if (fs.existsSync(path.join(root, 'AGENTS.md'))) names.push('AGENTS.md');
 const files = [...new Set(names)].sort().map(p => path.join(root,p)).filter(p => fs.existsSync(p));
 const treeHash = createHash('sha256');
 const issues = [];
 const localCheckoutTargets = [];
-const totals = { local: 0, withFragment: 0, checkoutOnly: 0, external: 0, markdownHeadings: 0 };
+const totals = { local: 0, withFragment: 0, checkoutOnly: 0, historical: 0, external: 0, markdownHeadings: 0 };
 const rows = [];
 const directoryEntries = new Map();
 const checkoutTarget = f => f === 'AGENTS.md' || f.startsWith('.references/');
@@ -109,8 +115,14 @@ for (const file of files) {
   const { source, links, ids } = readMarkdown(file);
   const from = display(file);
   treeHash.update(from).update('\0').update(source.replaceAll('\r\n', '\n')).update('\0');
-  const row = { source: from, local: 0, withFragment: 0, checkoutOnly: 0, external: 0, markdownHeadings: ids.size };
+  const row = { source: from, local: 0, withFragment: 0, checkoutOnly: 0, historical: 0, external: 0, markdownHeadings: ids.size };
   for (const { target, line } of links) {
+    const historical = verifyHistorical(target);
+    if (historical) {
+      row.historical++;
+      if (historical.reason) issues.push({from,line,...historical});
+      continue;
+    }
     if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(target)) { row.external++; continue; }
     row.local++;
     const hashAt = target.indexOf('#');
@@ -180,7 +192,7 @@ fs.mkdirSync(evidence,{recursive:true});
 const report = {
   schema: 1, gitHead: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
   scope: 'Git-tracked and non-ignored repository Markdown plus local AGENTS when present. Optional reference checkouts are read-only and verified against pinned revisions.',
-  parser: 'markdown-it and github-slugger from the checked-in lockfile; exact path component case. External URLs are counted, not fetched.',
+  parser: 'markdown-it and github-slugger from the checked-in lockfile; exact path component case. Exact repository permalinks are verified against local Git commit trees and blobs. Other external URLs are counted without network access.',
   scopeHash: 'SHA-256 over each sorted UTF-8 relative POSIX path, NUL, UTF-8 text normalized to LF, NUL.',
   scopeSha256: treeHash.digest('hex'), documentCount: rows.length, totals, issues, localCheckoutTargets, rows
 };

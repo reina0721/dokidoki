@@ -21,7 +21,7 @@ func TestExistingWatchDateIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	source := mongoadapters.ForDatabase(db)
-	reader := Writer{Database: source, Docs: source}
+	reader := Writer{Database: source, Docs: source, Boundary: mongotest.SessionView{Database: source.Database()}}
 	today := time.Date(2026, time.June, 15, 12, 0, 0, 0, time.UTC)
 	for _, moment := range []time.Time{today, today.Add(time.Hour)} {
 		if err := reader.RecordWatch(ctx, "viewer", 3, 10, moment); err != nil {

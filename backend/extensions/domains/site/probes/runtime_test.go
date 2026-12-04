@@ -112,7 +112,7 @@ func TestHostReadinessAcrossActualPhases(t *testing.T) {
 					t.Fatal(err)
 				}
 				var us units
-				if err := Bind(&us, Settings{RequireHostReady: strict}, routes, checks, state); err != nil {
+				if err := BindHTTP(HTTPInputs{Units: &us, Settings: Settings{RequireHostReady: strict}, Routes: routes, Checks: checks, Observer: state}); err != nil {
 					t.Fatal(err)
 				}
 				if err := us[0].Init(t.Context(), nil, nil); err == nil {
@@ -214,7 +214,7 @@ func runRoutes(t *testing.T, checks *Checks, strict bool) (recorder, *host.App) 
 	t.Helper()
 	routes := recorder{}
 	var us units
-	if err := Bind(&us, Settings{RequireHostReady: strict}, routes, checks, nil); err != nil {
+	if err := BindHTTP(HTTPInputs{Units: &us, Settings: Settings{RequireHostReady: strict}, Routes: routes, Checks: checks, Observer: nil}); err != nil {
 		t.Fatal(err)
 	}
 	app, err := host.New(host.Plan{Units: us}, host.Options{})

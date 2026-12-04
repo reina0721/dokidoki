@@ -6,12 +6,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	search "github.com/reina0721/dokidoki/backend/contracts/infra/videosearch"
 
-	search "github.com/reina0721/dokidoki/backend/contracts/infra/videosearch"
 	"net/http"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	search "github.com/reina0721/dokidoki/backend/contracts/infra/videosearch"
 )
 
 type Query = search.Query

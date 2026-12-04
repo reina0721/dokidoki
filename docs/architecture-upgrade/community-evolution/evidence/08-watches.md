@@ -1,12 +1,12 @@
 # 批 8 每日观看的持久确认
 
-视频详情内的每日观看按 UUID、UID、视频号和当地日界合并正在重叠的请求。正常 `serverfull` 通过 `HISTORY_WATCH_MODE=coalesce` 接入，空配置采用同一模式。配为 `sync` 并重启宿主可逐次执行原生写入。两种配置沿用相同的 BSON 形状、时间字段与 12 字节稳定标识。独立的浏览历史触碰和显式进度更新仍各执行一次原操作。[选集声明](../../../../backend/extensions/domains/library/history/extension.json) · [原生确认](../../../../backend/extensions/domains/library/history/internal/store/watch.go)
+视频详情内的每日观看按 UUID、UID、视频号和当地日界合并正在重叠的请求。正常 `serverfull` 通过 `HISTORY_WATCH_MODE=coalesce` 接入，空配置采用同一模式。配为 `sync` 并重启宿主可逐次执行原生写入。两种配置沿用相同的 BSON 形状、时间字段与 12 字节稳定标识。独立的浏览历史触碰和显式进度更新仍各执行一次原操作。[选集声明](../../../../backend/extensions/domains/library/history/extension.json) · [原生确认](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/library/history/internal/store/watch.go)
 
 ## 有界工作与回切
 
 16 个宿主管理的分片分别容纳 64 个待处理键、256 个已受理调用者与 64 个等待受理者。每片最多一项持久操作同时进行，超出等待者预算返回可观察的容量错误。共享请求最多保留 256 字节身份值的副本。每个调用者等自己的取消或共享持久结果；所有调用者在派发前取消则不写。首次受理者的观察时间决定创建字段，本地日界按真实 23/24/25 小时计算。两个毫秒边界包含关系沿用历史查询，观察时刻正取零点、超长身份、带原生 session 的调用都进入保留上下文的逐次路径。停机先关闭受理，再排空已受理项目。
 
-共享写请求多数确认，遇到确实可能已提交的错误时按原自然键向主节点做多数读。历史重复使一次结果无法证明多位调用者均已满足时，其余调用者重做自己的原写。未决的首调用若命中多条旧行，也须取得独立重写的肯定响应。明确拒绝保留原错误。原生无序批写试验刻意使索引 1 违反不可变字段约束；其后的索引 2、3 均实际写入，失败项原本就有匹配行。该结果支持保留单键结算，当前发行不需要跨键批写。每个分片立即消费已接请求，没有固定等待计时器。[压力与竞态测试](../../../../backend/extensions/domains/library/history/internal/watch/buffer_test.go) · [真实副本集及强杀](../../../../backend/extensions/domains/library/history/internal/store/confirmed_watch_test.go)
+共享写请求多数确认，遇到确实可能已提交的错误时按原自然键向主节点做多数读。历史重复使一次结果无法证明多位调用者均已满足时，其余调用者重做自己的原写。未决的首调用若命中多条旧行，也须取得独立重写的肯定响应。明确拒绝保留原错误。原生无序批写试验刻意使索引 1 违反不可变字段约束；其后的索引 2、3 均实际写入，失败项原本就有匹配行。该结果支持保留单键结算，当前发行不需要跨键批写。每个分片立即消费已接请求，没有固定等待计时器。[压力与竞态测试](../../../../backend/extensions/domains/library/history/internal/watch/buffer_test.go) · [真实副本集及强杀](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/library/history/internal/store/confirmed_watch_test.go)
 
 三个真实完整 HTTPS 宿主按 `sync → coalesce → sync` 依次重启并指向同一隔离数据库。每日观看历史行逐 BSON 字节不变，三次显式进度 `18 → 4 → 2` 及其后的详情访问分别保持该次进度。另测轮换后的旧令牌无法留下观看或触碰已有进度，换用有效令牌才写入。两个并行写入宿主通过同一自然键重读确认。独立进程分别在尚未发给库、已经持久但未返回、调用者收到成功三个位置被强杀；重启前计数依次为 0、1、1。恢复后逐次写和合并写均留下一个事实。向隔离源码故意注入提前关闭通知的错误后，`TestDispatchedWatchCannotAcknowledgeBeforeWrite` 报告提前确认，恢复后通过。[成品配置与进度测试](../../../../backend/tests/compat/watch_confirmation_test.go)
 

@@ -1,0 +1,206 @@
+{
+  "mongo": {
+    "linux-amd64": {
+      "binaries": {
+        "data-maintenance": {
+          "BindingSHA256": "289c65be861d0e4e27ff724affe9b9c58eb226204082f94bfea87e6bcd90f154",
+          "Bytes": 13057631,
+          "GoVersion": "go1.27.4",
+          "Profile": "datamaintain",
+          "ProfileSHA256": "c674e3f73da842b0fc7a298cbda2b26fdc81ae3458ee66a574a5aab1da12faf5",
+          "SHA256": "363d7cc57e676aa4fdd4ca06124c100e522838fcd6406899cf755cde5512b875",
+          "SourceSHA256": "f47d3f6b9ac59c9656a4283204584391920fb6a66985cb2f29e98f7073bc17de"
+        },
+        "mail-delivery-ops": {
+          "BindingSHA256": "32da99a2388d1c6badca77d0888fd81e699241dd68e085b4cac1ad16ae81b8cb",
+          "Bytes": 11853416,
+          "GoVersion": "go1.27.4",
+          "Profile": "maildeliveryops",
+          "ProfileSHA256": "e24b79841efdd1e81401d6275f70d3493b87f7c3b7d79be63b23444836cd1cdc",
+          "SHA256": "ff94e0e2781651066759c9600e41f287c806fcc7f8d9e70e56921dec23ad9994",
+          "SourceSHA256": "03c06565e6bdd10a6040cddb0a468d78e6ba1f1450b3705c54fcbc1ca5903c1c"
+        },
+        "server": {
+          "BindingSHA256": "1331e5dd521f70465066924b7c1e738c7141db3133a7fdc607ed9bd7757dd0dd",
+          "Bytes": 33455526,
+          "GoVersion": "go1.27.4",
+          "Profile": "serverfull",
+          "ProfileSHA256": "5b5b01a6930cdc9de18d6ddc812cc6eec71fc39056a89aede2e63786a7664811",
+          "SHA256": "06ae5784e2809e549349720d4ad2f0cf9ea527c39a3965eb9e244d66d17775e4",
+          "SourceSHA256": "881a75b4d05c7678df96239f09930f2d1e462919e9e0df0d677ffe0c3a8d58d5"
+        },
+        "video-index-ops": {
+          "BindingSHA256": "258ab47ecb4da537f8e6a7cbf8c9210f0f43eecaa0df5f52967ff28fb3b05478",
+          "Bytes": 11884985,
+          "GoVersion": "go1.27.4",
+          "Profile": "videoindexops",
+          "ProfileSHA256": "2bd33b4c70bc13098f21191b992aff6750e5a1a7bd7ef7df1ec8c5522ec35e03",
+          "SHA256": "bc9cd39070c49d488c6bf16d070c3e4f98c79c6742e6bb8159eb8e9f2da58a58",
+          "SourceSHA256": "009c1212fe7aa07c19910aefbf7697af9ea2d80ece8988288b5ff1cfd4fea040"
+        },
+        "video-index-worker": {
+          "BindingSHA256": "f68bc3dbbc7b0ebf535231925b57c97e507ee208a58424b3214bf0ae2eb1166b",
+          "Bytes": 12573901,
+          "GoVersion": "go1.27.4",
+          "Profile": "videoindexworker",
+          "ProfileSHA256": "9e974d08f3a5ee2fe191f13c1cc25a872c5623af83597bbb1057ab08cc442e5e",
+          "SHA256": "8fb62de423e70af49b5aaecc7308d3e806209ed068d3c4cc9ce66e7514b6b2ec",
+          "SourceSHA256": "0bd555238c6cb78c75e532648219ad309bd00e4edc77064cecfc600af7dc261f"
+        }
+      },
+      "manifest_sha256": "38ba057fd4a3f86ee401027c7a77c0bcafb6bb481adcf2e70525f6898d16b596"
+    },
+    "linux-arm64": {
+      "binaries": {
+        "data-maintenance": {
+          "BindingSHA256": "289c65be861d0e4e27ff724affe9b9c58eb226204082f94bfea87e6bcd90f154",
+          "Bytes": 12088037,
+          "GoVersion": "go1.27.4",
+          "Profile": "datamaintain",
+          "ProfileSHA256": "c674e3f73da842b0fc7a298cbda2b26fdc81ae3458ee66a574a5aab1da12faf5",
+          "SHA256": "3e27b85c08ae8e03d042c6645b76e03990269eb5f31e257e7de0d4525f00a44d",
+          "SourceSHA256": "f47d3f6b9ac59c9656a4283204584391920fb6a66985cb2f29e98f7073bc17de"
+        },
+        "mail-delivery-ops": {
+          "BindingSHA256": "32da99a2388d1c6badca77d0888fd81e699241dd68e085b4cac1ad16ae81b8cb",
+          "Bytes": 10969981,
+          "GoVersion": "go1.27.4",
+          "Profile": "maildeliveryops",
+          "ProfileSHA256": "e24b79841efdd1e81401d6275f70d3493b87f7c3b7d79be63b23444836cd1cdc",
+          "SHA256": "e8f49a4c7f2078a92abc655a565fcfc08e096bd459d33c80210de2c51398a1bf",
+          "SourceSHA256": "03c06565e6bdd10a6040cddb0a468d78e6ba1f1450b3705c54fcbc1ca5903c1c"
+        },
+        "server": {
+          "BindingSHA256": "1331e5dd521f70465066924b7c1e738c7141db3133a7fdc607ed9bd7757dd0dd",
+          "Bytes": 31286829,
+          "GoVersion": "go1.27.4",
+          "Profile": "serverfull",
+          "ProfileSHA256": "5b5b01a6930cdc9de18d6ddc812cc6eec71fc39056a89aede2e63786a7664811",
+          "SHA256": "7ea0ab492fadf6342af69b30db9557bf38395409ff61be465e914b3303215e8e",
+          "SourceSHA256": "881a75b4d05c7678df96239f09930f2d1e462919e9e0df0d677ffe0c3a8d58d5"
+        },
+        "video-index-ops": {
+          "BindingSHA256": "258ab47ecb4da537f8e6a7cbf8c9210f0f43eecaa0df5f52967ff28fb3b05478",
+          "Bytes": 11050623,
+          "GoVersion": "go1.27.4",
+          "Profile": "videoindexops",
+          "ProfileSHA256": "2bd33b4c70bc13098f21191b992aff6750e5a1a7bd7ef7df1ec8c5522ec35e03",
+          "SHA256": "2651809aa434079b9a65977cfea0e2ebbac73d2ed9dba9116122676cfd1ef687",
+          "SourceSHA256": "009c1212fe7aa07c19910aefbf7697af9ea2d80ece8988288b5ff1cfd4fea040"
+        },
+        "video-index-worker": {
+          "BindingSHA256": "f68bc3dbbc7b0ebf535231925b57c97e507ee208a58424b3214bf0ae2eb1166b",
+          "Bytes": 11661651,
+          "GoVersion": "go1.27.4",
+          "Profile": "videoindexworker",
+          "ProfileSHA256": "9e974d08f3a5ee2fe191f13c1cc25a872c5623af83597bbb1057ab08cc442e5e",
+          "SHA256": "f5c839c65149b3b6affbaab720c733d699ca1867a5ec2748595399f2c959dc66",
+          "SourceSHA256": "0bd555238c6cb78c75e532648219ad309bd00e4edc77064cecfc600af7dc261f"
+        }
+      },
+      "manifest_sha256": "7114086f79d7c5a7fc29e25d1e199038fb78623754e051c6d3cc2dc9b1a29f83"
+    }
+  },
+  "sqlite": {
+    "linux-amd64": {
+      "binaries": {
+        "data-maintenance": {
+          "BindingSHA256": "0b0e4606c4510bd2618daf6c74b899a03041985ef06684a4caa959b5ae95653a",
+          "Bytes": 11579316,
+          "GoVersion": "go1.27.4",
+          "Profile": "datamaintain",
+          "ProfileSHA256": "ee9d74bc75148f40bb67004d12275b4905a37afe919860866c8f2736eaf82c76",
+          "SHA256": "78eea45a85d51a396067d9a9baed665384038ddf802a9b874fed4a90e9647bcf",
+          "SourceSHA256": "0a2efd05e005fd193479fb7b694abb1e132e50998097e59e512ee39c24a94db5"
+        },
+        "mail-delivery-ops": {
+          "BindingSHA256": "023f3f0e0474695f2d178ce110cc67d830efccf585e4bced404bee8268dc6749",
+          "Bytes": 10510454,
+          "GoVersion": "go1.27.4",
+          "Profile": "maildeliveryops",
+          "ProfileSHA256": "b9b384e1a40cadf2ea993aef509502bd29996634bb58ba6c8f4903b31d5b200b",
+          "SHA256": "1ffd060f915988a0428d8a0d2c78f42b05923fa871cce6fb767638008770600b",
+          "SourceSHA256": "2286e191e84aaf5cd8c3f684a972f1c55df8883e45a5f9a22102a5dfcba61c94"
+        },
+        "server": {
+          "BindingSHA256": "0f6564396915a7ac2d8424d8328799f6f72bd67bc1c17bbbbce367cc0100b7a0",
+          "Bytes": 33517819,
+          "GoVersion": "go1.27.4",
+          "Profile": "serverfull",
+          "ProfileSHA256": "4a3589f8faf25f16809c526d87379b0db4a0ef9314497bef7debb114d61850ea",
+          "SHA256": "df9c6647d02e5cd1586f91dc097c5a4081c4e4951ed2de034d00b636d44deb08",
+          "SourceSHA256": "f258b9c4c718e4b5db1b32212b02aa04073c73c43835e76f9616508f5756b34d"
+        },
+        "video-index-ops": {
+          "BindingSHA256": "a3b8810d998582e1f41c64ab4718e164dc1a261918b797234d1c6d6b3f8e7ede",
+          "Bytes": 10485556,
+          "GoVersion": "go1.27.4",
+          "Profile": "videoindexops",
+          "ProfileSHA256": "ab9f1d4541bab23f25e412176318e92157276d96a4012bc8fcef3813d8b52ddf",
+          "SHA256": "32b067a1fa47d6693580c21d634c1f9cd8af246f033cfd56056df370c0245c48",
+          "SourceSHA256": "8e1d24ea6859a4a356e4f2d1a09d5fa27e25c7ef74369c46794f6c8a4ee7d890"
+        },
+        "video-index-worker": {
+          "BindingSHA256": "30ca7f9d5aa9bc0b833727ec95d093cf742c058e915ff16dac3b78d28ddd978d",
+          "Bytes": 13332474,
+          "GoVersion": "go1.27.4",
+          "Profile": "videoindexworker",
+          "ProfileSHA256": "b66454a7bf61f5ae8b3437c308032befbeee0db4a70026d677452d3fe69efdce",
+          "SHA256": "a51bad808ff584689e44148a4ab109cbfa599ef7914ebd0cc0a1931f21f73180",
+          "SourceSHA256": "84bd7d5fe2aae7d743422f9aa8959f7e3123601ec1e4c4f88933acc702eb7494"
+        }
+      },
+      "manifest_sha256": "1503e5e20416cddc81658111dba8690835fa9a169a80a8aabe58a35738675ed0"
+    },
+    "linux-arm64": {
+      "binaries": {
+        "data-maintenance": {
+          "BindingSHA256": "0b0e4606c4510bd2618daf6c74b899a03041985ef06684a4caa959b5ae95653a",
+          "Bytes": 10948320,
+          "GoVersion": "go1.27.4",
+          "Profile": "datamaintain",
+          "ProfileSHA256": "ee9d74bc75148f40bb67004d12275b4905a37afe919860866c8f2736eaf82c76",
+          "SHA256": "01c4f06d0c1c568f2c84c1d683f9727bb44946fdedc6b03e91a7262c282278cb",
+          "SourceSHA256": "0a2efd05e005fd193479fb7b694abb1e132e50998097e59e512ee39c24a94db5"
+        },
+        "mail-delivery-ops": {
+          "BindingSHA256": "023f3f0e0474695f2d178ce110cc67d830efccf585e4bced404bee8268dc6749",
+          "Bytes": 10047394,
+          "GoVersion": "go1.27.4",
+          "Profile": "maildeliveryops",
+          "ProfileSHA256": "b9b384e1a40cadf2ea993aef509502bd29996634bb58ba6c8f4903b31d5b200b",
+          "SHA256": "cc56790cc9b159fbb070bc4e184c81178722897736edcb11feeedf721c2a693b",
+          "SourceSHA256": "2286e191e84aaf5cd8c3f684a972f1c55df8883e45a5f9a22102a5dfcba61c94"
+        },
+        "server": {
+          "BindingSHA256": "0f6564396915a7ac2d8424d8328799f6f72bd67bc1c17bbbbce367cc0100b7a0",
+          "Bytes": 31584105,
+          "GoVersion": "go1.27.4",
+          "Profile": "serverfull",
+          "ProfileSHA256": "4a3589f8faf25f16809c526d87379b0db4a0ef9314497bef7debb114d61850ea",
+          "SHA256": "a74a57e3ccfed160b9e8b2170f4e9cfe11597273ef90f63b08bd470454bd9c56",
+          "SourceSHA256": "f258b9c4c718e4b5db1b32212b02aa04073c73c43835e76f9616508f5756b34d"
+        },
+        "video-index-ops": {
+          "BindingSHA256": "a3b8810d998582e1f41c64ab4718e164dc1a261918b797234d1c6d6b3f8e7ede",
+          "Bytes": 9993824,
+          "GoVersion": "go1.27.4",
+          "Profile": "videoindexops",
+          "ProfileSHA256": "ab9f1d4541bab23f25e412176318e92157276d96a4012bc8fcef3813d8b52ddf",
+          "SHA256": "bacc06292968a40020b217855b01455dd9c5487bff8480b2cb3c3e8500c28a7f",
+          "SourceSHA256": "8e1d24ea6859a4a356e4f2d1a09d5fa27e25c7ef74369c46794f6c8a4ee7d890"
+        },
+        "video-index-worker": {
+          "BindingSHA256": "30ca7f9d5aa9bc0b833727ec95d093cf742c058e915ff16dac3b78d28ddd978d",
+          "Bytes": 12593740,
+          "GoVersion": "go1.27.4",
+          "Profile": "videoindexworker",
+          "ProfileSHA256": "b66454a7bf61f5ae8b3437c308032befbeee0db4a70026d677452d3fe69efdce",
+          "SHA256": "373f1fb2c3c975e0fda25e4fa314ab30ca2617483de0a93e42d94b642b1c8136",
+          "SourceSHA256": "84bd7d5fe2aae7d743422f9aa8959f7e3123601ec1e4c4f88933acc702eb7494"
+        }
+      },
+      "manifest_sha256": "cb3b18a7ba1cb51c593f5b5d23a4bbae013550ff124edb7e19a9132f67330be9"
+    }
+  }
+}

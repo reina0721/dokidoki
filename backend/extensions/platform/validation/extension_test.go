@@ -20,7 +20,7 @@ func TestRuleAndDTOInstancesAreIndependent(t *testing.T) {
 		if err := r.AddRule(rule); err != nil {
 			t.Fatal(err)
 		}
-		v, err := Register(r)
+		v, err := Bind(ValidationInputs{Rules: r})
 		if err != nil {
 			t.Fatal(err)
 		}

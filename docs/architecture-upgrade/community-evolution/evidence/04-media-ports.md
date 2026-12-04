@@ -11,7 +11,7 @@
 | `video-search.projection@1` | 审核 HTTP、索引准备单元、videoindexworker 发送具名投影或撤回指定视频 | `elasticvideo.write@1` 退出选集。同步回执、即时纠正和持久修复使用同一语义。Go 嵌入入口 `RegisterManagementHTTP`、`BindManagementHTTP`、`BindManagementSources` 仍交付原先的 Go 类型和值，外部消费金样覆盖。 |
 | `images.avatar`、`images.video-cover`、`images.group-cover` | 头像预上传、视频封面签发、动态分组封面签发 | 三个既有语义键与其消费者继续使用原版本。独立站点实验一次换掉完整图片叶。 |
 
-投影区分未存字段、JSON `null` 与空数组。只有 ES 适配与公开的历史写入桥需要将事实映射为 `kvid`、`videoCategory`、`videoTagList`。CF 与 ES 的新具名入口分别复用原先的 `Bind`、`BindManaged`，使用适配器自己的出站限额、密钥与发现生命周期。具体实现与 Go 嵌入测试见 [CF 绑定](../../../../backend/extensions/integrations/cfstream/extension.go)、[ES 绑定](../../../../backend/extensions/integrations/elasticvideo/access.go)、[历史嵌入](../../../../backend/extensions/domains/video/videos/legacy_search_test.go)。
+投影区分未存字段、JSON `null` 与空数组。只有 ES 适配与公开的历史写入桥需要将事实映射为 `kvid`、`videoCategory`、`videoTagList`。CF 与 ES 的新具名入口分别复用原先的 `Bind`、`BindManaged`，使用适配器自己的出站限额、密钥与发现生命周期。具体实现与 Go 嵌入测试见 [CF 绑定](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/integrations/cfstream/extension.go)、[ES 绑定](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/integrations/elasticvideo/access.go)、[历史嵌入](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/video/videos/legacy_search_test.go)。
 
 ## 独立提供方和故障语义
 

@@ -23,6 +23,9 @@ func (g gate) command(dir string, args ...string) *exec.Cmd {
 	cmd := exec.Command(g.goCmd, args...)
 	cmd.Dir = filepath.Join(g.root, dir)
 	cmd.Env = append(cmd.Environ(), "DOKIDOKI_EDITION_EVIDENCE="+g.evidence, "DOKIDOKI_SCENARIO_EDITION="+g.edition)
+	if g.race {
+		cmd.Env = append(cmd.Env, "CGO_ENABLED=1")
+	}
 	return cmd
 }
 

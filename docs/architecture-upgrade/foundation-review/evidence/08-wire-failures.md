@@ -6,7 +6,7 @@
 |---|---|
 | 登录、注册、改邮箱、改密与找回密码 | 替换证明提供者时，响应继续使用操作自己的前缀和固定验证码文案。TOTP 与邮箱登录各保留原有 `authenticatorType`。证明不成立、存储失败、子调用取消和超时可单独观察，原事务原因及驱动标签仍可向内追溯。[账户投影](../../../../backend/extensions/domains/identity/accounts/internal/http/output.go) · [证明错误链](../../../../backend/extensions/domains/identity/verification/internal/proof/failure.go) |
 | 路径许可、会话、预生产机密 | 许可检查的 403/500 文本、CORS 删除和 Token 失败的 200 正文沿原先执行顺序。机密读取只允许本域定义的公开原因，供应商返回未知错误时取固定失败文案，响应省略 `result.envs`。调用被取消或超时有单独的有限结果。[许可](../../../../backend/extensions/platform/sessionguard/internal/guard/permit.go) · [机密投影](../../../../backend/extensions/domains/site/stagingsecrets/internal/http/response.go) |
-| 分组管理和视频 | 分组批准、更改及删除的终态由存储调用结果决定。管理员操作成功时保留原有 `success:false` 分支。视频对外保持 BSON 的 JSON 形状、可见性、封面签发和 TUS 协议。存储值序列化失败保留为编码错误；媒体协议失败继续原响应。[分组](../../../../backend/extensions/domains/community/feedgroups/internal/review/commands.go) · [视频读投影](../../../../backend/extensions/domains/video/videos/internal/persistence/read_document.go) |
+| 分组管理和视频 | 分组批准、更改及删除的终态由存储调用结果决定。管理员操作成功时保留原有 `success:false` 分支。视频对外保持 BSON 的 JSON 形状、可见性、封面签发和 TUS 协议。存储值序列化失败保留为编码错误；媒体协议失败继续原响应。[分组](../../../../backend/extensions/domains/community/feedgroups/internal/review/commands.go) · [视频读投影](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/video/videos/internal/persistence/read_document.go) |
 | 所有使用内置 JSON 能力的叶 | `platform.webpolicy.json` 额外提供可选 `webpolicy.response-observation@1`。access 在本实例观察启用时持有本次 writer 与请求的临时关联，handler 退出即释放。原 `Write/Encode` 的使用者直接受益。序列化失败是 `encode_error`，实际写失败是 `write_error`。写入已提交时保留原状态及字节。真实 panic 继续使用原有 recovery 契约。[请求关联](../../../../backend/extensions/platform/webpolicy/internal/codec/requests.go) · [写出](../../../../backend/extensions/platform/webpolicy/internal/codec/write.go) |
 
 `contracts/infra/fault` 在确需识别可替换提供者原因的边界复用标准库错误匹配；匹配回调异常时返回未识别。`contracts/transport` 的结果只存于当前请求。优先级保证后来的普通成功不会掩盖降级、技术故障、写出失败或 panic。编码器继续使用 Go 标准库，应用观测只保存有限类别。原来的日志和指标消费者均无需保存异常文本或正文。[错误匹配](../../../../backend/contracts/infra/fault/match.go) · [最终结果](../../../../backend/contracts/transport/operation.go)
@@ -23,4 +23,4 @@
 
 回切优先保留公开错误的安全投影。旧 JSON 提供者仍可与新访问层组合，回切后它只提供原有写出能力。监控面可按发行切回原有类别。没有数据迁移或历史操作重放。
 
-视频封面端点沿用现有身份提供者的布尔裁决。内置账户仓储仅在恰好匹配一条记录且数据库查询成功时返回通过。替代提供者如同时给出矛盾的裁决和技术错误，当前批次记录该错误；统一变更这类替代提供者的准入结果，需要在批次 10 的部署策略中单独评估。[内置裁决](../../../../backend/extensions/domains/identity/accounts/internal/store/session_check.go) · [封面入口](../../../../backend/extensions/domains/video/videos/internal/httpapi/cover_upload.go)
+视频封面端点沿用现有身份提供者的布尔裁决。内置账户仓储仅在恰好匹配一条记录且数据库查询成功时返回通过。替代提供者如同时给出矛盾的裁决和技术错误，当前批次记录该错误；统一变更这类替代提供者的准入结果，需要在批次 10 的部署策略中单独评估。[内置裁决](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/identity/accounts/internal/store/session_check.go) · [封面入口](../../../../backend/extensions/domains/video/videos/internal/httpapi/cover_upload.go)

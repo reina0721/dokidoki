@@ -87,17 +87,34 @@ func pass(input string) string {return input}
 		case *ast.GenDecl:
 			for _, v := range decl.Specs {
 				if sp, ok := v.(*ast.TypeSpec); ok {
-					portDeclaration(all, owner, neutral, filename, sp.Name.Name, info.Defs[sp.Name].Type(), sp, info, flow, false, false)
+					portDeclaration(all, owner, neutral, filename, sp.Name.Name, info.Defs[sp.Name].Type(), sp, info, flow, false)
 				}
 			}
 		case *ast.FuncDecl:
 			fn := directCall(info, decl.Name)
 			pkg, private := neutral, false
 			if fn.Name() == "Raw" {
-				pkg = product + "/" + owner + "/internal/store"
+				pkg = product + "/" + owner + "/internal/store/mongo"
 				private = nativeAdapter(pkg)
 			}
-			portDeclaration(all, owner, pkg, filename, fn.Name(), fn.Type(), decl, info, flow, private, false)
+			portDeclaration(all, owner, pkg, filename, fn.Name(), fn.Type(), decl, info, flow, private)
+		}
+	}
+	// The same typed declaration must not become legal by moving it into
+	// a vendor's root, an unrecognized private path or the wrong provider.
+	for _, d := range f.Decls {
+		fn, ok := d.(*ast.FuncDecl)
+		if !ok || fn.Name.Name != "Raw" {
+			continue
+		}
+		for _, proc := range []string{"integrations/secretreader", "integrations/secretreader/internal/client", "integrations/videosearch/internal/newclient", "domains/site/illustration/adapters/sqlite", "domains/site/illustration/internal/store"} {
+			local := "extensions/" + proc
+			pkg := product + "/" + local
+			issues := portIssues{}
+			portDeclaration(issues, leaf(local), pkg, filename, "Raw", info.Defs[fn.Name].Type(), fn, info, flow, nativeAdapter(pkg))
+			if !issues[portIssue{leaf(local), filename, "Raw", "native signature", "go.mongodb.org/mongo-driver/v2/mongo.Database"}] {
+				t.Fatalf("%s allowed another owner's driver: %v", local, issues)
+			}
 		}
 	}
 	check := func(symbol, rule, part string, want bool) {

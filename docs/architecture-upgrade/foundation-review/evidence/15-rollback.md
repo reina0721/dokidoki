@@ -1,6 +1,6 @@
 # 批次 15 · SMTP 结果未明窗口的实物回切
 
-真实 SMTP 接收端已通过 STARTTLS 与 AUTH 验证并读完一封验证码邮件，尚未发送 DATA 最终 250 时，演练强制关闭正在提供 HTTPS 的 Linux 客体。客户端未收到成功响应。新建的认证副本集中，挑战内容与同一代际的 `reserved/pending` 声明均已提交。随后在同一库使用冻结的 Windows 14、15 两版服务校验两个方向的挑战兼容，并用第 15 批独立运维命令处理未结声明。最终只有一次完整 DATA。[投递事实分类](15-smtp.md) · [持久声明](../../../../backend/extensions/domains/identity/verification/internal/mongo/statement/ledger.go)
+真实 SMTP 接收端已通过 STARTTLS 与 AUTH 验证并读完一封验证码邮件，尚未发送 DATA 最终 250 时，演练强制关闭正在提供 HTTPS 的 Linux 客体。客户端未收到成功响应。新建的认证副本集中，挑战内容与同一代际的 `reserved/pending` 声明均已提交。随后在同一库使用冻结的 Windows 14、15 两版服务校验两个方向的挑战兼容，并用第 15 批独立运维命令处理未结声明。最终只有一次完整 DATA。[投递事实分类](15-smtp.md) · [持久声明](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/identity/verification/internal/mongo/statement/ledger.go)
 
 | 本地实物 | SHA-256 | 实际操作 |
 | --- | --- | --- |

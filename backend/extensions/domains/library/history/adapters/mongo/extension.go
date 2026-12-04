@@ -36,10 +36,6 @@ type SetupSink interface{ AddSetup(Setup) error }
 type CollectionSource = store.CollectionSource
 type Indexes = store.Indexes
 
-func RegisterWatch(database Database, docs CollectionSource) (api.Recorder, error) {
-	return store.Writer{Database: database, Docs: docs}, nil
-}
-
 type SetupInputs struct {
 	Setups  SetupSink
 	Indexes Indexes

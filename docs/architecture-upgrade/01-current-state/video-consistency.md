@@ -1,6 +1,6 @@
 # 视频链路、跨扩展一致性与验收
 
-**上一轮迁移前基线。** 文中“当前”、旧目录和 P0–P6 均以当时快照为准，供回查迁移责任与行为。现行实现见 [审核及即时修复](../../../backend/extensions/domains/video/videos/internal/publication) · [视频持久化](../../../backend/extensions/domains/video/videos/internal/persistence) · [索引适配](../../../backend/extensions/integrations/elasticvideo)。
+**上一轮迁移前基线。** 文中“当前”、旧目录和 P0–P6 均以当时快照为准，供回查迁移责任与行为。现行实现见 [审核及即时修复](../../../backend/extensions/domains/video/videos/internal/publication) · [视频持久化](../../../backend/extensions/domains/video/videos/internal/persistence) · [索引适配](../../../backend/extensions/integrations/videosearch)。
 
 这些约束来自当前 Go 路由、服务、Mongo 仓储与测试。迁移阶段 P5 保留其 HTTP 和持久化行为，P6 再从完整装配入口复验。服务端历史实现、网页/控制台调用与现有 Go 行为有差异时，验收以现有 Go 的可观察行为及已确认的接口规范为准。[文件迁移账本](video-files.md) · [接口规范](../../distill-spec.md) · [固定参考提交](../../../.references/AGENTS.md)
 

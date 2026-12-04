@@ -30,7 +30,7 @@ func (s portIssues) add(owner, file, symbol, rule, detail string) {
 }
 
 func vendorSDK(p string) bool {
-	for _, prefix := range []string{"go.mongodb.org/mongo-driver", "database/sql", "modernc.org/sqlite", "github.com/jackc/pgx", "github.com/go-sql-driver/mysql", "github.com/aws/aws-sdk-go", "github.com/aws/aws-sdk-go-v2", "github.com/cloudflare/cloudflare-go", "github.com/elastic/elastic-transport-go", "github.com/elastic/go-elasticsearch", "github.com/wneessen/go-mail"} {
+	for _, prefix := range []string{"go.mongodb.org/mongo-driver", "database/sql", "modernc.org/sqlite", "github.com/jackc/pgx", "github.com/go-sql-driver/mysql", "github.com/aws/aws-sdk-go", "github.com/aws/aws-sdk-go-v2", "github.com/cloudflare/cloudflare-go", "github.com/elastic/elastic-transport-go", "github.com/elastic/go-elasticsearch", "github.com/wneessen/go-mail", "github.com/aws/smithy-go", "net/smtp"} {
 		if under(p, prefix) {
 			return true
 		}
@@ -167,24 +167,42 @@ func stringConstant(info *types.Info, x ast.Expr) string {
 	return constant.StringVal(v)
 }
 
+// Only the backend's designated registration and private implementation packages
+// own native storage syntax. Each external protocol has an exact private path.
 func nativeAdapter(pkg string) bool {
 	local := strings.TrimPrefix(pkg, product+"/")
-	owner := leaf(local)
 	if adapterRegistration(local) {
+		return path.Base(local) == "mongo" || path.Base(local) == "sqlite"
+	}
+	owner := leaf(local)
+	if owner == "extensions/system/mongo" || owner == "extensions/system/sqlite" {
 		return true
 	}
-	if strings.HasPrefix(owner, "extensions/integrations/") {
-		return !under(strings.TrimPrefix(local, owner+"/"), "api")
-	}
-	for _, p := range []string{"extensions/system/sqlite", "extensions/system/mongo", "extensions/system/maintenance/internal/store/mongo", "extensions/system/maintenance/internal/store/sqlite", "extensions/system/auditstore/internal/store/mongo", "extensions/system/auditstore/internal/store/sqlite"} {
-		if under(local, p) {
+	for _, e := range []string{"mongo", "sqlite"} {
+		if owner != "" && under(local, owner+"/internal/store/"+e) {
 			return true
 		}
 	}
-	_, sub := domainOwner(pkg)
-	for _, dir := range []string{"internal/store", "internal/persistence", "internal/mongo", "internal/sql", "internal/postgres", "internal/sqlite"} {
-		if under(sub, dir) {
-			return true
+	switch local {
+	case "extensions/integrations/imageupload/internal/cloudflare", "extensions/integrations/videoupload/internal/cloudflare", "extensions/integrations/secretreader/internal/client", "extensions/integrations/videosearch/internal/index", "extensions/integrations/videosearch/internal/transport", "extensions/integrations/maildelivery/internal/client", "extensions/integrations/maildelivery/internal/delivery", "extensions/integrations/maildelivery/internal/message":
+		return true
+	}
+	return false
+}
+
+// A native implementation may use only its own engine or vendor SDK.
+func ownsNativeSource(pkg, dep string) bool {
+	local := strings.TrimPrefix(pkg, product+"/")
+	owner := leaf(local)
+	if strings.HasPrefix(owner, "extensions/integrations/") {
+		return rootDependency(product+"/"+owner, dep) == ""
+	}
+	for _, engine := range []string{"mongo", "sqlite"} {
+		if owner == "extensions/system/"+engine || local == owner+"/adapters/"+engine || under(local, owner+"/internal/store/"+engine) {
+			if engine == "mongo" {
+				return under(dep, "go.mongodb.org/mongo-driver")
+			}
+			return under(dep, "database/sql") || under(dep, "modernc.org/sqlite")
 		}
 	}
 	return false
@@ -201,48 +219,6 @@ func neutralScope(pkg string) (string, bool) {
 	return "", false
 }
 
-// The exact manifest function and its named record form the thin connection to
-// a native provider. An HTTP contributor sharing that record still gets checked.
-func nativeRegistrations(g gateInventory, pkg string, info *types.Info, file *ast.File) map[string]bool {
-	owner, sub := domainOwner(pkg)
-	out := map[string]bool{}
-	if owner == "" || sub != "" {
-		return out
-	}
-	for _, u := range g.declarations() {
-		if u.owner != owner {
-			continue
-		}
-		native, route := false, false
-		for _, n := range u.Requires {
-			native = native || strings.HasPrefix(n.Name, "mongo.")
-		}
-		for _, s := range u.Contributes {
-			native = native || s.Slot == "mongo.setup" || strings.HasPrefix(s.Slot, "maintenance.")
-			route = route || s.Slot == "transport.http.routes"
-		}
-		if native && !route {
-			out[u.Register] = true
-		}
-	}
-	for _, decl := range file.Decls {
-		if f, ok := decl.(*ast.FuncDecl); ok && out[f.Name.Name] {
-			obj := directCall(info, f.Name)
-			if obj == nil {
-				continue
-			}
-			for _, tuple := range []*types.Tuple{obj.Signature().Params(), obj.Signature().Results()} {
-				for i := range tuple.Len() {
-					if n, ok := semanticType(tuple.At(i).Type()).(*types.Named); ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == pkg {
-						out[n.Obj().Name()] = true
-					}
-				}
-			}
-		}
-	}
-	return out
-}
-
 func portSymbol(fn *types.Func) string {
 	if receiver := fn.Signature().Recv(); receiver != nil {
 		if n, ok := semanticType(receiver.Type()).(*types.Named); ok {
@@ -252,22 +228,15 @@ func portSymbol(fn *types.Func) string {
 	return fn.Name()
 }
 
-func portDeclaration(issues portIssues, owner, pkg, file, symbol string, typ types.Type, node ast.Node, info *types.Info, flow operatorFlow, native, embedded bool) {
-	signatureEnd := node.End()
-	if fn, ok := node.(*ast.FuncDecl); ok {
-		signatureEnd = fn.Type.End()
-	}
-	if !native {
-		for _, d := range nativeTypes(typ) {
-			if embedded && strings.HasPrefix(d, "go.mongodb.org/mongo-driver/") {
-				continue
-			}
+func portDeclaration(issues portIssues, owner, pkg, file, symbol string, typ types.Type, node ast.Node, info *types.Info, flow operatorFlow, native bool) {
+	for _, d := range nativeTypes(typ) {
+		prefix := d[:strings.LastIndexByte(d, '.')]
+		if !native || !ownsNativeSource(pkg, prefix) {
 			issues.add(owner, file, symbol, "native signature", d)
 		}
 	}
 	_, sub := domainOwner(pkg)
-	adapter := presenterPackage(pkg)
-	vendorOwner := strings.HasPrefix(owner, "extensions/integrations/")
+	integrationRoot := strings.HasPrefix(owner, "extensions/integrations/") && pkg == product+"/"+owner
 	if pkg == product+"/contracts/infra/maintenance" {
 		if s, ok := semanticType(typ).Underlying().(*types.Struct); ok {
 			for i := range s.NumFields() {
@@ -300,7 +269,7 @@ func portDeclaration(issues portIssues, owner, pkg, file, symbol string, typ typ
 			observe(s)
 		}
 	}
-	if (strings.HasPrefix(owner, "contracts/") || sub == "api") && !vendorOwner {
+	if (strings.HasPrefix(owner, "contracts/") || sub == "api" || integrationRoot) && !native {
 		if branded := supplier(symbol); branded != "" {
 			issues.add(owner, file, symbol, "vendor public symbol", branded)
 		}
@@ -308,13 +277,7 @@ func portDeclaration(issues portIssues, owner, pkg, file, symbol string, typ typ
 	ast.Inspect(node, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.Ident:
-			if native {
-				break
-			}
-			if obj := info.Uses[x]; obj != nil && obj.Pkg() != nil && vendorSDK(obj.Pkg().Path()) {
-				if embedded && x.Pos() <= signatureEnd && strings.HasPrefix(obj.Pkg().Path(), "go.mongodb.org/mongo-driver/") {
-					break
-				}
+			if obj := info.Uses[x]; obj != nil && obj.Pkg() != nil && vendorSDK(obj.Pkg().Path()) && (!native || !ownsNativeSource(pkg, obj.Pkg().Path())) {
 				issues.add(owner, file, symbol, "native use", obj.Pkg().Path()+"."+obj.Name())
 			}
 		case *ast.KeyValueExpr:
@@ -326,12 +289,17 @@ func portDeclaration(issues portIssues, owner, pkg, file, symbol string, typ typ
 				issues.add(owner, file, symbol, "database field expression", "$ + field")
 			}
 		case *ast.BasicLit:
-			if native || adapter || vendorOwner || x.Kind != token.STRING {
+			if native || x.Kind != token.STRING {
 				return true
 			}
 			v := stringConstant(info, x)
 			if sqlStatement(v) {
 				issues.add(owner, file, symbol, "SQL statement", strings.Fields(strings.ToUpper(v))[0])
+			}
+			// Exact historical dependency-policy aliases used by their selected
+			// loaders. Other code and any new vendor-valued literal are rejected.
+			if symbol == "Load" && (file == "extensions/integrations/imageupload/extension.go" && v == "DEPENDENCY_CFIMAGES_POLICY" || file == "extensions/integrations/videoupload/extension.go" && v == "DEPENDENCY_CFSTREAM_POLICY") || symbol == "LoadAccess" && file == "extensions/integrations/videosearch/extension.go" && v == "DEPENDENCY_ELASTICVIDEO_POLICY" {
+				return true
 			}
 			tag := supplier(v)
 			// The historic scraper protocol has a bounded, private vocabulary.
@@ -366,8 +334,6 @@ func scanNeutralPorts(t *testing.T, root string, g gateInventory) portIssues {
 	files := token.NewFileSet()
 	imp := archiveImports(pkgs, files)
 	issues := portIssues{}
-	abi := embeddedSignatures(t, root)
-	var independent []string
 	for _, p := range pkgs {
 		owner, ok := neutralScope(p.ImportPath)
 		if !ok || !under(p.ImportPath, product) {
@@ -387,21 +353,13 @@ func scanNeutralPorts(t *testing.T, root string, g gateInventory) portIssues {
 			t.Fatal(err)
 		}
 		flow := packageOperatorFlow(input, info)
-		valid := map[string]bool{}
-		for _, f := range input {
-			maps.Copy(valid, nativeRegistrations(g, p.ImportPath, info, f))
-		}
-		embedded := embeddingTypes(g, p.ImportPath, info, input, valid, abi[p.ImportPath])
-		if len(embedded) > 0 {
-			independent = append(independent, p.ImportPath)
-		}
 		for _, f := range input {
 			rel := path.Join(strings.TrimPrefix(p.ImportPath, product+"/"), filepath.Base(files.Position(f.Pos()).Filename))
 			for _, d := range f.Decls {
 				switch decl := d.(type) {
 				case *ast.FuncDecl:
 					fn := directCall(info, decl.Name)
-					portDeclaration(issues, owner, p.ImportPath, rel, portSymbol(fn), fn.Type(), decl, info, flow, nativeAdapter(p.ImportPath) || valid[fn.Name()], embedded[fn.Name()] && nativeEmbeddingFile(f))
+					portDeclaration(issues, owner, p.ImportPath, rel, portSymbol(fn), fn.Type(), decl, info, flow, nativeAdapter(p.ImportPath))
 				case *ast.GenDecl:
 					if decl.Tok == token.IMPORT {
 						continue
@@ -410,11 +368,11 @@ func scanNeutralPorts(t *testing.T, root string, g gateInventory) portIssues {
 						switch x := sp.(type) {
 						case *ast.TypeSpec:
 							obj := info.Defs[x.Name]
-							portDeclaration(issues, owner, p.ImportPath, rel, x.Name.Name, obj.Type(), x.Type, info, flow, nativeAdapter(p.ImportPath) || valid[x.Name.Name], embedded[x.Name.Name] && nativeEmbeddingFile(f))
+							portDeclaration(issues, owner, p.ImportPath, rel, x.Name.Name, obj.Type(), x.Type, info, flow, nativeAdapter(p.ImportPath))
 						case *ast.ValueSpec:
 							for _, id := range x.Names {
 								if id.Name != "_" {
-									portDeclaration(issues, owner, p.ImportPath, rel, id.Name, info.Defs[id].Type(), x, info, flow, nativeAdapter(p.ImportPath), false)
+									portDeclaration(issues, owner, p.ImportPath, rel, id.Name, info.Defs[id].Type(), x, info, flow, nativeAdapter(p.ImportPath))
 								}
 							}
 						}
@@ -423,6 +381,5 @@ func scanNeutralPorts(t *testing.T, root string, g gateInventory) portIssues {
 			}
 		}
 	}
-	checkEmbeddingClosures(t, root, independent)
 	return issues
 }

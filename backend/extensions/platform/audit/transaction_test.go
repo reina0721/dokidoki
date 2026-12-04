@@ -16,7 +16,7 @@ func TestPreservesAlreadyReportedTransactionFailure(t *testing.T) {
 	provider := sinkFunc(func(context.Context, port.Fact) error {
 		return errors.Join(port.ErrUnconfirmed, transaction.ErrCommitUnknown, errors.New("fixture-private-reason"))
 	})
-	rec, err := Register(provider, slog.New(slog.NewTextHandler(&logs, nil)))
+	rec, err := BindClock(RecorderInputs{Sink: provider, Logger: slog.New(slog.NewTextHandler(&logs, nil))})
 	if err != nil {
 		t.Fatal(err)
 	}

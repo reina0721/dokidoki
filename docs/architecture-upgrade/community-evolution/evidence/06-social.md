@@ -15,7 +15,7 @@
 
 ## 真实 HTTP、替换和反例
 
-评论的会话测试覆盖匿名、合法、首次拒绝、二检报错和二检无法确认。两个评论测试均接当前选中的内容策略和评论页提供者。固定数据上，深页返回 8 行且总数 224，当前认证页 3 次读、零 `$lookup` 扫表；浅页返回 8 行且总数 256，匿名页 2 次读。两者均无额外游标续取。认证旧索引对照仍能观测到 16 次关联扫表。[会话回归](../../../../backend/extensions/domains/video/comments/visibility_session_test.go) · [读计划](../../../../backend/extensions/domains/video/comments/internal/persistence/read_capacity_test.go)
+评论的会话测试覆盖匿名、合法、首次拒绝、二检报错和二检无法确认。两个评论测试均接当前选中的内容策略和评论页提供者。固定数据上，深页返回 8 行且总数 224，当前认证页 3 次读、零 `$lookup` 扫表；浅页返回 8 行且总数 256，匿名页 2 次读。两者均无额外游标续取。认证旧索引对照仍能观测到 16 次关联扫表。[会话回归](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/video/comments/visibility_session_test.go) · [读计划](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/video/comments/internal/persistence/read_capacity_test.go)
 
 独立试验 `87b59c4` 从源码中删除六个私有原生仓储与系统 Mongo 叶，先生成缺少替代提供者的产品。严格检查失败，运行时在配置回调及任何绑定工厂前返回六项具体缺失能力。补入文件仓储后重新生成并冷编译可运行产品，检查依赖清单和二进制中的驱动及删除包标识。六个真实回环 HTTP 请求都通过状态、Cookie、正文和末尾换行的对照；五种查询从文件读取，投票落入临时文件后再打开核对第 19 位投票人。独立版本保留 9007199254740993、缺字段、显式 null 和空数组。该候选的物理试验用时 44.845 秒。[可重跑的删除试验](../../../../backend/tests/arch/social_repository_replacement_test.go) · [替代仓储](../../../../backend/tests/arch/testdata/social-repositories/extensions/platform/socialfixture/extension.go)
 

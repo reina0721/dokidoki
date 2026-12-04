@@ -5,5 +5,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/validationfixture/extensions/system/testports"
 )
 
-func NewRules() *native.Rules                               { return native.NewRules() }
-func Register(r *native.Rules) (testports.Validator, error) { return native.Register(r) }
+func NewRules() *native.Rules { return native.NewRules() }
+func Register(r *native.Rules) (testports.Validator, error) {
+	return native.Bind(native.ValidationInputs{Rules: r})
+}

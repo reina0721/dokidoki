@@ -17,11 +17,13 @@ func TestRegisteredLoggersAreIndependent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := Register(lvl)
+	aPorts, err := BindManaged(LoggerInputs{Units: &unitSink{}, Level: lvl})
+	a := aPorts.Logger
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := Register(slog.LevelDebug)
+	bPorts, err := BindManaged(LoggerInputs{Units: &unitSink{}, Level: slog.LevelDebug})
+	b := bPorts.Logger
 	if err != nil {
 		t.Fatal(err)
 	}

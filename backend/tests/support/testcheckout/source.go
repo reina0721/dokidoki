@@ -72,7 +72,7 @@ func Walk(root string, visit func(string, fs.DirEntry) error) error {
 			return nil
 		}
 		switch d.Name() {
-		case "go.mod", "go.sum", "extension.json", "profile.json", "relational.profile.json", "provider-replacements.json":
+		case "go.mod", "go.sum", "extension.json", "profile.json", "relational.profile.json", "provider-replacements.json", "verify-upload.mongo.profile.json", "verify-upload.sqlite.profile.json":
 		default:
 			if !strings.HasSuffix(name, ".go") && !embedded(name) {
 				return nil

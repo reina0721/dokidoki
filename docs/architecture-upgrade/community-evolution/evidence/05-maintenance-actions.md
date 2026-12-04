@@ -2,9 +2,9 @@
 
 ## 四个保留期报告
 
-`datamaintain` 接收 accounts、comments、verification、videos 四个 `maintenance.retention@1` 动作。命令选择所有者，并向每个选中动作传入同一个 `asOf` 和调用方 context。动作返回分组、分类和数量。视图名、过期条件和聚合表达式归各领域私有 Mongo 适配器。读取器只在已安装、可见的视图上执行只读聚合。若后一个动作失败，命令丢弃前一个动作的结果，输出原有失败类别。[动作契约](../../../../backend/contracts/infra/maintenance/retention.go) · [命令与失败边界测试](../../../../backend/extensions/system/mongomaintenance/internal/maintenance/retention_test.go)
+`datamaintain` 接收 accounts、comments、verification、videos 四个 `maintenance.retention@1` 动作。命令选择所有者，并向每个选中动作传入同一个 `asOf` 和调用方 context。动作返回分组、分类和数量。视图名、过期条件和聚合表达式归各领域私有 Mongo 适配器。读取器只在已安装、可见的视图上执行只读聚合。若后一个动作失败，命令丢弃前一个动作的结果，输出原有失败类别。[动作契约](../../../../backend/contracts/infra/maintenance/retention.go) · [命令与失败边界测试](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/system/mongomaintenance/internal/maintenance/retention_test.go)
 
-`MONGO_MAINTENANCE_MODE`、`MONGO_MAINTENANCE_REPAIR`、`MONGO_MAINTENANCE_REPORT` 归命令。verification 只读取两类验证码的 TTL。宿主把字段错误绑定到签发配置段的所有者和已声明字段。选择 verification 时，无效 TTL 在启动资源前返回，标准输出为空，错误指出旧字段且不显原值。选择 accounts 或 inspect 时，相同无效 TTL 对完整输出没有影响。旧命令和新命令都通过这些路径。[配置选择](../../../../backend/extensions/domains/identity/verification/retention.go) · [配置段边界](../../../../backend/extensions/assemble/plan_test.go)
+`MONGO_MAINTENANCE_MODE`、`MONGO_MAINTENANCE_REPAIR`、`MONGO_MAINTENANCE_REPORT` 归命令。verification 只读取两类验证码的 TTL。宿主把字段错误绑定到签发配置段的所有者和已声明字段。选择 verification 时，无效 TTL 在启动资源前返回，标准输出为空，错误指出旧字段且不显原值。选择 accounts 或 inspect 时，相同无效 TTL 对完整输出没有影响。旧命令和新命令都通过这些路径。[配置选择](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/identity/verification/retention.go) · [配置段边界](../../../../backend/extensions/assemble/plan_test.go)
 
 在独立带认证的副本集上，用 `e2b9f05` 构建的旧 `data-maintenance` 生成以下基准。每行包含一个完整实体及末尾换行。保留期先解析实际 RFC3339Nano 时间，只把 `asOf` 的值替换成固定占位文本，其他字节原样计算 SHA-256。inspect 使用原始字节。新旧各自构建的命令均由子进程接收相同的投影、角色和输入。测试断言旧 49 个检查 ID 的数量和次序。[独立字节测试](../../../../backend/tools/retentionviews/report_wire_test.go)
 
@@ -21,7 +21,7 @@
 
 ## 十二个索引检查动作
 
-在保留期提交 `ed5945a` 上，真实 `datamaintain` 发布选择十二个 `maintenance.inspect@1` 动作。原 49 个检查 ID 分属 accounts 5、blocking 3、comments 5、favorites 2、history 6、invitations 1、profiles 5、rbac 4、tags 2、verification 7、videos 3、votes 6。每个动作在本所有者内按集合合并元数据读取与字段类型统计。只有各自的私有原生代码与 Mongo 读取器交换有序键、唯一性、历史定义和字段清单。命令接收带数量、分类、维度和表示类型的事实，按旧四字段顺序排序并写出旧 JSON。任一动作失败时丢弃前面已收集的行。[版本化检查契约](../../../../backend/contracts/infra/maintenance/index.go) · [命令投影](../../../../backend/extensions/system/mongomaintenance/internal/maintenance/inspection.go) · [history 的私有计划](../../../../backend/extensions/domains/library/history/internal/mongo/maintenance/inspect.go)
+在保留期提交 `ed5945a` 上，真实 `datamaintain` 发布选择十二个 `maintenance.inspect@1` 动作。原 49 个检查 ID 分属 accounts 5、blocking 3、comments 5、favorites 2、history 6、invitations 1、profiles 5、rbac 4、tags 2、verification 7、videos 3、votes 6。每个动作在本所有者内按集合合并元数据读取与字段类型统计。只有各自的私有原生代码与 Mongo 读取器交换有序键、唯一性、历史定义和字段清单。命令接收带数量、分类、维度和表示类型的事实，按旧四字段顺序排序并写出旧 JSON。任一动作失败时丢弃前面已收集的行。[版本化检查契约](../../../../backend/contracts/infra/maintenance/index.go) · [命令投影](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/system/mongomaintenance/internal/maintenance/inspection.go) · [history 的私有计划](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/library/history/internal/mongo/maintenance/inspect.go)
 
 带认证的真实副本集用 `read` 角色运行 history 动作，核对历史稀有索引、缺失与混合 BSON 类型、完整唯一约束、缺失定义和数据数量。插入行和建索引都得到 Mongo 权限码 13。撤离授权库后，动作返回固定拒绝原因与空结果。前后比对原索引和行数一致。另测嵌套数组重复、缺视图、视图同名普通集合、旧 CLI inspect/plan/apply/verify 的数据库工作边界。生产二进制输出上述六个独立固定实体，轮转与字节检查共 6.245 秒，真实 CLI 独立验收共 3.844 秒。六发行 generate/check 全部通过。跨源导入、资源所有权与原生债务守卫通过，原生债务从 469 降至 468，未登记项为零。[授权角色与历史数据](../../../../backend/extensions/system/mongo/internal/diagnostics/access_test.go) · [多值字段](../../../../backend/extensions/system/mongo/internal/diagnostics/multikey_test.go) · [独立命令验收](../../../../backend/tests/compat/maintenance_command_test.go)
 

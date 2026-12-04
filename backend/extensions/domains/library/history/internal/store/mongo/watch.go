@@ -28,7 +28,7 @@ func (w Writer) RecordWatch(ctx context.Context, uuid string, uid, videoID int64
 	return w.Write(ctx, watch.Observation{UUID: uuid, UID: uid, Video: videoID, At: now})
 }
 func (w Writer) Write(ctx context.Context, o watch.Observation) error {
-	if _, err := w.contextView(ctx); err != nil {
+	if _, err := w.Boundary.View(ctx); err != nil {
 		return err
 	}
 	match, update := watchDocuments(o)
@@ -39,14 +39,14 @@ func (w Writer) Write(ctx context.Context, o watch.Observation) error {
 	return err
 }
 func (w Writer) Independent(ctx context.Context) bool {
-	view, err := w.contextView(ctx)
+	view, err := w.Boundary.View(ctx)
 	return err != nil || view != transaction.Public
 }
 
 // Every positive shared result refers to a primary majority-acknowledged write
 // or a pre-existing majority-visible fact satisfying the same inclusive day range.
 func (w Writer) Shared(ctx context.Context, o watch.Observation, seal func() bool) (bool, error) {
-	view, err := w.contextView(ctx)
+	view, err := w.Boundary.View(ctx)
 	if err != nil {
 		return false, err
 	}

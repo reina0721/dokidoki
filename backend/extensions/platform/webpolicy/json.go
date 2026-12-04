@@ -18,17 +18,12 @@ type ListWriter interface {
 	WriteList(http.ResponseWriter, *http.Request, func() any, any)
 }
 
-func RegisterJSON() (api.JSON, error) { return api.JSON{}, nil }
-
 type JSONOutputs struct {
 	JSON      api.JSON
 	Lists     ListWriter
 	Responses api.ResponseObservation
 }
 
-func BindJSON() (result JSONOutputs, err error) {
-	return BindBoundedJSON(ListSettings{Active: 8, Waiting: 128})
-}
 func BindBoundedJSON(cfg ListSettings) (result JSONOutputs, err error) {
 	j, responses := api.NewObservedJSON()
 	return JSONOutputs{

@@ -6,17 +6,17 @@
 
 | 修复 ID，版本均为 1 | 输入、有效范围与动作 |
 |---|---|
-| `accounts.uid` | 从 `user-auths.uid` 取得正整型最大值。比较 `sequence-values` 的 `_id="user"`。源库为空且计数器缺失时沿用正常注册的 upsert。支持 BSON int64 的完整正值范围，实测大于 JavaScript 安全上界的旧整数仍逐位保留。[账号声明](../../../../backend/extensions/domains/identity/accounts/repair_maintenance.go) · [取号实现](../../../../backend/extensions/domains/identity/accounts/internal/store/account.go) |
-| `videos.id` | 同时读取 `videos.videoId` 和 `removed-videos.videoId`，比较 `_id="video"`。空库需为原取号器预置 0。有效 KVID 的上限为 2⁵³−1，实际发号继续由视频域跳过 8 个保留号。维护命令不会领取号码。[视频声明](../../../../backend/extensions/domains/video/videos/repair_maintenance.go) · [启动维护](../../../../backend/extensions/domains/video/videos/internal/persistence/indexes.go) · [视频取号](../../../../backend/extensions/domains/video/videos/internal/persistence/sequence.go) |
-| `comments.floor` | 按 `videoId` 分组，从 `video-comments`、`removed-video-comments` 的 `commentIndex` 取得该视频历史最高楼层。当前领域将合法的正整型 KVID 转为 `KVID-<十进制视频号>`，按键独立比较。只有归档数据也能产生待修复项。已经领先、只剩旧计数器且形态合法时保留原值和 BSON 类型。非规范前缀内的键、越界数、缺字段及错误 BSON 类型都计入异常数。[评论声明](../../../../backend/extensions/domains/video/comments/repair_maintenance.go) · [在线取楼层](../../../../backend/extensions/domains/video/comments/internal/persistence/floor.go) |
+| `accounts.uid` | 从 `user-auths.uid` 取得正整型最大值。比较 `sequence-values` 的 `_id="user"`。源库为空且计数器缺失时沿用正常注册的 upsert。支持 BSON int64 的完整正值范围，实测大于 JavaScript 安全上界的旧整数仍逐位保留。[账号声明](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/identity/accounts/repair_maintenance.go) · [取号实现](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/identity/accounts/internal/store/account.go) |
+| `videos.id` | 同时读取 `videos.videoId` 和 `removed-videos.videoId`，比较 `_id="video"`。空库需为原取号器预置 0。有效 KVID 的上限为 2⁵³−1，实际发号继续由视频域跳过 8 个保留号。维护命令不会领取号码。[视频声明](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/video/videos/repair_maintenance.go) · [启动维护](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/video/videos/internal/persistence/indexes.go) · [视频取号](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/video/videos/internal/persistence/sequence.go) |
+| `comments.floor` | 按 `videoId` 分组，从 `video-comments`、`removed-video-comments` 的 `commentIndex` 取得该视频历史最高楼层。当前领域将合法的正整型 KVID 转为 `KVID-<十进制视频号>`，按键独立比较。只有归档数据也能产生待修复项。已经领先、只剩旧计数器且形态合法时保留原值和 BSON 类型。非规范前缀内的键、越界数、缺字段及错误 BSON 类型都计入异常数。[评论声明](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/video/comments/repair_maintenance.go) · [在线取楼层](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/video/comments/internal/persistence/floor.go) |
 
-源整数接受 BSON int32、int64 和在相应用途范围内的整值 double。计数器初始值可为 0。小数、字符串、对象、NaN 等旧数据只报告聚合计数。某个声明在预检中发现错型时，其序列表不作修改，运维可按提示核对对应域的历史记录后重跑。不同声明的执行边界各自独立。输出只含静态声明 ID、版本、状态与数量。[声明契约](../../../../backend/contracts/infra/maintenance/repair.go) · [原生读取与校核](../../../../backend/extensions/system/mongomaintenance/internal/migrations/step.go)
+源整数接受 BSON int32、int64 和在相应用途范围内的整值 double。计数器初始值可为 0。小数、字符串、对象、NaN 等旧数据只报告聚合计数。某个声明在预检中发现错型时，其序列表不作修改，运维可按提示核对对应域的历史记录后重跑。不同声明的执行边界各自独立。输出只含静态声明 ID、版本、状态与数量。[声明契约](../../../../backend/contracts/infra/maintenance/repair.go) · [原生读取与校核](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/system/mongomaintenance/internal/migrations/step.go)
 
 ## 执行步骤与结果口径
 
-1. 在隔离维护进程指定数据库、`MONGO_MAINTENANCE_MODE=plan`，需要定向时指定 `MONGO_MAINTENANCE_REPAIR=accounts.uid` 等静态 ID。计划直接读取主库和原序列表，既不创建集合也不登记检查点。无额外模式配置时，命令的默认入口是只读索引检查 `inspect`。[命令设置](../../../../backend/extensions/system/mongomaintenance/internal/maintenance/run.go)
-2. 核对计划的 `pending`、`invalid` 及影响域，确认使用维护身份后运行 `apply`。每个缺失或落后的计数器只从当前主库取值并上调。各步的写入和进度确认在同一快照事务中提交。运行中的旧服务仍可正常按原流程取号。任一键的领先值、未选域的计数器及业务源文档保持原值。[执行器](../../../../backend/extensions/system/mongomaintenance/internal/migrations/run.go) · [主读、快照及多数派提交](../../../../backend/extensions/system/mongo/internal/session/transaction.go)
-3. 以只读身份运行 `verify`。每次都重新扫描存量数据，即使账本曾记为完成也能发现新恢复的旧行。`pending`、`invalid` 或执行失败都会使复核未通过；`clean` 表示本次逐步校核通过。计划、应用、复核分多次短事务读取；在维护期间绕过正常取号并并发导入早已检查的旧分组，需在导入结束后重新复核。原数据持续写入时，这项检查不能提供一次冻结全库的恢复点。[命令退出规则](../../../../backend/extensions/system/mongomaintenance/internal/maintenance/run.go)
+1. 在隔离维护进程指定数据库、`MONGO_MAINTENANCE_MODE=plan`，需要定向时指定 `MONGO_MAINTENANCE_REPAIR=accounts.uid` 等静态 ID。计划直接读取主库和原序列表，既不创建集合也不登记检查点。无额外模式配置时，命令的默认入口是只读索引检查 `inspect`。[命令设置](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/system/mongomaintenance/internal/maintenance/run.go)
+2. 核对计划的 `pending`、`invalid` 及影响域，确认使用维护身份后运行 `apply`。每个缺失或落后的计数器只从当前主库取值并上调。各步的写入和进度确认在同一快照事务中提交。运行中的旧服务仍可正常按原流程取号。任一键的领先值、未选域的计数器及业务源文档保持原值。[执行器](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/system/mongomaintenance/internal/migrations/run.go) · [主读、快照及多数派提交](../../../../backend/extensions/system/mongo/internal/session/transaction.go)
+3. 以只读身份运行 `verify`。每次都重新扫描存量数据，即使账本曾记为完成也能发现新恢复的旧行。`pending`、`invalid` 或执行失败都会使复核未通过；`clean` 表示本次逐步校核通过。计划、应用、复核分多次短事务读取；在维护期间绕过正常取号并并发导入早已检查的旧分组，需在导入结束后重新复核。原数据持续写入时，这项检查不能提供一次冻结全库的恢复点。[命令退出规则](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/system/mongomaintenance/internal/maintenance/run.go)
 
 | 字段/状态 | 运维解释 |
 |---|---|
@@ -25,14 +25,14 @@
 
 ## 检查点、接管与成本
 
-- `maintenance-checkpoints._id` 为固定修复 ID。账本保存 `version`、声明摘要 `digest`、拥有者 `owner`、单调 `fence`、`leaseUntil`、`stage`、`cursor`、`pageAfter`、`status` 和计数。摘要覆盖有序源定义、用途上限、命名空间与空库策略。改变回调的业务含义须由贡献者提升版本；同一版本的声明字段变化、旧版降级都不能覆盖进度。[账本实现](../../../../backend/extensions/system/mongomaintenance/internal/migrations/ledger.go)
-- 初检按源集合和原 `_id` 分页，每页最多取 128 项，只投影当前业务数值和主键。分页比较覆盖 BSON 的完整排序，避免跨页时漏掉另一种主键类型。页尾保存原生主键的 BSON 字节，新阶段会清除它。该字段只属于受限的数据库账本。评论的后续比对按数值分组续跑，每次事务最多写一个序列；它同时登记这一分组的进度。当源集合缺少可用的业务排序索引时，数据库可能执行扫描或排序，长分组的查询仍受数据库事务时限和调用上下文约束。可用 `inspect` 先核对该部署的索引。[分页与分组](../../../../backend/extensions/system/mongomaintenance/internal/migrations/step.go)
-- 同一修复使用数据库服务器时间和一分钟租期，每步成功后续租。两个进程争领相同版本，只有一方取得新的 fence。任务遇取消会用至多两秒释放本次租约；崩溃时等待其自然过期。迟到进程即使已经为一个计数器发出 insert，账本的拥有者、版本、fence、进度和有效租约若不匹配，整个步骤回滚。已完成且现状仍正确时，再次 apply 只读核对。对于新增旧数据重新产生的偏差，会从头重建检查进度。[领取、提交与释放](../../../../backend/extensions/system/mongomaintenance/internal/migrations/ledger.go)
+- `maintenance-checkpoints._id` 为固定修复 ID。账本保存 `version`、声明摘要 `digest`、拥有者 `owner`、单调 `fence`、`leaseUntil`、`stage`、`cursor`、`pageAfter`、`status` 和计数。摘要覆盖有序源定义、用途上限、命名空间与空库策略。改变回调的业务含义须由贡献者提升版本；同一版本的声明字段变化、旧版降级都不能覆盖进度。[账本实现](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/system/mongomaintenance/internal/migrations/ledger.go)
+- 初检按源集合和原 `_id` 分页，每页最多取 128 项，只投影当前业务数值和主键。分页比较覆盖 BSON 的完整排序，避免跨页时漏掉另一种主键类型。页尾保存原生主键的 BSON 字节，新阶段会清除它。该字段只属于受限的数据库账本。评论的后续比对按数值分组续跑，每次事务最多写一个序列；它同时登记这一分组的进度。当源集合缺少可用的业务排序索引时，数据库可能执行扫描或排序，长分组的查询仍受数据库事务时限和调用上下文约束。可用 `inspect` 先核对该部署的索引。[分页与分组](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/system/mongomaintenance/internal/migrations/step.go)
+- 同一修复使用数据库服务器时间和一分钟租期，每步成功后续租。两个进程争领相同版本，只有一方取得新的 fence。任务遇取消会用至多两秒释放本次租约；崩溃时等待其自然过期。迟到进程即使已经为一个计数器发出 insert，账本的拥有者、版本、fence、进度和有效租约若不匹配，整个步骤回滚。已完成且现状仍正确时，再次 apply 只读核对。对于新增旧数据重新产生的偏差，会从头重建检查进度。[领取、提交与释放](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/system/mongomaintenance/internal/migrations/ledger.go)
 - 只读身份需能对贡献声明的源集合和 `sequence-values` 执行 find；`inspect` 另有索引诊断的权限需求。apply 还需要读取、插入、更新本域计数器和维护账本，并能在所用 Mongo 部署执行事务。空库建账本或计数器涉及集合创建能力，预建集合时可再缩小维护身份的建集合权限。本次专项用真实数据库 read 角色验证只读操作、拒绝受限 apply，完整命令用独立读写身份验证。在线服务无需装配或调用维护执行器。[发行隔离回归](../../../../backend/extensions/catalog/datamaintain/catalog_test.go) · [实际子进程与身份](../../../../backend/tests/compat/maintenance_command_test.go)
 
 ## 可重复的检查
 
-真实 Mongo 专项连续三轮通过。较早测试发现同一轮争领中，驱动重试后的失败回调可能携带上一尝试的临时拥有者；失败返回清空该句柄后，实测每轮恰有一个成功、一个繁忙。以下断言使用隔离库和受测试进程控制的本地资源。[五项仓库测试](../../../../backend/extensions/system/mongomaintenance/internal/migrations/run_test.go)
+真实 Mongo 专项连续三轮通过。较早测试发现同一轮争领中，驱动重试后的失败回调可能携带上一尝试的临时拥有者；失败返回清空该句柄后，实测每轮恰有一个成功、一个繁忙。以下断言使用隔离库和受测试进程控制的本地资源。[五项仓库测试](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/system/mongomaintenance/internal/migrations/run_test.go)
 
 | 可执行测试 | 验证内容 |
 |---|---|

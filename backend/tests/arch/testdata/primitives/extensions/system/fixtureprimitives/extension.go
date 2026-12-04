@@ -4,6 +4,7 @@ package fixtureprimitives
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
@@ -31,7 +32,9 @@ func (sources) Generate(string, int) (string, error) {
 	return "", errors.New("fixture entropy unavailable")
 }
 func (sources) Read([]byte) (int, error) { return 0, errors.New("fixture entropy unavailable") }
-func Register(cfg Settings) (clock.Source, clock.Waiter, entropy.Generator, io.Reader, error) {
+func Register(cfg Settings) (clock.Source, clock.Waiter, entropy.Generator, io.Reader, entropy.EmbeddedIDs, error) {
 	s := sources{cfg.At}
-	return s, s, s, s, nil
+	// Embedded wire IDs are independent of the intentionally failing credential entropy.
+	ids, err := entropy.NewEmbeddedSequence(s, rand.Reader)
+	return s, s, s, s, ids, err
 }

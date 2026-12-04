@@ -85,7 +85,7 @@ func sameLane(b *Buffer, o Observation, video int64) Observation {
 func TestOverlappingWatchWaitsForDurabilityAndKeepsFirstObservation(t *testing.T) {
 	s := &testStore{Entered: make(chan Observation, 1), Release: make(chan struct{})}
 	b, _ := started(t, s)
-	o := Observation{"viewer", 11, 13, time.Date(2025, 7, 1, 10, 0, 0, 0, time.UTC)}
+	o := Observation{UUID: "viewer", UID: 11, Video: 13, At: time.Date(2025, 7, 1, 10, 0, 0, 0, time.UTC)}
 	leader := record(t.Context(), b, o)
 	if first := <-s.Entered; first != o {
 		t.Fatal("first observation", first)
@@ -119,7 +119,7 @@ func TestOverlappingWatchWaitsForDurabilityAndKeepsFirstObservation(t *testing.T
 func TestBoundedShardCancellationAndDrain(t *testing.T) {
 	s := &testStore{Entered: make(chan Observation, 2), Release: make(chan struct{})}
 	b, app := started(t, s)
-	o := Observation{"viewer", 1, 1, time.Unix(1700000000, 0)}
+	o := Observation{UUID: "viewer", UID: 1, Video: 1, At: time.Unix(1700000000, 0)}
 	sh := lane(b, o)
 	contexts, cancel := context.WithCancel(t.Context())
 	leading := record(t.Context(), b, o)
@@ -180,7 +180,7 @@ func TestDayWindowAndDuplicateFallback(t *testing.T) {
 		d     time.Time
 		hours int64
 	}{{time.Date(2025, 3, 9, 12, 0, 0, 0, ny), 23}, {time.Date(2025, 11, 2, 12, 0, 0, 0, ny), 25}} {
-		o := Observation{"actor", 1, 2, tc.d}
+		o := Observation{UUID: "actor", UID: 1, Video: 2, At: tc.d}
 		k, ok := day(o)
 		if !ok || (k.end-k.start) != tc.hours*time.Hour.Milliseconds() {
 			t.Fatal("DST interval", k)
@@ -200,7 +200,7 @@ func TestDayWindowAndDuplicateFallback(t *testing.T) {
 	}
 	s := &testStore{Entered: make(chan Observation, 1), Release: make(chan struct{}), Duplicate: true}
 	b, _ := started(t, s)
-	o := Observation{"actor", 1, 2, time.Unix(1700000000, 0).UTC()}
+	o := Observation{UUID: "actor", UID: 1, Video: 2, At: time.Unix(1700000000, 0).UTC()}
 	one := record(t.Context(), b, o)
 	<-s.Entered
 	two := record(t.Context(), b, o)
@@ -246,7 +246,7 @@ func TestMixedKeysDoNotShareOneSuccessBit(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	first := Observation{"actor", 1, 42, time.Unix(1700000000, 0)}
+	first := Observation{UUID: "actor", UID: 1, Video: 42, At: time.Unix(1700000000, 0)}
 	other := sameLane(b, first, 43)
 	rejected := record(t.Context(), b, first)
 	accepted := record(t.Context(), b, other)
@@ -261,7 +261,7 @@ func TestMixedKeysDoNotShareOneSuccessBit(t *testing.T) {
 func TestDistinctKeysCannotOverflowPendingBudget(t *testing.T) {
 	s := &testStore{Entered: make(chan Observation, 1), Release: make(chan struct{})}
 	b, _ := started(t, s)
-	o := Observation{"actor", 1, 1, time.Unix(1700000000, 0)}
+	o := Observation{UUID: "actor", UID: 1, Video: 1, At: time.Unix(1700000000, 0)}
 	sh := lane(b, o)
 	leader := record(t.Context(), b, o)
 	<-s.Entered
@@ -297,7 +297,7 @@ func TestDistinctKeysCannotOverflowPendingBudget(t *testing.T) {
 func TestDispatchedWatchCannotAcknowledgeBeforeWrite(t *testing.T) {
 	s := &testStore{Entered: make(chan Observation, 1), Release: make(chan struct{})}
 	b, _ := started(t, s)
-	o := Observation{"actor", 9, 42, time.Unix(1700000000, 0)}
+	o := Observation{UUID: "actor", UID: 9, Video: 42, At: time.Unix(1700000000, 0)}
 	ack := record(t.Context(), b, o)
 	<-s.Entered
 	select {

@@ -33,7 +33,7 @@
 
 另将各清单与 `f83ce30` 逐字段对照，仅还原 manifest 格式、具名选择器及注册符号后，十四个原清单均深度相等。核对范围包括版本、顺序、可选项、贡献 ID、接收者工厂和配置键。记录在同目录的 `identity-platform-protocol.json`。
 
-在 expression 和 patterncheck 通过逐叶门禁后，另在同一发布锁中运行以下实测。倒序选集经完整 HTTP 发起两个并发注册发码请求，模板实际渲染，一次投递，另一个请求冷却。屏蔽设置对合法正则和无法解析的正则分别断言原协议结果。两项顶层测试及五个屏蔽子场景全部通过，原始记录为 `identity-platform-consumers.jsonl`。[完整 HTTP 编排](../../../../backend/tests/compat/reverse_http_test.go) · [邮件消费断言](../../../../backend/tests/compat/mail_registration_test.go) · [正则与持久屏蔽规则](../../../../backend/extensions/domains/community/blocking/internal/acceptance/settings_routes_test.go)
+在 expression 和 patterncheck 通过逐叶门禁后，另在同一发布锁中运行以下实测。倒序选集经完整 HTTP 发起两个并发注册发码请求，模板实际渲染，一次投递，另一个请求冷却。屏蔽设置对合法正则和无法解析的正则分别断言原协议结果。两项顶层测试及五个屏蔽子场景全部通过，原始记录为 `identity-platform-consumers.jsonl`。[完整 HTTP 编排](../../../../backend/tests/compat/reverse_http_test.go) · [邮件消费断言](../../../../backend/tests/compat/mail_registration_test.go) · [正则与持久屏蔽规则](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/community/blocking/internal/acceptance/settings_routes_test.go)
 
 ```powershell
 .\backend\tools\go.ps1 test -count=1 -timeout 15m -json -run '^(TestReverseProductOverHTTP|TestBlockSettingsRoutesMongo)$' ./tests/compat ./extensions/domains/community/blocking/internal/acceptance

@@ -93,21 +93,6 @@ func BindHTTP(in HTTPInputs) error {
 	return registerRoutes(in.Routes, state.Check)
 }
 
-func Bind(units spi.UnitSink, cfg Settings, out transport.Routes, checks *Checks, observer telemetry.Observer) error {
-	return BindHTTP(HTTPInputs{
-		Units:    units,
-		Settings: cfg,
-		Routes:   out,
-		Checks:   checks,
-		Observer: observer,
-	})
-}
-
-// RegisterHTTP preserves dependency-only semantics for callers that supply their own lifecycle.
-func RegisterHTTP(out transport.Routes, checks *Checks) error {
-	return registerRoutes(out, checks.check)
-}
-
 func registerRoutes(out transport.Routes, check func(context.Context) error) error {
 	for _, r := range []struct {
 		path   string

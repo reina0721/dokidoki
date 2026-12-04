@@ -36,8 +36,9 @@ type fixtureReference struct {
 }
 
 type fixtureScanner struct {
-	tree  fs.FS
-	cache map[string][]fixtureReference
+	tree       fs.FS
+	cache      map[string][]fixtureReference
+	registrars map[string]bool
 }
 
 func (s *fixtureScanner) imports(dir string) ([]fixtureReference, error) {
@@ -119,7 +120,7 @@ func (s *fixtureScanner) violations(start string) ([]string, error) {
 				privateParent, _, private := strings.Cut(destination+"/", "/internal/")
 				crossesPrivate := private && !under(dir, privateParent)
 				crossesOwner := leaf(start) != "" && leaf(start) != target
-				publicAdapter := destination == target || under(destination, target+"/api")
+				publicAdapter := destination == target || under(destination, target+"/api") || s.registrars[destination]
 				if crossesPrivate || crossesOwner || (origin != target && (origin != "" || !publicAdapter)) {
 					violations = append(violations, route+": foreign implementation belongs to "+target)
 				}
@@ -192,7 +193,13 @@ func TestPositiveFixtureBoundaries(t *testing.T) {
 	if slices.Contains(positive, validationCatalog) {
 		goOutput(t, root, "run", "./tools/extcatalog", "check", "-root", ".", "-extensions", "tests/compat/testdata/validationfixture/extensions", "-profile", "ports", "-reverse")
 	}
-	scanner := fixtureScanner{tree: os.DirFS(root), cache: map[string][]fixtureReference{}}
+	registrars := map[string]bool{}
+	for _, unit := range readGateInventory(t, root).declarations() {
+		if adapterRegistration(unit.owner) {
+			registrars[unit.owner] = true
+		}
+	}
+	scanner := fixtureScanner{tree: os.DirFS(root), cache: map[string][]fixtureReference{}, registrars: registrars}
 	for _, dir := range positive {
 		problems, err := scanner.violations(dir)
 		if err != nil {
@@ -212,6 +219,10 @@ func TestPositiveFixtureRejectsHiddenComposition(t *testing.T) {
 	quote := func(p string) string { return strconv.Quote(product + "/" + p) }
 	for _, tc := range []struct{ name, path, src, want string }{
 		{"single", "adapter.go", "package sample\nimport chosen " + quote(alpha), ""},
+		{"declared adapter", "adapter.go", "package sample\nimport provider " + quote(alpha+"/adapters/mongo"), ""},
+		{"undeclared adapter", "adapter.go", "package sample\nimport provider " + quote(alpha+"/adapters/other"), "foreign implementation"},
+		{"nested adapter implementation", "adapter.go", "package sample\nimport provider " + quote(alpha+"/adapters/mongo/private"), "foreign implementation"},
+		{"two declared owners", "adapter.go", "package sample\nimport provider " + quote(alpha+"/adapters/mongo") + "\nimport other " + quote(beta+"/adapters/sqlite"), "assembles 2 owners"},
 		{"privates", "adapter.go", "package sample\nimport . " + quote(beta+"/internal/store"), "foreign implementation"},
 		{"private within public tree", "adapter.go", "package sample\nimport hidden " + quote(beta+"/api/sub/internal/store"), "foreign implementation"},
 		{"through forged helper", "adapter.go", "package sample\nimport chosen " + quote("tests/support/forged"), "<unverified catalog>"},
@@ -228,7 +239,7 @@ func TestPositiveFixtureRejectsHiddenComposition(t *testing.T) {
 				"tests/support/a/first.go":     caseFile("package a\nimport alias " + quote(alpha)),
 				"tests/support/b/second.go":    caseFile("package b\nimport . " + quote(beta)),
 			}
-			scanner := fixtureScanner{tree: files, cache: map[string][]fixtureReference{}}
+			scanner := fixtureScanner{tree: files, cache: map[string][]fixtureReference{}, registrars: map[string]bool{alpha + "/adapters/mongo": true, beta + "/adapters/sqlite": true}}
 			errors, err := scanner.violations(fixture)
 			if err != nil {
 				t.Fatal(err)

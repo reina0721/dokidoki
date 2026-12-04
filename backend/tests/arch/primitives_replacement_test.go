@@ -29,7 +29,7 @@ func TestGeneratedPrimitivesAcrossInstances(t *testing.T) {
 	if err := json.Unmarshal(raw, &profile); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"system.primitives.clock", "system.primitives.random"} {
+	for _, id := range []string{"system.primitives.clock", "system.primitives.random", "system.primitives.embedded-ids"} {
 		i := slices.Index(profile.Selected, id)
 		if i < 0 {
 			t.Fatalf("missing %s", id)

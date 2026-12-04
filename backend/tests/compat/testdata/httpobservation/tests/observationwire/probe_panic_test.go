@@ -36,7 +36,7 @@ func TestProbePanicKeepsExistingHTTPRecoveryAndWorker(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := probes.Bind(&unit, probes.Settings{}, &routes, checks, nil); err != nil {
+	if err := probes.BindHTTP(probes.HTTPInputs{Units: &unit, Routes: &routes, Checks: checks}); err != nil {
 		t.Fatal(err)
 	}
 	app, err := host.New(host.Plan{Units: []host.Unit{unit.unit}}, host.Options{})

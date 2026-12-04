@@ -5,6 +5,7 @@ package siteprocess
 import (
 	"context"
 	"crypto/tls"
+	"io"
 	"net"
 	"net/http"
 	"os/exec"
@@ -42,6 +43,12 @@ type Process struct {
 // treating the expected signal as a graceful-shutdown failure.
 func StartControlled(t *testing.T, binary, dir string, settings []string, status int) Process {
 	t.Helper()
+	return StartWithDiagnostics(t, binary, dir, settings, status, nil)
+}
+
+// StartWithDiagnostics captures an explicitly enabled runtime diagnostic from the child.
+func StartWithDiagnostics(t *testing.T, binary, dir string, settings []string, status int, stderr io.Writer) Process {
+	t.Helper()
 	socket, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -57,6 +64,7 @@ func StartControlled(t *testing.T, binary, dir string, settings []string, status
 	url := "https://" + address.String()
 	cmd := exec.Command(binary)
 	cmd.Dir = dir
+	cmd.Stderr = stderr
 	cmd.Env = append(testcheckout.RuntimeEnv(), settings...)
 	cmd.Env = append(cmd.Env, "SERVER_ENV=dev", "SERVER_HOST=127.0.0.1", "SERVER_PORT="+strconv.Itoa(address.Port),
 		"SERVER_TLS_MODE=direct", "SSL_CERT="+cert, "SSL_KEY="+key, "LOG_LEVEL=error")

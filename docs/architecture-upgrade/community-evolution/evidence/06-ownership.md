@@ -1,6 +1,6 @@
 # 批次 6 的集合所有者与只读投影
 
-原批次 `0a2197045` 在完整 Linux 验收中将动态页的 `videos.Aggregate` 计为第二个视频集合所有者。Windows 从同一提交独立归档，单跑 `TestSelectedResourceOwnership` 复现了 `page.go:58` 与视频写侧的归属冲突。修订 `b5a1a612c85186847ef389317e73b183ad7f5515` 更新了三份架构测试。业务查询、清单及选集沿用批次 6 的实物。[原生动态查询](../../../../backend/extensions/domains/community/feedmongo/internal/store/page.go) · [归属守卫](../../../../backend/tests/arch/ownership_test.go)
+原批次 `0a2197045` 在完整 Linux 验收中将动态页的 `videos.Aggregate` 计为第二个视频集合所有者。Windows 从同一提交独立归档，单跑 `TestSelectedResourceOwnership` 复现了 `page.go:58` 与视频写侧的归属冲突。修订 `b5a1a612c85186847ef389317e73b183ad7f5515` 更新了三份架构测试。业务查询、清单及选集沿用批次 6 的实物。[原生动态查询](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/community/feedmongo/internal/store/page.go) · [归属守卫](../../../../backend/tests/arch/ownership_test.go)
 
 | 读取的集合 | `collection-owners.json` 的所有者 | `collection-readers.json` 的读者与用途 |
 |---|---|---|

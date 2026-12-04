@@ -18,7 +18,7 @@ type recorder []transport.Layer
 func (r *recorder) AddLayer(v transport.Layer) error { *r = append(*r, v); return nil }
 func TestFiveLayersDeadlineAndImplicitHEAD(t *testing.T) {
 	var layers recorder
-	if err := Register(Settings{Environment: "dev"}, &layers, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+	if err := BindAdmission(LayerInputs{Settings: Settings{Environment: "dev"}, Layers: &layers, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}); err != nil {
 		t.Fatal(err)
 	}
 	var ids []string

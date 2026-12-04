@@ -215,7 +215,8 @@ func TestPanicAfterResponseCommitKeepsWireAndFaultCount(t *testing.T) {
 
 func TestSafeProductLoggerReceivesRegisteredDispatch(t *testing.T) {
 	events := captureLog(t)
-	log, err := systemtelemetry.Register(slog.LevelInfo)
+	ports, err := systemtelemetry.BindManaged(systemtelemetry.LoggerInputs{Units: &probeUnit{}, Level: slog.LevelInfo})
+	log := ports.Logger
 	if err != nil {
 		t.Fatal(err)
 	}

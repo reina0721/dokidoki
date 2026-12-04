@@ -1,4 +1,4 @@
-package main
+package serverlifecycle_test
 
 import (
 	"context"

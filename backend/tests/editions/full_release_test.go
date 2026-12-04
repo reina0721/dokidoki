@@ -32,7 +32,10 @@ func TestCompleteReleaseScenarios(t *testing.T) {
 			t.Run("A", func(t *testing.T) { verifyIdentity(t, edition) })
 			t.Run("B", func(t *testing.T) { verifyVideoLifecycle(t, edition) })
 			t.Run("C", func(t *testing.T) { verifyMedia(t, edition) })
-			t.Run("D", func(t *testing.T) { verifyCommunity(t, edition) })
+			t.Run("D", func(t *testing.T) {
+				t.Run("community", func(t *testing.T) { verifyCommunity(t, edition) })
+				t.Run("capacity", func(t *testing.T) { verifyListCapacity(t, edition) })
+			})
 			t.Run("E", func(t *testing.T) { verifyLibrary(t, edition) })
 			t.Run("F", func(t *testing.T) {
 				t.Run("maintenance", func(t *testing.T) { verifyMaintenance(t, edition) })
@@ -82,14 +85,37 @@ func stageProduct(t *testing.T, edition string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(t.TempDir(), "backend")
-	goCommand(t, root, "", "run", "./tools/edition", "-edition", edition, "-out", dir)
+	return stageProductFrom(t, edition, root, filepath.Join(t.TempDir(), "backend"))
+}
+
+// A cold release passes its already-pruned source checkout through exactly the
+// same official generator, compiler and runtime selection as ordinary releases.
+func stageProductFrom(t *testing.T, edition, source, dir string) string {
+	t.Helper()
+	workspace := filepath.Join(source, "go.work")
+	if _, err := os.Stat(workspace); os.IsNotExist(err) {
+		workspace = filepath.Join(source, ".cache", "go.work")
+	}
+	goCommand(t, source, workspace, "run", "./tools/edition", "-edition", edition, "-out", dir)
+	var err error
 	work := filepath.Join(dir, ".cache", "go.work")
 	bins := t.TempDir()
 	report := map[string]map[string]any{}
+	evidence := os.Getenv("DOKIDOKI_EDITION_EVIDENCE")
+	if evidence != "" {
+		if err = os.MkdirAll(evidence, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	for command, profile := range commands {
 		raw := goCommand(t, dir, work, "list", "-deps", "-json=ImportPath,Module", "./cmd/"+command)
 		deps := releaseDependencies(t, edition, command, raw)
+		if evidence != "" {
+			if err = os.WriteFile(filepath.Join(evidence, edition+"-"+command+".deps.json"), []byte(raw), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if err = os.WriteFile(filepath.Join(bins, command+".deps"), []byte(strings.Join(deps, "\n")), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -105,11 +131,8 @@ func stageProduct(t *testing.T, edition string) string {
 	goCommand(t, dir, work, "test", "-count=1", "./extensions/catalog/minimal")
 	b, _ := json.MarshalIndent(report, "", "  ")
 	t.Logf("%s complete products: %s", edition, b)
-	if save := os.Getenv("DOKIDOKI_EDITION_EVIDENCE"); save != "" {
-		if err = os.MkdirAll(save, 0755); err != nil {
-			t.Fatal(err)
-		}
-		if err = os.WriteFile(filepath.Join(save, edition+"-release.json"), b, 0644); err != nil {
+	if evidence != "" {
+		if err = os.WriteFile(filepath.Join(evidence, edition+"-release.json"), b, 0644); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -16,7 +16,7 @@
 
 ## 绑定前的具体判定
 
-以当前投票单元需要的能力 `accounts.session-lock@1` 为例，投票用例需要“在调用方传入的事务 ctx 内按凭据复核并形成写冲突”，普通会话读能力不能替代它。生成器先检查当前形态是否明确选择唯一可用提供者、SPI 和能力版本是否相容，再为该主版本的窄端口生成普通 Go 绑定。若有多个合格候选而未指定取舍，应报告形态、能力键、消费方和候选者，不靠枚举顺序或最大版本选实现。声明范围和默认行为进入形态输入摘要。 [投票单元声明](../../../backend/extensions/domains/video/votes/extension.json) · [发现与选择](../04-discovery-and-governance/discovery-and-build.md) · [现行事务内条件写](../../../backend/extensions/domains/identity/accounts/internal/store/session_lock.go)
+以当前投票单元需要的能力 `accounts.session-lock@1` 为例，投票用例需要“在调用方传入的事务 ctx 内按凭据复核并形成写冲突”，普通会话读能力不能替代它。生成器先检查当前形态是否明确选择唯一可用提供者、SPI 和能力版本是否相容，再为该主版本的窄端口生成普通 Go 绑定。若有多个合格候选而未指定取舍，应报告形态、能力键、消费方和候选者，不靠枚举顺序或最大版本选实现。声明范围和默认行为进入形态输入摘要。 [投票单元声明](../../../backend/extensions/domains/video/votes/extension.json) · [发现与选择](../04-discovery-and-governance/discovery-and-build.md) · [现行事务内条件写](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/identity/accounts/internal/store/session_lock.go)
 
 比较 Go 类型时要区分提供者完整接口与消费者需要的方法子集。`bind.Slot` 持有 `reflect.Type`，编译器检验生成代码内的赋值和调用。`extcatalog` 写入生成文件头部的 SHA-256 摘要标识本次生成输入。来自两个包的具名 DTO、`T` 与 `*T`、普通结果与有错误返回的函数均可能不兼容。签名通过后还须用行为测试验证旧保证。[绑定槽定义](../../../backend/kernel/bind/key.go) · [生成输入摘要](../../../backend/tools/extcatalog/internal/emit/source.go) · [Go 接口实现与类型同一性](https://go.dev/ref/spec#Type_identity)
 

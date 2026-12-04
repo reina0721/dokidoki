@@ -26,6 +26,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/tests/support/mediapeer"
 	"github.com/reina0721/dokidoki/backend/tests/support/siteprocess"
 	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
+	"github.com/reina0721/dokidoki/backend/tools/edition/selection"
 )
 
 // Exercise the same uploads as the cold release gate using the complete edition without removing source directories.
@@ -116,7 +117,15 @@ func checkMediaGateway(t *testing.T, engine, kind, binary string) {
 	// The pinned web client substitutes stream-media-id into its configured
 	// template and submits that absolute MPD URL as the part link.
 	playback := peer.Server.URL + "/" + object + "/manifest/video.mpd"
-	completion := buildEditionCommand(t, engine, "data-maintenance", "datamaintain", filepath.Join("testdata", engine, "media-completion.json"), []string{"extensions/integrations/videogateway", "extensions/domains/library/assets/adapters/" + engine})
+	profile, err := selection.OperationProfile(filepath.Join("..", ".."), engine, "verify-upload")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := testcheckout.ReadFile(profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	completion := buildCommandWithProfile(t, engine, "data-maintenance", "datamaintain", source, []string{"extensions/integrations/videogateway", "extensions/domains/library/assets/adapters/" + engine})
 	run := func(value string, ok bool) {
 		t.Helper()
 		cmd := exec.CommandContext(t.Context(), completion)

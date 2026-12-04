@@ -72,7 +72,7 @@ backend/
 | [配置与发布](configuration-delivery.md) | 2 | 8 | 2 | 0 | 3 |
 | **合计** | **9** | **32** | **12** | **1** | **14** |
 
-唯一判为**重新设计**的是视频索引可靠恢复。Mongo 的可重试事务回调内会调用 ES；远端已写、本地提交结果未定时若进程退出，现有三秒补偿无法再运行。现有同步审核/删除保留客户端结果。videos 的意图、带代际领取的修复工作与 elasticvideo 的远端确认已分别实测。[当前事务边界](../../../backend/extensions/domains/video/videos/internal/persistence/moderation.go) · [恢复设计](data-execution.md)
+唯一判为**重新设计**的是视频索引可靠恢复。Mongo 的可重试事务回调内会调用 ES；远端已写、本地提交结果未定时若进程退出，现有三秒补偿无法再运行。现有同步审核/删除保留客户端结果。videos 的意图、带代际领取的修复工作与 elasticvideo 的远端确认已分别实测。[当前事务边界](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/video/videos/internal/persistence/moderation.go) · [恢复设计](data-execution.md)
 
 ## 全景预留及进入条件
 

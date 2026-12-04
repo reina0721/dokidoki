@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
-	_ "modernc.org/sqlite"
 )
 
 type folder struct {

@@ -1,6 +1,6 @@
 # 批次 14 · 视频索引恢复与回切
 
-审核和删除继续在原 HTTP 请求里核实身份、锁定视频、调用搜索服务并等待 Mongo 提交。每次真正发送索引写入前，视频域先以独立 Mongo 会话持久确认该视频 ID 的新一代修复记录。活动事务的锁与外部确认的记录分属两张集合。原事务回滚、提交结果未知、进程退出时，独立工作进程仍能找到待核对的键。已提交的 Mongo 视频状态决定最后发送的是原文档 ID 的 PUT，还是按 kvid 删除全部历史文档。两种调用都沿用原 refresh 和应答校验。[同步审核与错误分流](../../../../backend/extensions/domains/video/videos/internal/publication/review.go) · [Mongo 事务与对象锁](../../../../backend/extensions/domains/video/videos/internal/persistence/moderation.go) · [账本](../../../../backend/extensions/domains/video/videos/internal/persistence/indexrepair/ledger.go)
+审核和删除继续在原 HTTP 请求里核实身份、锁定视频、调用搜索服务并等待 Mongo 提交。每次真正发送索引写入前，视频域先以独立 Mongo 会话持久确认该视频 ID 的新一代修复记录。活动事务的锁与外部确认的记录分属两张集合。原事务回滚、提交结果未知、进程退出时，独立工作进程仍能找到待核对的键。已提交的 Mongo 视频状态决定最后发送的是原文档 ID 的 PUT，还是按 kvid 删除全部历史文档。两种调用都沿用原 refresh 和应答校验。[同步审核与错误分流](../../../../backend/extensions/domains/video/videos/internal/publication/review.go) · [Mongo 事务与对象锁](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/video/videos/internal/persistence/moderation.go) · [账本](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/video/videos/internal/persistence/indexrepair/ledger.go)
 
 | 发行 | 实际权限和职责 |
 |---|---|

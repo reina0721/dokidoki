@@ -46,6 +46,15 @@ func communityMongo(t *testing.T, db *mongo.Database, a communityfacts.Request) 
 		}{{8, "orphan", false}, {9, "second", false}, {10, "second", true}} {
 			insert("videos", bson.M{"_id": fmt.Sprint("v", v.key), "videoId": v.key, "title": fmt.Sprint("title", v.key), "uploaderUUID": v.owner, "pendingReview": v.pending, "uploadDate": 7, "privateSentinel": "private"})
 		}
+	case "capacity":
+		rows := make([]bson.M, 0, communityfacts.CapacityRows)
+		for i := 1; i <= communityfacts.CapacityRows; i++ {
+			value := communityfacts.CapacityValue(i)
+			rows = append(rows, bson.M{"_id": value, "operatorUUID": "reader", "type": "keyword", "value": value, "createDateTime": i})
+		}
+		if _, err := db.Collection("blocklists").InsertMany(ctx, rows); err != nil {
+			t.Fatal(err)
+		}
 	case "legacy-groups":
 		insert("feed-groups", bson.M{"_id": int64(9007199254740993), "feedGroupUuid": "legacy", "feedGroupCreatorUuid": "reader", "customCover": nil, "extra": bson.M{"n": int64(9007199254740993)}})
 		big := make([]string, 10000)

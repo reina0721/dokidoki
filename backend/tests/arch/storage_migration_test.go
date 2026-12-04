@@ -2,12 +2,14 @@ package arch_test
 
 import (
 	"go/ast"
+	"go/build/constraint"
 	"go/parser"
 	"go/token"
 	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -17,42 +19,11 @@ import (
 	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 )
 
-// This ledger is the batch 0 inventory. Match owners and symbols individually:
-// retiring one legacy binding cannot buy an unrelated leaf a new native edge.
+// At the final boundary there are no historical symbol or test-fixture exemptions.
+// Only reviewed, deployable workload and operation selections authorize bindings.
 func TestStorageMigrationInventory(t *testing.T) {
 	root := projectRoot(t)
-	data, err := os.ReadFile("testdata/storage-migration.tsv")
-	if err != nil {
-		t.Fatal(err)
-	}
-	permitted := make(map[string]bool)
-	seen := make(map[string]bool)
-	for _, row := range strings.Split(strings.TrimSpace(string(data)), "\n") {
-		if strings.HasPrefix(row, "#") {
-			continue
-		}
-		batch, key, ok := strings.Cut(row, "\t")
-		if !ok || !strings.Contains("12345678", batch) || len(batch) != 1 || seen[key] {
-			t.Fatalf("invalid migration inventory entry %q", row)
-		}
-		seen[key] = true
-		// Keep the frozen record for evidence, but revoke allowances for
-		// completed owners. Reintroducing the exact old path must fail too.
-		_, tail, ok := strings.Cut(key, "\t")
-		file, _, valid := strings.Cut(tail, "\t")
-		if !ok || !valid {
-			t.Fatalf("invalid migration inventory path %q", row)
-		}
-		if (batch == "1" || batch == "7" || batch == "8") && !under(file, "extensions/domains/library/favorites") {
-			permitted[key] = true
-		}
-	}
-	check := func(kind, file, symbol string) {
-		if !permitted[kind+"\t"+file+"\t"+symbol] {
-			t.Errorf("%s: undeclared %s %s", file, kind, symbol)
-		}
-	}
-
+	check := func(kind, file, symbol string) { t.Errorf("%s: forbidden %s %s", file, kind, symbol) }
 	inventory := readGateInventory(t, root)
 	selected := map[string]bool{}
 	for _, profile := range inventory.profiles {
@@ -90,21 +61,17 @@ func TestStorageMigrationInventory(t *testing.T) {
 			selected[id] = true
 		}
 	}
-	// The other testdata directories contain executable witnesses and extension
-	// manifests. Only the two edition directories contain release profiles.
-	for _, engine := range []string{"mongo", "sqlite"} {
-		editions, err := filepath.Glob(filepath.Join(root, "tests/editions/testdata", engine, "*.json"))
-		if err != nil || len(editions) == 0 {
-			t.Fatalf("%s release profiles unavailable: %v", engine, err)
+	for _, edition := range []string{"mongo", "sqlite"} {
+		file, err := selection.OperationProfile(root, edition, "verify-upload")
+		if err != nil {
+			t.Fatal(err)
 		}
-		for _, file := range editions {
-			var p spi.Profile
-			if err := manifestfile.Read(file, &p); err != nil {
-				t.Fatal(err)
-			}
-			for _, id := range p.Selected {
-				selected[id] = true
-			}
+		var p spi.Profile
+		if err = manifestfile.Read(file, &p); err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range p.Selected {
+			selected[id] = true
 		}
 	}
 	rootBindings := map[string]map[string]bool{}
@@ -112,11 +79,14 @@ func TestStorageMigrationInventory(t *testing.T) {
 		if rootBindings[u.owner] == nil {
 			rootBindings[u.owner] = map[string]bool{}
 		}
-		if selected[u.ID] {
+		if !selected[u.ID] {
+			t.Errorf("%s: unit %s has no deployed selection", u.file, u.ID)
+		} else {
 			rootBindings[u.owner][u.Register] = true
 		}
 		edge := func(role, key string) {
-			if strings.HasPrefix(key, "mongo.") && !(adapterRegistration(u.owner) && path.Base(u.owner) == "mongo") {
+			engine, _, _ := strings.Cut(key, ".")
+			if (engine == "mongo" || engine == "sqlite") && u.owner != "extensions/system/"+engine && !(adapterRegistration(u.owner) && path.Base(u.owner) == engine) {
 				check(role, u.file, u.ID+" "+key)
 			}
 		}
@@ -134,6 +104,11 @@ func TestStorageMigrationInventory(t *testing.T) {
 		}
 	}
 
+	platforms := map[string]bool{"unix": true, "gc": true, "gccgo": true, "cgo": true, "race": true}
+	for record := range strings.FieldsSeq(string(goOutput(t, root, "tool", "dist", "list"))) {
+		os, arch, _ := strings.Cut(record, "/")
+		platforms[os], platforms[arch] = true, true
+	}
 	tree := os.DirFS(root)
 	for _, dir := range []string{"cmd", "contracts", "extensions", "kernel"} {
 		err := fs.WalkDir(tree, dir, func(file string, d fs.DirEntry, err error) error {
@@ -159,8 +134,10 @@ func TestStorageMigrationInventory(t *testing.T) {
 					break
 				}
 				for _, c := range cg.List {
-					if strings.HasPrefix(c.Text, "//go:build") && strings.Contains(c.Text, independentStoreTag) {
-						check("tag", file, strings.TrimSpace(strings.TrimPrefix(c.Text, "//go:build")))
+					if constraint.IsGoBuild(c.Text) || constraint.IsPlusBuild(c.Text) {
+						for _, tag := range unsupportedProductTags(t, c.Text, platforms) {
+							check("build selection", file, tag)
+						}
 					}
 				}
 			}
@@ -172,13 +149,12 @@ func TestStorageMigrationInventory(t *testing.T) {
 				if err != nil {
 					return err
 				}
-				owner := leaf(path.Dir(file))
-				if under(name, "go.mongodb.org/mongo-driver") && !under(file, "extensions/system/mongo") &&
-					!under(file, owner+"/adapters/mongo") && !under(file, owner+"/internal/store/mongo") {
-					check("import", file, name)
+				pkg := product + "/" + path.Dir(file)
+				if vendorSDK(name) && (!nativeAdapter(pkg) || !ownsNativeSource(pkg, name)) {
+					check("native import", file, name)
 				}
 			}
-			if bindings := rootBindings[path.Dir(file)]; bindings != nil && !adapterRegistration(path.Dir(file)) {
+			if bindings := rootBindings[path.Dir(file)]; bindings != nil {
 				for _, decl := range f.Decls {
 					fn, ok := decl.(*ast.FuncDecl)
 					if !ok || fn.Recv != nil {
@@ -194,6 +170,36 @@ func TestStorageMigrationInventory(t *testing.T) {
 		})
 		if err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+func unsupportedProductTags(t *testing.T, line string, platforms map[string]bool) []string {
+	t.Helper()
+	expr, err := constraint.Parse(line)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var bad []string
+	expr.Eval(func(tag string) bool {
+		if !platforms[tag] {
+			version := strings.TrimPrefix(tag, "go1.")
+			number, err := strconv.Atoi(version)
+			if version == tag || err != nil || number < 1 {
+				bad = append(bad, tag)
+			}
+		}
+		return false
+	})
+	slices.Sort(bad)
+	return slices.Compact(bad)
+}
+
+func TestBuildSelectionRejectsHiddenStorageAlternatives(t *testing.T) {
+	platforms := map[string]bool{"linux": true, "unix": true, "amd64": true}
+	for _, decl := range []string{"//go:build unix && (linux || !storage_replacement)", "// +build amd64,go1.24,!storage_replacement"} {
+		if got := unsupportedProductTags(t, decl, platforms); !slices.Equal(got, []string{"storage_replacement"}) {
+			t.Fatal(decl, got)
 		}
 	}
 }

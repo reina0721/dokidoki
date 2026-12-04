@@ -24,7 +24,7 @@
 | 核对范围 | 实际结果 |
 |---|---|
 | 完整发行、专用角色、真实 HTTPS | 在不同的隔离认证副本集上连续三次验证。每轮得到 11 条持久事实、8 个服务端请求关联。覆盖路径和会话拒绝、分组批准与重复删除、创建角色、获准读机密后的本地失败，以及 mTLS 调级和一秒到期恢复。普通端口不能调级，未认证客户端无法产生调级事实。读取主体可查审计，越库读取和修改均被拒绝。测试未向供应商请求真实机密。[端到端检查](../../../../backend/tests/compat/audit_wire_test.go) |
-| 副本集事务、保留与补投 | 首轮权限夹具曾使用独立进程，已退出并清理。计入本批的权限、TTL、补投及事务结果均用开启认证、已选主的专用副本集重跑。验证了真实 TTL monitor、跨库提交和回滚、超宽读角色拒绝、丧失主写权限后落盘、重启后恢复，以及同一 ID 的重复补投。另用突然退出的子进程和阻塞的写入验证文件可恢复；80 个调用在给定等待预算内返回，一次迟到刷盘只保留一个可补投事实。Windows 对目录和现存文件的宽读取 ACL 都有拒绝用例。[授权和 TTL](../../../../backend/extensions/system/auditstore/internal/ledger/permissions_test.go) · [补投与事务](../../../../backend/extensions/system/auditstore/internal/ledger/store_test.go) |
+| 副本集事务、保留与补投 | 首轮权限夹具曾使用独立进程，已退出并清理。计入本批的权限、TTL、补投及事务结果均用开启认证、已选主的专用副本集重跑。验证了真实 TTL monitor、跨库提交和回滚、超宽读角色拒绝、丧失主写权限后落盘、重启后恢复，以及同一 ID 的重复补投。另用突然退出的子进程和阻塞的写入验证文件可恢复；80 个调用在给定等待预算内返回，一次迟到刷盘只保留一个可补投事实。Windows 对目录和现存文件的宽读取 ACL 都有拒绝用例。[授权和 TTL](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/system/auditstore/internal/ledger/permissions_test.go) · [补投与事务](../../../../backend/extensions/system/auditstore/internal/ledger/store_test.go) |
 | 真实业务终态与观测 | 账户、验证、RBAC、资料四叶合计 39 个包通过；分组管理、视频事务与补偿的真实 Mongo 回归通过。账户或 2FA 在决定之前中断、写回执未知及普通拒绝分别核对。持久投递及重放只按有限结果计数，事务中暂存独立于最终确认。[身份决策](../../../../backend/extensions/domains/identity/verification/internal/devices/provision.go) · [投递度量](../../../../backend/extensions/system/observability/internal/metrics/registry_test.go) |
 | 同库二进制回切 | 09 → 冻结 08 → 09 各真实启动一次。就绪和受权读取均返回 200，数据库只发生一次角色插入；已确认的 5 条事实逐条比对 BSON 一致。三进程均优雅退出，退出码为 0。09 Windows/amd64 候选 SHA-256 为 `fd86fc8bc5571e6034637eca9261fa826c815b8ba97dfdef1a6da6d5171c55b1`。08 候选与[原冻结记录](08-wire-failures.md)一致。 |
 

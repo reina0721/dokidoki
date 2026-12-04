@@ -19,10 +19,6 @@ type recorder struct {
 	clock clock.Source
 }
 
-func Register(sink port.Sink, log *slog.Logger) (port.Recorder, error) {
-	return BindClock(RecorderInputs{Sink: sink, Logger: log})
-}
-
 type RecorderInputs struct {
 	Sink   port.Sink
 	Logger *slog.Logger

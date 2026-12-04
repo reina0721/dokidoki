@@ -30,7 +30,7 @@
 
 四个 CLI 的 37 项样本锁定输出字节、stdout/stderr 分流与实际退出码。唯一动态日志时间先校验可解析，再替换该字段。测试包含维护只读与修复、未知投递核查、索引人工恢复、硬停 worker 后带新租约接管。库存、业务终态和命令输出分别断言。
 
-[匿名、会员、具名结果金样](../../../../backend/tests/compat/testdata/wire) · [CLI 档案](../../../../backend/tests/compat/testdata/cli) · [身份](../../../../backend/tests/compat/neutrality_identity_community_accounts_test.go) · [社区](../../../../backend/tests/compat/neutrality_identity_community_test.go) · [视频及个人库](../../../../backend/tests/compat/neutrality_content_wire_test.go) · [媒体、搜索与站点](../../../../backend/tests/compat/neutrality_content_providers_test.go) · [邮件](../../../../backend/extensions/domains/identity/verification/reliable_mail_test.go)
+[匿名、会员、具名结果金样](../../../../backend/tests/compat/testdata/wire) · [CLI 档案](../../../../backend/tests/compat/testdata/cli) · [身份](../../../../backend/tests/compat/neutrality_identity_community_accounts_test.go) · [社区](../../../../backend/tests/compat/neutrality_identity_community_test.go) · [视频及个人库](../../../../backend/tests/compat/neutrality_content_wire_test.go) · [媒体、搜索与站点](../../../../backend/tests/compat/neutrality_content_providers_test.go) · [邮件](../../../../backend/extensions/domains/identity/verification/adapters/mongo/reliable_mail_test.go)
 
 ## 迁移登记与复现
 

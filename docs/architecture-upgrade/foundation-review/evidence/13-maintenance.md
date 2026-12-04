@@ -23,7 +23,7 @@ $env:MONGO_MAINTENANCE_REPAIR = 'accounts.uid'
 | `apply` | 显式选择写入。只提高对应的持久序列，按步骤记录租约、栅栏和游标；中断后可用同一 ID 接续。不能安全处理的值进入报告并使进程退出非零。完成后再次运行可核对有无新增工作。 |
 | `verify` | 只读复核。选中修复均为 `clean` 时成功，仍有待修或无效数据时先输出结果、再退出非零。 |
 
-三个真实修复 ID 为 `accounts.uid`、`videos.id`、`comments.floor`。运维检查可以限定到单域。再次切换到全量 `inspect` 时须清除 `MONGO_MAINTENANCE_REPAIR`。出现租约占用，先看同 ID 和版本的检查点及当前运行者，待其结束或租约到期后重跑。出现错误 BSON 类型时，保留原记录并核查后另行处理。[贡献契约](../../../../backend/contracts/infra/maintenance/repair.go) · [主读、输出及退出判定](../../../../backend/extensions/system/mongomaintenance/internal/maintenance/run.go) · [租约和检查点](../../../../backend/extensions/system/mongomaintenance/internal/migrations/ledger.go)
+三个真实修复 ID 为 `accounts.uid`、`videos.id`、`comments.floor`。运维检查可以限定到单域。再次切换到全量 `inspect` 时须清除 `MONGO_MAINTENANCE_REPAIR`。出现租约占用，先看同 ID 和版本的检查点及当前运行者，待其结束或租约到期后重跑。出现错误 BSON 类型时，保留原记录并核查后另行处理。[贡献契约](../../../../backend/contracts/infra/maintenance/repair.go) · [主读、输出及退出判定](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/system/mongomaintenance/internal/maintenance/run.go) · [租约和检查点](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/system/mongomaintenance/internal/migrations/ledger.go)
 
 ## 专项证据与回切
 

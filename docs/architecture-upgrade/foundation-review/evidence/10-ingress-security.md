@@ -18,6 +18,6 @@
 
 10 → 09 → 10 候选分别真实启动、通过就绪和受权角色检索，正常排空退出。旧成本 8 的摘要在 10 的成本 9 隔离配置下可只读登录；改密后，09 能读成本 9 并写回成本 8。再次启动 10 时，登录前后的账户 BSON 完全相同。两次旧会话均失效，角色插入仅一次。初次演练工具将创建结果按列表解码，修正断言后用同一二进制重跑通过。执行评论严格校验后，重新构建的 Windows/amd64 候选 SHA-256 为 `12d249890888e1189bcca291572d9b7e62a4ec56ed64b3b0020f6b7253fb2d90`。该候选再次通过上述 10 → 09 → 10 演练。上一候选的演练记录保存在本批缓存的 `prior-80da3108/`。
 
-评论二次会话复核已执行严格裁决。在实际评论读取端的专项中，匿名、正常、首次拒绝及两种二次校验错误均通过。错误短路时对屏蔽规则及评论聚合的数据库访问为零。框架守卫、身份替换、配置归属和路由完整性均已有定向记录。批次 10 已接入并完成[集中验收](16-final.md)。[评论个性化过滤裁决](10-comment-visibility-decision.md) · [消费端回归](../../../../backend/extensions/domains/video/comments/visibility_session_test.go)
+评论二次会话复核已执行严格裁决。在实际评论读取端的专项中，匿名、正常、首次拒绝及两种二次校验错误均通过。错误短路时对屏蔽规则及评论聚合的数据库访问为零。框架守卫、身份替换、配置归属和路由完整性均已有定向记录。批次 10 已接入并完成[集中验收](16-final.md)。[评论个性化过滤裁决](10-comment-visibility-decision.md) · [消费端回归](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/video/comments/visibility_session_test.go)
 
 [全景预览](../panorama.md) · [分批实施](../implementation.md) · [共同门禁](../gates.md)

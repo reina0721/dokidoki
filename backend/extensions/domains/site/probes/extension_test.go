@@ -31,7 +31,7 @@ func TestReadyChecksStableOrderAndStopsAtFailure(t *testing.T) {
 		t.Fatal("accepted duplicate check")
 	}
 	r := recorder{}
-	if err := RegisterHTTP(r, c); err != nil {
+	if err := registerRoutes(r, c.check); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range []string{"/healthz", "/readyz"} {

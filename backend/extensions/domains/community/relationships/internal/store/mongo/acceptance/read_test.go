@@ -15,7 +15,8 @@ func TestReadCapabilitiesPreserveDuplicateAndMissingAuthors(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	var following api.Following
 	var feed api.FeedAuthors
-	following, feed, err := mongo.RegisterRead(mongoadapters.ForDatabase(db))
+	ports, err := mongo.BindRead(mongoadapters.ForDatabase(db))
+	following, feed = ports.Following, ports.FeedAuthors
 	if err != nil {
 		t.Fatal(err)
 	}

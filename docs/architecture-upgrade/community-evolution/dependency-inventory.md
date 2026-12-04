@@ -54,7 +54,7 @@
 | [system.mongo.adapters](../../../backend/extensions/system/mongo/extension.json) | 站、索工 | `mongo.adapters`、`mongo.sequence`、`mongo.stable-key` | — | — |
 | [system.mongo.pool](../../../backend/extensions/system/mongo/extension.json) | 维、邮、站、索管、索工 | `mongo.database`、`transaction.within` | `telemetry.observe`? | 收 `mongo.setup` |
 | [system.mongo.readiness](../../../backend/extensions/system/mongo/extension.json) | 站 | `mongo.primary-probe` | `mongo.database` | — |
-| [system.mongomaintenance.run](../../../backend/extensions/system/mongomaintenance/extension.json) | 维 | — | `mongo.database`、`transaction.within` | 收 `mongo.inspections`（等贡献者）、收 `mongo.repairs`（等贡献者）、收 `mongo.retention-reports`（等贡献者） |
+| [system.mongomaintenance.run](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/system/mongomaintenance/extension.json) | 维 | — | `mongo.database`、`transaction.within` | 收 `mongo.inspections`（等贡献者）、收 `mongo.repairs`（等贡献者）、收 `mongo.retention-reports`（等贡献者） |
 | [system.observability.runtime](../../../backend/extensions/system/observability/extension.json) | 站 | `telemetry.observe`、`telemetry.metrics` | — | — |
 | [system.outboundhttp.client](../../../backend/extensions/system/outboundhttp/extension.json) | 站、索工 | `outboundhttp.client` | `telemetry.observe`? | — |
 | [system.primitives.clock](../../../backend/extensions/system/primitives/extension.json) | 邮、站、索工 | `time.clock`、`time.wait` | — | — |
@@ -66,11 +66,11 @@
 
 | 单元与声明 | 选集 | 提供 | 主动索取 | 贡献 / 接收 / 前序 |
 |---|---|---|---|---|
-| [integrations.awssecrets.read](../../../backend/extensions/integrations/awssecrets/extension.json) | 站 | `awssecrets.read` | `outboundhttp.client`、`dependency.channels`? | — |
-| [integrations.cfimages.sign](../../../backend/extensions/integrations/cfimages/extension.json) | 站 | `images.avatar`、`images.video-cover`、`images.group-cover` | `outboundhttp.client`、`dependency.channels`?、`time.clock`?、`random.bytes`? | — |
-| [integrations.cfstream.create](../../../backend/extensions/integrations/cfstream/extension.json) | 站 | `cfstream.create` | `outboundhttp.client`、`dependency.channels`? | — |
-| [integrations.elasticvideo.index](../../../backend/extensions/integrations/elasticvideo/extension.json) | 站、索工 | `elasticvideo.search`、`elasticvideo.write` | `outboundhttp.client`、`dependency.channels`? | — |
-| [integrations.smtp.delivery](../../../backend/extensions/integrations/smtp/extension.json) | 站 | `mail.delivery` | `telemetry.observe`?、`dependency.channels`? | — |
+| [integrations.awssecrets.read](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/integrations/awssecrets/extension.json) | 站 | `awssecrets.read` | `outboundhttp.client`、`dependency.channels`? | — |
+| [integrations.cfimages.sign](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/integrations/cfimages/extension.json) | 站 | `images.avatar`、`images.video-cover`、`images.group-cover` | `outboundhttp.client`、`dependency.channels`?、`time.clock`?、`random.bytes`? | — |
+| [integrations.cfstream.create](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/integrations/cfstream/extension.json) | 站 | `cfstream.create` | `outboundhttp.client`、`dependency.channels`? | — |
+| [integrations.elasticvideo.index](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/integrations/elasticvideo/extension.json) | 站、索工 | `elasticvideo.search`、`elasticvideo.write` | `outboundhttp.client`、`dependency.channels`? | — |
+| [integrations.smtp.delivery](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/integrations/smtp/extension.json) | 站 | `mail.delivery` | `telemetry.observe`?、`dependency.channels`? | — |
 
 ### platform
 

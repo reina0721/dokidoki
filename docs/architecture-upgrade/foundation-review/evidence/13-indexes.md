@@ -6,20 +6,20 @@
 
 | 所有者 | 项数 | 集合与约束 |
 |---|---:|---|
-| [rbac](../../../../backend/extensions/domains/identity/rbac/index_maintenance.go) | 4 | API 路径与路径 UUID、角色名与角色 UUID，各为单字段唯一。 |
-| [accounts](../../../../backend/extensions/domains/identity/accounts/index_maintenance.go) | 5 | 账号 UUID、uid、email、emailLowerCase、token 的唯一约束。 |
-| [profiles](../../../../backend/extensions/domains/identity/profiles/index_maintenance.go) | 5 | 资料 UUID、uid、username，设置 UUID、uid。 |
-| [invitations](../../../../backend/extensions/domains/identity/invitations/index_maintenance.go) | 1 | 邀请码唯一。 |
-| [verification](../../../../backend/extensions/domains/identity/verification/index_maintenance.go) | 7 | 两种邮件码的身份与生成时间唯一约束，以及 TOTP 的 otpAuth 和 (UUID, secret) 唯一约束。 |
-| [blocking](../../../../backend/extensions/domains/community/blocking/index_maintenance.go) | 3 | 创建时间、规则与反向匹配、按操作者和类型的时间倒序。 |
-| [videos](../../../../backend/extensions/domains/video/videos/index_maintenance.go) | 3 | 在用和归档视频号、待审状态；同时统计原编辑时间的 BSON 类型。 |
-| [tags](../../../../backend/extensions/domains/video/tags/index_maintenance.go) | 2 | 标签号、嵌套标签名的多键唯一约束。 |
-| [votes](../../../../backend/extensions/domains/video/votes/index_maintenance.go) | 6 | 正反两表的 (videoId, UUID) 唯一约束及 UUID、videoId 两种读取索引。 |
-| [history](../../../../backend/extensions/domains/library/history/index_maintenance.go) | 6 | 观看表的四个单字段索引，历史 (UUID, videoId, watchDate) 唯一约束，浏览列表 (uid, category)。同时统计浏览表 id 与 lastUpdateDateTime 的类型。 |
-| [comments](../../../../backend/extensions/domains/video/comments/index_maintenance.go) | 5 | 在用与归档的 commentRoute 唯一键、评论列表、两张投票表按评论和用户匹配有效标记；另统计在用评论的 voteRevision。 |
-| [favorites](../../../../backend/extensions/domains/library/favorites/index_maintenance.go) | 2 | 收藏夹编号唯一、按创建人读完整列表。 |
+| [rbac](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/identity/rbac/index_maintenance.go) | 4 | API 路径与路径 UUID、角色名与角色 UUID，各为单字段唯一。 |
+| [accounts](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/identity/accounts/index_maintenance.go) | 5 | 账号 UUID、uid、email、emailLowerCase、token 的唯一约束。 |
+| [profiles](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/identity/profiles/index_maintenance.go) | 5 | 资料 UUID、uid、username，设置 UUID、uid。 |
+| [invitations](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/identity/invitations/index_maintenance.go) | 1 | 邀请码唯一。 |
+| [verification](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/identity/verification/index_maintenance.go) | 7 | 两种邮件码的身份与生成时间唯一约束，以及 TOTP 的 otpAuth 和 (UUID, secret) 唯一约束。 |
+| [blocking](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/community/blocking/index_maintenance.go) | 3 | 创建时间、规则与反向匹配、按操作者和类型的时间倒序。 |
+| [videos](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/video/videos/index_maintenance.go) | 3 | 在用和归档视频号、待审状态；同时统计原编辑时间的 BSON 类型。 |
+| [tags](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/video/tags/index_maintenance.go) | 2 | 标签号、嵌套标签名的多键唯一约束。 |
+| [votes](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/video/votes/index_maintenance.go) | 6 | 正反两表的 (videoId, UUID) 唯一约束及 UUID、videoId 两种读取索引。 |
+| [history](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/library/history/index_maintenance.go) | 6 | 观看表的四个单字段索引，历史 (UUID, videoId, watchDate) 唯一约束，浏览列表 (uid, category)。同时统计浏览表 id 与 lastUpdateDateTime 的类型。 |
+| [comments](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/video/comments/index_maintenance.go) | 5 | 在用与归档的 commentRoute 唯一键、评论列表、两张投票表按评论和用户匹配有效标记；另统计在用评论的 voteRevision。 |
+| [favorites](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/library/favorites/index_maintenance.go) | 2 | 收藏夹编号唯一、按创建人读完整列表。 |
 
-每个声明包含稳定 ID、固定集合名和有序键。等值谓词使用 `Sort=0`，排序键使用 `1/-1`。域还可声明只统计 BSON 类型的字段。新的诊断只需域贡献与相应维护 profile，既有 HTTP 选集与 setup 接口按原方式工作。协议只接收静态标识，不接收用户提交的过滤表达式或任意 Mongo 命令。[维护协议](../../../../backend/contracts/infra/maintenance/index.go) · [命令装配](../../../../backend/extensions/system/mongomaintenance/internal/maintenance/run.go)
+每个声明包含稳定 ID、固定集合名和有序键。等值谓词使用 `Sort=0`，排序键使用 `1/-1`。域还可声明只统计 BSON 类型的字段。新的诊断只需域贡献与相应维护 profile，既有 HTTP 选集与 setup 接口按原方式工作。协议只接收静态标识，不接收用户提交的过滤表达式或任意 Mongo 命令。[维护协议](../../../../backend/contracts/infra/maintenance/index.go) · [命令装配](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/system/mongomaintenance/internal/maintenance/run.go)
 
 ## 如何解读报告
 

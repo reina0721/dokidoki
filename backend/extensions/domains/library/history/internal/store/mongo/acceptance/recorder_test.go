@@ -3,7 +3,7 @@ package acceptance_test
 import (
 	"context"
 	"errors"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/adapters/mongo"
+	store "github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/store/mongo"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -16,10 +16,7 @@ import (
 func TestIndependentWritesAndCancellation(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	d := mongoadapters.ForDatabase(db)
-	rec, err := mongo.RegisterWatch(d, d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	rec := store.Writer{Database: d, Docs: d, Boundary: mongotest.SessionView{Database: db}}
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 	now := time.Now()

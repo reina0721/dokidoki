@@ -1,6 +1,7 @@
 package editions_test
 
 import (
+	"bytes"
 	"embed"
 	"encoding/json"
 	"io"
@@ -38,9 +39,11 @@ func goCommand(t *testing.T, dir, workspace string, args ...string) string {
 	if workspace != "" {
 		cmd.Env = append(cmd.Env, "GOWORK="+workspace)
 	}
-	out, err := cmd.CombinedOutput()
+	var diagnostics bytes.Buffer
+	cmd.Stderr = &diagnostics
+	out, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("go %s: %v\n%s", strings.Join(args, " "), err, out)
+		t.Fatalf("go %s: %v\n%s%s", strings.Join(args, " "), err, out, diagnostics.Bytes())
 	}
 	return string(out)
 }

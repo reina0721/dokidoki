@@ -2,7 +2,7 @@
 
 [批次全景](../panorama.md) · [热读蓝图](../hot-reads.md) · [资源预算](07-budgets.md) · [235 行容量复跑](07-performance.md) · [批 0 的同负载基线](00-video-capacity.md)
 
-服务器默认使用 `VIDEO_DETAIL_MODE=direct`。一次读取只可共享公开的视频与作者投影。区分主体的 cookie 校验、双向屏蔽、关注、投票、观看和历史仍然逐请求执行。每位读取者从不可变的公开 BSON 解码出独享的对象。原生事务或会话始终读取调用者自己的视图。[业务详情](../../../../backend/extensions/domains/video/videos/internal/read/detail.go) · [查询与版本](../../../../backend/extensions/domains/video/videos/internal/persistence/detail_revision.go) · [请求私有视图与迟到的游标错误](../../../../backend/extensions/domains/video/videos/internal/persistence/detail_session_test.go)
+服务器默认使用 `VIDEO_DETAIL_MODE=direct`。一次读取只可共享公开的视频与作者投影。区分主体的 cookie 校验、双向屏蔽、关注、投票、观看和历史仍然逐请求执行。每位读取者从不可变的公开 BSON 解码出独享的对象。原生事务或会话始终读取调用者自己的视图。[业务详情](../../../../backend/extensions/domains/video/videos/internal/read/detail.go) · [查询与版本](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/video/videos/internal/persistence/detail_revision.go) · [请求私有视图与迟到的游标错误](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/video/videos/internal/persistence/detail_session_test.go)
 
 | 配置及状态 | 实际读取 |
 | --- | --- |
@@ -22,7 +22,7 @@
 
 另一组在视频修订恒为 1 时使用驱动的快照会话取 `SnapshotTime()`，空闲连读的 32 次中 32 次与上次相同。每次读前向无关浏览历史写入一条，32 次中 0 次相同。用整个库的时钟作键会让这个负载的 32 次热读全部失配。两个试验共 1.528 秒。长期回归同时覆盖缺少修订、两个读副本、错报覆盖、两种用户视图和事务私有读。[HTTP 回归](../../../../backend/tests/compat/video_detail_revision_test.go) · [已归档发布形态](06-release.md)
 
-合法的历史数据可以有重复作者。旧查询会读完整个游标再选择第一条。为检验这一点，给真实聚合加入取到第二行后的失败，在初始批 7 候选 `88c7d306` 上得到错误的成功首行，回归用时 0.363 秒。修正后的原始读取与主库回退均返回该错误，回归通过，用时 0.336 秒。覆盖正常单行和历史认证副作用的用例另从真实 HTTPS 入口运行。[原查询与回退](../../../../backend/extensions/domains/video/videos/internal/persistence/detail.go) · [回归夹具](../../../../backend/extensions/domains/video/videos/internal/persistence/detail_session_test.go)
+合法的历史数据可以有重复作者。旧查询会读完整个游标再选择第一条。为检验这一点，给真实聚合加入取到第二行后的失败，在初始批 7 候选 `88c7d306` 上得到错误的成功首行，回归用时 0.363 秒。修正后的原始读取与主库回退均返回该错误，回归通过，用时 0.336 秒。覆盖正常单行和历史认证副作用的用例另从真实 HTTPS 入口运行。[原查询与回退](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/video/videos/internal/persistence/detail.go) · [回归夹具](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/video/videos/internal/persistence/detail_session_test.go)
 
 ## 真实影子比较与低基数指标
 

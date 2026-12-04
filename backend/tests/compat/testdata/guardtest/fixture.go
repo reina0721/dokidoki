@@ -11,7 +11,14 @@ type Identity = api.IdentityStore
 
 func Auth(t *testing.T, i Identity) *api.Auth {
 	t.Helper()
-	v, err := sessionguard.Register(i, i)
+	sessions, paths := sessionguard.NewSessions(), sessionguard.NewPaths()
+	if err := sessions.AddSession(i.ValidSession); err != nil {
+		t.Fatal(err)
+	}
+	if err := paths.AddPath(i.AllowedPath); err != nil {
+		t.Fatal(err)
+	}
+	v, err := sessionguard.BindProofs(sessionguard.ProofInputs{Sessions: sessions, Paths: paths})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -19,7 +26,7 @@ func Auth(t *testing.T, i Identity) *api.Auth {
 }
 func Cookies(t *testing.T) api.CookiePolicy {
 	t.Helper()
-	v, err := sessionguard.RegisterCookies("")
+	v, err := sessionguard.BindCookies(sessionguard.CookieInputs{})
 	if err != nil {
 		t.Fatal(err)
 	}

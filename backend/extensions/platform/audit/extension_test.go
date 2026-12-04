@@ -54,7 +54,7 @@ func TestBoundedDurableDecisionAfterDisconnect(t *testing.T) {
 		t.Fatal("incorrect decision identity")
 	}
 	for _, s := range []sinkFunc{func(context.Context, port.Fact) error { panic("private-fault") }, func(context.Context, port.Fact) error { return errors.New("private-fault") }} {
-		r, _ = Register(s, slog.New(slog.NewTextHandler(&log, nil)))
+		r, _ = BindClock(RecorderInputs{Sink: s, Logger: slog.New(slog.NewTextHandler(&log, nil))})
 		if err := r.Record(ctx, e); !errors.Is(err, port.ErrUnconfirmed) {
 			t.Fatal("missing safe failure")
 		}

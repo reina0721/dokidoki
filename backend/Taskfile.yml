@@ -51,6 +51,12 @@ tasks:
   verify:
     deps: [vet]
     cmds: ['{{.go_command}} run ./tools/testgate']
+  verify-sqlite:
+    deps: [prepare]
+    cmds: ['{{.go_command}} run ./tools/testgate -edition sqlite']
+  verify-providers:
+    deps: [prepare]
+    cmds: ['{{.go_command}} run ./tools/editiongate']
   doccheck:
     cmds: ['node --test tools/doccheck/check.test.mjs','node tools/doccheck/check.mjs']
   release:

@@ -76,11 +76,10 @@ func TestProductAcceptsExternalIdentityAndVerification(t *testing.T) {
 	writeRemovalFile(t, filepath.Join(legacyDir, "extension.go"), []byte(`package legacyjson
 
 import (
-	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/api"
 )
 
-func RegisterJSON() (api.JSON, error) { return webpolicy.RegisterJSON() }
+func RegisterJSON() (api.JSON, error) { return api.JSON{},nil }
 `))
 	writeRemovalFile(t, filepath.Join(legacyDir, "extension.json"), []byte(`{
   "format":1,"id":"platform.legacyjson","version":"1.0.0","spi":{"major":1,"minMinor":0,"maxMinor":0},

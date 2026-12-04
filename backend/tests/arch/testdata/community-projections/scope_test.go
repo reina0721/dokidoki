@@ -308,6 +308,10 @@ func communitySQLiteQueries(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if _, err := checkedSQLRelations(ctx, db, []communityQuery{{stmt: "UPDATE guard_profiles SET nickname_json=NULL WHERE uuid='target'"}}, []string{names.profiles}); err == nil || !strings.Contains(err.Error(), "write operation") {
+		t.Fatalf("write through registered source accepted: %v", err)
+	}
+
 	check := func(allowed ...string) {
 		t.Helper()
 		seen, e := checkedSQLRelations(ctx, db, h.calls, allowed)

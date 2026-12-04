@@ -21,7 +21,7 @@
 
 ## feed 聚合端口的真实消费金样
 
-专用可写副本集上以 mongotest 随机库启动原 serverfull，实际 GET 使用同一登录主体、不同作者来源。用户 one 只关注 two，分组 group-only 只含 three。分别得到 following 分页的 KVID 2、1 和 3（Ntwo），分组只得到 KVID 6（Nthree）。已有缺资料分组仍计 4 条并只返回 3 个可渲染项；非组主请求保持失败。消费者预期来自独立写入的业务样本与固定断言。请求真正通过选集、账号判断、Cookie、关系和分组读取、视频/资料投影、数据库与 HTTP 编码。[feed 验收](../../../../backend/extensions/domains/community/feed/internal/acceptance/content_test.go) · [完整发行启动夹具](../../../../backend/tests/compat/fixtures/server.go)
+专用可写副本集上以 mongotest 随机库启动原 serverfull，实际 GET 使用同一登录主体、不同作者来源。用户 one 只关注 two，分组 group-only 只含 three。分别得到 following 分页的 KVID 2、1 和 3（Ntwo），分组只得到 KVID 6（Nthree）。已有缺资料分组仍计 4 条并只返回 3 个可渲染项；非组主请求保持失败。消费者预期来自独立写入的业务样本与固定断言。请求真正通过选集、账号判断、Cookie、关系和分组读取、视频/资料投影、数据库与 HTTP 编码。[feed 验收](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/extensions/domains/community/feed/internal/acceptance/content_test.go) · [完整发行启动夹具](../../../../backend/tests/compat/fixtures/server.go)
 
 ```powershell
 .\backend\tools\go.ps1 test -count=1 -v ./extensions/domains/community/feed/...

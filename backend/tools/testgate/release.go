@@ -20,7 +20,7 @@ const (
 func scenarioIDs(edition string) []testID {
 	base := scenarios + "/" + edition
 	var ids []testID
-	for _, group := range []string{"A", "B", "C", "D", "E", "F", "F/maintenance", "F/audit"} {
+	for _, group := range []string{"A", "B", "C", "D", "D/capacity", "E", "F", "F/maintenance", "F/audit"} {
 		ids = append(ids, testID{editionsPackage, base + "/" + group})
 	}
 	return ids

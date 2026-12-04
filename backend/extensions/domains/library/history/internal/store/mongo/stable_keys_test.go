@@ -11,7 +11,7 @@ import (
 func TestWatchAndHistoryKeepStoredIDsAfterRepeatedWrites(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
 	source := mongoadapters.ForDatabase(db)
-	w := Writer{Database: source, Docs: source}
+	w := Writer{Database: source, Docs: source, Boundary: mongotest.SessionView{Database: source.Database()}}
 	day := time.UnixMilli(1781481600000).UTC()
 	for _, now := range []time.Time{day.Add(time.Hour), day.Add(2 * time.Hour)} {
 		if err := w.RecordWatch(ctx, "viewer", 3, 10, now); err != nil {
@@ -50,7 +50,7 @@ func TestConcurrentHistoryMergeAcrossWritersUpdatesOneRecord(t *testing.T) {
 	start := make(chan struct{})
 	done := make(chan error, 2)
 	for range 2 {
-		writer := Writer{Database: src, Docs: src}
+		writer := Writer{Database: src, Docs: src, Boundary: mongotest.SessionView{Database: src.Database()}}
 		go func() {
 			<-start
 			_, err := writer.MergeBrowsingHistory(ctx, "viewer", 3, "video", "10", nil, 100)

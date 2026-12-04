@@ -208,4 +208,14 @@ func communityMongoQueries(t *testing.T) {
 	if _, e := checkedMongoRelations([]observedCommunityCommand{{"aggregate", command}}, []string{names.videos, names.profiles}); e == nil || !strings.Contains(e.Error(), "user-infos") {
 		t.Fatal("nested raw collection not rejected", e)
 	}
+	for _, stage := range []string{"$out", "$merge"} {
+		raw, err := bson.Marshal(bson.M{"aggregate": names.videos, "pipeline": bson.A{bson.M{"$facet": bson.M{"rows": bson.A{bson.M{stage: names.profiles}}}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = checkedMongoRelations([]observedCommunityCommand{{"aggregate", raw}}, []string{names.videos, names.profiles}); err == nil || !strings.Contains(err.Error(), "write stage "+stage) {
+			t.Fatalf("nested %s into registered source accepted: %v", stage, err)
+		}
+	}
+
 }

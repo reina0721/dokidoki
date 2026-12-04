@@ -22,6 +22,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
         with:
           go-version-file: backend/go.mod
@@ -41,6 +42,14 @@ jobs:
           echo "DOKIDOKI_TEST_MONGOD_EXE=$PWD/.cache/ci-tools/mongod" >> "$GITHUB_ENV"
       - name: Verify backend
         run: make "${{ matrix.target }}"
+      - name: Verify standalone SQLite workloads and wire
+        if: matrix.target == 'verify'
+        env:
+          DOKIDOKI_TEST_MONGODB_URI: ''
+        run: make verify-sqlite
+      - name: Verify physical provider removals and replacements
+        if: matrix.target == 'verify'
+        run: make verify-providers
       - name: Check documentation links and anchors
         if: matrix.target == 'verify'
         run: make doccheck
