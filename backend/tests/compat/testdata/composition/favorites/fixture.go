@@ -1,4 +1,4 @@
-package favorites
+package mongo
 
 import "github.com/reina0721/dokidoki/backend/tests/compat/testdata/composition/state"
 

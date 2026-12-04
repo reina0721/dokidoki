@@ -10,11 +10,11 @@ import (
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/publication"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/read"
 	"github.com/reina0721/dokidoki/backend/kernel/operation"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/wiretest"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 type moderationAudit func(context.Context, audit.Event) error
@@ -86,7 +86,7 @@ func TestModerationAuditAfterRetriesAndCompensation(t *testing.T) {
 		{name: "already approved", want: audit.Unchanged},
 		{name: "remove", remove: true, changed: true, want: audit.Succeeded},
 		{name: "upstream failure", err: errors.New("private provider failure"), want: audit.Failed},
-		{name: "unknown commit", err: mongo.CommandError{Labels: []string{"UnknownTransactionCommitResult"}}, want: audit.Unconfirmed},
+		{name: "unknown commit", err: transaction.ErrCommitUnknown, want: audit.Unconfirmed},
 		{name: "empty queue", list: true, want: audit.Succeeded},
 		{name: "failed queue", list: true, err: errors.New("private query"), want: audit.Failed},
 		{name: "rejected session", reject: true},

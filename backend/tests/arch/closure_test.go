@@ -121,16 +121,20 @@ func TestFinalProductBuildClosures(t *testing.T) {
 					t.Fatalf("%s %s: %v\n%s", target, entry, err, data)
 				}
 				want := selectedLeaves(t, root, profile)
+				selectedOwners := map[string]bool{}
+				for registration := range want {
+					selectedOwners[leaf(registration)] = true
+				}
 				seen := map[string]bool{}
 				deps := strings.Fields(string(data))
 				for _, dep := range deps {
 					local, productPkg := strings.CutPrefix(dep, product+"/")
 					owner := leaf(local)
-					if retiredDependency(dep) || owner != "" && !want[owner] || profile == "minimal" && !productPkg {
+					if retiredDependency(dep) || owner != "" && !selectedOwners[owner] || adapterRegistration(local) && !want[local] || profile == "minimal" && !productPkg {
 						t.Error(architectureDiagnostic(entry, dep, "remove unselected dependency from backend/extensions/catalog/"+profile+"/profile.json or its consumer"))
 					}
-					if owner != "" {
-						seen[owner] = true
+					if want[local] {
+						seen[local] = true
 					}
 				}
 				for owner := range want {

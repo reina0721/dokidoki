@@ -39,7 +39,7 @@ func unexpectedConfigSelector(owner, unit string, keys []string) string {
 
 func TestLegacyConfigSelectorOwnership(t *testing.T) {
 	tree := os.DirFS(projectRoot(t))
-	for _, pattern := range []string{"extensions/*/*/extension.json", "extensions/domains/*/*/extension.json"} {
+	for _, pattern := range registrationManifests {
 		files, err := fs.Glob(tree, pattern)
 		if err != nil {
 			t.Fatal(err)

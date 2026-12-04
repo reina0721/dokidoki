@@ -125,7 +125,7 @@ func prepareCheckout(dir string) error {
 	}
 	for _, item := range []struct{ from, to, id, field, symbol string }{
 		{"history", "domains/library/history", "domains.history.http", "register", "FixtureHTTP"},
-		{"favorites", "domains/library/favorites", "domains.favorites.setup", "register", "FixtureSetups"},
+		{"favorites", "domains/library/favorites/adapters/mongo", "domains.favorites.adapter.mongo.setup", "register", "FixtureSetups"},
 		{"votes", "domains/video/votes", "domains.votes.http", "register", "FixtureHTTP"},
 		{"greeting", "domains/site/greeting", "domains.greeting.http", "register", "FixtureHTTP"},
 		{"hostconfig", "system/http", "system.http.accept", "load", "Ephemeral"},

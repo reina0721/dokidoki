@@ -70,6 +70,8 @@ func DirectPath(root, rel string) (string, error) {
 
 var stableID = regexp.MustCompile(`^[a-z][a-z0-9]*(?:[.-][a-z][a-z0-9-]*)+$`)
 
+var adapterName = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
+
 func Discover(root, extensions, profile string, platforms Platforms, reverse bool) (Inputs, error) {
 	var result Inputs
 	if !token.IsIdentifier(profile) || strings.HasPrefix(profile, "_") {
@@ -115,7 +117,8 @@ func Discover(root, extensions, profile string, platforms Platforms, reverse boo
 		}
 		return entries, nil
 	}
-	add := func(rel, category string) error {
+	var add func(rel, category, adapterID string) error
+	add = func(rel, category, adapterID string) error {
 		p, e := DirectPath(root, filepath.Join(rel, "extension.json"))
 		if e != nil {
 			return e
@@ -126,6 +129,9 @@ func Discover(root, extensions, profile string, platforms Platforms, reverse boo
 		}
 		if !spi.SupportedManifestFormat(spec.Format) || !stableID.MatchString(spec.ID) || !strings.HasPrefix(spec.ID, category+".") {
 			return fmt.Errorf("%s: invalid manifest format or owner %q", rel, spec.ID)
+		}
+		if adapterID != "" && (spec.ID != adapterID || spec.Format != spi.NamedFormat || spec.Build != "") {
+			return fmt.Errorf("%s: adapter must declare owner %s and unconditional named bindings", rel, adapterID)
 		}
 		if old, ok := unique[spec.ID]; ok {
 			return fmt.Errorf("duplicate extension %s in %s and %s", spec.ID, old, rel)
@@ -247,6 +253,25 @@ func Discover(root, extensions, profile string, platforms Platforms, reverse boo
 		}
 		sort.Slice(leaf.Sources, func(i, j int) bool { return leaf.Sources[i].File < leaf.Sources[j].File })
 		result.Leaves = append(result.Leaves, leaf)
+		if adapterID != "" {
+			return nil
+		}
+		adapters := filepath.Join(rel, "adapters")
+		children, err := directory(adapters)
+		if err != nil {
+			return err
+		}
+		for _, child := range children {
+			if strings.HasPrefix(child.Name(), ".") {
+				continue
+			}
+			if !child.IsDir() || !adapterName.MatchString(child.Name()) {
+				return fmt.Errorf("%s: expected a provider directory: %s", adapters, child.Name())
+			}
+			if err := add(filepath.Join(adapters, child.Name()), category, spec.ID+".adapter."+child.Name()); err != nil {
+				return err
+			}
+		}
 		return nil
 	}
 	for _, category := range []string{"system", "platform", "domains", "integrations"} {
@@ -270,7 +295,7 @@ func Discover(root, extensions, profile string, platforms Platforms, reverse boo
 			}
 			rel := filepath.Join(base, f.Name())
 			if category != "domains" {
-				if e = add(rel, category); e != nil {
+				if e = add(rel, category, ""); e != nil {
 					return result, e
 				}
 				continue
@@ -292,7 +317,7 @@ func Discover(root, extensions, profile string, platforms Platforms, reverse boo
 					}
 					continue
 				}
-				if e = add(filepath.Join(rel, leaf.Name()), category); e != nil {
+				if e = add(filepath.Join(rel, leaf.Name()), category, ""); e != nil {
 					return result, e
 				}
 			}

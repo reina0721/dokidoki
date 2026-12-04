@@ -19,7 +19,7 @@ func TestProductInventoryBeforeStartup(t *testing.T) {
 	if _, err := assemble.Build(t.Context(), catalog, load); err != nil {
 		t.Fatal("complete inventory", err)
 	}
-	for _, unit := range []string{"domains.history.http", "domains.favorites.http", "domains.favorites.setup", "domains.videos.read-http", "domains.videos.management-http", "domains.videos.transfers", "domains.tags.http", "domains.votes.http", "domains.comments.http", "domains.danmaku.http", "domains.videos.setup", "domains.tags.setup", "domains.votes.setup", "domains.comments.setup", "system.mongo.pool", "system.http.accept"} {
+	for _, unit := range []string{"domains.history.http", "domains.favorites.http", "domains.favorites.adapter.mongo.setup", "domains.videos.read-http", "domains.videos.management-http", "domains.videos.transfers", "domains.tags.http", "domains.votes.http", "domains.comments.http", "domains.danmaku.http", "domains.videos.setup", "domains.tags.setup", "domains.votes.setup", "domains.comments.setup", "system.mongo.pool", "system.http.accept"} {
 		if !slices.Contains(catalog.Profile.Selected, unit) {
 			t.Fatalf("product assembly omits its contract owner %s", unit)
 		}
@@ -32,7 +32,7 @@ func TestProductInventoryBeforeStartup(t *testing.T) {
 		t.Fatalf("missing history routes: %v", err)
 	}
 	state.Mode = "without-favorites-setup"
-	if _, err := assemble.Build(t.Context(), catalog, load); err == nil || !strings.Contains(err.Error(), "unit domains.favorites.setup did not contribute to mongo.setup@1") {
+	if _, err := assemble.Build(t.Context(), catalog, load); err == nil || !strings.Contains(err.Error(), "unit domains.favorites.adapter.mongo.setup did not contribute to mongo.setup@1") {
 		t.Fatalf("missing index setup: %v", err)
 	}
 }

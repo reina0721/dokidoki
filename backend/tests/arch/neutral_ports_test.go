@@ -30,7 +30,7 @@ func (s portIssues) add(owner, file, symbol, rule, detail string) {
 }
 
 func vendorSDK(p string) bool {
-	for _, prefix := range []string{"go.mongodb.org/mongo-driver", "database/sql", "github.com/jackc/pgx", "github.com/go-sql-driver/mysql", "github.com/aws/aws-sdk-go", "github.com/aws/aws-sdk-go-v2", "github.com/cloudflare/cloudflare-go", "github.com/elastic/elastic-transport-go", "github.com/elastic/go-elasticsearch", "github.com/wneessen/go-mail"} {
+	for _, prefix := range []string{"go.mongodb.org/mongo-driver", "database/sql", "modernc.org/sqlite", "github.com/jackc/pgx", "github.com/go-sql-driver/mysql", "github.com/aws/aws-sdk-go", "github.com/aws/aws-sdk-go-v2", "github.com/cloudflare/cloudflare-go", "github.com/elastic/elastic-transport-go", "github.com/elastic/go-elasticsearch", "github.com/wneessen/go-mail"} {
 		if under(p, prefix) {
 			return true
 		}
@@ -170,10 +170,13 @@ func stringConstant(info *types.Info, x ast.Expr) string {
 func nativeAdapter(pkg string) bool {
 	local := strings.TrimPrefix(pkg, product+"/")
 	owner := leaf(local)
+	if adapterRegistration(local) {
+		return true
+	}
 	if strings.HasPrefix(owner, "extensions/integrations/") {
 		return !under(strings.TrimPrefix(local, owner+"/"), "api")
 	}
-	for _, p := range []string{"extensions/system/mongo", "extensions/system/mongomaintenance", "extensions/system/auditstore"} {
+	for _, p := range []string{"extensions/system/sqlite", "extensions/system/mongo", "extensions/system/mongomaintenance", "extensions/system/auditstore"} {
 		if under(local, p) {
 			return true
 		}

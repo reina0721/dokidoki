@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os/exec"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -18,6 +19,14 @@ import (
 // Start launches a release with a fresh TLS identity and waits for readiness.
 // On hosts supporting process signals cleanup verifies that main drains and exits.
 func Start(t *testing.T, binary, dir string, settings []string) (*http.Client, string) {
+	t.Helper()
+	client, url, _ := StartWithReadiness(t, binary, dir, settings, http.StatusOK)
+	return client, url
+}
+
+// StartWithReadiness waits for the specified public readiness status. Stop
+// drains the process once and can be used before reopening the same database.
+func StartWithReadiness(t *testing.T, binary, dir string, settings []string, status int) (*http.Client, string, func()) {
 	t.Helper()
 	socket, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -47,7 +56,7 @@ func Start(t *testing.T, binary, dir string, settings []string) (*http.Client, s
 		waitErr = cmd.Wait()
 		close(done)
 	}()
-	t.Cleanup(func() {
+	stop := sync.OnceFunc(func() {
 		client.CloseIdleConnections()
 		if err := testcheckout.Interrupt(cmd); err != nil {
 			select {
@@ -69,6 +78,7 @@ func Start(t *testing.T, binary, dir string, settings []string) (*http.Client, s
 		}
 	})
 
+	t.Cleanup(stop)
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
 	ticker := time.NewTicker(50 * time.Millisecond)
@@ -80,8 +90,8 @@ func Start(t *testing.T, binary, dir string, settings []string) (*http.Client, s
 		}
 		if response, err := client.Do(req); err == nil {
 			response.Body.Close()
-			if response.StatusCode == http.StatusOK {
-				return client, url
+			if response.StatusCode == status {
+				return client, url, stop
 			}
 		}
 		select {

@@ -41,7 +41,7 @@ var (
 		admission.Policy,
 	) error = blocking.BindHTTP
 	_ func(comments.Database, comments.Documents, comments.CommentFilter, comments.ProfileLookup) (commentapi.Reader, error) = comments.RegisterRead
-	_ func(transport.Routes, comments.Ports) error = comments.RegisterHTTP
+	_ func(transport.Routes, comments.Ports) error                                                                           = comments.RegisterHTTP
 	_ func(
 		transport.Routes, comments.Database, comments.Documents, transaction.Transactor,
 		comments.Sender, comments.Reader, comments.Accounts, comments.Videos,
@@ -49,17 +49,10 @@ var (
 		comments.JSON, admission.Policy,
 	) error = comments.BindHTTP
 	_ func(danmaku.Database, danmaku.Documents, danmaku.Visibility) (danmakuapi.Reader, error) = danmaku.RegisterRead
-	_ func(transport.Routes, danmaku.Ports) error = danmaku.RegisterHTTP
-	_ func(
-		transport.Routes, favorites.Database, favorites.Documents, transaction.Transactor,
-		favorites.Accounts, favorites.Cookies, favorites.JSON,
-	) error = favorites.RegisterHTTP
-	_ func(
-		transport.Routes, favorites.Database, favorites.Documents, transaction.Transactor,
-		favorites.Accounts, favorites.Cookies, favorites.JSON, admission.Policy,
-	) error = favorites.BindPolicyHTTP
-	_ func(feedgroups.Database) (groupapi.Authors, error) = feedgroups.RegisterAuthors
-	_ func(transport.Routes, feedgroups.Ports) error = feedgroups.RegisterHTTP
+	_ func(transport.Routes, danmaku.Ports) error                                              = danmaku.RegisterHTTP
+	_ func(favorites.RouteInputs) error                                                        = favorites.RegisterStoreHTTP
+	_ func(feedgroups.Database) (groupapi.Authors, error)                                      = feedgroups.RegisterAuthors
+	_ func(transport.Routes, feedgroups.Ports) error                                           = feedgroups.RegisterHTTP
 	_ func(
 		transport.Routes, feedgroups.Database, transaction.Transactor, feedgroups.Accounts,
 		feedgroups.Signer, feedgroups.Guard, feedgroups.Cookies, feedgroups.JSON,
@@ -118,7 +111,7 @@ var (
 		clock.Source,
 	) error = videos.BindManagementSources
 	_ func(votes.Database, votes.Accounts) (voteapi.Reader, error) = votes.RegisterSummary
-	_ func(transport.Routes, votes.Ports) error = votes.RegisterHTTP
+	_ func(transport.Routes, votes.Ports) error                    = votes.RegisterHTTP
 )
 
 type legacyManagementGuard struct{}

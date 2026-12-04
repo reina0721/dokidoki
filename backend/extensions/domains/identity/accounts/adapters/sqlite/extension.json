@@ -1,0 +1,21 @@
+{
+  "format": 2,
+  "id": "domains.accounts.adapter.sqlite",
+  "version": "1.0.0",
+  "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
+  "units": [
+    {
+      "id": "domains.accounts.adapter.sqlite.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {"to": "sink", "slot": "sqlite.setup", "major": 1, "ids": ["accounts"]}
+      ]
+    },
+    {
+      "id": "domains.accounts.adapter.sqlite.subject",
+      "register": "BindSubjects",
+      "requires": [{"to": "db", "name": "sqlite.database", "range": "1.0"}],
+      "provides": [{"from": "subjects", "name": "accounts.subject", "version": "1.0.0"}]
+    }
+  ]
+}

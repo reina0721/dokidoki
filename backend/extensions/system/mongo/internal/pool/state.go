@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/system/mongo/internal/session"
 	"github.com/reina0721/dokidoki/backend/extensions/system/mongo/internal/setup"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
@@ -17,6 +18,7 @@ import (
 )
 
 type Pool struct {
+	owner    transaction.Owner
 	config   Config
 	setups   *setup.Collection
 	observer telemetry.Observer
@@ -41,16 +43,34 @@ func (p *Pool) Database() *mongo.Database { return p.ready.Load() }
 func (p *Pool) InitBudget() (time.Duration, error) { return p.config.initBudget() }
 
 func (p *Pool) Within(ctx context.Context, fn func(context.Context) error) error {
-	db := p.Database()
-	if p.observer == nil {
-		return session.Within(ctx, db, fn)
+	view, err := p.View(ctx)
+	if err != nil {
+		return err
 	}
-	s := mongo.SessionFromContext(ctx)
-	if s != nil && db != nil && s.Client() == db.Client() && s.TransactionRunning() {
-		return session.Within(ctx, db, fn)
+	if fn == nil {
+		return errors.New("missing transaction callback")
+	}
+	operation := func(tx context.Context) error {
+		// Nested callers must observe the same context and native session.
+		marked, err := p.owner.View(tx)
+		if err != nil {
+			return err
+		}
+		if marked == transaction.Active {
+			return fn(tx)
+		}
+		joined, end, err := p.owner.Enter(tx, transaction.Active)
+		if err != nil {
+			return err
+		}
+		defer end()
+		return fn(joined)
+	}
+	if p.observer == nil || view == transaction.Active {
+		return session.Within(ctx, p.Database(), operation)
 	}
 	traced, end := p.observer.Start(ctx, "mongo.transaction")
-	err := session.Within(traced, db, fn)
+	err = session.Within(traced, p.Database(), operation)
 	if err != nil && ctx.Err() != nil {
 		end(ctx.Err())
 	} else if err != nil {

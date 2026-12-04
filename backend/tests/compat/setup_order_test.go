@@ -21,7 +21,7 @@ func verifySetupOrder(t *testing.T, executed []state.Setup) {
 		{Owner: "domains.votes.setup", ID: "video-vote", Order: 70, Suborder: 0},
 		{Owner: "domains.history.setup", ID: "history", Order: 80, Suborder: 0},
 		{Owner: "domains.comments.setup", ID: "video-comment", Order: 90, Suborder: 0},
-		{Owner: "domains.favorites.setup", ID: "favorites", Order: 100, Suborder: 0},
+		{Owner: "domains.favorites.adapter.mongo.setup", ID: "favorites", Order: 100, Suborder: 0},
 	}
 	if !slices.Equal(executed, want) {
 		t.Fatalf("completed database setup order: %v, want %v", executed, want)

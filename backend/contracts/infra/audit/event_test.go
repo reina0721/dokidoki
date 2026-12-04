@@ -7,21 +7,18 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 )
 
 type broken struct{}
 
 func (broken) Record(context.Context, Event) error { panic("private-provider") }
 
-type unknown struct{ panicOnLabel bool }
+type brokenMatch struct{}
 
-func (unknown) Error() string { panic("unexpected formatting") }
-func (e unknown) HasErrorLabel(s string) bool {
-	if e.panicOnLabel {
-		panic("broken label")
-	}
-	return s == "UnknownTransactionCommitResult"
-}
+func (brokenMatch) Error() string { panic("unexpected formatting") }
+func (brokenMatch) Is(error) bool { panic("broken matcher") }
 
 func TestReceiptAndPrivateReferences(t *testing.T) {
 	if err := Confirm(t.Context(), nil, Event{}); err != ErrDisabled {
@@ -45,7 +42,7 @@ func TestReceiptAndPrivateReferences(t *testing.T) {
 			t.Fatal("invalid fact")
 		}
 	}
-	if WriteFailure(unknown{}) != Unconfirmed || WriteFailure(errors.Join(errors.New("wrapped"), unknown{})) != Unconfirmed || WriteFailure(unknown{true}) != Failed || WriteFailure(fmt.Errorf("plain")) != Failed {
+	if WriteFailure(transaction.ErrCommitUnknown) != Unconfirmed || WriteFailure(errors.Join(errors.New("wrapped"), transaction.ErrCommitUnknown)) != Unconfirmed || WriteFailure(brokenMatch{}) != Failed || WriteFailure(fmt.Errorf("plain")) != Failed {
 		t.Fatal("commit certainty")
 	}
 }

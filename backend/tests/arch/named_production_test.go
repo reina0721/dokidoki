@@ -62,8 +62,8 @@ func inspectNamedCatalog(file string, source []byte, registers map[string]bool) 
 func TestProductionUsesOnlyNamedBindings(t *testing.T) {
 	root := projectRoot(t)
 	registers := map[string]bool{}
-	for _, pattern := range []string{"system/*", "integrations/*", "platform/*", "domains/*/*"} {
-		files, err := filepath.Glob(filepath.Join(root, "extensions", pattern, "extension.json"))
+	for _, pattern := range registrationManifests {
+		files, err := filepath.Glob(filepath.Join(root, pattern))
 		if err != nil {
 			t.Fatal(err)
 		}

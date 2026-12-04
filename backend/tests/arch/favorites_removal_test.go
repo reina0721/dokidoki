@@ -78,10 +78,10 @@ func checkRemovalProfile(f *archiveFixture, id string, selected []string, favori
 		f.t.Fatalf("%s: materialized units %v, want %v", id, plan.Units, want)
 	}
 	for unit, expected := range map[string]bool{
-		"domains.favorites.http": favorites, "domains.favorites.setup": favorites, "domains.matrixextra.http": extra,
+		"domains.favorites.http": favorites, "domains.favorites.adapter.mongo.setup": favorites, "domains.matrixextra.http": extra,
 		"domains.greeting.http": true, "domains.profiles.http": true, "domains.accounts.http": true,
 		"domains.history.http": true, "domains.history.setup": true, "domains.history.filter": true, "domains.history.filter-http": true,
-		"domains.favorites.repository": favorites, "domains.tags.projections": false,
+		"domains.favorites.adapter.mongo.repository": favorites, "domains.tags.projections": false,
 		"domains.videos.read-http": false, "domains.videos.management-http": false, "domains.videos.transfers": false,
 		"domains.videos.setup": false, "domains.tags.setup": false, "domains.comments.setup": false, "domains.votes.setup": false,
 	} {
@@ -270,7 +270,7 @@ func TestFavoritesPhysicalRemoval(t *testing.T) {
 		exe := cold.binary("server")
 		startup := string(cold.command("run original serverfull without required favorites", exe, nil, 1))
 		for _, diagnosis := range []string{strict, startup} {
-			for _, required := range []string{"serverfull", "domains.favorites.http", "domains.favorites.setup"} {
+			for _, required := range []string{"serverfull", "domains.favorites.http", "domains.favorites.adapter.mongo.setup"} {
 				if !strings.Contains(diagnosis, required) {
 					t.Fatalf("missing %s in %s", required, diagnosis)
 				}

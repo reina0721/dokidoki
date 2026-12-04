@@ -1,10 +1,8 @@
-//go:build !dokidoki_independent_store
-
-package favorites
+package mongo
 
 import (
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
-	native "github.com/reina0721/dokidoki/backend/extensions/domains/library/favorites/internal/mongo/maintenance"
+	native "github.com/reina0721/dokidoki/backend/extensions/domains/library/favorites/internal/store/mongo/maintenance"
 )
 
 type InspectionInputs struct {

@@ -1,0 +1,54 @@
+{
+  "format": 2,
+  "id": "domains.favorites.adapter.sqlite",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.favorites.adapter.sqlite.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "sqlite.setup",
+          "major": 1,
+          "ids": [
+            "favorites"
+          ],
+          "to": "sink"
+        }
+      ]
+    },
+    {
+      "id": "domains.favorites.adapter.sqlite.repository",
+      "register": "BindRepository",
+      "requires": [
+        {
+          "name": "sqlite.database",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "transaction.boundary",
+          "range": "1.0",
+          "to": "in.Boundary"
+        }
+      ],
+      "provides": [
+        {
+          "name": "favorites.repository",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    }
+  ]
+}

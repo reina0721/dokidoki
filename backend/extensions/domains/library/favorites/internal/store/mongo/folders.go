@@ -14,7 +14,10 @@ type Documents interface {
 	AggregateRows(context.Context, *mongo.Collection, bson.A, ...options.Lister[options.AggregateOptions]) ([]map[string]any, error)
 	SimpleCollation() *options.AggregateOptionsBuilder
 }
+type Joined interface{ RequireJoined(context.Context) error }
+
 type Store struct {
+	Boundary Joined
 	Database Database
 	Docs     Documents
 	Tx       transaction.Transactor
@@ -22,6 +25,9 @@ type Store struct {
 
 func (s Store) CreateFavorites(ctx context.Context, doc bson.M) (bson.M, error) {
 	err := s.Tx.Within(ctx, func(tx context.Context) error {
+		if err := s.Boundary.RequireJoined(tx); err != nil {
+			return err
+		}
 		id, err := s.next(tx)
 		if err != nil {
 			return err

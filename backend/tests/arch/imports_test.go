@@ -70,6 +70,16 @@ func leaf(p string) string {
 	return ""
 }
 
+// adapterRegistration identifies the manifest-bearing Go package itself.
+func adapterRegistration(pkg string) bool {
+	owner := leaf(pkg)
+	if owner == "" {
+		return false
+	}
+	impl, ok := strings.CutPrefix(pkg, owner+"/adapters/")
+	return ok && impl != "" && !strings.Contains(impl, "/")
+}
+
 func under(name, dir string) bool {
 	return name == dir || strings.HasPrefix(name, dir+"/")
 }
@@ -123,6 +133,9 @@ func importViolation(file, dep string, standard map[string]bool) string {
 		}
 	}
 	from, to := leaf(filepath.ToSlash(filepath.Dir(file))), leaf(local)
+	if from != "" && to == from && !strings.HasSuffix(file, "_test.go") && adapterRegistration(local) && !under(filepath.ToSlash(filepath.Dir(file)), from+"/adapters") {
+		return "select the storage registration in the profile; keep the parent leaf independent of its providers"
+	}
 	if from != "" && to != "" && from != to {
 		return "declare a consumer-owned port in backend/" + from + " and bind providers in backend/extensions/catalog/<profile>/catalog_gen.go"
 	}

@@ -34,13 +34,17 @@ func Register(out spi.UnitSink, cfg api.Config, probes transport.Probes, setups 
 
 func Bind(out spi.UnitSink, cfg api.Config, probes transport.Probes, setups *Setups, observer telemetry.Observer) (api.Database, transaction.Transactor, error) {
 	// Existing embedded bindings submit their probe before acquiring the host unit.
-	return bindPool(out, cfg, setups, observer, func(db api.Database) error {
+	p, err := bindPool(out, cfg, setups, observer, func(db api.Database) error {
 		check, err := RegisterWriteReadiness(db)
 		if err != nil {
 			return err
 		}
 		return probes.AddProbe(transport.Probe{ID: "mongo.primary", Check: check})
 	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return p, p, nil
 }
 
 type PoolInputs struct {
@@ -53,28 +57,32 @@ type PoolInputs struct {
 type PoolOutputs struct {
 	Database   api.Database
 	Transactor transaction.Transactor
+	Boundary   transaction.Boundary
 }
 
 func RegisterPool(in PoolInputs) (result PoolOutputs, err error) {
-	db, tx, err := bindPool(in.Units, in.Settings, in.Setups, in.Observer, nil)
-	return PoolOutputs{Database: db, Transactor: tx}, err
+	p, err := bindPool(in.Units, in.Settings, in.Setups, in.Observer, nil)
+	if err != nil {
+		return result, err
+	}
+	return PoolOutputs{Database: p, Transactor: p, Boundary: p}, nil
 }
 
-func bindPool(out spi.UnitSink, cfg api.Config, setups *Setups, observer telemetry.Observer, before func(api.Database) error) (api.Database, transaction.Transactor, error) {
+func bindPool(out spi.UnitSink, cfg api.Config, setups *Setups, observer telemetry.Observer, before func(api.Database) error) (*pool.Pool, error) {
 	p := pool.NewObserved(pool.Config(cfg), &setups.collection, observer)
 	budget, err := p.InitBudget()
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if before != nil {
 		if err := before(p); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 	}
 	if err := out.Add(host.Unit{ID: "system.mongo.pool", InitBudget: budget, Init: p.Init}); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return p, p, nil
+	return p, nil
 }
 
 // RegisterWriteReadiness binds the selected writer without acquiring a handle.

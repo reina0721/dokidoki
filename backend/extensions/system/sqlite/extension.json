@@ -1,0 +1,56 @@
+{
+  "format": 2,
+  "id": "system.sqlite",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "system.sqlite.pool",
+      "register": "Bind",
+      "load": "Load",
+      "loadMode": "section",
+      "settings": "in.Settings",
+      "unitSink": "in.Units",
+      "config": [
+        "SQLITE_MODE",
+        "SQLITE_PATH"
+      ],
+      "provides": [
+        {
+          "name": "sqlite.database",
+          "version": "1.0.0",
+          "from": "result.Database"
+        },
+        {
+          "name": "transaction.within",
+          "version": "1.0.0",
+          "from": "result.Transactor"
+        },
+        {
+          "name": "transaction.boundary",
+          "version": "1.0.0",
+          "from": "result.Boundary"
+        },
+        {
+          "name": "storage.write-readiness",
+          "version": "1.0.0",
+          "from": "result.Writable"
+        }
+      ],
+      "accepts": [
+        {
+          "slot": "sqlite.setup",
+          "major": 1,
+          "factory": "NewSetups",
+          "method": "AddSetup",
+          "identity": "Identity",
+          "to": "in.Setups"
+        }
+      ]
+    }
+  ]
+}

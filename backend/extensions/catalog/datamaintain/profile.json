@@ -10,7 +10,7 @@
     "domains.comments.index-inspections",
     "domains.comments.repair",
     "domains.comments.retention",
-    "domains.favorites.index-inspections",
+    "domains.favorites.adapter.mongo.index-inspections",
     "domains.feedgroups.asset-uses",
     "domains.history.index-inspections",
     "domains.invitations.index-inspections",

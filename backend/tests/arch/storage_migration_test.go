@@ -7,6 +7,10 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
+
+	"github.com/reina0721/dokidoki/backend/contracts/spi"
+	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 	"strconv"
 	"strings"
 	"testing"
@@ -44,6 +48,19 @@ func TestStorageMigrationInventory(t *testing.T) {
 			selected[id] = true
 		}
 	}
+	editions, err := filepath.Glob(filepath.Join(root, "tests/editions/testdata/*/profile.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range editions {
+		var p spi.Profile
+		if err := manifestfile.Read(file, &p); err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range p.Selected {
+			selected[id] = true
+		}
+	}
 	rootBindings := map[string]map[string]bool{}
 	for _, u := range inventory.declarations() {
 		if rootBindings[u.owner] == nil {
@@ -53,7 +70,7 @@ func TestStorageMigrationInventory(t *testing.T) {
 			rootBindings[u.owner][u.Register] = true
 		}
 		edge := func(role, key string) {
-			if strings.HasPrefix(key, "mongo.") {
+			if strings.HasPrefix(key, "mongo.") && !(adapterRegistration(u.owner) && path.Base(u.owner) == "mongo") {
 				check(role, u.file, u.ID+" "+key)
 			}
 		}
@@ -109,11 +126,13 @@ func TestStorageMigrationInventory(t *testing.T) {
 				if err != nil {
 					return err
 				}
-				if under(name, "go.mongodb.org/mongo-driver") && !under(file, "extensions/system/mongo") {
+				owner := leaf(path.Dir(file))
+				if under(name, "go.mongodb.org/mongo-driver") && !under(file, "extensions/system/mongo") &&
+					!under(file, owner+"/adapters/mongo") && !under(file, owner+"/internal/store/mongo") {
 					check("import", file, name)
 				}
 			}
-			if bindings := rootBindings[path.Dir(file)]; bindings != nil {
+			if bindings := rootBindings[path.Dir(file)]; bindings != nil && !adapterRegistration(path.Dir(file)) {
 				for _, decl := range f.Decls {
 					fn, ok := decl.(*ast.FuncDecl)
 					if !ok || fn.Recv != nil {

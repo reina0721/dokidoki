@@ -8,9 +8,9 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/security"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 type recoveryFixture struct {
@@ -49,7 +49,7 @@ func TestRecoveryAuditAuthenticatesOnlyAfterProof(t *testing.T) {
 		writes       int
 	}{
 		{"bad proof", invalidRecovery{}, nil, audit.Denied, 0},
-		{"commit uncertain", nil, mongo.CommandError{Labels: []string{"UnknownTransactionCommitResult"}}, audit.Unconfirmed, 1},
+		{"commit uncertain", nil, transaction.ErrCommitUnknown, audit.Unconfirmed, 1},
 		{"confirmed", nil, nil, audit.Succeeded, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

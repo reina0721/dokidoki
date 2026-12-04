@@ -27,10 +27,17 @@ type gateInventory struct {
 	profiles []spi.Profile
 }
 
+var registrationManifests = []string{
+	"extensions/*/*/extension.json",
+	"extensions/domains/*/*/extension.json",
+	"extensions/*/*/adapters/*/extension.json",
+	"extensions/domains/*/*/adapters/*/extension.json",
+}
+
 func readGateInventory(t *testing.T, root string) gateInventory {
 	t.Helper()
 	g := gateInventory{units: map[string]gateUnit{}}
-	for _, pattern := range []string{"extensions/*/*/extension.json", "extensions/domains/*/*/extension.json", "extensions/catalog/*/profile.json"} {
+	for _, pattern := range append(slices.Clone(registrationManifests), "extensions/catalog/*/profile.json") {
 		files, err := filepath.Glob(filepath.Join(root, pattern))
 		if err != nil {
 			t.Fatal(err)

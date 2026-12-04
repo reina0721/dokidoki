@@ -72,4 +72,4 @@ node backend/tools/doccheck/check.mjs
 4. **验证引擎以及生产启用条件。** 建议本轮用文件型 SQLite、两个独立进程/连接和可持久化外部协议对端跑五种负载；PG/MySQL 的原生角色、行锁、HA、CDC 分别在部署立项后实测。提请确认完整替代发行是本轮退出条件，以及生产启用/安全回切的量化门槛。[双路径](10-batches-and-gates.md) · [生产门槛](11-production-roadmap.md)
 5. **部署兼容窗口。** 建议每类新旧键至少双读两个正常发行周期、全部部署已覆盖且连续 30 天无旧键使用后再公告退役。新旧显式不一致报字段不显示值；历史仅旧键的优先级和错误仍按原 loader。旧票据有效期、审计目的地确认及未决收据的处理是回滚约束，同一批需由运维确认。[详细兼容规则](06-config-cli.md)
 
-逐批提交及实测记录随实现归档。[分批执行表](10-batches-and-gates.md) · [批 0 运行基线](evidence/batch-0.md)
+逐批提交及实测记录随实现归档。[分批执行表](10-batches-and-gates.md) · [批 0 运行基线](evidence/batch-0.md) · [批 1 双后端事务](evidence/batch-1.md)

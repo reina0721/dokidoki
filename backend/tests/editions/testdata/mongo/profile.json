@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "id": "serverfull",
+  "selected": [
+    "domains.accounts.setup",
+    "domains.accounts.subject",
+    "domains.favorites.adapter.mongo.repository",
+    "domains.favorites.adapter.mongo.setup",
+    "domains.favorites.http",
+    "domains.probes.http",
+    "domains.probes.require-writer",
+    "platform.sessionguard.cookies",
+    "platform.webpolicy",
+    "platform.webpolicy.admission",
+    "platform.webpolicy.json",
+    "system.config.source",
+    "system.http.accept",
+    "system.mongo.adapters",
+    "system.mongo.pool",
+    "system.mongo.readiness",
+    "system.primitives.clock",
+    "system.telemetry.logger"
+  ]
+}

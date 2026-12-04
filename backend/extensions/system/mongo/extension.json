@@ -42,6 +42,11 @@
           "from": "result.Database"
         },
         {
+          "name": "transaction.boundary",
+          "version": "1.0.0",
+          "from": "result.Boundary"
+        },
+        {
           "name": "transaction.within",
           "version": "1.0.0",
           "from": "result.Transactor"

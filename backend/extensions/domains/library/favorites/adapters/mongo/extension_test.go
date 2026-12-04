@@ -1,4 +1,4 @@
-package favorites
+package mongo
 
 import (
 	"errors"
