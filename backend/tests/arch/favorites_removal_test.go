@@ -217,7 +217,7 @@ func TestFavoritesPhysicalRemoval(t *testing.T) {
 		case "domains.assets.avatars", "domains.assets.covers", "domains.assets.streams", "domains.avatars.http", "domains.feed.http", "domains.feed.read", "domains.feedgroups.http", "domains.stagingsecrets.http":
 			return true
 		}
-		for _, owner := range []string{"domains.videos.", "domains.tags.", "domains.comments.", "domains.danmaku.", "domains.votes.", "integrations.imageupload.", "integrations.videoupload.", "integrations.elasticvideo."} {
+		for _, owner := range []string{"domains.videos.", "domains.tags.", "domains.comments.", "domains.danmaku.", "domains.votes.", "integrations.imageupload.", "integrations.videoupload.", "integrations.videosearch."} {
 			if strings.HasPrefix(id, owner) {
 				return true
 			}

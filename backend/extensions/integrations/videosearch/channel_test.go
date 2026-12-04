@@ -1,8 +1,9 @@
-package elasticvideo_test
+package videosearch_test
 
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/videosearch/api"
 	"io"
 	"net/http"
 	"slices"
@@ -11,7 +12,7 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/elasticvideo"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/videosearch"
 )
 
 type searchChannel struct {
@@ -22,11 +23,11 @@ type searchChannel struct {
 	blocked  bool
 }
 
-func (g *searchChannel) Channel(name string) dependency.Gate {
-	if name != "elasticvideo" {
+func (g *searchChannel) Open(d dependency.Descriptor, _ dependency.Policy) (dependency.Gate, error) {
+	if d.Purpose != "video.index" {
 		g.t.Fatal("unrelated dependency channel")
 	}
-	return g
+	return g, nil
 }
 
 func (g *searchChannel) Begin(ctx context.Context) (context.Context, func(bool), error) {
@@ -77,25 +78,29 @@ func TestLogicalGateCoversMetadataFailoverAndAcknowledgement(t *testing.T) {
 		}
 		return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(payload)), Request: r}, nil
 	})}
-	cfg := elasticvideo.Settings{Hosts: "https://a.example.test,https://b.example.test", User: "fixture", Password: "synthetic"}
-	reader, writer, err := elasticvideo.Bind(cfg, h, g)
+	cfg, err := videosearch.LoadAccess(t.Context(), section{"ELASTICSEARCH_CLUSTER_HOST": "https://a.example.test,https://b.example.test", "ELASTICSEARCH_ADMIN_USERNAME": "fixture", "ELASTICSEARCH_ADMIN_PASSWORD": "synthetic"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = reader.Search(t.Context(), "fixture"); err != nil {
+	ports, err := videosearch.BindSearch(videosearch.Inputs{Settings: cfg, Client: h, Gates: g})
+	reader, writer := ports.Candidates, ports.Projections
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err = writer.Put(t.Context(), 1, map[string]any{"kvid": 1}); err == nil {
+	if _, err = reader.Candidates(t.Context(), api.Query{Keyword: "fixture"}); err != nil {
+		t.Fatal(err)
+	}
+	if err = writer.Publish(t.Context(), api.Projection{VideoID: 1}); err == nil {
 		t.Fatal("incomplete upstream acknowledgement was accepted")
 	}
 	if err = writer.Delete(t.Context(), 1); err != nil {
 		t.Fatal(err)
 	}
-	if err = writer.Put(t.Context(), 1, map[string]any{"invalid": make(chan int)}); err == nil {
+	if err = writer.Publish(t.Context(), api.Projection{VideoID: 1, Title: []byte("invalid")}); err == nil {
 		t.Fatal("invalid posting document was accepted")
 	}
 	g.blocked = true
-	if _, err = reader.Search(t.Context(), "fixture"); err == nil {
+	if _, err = reader.Candidates(t.Context(), api.Query{Keyword: "fixture"}); err == nil {
 		t.Fatal("closed channel sent a request")
 	}
 	if g.starts != 5 || !slices.Equal(g.failed, []bool{false, true, false, false}) || searches != 1 || writes != 1 || removals != 1 ||
@@ -123,16 +128,20 @@ func TestTotalBudgetStopsSecondNodeAndNextOperationRecovers(t *testing.T) {
 		}
 		return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"hits":{"hits":[]}}`)), Request: r}, nil
 	})}
-	cfg := elasticvideo.Settings{Hosts: "https://a.example.test,https://b.example.test", User: "fixture", Password: "synthetic", Index: "catalog"}
-	reader, _, err := elasticvideo.Bind(cfg, h, g)
+	cfg, err := videosearch.LoadAccess(t.Context(), section{"ELASTICSEARCH_CLUSTER_HOST": "https://a.example.test,https://b.example.test", "ELASTICSEARCH_ADMIN_USERNAME": "fixture", "ELASTICSEARCH_ADMIN_PASSWORD": "synthetic", "ELASTICSEARCH_VIDEO_INDEX": "catalog"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = reader.Search(t.Context(), "fixture"); !errors.Is(err, context.DeadlineExceeded) || attempts != 2 {
+	ports, err := videosearch.BindSearch(videosearch.Inputs{Settings: cfg, Client: h, Gates: g})
+	reader := ports.Candidates
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = reader.Candidates(t.Context(), api.Query{Keyword: "fixture"}); !errors.Is(err, context.DeadlineExceeded) || attempts != 2 {
 		t.Fatal("total budget did not bound the second attempt", attempts, err)
 	}
 	g.deadline = time.Now().Add(time.Second)
-	if _, err = reader.Search(t.Context(), "fixture"); err != nil || attempts != 3 || !slices.Equal(g.failed, []bool{true, false}) {
+	if _, err = reader.Candidates(t.Context(), api.Query{Keyword: "fixture"}); err != nil || attempts != 3 || !slices.Equal(g.failed, []bool{true, false}) {
 		t.Fatal("fresh logical operation did not recover", attempts, err)
 	}
 }

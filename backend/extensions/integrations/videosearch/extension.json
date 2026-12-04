@@ -1,11 +1,11 @@
 {
   "format": 2,
-  "id": "integrations.elasticvideo",
+  "id": "integrations.videosearch",
   "version": "1.0.0",
   "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
   "units": [
     {
-      "id": "integrations.elasticvideo.index",
+      "id": "integrations.videosearch.index",
       "register": "BindSearch",
       "load": "LoadAccess",
       "config": [

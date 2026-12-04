@@ -1,4 +1,4 @@
-package elasticvideo_test
+package videosearch_test
 
 import (
 	"fmt"
@@ -9,8 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/elasticvideo"
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/elasticvideo/api"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/videosearch"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/videosearch/api"
 	"github.com/reina0721/dokidoki/backend/tests/support/credentialtest"
 )
 
@@ -34,18 +34,19 @@ func TestFirstScopedWriteUsesReadersDiscoveredIndex(t *testing.T) {
 		}
 	}))
 	defer upstream.Close()
-	cfg, err := elasticvideo.LoadAccess(t.Context(), section{"ELASTICSEARCH_CLUSTER_HOST": upstream.URL, "ELASTICSEARCH_READ_USERNAME": "reader", "ELASTICSEARCH_READ_PASSWORD": "fixture-read", "ELASTICSEARCH_WRITE_USERNAME": "writer", "ELASTICSEARCH_WRITE_PASSWORD": "fixture-write"})
+	cfg, err := videosearch.LoadAccess(t.Context(), section{"ELASTICSEARCH_CLUSTER_HOST": upstream.URL, "ELASTICSEARCH_READ_USERNAME": "reader", "ELASTICSEARCH_READ_PASSWORD": "fixture-read", "ELASTICSEARCH_WRITE_USERNAME": "writer", "ELASTICSEARCH_WRITE_PASSWORD": "fixture-write"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, w, err := elasticvideo.BindAccess(cfg, upstream.Client(), nil)
+	ports, err := videosearch.BindSearch(videosearch.Inputs{Settings: cfg, Client: upstream.Client()})
+	r, w := ports.Candidates, ports.Projections
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := w.Put(t.Context(), 5, map[string]any{"kvid": 5}); err != nil {
+	if err := w.Publish(t.Context(), api.Projection{VideoID: 5}); err != nil {
 		t.Fatal("first write failed")
 	}
-	if _, err := r.Search(t.Context(), "keyword"); err != nil {
+	if _, err := r.Candidates(t.Context(), api.Query{Keyword: "keyword"}); err != nil {
 		t.Fatal("search failed")
 	}
 	if metadata.Load() != 1 || reads.Load() != 1 || writes.Load() != 1 {
@@ -62,7 +63,7 @@ func TestScopedCredentialsRequireCompletePairs(t *testing.T) {
 				input[key] = "private-synthetic-fixture"
 			}
 		}
-		_, err := elasticvideo.LoadAccess(t.Context(), input)
+		_, err := videosearch.LoadAccess(t.Context(), input)
 		if err == nil || !strings.Contains(err.Error(), missing) || strings.Contains(err.Error(), "private-synthetic-fixture") {
 			t.Fatalf("invalid split must identify only the missing key %s", missing)
 		}
@@ -100,31 +101,32 @@ func TestScopedCredentialsRotateWithPurposeLimitedOperations(t *testing.T) {
 		fmt.Fprint(w, payload)
 	}))
 	defer server.Close()
-	bind := func(generation string) (api.Reader, api.Writer) {
+	bind := func(generation string) (api.CandidateReader, api.ProjectionWriter) {
 		input := &tracedSection{values: section{"ELASTICSEARCH_CLUSTER_HOST": server.URL, "ELASTICSEARCH_VIDEO_INDEX": "catalog", "ELASTICSEARCH_READ_USERNAME": "reader", "ELASTICSEARCH_READ_PASSWORD": generation + "-reader", "ELASTICSEARCH_WRITE_USERNAME": "writer", "ELASTICSEARCH_WRITE_PASSWORD": generation + "-writer"}}
-		cfg, err := elasticvideo.LoadAccess(t.Context(), input)
+		cfg, err := videosearch.LoadAccess(t.Context(), input)
 		if err != nil {
 			t.Fatal("could not load scoped configuration")
 		}
 		if slices.Contains(input.keys, "ELASTICSEARCH_ADMIN_USERNAME") || slices.Contains(input.keys, "ELASTICSEARCH_ADMIN_PASSWORD") {
 			t.Fatal("scoped configuration consulted legacy credentials")
 		}
-		read, write, err := elasticvideo.BindAccess(cfg, server.Client(), nil)
+		ports, err := videosearch.BindSearch(videosearch.Inputs{Settings: cfg, Client: server.Client()})
+		read, write := ports.Candidates, ports.Projections
 		if err != nil {
 			t.Fatal("could not bind fixture")
 		}
-		if _, ok := read.(api.Writer); ok {
+		if _, ok := read.(api.ProjectionWriter); ok {
 			t.Fatal("search facade exposes writes")
 		}
-		if _, ok := write.(api.Reader); ok {
+		if _, ok := write.(api.CandidateReader); ok {
 			t.Fatal("writer facade exposes reads")
 		}
 		return read, write
 	}
 	oldRead, oldWrite := bind(window.Old)
 	newRead, newWrite := bind(window.New)
-	window.Exercise(t, func() error { _, err := oldRead.Search(t.Context(), "sample"); return err }, func() error { _, err := newRead.Search(t.Context(), "sample"); return err })
-	window.Exercise(t, func() error { return oldWrite.Put(t.Context(), 7, map[string]any{"kvid": 7}) }, func() error { return newWrite.Put(t.Context(), 7, map[string]any{"kvid": 7}) })
+	window.Exercise(t, func() error { _, err := oldRead.Candidates(t.Context(), api.Query{Keyword: "sample"}); return err }, func() error { _, err := newRead.Candidates(t.Context(), api.Query{Keyword: "sample"}); return err })
+	window.Exercise(t, func() error { return oldWrite.Publish(t.Context(), api.Projection{VideoID: 7}) }, func() error { return newWrite.Publish(t.Context(), api.Projection{VideoID: 7}) })
 	window.Exercise(t, func() error { return oldWrite.Delete(t.Context(), 7) }, func() error { return newWrite.Delete(t.Context(), 7) })
 	if total.Load() != 18 || allowed.Load() != 12 {
 		t.Fatalf("attempts=%d authorized=%d", total.Load(), allowed.Load())

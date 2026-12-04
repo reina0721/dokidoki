@@ -9,7 +9,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/elasticvideo/internal/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/videosearch/internal/transport"
 )
 
 func TestSearchIndexProtocol(t *testing.T) {

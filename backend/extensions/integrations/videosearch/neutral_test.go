@@ -1,4 +1,4 @@
-package elasticvideo_test
+package videosearch_test
 
 import (
 	"encoding/json"
@@ -10,8 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/elasticvideo"
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/elasticvideo/api"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/videosearch"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/videosearch/api"
 )
 
 func TestNeutralPortsPreserveSearchAndProjectionWire(t *testing.T) {
@@ -45,11 +45,11 @@ func TestNeutralPortsPreserveSearchAndProjectionWire(t *testing.T) {
 		}
 	}))
 	defer peer.Close()
-	cfg, err := elasticvideo.LoadAccess(t.Context(), section{"ELASTICSEARCH_CLUSTER_HOST": peer.URL, "ELASTICSEARCH_VIDEO_INDEX": "fixture", "ELASTICSEARCH_READ_USERNAME": "reader", "ELASTICSEARCH_READ_PASSWORD": "read-fixture", "ELASTICSEARCH_WRITE_USERNAME": "writer", "ELASTICSEARCH_WRITE_PASSWORD": "write-fixture"})
+	cfg, err := videosearch.LoadAccess(t.Context(), section{"ELASTICSEARCH_CLUSTER_HOST": peer.URL, "ELASTICSEARCH_VIDEO_INDEX": "fixture", "ELASTICSEARCH_READ_USERNAME": "reader", "ELASTICSEARCH_READ_PASSWORD": "read-fixture", "ELASTICSEARCH_WRITE_USERNAME": "writer", "ELASTICSEARCH_WRITE_PASSWORD": "write-fixture"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ports, err := elasticvideo.BindSearch(elasticvideo.Inputs{Settings: cfg, Client: peer.Client()})
+	ports, err := videosearch.BindSearch(videosearch.Inputs{Settings: cfg, Client: peer.Client()})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/elasticvideo/internal/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/videosearch/internal/transport"
 	"github.com/reina0721/dokidoki/backend/kernel/operation"
 )
 

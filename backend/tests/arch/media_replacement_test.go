@@ -31,14 +31,14 @@ func TestVideoAcceptsIndependentUploadAndSearchProviders(t *testing.T) {
 		return hashes
 	}
 	original := hashConsumers()
-	for _, leaf := range []string{"imageupload", "videoupload", "elasticvideo"} {
+	for _, leaf := range []string{"imageupload", "videoupload", "videosearch"} {
 		f.remove("extensions/integrations/" + leaf)
 	}
 	const selected = "integrations.mediafixture.ports"
 	for _, name := range []string{"serverfull", "videoindexworker"} {
 		editPermissionJSON(t, filepath.Join(f.dir, "extensions/catalog", name, "profile.json"), func(p *spi.Profile) {
 			p.Selected = slices.DeleteFunc(p.Selected, func(id string) bool {
-				return id == "integrations.imageupload.sign" || id == "integrations.videoupload.create" || id == "integrations.elasticvideo.index"
+				return id == "integrations.imageupload.sign" || id == "integrations.videoupload.create" || id == "integrations.videosearch.index"
 			})
 			p.Selected = append(p.Selected, selected)
 			if name == "serverfull" {
@@ -51,7 +51,7 @@ func TestVideoAcceptsIndependentUploadAndSearchProviders(t *testing.T) {
 	}
 	f.startCold()
 	for _, command := range []string{"server", "video-index-worker"} {
-		absent := []string{"extensions/integrations/imageupload", "extensions/integrations/videoupload", "extensions/integrations/elasticvideo"}
+		absent := []string{"extensions/integrations/imageupload", "extensions/integrations/videoupload", "extensions/integrations/videosearch"}
 		if command == "video-index-worker" {
 			absent = append(absent, "extensions/integrations/imagefixture")
 		}

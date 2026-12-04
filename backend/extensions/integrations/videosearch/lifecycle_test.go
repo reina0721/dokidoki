@@ -1,14 +1,15 @@
-package elasticvideo_test
+package videosearch_test
 
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/videosearch/api"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/elasticvideo"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/videosearch"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 )
 
@@ -19,11 +20,11 @@ func (d *discoveryUnit) Add(u host.Unit) error { d.unit = u; return nil }
 func TestOnlyDynamicIndexAcquiresDiscoveryLifecycle(t *testing.T) {
 	for _, values := range []section{{}, {"ELASTICSEARCH_CLUSTER_HOST": "http://127.0.0.1", "ELASTICSEARCH_ADMIN_USERNAME": "fixture", "ELASTICSEARCH_ADMIN_PASSWORD": "synthetic", "ELASTICSEARCH_VIDEO_INDEX": "fixed"}} {
 		sink := &discoveryUnit{}
-		cfg, err := elasticvideo.LoadAccess(t.Context(), values)
+		cfg, err := videosearch.LoadAccess(t.Context(), values)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := elasticvideo.BindManaged(elasticvideo.Inputs{Units: sink, Settings: cfg, Client: &http.Client{}}); err != nil || sink.unit.ID != "" {
+		if _, err := videosearch.BindSearch(videosearch.Inputs{Units: sink, Settings: cfg, Client: &http.Client{}}); err != nil || sink.unit.ID != "" {
 			t.Fatal("idle discovery acquired a host resource", sink.unit.ID, err)
 		}
 	}
@@ -41,18 +42,18 @@ func TestHostJoinsMetadataOnShutdownAndInitRollback(t *testing.T) {
 			t.Cleanup(peer.Close)
 			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 			defer cancel()
-			cfg, err := elasticvideo.LoadAccess(ctx, section{"ELASTICSEARCH_CLUSTER_HOST": peer.URL, "ELASTICSEARCH_ADMIN_USERNAME": "fixture", "ELASTICSEARCH_ADMIN_PASSWORD": "synthetic"})
+			cfg, err := videosearch.LoadAccess(ctx, section{"ELASTICSEARCH_CLUSTER_HOST": peer.URL, "ELASTICSEARCH_ADMIN_USERNAME": "fixture", "ELASTICSEARCH_ADMIN_PASSWORD": "synthetic"})
 			if err != nil {
 				t.Fatal(err)
 			}
 			sink := &discoveryUnit{}
-			bound, err := elasticvideo.BindManaged(elasticvideo.Inputs{Units: sink, Settings: cfg, Client: peer.Client()})
-			reader := bound.Reader
+			bound, err := videosearch.BindSearch(videosearch.Inputs{Units: sink, Settings: cfg, Client: peer.Client()})
+			reader := bound.Candidates
 			if err != nil {
 				t.Fatal(err)
 			}
 			begin := func() error {
-				go func() { _, err := reader.Search(ctx, "fixture"); finished <- err }()
+				go func() { _, err := reader.Candidates(ctx, api.Query{Keyword: "fixture"}); finished <- err }()
 				select {
 				case <-started:
 					return nil

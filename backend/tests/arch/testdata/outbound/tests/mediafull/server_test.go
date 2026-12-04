@@ -38,8 +38,8 @@ func TestServerfullMediaRoutes(t *testing.T) {
 		{"domains.feedgroups.http", "assets.group-cover@1", "domains.assets.covers"},
 		{"domains.videos.transfers", "assets.video-cover@1", "domains.assets.covers"},
 		{"domains.videos.transfers", "assets.video-stream@2", "domains.assets.streams"},
-		{"domains.videos.read-http", "video-search.candidates@1", "integrations.elasticvideo.index"},
-		{"domains.videos.management-http", "video-search.projection@1", "integrations.elasticvideo.index"},
+		{"domains.videos.read-http", "video-search.candidates@1", "integrations.videosearch.index"},
+		{"domains.videos.management-http", "video-search.projection@1", "integrations.videosearch.index"},
 	}
 	observed := map[string]map[string]string{}
 	for _, edge := range required {

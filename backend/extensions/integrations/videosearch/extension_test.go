@@ -1,9 +1,11 @@
-package elasticvideo_test
+package videosearch_test
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/videosearch/api"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/videosearch/internal/transport"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -11,7 +13,7 @@ import (
 	"testing"
 
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/elasticvideo"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/videosearch"
 )
 
 type section map[string]string
@@ -20,7 +22,7 @@ func (s section) Lookup(k string) (string, bool) { v, ok := s[k]; return v, ok }
 
 func TestIndexNameConfiguration(t *testing.T) {
 	for _, bad := range []string{"a,b", "*", "?", "_hidden", "x#name", "two words", "a/b", `a\b`, ".", ".."} {
-		_, err := elasticvideo.Load(t.Context(), section{"ELASTICSEARCH_VIDEO_INDEX": bad})
+		_, err := transport.Load(t.Context(), section{"ELASTICSEARCH_VIDEO_INDEX": bad})
 		var field *configport.FieldError
 		if !errors.As(err, &field) || field.Field != "ELASTICSEARCH_VIDEO_INDEX" {
 			t.Errorf("index %q: %v", bad, err)
@@ -28,7 +30,7 @@ func TestIndexNameConfiguration(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := elasticvideo.Load(ctx, section{}); !errors.Is(err, context.Canceled) {
+	if _, err := transport.Load(ctx, section{}); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }
@@ -55,22 +57,23 @@ func TestRegistrationBorrowsTransportAndCachesPerInstance(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	s, err := elasticvideo.Load(t.Context(), section{"ELASTICSEARCH_CLUSTER_HOST": srv.URL, "ELASTICSEARCH_ADMIN_USERNAME": "test", "ELASTICSEARCH_ADMIN_PASSWORD": "test"})
+	s, err := videosearch.LoadAccess(t.Context(), section{"ELASTICSEARCH_CLUSTER_HOST": srv.URL, "ELASTICSEARCH_ADMIN_USERNAME": "test", "ELASTICSEARCH_ADMIN_PASSWORD": "test"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
-		reader, writer, err := elasticvideo.Register(s, srv.Client())
+		ports, err := videosearch.BindSearch(videosearch.Inputs{Settings: s, Client: srv.Client()})
+		reader, writer := ports.Candidates, ports.Projections
 		if err != nil || !reader.Enabled() || !writer.Enabled() {
 			t.Fatal(err)
 		}
 		for range 2 {
-			ids, err := reader.Search(t.Context(), "search")
-			if err != nil || ids == nil || len(ids) != 0 {
+			ids, err := reader.Candidates(t.Context(), api.Query{Keyword: "search"})
+			if err != nil || ids.IDs == nil || len(ids.IDs) != 0 {
 				t.Fatalf("ids %v err %v", ids, err)
 			}
 		}
-		if err := writer.Put(t.Context(), 3, map[string]any{"kvid": 3}); err != nil {
+		if err := writer.Publish(t.Context(), api.Projection{VideoID: 3}); err != nil {
 			t.Fatal(err)
 		}
 		if err := writer.Delete(t.Context(), 3); err != nil {
@@ -96,8 +99,8 @@ func TestLoadLooksUpOnlyElasticsearchKeys(t *testing.T) {
 	keys := []string{"ELASTICSEARCH_CLUSTER_HOST", "ELASTICSEARCH_ADMIN_USERNAME", "ELASTICSEARCH_ADMIN_PASSWORD", "ELASTICSEARCH_VIDEO_INDEX"}
 	for _, values := range []section{{}, {keys[0]: "node", keys[1]: "u", keys[2]: "p", keys[3]: "catalog"}} {
 		input := &tracedSection{values: values}
-		cfg, err := elasticvideo.Load(t.Context(), input)
-		want := elasticvideo.Settings{Hosts: values[keys[0]], User: values[keys[1]], Password: values[keys[2]], Index: values[keys[3]]}
+		cfg, err := transport.Load(t.Context(), input)
+		want := transport.Settings{Hosts: values[keys[0]], User: values[keys[1]], Password: values[keys[2]], Index: values[keys[3]]}
 		if err != nil || cfg != want || !slices.Equal(keys, input.keys) {
 			t.Fatalf("incorrect settings or lookups: %v, keys %v", err, input.keys)
 		}

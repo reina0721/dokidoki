@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/elasticvideo/internal/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/videosearch/internal/transport"
 )
 
 func TestResolveExistingVideoIndex(t *testing.T) {

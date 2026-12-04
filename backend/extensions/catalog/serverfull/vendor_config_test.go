@@ -18,7 +18,7 @@ func TestFullReleaseVendorConfigurationAliases(t *testing.T) {
 	pairs := []struct{ owner, canonical, legacy string }{
 		{"integrations.imageupload.sign", "IMAGE_SIGNING_DEPENDENCY_POLICY", "DEPENDENCY_CFIMAGES_POLICY"},
 		{"integrations.videoupload.create", "VIDEO_UPLOAD_DEPENDENCY_POLICY", "DEPENDENCY_CFSTREAM_POLICY"},
-		{"integrations.elasticvideo.index", "VIDEO_INDEX_DEPENDENCY_POLICY", "DEPENDENCY_ELASTICVIDEO_POLICY"},
+		{"integrations.videosearch.index", "VIDEO_INDEX_DEPENDENCY_POLICY", "DEPENDENCY_ELASTICVIDEO_POLICY"},
 		{"integrations.awssecrets.read", "SECRET_READ_DEPENDENCY_POLICY", "DEPENDENCY_AWSSECRETS_POLICY"},
 		{"integrations.smtp.delivery", "EMAIL_DELIVERY_DEPENDENCY_POLICY", "DEPENDENCY_SMTP_POLICY"},
 		{"integrations.awssecrets.read", "AWS_STAGING_BACKEND_SECRET_ID", "AWS_SECRET_NAME"},
@@ -79,7 +79,7 @@ func TestSelectedAdaptersOpenFiveOwnerBudgets(t *testing.T) {
 	for i, v := range []struct{ purpose, label, key string }{
 		{"image.sign", "", "IMAGE_SIGNING_DEPENDENCY_POLICY"},
 		{"video.upload", "", "VIDEO_UPLOAD_DEPENDENCY_POLICY"},
-		{"video.index", "elasticvideo", "VIDEO_INDEX_DEPENDENCY_POLICY"},
+		{"video.index", "", "VIDEO_INDEX_DEPENDENCY_POLICY"},
 		{"secret.read", "awssecrets", "SECRET_READ_DEPENDENCY_POLICY"},
 		{"mail.deliver", "smtp", "EMAIL_DELIVERY_DEPENDENCY_POLICY"},
 	} {

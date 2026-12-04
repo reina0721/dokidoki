@@ -14,7 +14,7 @@ import (
 // the public listener, both external delivery adapters, the video domain and data migrations.
 func TestReceiptInspectorSurvivesRemovalOfUnrelatedOwners(t *testing.T) {
 	f := productCheckout(t, "receipt-inspector-only", false)
-	for _, dir := range []string{"extensions/system/http", "extensions/integrations/smtp", "extensions/integrations/elasticvideo", "extensions/domains/video/videos", "extensions/system/mongomaintenance"} {
+	for _, dir := range []string{"extensions/system/http", "extensions/integrations/smtp", "extensions/integrations/videosearch", "extensions/domains/video/videos", "extensions/system/mongomaintenance"} {
 		f.remove(dir)
 	}
 	const command = "cmd/mail-delivery-ops"
