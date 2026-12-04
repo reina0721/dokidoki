@@ -1,4 +1,4 @@
-package api
+package pool
 
 import (
 	"crypto/ed25519"

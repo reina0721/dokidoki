@@ -5,12 +5,10 @@ import (
 	"context"
 	"errors"
 
-	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
-	"github.com/reina0721/dokidoki/backend/extensions/system/database/api"
 	"github.com/reina0721/dokidoki/backend/extensions/system/database/internal/pool"
 	"github.com/reina0721/dokidoki/backend/extensions/system/database/internal/setup"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
@@ -25,13 +23,12 @@ func NewSetups() *Setups                           { return &Setups{} }
 func (s *Setups) AddSetup(item Preparation) error  { return s.collection.AddSetup(item) }
 func (s *Setups) Identity(item Preparation) string { return item.ID }
 
-func Load(ctx context.Context, section configport.Section) (api.Config, error) {
-	return api.Parse(ctx, section)
-}
+// Settings holds the validated configuration of a selected pool.
+type Settings struct{ parameters pool.Config }
 
 type PoolInputs struct {
 	Units    spi.UnitSink
-	Settings api.Config
+	Settings Settings
 	Setups   *Setups
 	Observer telemetry.Observer
 }
@@ -45,7 +42,7 @@ func RegisterPool(in PoolInputs) (result PoolOutputs, err error) {
 	if in.Setups == nil || in.Units == nil {
 		return result, errors.New("missing database pool dependencies")
 	}
-	p := pool.NewObserved(pool.Config(in.Settings), &in.Setups.collection, in.Observer)
+	p := pool.NewObserved(in.Settings.parameters, &in.Setups.collection, in.Observer)
 	budget, err := p.InitBudget()
 	if err != nil {
 		return result, err

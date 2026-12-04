@@ -18,14 +18,10 @@ import (
 )
 
 type Config struct {
-	URI         string `env:"MONGODB_URI"`
-	Name        string `env:"MONGODB_NAME,notEmpty"`
-	Username    string `env:"MONGODB_USERNAME"`
-	Password    string `env:"MONGODB_PASSWORD"`
-	AppName     string `env:"-"`
-	TLS         *tls.Config
-	MaxPoolSize uint64        `env:"MONGODB_MAX_POOL_SIZE" envDefault:"100"`
-	Timeout     time.Duration `env:"MONGODB_TIMEOUT" envDefault:"8s"`
+	URI, Name, Username, Password, AppName string
+	TLS                                    *tls.Config
+	MaxPoolSize                            uint64
+	Timeout                                time.Duration
 }
 
 func Parse(ctx context.Context, section configport.Section) (Config, error) {
@@ -39,8 +35,13 @@ func Parse(ctx context.Context, section configport.Section) (Config, error) {
 		}
 	}
 	type settings struct {
-		Config
-		Protocol string `env:"MONGODB_PROTOCOL" envDefault:"mongodb"`
+		URI         string        `env:"MONGODB_URI"`
+		Name        string        `env:"MONGODB_NAME,notEmpty"`
+		Username    string        `env:"MONGODB_USERNAME"`
+		Password    string        `env:"MONGODB_PASSWORD"`
+		MaxPoolSize uint64        `env:"MONGODB_MAX_POOL_SIZE" envDefault:"100"`
+		Timeout     time.Duration `env:"MONGODB_TIMEOUT" envDefault:"8s"`
+		Protocol    string        `env:"MONGODB_PROTOCOL" envDefault:"mongodb"`
 	}
 	input, err := env.ParseAsWithOptions[settings](env.Options{Environment: values})
 	if err != nil {
@@ -48,7 +49,7 @@ func Parse(ctx context.Context, section configport.Section) (Config, error) {
 			return Config{}, &configport.FieldError{Field: missing.Key}
 		}
 		if field, ok := errors.AsType[env.ParseError](err); ok {
-			if definition, found := reflect.TypeFor[Config]().FieldByName(field.Name); found {
+			if definition, found := reflect.TypeFor[settings]().FieldByName(field.Name); found {
 				if key, _, _ := strings.Cut(definition.Tag.Get("env"), ","); key != "" && key != "-" {
 					return Config{}, &configport.FieldError{Field: key}
 				}
@@ -56,8 +57,11 @@ func Parse(ctx context.Context, section configport.Section) (Config, error) {
 		}
 		return Config{}, errors.New("invalid environment configuration")
 	}
-	c := input.Config
-	c.AppName = "DokiDoki"
+	c := Config{
+		URI: input.URI, Name: input.Name,
+		Username: input.Username, Password: input.Password,
+		MaxPoolSize: input.MaxPoolSize, Timeout: input.Timeout, AppName: "DokiDoki",
+	}
 	if c.URI != "" {
 		c.Username, c.Password = "", ""
 	} else {

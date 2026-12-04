@@ -45,7 +45,7 @@ func Load(ctx context.Context, s config.Section) (Settings, error) {
 	}
 	var err error
 	result.Days, err = strconv.Atoi(retention)
-	// AddDate is used instead of duration arithmetic. BSON dates are stored at millisecond precision.
+	// Retention uses calendar days. Persisted deadlines have millisecond precision.
 	if err != nil || result.Days <= 0 || result.Days > 365000 {
 		return Settings{}, &config.FieldError{Field: "AUDIT_RETENTION_DAYS"}
 	}
