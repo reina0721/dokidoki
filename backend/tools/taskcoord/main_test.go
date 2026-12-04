@@ -250,6 +250,12 @@ func TestWorktreeLifecycleAndSharedBoardIntegration(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, ".gitignore"), []byte("/AGENTS.md\n/.agents/worktrees/\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(filepath.Join(repo, "backend"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "backend", ".gitignore"), []byte("/.cache/\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
 	tmplDir := filepath.Join(repo, ".agents", "templates")
 	if err := os.MkdirAll(tmplDir, 0755); err != nil {
 		t.Fatal(err)
@@ -258,7 +264,7 @@ func TestWorktreeLifecycleAndSharedBoardIntegration(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(tmplDir, "AGENTS.md"), []byte(wantAgents), 0644); err != nil {
 		t.Fatal(err)
 	}
-	runGit(repo, "add", ".gitignore", ".agents/templates/AGENTS.md")
+	runGit(repo, "add", ".gitignore", "backend/.gitignore", ".agents/templates/AGENTS.md")
 	runGit(repo, "-c", "user.name=Test", "-c", "user.email=test@localhost", "-c", "commit.gpgsign=false", "commit", "-qm", "init")
 
 	var stdout, stderr bytes.Buffer
@@ -332,10 +338,29 @@ func TestWorktreeLifecycleAndSharedBoardIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Simulate read-only Go GOMODCACHE files under ignored backend/.cache/modules/ (Windows worktree remove regression).
+	roModDir := filepath.Join(wtPath, "backend", ".cache", "modules", "example.com", "mod@v1.0.0")
+	if err := os.MkdirAll(roModDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	roModFile := filepath.Join(roModDir, "mod.go")
+	if err := os.WriteFile(roModFile, []byte("package mod\n"), 0444); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(roModFile, 0444); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(roModDir, 0555); err != nil {
+		t.Fatal(err)
+	}
+
 	stdout.Reset()
 	stderr.Reset()
 	if code := runCLI([]string{"worktree", "remove", "-repo", repo, "-id", "ext-votes"}, &stdout, &stderr); code != 0 {
-		t.Fatalf("clean worktree remove failed: %s", stderr.String())
+		t.Fatalf("clean worktree remove with read-only backend/.cache failed: %s", stderr.String())
+	}
+	if _, err := os.Lstat(wtPath); !os.IsNotExist(err) {
+		t.Fatalf("expected worktree directory %s to be completely removed, got err=%v", wtPath, err)
 	}
 	// Branch must be preserved after worktree removal.
 	if _, err := gitTrim(repo, "rev-parse", "--verify", "refs/heads/task/ext-votes"); err != nil {

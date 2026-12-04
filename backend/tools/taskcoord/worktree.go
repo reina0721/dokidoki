@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -219,8 +220,52 @@ func RemoveWorktree(layout RepoLayout, store *BoardStore, id string) error {
 		_ = removeWithWindowsRetry(localAgents) // Safe: local copy is untracked and ignored by /AGENTS.md.
 	}
 
+	// Clear ignored Go module/build cache (backend/.cache) before git worktree remove;
+	// Go marks GOMODCACHE files ReadOnly, which causes git worktree remove to fail with Permission denied on Windows.
+	if err := removeIgnoredCacheDir(wtPath, "backend/.cache"); err != nil {
+		return codedf("WORKTREE_CACHE_CLEANUP_FAILED", "clean ignored cache in %q: %v", id, err)
+	}
+
 	if _, err := gitTrim(layout.MainRoot, "worktree", "remove", wtPath); err != nil {
 		return codedf("WORKTREE_COMMAND_FAILED", "%v", err)
 	}
 	return nil
+}
+
+func removeIgnoredCacheDir(wtPath, relPath string) error {
+	cacheDir := filepath.Join(wtPath, filepath.FromSlash(relPath))
+	info, err := os.Lstat(cacheDir)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return nil
+	}
+	// Only remove when Git confirms the directory is ignored and contains zero tracked files.
+	if _, err := gitTrim(wtPath, "check-ignore", "-q", strings.TrimSuffix(relPath, "/")+"/"); err != nil {
+		return nil
+	}
+	tracked, err := gitTrim(wtPath, "ls-files", "--", relPath)
+	if err != nil || tracked != "" {
+		return nil
+	}
+	if err := filepath.WalkDir(cacheDir, func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if d.Type()&os.ModeSymlink != 0 {
+			return nil
+		}
+		mode := fs.FileMode(0600)
+		if d.IsDir() {
+			mode = 0700
+		}
+		return os.Chmod(p, mode)
+	}); err != nil {
+		return err
+	}
+	return removeAllWithWindowsRetry(cacheDir)
 }

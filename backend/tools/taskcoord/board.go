@@ -220,6 +220,17 @@ func removeWithWindowsRetry(target string) error {
 	}
 }
 
+func removeAllWithWindowsRetry(target string) error {
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		err := os.RemoveAll(target)
+		if err == nil || os.IsNotExist(err) || !isWindowsContention(err) || time.Now().After(deadline) {
+			return err
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+}
+
 // Load reads a consistent snapshot of the board.
 func (s *BoardStore) Load() (BoardFile, error) {
 	data, err := os.ReadFile(s.boardPath())
