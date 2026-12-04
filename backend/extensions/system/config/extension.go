@@ -13,7 +13,12 @@ func Source(ctx context.Context, keys []string) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return section.Select(values, keys), nil
+	return Select(values, keys), nil
 }
 
 func Register() error { return nil }
+
+// Select projects an injected environment through the same selected-input rules as Source.
+func Select(values map[string]string, keys []string) map[string]string {
+	return section.Select(values, keys)
+}

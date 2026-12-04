@@ -22,19 +22,11 @@ func Load(ctx context.Context, s configport.Section) (Config, error) {
 	region, _ := s.Lookup("AWS_SECRET_REGION")
 	id, _ := s.Lookup("AWS_SECRET_ACCESS_KEY")
 	secret, _ := s.Lookup("AWS_SECRET_ACCESS_SECRET")
-	physical, present := s.Lookup("AWS_STAGING_BACKEND_SECRET_ID")
-	old, legacy := s.Lookup("AWS_SECRET_NAME")
-	if present && legacy && physical != old {
-		return Config{}, &configport.FieldError{Field: "AWS_STAGING_BACKEND_SECRET_ID"}
-	}
-	if !present {
-		physical = old
-	}
 	budget, err := dependency.LoadPolicy(s, "SECRET_READ_DEPENDENCY_POLICY", "DEPENDENCY_AWSSECRETS_POLICY")
 	if err != nil {
 		return Config{}, err
 	}
-	return Config{Region: region, KeyID: id, KeySecret: secret, Resources: map[string]string{"console.staging-backend": physical}, Budget: budget}, ctx.Err()
+	return Config{Region: region, KeyID: id, KeySecret: secret, Budget: budget}, ctx.Err()
 }
 
 type Reader = secrets.Reader

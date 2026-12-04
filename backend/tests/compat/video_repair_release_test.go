@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	settings "github.com/reina0721/dokidoki/backend/extensions/system/config"
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
@@ -109,13 +110,7 @@ func TestVideoIndexOperatorAndWorkerRecoverLegacyInventory(t *testing.T) {
 	}))
 	defer upstream.Close()
 	cfg := func(_ context.Context, keys []string) (map[string]string, error) {
-		data := map[string]string{}
-		for _, k := range keys {
-			if v, ok := config[k]; ok {
-				data[k] = v
-			}
-		}
-		return data, nil
+		return settings.Select(config, keys), nil
 	}
 	start := func() (*host.App, error) {
 		plan, err := assemble.Build(t.Context(), videoindexworker.Catalog(), cfg)

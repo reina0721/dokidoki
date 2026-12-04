@@ -46,11 +46,11 @@ func run() error {
 			stream = os.Getenv("UNTRUSTED_UPSTREAM") + "/tls"
 		}
 		return map[string]string{
-			"CF_IMAGES_ENDPOINT_URL":     base + "/images/" + mode,
-			"CF_IMAGES_TOKEN":            "synthetic",
-			"CF_STREAM_TUS_ENDPOINT_URL": stream,
-			"ELASTICSEARCH_CLUSTER_HOST": base + "/es", "ELASTICSEARCH_ADMIN_USERNAME": "index", "ELASTICSEARCH_ADMIN_PASSWORD": "synthetic",
-			"CF_STREAM_TOKEN": "synthetic",
+			"IMAGE_UPLOAD_ENDPOINT":     base + "/images/" + mode,
+			"IMAGE_UPLOAD_BEARER_TOKEN": "synthetic",
+			"VIDEO_UPLOAD_ENDPOINT":     stream,
+			"VIDEO_SEARCH_ENDPOINTS":    base + "/es", "VIDEO_SEARCH_SHARED_USER": "index", "VIDEO_SEARCH_SHARED_PASSWORD": "synthetic",
+			"VIDEO_UPLOAD_BEARER_TOKEN": "synthetic",
 		}, ctx.Err()
 	})
 	if err != nil {

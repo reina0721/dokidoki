@@ -3,6 +3,7 @@ package serverfull
 import (
 	"context"
 	"errors"
+	settings "github.com/reina0721/dokidoki/backend/extensions/system/config"
 	"io"
 	"log/slog"
 	"math"
@@ -23,10 +24,11 @@ func RunWithDiagnostics(ctx context.Context, diagnostics io.Writer) (err error) 
 	phase := "assemble"
 	defer func() {
 		if err != nil && diagnostics != nil {
-			reportFailure(diagnostics, phase, err)
+			reportFailure(settings.TerminalDiagnostics(diagnostics), phase, err)
 		}
 	}()
-	plan, err := assemble.Build(ctx, Catalog(), nil)
+	c := Catalog()
+	plan, err := assemble.Build(ctx, c, Configuration(c, nil))
 	if err != nil {
 		return err
 	}

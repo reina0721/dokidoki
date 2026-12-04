@@ -2,20 +2,28 @@
   "format": 2,
   "id": "integrations.secretreader",
   "version": "1.0.0",
-  "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
   "units": [
     {
       "id": "integrations.secretreader.read",
       "register": "Bind",
-      "load": "Load",
+      "load": "LoadSelected",
       "config": [
-        "AWS_SECRET_REGION",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SECRET_ACCESS_SECRET",
-        "AWS_SECRET_NAME",
-        "AWS_STAGING_BACKEND_SECRET_ID",
+        "SECRET_LOCATION",
+        "PREVIOUS_SECRET_LOCATION",
+        "SECRET_ACCESS_ID",
+        "PREVIOUS_SECRET_ACCESS_ID",
+        "SECRET_ACCESS_KEY",
+        "PREVIOUS_SECRET_ACCESS_KEY",
+        "PREVIOUS_RESOURCE_BINDINGS_FALLBACK",
+        "SECRET_RESOURCE_BINDINGS",
+        "PREVIOUS_RESOURCE_BINDINGS",
         "SECRET_READ_DEPENDENCY_POLICY",
-        "DEPENDENCY_AWSSECRETS_POLICY"
+        "PREVIOUS_SECRET_READ_DEPENDENCY_POLICY"
       ],
       "requires": [
         {

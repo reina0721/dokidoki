@@ -7,7 +7,7 @@
     {
       "id": "integrations.smtp.delivery",
       "register": "BindChannels",
-      "load": "Load",
+      "load": "LoadSelected",
       "requires": [
         {
           "name": "telemetry.observe",
@@ -26,13 +26,13 @@
       ],
       "config": [
         "EMAIL_DELIVERY_DEPENDENCY_POLICY",
-        "DEPENDENCY_SMTP_POLICY",
-        "SMTP_ENDPOINT",
-        "SMTP_PORT",
-        "SMTP_USER_NAME",
-        "SMTP_PASSWORD",
-        "DOKIDOKI_EMAIL_SENDER_ADDRESS",
-        "*_EMAIL_SENDER_ADDRESS"
+        "PREVIOUS_EMAIL_DELIVERY_DEPENDENCY_POLICY",
+        "MAIL_DELIVERY_HOST", "PREVIOUS_MAIL_DELIVERY_HOST",
+        "MAIL_DELIVERY_PORT", "PREVIOUS_MAIL_DELIVERY_PORT",
+        "MAIL_DELIVERY_USER", "PREVIOUS_MAIL_DELIVERY_USER",
+        "MAIL_DELIVERY_PASSWORD", "PREVIOUS_MAIL_DELIVERY_PASSWORD",
+        "MAIL_FROM_ADDRESS", "PREVIOUS_MAIL_FROM_ADDRESS",
+        "PREVIOUS_MAIL_FROM_SUFFIX"
       ],
       "provides": [
         {

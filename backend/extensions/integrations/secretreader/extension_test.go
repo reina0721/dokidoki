@@ -59,17 +59,21 @@ func TestConfiguredClientUsesSelectedTransport(t *testing.T) {
 }
 func TestResourceBindingAndExplicitEmptySecretName(t *testing.T) {
 	for _, tc := range []struct {
-		input    section
-		physical string
-		reject   bool
+		input  section
+		want   string
+		reject bool
 	}{
-		{nil, "", false}, {section{"AWS_SECRET_NAME": " x "}, " x ", false}, {section{"AWS_STAGING_BACKEND_SECRET_ID": "new"}, "new", false},
-		{section{"AWS_STAGING_BACKEND_SECRET_ID": "", "AWS_SECRET_NAME": ""}, "", false},
-		{section{"AWS_STAGING_BACKEND_SECRET_ID": "", "AWS_SECRET_NAME": "old"}, "", true},
+		{nil, "", false},
+		{section{"SECRET_RESOURCE_BINDINGS": `{"selected":" x "}`}, " x ", false},
+		{section{"PREVIOUS_RESOURCE_BINDINGS": `{"selected":""}`, "PREVIOUS_RESOURCE_BINDINGS_FALLBACK": `{"selected":""}`}, "", false},
+		{section{"PREVIOUS_RESOURCE_BINDINGS": `{"selected":""}`, "PREVIOUS_RESOURCE_BINDINGS_FALLBACK": `{"selected":"old"}`}, "", true},
+		{section{"SECRET_RESOURCE_BINDINGS": `{"selected":"a","selected":"b"}`}, "", true},
+		{section{"SECRET_RESOURCE_BINDINGS": `{"selected":null}`}, "", true},
+		{section{"SECRET_RESOURCE_BINDINGS": `{}{}`}, "", true},
 	} {
-		cfg, err := Load(t.Context(), tc.input)
-		if (err != nil) != tc.reject || cfg.Resources["console.staging-backend"] != tc.physical {
-			t.Fatal("unexpected physical binding")
+		cfg, err := LoadSelected(t.Context(), tc.input)
+		if (err != nil) != tc.reject || cfg.Resources["selected"] != tc.want {
+			t.Fatal("unexpected resource binding")
 		}
 	}
 	client := &http.Client{Transport: roundTrip(func(*http.Request) (*http.Response, error) {
@@ -80,8 +84,8 @@ func TestResourceBindingAndExplicitEmptySecretName(t *testing.T) {
 	for _, tc := range []struct {
 		id       string
 		resource secrets.Resource
-	}{{"", "console.staging-backend"}, {"bound", "other.resource"}} {
-		cfg.Resources = map[string]string{"console.staging-backend": tc.id}
+	}{{"", "app.bound"}, {"bound", "other.resource"}} {
+		cfg.Resources = map[string]string{"app.bound": tc.id}
 		c, err := Bind(Inputs{Settings: cfg, Client: client})
 		if err != nil {
 			t.Fatal(err)

@@ -102,15 +102,8 @@ func OpenWithURI(t testing.TB, environment string, db *mongo.Database, uri strin
 	if _, specified := inputs["LOG_LEVEL"]; !specified {
 		inputs["LOG_LEVEL"] = "error"
 	}
-	plan, err := assemble.Build(t.Context(), serverfull.Catalog(), func(_ context.Context, keys []string) (map[string]string, error) {
-		values := make(map[string]string)
-		for _, key := range keys {
-			if v, ok := inputs[key]; ok {
-				values[key] = v
-			}
-		}
-		return values, nil
-	})
+	catalog := serverfull.Catalog()
+	plan, err := assemble.Build(t.Context(), catalog, serverfull.Select(catalog, inputs))
 	if err != nil {
 		t.Fatal(err)
 	}

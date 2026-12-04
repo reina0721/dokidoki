@@ -5,11 +5,15 @@ import "strings"
 func Select(values map[string]string, keys []string) map[string]string {
 	selected := make(map[string]string, len(keys))
 	for _, k := range keys {
-		if strings.HasPrefix(k, "*_") && len(k) > 2 {
-			if v, ok := agreedValue(values, k[1:]); ok {
+		physical := k
+		if old, ok := deploymentInputs[k]; ok {
+			physical = old
+		}
+		if strings.HasPrefix(physical, "*_") && len(physical) > 2 {
+			if v, ok := agreedValue(values, physical[1:]); ok {
 				selected[k] = v
 			}
-		} else if v, ok := values[k]; ok {
+		} else if v, ok := values[physical]; ok {
 			selected[k] = v
 		}
 	}

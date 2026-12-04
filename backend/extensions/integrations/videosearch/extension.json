@@ -2,23 +2,35 @@
   "format": 2,
   "id": "integrations.videosearch",
   "version": "1.0.0",
-  "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
   "units": [
     {
       "id": "integrations.videosearch.index",
       "register": "BindSearch",
-      "load": "LoadAccess",
+      "load": "LoadSelected",
       "config": [
         "VIDEO_INDEX_DEPENDENCY_POLICY",
-        "DEPENDENCY_ELASTICVIDEO_POLICY",
-        "ELASTICSEARCH_CLUSTER_HOST",
-        "ELASTICSEARCH_ADMIN_USERNAME",
-        "ELASTICSEARCH_ADMIN_PASSWORD",
-        "ELASTICSEARCH_VIDEO_INDEX",
-        "ELASTICSEARCH_READ_USERNAME",
-        "ELASTICSEARCH_READ_PASSWORD",
-        "ELASTICSEARCH_WRITE_USERNAME",
-        "ELASTICSEARCH_WRITE_PASSWORD"
+        "PREVIOUS_VIDEO_INDEX_DEPENDENCY_POLICY",
+        "VIDEO_SEARCH_ENDPOINTS",
+        "PREVIOUS_VIDEO_SEARCH_ENDPOINTS",
+        "VIDEO_SEARCH_SHARED_USER",
+        "PREVIOUS_VIDEO_SEARCH_SHARED_USER",
+        "VIDEO_SEARCH_SHARED_PASSWORD",
+        "PREVIOUS_VIDEO_SEARCH_SHARED_PASSWORD",
+        "VIDEO_SEARCH_TARGET",
+        "PREVIOUS_VIDEO_SEARCH_TARGET",
+        "VIDEO_SEARCH_READ_USER",
+        "PREVIOUS_VIDEO_SEARCH_READ_USER",
+        "VIDEO_SEARCH_READ_PASSWORD",
+        "PREVIOUS_VIDEO_SEARCH_READ_PASSWORD",
+        "VIDEO_SEARCH_WRITE_USER",
+        "PREVIOUS_VIDEO_SEARCH_WRITE_USER",
+        "VIDEO_SEARCH_WRITE_PASSWORD",
+        "PREVIOUS_VIDEO_SEARCH_WRITE_PASSWORD"
       ],
       "provides": [
         {

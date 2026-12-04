@@ -15,7 +15,8 @@ import (
 func TestSMTPAliasOnlyInSelectedOwnerInput(t *testing.T) {
 	const canonical = "DOKIDOKI_EMAIL_SENDER_ADDRESS"
 	const suffix = "_EMAIL_SENDER_ADDRESS"
-	const selector = "*" + suffix
+	const selector = "PREVIOUS_MAIL_FROM_SUFFIX"
+	const previous = "PREVIOUS_MAIL_FROM_ADDRESS"
 	const smtp = "integrations.smtp.delivery"
 	c := serverfull.Catalog()
 	r, err := assemble.Resolve(c.Profile, c.Manifests)
@@ -27,7 +28,7 @@ func TestSMTPAliasOnlyInSelectedOwnerInput(t *testing.T) {
 			t.Fatal("legacy sender selection has the wrong owner", id)
 		}
 	}
-	if !slices.Contains(r.Units[smtp].Config, canonical) {
+	if !slices.Contains(r.Units[smtp].Config, previous) {
 		t.Fatal("SMTP lost its canonical sender field")
 	}
 	c.NewBindings(&c)
@@ -56,7 +57,7 @@ func TestSMTPAliasOnlyInSelectedOwnerInput(t *testing.T) {
 		return values
 	}
 	keys := r.Units[smtp].Config
-	if got := read(keys); got[selector] != "old@example.test" || got[canonical] != "" || got["KIRAKIRA_EMAIL_SENDER_ADDRESS"] != "" {
+	if got := read(keys); got[selector] != "old@example.test" || got[previous] != "" || got["KIRAKIRA_EMAIL_SENDER_ADDRESS"] != "" {
 		t.Fatal("SMTP snapshot must contain the agreed input and honor the exported empty override")
 	}
 	if got := read([]string{canonical}); !maps.Equal(got, map[string]string{canonical: ""}) {
@@ -67,7 +68,7 @@ func TestSMTPAliasOnlyInSelectedOwnerInput(t *testing.T) {
 		t.Fatal("a conflicting deployment alias supplied a guessed sender")
 	}
 	t.Setenv(canonical, "explicit@example.test")
-	if read(keys)[canonical] != "explicit@example.test" {
+	if read(keys)[previous] != "explicit@example.test" {
 		t.Fatal("conflicting aliases overwrote an explicit sender")
 	}
 }

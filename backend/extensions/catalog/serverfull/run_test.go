@@ -2,7 +2,6 @@ package serverfull
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"io"
 	"math"
@@ -65,9 +64,8 @@ func TestFullStartupUsesConfiguredPreparationWindow(t *testing.T) {
 		setting string
 		want    time.Duration
 	}{{"", 39 * time.Second}, {"600ms", 16800 * time.Millisecond}, {time.Duration(math.MaxInt64 / 3).String(), time.Duration(math.MaxInt64)}} {
-		plan, err := assemble.Build(t.Context(), Catalog(), func(context.Context, []string) (map[string]string, error) {
-			return map[string]string{"MONGODB_URI": "mongodb://127.0.0.1:1", "MONGODB_NAME": "test", "MONGODB_TIMEOUT": tc.setting, "SERVER_TLS_MODE": "proxy"}, nil
-		})
+		c := Catalog()
+		plan, err := assemble.Build(t.Context(), c, Select(c, map[string]string{"MONGODB_URI": "mongodb://127.0.0.1:1", "MONGODB_NAME": "test", "MONGODB_TIMEOUT": tc.setting, "SERVER_TLS_MODE": "proxy"}))
 		if err != nil {
 			t.Fatal(err)
 		}

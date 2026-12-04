@@ -1,10 +1,10 @@
 package serverfull_test
 
 import (
-	"context"
 	"fmt"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
+	settings "github.com/reina0721/dokidoki/backend/extensions/system/config"
 	"maps"
 	"testing"
 
@@ -39,7 +39,8 @@ func TestFullReleaseVendorConfigurationAliases(t *testing.T) {
 		newKeys[p.canonical] = left
 	}
 	build := func(in map[string]string) error {
-		_, err := assemble.Build(t.Context(), serverfull.Catalog(), func(context.Context, []string) (map[string]string, error) { return in, nil })
+		catalog := serverfull.Catalog()
+		_, err := assemble.Build(t.Context(), catalog, serverfull.Select(catalog, in))
 		return err
 	}
 	for _, in := range []map[string]string{old, newKeys, both} {
@@ -54,7 +55,13 @@ func TestFullReleaseVendorConfigurationAliases(t *testing.T) {
 				cfg[p.canonical] = value
 				err := build(cfg)
 				owner, field, ok := assemble.ConfigurationLocation(err)
-				if !ok || owner != p.owner || field != p.canonical || err.Error() != `profile "serverfull": configuration `+p.owner+": invalid field "+p.canonical {
+				rawOwner, rawField := owner, field
+				owner, field = settings.DiagnosticLocation(owner, field)
+				expectedOwner := p.owner
+				if p.canonical == "AWS_STAGING_BACKEND_SECRET_ID" {
+					expectedOwner = "integrations.awssecrets.read"
+				}
+				if !ok || rawOwner != p.owner || owner != expectedOwner || field != p.canonical || err.Error() != `profile "serverfull": configuration `+rawOwner+": invalid field "+rawField {
 					t.Fatalf("conflict produced %v", err)
 				}
 			}
@@ -97,7 +104,7 @@ func TestSelectedAdaptersOpenFiveOwnerBudgets(t *testing.T) {
 			return assemble.Provide(s, "dependency.gates", 1, dependency.Factory(got))
 		}
 	}
-	if _, err := assemble.Build(t.Context(), c, func(context.Context, []string) (map[string]string, error) { return cfg, nil }); err != nil {
+	if _, err := assemble.Build(t.Context(), c, serverfull.Select(c, cfg)); err != nil {
 		t.Fatal(err)
 	}
 	if !maps.Equal(got, want) {

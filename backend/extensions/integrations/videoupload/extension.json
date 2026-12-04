@@ -2,17 +2,23 @@
   "format": 2,
   "id": "integrations.videoupload",
   "version": "1.0.0",
-  "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
   "units": [
     {
       "id": "integrations.videoupload.create",
       "register": "Bind",
-      "load": "Load",
+      "load": "LoadSelected",
       "config": [
         "VIDEO_UPLOAD_DEPENDENCY_POLICY",
-        "DEPENDENCY_CFSTREAM_POLICY",
-        "CF_STREAM_TUS_ENDPOINT_URL",
-        "CF_STREAM_TOKEN"
+        "PREVIOUS_VIDEO_UPLOAD_DEPENDENCY_POLICY",
+        "VIDEO_UPLOAD_ENDPOINT",
+        "PREVIOUS_VIDEO_UPLOAD_ENDPOINT",
+        "VIDEO_UPLOAD_BEARER_TOKEN",
+        "PREVIOUS_VIDEO_UPLOAD_BEARER_TOKEN"
       ],
       "provides": [
         {

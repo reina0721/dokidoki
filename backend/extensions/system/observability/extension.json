@@ -7,9 +7,9 @@
     {
       "id": "system.observability.runtime",
       "register": "Register",
-      "load": "Load",
+      "load": "LoadSelected",
       "config": [
-        "TELEMETRY_ZIPKIN_URL",
+        "TELEMETRY_TRACE_ENDPOINT", "PREVIOUS_TELEMETRY_TRACE_ENDPOINT",
         "TELEMETRY_TRACE_SAMPLE_RATIO",
         "TELEMETRY_TRUSTED_PEERS",
         "TELEMETRY_TRACE_ORIGINS"

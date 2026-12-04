@@ -210,7 +210,7 @@ func TestWorkerRepairsThroughNeutralProjection(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	cfg := map[string]string{"MONGODB_NAME": db.Name(), "MONGODB_URI": os.Getenv("DOKIDOKI_TEST_MONGODB_URI"), "MEDIA_FIXTURE_ENDPOINT": url,
+	cfg := map[string]string{"DATABASE_NAME": db.Name(), "DATABASE_URI": os.Getenv("DOKIDOKI_TEST_MONGODB_URI"), "MEDIA_FIXTURE_ENDPOINT": url,
 		"VIDEO_INDEX_REPAIR_POLL": "40ms", "VIDEO_INDEX_REPAIR_HOLD": "100ms", "VIDEO_INDEX_REPAIR_LEASE": "4s", "VIDEO_INDEX_REPAIR_ATTEMPT_TIMEOUT": "2s", "VIDEO_INDEX_REPAIR_INVENTORY_INTERVAL": "80ms"}
 	plan, err := assemble.Build(ctx, videoindexworker.Catalog(), func(_ context.Context, keys []string) (map[string]string, error) {
 		v := map[string]string{}

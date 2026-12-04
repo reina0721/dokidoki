@@ -69,10 +69,10 @@ func TestCanceledVideoApprovalRetainsRequestCorrelation(t *testing.T) {
 	base := fixtureConfig(os.Getenv("DOKIDOKI_TEST_MONGODB_URI"), db.Name())
 	plan, err := assemble.Build(ctx, serverfull.Catalog(), func(c context.Context, keys []string) (map[string]string, error) {
 		values, err := base(c, keys)
-		values["ELASTICSEARCH_CLUSTER_HOST"] = upstream.URL
-		values["ELASTICSEARCH_ADMIN_USERNAME"] = "fixture"
-		values["ELASTICSEARCH_ADMIN_PASSWORD"] = private
-		values["ELASTICSEARCH_VIDEO_INDEX"] = "videos"
+		values["VIDEO_SEARCH_ENDPOINTS"] = upstream.URL
+		values["VIDEO_SEARCH_SHARED_USER"] = "fixture"
+		values["VIDEO_SEARCH_SHARED_PASSWORD"] = private
+		values["VIDEO_SEARCH_TARGET"] = "videos"
 		return values, err
 	})
 	if err != nil {

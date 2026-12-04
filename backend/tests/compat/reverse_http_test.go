@@ -23,17 +23,16 @@ import (
 )
 
 func fixtureConfig(uri, name string) assemble.LoadConfig {
-	return func(context.Context, []string) (map[string]string, error) {
-		return map[string]string{
-			"SERVER_ENV": "stg", "SERVER_HOST": "127.0.0.1", "SERVER_TLS_MODE": "proxy",
-			"CORS_ALLOWED_ORIGINS": "https://web.example", "MONGODB_NAME": name, "MONGODB_URI": uri,
-			"MONGODB_MAX_POOL_SIZE": "10", "MONGODB_TIMEOUT": "8s",
-			"GENERAL_EMAIL_VERIFICATION_CODE_DAILY_MAX_CREATE_ATTEMPTS":   "3",
-			"GENERAL_EMAIL_VERIFICATION_CODE_DAILY_MAX_VERIFIER_ATTEMPTS": "5",
-			"GENERAL_EMAIL_VERIFICATION_CODE_COOLINGDOWN_SECONDS":         "60",
-			"GENERAL_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS":        "1800000",
-		}, nil
-	}
+	c := serverfull.Catalog()
+	return serverfull.Select(c, map[string]string{
+		"SERVER_ENV": "stg", "SERVER_HOST": "127.0.0.1", "SERVER_TLS_MODE": "proxy",
+		"CORS_ALLOWED_ORIGINS": "https://web.example", "MONGODB_NAME": name, "MONGODB_URI": uri,
+		"MONGODB_MAX_POOL_SIZE": "10", "MONGODB_TIMEOUT": "8s",
+		"GENERAL_EMAIL_VERIFICATION_CODE_DAILY_MAX_CREATE_ATTEMPTS":   "3",
+		"GENERAL_EMAIL_VERIFICATION_CODE_DAILY_MAX_VERIFIER_ATTEMPTS": "5",
+		"GENERAL_EMAIL_VERIFICATION_CODE_COOLINGDOWN_SECONDS":         "60",
+		"GENERAL_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS":        "1800000",
+	})
 }
 
 // Capture the real telemetry sink at construction. JSON is read after the

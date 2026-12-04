@@ -39,11 +39,11 @@
     {
       "id": "system.mongomaintenance.run",
       "register": "BindMaintenance",
-      "load": "Load",
+      "load": "LoadSelected",
       "config": [
-        "MONGO_MAINTENANCE_MODE",
-        "MONGO_MAINTENANCE_REPAIR",
-        "MONGO_MAINTENANCE_REPORT"
+        "MAINTENANCE_MODE", "PREVIOUS_MAINTENANCE_MODE",
+        "MAINTENANCE_REPAIR", "PREVIOUS_MAINTENANCE_REPAIR",
+        "MAINTENANCE_REPORT", "PREVIOUS_MAINTENANCE_REPORT"
       ],
       "requires": [
         {
