@@ -1,11 +1,9 @@
-package config
+package deployment
 
 import (
 	"bytes"
 	"encoding/json"
 	"io"
-
-	"github.com/reina0721/dokidoki/backend/extensions/system/config/internal/section"
 )
 
 // TerminalDiagnostics preserves the names of historic configuration inputs at
@@ -47,9 +45,9 @@ func replaceAttribute(data []byte, k, from, to string) []byte {
 // DiagnosticLocation renders only the exact input and owner that supplied a
 // legacy setting. New and unrelated fields keep their original location.
 func DiagnosticLocation(owner, field string) (string, string) {
-	if previous, ok := section.PreviousField(field); ok {
+	if previous, ok := deploymentInputs[field]; ok {
 		field = previous
-		if id := section.PreviousOwner(owner); id != "" {
+		if id := previousOwner(owner); id != "" {
 			owner = id
 		}
 	}

@@ -7,7 +7,7 @@ import (
 	"slices"
 
 	"github.com/reina0721/dokidoki/backend/extensions/assemble"
-	setting "github.com/reina0721/dokidoki/backend/extensions/system/config"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/deployment"
 )
 
 // Configuration supplies the historical single-resource deployment only when
@@ -15,7 +15,14 @@ import (
 // receive their own declared configuration. The source is sampled exactly once.
 func Configuration(c assemble.Catalog, source assemble.LoadConfig) assemble.LoadConfig {
 	if source == nil {
-		source = setting.Source
+		source = c.Source
+		if source == nil && c.NewBindings != nil {
+			c.NewBindings(&c)
+			source = c.Source
+		}
+		if source == nil {
+			return nil
+		}
 	}
 	site := slices.Contains(c.Profile.Selected, "domains.stagingsecrets.http") &&
 		slices.Contains(c.Profile.Selected, "integrations.secretreader.read")
@@ -47,6 +54,6 @@ func Configuration(c assemble.Catalog, source assemble.LoadConfig) assemble.Load
 // Select projects a supplied physical environment for the complete site.
 func Select(c assemble.Catalog, values map[string]string) assemble.LoadConfig {
 	return Configuration(c, func(_ context.Context, keys []string) (map[string]string, error) {
-		return setting.Select(values, keys), nil
+		return deployment.Select(values, keys), nil
 	})
 }

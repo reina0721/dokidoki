@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
-	settings "github.com/reina0721/dokidoki/backend/extensions/system/config"
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
@@ -45,7 +44,7 @@ func TestVideoIndexOperatorAndWorkerRecoverLegacyInventory(t *testing.T) {
 		return replica.CredentialURI(db.Name(), user, secret)
 	}
 	reader, writer := auth("inspect", "read"), auth("repair", "readWrite")
-	config := map[string]string{"MONGODB_NAME": db.Name(), "MONGODB_URI": writer,
+	config := map[string]string{"DATABASE_NAME": db.Name(), "DATABASE_URI": writer,
 		"VIDEO_INDEX_REPAIR_POLL": "40ms", "VIDEO_INDEX_REPAIR_HOLD": "100ms", "VIDEO_INDEX_REPAIR_LEASE": "4s", "VIDEO_INDEX_REPAIR_ATTEMPT_TIMEOUT": "2s", "VIDEO_INDEX_REPAIR_INVENTORY_INTERVAL": "80ms"}
 	operator := func(uri, action string, wantOK bool) {
 		t.Helper()
@@ -110,7 +109,13 @@ func TestVideoIndexOperatorAndWorkerRecoverLegacyInventory(t *testing.T) {
 	}))
 	defer upstream.Close()
 	cfg := func(_ context.Context, keys []string) (map[string]string, error) {
-		return settings.Select(config, keys), nil
+		selected := make(map[string]string, len(keys))
+		for _, key := range keys {
+			if value, ok := config[key]; ok {
+				selected[key] = value
+			}
+		}
+		return selected, nil
 	}
 	start := func() (*host.App, error) {
 		plan, err := assemble.Build(t.Context(), videoindexworker.Catalog(), cfg)
@@ -126,10 +131,10 @@ func TestVideoIndexOperatorAndWorkerRecoverLegacyInventory(t *testing.T) {
 	if _, err := start(); err == nil {
 		t.Fatal("repair worker started without a usable search writer")
 	}
-	config["ELASTICSEARCH_CLUSTER_HOST"] = upstream.URL
-	config["ELASTICSEARCH_ADMIN_USERNAME"] = "fixture"
-	config["ELASTICSEARCH_ADMIN_PASSWORD"] = secret
-	config["ELASTICSEARCH_VIDEO_INDEX"] = "fixture"
+	config["VIDEO_SEARCH_ENDPOINTS"] = upstream.URL
+	config["VIDEO_SEARCH_SHARED_USER"] = "fixture"
+	config["VIDEO_SEARCH_SHARED_PASSWORD"] = secret
+	config["VIDEO_SEARCH_TARGET"] = "fixture"
 	app, err := start()
 	if err != nil {
 		t.Fatalf("start repair profile: %T", err)

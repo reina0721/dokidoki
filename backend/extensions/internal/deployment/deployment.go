@@ -1,4 +1,4 @@
-package section
+package deployment
 
 // Historic input spellings are resolved only for explicitly selected slots.
 // Slot names are internal selectors, never names read from the environment.
@@ -48,10 +48,8 @@ var deploymentInputs = map[string]string{
 	"PREVIOUS_TELEMETRY_TRACE_ENDPOINT":         "TELEMETRY_ZIPKIN_URL",
 }
 
-func PreviousField(slot string) (string, bool) { field, ok := deploymentInputs[slot]; return field, ok }
-
 // The old name is rendered only when an old input supplies the rejected value.
-func PreviousOwner(current string) string {
+func previousOwner(current string) string {
 	switch current {
 	case "system.database.pool":
 		return "system.mongo.pool"

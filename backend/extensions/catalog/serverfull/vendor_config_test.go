@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
-	settings "github.com/reina0721/dokidoki/backend/extensions/system/config"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/deployment"
 	"maps"
 	"testing"
 
@@ -56,7 +56,7 @@ func TestFullReleaseVendorConfigurationAliases(t *testing.T) {
 				err := build(cfg)
 				owner, field, ok := assemble.ConfigurationLocation(err)
 				rawOwner, rawField := owner, field
-				owner, field = settings.DiagnosticLocation(owner, field)
+				owner, field = deployment.DiagnosticLocation(owner, field)
 				expectedOwner := p.owner
 				if p.canonical == "AWS_STAGING_BACKEND_SECRET_ID" {
 					expectedOwner = "integrations.awssecrets.read"

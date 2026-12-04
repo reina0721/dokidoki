@@ -10,14 +10,16 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/assemble"
 	"github.com/reina0721/dokidoki/backend/extensions/catalog/datamaintain"
 	"github.com/reina0721/dokidoki/backend/extensions/catalog/serverfull"
-	setting "github.com/reina0721/dokidoki/backend/extensions/system/config"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/deployment"
 )
 
 func TestSelectedDeploymentInputs(t *testing.T) {
 	site := serverfull.Catalog()
 	base := map[string]string{"DATABASE_NAME": "fixture", "DATABASE_URI": "mongodb://localhost:27017", "SERVER_TLS_MODE": "proxy"}
 	build := func(c assemble.Catalog, v map[string]string) error {
-		var src assemble.LoadConfig = func(_ context.Context, keys []string) (map[string]string, error) { return setting.Select(v, keys), nil }
+		var src assemble.LoadConfig = func(_ context.Context, keys []string) (map[string]string, error) {
+			return deployment.Select(v, keys), nil
+		}
 		if c.Profile.ID == site.Profile.ID {
 			src = serverfull.Configuration(c, src)
 		}
@@ -83,5 +85,28 @@ func TestLegacyResourcesAreScopedToConsoleRelease(t *testing.T) {
 		if projected[primary] != `{"console.staging-backend":"native-private-id"}` || projected[fallback] != `{"console.staging-backend":""}` {
 			t.Fatal("lost explicit empty or resource")
 		}
+	}
+}
+
+func TestSiteUsesTheSelectedConfigurationSource(t *testing.T) {
+	c := serverfull.Catalog()
+	bindings, reads := 0, 0
+	c.NewBindings = func(c *assemble.Catalog) {
+		bindings++
+		c.Source = func(ctx context.Context, keys []string) (map[string]string, error) {
+			reads++
+			if !slices.Equal(keys, []string{"PREVIOUS_RESOURCE_BINDINGS"}) {
+				t.Fatal(keys)
+			}
+			return map[string]string{keys[0]: "embedded-resource"}, ctx.Err()
+		}
+	}
+	selected := serverfull.Configuration(c, nil)
+	got, err := selected(t.Context(), []string{"PREVIOUS_RESOURCE_BINDINGS"})
+	if err != nil || got["PREVIOUS_RESOURCE_BINDINGS"] != `{"console.staging-backend":"embedded-resource"}` || reads != 1 || bindings != 1 {
+		t.Fatal("selected source or single snapshot lost", bindings, reads, err)
+	}
+	if serverfull.Configuration(assemble.Catalog{}, nil) != nil {
+		t.Fatal("unexpected implicit configuration source")
 	}
 }
