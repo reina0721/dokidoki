@@ -35,7 +35,7 @@
 ```bash
 go -C kernel test -count=1 ./host -run '^TestOrderDrainAndIsolation$'
 go test -count=1 ./extensions/assemble -run '^TestSectionsComeFromOneSnapshotBeforeAnyConstructor$'
-go test -count=1 ./extensions/system/mongo/internal/pool -run '^TestSetupRollbackAndPublication$'
+go test -count=1 ./extensions/system/database/internal/pool -run '^TestSetupRollbackAndPublication$'
 ```
 
 新增确有消费者的注册包或私有实现包，也须在该批 L2 跑包级真实用例。例如注册包验证选入、重复项和具名输出，私有实现验证一个实际读写/失败边界。当前 testgate 会将 package-level skip 计为失败，不能留到 L3 才发现，也不应添加空测试来制造 pass。[事件校验用例](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/tools/testgate/main_test.go)
@@ -62,6 +62,8 @@ make doccheck
 ```
 
 verify 包含工作区检查、vet 和普通 testgate；race 开启 CGO。两次 testgate 均逐模块以 `-count=1` 运行，拒绝 skip、fail、无用例或未配对的结束事件，分别写独立证据。普通产品集覆盖架构和兼容，race 的产品包范围不含 tests/arch。发布审计核对主机与 Linux amd64/arm64 的五个入口，minimal 另走空包闭包及空计划。避免在 verify 后再单独重复全量 arch、compat 或 go test ./...。[testgate 实际选择](https://github.com/reina0721/dokidoki/blob/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/tools/testgate/main.go) · [CI 依赖与发布步骤](../../../.github/workflows/backend.yml) · [制品工具](https://github.com/reina0721/dokidoki/tree/b5b21ea320bffaa4575b11cf595c19c86957f74f/backend/tools/localrelease)
+
+本次运行的候选、逐批提交与真实结果见[终验简报](12-acceptance.md)。
 
 ## 回切判据
 

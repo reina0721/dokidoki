@@ -2,6 +2,8 @@
 
 **实施版。** 清查基线为 `origin/main@b5b21ea320bffaa4575b11cf595c19c86957f74f`，旧方向封存在英文分支 `archive/database-development-wrong-direction`。底账的数量及缺陷指该版本。以下四项决定约束实施与放行。审计底账的源码链接固定在取证时的提交。当前运行说明、命令和选集由项目指南维护。[当前目录与所有者](../README.md) · [扩展接线](../../../backend/extensions/README.md) · [五个进程](../../../backend/cmd/README.md)
 
+[终验简报及逐批提交](12-acceptance.md)记录候选源码、四项裁决、六个静态选集与全量门禁结果。
+
 ## 建议审阅顺序
 
 | 文档 | 可在这页作出的判断 |

@@ -1,0 +1,180 @@
+{
+  "sourceRevision": "7aa1c9651797c479ab4cf5b1775a77bbd4ed44d6",
+  "baseline": "b5b21ea320bffaa4575b11cf595c19c86957f74f",
+  "go": "go1.27.4",
+  "databaseFixture": "MongoDB 8.0.38 writable replica set",
+  "gates": {
+    "verify": {
+      "command": "make verify",
+      "start": "2026-12-04T10:08:09Z",
+      "end": "2026-12-04T10:19:08Z",
+      "modules": {
+        "kernel": {
+          "topLevelTests": 33,
+          "packages": 5,
+          "subtests": 48,
+          "failures": 0,
+          "skips": 0,
+          "path": "backend/.cache/architecture-evidence/ci/run-2715577534/kernel.jsonl",
+          "sha256": "adbe3237b9ade299a3759ae969f1fe82ceb4f3cea1ea77d9487cacad054cf4b9"
+        },
+        "contracts": {
+          "topLevelTests": 36,
+          "packages": 19,
+          "subtests": 23,
+          "failures": 0,
+          "skips": 0,
+          "path": "backend/.cache/architecture-evidence/ci/run-2715577534/contracts.jsonl",
+          "sha256": "bc133e2a63b33cf01ec763212773ca369769317245e8039a247722c8ff1a8e18"
+        },
+        "product": {
+          "topLevelTests": 808,
+          "packages": 273,
+          "subtests": 982,
+          "failures": 0,
+          "skips": 0,
+          "path": "backend/.cache/architecture-evidence/ci/run-2715577534/product.jsonl",
+          "sha256": "ade8d50d781919e16448a60759b320b9162fdecf11e49951a4c4a6340523f812",
+          "includedSuites": {
+            "arch": {
+              "topLevelTests": 64,
+              "subtests": 125,
+              "packages": 1
+            },
+            "compat": {
+              "subtests": 304,
+              "topLevelTests": 49,
+              "packages": 1
+            }
+          }
+        }
+      }
+    },
+    "race": {
+      "command": "make race",
+      "start": "2026-12-04T10:19:08Z",
+      "end": "2026-12-04T10:22:49Z",
+      "modules": {
+        "kernel": {
+          "topLevelTests": 33,
+          "subtests": 48,
+          "packages": 5,
+          "failures": 0,
+          "skips": 0,
+          "path": "backend/.cache/architecture-evidence/ci/run-2591459825/kernel.jsonl",
+          "sha256": "8d324e00e7d6c4f8a2a26fb85f50f5bb29318ce1eb2eb298fca60ccf3769778b"
+        },
+        "contracts": {
+          "topLevelTests": 36,
+          "packages": 19,
+          "subtests": 23,
+          "failures": 0,
+          "skips": 0,
+          "path": "backend/.cache/architecture-evidence/ci/run-2591459825/contracts.jsonl",
+          "sha256": "c2529ece5e5758c3dc19036b8cac61e98b5b9194b1054916d31e6e0c899dde18"
+        },
+        "product": {
+          "topLevelTests": 695,
+          "subtests": 809,
+          "packages": 251,
+          "failures": 0,
+          "skips": 0,
+          "path": "backend/.cache/architecture-evidence/ci/run-2591459825/product.jsonl",
+          "sha256": "ac3fe075987a7cefbb025af487d7b4150b2fdd7427d4207aa44f83f03490a92c",
+          "includedSuites": {
+            "compat": {
+              "subtests": 304,
+              "topLevelTests": 49,
+              "packages": 1
+            }
+          }
+        }
+      }
+    },
+    "releaseAudit": {
+      "command": "make release-audit",
+      "start": "2026-12-04T10:22:49Z",
+      "end": "2026-12-04T10:25:40Z",
+      "path": "backend/dist/audit/summary.json",
+      "sha256": "27f469275e3ae77138f000ddc26c96ecc86df706e4cf274715103022ad8bca6b",
+      "scannerDatabaseSHA256": "a71565a40a0bd2bf5b1b46bcc333df3c4645ea7543c559d87350889c35702674",
+      "scans": 23,
+      "verifiedModules": [
+        ".",
+        "kernel",
+        "contracts"
+      ],
+      "targets": {
+        "linux-amd64": {
+          "path": "backend/dist/release-linux-amd64.json",
+          "sha256": "f24c8d84da149e921a98b695c9bde944d1170796364d1fbd7cbdaf6765ce69bb",
+          "binaries": {
+            "data-maintenance": {
+              "file": "data-maintenance-linux-amd64",
+              "sha256": "cefb8050feef04ef54487831cc283c4793b8a0355c780ac3784a3f3551dbac68"
+            },
+            "mail-delivery-ops": {
+              "file": "mail-delivery-ops-linux-amd64",
+              "sha256": "df60b53d3f60900ab526bb9b8da2575095c6fd09b3564ad5c68f57753d822836"
+            },
+            "server": {
+              "file": "dokidoki-linux-amd64",
+              "sha256": "2d84da86cb8e9069252a2b6f23c2aeacd00da3034b1cba512eb267c428413c6a"
+            },
+            "video-index-ops": {
+              "file": "video-index-ops-linux-amd64",
+              "sha256": "fbd84a2785da774ce44067b2de7c21a4e698b215ae4ea4ca682fbbb441d308f1"
+            },
+            "video-index-worker": {
+              "file": "video-index-worker-linux-amd64",
+              "sha256": "c47f1d98e7f5243ff76d9ea50f61f82444a8989c128c3addef33acaf627a7ec2"
+            }
+          }
+        },
+        "linux-arm64": {
+          "path": "backend/dist/release-linux-arm64.json",
+          "sha256": "97844d73611b8481fd1140b432e667bfc8ee8d5cc17b23b149c983b03baee527",
+          "binaries": {
+            "data-maintenance": {
+              "file": "data-maintenance-linux-arm64",
+              "sha256": "44134a5c20372784922881c3418afebb2f7a5eaf3fb129df7f7f42a8b134d343"
+            },
+            "mail-delivery-ops": {
+              "file": "mail-delivery-ops-linux-arm64",
+              "sha256": "21f06c4a0b36121b784ba879f6c30e04c59c397299a8881415644a1106289694"
+            },
+            "server": {
+              "file": "dokidoki-linux-arm64",
+              "sha256": "5e01f67ef39d1df94340ffb499c32a5644c463d11df6996d1f3f6233f676c812"
+            },
+            "video-index-ops": {
+              "file": "video-index-ops-linux-arm64",
+              "sha256": "1eb64a32c6a6881ac26e0cbc7cbb228230156de3cdefe8d713946045b4272e63"
+            },
+            "video-index-worker": {
+              "file": "video-index-worker-linux-arm64",
+              "sha256": "c2fcbe0760070db24f9d2db2ac6209941a5b604a4e32b9b42b65f5448ff10968"
+            }
+          }
+        }
+      }
+    },
+    "doccheck": {
+      "command": "make doccheck",
+      "start": "2026-12-04T10:26:02Z",
+      "end": "2026-12-04T10:26:05Z",
+      "path": "backend/.cache/architecture-evidence/ci/documentation-links.json",
+      "sha256": "caa8a3dcf1454790e7a1cf98908a82d671140f6f65e95484dc47d0ff5d7519f1",
+      "markdownFiles": 176,
+      "scopeSha256": "d8ba56c1d7cd884b4d09716587a1a338651a122edd6f31a9261b5f180cc85e68",
+      "totals": {
+        "local": 5636,
+        "withFragment": 1612,
+        "checkoutOnly": 148,
+        "external": 131,
+        "markdownHeadings": 690
+      },
+      "issues": 0
+    }
+  }
+}
