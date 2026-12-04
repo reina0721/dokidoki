@@ -15,6 +15,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/tests/compat/fixtures"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testsupport"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+	"github.com/reina0721/dokidoki/backend/tests/support/siteprocess"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
@@ -28,9 +29,12 @@ type wireResponse struct {
 // Keep its oracle separate from the handlers and from the sorted route registry.
 func TestFullHTTPAnonymousWire(t *testing.T) {
 	_, db := mongotest.MongoDatabase(t, time.Minute)
-	server := fixtures.Start(t, "dev", db)
+	dir := t.TempDir()
+	client, url := siteprocess.Start(t, buildCommand(t, dir, "server"), dir, []string{
+		"MONGODB_URI=" + os.Getenv("DOKIDOKI_TEST_MONGODB_URI"), "MONGODB_NAME=" + db.Name(),
+	})
 	checkRouteWires(t, "anonymous", slices.Sorted(maps.Keys(frozenRouteOwners())), func(t *testing.T, route string) wireResponse {
-		return anonymousResponse(t, server, route)
+		return anonymousResponse(t, client, url, route)
 	})
 }
 
@@ -57,10 +61,10 @@ func checkRouteWires(t *testing.T, fixture string, routes []string, request func
 	}
 }
 
-func anonymousResponse(t *testing.T, server *fixtures.Server, route string) wireResponse {
+func anonymousResponse(t *testing.T, client *http.Client, url, route string) wireResponse {
 	t.Helper()
 	method, path, _ := strings.Cut(route, " ")
-	status, header, raw, err := testsupport.RequestWithHeaders(t.Context(), server.Client(), server.URL, method, path, "", "")
+	status, header, raw, err := testsupport.RequestWithHeaders(t.Context(), client, url, method, path, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,12 @@
+{
+  "drain": {"exitCode": 0},
+  "invalid-poll": {
+    "exitCode": 1,
+    "stderr": {"time": "<timestamp>", "level": "ERROR", "msg": "maintenance failed", "profile": "videoindexworker", "phase": "assemble", "owner": "domains.videos.index-worker", "field": "VIDEO_INDEX_REPAIR_POLL"}
+  },
+  "killed": {"exitCode": -1, "windowsExitCode": 1},
+  "missing-search": {
+    "exitCode": 1,
+    "stderr": {"time": "<timestamp>", "level": "ERROR", "msg": "maintenance failed", "profile": "videoindexworker", "phase": "assemble"}
+  }
+}

@@ -11,13 +11,15 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/reina0721/dokidoki/backend/tests/support/siteprocess"
 )
 
 // LogControlTLS issues a client identity for one test-owned control listener.
 // Both clients validate the server against its newly generated certificate.
 func LogControlTLS(t testing.TB, settings map[string]string) (authenticated, anonymous *http.Client, operatorDER []byte) {
 	t.Helper()
-	cert, key, roots := certificate(t)
+	cert, key, roots := siteprocess.Certificate(t)
 	makeKey := func() *ecdsa.PrivateKey {
 		t.Helper()
 		k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

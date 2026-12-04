@@ -1,0 +1,86 @@
+{
+  "acknowledged": {
+    "exitCode": 0,
+    "stdout": {"action": "acknowledge", "before": "2023-01-02T03:05:05.678Z", "acknowledged": true}
+  },
+  "denied": {
+    "exitCode": 1,
+    "stdout": {"action": "acknowledge", "before": "2023-01-02T03:05:05.678Z", "failure": "operation_failed"},
+    "stderr": {"time": "<timestamp>", "level": "ERROR", "msg": "maintenance failed", "profile": "maildeliveryops", "phase": "run"}
+  },
+  "duplicate": {
+    "exitCode": 1,
+    "stdout": {"action": "acknowledge", "before": "2023-01-02T03:05:05.678Z", "acknowledged": false, "failure": "changed_or_closed"},
+    "stderr": {"time": "<timestamp>", "level": "ERROR", "msg": "maintenance failed", "profile": "maildeliveryops", "phase": "run"}
+  },
+  "empty": {
+    "exitCode": 0,
+    "stdout": {
+      "action": "list",
+      "before": "2023-01-02T03:05:05.678Z",
+      "items": []
+    }
+  },
+  "invalid-action": {
+    "exitCode": 1,
+    "stderr": {"time": "<timestamp>", "level": "ERROR", "msg": "maintenance failed", "profile": "maildeliveryops", "phase": "assemble", "owner": "domains.verification.delivery-ops", "field": "VERIFICATION_DELIVERY_ACTION"}
+  },
+  "list": {
+    "exitCode": 0,
+    "stdout": {
+      "action": "list",
+      "before": "2023-01-02T03:05:05.678Z",
+      "items": [
+        {"id": "000000000000000000000001", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "000000000000000000000002", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "000000000000000000000003", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "000000000000000000000004", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "000000000000000000000005", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "000000000000000000000006", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "000000000000000000000007", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "000000000000000000000008", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "000000000000000000000009", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "00000000000000000000000a", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "00000000000000000000000b", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "00000000000000000000000c", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "00000000000000000000000d", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "00000000000000000000000e", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "00000000000000000000000f", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "000000000000000000000010", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "000000000000000000000011", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "000000000000000000000012", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "000000000000000000000013", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "000000000000000000000014", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "000000000000000000000015", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "000000000000000000000016", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "000000000000000000000017", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "000000000000000000000018", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "000000000000000000000019", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "00000000000000000000001a", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "00000000000000000000001b", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "00000000000000000000001c", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "00000000000000000000001d", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "00000000000000000000001e", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "00000000000000000000001f", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "000000000000000000000020", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1}
+      ],
+      "nextAfter": "000000000000000000000020"
+    }
+  },
+  "stale": {
+    "exitCode": 1,
+    "stdout": {"action": "acknowledge", "before": "2023-01-02T03:05:05.678Z", "acknowledged": false, "failure": "changed_or_closed"},
+    "stderr": {"time": "<timestamp>", "level": "ERROR", "msg": "maintenance failed", "profile": "maildeliveryops", "phase": "run"}
+  },
+  "tail": {
+    "exitCode": 0,
+    "stdout": {
+      "action": "list",
+      "before": "2023-01-02T03:05:05.678Z",
+      "items": [
+        {"id": "000000000000000000000021", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1},
+        {"id": "000000000000000000000022", "kind": "general", "outcome": "reserved", "restoration": "pending", "reservedAt": "2023-01-02T03:04:05.678Z", "revision": 1}
+      ]
+    }
+  }
+}

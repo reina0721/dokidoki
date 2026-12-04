@@ -1,0 +1,591 @@
+# Frozen at b5b21ea320bffaa4575b11cf595c19c86957f74f; migration batch, finding, source owner/path, symbol.
+1	accepts	extensions/system/mongo/extension.json	system.mongo.pool mongo.setup
+1	provides	extensions/system/mongo/extension.json	system.mongo.adapters mongo.adapters
+1	provides	extensions/system/mongo/extension.json	system.mongo.maintenance-reader mongo.maintenance-reader
+1	provides	extensions/system/mongo/extension.json	system.mongo.pool mongo.database
+1	requires	extensions/system/mongo/extension.json	system.mongo.maintenance-reader mongo.database
+1	requires	extensions/system/mongo/extension.json	system.mongo.readiness mongo.database
+1	unselected-root	extensions/system/mongo/extension.go	Bind
+1	unselected-root	extensions/system/mongo/extension.go	Register
+2	import	extensions/system/auditstore/extension.go	go.mongodb.org/mongo-driver/v2/mongo
+2	import	extensions/system/auditstore/internal/ledger/mongo.go	go.mongodb.org/mongo-driver/v2/bson
+2	import	extensions/system/auditstore/internal/ledger/mongo.go	go.mongodb.org/mongo-driver/v2/mongo
+2	import	extensions/system/auditstore/internal/ledger/mongo.go	go.mongodb.org/mongo-driver/v2/mongo/options
+2	import	extensions/system/auditstore/internal/ledger/mongo.go	go.mongodb.org/mongo-driver/v2/mongo/readconcern
+2	import	extensions/system/auditstore/internal/ledger/mongo.go	go.mongodb.org/mongo-driver/v2/mongo/readpref
+2	import	extensions/system/auditstore/internal/ledger/mongo.go	go.mongodb.org/mongo-driver/v2/mongo/writeconcern
+2	import	extensions/system/auditstore/internal/ledger/permissions.go	go.mongodb.org/mongo-driver/v2/bson
+2	import	extensions/system/auditstore/internal/ledger/permissions.go	go.mongodb.org/mongo-driver/v2/mongo
+2	import	extensions/system/auditstore/internal/ledger/permissions.go	go.mongodb.org/mongo-driver/v2/mongo/options
+2	import	extensions/system/auditstore/internal/ledger/store.go	go.mongodb.org/mongo-driver/v2/mongo
+2	import	extensions/system/mongomaintenance/extension.go	go.mongodb.org/mongo-driver/v2/mongo
+2	import	extensions/system/mongomaintenance/internal/migrations/ledger.go	go.mongodb.org/mongo-driver/v2/bson
+2	import	extensions/system/mongomaintenance/internal/migrations/ledger.go	go.mongodb.org/mongo-driver/v2/mongo
+2	import	extensions/system/mongomaintenance/internal/migrations/ledger.go	go.mongodb.org/mongo-driver/v2/mongo/options
+2	import	extensions/system/mongomaintenance/internal/migrations/ledger.go	go.mongodb.org/mongo-driver/v2/mongo/readpref
+2	import	extensions/system/mongomaintenance/internal/migrations/run.go	go.mongodb.org/mongo-driver/v2/mongo
+2	import	extensions/system/mongomaintenance/internal/migrations/run.go	go.mongodb.org/mongo-driver/v2/mongo/options
+2	import	extensions/system/mongomaintenance/internal/migrations/run.go	go.mongodb.org/mongo-driver/v2/mongo/readpref
+2	import	extensions/system/mongomaintenance/internal/migrations/sequence.go	go.mongodb.org/mongo-driver/v2/bson
+2	import	extensions/system/mongomaintenance/internal/migrations/sequence.go	go.mongodb.org/mongo-driver/v2/mongo
+2	import	extensions/system/mongomaintenance/internal/migrations/sequence.go	go.mongodb.org/mongo-driver/v2/mongo/options
+2	import	extensions/system/mongomaintenance/internal/migrations/sequence.go	go.mongodb.org/mongo-driver/v2/mongo/readpref
+2	import	extensions/system/mongomaintenance/internal/migrations/step.go	go.mongodb.org/mongo-driver/v2/bson
+2	import	extensions/system/mongomaintenance/internal/migrations/step.go	go.mongodb.org/mongo-driver/v2/mongo
+2	import	extensions/system/mongomaintenance/internal/migrations/step.go	go.mongodb.org/mongo-driver/v2/mongo/options
+2	provides	extensions/system/mongomaintenance/extension.json	system.mongomaintenance.repair-step mongo.repair-step
+2	requires	extensions/system/auditstore/extension.json	system.auditstore.sink mongo.database
+2	requires	extensions/system/mongomaintenance/extension.json	system.mongomaintenance.repair-step mongo.database
+2	unselected-root	extensions/system/mongomaintenance/extension.go	RegisterMaintenance
+3	contributes	extensions/domains/identity/accounts/extension.json	domains.accounts.setup mongo.setup
+3	contributes	extensions/domains/identity/invitations/extension.json	domains.invitations.setup mongo.setup
+3	contributes	extensions/domains/identity/profiles/extension.json	domains.profiles.setup mongo.setup
+3	contributes	extensions/domains/identity/rbac/extension.json	domains.rbac.setup mongo.setup
+3	contributes	extensions/domains/identity/verification/extension.json	domains.verification.setup mongo.setup
+3	import	extensions/domains/identity/accounts/internal/mongo/maintenance/inspect.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/accounts/internal/mongo/maintenance/retention.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/accounts/internal/store/account.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/accounts/internal/store/account.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/accounts/internal/store/account.go	go.mongodb.org/mongo-driver/v2/mongo/options
+3	import	extensions/domains/identity/accounts/internal/store/account.go	go.mongodb.org/mongo-driver/v2/mongo/readpref
+3	import	extensions/domains/identity/accounts/internal/store/credentials.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/accounts/internal/store/credentials.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/accounts/internal/store/factor_state.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/accounts/internal/store/factor_state.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/accounts/internal/store/factor_state.go	go.mongodb.org/mongo-driver/v2/mongo/options
+3	import	extensions/domains/identity/accounts/internal/store/indexes.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/accounts/internal/store/issuer.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/accounts/internal/store/issuer.go	go.mongodb.org/mongo-driver/v2/mongo/options
+3	import	extensions/domains/identity/accounts/internal/store/lookups.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/accounts/internal/store/lookups.go	go.mongodb.org/mongo-driver/v2/mongo/options
+3	import	extensions/domains/identity/accounts/internal/store/missing.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/accounts/internal/store/roles.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/accounts/internal/store/roles.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/accounts/internal/store/rotate_hints.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/accounts/internal/store/rotate_hints.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/accounts/internal/store/rotate_hints.go	go.mongodb.org/mongo-driver/v2/mongo/options
+3	import	extensions/domains/identity/accounts/internal/store/session_check.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/accounts/internal/store/session_check.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/accounts/internal/store/session_check.go	go.mongodb.org/mongo-driver/v2/mongo/options
+3	import	extensions/domains/identity/accounts/internal/store/session_lock.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/accounts/internal/store/session_lock.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/accounts/internal/store/session_lock.go	go.mongodb.org/mongo-driver/v2/mongo/options
+3	import	extensions/domains/identity/accounts/internal/store/transaction.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/accounts/persistence.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/invitations/extension.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/invitations/internal/mongo/maintenance/inspect.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/invitations/internal/store/claim.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/invitations/internal/store/claim.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/invitations/internal/store/invitation.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/invitations/internal/store/issue.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/invitations/internal/store/issue.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/invitations/internal/store/issue.go	go.mongodb.org/mongo-driver/v2/mongo/options
+3	import	extensions/domains/identity/invitations/internal/store/queries.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/invitations/internal/store/queries.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/invitations/internal/store/queries.go	go.mongodb.org/mongo-driver/v2/mongo/options
+3	import	extensions/domains/identity/invitations/internal/store/queries.go	go.mongodb.org/mongo-driver/v2/mongo/readpref
+3	import	extensions/domains/identity/profiles/extension.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/profiles/internal/mongo/maintenance/inspect.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/profiles/internal/store/asset_uses.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/profiles/internal/store/asset_uses.go	go.mongodb.org/mongo-driver/v2/mongo/options
+3	import	extensions/domains/identity/profiles/internal/store/bootstrap_write.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/profiles/internal/store/bootstrap_write.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/profiles/internal/store/child_ids.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/profiles/internal/store/documents.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/profiles/internal/store/documents.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/profiles/internal/store/documents.go	go.mongodb.org/mongo-driver/v2/mongo/options
+3	import	extensions/domains/identity/profiles/internal/store/join_sources.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/profiles/internal/store/join_sources.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/profiles/internal/store/join_sources.go	go.mongodb.org/mongo-driver/v2/mongo/options
+3	import	extensions/domains/identity/profiles/internal/store/public.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/profiles/internal/store/public.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/profiles/internal/store/public.go	go.mongodb.org/mongo-driver/v2/mongo/options
+3	import	extensions/domains/identity/profiles/internal/store/relationship_privacy.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/profiles/internal/store/relationship_privacy.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/profiles/internal/store/relationship_privacy.go	go.mongodb.org/mongo-driver/v2/mongo/options
+3	import	extensions/domains/identity/profiles/internal/store/relationship_privacy.go	go.mongodb.org/mongo-driver/v2/mongo/readpref
+3	import	extensions/domains/identity/profiles/internal/store/reviews.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/profiles/internal/store/reviews.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/profiles/internal/store/self.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/profiles/internal/store/self.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/profiles/internal/store/self.go	go.mongodb.org/mongo-driver/v2/mongo/options
+3	import	extensions/domains/identity/profiles/internal/store/self.go	go.mongodb.org/mongo-driver/v2/mongo/readpref
+3	import	extensions/domains/identity/profiles/internal/store/sender.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/profiles/internal/store/sender.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/profiles/internal/store/sender.go	go.mongodb.org/mongo-driver/v2/mongo/options
+3	import	extensions/domains/identity/profiles/internal/store/settings.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/profiles/internal/store/settings.go	go.mongodb.org/mongo-driver/v2/mongo/options
+3	import	extensions/domains/identity/profiles/internal/store/views.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/rbac/internal/mongo/maintenance/inspect.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/rbac/internal/store/grants.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/rbac/internal/store/grants.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/rbac/internal/store/indexes.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/rbac/internal/store/list.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/rbac/internal/store/list.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/rbac/internal/store/management.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/rbac/internal/store/path_permission.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/rbac/internal/store/path_permission.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/rbac/internal/store/paths.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/rbac/internal/store/paths.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/rbac/internal/store/paths.go	go.mongodb.org/mongo-driver/v2/mongo/options
+3	import	extensions/domains/identity/rbac/internal/store/ports.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/rbac/internal/store/ports.go	go.mongodb.org/mongo-driver/v2/mongo/options
+3	import	extensions/domains/identity/rbac/internal/store/ports.go	go.mongodb.org/mongo-driver/v2/mongo/readpref
+3	import	extensions/domains/identity/rbac/internal/store/roles.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/rbac/internal/store/roles.go	go.mongodb.org/mongo-driver/v2/mongo/options
+3	import	extensions/domains/identity/rbac/internal/store/subjects.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/rbac/internal/store/subjects.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/rbac/mongo.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/verification/internal/mongo/challenge/claim.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/verification/internal/mongo/challenge/claim.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/verification/internal/mongo/challenge/claim.go	go.mongodb.org/mongo-driver/v2/mongo/options
+3	import	extensions/domains/identity/verification/internal/mongo/challenge/consume.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/verification/internal/mongo/challenge/reserve.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/verification/internal/mongo/challenge/reserve.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/verification/internal/mongo/challenge/restore.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/verification/internal/mongo/challenge/restore.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/verification/internal/mongo/devices/enrollment.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/verification/internal/mongo/devices/enrollment.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/verification/internal/mongo/devices/enrollment.go	go.mongodb.org/mongo-driver/v2/mongo/options
+3	import	extensions/domains/identity/verification/internal/mongo/devices/login.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/verification/internal/mongo/devices/login.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/verification/internal/mongo/factor/repository.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/verification/internal/mongo/factor/repository.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/verification/internal/mongo/maintenance/inspect.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/verification/internal/mongo/maintenance/retention.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/verification/internal/mongo/statement/ledger.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/verification/internal/mongo/statement/ledger.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/verification/internal/mongo/statement/ledger.go	go.mongodb.org/mongo-driver/v2/mongo/options
+3	import	extensions/domains/identity/verification/internal/mongo/statement/ledger.go	go.mongodb.org/mongo-driver/v2/mongo/readconcern
+3	import	extensions/domains/identity/verification/internal/mongo/statement/ledger.go	go.mongodb.org/mongo-driver/v2/mongo/readpref
+3	import	extensions/domains/identity/verification/internal/mongo/statement/ledger.go	go.mongodb.org/mongo-driver/v2/mongo/writeconcern
+3	import	extensions/domains/identity/verification/internal/mongo/statement/ops.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/verification/internal/mongo/statement/ops.go	go.mongodb.org/mongo-driver/v2/mongo/options
+3	import	extensions/domains/identity/verification/internal/mongo/statement/prepare.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/verification/internal/mongo/statement/prepare.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/verification/internal/store/accounts.go	go.mongodb.org/mongo-driver/v2/bson
+3	import	extensions/domains/identity/verification/internal/store/accounts.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/verification/internal/store/accounts.go	go.mongodb.org/mongo-driver/v2/mongo/options
+3	import	extensions/domains/identity/verification/internal/store/accounts.go	go.mongodb.org/mongo-driver/v2/mongo/readpref
+3	import	extensions/domains/identity/verification/internal/store/indexes.go	go.mongodb.org/mongo-driver/v2/mongo
+3	import	extensions/domains/identity/verification/mongo.go	go.mongodb.org/mongo-driver/v2/mongo
+3	requires	extensions/domains/identity/accounts/extension.json	domains.accounts.index-inspections mongo.maintenance-reader
+3	requires	extensions/domains/identity/accounts/extension.json	domains.accounts.repair mongo.repair-step
+3	requires	extensions/domains/identity/accounts/extension.json	domains.accounts.retention mongo.maintenance-reader
+3	requires	extensions/domains/identity/accounts/extension.json	domains.accounts.setup mongo.adapters
+3	requires	extensions/domains/identity/accounts/extension.json	domains.accounts.store mongo.database
+3	requires	extensions/domains/identity/accounts/extension.json	domains.accounts.subject mongo.database
+3	requires	extensions/domains/identity/invitations/extension.json	domains.invitations.claim mongo.database
+3	requires	extensions/domains/identity/invitations/extension.json	domains.invitations.index-inspections mongo.maintenance-reader
+3	requires	extensions/domains/identity/invitations/extension.json	domains.invitations.repository mongo.database
+3	requires	extensions/domains/identity/invitations/extension.json	domains.invitations.setup mongo.adapters
+3	requires	extensions/domains/identity/profiles/extension.json	domains.profiles.asset-uses mongo.database
+3	requires	extensions/domains/identity/profiles/extension.json	domains.profiles.composite mongo.adapters
+3	requires	extensions/domains/identity/profiles/extension.json	domains.profiles.composite mongo.database
+3	requires	extensions/domains/identity/profiles/extension.json	domains.profiles.index-inspections mongo.maintenance-reader
+3	requires	extensions/domains/identity/profiles/extension.json	domains.profiles.names mongo.database
+3	requires	extensions/domains/identity/profiles/extension.json	domains.profiles.operations mongo.adapters
+3	requires	extensions/domains/identity/profiles/extension.json	domains.profiles.operations mongo.database
+3	requires	extensions/domains/identity/profiles/extension.json	domains.profiles.public mongo.adapters
+3	requires	extensions/domains/identity/profiles/extension.json	domains.profiles.public mongo.database
+3	requires	extensions/domains/identity/profiles/extension.json	domains.profiles.relationship-privacy mongo.database
+3	requires	extensions/domains/identity/profiles/extension.json	domains.profiles.seed mongo.database
+3	requires	extensions/domains/identity/profiles/extension.json	domains.profiles.setup mongo.adapters
+3	requires	extensions/domains/identity/rbac/extension.json	domains.rbac.effective-paths mongo.database
+3	requires	extensions/domains/identity/rbac/extension.json	domains.rbac.index-inspections mongo.maintenance-reader
+3	requires	extensions/domains/identity/rbac/extension.json	domains.rbac.repository mongo.database
+3	requires	extensions/domains/identity/rbac/extension.json	domains.rbac.setup mongo.adapters
+3	requires	extensions/domains/identity/verification/extension.json	domains.verification.committed-delivery mongo.database
+3	requires	extensions/domains/identity/verification/extension.json	domains.verification.delivery-statements mongo.database
+3	requires	extensions/domains/identity/verification/extension.json	domains.verification.factor-storage mongo.database
+3	requires	extensions/domains/identity/verification/extension.json	domains.verification.index-inspections mongo.maintenance-reader
+3	requires	extensions/domains/identity/verification/extension.json	domains.verification.retention mongo.maintenance-reader
+3	requires	extensions/domains/identity/verification/extension.json	domains.verification.setup mongo.adapters
+3	tag	extensions/domains/identity/accounts/index_maintenance.go	!dokidoki_independent_store
+3	tag	extensions/domains/identity/accounts/persistence.go	!dokidoki_independent_store
+3	tag	extensions/domains/identity/accounts/repair_maintenance.go	!dokidoki_independent_store
+3	tag	extensions/domains/identity/accounts/retention.go	!dokidoki_independent_store
+3	tag	extensions/domains/identity/invitations/extension.go	!dokidoki_independent_store
+3	tag	extensions/domains/identity/invitations/index_maintenance.go	!dokidoki_independent_store
+3	tag	extensions/domains/identity/invitations/native_embedding.go	!dokidoki_independent_store
+3	tag	extensions/domains/identity/profiles/asset_uses.go	!dokidoki_independent_store
+3	tag	extensions/domains/identity/profiles/extension.go	!dokidoki_independent_store
+3	tag	extensions/domains/identity/profiles/extension_test.go	!dokidoki_independent_store
+3	tag	extensions/domains/identity/profiles/index_maintenance.go	!dokidoki_independent_store
+3	tag	extensions/domains/identity/profiles/native_register.go	!dokidoki_independent_store
+3	tag	extensions/domains/identity/rbac/index_maintenance.go	!dokidoki_independent_store
+3	tag	extensions/domains/identity/rbac/mongo.go	!dokidoki_independent_store
+3	tag	extensions/domains/identity/rbac/path.go	!dokidoki_independent_store
+3	tag	extensions/domains/identity/verification/delivery_statements.go	!dokidoki_independent_store
+3	tag	extensions/domains/identity/verification/embedded_mail.go	!dokidoki_independent_store
+3	tag	extensions/domains/identity/verification/index_maintenance.go	!dokidoki_independent_store
+3	tag	extensions/domains/identity/verification/mongo.go	!dokidoki_independent_store
+3	tag	extensions/domains/identity/verification/retention.go	!dokidoki_independent_store
+3	unselected-root	extensions/domains/identity/accounts/actions.go	RegisterHTTP
+3	unselected-root	extensions/domains/identity/accounts/actions.go	RegisterRegistration
+3	unselected-root	extensions/domains/identity/accounts/passwords.go	RegisterPasswords
+3	unselected-root	extensions/domains/identity/accounts/persistence.go	RegisterStore
+3	unselected-root	extensions/domains/identity/avatars/extension.go	RegisterHTTP
+3	unselected-root	extensions/domains/identity/invitations/native_embedding.go	RegisterHTTP
+3	unselected-root	extensions/domains/identity/profiles/extension.go	RegisterHTTP
+3	unselected-root	extensions/domains/identity/rbac/mongo.go	RegisterHTTP
+3	unselected-root	extensions/domains/identity/rbac/path.go	RegisterPath
+3	unselected-root	extensions/domains/identity/verification/delivery_statements.go	RegisterDeliveryStatements
+3	unselected-root	extensions/domains/identity/verification/embedded_mail.go	BindMailWait
+3	unselected-root	extensions/domains/identity/verification/embedded_mail.go	BindReliableMail
+3	unselected-root	extensions/domains/identity/verification/extension.go	RegisterHTTP
+3	unselected-root	extensions/domains/identity/verification/extension.go	RegisterMail
+3	unselected-root	extensions/domains/identity/verification/extension.go	RegisterTemplates
+3	unselected-root	extensions/domains/identity/verification/mail_binding.go	BindMail
+3	unselected-root	extensions/domains/identity/verification/mongo.go	RegisterRuntime
+4	contributes	extensions/domains/community/blocking/extension.json	domains.blocking.setup mongo.setup
+4	import	extensions/domains/community/blocking/extension.go	go.mongodb.org/mongo-driver/v2/mongo
+4	import	extensions/domains/community/blocking/internal/mongo/maintenance/inspect.go	go.mongodb.org/mongo-driver/v2/bson
+4	import	extensions/domains/community/blocking/internal/store/archive.go	go.mongodb.org/mongo-driver/v2/bson
+4	import	extensions/domains/community/blocking/internal/store/archive.go	go.mongodb.org/mongo-driver/v2/mongo
+4	import	extensions/domains/community/blocking/internal/store/archive.go	go.mongodb.org/mongo-driver/v2/mongo/options
+4	import	extensions/domains/community/blocking/internal/store/indexes.go	go.mongodb.org/mongo-driver/v2/mongo
+4	import	extensions/domains/community/blocking/internal/store/list.go	go.mongodb.org/mongo-driver/v2/bson
+4	import	extensions/domains/community/blocking/internal/store/relations.go	go.mongodb.org/mongo-driver/v2/bson
+4	import	extensions/domains/community/blocking/internal/store/relations.go	go.mongodb.org/mongo-driver/v2/mongo
+4	import	extensions/domains/community/blocking/internal/store/relations.go	go.mongodb.org/mongo-driver/v2/mongo/options
+4	import	extensions/domains/community/blocking/internal/store/target.go	go.mongodb.org/mongo-driver/v2/bson
+4	import	extensions/domains/community/blocking/internal/store/target.go	go.mongodb.org/mongo-driver/v2/mongo
+4	import	extensions/domains/community/blocking/internal/store/target.go	go.mongodb.org/mongo-driver/v2/mongo/options
+4	import	extensions/domains/community/blocking/internal/store/visibility/rules.go	go.mongodb.org/mongo-driver/v2/bson
+4	import	extensions/domains/community/blocking/internal/store/visibility/viewer.go	go.mongodb.org/mongo-driver/v2/bson
+4	import	extensions/domains/community/blocking/internal/store/visibility/viewer.go	go.mongodb.org/mongo-driver/v2/mongo
+4	import	extensions/domains/community/blocking/internal/store/visibility/viewer.go	go.mongodb.org/mongo-driver/v2/mongo/options
+4	import	extensions/domains/community/blocking/internal/store/write.go	go.mongodb.org/mongo-driver/v2/bson
+4	import	extensions/domains/community/blocking/internal/store/write.go	go.mongodb.org/mongo-driver/v2/mongo
+4	import	extensions/domains/community/blocking/internal/store/write.go	go.mongodb.org/mongo-driver/v2/mongo/options
+4	import	extensions/domains/community/feedgroups/internal/store/asset_uses.go	go.mongodb.org/mongo-driver/v2/bson
+4	import	extensions/domains/community/feedgroups/internal/store/asset_uses.go	go.mongodb.org/mongo-driver/v2/mongo/options
+4	import	extensions/domains/community/feedgroups/internal/store/groups.go	go.mongodb.org/mongo-driver/v2/bson
+4	import	extensions/domains/community/feedgroups/internal/store/groups.go	go.mongodb.org/mongo-driver/v2/mongo
+4	import	extensions/domains/community/feedgroups/internal/store/groups.go	go.mongodb.org/mongo-driver/v2/mongo/options
+4	import	extensions/domains/community/feedgroups/internal/store/groups.go	go.mongodb.org/mongo-driver/v2/mongo/readpref
+4	import	extensions/domains/community/feedgroups/internal/store/members.go	go.mongodb.org/mongo-driver/v2/bson
+4	import	extensions/domains/community/feedgroups/internal/store/members.go	go.mongodb.org/mongo-driver/v2/mongo/options
+4	import	extensions/domains/community/feedgroups/internal/store/projection.go	go.mongodb.org/mongo-driver/v2/bson
+4	import	extensions/domains/community/feedgroups/internal/store/projection.go	go.mongodb.org/mongo-driver/v2/mongo
+4	import	extensions/domains/community/feedgroups/internal/store/review.go	go.mongodb.org/mongo-driver/v2/bson
+4	import	extensions/domains/community/feedgroups/internal/store/review.go	go.mongodb.org/mongo-driver/v2/mongo
+4	import	extensions/domains/community/feedgroups/internal/store/review.go	go.mongodb.org/mongo-driver/v2/mongo/options
+4	import	extensions/domains/community/feedmongo/internal/store/page.go	go.mongodb.org/mongo-driver/v2/bson
+4	import	extensions/domains/community/feedmongo/internal/store/page.go	go.mongodb.org/mongo-driver/v2/mongo
+4	import	extensions/domains/community/feedmongo/internal/store/page.go	go.mongodb.org/mongo-driver/v2/mongo/options
+4	import	extensions/domains/community/feedmongo/internal/store/page.go	go.mongodb.org/mongo-driver/v2/mongo/readpref
+4	import	extensions/domains/community/relationships/internal/store/authors.go	go.mongodb.org/mongo-driver/v2/bson
+4	import	extensions/domains/community/relationships/internal/store/authors.go	go.mongodb.org/mongo-driver/v2/mongo/options
+4	import	extensions/domains/community/relationships/internal/store/lists.go	go.mongodb.org/mongo-driver/v2/bson
+4	import	extensions/domains/community/relationships/internal/store/lists.go	go.mongodb.org/mongo-driver/v2/mongo
+4	import	extensions/domains/community/relationships/internal/store/mutation.go	go.mongodb.org/mongo-driver/v2/bson
+4	import	extensions/domains/community/relationships/internal/store/mutation.go	go.mongodb.org/mongo-driver/v2/mongo
+4	import	extensions/domains/community/relationships/internal/store/mutation.go	go.mongodb.org/mongo-driver/v2/mongo/options
+4	import	extensions/domains/community/relationships/internal/store/mutation.go	go.mongodb.org/mongo-driver/v2/mongo/readpref
+4	import	extensions/domains/community/relationships/internal/store/privacy.go	go.mongodb.org/mongo-driver/v2/bson
+4	import	extensions/domains/community/relationships/internal/store/privacy.go	go.mongodb.org/mongo-driver/v2/mongo
+4	import	extensions/domains/community/relationships/internal/store/privacy.go	go.mongodb.org/mongo-driver/v2/mongo/options
+4	requires	extensions/domains/community/blocking/extension.json	domains.blocking.content-policy mongo.database
+4	requires	extensions/domains/community/blocking/extension.json	domains.blocking.index-inspections mongo.maintenance-reader
+4	requires	extensions/domains/community/blocking/extension.json	domains.blocking.mongo-list mongo.adapters
+4	requires	extensions/domains/community/blocking/extension.json	domains.blocking.mongo-list mongo.database
+4	requires	extensions/domains/community/blocking/extension.json	domains.blocking.mutations mongo.adapters
+4	requires	extensions/domains/community/blocking/extension.json	domains.blocking.mutations mongo.database
+4	requires	extensions/domains/community/blocking/extension.json	domains.blocking.relations mongo.database
+4	requires	extensions/domains/community/blocking/extension.json	domains.blocking.setup mongo.adapters
+4	requires	extensions/domains/community/feedgroups/extension.json	domains.feedgroups.asset-uses mongo.database
+4	requires	extensions/domains/community/feedgroups/extension.json	domains.feedgroups.authors mongo.database
+4	requires	extensions/domains/community/feedgroups/extension.json	domains.feedgroups.repository mongo.database
+4	requires	extensions/domains/community/feedmongo/extension.json	domains.feedmongo.read mongo.database
+4	requires	extensions/domains/community/relationships/extension.json	domains.relationships.changes mongo.database
+4	requires	extensions/domains/community/relationships/extension.json	domains.relationships.pages mongo.database
+4	requires	extensions/domains/community/relationships/extension.json	domains.relationships.read mongo.database
+4	tag	extensions/domains/community/blocking/extension.go	!dokidoki_independent_store
+4	tag	extensions/domains/community/blocking/extension_test.go	!dokidoki_independent_store
+4	tag	extensions/domains/community/blocking/index_maintenance.go	!dokidoki_independent_store
+4	tag	extensions/domains/community/blocking/native_register.go	!dokidoki_independent_store
+4	tag	extensions/domains/community/feedgroups/asset_uses.go	!dokidoki_independent_store
+4	tag	extensions/domains/community/feedgroups/mongo.go	!dokidoki_independent_store
+4	tag	extensions/domains/community/relationships/mongo.go	!dokidoki_independent_store
+4	tag	extensions/domains/community/relationships/mongo_test.go	!dokidoki_independent_store
+4	unselected-root	extensions/domains/community/blocking/extension.go	BindHTTP
+4	unselected-root	extensions/domains/community/blocking/extension.go	RegisterHTTP
+4	unselected-root	extensions/domains/community/feedgroups/mongo.go	BindAdmission
+4	unselected-root	extensions/domains/community/feedgroups/mongo.go	BindHTTP
+4	unselected-root	extensions/domains/community/feedgroups/mongo.go	RegisterAuthors
+4	unselected-root	extensions/domains/community/feedgroups/mongo.go	RegisterHTTP
+4	unselected-root	extensions/domains/community/relationships/mongo.go	BindHTTP
+4	unselected-root	extensions/domains/community/relationships/mongo.go	RegisterHTTP
+4	unselected-root	extensions/domains/community/relationships/mongo.go	RegisterRead
+5	contributes	extensions/domains/library/favorites/extension.json	domains.favorites.setup mongo.setup
+5	contributes	extensions/domains/library/history/extension.json	domains.history.setup mongo.setup
+5	contributes	extensions/domains/video/comments/extension.json	domains.comments.setup mongo.setup
+5	contributes	extensions/domains/video/tags/extension.json	domains.tags.setup mongo.setup
+5	contributes	extensions/domains/video/votes/extension.json	domains.votes.setup mongo.setup
+5	import	extensions/domains/library/assets/internal/mongo/journal.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/library/assets/internal/mongo/journal.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/library/assets/internal/mongo/journal.go	go.mongodb.org/mongo-driver/v2/mongo/options
+5	import	extensions/domains/library/assets/internal/mongo/journal.go	go.mongodb.org/mongo-driver/v2/mongo/writeconcern
+5	import	extensions/domains/library/assets/internal/mongo/report.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/library/assets/internal/mongo/report.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/library/assets/internal/mongo/report.go	go.mongodb.org/mongo-driver/v2/mongo/options
+5	import	extensions/domains/library/favorites/internal/mongo/maintenance/inspect.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/library/favorites/internal/store/folders.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/library/favorites/internal/store/folders.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/library/favorites/internal/store/folders.go	go.mongodb.org/mongo-driver/v2/mongo/options
+5	import	extensions/domains/library/favorites/internal/store/indexes.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/library/favorites/internal/store/projection.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/library/favorites/internal/store/sequence.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/library/favorites/internal/store/sequence.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/library/favorites/internal/store/sequence.go	go.mongodb.org/mongo-driver/v2/mongo/options
+5	import	extensions/domains/library/favorites/mongo.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/library/history/internal/mongo/maintenance/inspect.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/library/history/internal/store/filter.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/library/history/internal/store/upsert.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/library/history/internal/store/upsert.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/library/history/internal/store/upsert.go	go.mongodb.org/mongo-driver/v2/mongo/options
+5	import	extensions/domains/library/history/internal/store/watch.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/library/history/internal/store/watch.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/library/history/internal/store/watch.go	go.mongodb.org/mongo-driver/v2/mongo/options
+5	import	extensions/domains/library/history/internal/store/watch.go	go.mongodb.org/mongo-driver/v2/mongo/readconcern
+5	import	extensions/domains/library/history/internal/store/watch.go	go.mongodb.org/mongo-driver/v2/mongo/readpref
+5	import	extensions/domains/library/history/internal/store/watch.go	go.mongodb.org/mongo-driver/v2/mongo/writeconcern
+5	import	extensions/domains/library/history/internal/store/watch_indexes.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/library/history/mongo.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/video/comments/internal/mongo/maintenance/inspect.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/video/comments/internal/mongo/maintenance/retention.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/video/comments/internal/persistence/archive.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/video/comments/internal/persistence/archive.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/video/comments/internal/persistence/archive.go	go.mongodb.org/mongo-driver/v2/mongo/options
+5	import	extensions/domains/video/comments/internal/persistence/create.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/video/comments/internal/persistence/create.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/video/comments/internal/persistence/floor.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/video/comments/internal/persistence/floor.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/video/comments/internal/persistence/floor.go	go.mongodb.org/mongo-driver/v2/mongo/options
+5	import	extensions/domains/video/comments/internal/persistence/indexes.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/video/comments/internal/persistence/list.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/video/comments/internal/persistence/list.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/video/comments/internal/persistence/list.go	go.mongodb.org/mongo-driver/v2/mongo/options
+5	import	extensions/domains/video/comments/internal/persistence/visibility.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/video/comments/internal/persistence/visibility.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/video/comments/internal/persistence/vote_counts.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/video/comments/internal/persistence/vote_counts.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/video/comments/internal/persistence/vote_documents.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/video/comments/internal/persistence/vote_documents.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/video/comments/internal/persistence/vote_documents.go	go.mongodb.org/mongo-driver/v2/mongo/options
+5	import	extensions/domains/video/comments/internal/persistence/vote_revision.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/video/comments/setup.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/video/danmaku/internal/persistence/list.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/video/danmaku/internal/persistence/list.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/video/danmaku/internal/persistence/list.go	go.mongodb.org/mongo-driver/v2/mongo/options
+5	import	extensions/domains/video/danmaku/internal/persistence/visibility.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/video/danmaku/internal/persistence/visibility.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/video/tags/internal/mongo/maintenance/inspect.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/video/tags/internal/persistence/create_sequence.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/video/tags/internal/persistence/create_sequence.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/video/tags/internal/persistence/create_sequence.go	go.mongodb.org/mongo-driver/v2/mongo/options
+5	import	extensions/domains/video/tags/internal/persistence/document.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/video/tags/internal/persistence/find.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/video/tags/internal/persistence/find.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/video/tags/internal/persistence/find.go	go.mongodb.org/mongo-driver/v2/mongo/options
+5	import	extensions/domains/video/tags/internal/persistence/indexes.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/video/tags/internal/persistence/indexes.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/video/tags/internal/persistence/indexes.go	go.mongodb.org/mongo-driver/v2/mongo/options
+5	import	extensions/domains/video/tags/internal/persistence/snapshot.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/video/tags/mongo.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/video/votes/internal/mongo/maintenance/inspect.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/video/votes/internal/persistence/change.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/video/votes/internal/persistence/change.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/video/votes/internal/persistence/change.go	go.mongodb.org/mongo-driver/v2/mongo/options
+5	import	extensions/domains/video/votes/internal/persistence/indexes.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/video/votes/internal/persistence/summary.go	go.mongodb.org/mongo-driver/v2/bson
+5	import	extensions/domains/video/votes/internal/persistence/summary.go	go.mongodb.org/mongo-driver/v2/mongo
+5	import	extensions/domains/video/votes/setup.go	go.mongodb.org/mongo-driver/v2/mongo
+5	requires	extensions/domains/library/assets/extension.json	domains.assets.inventory mongo.database
+5	requires	extensions/domains/library/assets/extension.json	domains.assets.store mongo.database
+5	requires	extensions/domains/library/favorites/extension.json	domains.favorites.index-inspections mongo.maintenance-reader
+5	requires	extensions/domains/library/favorites/extension.json	domains.favorites.repository mongo.adapters
+5	requires	extensions/domains/library/favorites/extension.json	domains.favorites.repository mongo.database
+5	requires	extensions/domains/library/favorites/extension.json	domains.favorites.setup mongo.adapters
+5	requires	extensions/domains/library/history/extension.json	domains.history.filter mongo.adapters
+5	requires	extensions/domains/library/history/extension.json	domains.history.filter mongo.database
+5	requires	extensions/domains/library/history/extension.json	domains.history.index-inspections mongo.maintenance-reader
+5	requires	extensions/domains/library/history/extension.json	domains.history.setup mongo.adapters
+5	requires	extensions/domains/library/history/extension.json	domains.history.watch mongo.adapters
+5	requires	extensions/domains/library/history/extension.json	domains.history.watch mongo.database
+5	requires	extensions/domains/video/comments/extension.json	domains.comments.index-inspections mongo.maintenance-reader
+5	requires	extensions/domains/video/comments/extension.json	domains.comments.read mongo.adapters
+5	requires	extensions/domains/video/comments/extension.json	domains.comments.read mongo.database
+5	requires	extensions/domains/video/comments/extension.json	domains.comments.repair mongo.repair-step
+5	requires	extensions/domains/video/comments/extension.json	domains.comments.retention mongo.maintenance-reader
+5	requires	extensions/domains/video/comments/extension.json	domains.comments.setup mongo.adapters
+5	requires	extensions/domains/video/comments/extension.json	domains.comments.write-store mongo.adapters
+5	requires	extensions/domains/video/comments/extension.json	domains.comments.write-store mongo.database
+5	requires	extensions/domains/video/danmaku/extension.json	domains.danmaku.read mongo.adapters
+5	requires	extensions/domains/video/danmaku/extension.json	domains.danmaku.read mongo.database
+5	requires	extensions/domains/video/danmaku/extension.json	domains.danmaku.write-store mongo.database
+5	requires	extensions/domains/video/tags/extension.json	domains.tags.index-inspections mongo.maintenance-reader
+5	requires	extensions/domains/video/tags/extension.json	domains.tags.repository mongo.database
+5	requires	extensions/domains/video/tags/extension.json	domains.tags.setup mongo.adapters
+5	requires	extensions/domains/video/votes/extension.json	domains.votes.index-inspections mongo.maintenance-reader
+5	requires	extensions/domains/video/votes/extension.json	domains.votes.read-store mongo.database
+5	requires	extensions/domains/video/votes/extension.json	domains.votes.setup mongo.adapters
+5	requires	extensions/domains/video/votes/extension.json	domains.votes.write-store mongo.database
+5	tag	extensions/domains/library/assets/store.go	!dokidoki_independent_store
+5	tag	extensions/domains/library/favorites/index_maintenance.go	!dokidoki_independent_store
+5	tag	extensions/domains/library/favorites/mongo.go	!dokidoki_independent_store
+5	tag	extensions/domains/library/history/extension_test.go	!dokidoki_independent_store
+5	tag	extensions/domains/library/history/index_maintenance.go	!dokidoki_independent_store
+5	tag	extensions/domains/library/history/mongo.go	!dokidoki_independent_store
+5	tag	extensions/domains/video/comments/api/read.go	!dokidoki_independent_store
+5	tag	extensions/domains/video/comments/http.go	!dokidoki_independent_store
+5	tag	extensions/domains/video/comments/index_maintenance.go	!dokidoki_independent_store
+5	tag	extensions/domains/video/comments/mongo.go	!dokidoki_independent_store
+5	tag	extensions/domains/video/comments/repair_maintenance.go	!dokidoki_independent_store
+5	tag	extensions/domains/video/comments/retention.go	!dokidoki_independent_store
+5	tag	extensions/domains/video/comments/setup.go	!dokidoki_independent_store
+5	tag	extensions/domains/video/danmaku/api/read.go	!dokidoki_independent_store
+5	tag	extensions/domains/video/danmaku/http.go	!dokidoki_independent_store
+5	tag	extensions/domains/video/danmaku/mongo.go	!dokidoki_independent_store
+5	tag	extensions/domains/video/tags/index_maintenance.go	!dokidoki_independent_store
+5	tag	extensions/domains/video/tags/mongo.go	!dokidoki_independent_store
+5	tag	extensions/domains/video/votes/http.go	!dokidoki_independent_store
+5	tag	extensions/domains/video/votes/index_maintenance.go	!dokidoki_independent_store
+5	tag	extensions/domains/video/votes/mongo.go	!dokidoki_independent_store
+5	tag	extensions/domains/video/votes/setup.go	!dokidoki_independent_store
+5	unselected-root	extensions/domains/library/favorites/mongo.go	BindPolicyHTTP
+5	unselected-root	extensions/domains/library/favorites/mongo.go	RegisterHTTP
+5	unselected-root	extensions/domains/library/history/mongo.go	BindHTTP
+5	unselected-root	extensions/domains/library/history/mongo.go	BindPolicyHTTP
+5	unselected-root	extensions/domains/library/history/mongo.go	RegisterHTTP
+5	unselected-root	extensions/domains/library/history/mongo.go	RegisterWatch
+5	unselected-root	extensions/domains/video/comments/http.go	BindHTTP
+5	unselected-root	extensions/domains/video/comments/http.go	RegisterHTTP
+5	unselected-root	extensions/domains/video/comments/mongo.go	RegisterRead
+5	unselected-root	extensions/domains/video/danmaku/http.go	RegisterHTTP
+5	unselected-root	extensions/domains/video/danmaku/mongo.go	RegisterRead
+5	unselected-root	extensions/domains/video/tags/mongo.go	BindHTTP
+5	unselected-root	extensions/domains/video/tags/mongo.go	RegisterHTTP
+5	unselected-root	extensions/domains/video/votes/http.go	RegisterHTTP
+5	unselected-root	extensions/domains/video/votes/mongo.go	RegisterSummary
+6	contributes	extensions/domains/video/videos/extension.json	domains.videos.setup mongo.setup
+6	import	extensions/domains/video/videos/extension.go	go.mongodb.org/mongo-driver/v2/mongo
+6	import	extensions/domains/video/videos/internal/mongo/maintenance/inspect.go	go.mongodb.org/mongo-driver/v2/bson
+6	import	extensions/domains/video/videos/internal/mongo/maintenance/retention.go	go.mongodb.org/mongo-driver/v2/bson
+6	import	extensions/domains/video/videos/internal/persistence/archive.go	go.mongodb.org/mongo-driver/v2/mongo
+6	import	extensions/domains/video/videos/internal/persistence/asset_uses.go	go.mongodb.org/mongo-driver/v2/bson
+6	import	extensions/domains/video/videos/internal/persistence/asset_uses.go	go.mongodb.org/mongo-driver/v2/mongo/options
+6	import	extensions/domains/video/videos/internal/persistence/by_author.go	go.mongodb.org/mongo-driver/v2/bson
+6	import	extensions/domains/video/videos/internal/persistence/card.go	go.mongodb.org/mongo-driver/v2/bson
+6	import	extensions/domains/video/videos/internal/persistence/card.go	go.mongodb.org/mongo-driver/v2/mongo
+6	import	extensions/domains/video/videos/internal/persistence/card.go	go.mongodb.org/mongo-driver/v2/mongo/options
+6	import	extensions/domains/video/videos/internal/persistence/detail.go	go.mongodb.org/mongo-driver/v2/bson
+6	import	extensions/domains/video/videos/internal/persistence/detail.go	go.mongodb.org/mongo-driver/v2/mongo
+6	import	extensions/domains/video/videos/internal/persistence/detail.go	go.mongodb.org/mongo-driver/v2/mongo/options
+6	import	extensions/domains/video/videos/internal/persistence/detail_revision.go	go.mongodb.org/mongo-driver/v2/bson
+6	import	extensions/domains/video/videos/internal/persistence/detail_revision.go	go.mongodb.org/mongo-driver/v2/mongo
+6	import	extensions/domains/video/videos/internal/persistence/detail_revision.go	go.mongodb.org/mongo-driver/v2/mongo/options
+6	import	extensions/domains/video/videos/internal/persistence/detail_revision.go	go.mongodb.org/mongo-driver/v2/mongo/readconcern
+6	import	extensions/domains/video/videos/internal/persistence/detail_revision.go	go.mongodb.org/mongo-driver/v2/mongo/readpref
+6	import	extensions/domains/video/videos/internal/persistence/indexes.go	go.mongodb.org/mongo-driver/v2/bson
+6	import	extensions/domains/video/videos/internal/persistence/indexes.go	go.mongodb.org/mongo-driver/v2/mongo
+6	import	extensions/domains/video/videos/internal/persistence/indexes.go	go.mongodb.org/mongo-driver/v2/mongo/options
+6	import	extensions/domains/video/videos/internal/persistence/indexrepair/claim.go	go.mongodb.org/mongo-driver/v2/bson
+6	import	extensions/domains/video/videos/internal/persistence/indexrepair/claim.go	go.mongodb.org/mongo-driver/v2/mongo
+6	import	extensions/domains/video/videos/internal/persistence/indexrepair/claim.go	go.mongodb.org/mongo-driver/v2/mongo/options
+6	import	extensions/domains/video/videos/internal/persistence/indexrepair/inventory.go	go.mongodb.org/mongo-driver/v2/bson
+6	import	extensions/domains/video/videos/internal/persistence/indexrepair/inventory.go	go.mongodb.org/mongo-driver/v2/mongo
+6	import	extensions/domains/video/videos/internal/persistence/indexrepair/inventory.go	go.mongodb.org/mongo-driver/v2/mongo/options
+6	import	extensions/domains/video/videos/internal/persistence/indexrepair/inventory.go	go.mongodb.org/mongo-driver/v2/mongo/readconcern
+6	import	extensions/domains/video/videos/internal/persistence/indexrepair/inventory.go	go.mongodb.org/mongo-driver/v2/mongo/readpref
+6	import	extensions/domains/video/videos/internal/persistence/indexrepair/inventory.go	go.mongodb.org/mongo-driver/v2/mongo/writeconcern
+6	import	extensions/domains/video/videos/internal/persistence/indexrepair/ledger.go	go.mongodb.org/mongo-driver/v2/bson
+6	import	extensions/domains/video/videos/internal/persistence/indexrepair/ledger.go	go.mongodb.org/mongo-driver/v2/mongo
+6	import	extensions/domains/video/videos/internal/persistence/indexrepair/ledger.go	go.mongodb.org/mongo-driver/v2/mongo/options
+6	import	extensions/domains/video/videos/internal/persistence/indexrepair/ledger.go	go.mongodb.org/mongo-driver/v2/mongo/readconcern
+6	import	extensions/domains/video/videos/internal/persistence/indexrepair/ledger.go	go.mongodb.org/mongo-driver/v2/mongo/readpref
+6	import	extensions/domains/video/videos/internal/persistence/indexrepair/ledger.go	go.mongodb.org/mongo-driver/v2/mongo/writeconcern
+6	import	extensions/domains/video/videos/internal/persistence/indexrepair/manual.go	go.mongodb.org/mongo-driver/v2/bson
+6	import	extensions/domains/video/videos/internal/persistence/indexrepair/manual.go	go.mongodb.org/mongo-driver/v2/mongo/options
+6	import	extensions/domains/video/videos/internal/persistence/indexrepair/restore.go	go.mongodb.org/mongo-driver/v2/mongo
+6	import	extensions/domains/video/videos/internal/persistence/joins.go	go.mongodb.org/mongo-driver/v2/bson
+6	import	extensions/domains/video/videos/internal/persistence/joins.go	go.mongodb.org/mongo-driver/v2/mongo
+6	import	extensions/domains/video/videos/internal/persistence/keyword.go	go.mongodb.org/mongo-driver/v2/bson
+6	import	extensions/domains/video/videos/internal/persistence/moderation.go	go.mongodb.org/mongo-driver/v2/mongo
+6	import	extensions/domains/video/videos/internal/persistence/pending.go	go.mongodb.org/mongo-driver/v2/bson
+6	import	extensions/domains/video/videos/internal/persistence/posting_author.go	go.mongodb.org/mongo-driver/v2/bson
+6	import	extensions/domains/video/videos/internal/persistence/posting_author.go	go.mongodb.org/mongo-driver/v2/mongo
+6	import	extensions/domains/video/videos/internal/persistence/posting_author.go	go.mongodb.org/mongo-driver/v2/mongo/options
+6	import	extensions/domains/video/videos/internal/persistence/read_document.go	go.mongodb.org/mongo-driver/v2/bson
+6	import	extensions/domains/video/videos/internal/persistence/review_lock.go	go.mongodb.org/mongo-driver/v2/bson
+6	import	extensions/domains/video/videos/internal/persistence/review_lock.go	go.mongodb.org/mongo-driver/v2/mongo
+6	import	extensions/domains/video/videos/internal/persistence/sequence.go	go.mongodb.org/mongo-driver/v2/bson
+6	import	extensions/domains/video/videos/internal/persistence/sequence.go	go.mongodb.org/mongo-driver/v2/mongo/options
+6	import	extensions/domains/video/videos/internal/persistence/tag_projection.go	go.mongodb.org/mongo-driver/v2/bson
+6	import	extensions/domains/video/videos/internal/persistence/upload.go	go.mongodb.org/mongo-driver/v2/mongo
+6	import	extensions/domains/video/videos/internal/persistence/upload_document.go	go.mongodb.org/mongo-driver/v2/bson
+6	requires	extensions/domains/video/videos/extension.json	domains.videos.asset-uses mongo.database
+6	requires	extensions/domains/video/videos/extension.json	domains.videos.index-inspections mongo.maintenance-reader
+6	requires	extensions/domains/video/videos/extension.json	domains.videos.index-intents mongo.database
+6	requires	extensions/domains/video/videos/extension.json	domains.videos.index-inventory mongo.database
+6	requires	extensions/domains/video/videos/extension.json	domains.videos.index-restorer mongo.adapters
+6	requires	extensions/domains/video/videos/extension.json	domains.videos.index-restorer mongo.database
+6	requires	extensions/domains/video/videos/extension.json	domains.videos.publication mongo.adapters
+6	requires	extensions/domains/video/videos/extension.json	domains.videos.publication mongo.database
+6	requires	extensions/domains/video/videos/extension.json	domains.videos.read mongo.adapters
+6	requires	extensions/domains/video/videos/extension.json	domains.videos.read mongo.database
+6	requires	extensions/domains/video/videos/extension.json	domains.videos.repair mongo.repair-step
+6	requires	extensions/domains/video/videos/extension.json	domains.videos.retention mongo.maintenance-reader
+6	requires	extensions/domains/video/videos/extension.json	domains.videos.setup mongo.adapters
+6	requires	extensions/domains/video/videos/extension.json	domains.videos.subject mongo.database
+6	tag	extensions/domains/video/videos/asset_uses.go	!dokidoki_independent_store
+6	tag	extensions/domains/video/videos/extension.go	!dokidoki_independent_store
+6	tag	extensions/domains/video/videos/extension_test.go	!dokidoki_independent_store
+6	tag	extensions/domains/video/videos/index_maintenance.go	!dokidoki_independent_store
+6	tag	extensions/domains/video/videos/internal/indexstate/facts_test.go	!dokidoki_independent_store
+6	tag	extensions/domains/video/videos/native_index_worker.go	!dokidoki_independent_store
+6	tag	extensions/domains/video/videos/repair_intents.go	!dokidoki_independent_store
+6	tag	extensions/domains/video/videos/repair_intents_test.go	!dokidoki_independent_store
+6	tag	extensions/domains/video/videos/repair_maintenance.go	!dokidoki_independent_store
+6	tag	extensions/domains/video/videos/retention.go	!dokidoki_independent_store
+6	unselected-root	extensions/domains/video/videos/extension.go	BindManagementHTTP
+6	unselected-root	extensions/domains/video/videos/extension.go	BindManagementSources
+6	unselected-root	extensions/domains/video/videos/extension.go	BindReadHTTP
+6	unselected-root	extensions/domains/video/videos/extension.go	BindTimedRead
+6	unselected-root	extensions/domains/video/videos/extension.go	RegisterManagementHTTP
+6	unselected-root	extensions/domains/video/videos/extension.go	RegisterReadHTTP
+7	unselected-root	extensions/domains/site/probes/extension.go	Bind
+7	unselected-root	extensions/domains/site/probes/extension.go	RegisterHTTP
+8	tag	extensions/catalog/datamaintain/catalog_c615d0c3f78980e5_gen.go	dokidoki_independent_store
+8	tag	extensions/catalog/datamaintain/catalog_gen.go	!dokidoki_independent_store
+8	tag	extensions/catalog/maildeliveryops/catalog_c615d0c3f78980e5_gen.go	dokidoki_independent_store
+8	tag	extensions/catalog/maildeliveryops/catalog_gen.go	!dokidoki_independent_store
+8	tag	extensions/catalog/serverfull/catalog_c615d0c3f78980e5_gen.go	dokidoki_independent_store
+8	tag	extensions/catalog/serverfull/catalog_gen.go	!dokidoki_independent_store
+8	tag	extensions/catalog/videoindexops/catalog_c615d0c3f78980e5_gen.go	dokidoki_independent_store
+8	tag	extensions/catalog/videoindexops/catalog_gen.go	!dokidoki_independent_store
+8	tag	extensions/catalog/videoindexworker/catalog_c615d0c3f78980e5_gen.go	dokidoki_independent_store
+8	tag	extensions/catalog/videoindexworker/catalog_gen.go	!dokidoki_independent_store
+8	unselected-root	extensions/integrations/awssecrets/extension.go	Register
+8	unselected-root	extensions/integrations/cfimages/extension.go	Bind
+8	unselected-root	extensions/integrations/cfimages/extension.go	BindSources
+8	unselected-root	extensions/integrations/cfimages/extension.go	Register
+8	unselected-root	extensions/integrations/cfstream/extension.go	Bind
+8	unselected-root	extensions/integrations/elasticvideo/access.go	BindAccess
+8	unselected-root	extensions/integrations/elasticvideo/access.go	BindManaged
+8	unselected-root	extensions/integrations/elasticvideo/extension.go	Bind
+8	unselected-root	extensions/integrations/elasticvideo/extension.go	Register
+8	unselected-root	extensions/integrations/smtp/extension.go	Register
+8	unselected-root	extensions/platform/audit/extension.go	Register
+8	unselected-root	extensions/platform/patterncheck/extension.go	Register
+8	unselected-root	extensions/platform/sessionguard/extension.go	BindAdmission
+8	unselected-root	extensions/platform/sessionguard/extension.go	Register
+8	unselected-root	extensions/platform/sessionguard/extension.go	RegisterCookies
+8	unselected-root	extensions/platform/validation/extension.go	Register
+8	unselected-root	extensions/platform/webpolicy/extension.go	Register
+8	unselected-root	extensions/platform/webpolicy/json.go	BindJSON
+8	unselected-root	extensions/platform/webpolicy/json.go	RegisterJSON
+8	unselected-root	extensions/system/http/log_control.go	RegisterLogControl
+8	unselected-root	extensions/system/telemetry/extension.go	Register

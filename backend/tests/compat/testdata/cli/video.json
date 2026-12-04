@@ -1,0 +1,132 @@
+{
+  "invalid-action": {
+    "exitCode": 1,
+    "stderr": {"time": "<timestamp>", "level": "ERROR", "msg": "maintenance failed", "profile": "videoindexops", "phase": "assemble", "owner": "domains.videos.index-ops", "field": "VIDEO_INDEX_REPAIR_ACTION"}
+  },
+  "inventory": {
+    "exitCode": 0,
+    "stdout": {
+      "action": "inventory",
+      "page": {"source": "videos", "examined": 1, "submitted": 1, "invalid": 0, "advanced": true, "cycleComplete": false}
+    }
+  },
+  "inventory-denied": {
+    "exitCode": 1,
+    "stdout": {"action": "inventory", "failure": "operation_failed"},
+    "stderr": {"time": "<timestamp>", "level": "ERROR", "msg": "maintenance failed", "profile": "videoindexops", "phase": "run"}
+  },
+  "manual-empty": {
+    "exitCode": 0,
+    "stdout": {
+      "action": "manual",
+      "manual": {
+        "items": []
+      }
+    }
+  },
+  "manual-item": {
+    "exitCode": 0,
+    "stdout": {
+      "action": "manual",
+      "manual": {
+        "items": [
+          {"id": 123, "attempts": 5, "reason": "upstream"}
+        ]
+      }
+    }
+  },
+  "manual-page": {
+    "exitCode": 0,
+    "stdout": {
+      "action": "manual",
+      "manual": {
+        "items": [
+          {"id": 123, "attempts": 5, "reason": "upstream"},
+          {"id": 124, "attempts": 3, "reason": "unknown"},
+          {"id": 125, "attempts": 3, "reason": "unknown"},
+          {"id": 126, "attempts": 3, "reason": "unknown"},
+          {"id": 127, "attempts": 3, "reason": "unknown"},
+          {"id": 128, "attempts": 3, "reason": "unknown"},
+          {"id": 129, "attempts": 3, "reason": "unknown"},
+          {"id": 130, "attempts": 3, "reason": "unknown"},
+          {"id": 131, "attempts": 3, "reason": "unknown"},
+          {"id": 132, "attempts": 3, "reason": "unknown"},
+          {"id": 133, "attempts": 3, "reason": "unknown"},
+          {"id": 134, "attempts": 3, "reason": "unknown"},
+          {"id": 135, "attempts": 3, "reason": "unknown"},
+          {"id": 136, "attempts": 3, "reason": "unknown"},
+          {"id": 137, "attempts": 3, "reason": "unknown"},
+          {"id": 138, "attempts": 3, "reason": "unknown"},
+          {"id": 139, "attempts": 3, "reason": "unknown"},
+          {"id": 140, "attempts": 3, "reason": "unknown"},
+          {"id": 141, "attempts": 3, "reason": "unknown"},
+          {"id": 142, "attempts": 3, "reason": "unknown"},
+          {"id": 143, "attempts": 3, "reason": "unknown"},
+          {"id": 144, "attempts": 3, "reason": "unknown"},
+          {"id": 145, "attempts": 3, "reason": "unknown"},
+          {"id": 146, "attempts": 3, "reason": "unknown"},
+          {"id": 147, "attempts": 3, "reason": "unknown"},
+          {"id": 148, "attempts": 3, "reason": "unknown"},
+          {"id": 149, "attempts": 3, "reason": "unknown"},
+          {"id": 150, "attempts": 3, "reason": "unknown"},
+          {"id": 151, "attempts": 3, "reason": "unknown"},
+          {"id": 152, "attempts": 3, "reason": "unknown"},
+          {"id": 153, "attempts": 3, "reason": "unknown"},
+          {"id": 154, "attempts": 3, "reason": "unknown"}
+        ],
+        "nextAfter": 154
+      }
+    }
+  },
+  "manual-tail": {
+    "exitCode": 0,
+    "stdout": {
+      "action": "manual",
+      "manual": {
+        "items": [
+          {"id": 155, "attempts": 3, "reason": "unknown"}
+        ]
+      }
+    }
+  },
+  "replay": {
+    "exitCode": 0,
+    "stdout": {"action": "replay", "replayed": true}
+  },
+  "replay-denied": {
+    "exitCode": 1,
+    "stdout": {"action": "replay", "failure": "operation_failed"},
+    "stderr": {"time": "<timestamp>", "level": "ERROR", "msg": "maintenance failed", "profile": "videoindexops", "phase": "run"}
+  },
+  "replay-missing": {
+    "exitCode": 0,
+    "stdout": {"action": "replay", "replayed": false}
+  },
+  "status-active": {
+    "exitCode": 0,
+    "stdout": {
+      "action": "status",
+      "status": {
+        "inventory": {"source": "removed-videos", "revision": 4, "advancedAt": "2023-01-02T03:04:05.678Z"},
+        "waiting": 1,
+        "running": 0,
+        "manual": 0,
+        "clean": 0,
+        "oldestWaiting": "2023-01-02T03:04:05.678Z"
+      }
+    }
+  },
+  "status": {
+    "exitCode": 0,
+    "stdout": {
+      "action": "status",
+      "status": {
+        "inventory": {"source": "videos", "revision": 0},
+        "waiting": 0,
+        "running": 0,
+        "manual": 0,
+        "clean": 0
+      }
+    }
+  }
+}

@@ -3,13 +3,7 @@ package fixtures
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/tls"
-	"crypto/x509"
-	"encoding/pem"
-	"math/big"
 	"net"
 	"net/http"
 	"os"
@@ -20,6 +14,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/assemble"
 	"github.com/reina0721/dokidoki/backend/extensions/catalog/serverfull"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
+	"github.com/reina0721/dokidoki/backend/tests/support/siteprocess"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
@@ -29,31 +24,6 @@ type Server struct {
 }
 
 func (s *Server) Client() *http.Client { return s.client }
-
-func certificate(t testing.TB) (string, string, *x509.CertPool) {
-	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	now := time.Now()
-	cert := x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Hour), IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)}, KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
-	der, err := x509.CreateCertificate(rand.Reader, &cert, &cert, &key.PublicKey, key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	keyDER, err := x509.MarshalECPrivateKey(key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pub := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
-	priv := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
-	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM(pub) {
-		t.Fatal("invalid fixture certificate")
-	}
-	return string(pub), string(priv), roots
-}
 
 // Start uses the caller's disposable database. Cleanup drains the listener before
 // the caller's database cleanup runs.
@@ -91,7 +61,7 @@ func OpenWithURI(t testing.TB, environment string, db *mongo.Database, uri strin
 	if err := socket.Close(); err != nil {
 		t.Fatal(err)
 	}
-	cert, key, roots := certificate(t)
+	cert, key, roots := siteprocess.Certificate(t)
 	inputs := map[string]string{"SERVER_ENV": environment, "SERVER_HOST": address.IP.String(), "SERVER_PORT": strconv.Itoa(address.Port), "SERVER_TLS_MODE": "direct", "SSL_CERT": cert, "SSL_KEY": key, "MONGODB_URI": uri, "MONGODB_NAME": db.Name()}
 	for key, value := range integration {
 		if _, local := inputs[key]; local {

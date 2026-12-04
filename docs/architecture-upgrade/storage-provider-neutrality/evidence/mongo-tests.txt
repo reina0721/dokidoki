@@ -1,0 +1,101 @@
+基础专题旧批次 11 引用范围的独立复跑 | 2026-12-04 | Asia/Shanghai
+来源：git archive 142908c623abd573bf72ae14a5c212aea559058c backend。测试进程在该快照的 backend 目录运行。
+2026-12-02 归档汇总为9 个包、两轮共 66 次顶层测试。原日志及精确筛选参数未随仓库交付。以下仅记录本次另行执行的包范围和结果。
+运行环境：Go 1.27.4 linux/amd64；MongoDB 8.0.38；独立单节点可写副本集，每项 Mongo 测试使用临时库。
+准备：GOWORK=off go run ./tools/workspace/main.go；设置 GOWORK="$PWD/.cache/go.work" 和指向隔离副本集的 DOKIDOKI_TEST_MONGODB_URI。
+额外准备：设置 DOKIDOKI_TEST_MONGOD_EXE 为 mongod 8.0.38 的本机可执行文件，用于独立授权副本集。
+复跑命令：go test -mod=readonly -json -count=2 -p 1 ./contracts/infra/naturalkey ./extensions/domains/community/feedgroups/internal/store ./extensions/domains/identity/accounts/internal/store ./extensions/domains/library/favorites/internal/store ./extensions/domains/library/history/internal/store ./extensions/domains/video/comments/internal/persistence ./extensions/domains/video/tags/internal/persistence ./extensions/domains/video/videos/internal/persistence ./extensions/system/mongo/api
+测试进程退出码：0
+包通过 9；不同顶层测试 39；顶层通过 78 次；失败 0；跳过 0。
+go run ./tools/extcatalog check -profile serverfull　退出码 0
+go run ./tools/extcatalog check -profile minimal　退出码 0
+
+以下各行从本次 go test -json 的 pass 事件抽取，省略子测试、夹具数据和标准输出。每包末行为包级事件。
+类型	结果	包	顶层测试
+test	pass	github.com/reina0721/dokidoki/backend/contracts/infra/naturalkey	TestLegacyOrderedJSONDigests
+test	pass	github.com/reina0721/dokidoki/backend/contracts/infra/naturalkey	TestResolveUsesSelectedProviderOnceAndSupportsNil
+test	pass	github.com/reina0721/dokidoki/backend/contracts/infra/naturalkey	TestLegacyOrderedJSONDigests
+test	pass	github.com/reina0721/dokidoki/backend/contracts/infra/naturalkey	TestResolveUsesSelectedProviderOnceAndSupportsNil
+package	pass	github.com/reina0721/dokidoki/backend/contracts/infra/naturalkey
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/internal/store	TestMemberResolutionUsesOneBatchAndRestoresInputOrder
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/internal/store	TestGroupInsertKeyAndExistingIDAcrossBindings
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/internal/store	TestConcurrentGroupClaimAcrossBindingsHasOneOwner
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/internal/store	TestMemberResolutionUsesOneBatchAndRestoresInputOrder
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/internal/store	TestGroupInsertKeyAndExistingIDAcrossBindings
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/internal/store	TestConcurrentGroupClaimAcrossBindingsHasOneOwner
+package	pass	github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/internal/store
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/store	TestCredentialChangesRequireTheOriginalSessionAndLoginState
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/store	TestConcurrentEmailAndPasswordChangesCommitOneCredentialSnapshot
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/store	TestIdentityQueries
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/store	TestUIDSequenceEmbeddingAndSelectedAdapterShareOneCounter
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/store	TestAccountProjectionsBoundEachReadToItsDeclaredFields
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/store	TestHintRotationBoundedBatchesAndCancellation
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/store	TestHintRotationUsesCollectionFindAndUpdateOnly
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/store	TestRotateHintsGenerationFailureRollsBackFlushedBatch
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/store	TestCredentialChangesRequireTheOriginalSessionAndLoginState
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/store	TestConcurrentEmailAndPasswordChangesCommitOneCredentialSnapshot
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/store	TestIdentityQueries
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/store	TestUIDSequenceEmbeddingAndSelectedAdapterShareOneCounter
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/store	TestAccountProjectionsBoundEachReadToItsDeclaredFields
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/store	TestHintRotationBoundedBatchesAndCancellation
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/store	TestHintRotationUsesCollectionFindAndUpdateOnly
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/store	TestRotateHintsGenerationFailureRollsBackFlushedBatch
+package	pass	github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/store
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/library/favorites/internal/store	TestFavoritesReadCapacity
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/library/favorites/internal/store	TestCounterAndFolderRollbackTogether
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/library/favorites/internal/store	TestFavoritesReadCapacity
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/library/favorites/internal/store	TestCounterAndFolderRollbackTogether
+package	pass	github.com/reina0721/dokidoki/backend/extensions/domains/library/favorites/internal/store
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/store	TestHistoryReadCapacity
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/store	TestWatchAndHistoryKeysAcrossBindings
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/store	TestConcurrentHistoryMergeAcrossBindingsUpdatesOneRecord
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/store	TestWatchLocalDayIncludesBothMidnightsAcrossDST
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/store	TestExistingWatchDateIndex
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/store	TestHistoryReadCapacity
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/store	TestWatchAndHistoryKeysAcrossBindings
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/store	TestConcurrentHistoryMergeAcrossBindingsUpdatesOneRecord
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/store	TestWatchLocalDayIncludesBothMidnightsAcrossDST
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/store	TestExistingWatchDateIndex
+package	pass	github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/store
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/persistence	TestListCountsAfterFilteringAndPreservesAbsentAuthorAndHistoricVoteLookup
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/persistence	TestCommentPageReadCapacity
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/persistence	TestFloorRecoveryAndArchiveRollbackUseTheCallerTransaction
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/persistence	TestCommentVotesReviseLegacyRowsAndReconcileBothDirections
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/persistence	TestListCountsAfterFilteringAndPreservesAbsentAuthorAndHistoricVoteLookup
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/persistence	TestCommentPageReadCapacity
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/persistence	TestFloorRecoveryAndArchiveRollbackUseTheCallerTransaction
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/persistence	TestCommentVotesReviseLegacyRowsAndReconcileBothDirections
+package	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/persistence
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/internal/persistence	TestVideoTagSnapshotMongo
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/internal/persistence	TestConcurrentTagIDsRecoverFromImportedCollection
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/internal/persistence	TestVideoTagSnapshotMongo
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/internal/persistence	TestConcurrentTagIDsRecoverFromImportedCollection
+package	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/internal/persistence
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence	TestPendingReadCapacity
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence	TestStoredReadValuesPreserveJSONAndPrecision
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence	TestTagReadVirtualIDsRequireStoredObjectID
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence	TestInvalidReadJSONPreservesEncodingFailureWithoutFormattingStoredCause
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence	TestReadProjectionsUseOriginalJoinOrderAndOptionalFields
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence	TestHomeSelectsFirstHundredBeforeUnwindingMissingAuthorsAndSorting
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence	TestUploadBSONKeepsOrderedEmbeddedIDsAndFlags
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence	TestSequenceRestoresFromBothCollectionsAndRollsBackFailedUpload
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence	TestReviewLockAndArchiveAreAtomicAcrossTransactions
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence	TestPendingReadCapacity
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence	TestStoredReadValuesPreserveJSONAndPrecision
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence	TestTagReadVirtualIDsRequireStoredObjectID
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence	TestInvalidReadJSONPreservesEncodingFailureWithoutFormattingStoredCause
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence	TestReadProjectionsUseOriginalJoinOrderAndOptionalFields
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence	TestHomeSelectsFirstHundredBeforeUnwindingMissingAuthorsAndSorting
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence	TestUploadBSONKeepsOrderedEmbeddedIDsAndFlags
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence	TestSequenceRestoresFromBothCollectionsAndRollsBackFailedUpload
+test	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence	TestReviewLockAndArchiveAreAtomicAcrossTransactions
+package	pass	github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/persistence
+test	pass	github.com/reina0721/dokidoki/backend/extensions/system/mongo/api	TestHistoricalClusterSettings
+test	pass	github.com/reina0721/dokidoki/backend/extensions/system/mongo/api	TestMongoConfigErrorsIdentifyOnlyDeclaredField
+test	pass	github.com/reina0721/dokidoki/backend/extensions/system/mongo/api	TestTLSMaterialFields
+test	pass	github.com/reina0721/dokidoki/backend/extensions/system/mongo/api	TestSequenceUsesCallerTransactionAndExistingUpdate
+test	pass	github.com/reina0721/dokidoki/backend/extensions/system/mongo/api	TestHistoricalClusterSettings
+test	pass	github.com/reina0721/dokidoki/backend/extensions/system/mongo/api	TestMongoConfigErrorsIdentifyOnlyDeclaredField
+test	pass	github.com/reina0721/dokidoki/backend/extensions/system/mongo/api	TestTLSMaterialFields
+test	pass	github.com/reina0721/dokidoki/backend/extensions/system/mongo/api	TestSequenceUsesCallerTransactionAndExistingUpdate
+package	pass	github.com/reina0721/dokidoki/backend/extensions/system/mongo/api

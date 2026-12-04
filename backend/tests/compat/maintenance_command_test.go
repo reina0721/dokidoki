@@ -1,13 +1,12 @@
 package compat_test
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -20,18 +19,7 @@ import (
 
 func TestDataMaintenanceCommandUsesOnlySelectedDatabaseWork(t *testing.T) {
 	work := mongotest.PrivateDir(t)
-	name := "data-maintenance"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
-	binary := filepath.Join(work, name)
-	build := exec.CommandContext(t.Context(), "go", "build", "-trimpath", "-o", binary, "./cmd/data-maintenance")
-	build.Dir = filepath.Join("..", "..")
-	build.Env = testcheckout.BuildEnv()
-	if output, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build maintenance command: %v\n%s", err, output)
-	}
-
+	binary := buildCommand(t, work, "data-maintenance")
 	replica := mongotest.StartAuthReplica(t)
 	const dbName = "maintenance_cmd_fixture"
 	db := replica.Admin.Database(dbName)
@@ -53,13 +41,47 @@ func TestDataMaintenanceCommandUsesOnlySelectedDatabaseWork(t *testing.T) {
 		slices.Sort(got)
 		return got
 	}
+	// Install the production account view in this disposable database. The
+	// reporting identity can find that view but cannot read its source rows.
+	plans, err := os.ReadFile(filepath.Join("..", "..", "tools", "retentionviews", "views.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var views []json.RawMessage
+	if err := json.Unmarshal(plans, &views); err != nil {
+		t.Fatal(err)
+	}
+	const accountView = "retention-accounts-auth"
+	for _, view := range views {
+		var command bson.D
+		if err := bson.UnmarshalExtJSON(view, false, &command); err != nil {
+			t.Fatal(err)
+		}
+		if command[0].Value == accountView {
+			if err := db.RunCommand(t.Context(), command).Err(); err != nil {
+				t.Fatal("could not install account view")
+			}
+			break
+		}
+	}
+	grant := bson.M{"resource": bson.M{"db": dbName, "collection": accountView}, "actions": bson.A{"find"}}
+	reporterKey := rand.Text()
+	if err := db.RunCommand(t.Context(), bson.D{{Key: "createRole", Value: "report"}, {Key: "privileges", Value: bson.A{grant}}, {Key: "roles", Value: bson.A{}}}).Err(); err != nil {
+		t.Fatal("could not provision reporting role")
+	}
+	if err := db.RunCommand(t.Context(), bson.D{{Key: "createUser", Value: "reporter"}, {Key: "pwd", Value: reporterKey}, {Key: "roles", Value: bson.A{"report"}}}).Err(); err != nil {
+		t.Fatal("could not provision reporting identity")
+	}
+	if err := replica.Client(t, dbName, "reporter", reporterKey).Database(dbName).Collection("user-auths").FindOne(t.Context(), bson.M{}).Err(); !isDeniedReceiptRead(err) {
+		t.Fatal("reporter can read protected source")
+	}
 	initial := names()
 	type reply struct {
 		Mode        string
 		Inspections []maintenance.Finding
 		Repairs     []maintenance.RepairResult
 	}
-	call := func(mode, target, actor, secret string, wantOK bool) reply {
+	call := func(scenario, mode, target, actor, secret string, wantOK bool) reply {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 		defer cancel()
@@ -70,44 +92,48 @@ func TestDataMaintenanceCommandUsesOnlySelectedDatabaseWork(t *testing.T) {
 			cmd.Env = append(cmd.Env, "MONGO_MAINTENANCE_MODE="+mode)
 		}
 		if target != "" {
-			cmd.Env = append(cmd.Env, "MONGO_MAINTENANCE_REPAIR="+target)
-		}
-		var out, diagnostics bytes.Buffer
-		cmd.Stdout, cmd.Stderr = &out, &diagnostics
-		err := cmd.Run()
-		for _, value := range []string{session, readerKey, writerKey, "fixture-private-owner", "mongodb://"} {
-			if bytes.Contains(out.Bytes(), []byte(value)) || bytes.Contains(diagnostics.Bytes(), []byte(value)) {
-				t.Fatal("command disclosed a fixture secret")
+			if mode == "retention" {
+				cmd.Env = append(cmd.Env, "MONGO_MAINTENANCE_REPORT="+target)
+			} else {
+				cmd.Env = append(cmd.Env, "MONGO_MAINTENANCE_REPAIR="+target)
 			}
 		}
+		var capture processReport
+		capture.attach(cmd)
+		err := cmd.Run()
+		capture.check(t, "maintenance-"+scenario, err, session, readerKey, writerKey, reporterKey, "fixture-private-owner", "mongodb://", "invalid-private-input")
 		if (err == nil) != wantOK || ctx.Err() != nil {
-			t.Fatalf("unexpected process exit for %q (stdout=%d bytes, stderr=%d bytes)", mode, out.Len(), diagnostics.Len())
+			t.Fatalf("unexpected process exit for %q", mode)
 		}
+		out := &capture.stdout
 		var result reply
 		if out.Len() > 0 && json.Unmarshal(out.Bytes(), &result) != nil {
 			t.Fatal("invalid operator report")
 		}
 		return result
 	}
-	diagnosis := call("", "", "reader", readerKey, true)
+	diagnosis := call("inspect", "", "", "reader", readerKey, true)
 	if diagnosis.Mode != "inspect" || len(diagnosis.Inspections) == 0 {
 		t.Fatal("default read-only inspection absent")
 	}
-	plan := call("plan", "accounts.uid", "reader", readerKey, true)
+	call("retention-incomplete-views", "retention", "", "reader", readerKey, false)
+	call("retention", "retention", "accounts", "reporter", reporterKey, true)
+	plan := call("plan", "plan", "accounts.uid", "reader", readerKey, true)
 	if len(plan.Repairs) != 1 || plan.Repairs[0].State != "pending" {
 		t.Fatal("missing account counter was not planned")
 	}
-	call("verify", "accounts.uid", "reader", readerKey, false)
-	call("apply", "accounts.uid", "reader", readerKey, false)
-	call("plan", "unselected", "reader", readerKey, false)
+	call("verify-pending", "verify", "accounts.uid", "reader", readerKey, false)
+	call("apply-denied", "apply", "accounts.uid", "reader", readerKey, false)
+	call("unselected", "plan", "unselected", "reader", readerKey, false)
+	call("invalid-mode", "invalid-private-input", "", "reader", readerKey, false)
 	if !slices.Equal(initial, names()) {
 		t.Fatal("dry-run or restricted command created a collection")
 	}
-	applied := call("apply", "accounts.uid", "writer", writerKey, true)
+	applied := call("apply", "apply", "accounts.uid", "writer", writerKey, true)
 	if len(applied.Repairs) != 1 || applied.Repairs[0].Changed < 1 {
 		t.Fatal("repair was not applied")
 	}
-	verified := call("verify", "accounts.uid", "reader", readerKey, true)
+	verified := call("verify-clean", "verify", "accounts.uid", "reader", readerKey, true)
 	if len(verified.Repairs) != 1 || verified.Repairs[0].State != "clean" {
 		t.Fatal("read-only verification did not confirm recovery")
 	}
@@ -117,8 +143,37 @@ func TestDataMaintenanceCommandUsesOnlySelectedDatabaseWork(t *testing.T) {
 	if err := db.Collection("sequence-values").FindOne(replica.Context, bson.M{"_id": "user"}).Decode(&counter); err != nil || counter.Value != 41 {
 		t.Fatal("wrong account high-water mark")
 	}
-	replayed := call("apply", "accounts.uid", "writer", writerKey, true)
+	replayed := call("replay", "apply", "accounts.uid", "writer", writerKey, true)
 	if len(replayed.Repairs) != 1 || replayed.Repairs[0].Changed != 0 {
 		t.Fatal("replay made an unnecessary write")
 	}
+	checkpoints := db.Collection("maintenance-checkpoints")
+	filter := bson.M{"_id": "accounts.uid"}
+	var prior struct {
+		Version               int
+		Digest, Status, Owner string
+		Fence                 int64
+	}
+	if err := checkpoints.FindOne(replica.Context, filter).Decode(&prior); err != nil || prior.Version != 1 || prior.Status != "complete" || prior.Fence != 1 || prior.Digest == "" || prior.Owner == "" {
+		t.Fatal("successful repair lost its versioned checkpoint")
+	}
+	// Recreate a stopped owner just before its first batch. A live lease must
+	// reject a new process. Once expired, that process can resume the same definition.
+	set := bson.M{"stage": 0, "cursor": int64(0), "pageAfter": nil, "checked": int64(0), "pending": int64(0), "changed": int64(0), "invalid": int64(0), "status": "running", "leaseUntil": time.Now().Add(time.Hour)}
+	if _, err := checkpoints.UpdateOne(replica.Context, filter, bson.M{"$set": set}); err != nil {
+		t.Fatal("seed live lease")
+	}
+	call("lease-busy", "apply", "accounts.uid", "writer", writerKey, false)
+	if _, err := checkpoints.UpdateOne(replica.Context, filter, bson.M{"$set": bson.M{"leaseUntil": time.Unix(1, 0)}}); err != nil {
+		t.Fatal("expire fixture lease")
+	}
+	call("lease-resumed", "apply", "accounts.uid", "writer", writerKey, true)
+	var resumed struct {
+		Fence                 int64
+		Status, Digest, Owner string
+	}
+	if err := checkpoints.FindOne(replica.Context, filter).Decode(&resumed); err != nil || resumed.Fence != prior.Fence+1 || resumed.Status != "complete" || resumed.Owner == prior.Owner || resumed.Digest != prior.Digest {
+		t.Fatal("repair did not resume under a new fence")
+	}
+
 }

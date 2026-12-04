@@ -2,11 +2,13 @@ package verification
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -19,6 +21,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/testdata/verificationtest"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
+	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/wiretest"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -29,13 +32,6 @@ const statementCollection = "verification-delivery-statements"
 type receiptRoutes map[string]http.Handler
 
 func (r receiptRoutes) AddRoute(v transport.Route) error { r[v.Path] = v.Handle; return nil }
-
-type receiptCodec struct{}
-
-func (receiptCodec) Read(_ http.ResponseWriter, r *http.Request, dst any) bool {
-	return json.NewDecoder(r.Body).Decode(dst) == nil
-}
-func (receiptCodec) Write(w http.ResponseWriter, value any) { _ = json.NewEncoder(w).Encode(value) }
 
 type receiptCookies struct{ factorhttp.CookieValues }
 
@@ -116,7 +112,7 @@ func newReceiptFixture(t *testing.T, reliable bool, mailer api.Mailer) *receiptF
 		Routes:  f.routes,
 		Runtime: runtime,
 		Sender:  sender,
-		JSON:    receiptCodec{},
+		JSON:    wiretest.JSON(t),
 		Cookies: cookies,
 		Random:  gen,
 	}); err != nil {
@@ -147,7 +143,7 @@ func requireMailWire(t *testing.T, w *httptest.ResponseRecorder, bound, success,
 		extra = `,"isUsingOtherVerificationMethodOtherThanEmail":false`
 	}
 	want := fmt.Sprintf(`{"success":%t,"message":%q%s,"isCoolingDown":%t,"isMaxDailyCreateAttempts":false,"isMaxDailyVerifierAttempts":false}`, success, prefix+message, extra, cooling)
-	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != want {
+	if w.Code != http.StatusOK || w.Body.String() != want+"\n" {
 		t.Errorf("response status=%d body=%s want=%s", w.Code, w.Body, want)
 	}
 }
@@ -461,5 +457,60 @@ func TestTwoLiveMailFailuresRestoreSecondReservationsBeforeImage(t *testing.T) {
 				t.Fatal("original generation did not retain its validity and one-use semantics")
 			}
 		})
+	}
+}
+
+// Send the real verification handlers and product codec through an HTTPS listener.
+// The test account and delivery endpoint are local, and challenges commit in Mongo.
+func TestNeutralityIdentityMailWire(t *testing.T) {
+	var calls atomic.Int32
+	f := newReceiptFixture(t, true, receiptMail(func(context.Context, string, string, string) error {
+		calls.Add(1)
+		return nil
+	}))
+	mux := http.NewServeMux()
+	for path, route := range f.routes {
+		mux.Handle(path, route)
+	}
+	server := httptest.NewTLSServer(mux)
+	defer server.Close()
+	for _, tc := range []struct{ path, collection, message, extra, kind string }{
+		{"/user/sendGeneralEmailVerificationCode", "general-email-verification-codes", "发送通用邮箱验证码", "", "general"},
+		{"/user/sendGeneral2FAEmailVerificationCode", "general-2fa-email-verification-codes", "发送通用 2FA 邮箱验证码", `,"isUsingOtherVerificationMethodOtherThanEmail":false`, "factor"},
+	} {
+		for _, first := range []bool{true, false} {
+			req, err := http.NewRequestWithContext(t.Context(), "POST", server.URL+tc.path, strings.NewReader(verificationBody))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Content-Type", "application/json")
+			res, err := server.Client().Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, err := io.ReadAll(res.Body)
+			res.Body.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			message := tc.message + "成功"
+			if !first {
+				message = tc.message + "失败，操作过于频繁，请稍后再试"
+			}
+			want := fmt.Sprintf(`{"success":%t,"message":%q%s,"isCoolingDown":%t,"isMaxDailyCreateAttempts":false,"isMaxDailyVerifierAttempts":false}`, first, message, tc.extra, !first) + "\n"
+			if _, err := http.ParseTime(res.Header.Get("Date")); err != nil || len(res.Header.Values("Date")) != 1 {
+				t.Fatal("invalid HTTP date")
+			}
+			res.Header.Del("Date")
+			wantHeaders := http.Header{"Content-Type": {"application/json; charset=utf-8"}, "Cache-Control": {"no-store"}, "Content-Length": {strconv.Itoa(len(want))}}
+			if res.StatusCode != 200 || string(body) != want || !reflect.DeepEqual(res.Header, wantHeaders) {
+				t.Fatalf("%s: status %d entity %q", tc.path, res.StatusCode, body)
+			}
+			requireReceiptCount(t, f.db, tc.collection, bson.M{"used": false, "totalCreateTimesToday": 1}, 1)
+			requireReceiptCount(t, f.db, statementCollection, bson.M{"kind": tc.kind, "outcome": "accepted", "restoration": "none"}, 1)
+		}
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("got %d deliveries", calls.Load())
 	}
 }

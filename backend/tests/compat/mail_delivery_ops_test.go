@@ -5,9 +5,8 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os/exec"
-	"path/filepath"
-	"runtime"
 	"strconv"
 	"testing"
 	"time"
@@ -25,17 +24,7 @@ func isDeniedReceiptRead(err error) bool {
 
 func TestMailDeliveryReviewCommandHasOnlyReceiptAccess(t *testing.T) {
 	work := mongotest.PrivateDir(t)
-	name := "mail-delivery-ops"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
-	bin := filepath.Join(work, name)
-	build := exec.CommandContext(t.Context(), "go", "build", "-trimpath", "-o", bin, "./cmd/mail-delivery-ops")
-	build.Dir = filepath.Join("..", "..")
-	build.Env = testcheckout.BuildEnv()
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build receipt command: %v\n%s", err, out)
-	}
+	bin := buildCommand(t, work, "mail-delivery-ops")
 	replica := mongotest.StartAuthReplica(t)
 	db := replica.Admin.Database("delivery_review")
 	const collection = "verification-delivery-statements"
@@ -56,7 +45,7 @@ func TestMailDeliveryReviewCommandHasOnlyReceiptAccess(t *testing.T) {
 			t.Fatal("receipt principal could read challenge data")
 		}
 	}
-	at := time.Now().UTC().Add(-time.Hour).Truncate(time.Millisecond)
+	at := time.Date(2023, 1, 2, 3, 4, 5, 678000000, time.UTC)
 	before := at.Add(time.Minute).Format(time.RFC3339Nano)
 	rows := db.Collection(collection)
 	for i := range 35 {
@@ -64,7 +53,11 @@ func TestMailDeliveryReviewCommandHasOnlyReceiptAccess(t *testing.T) {
 		if i == 34 {
 			timestamp = at.Add(time.Hour)
 		}
-		row := bson.M{"_id": bson.NewObjectID(), "kind": "general", "reservedAt": timestamp, "outcome": "reserved", "restoration": "pending", "open": true, "revision": int64(1), "privateFixtureOnly": sentinel}
+		id, err := bson.ObjectIDFromHex(fmt.Sprintf("%024x", i+1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		row := bson.M{"_id": id, "kind": "general", "reservedAt": timestamp, "outcome": "reserved", "restoration": "pending", "open": true, "revision": int64(1), "privateFixtureOnly": sentinel}
 		if _, err := rows.InsertOne(t.Context(), row); err != nil {
 			t.Fatal("seed receipt")
 		}
@@ -87,7 +80,7 @@ func TestMailDeliveryReviewCommandHasOnlyReceiptAccess(t *testing.T) {
 		Acknowledged *bool
 		Failure      string
 	}
-	call := func(account, key, action, id string, revision int, wantOK bool) result {
+	call := func(scenario, account, key, action, id string, revision int, wantOK bool) result {
 		t.Helper()
 		cmd := exec.CommandContext(t.Context(), bin)
 		cmd.Dir = work
@@ -98,40 +91,51 @@ func TestMailDeliveryReviewCommandHasOnlyReceiptAccess(t *testing.T) {
 		if revision != 0 {
 			cmd.Env = append(cmd.Env, "VERIFICATION_DELIVERY_REVISION="+strconv.Itoa(revision))
 		}
-		var stdout, stderr bytes.Buffer
-		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		var capture processReport
+		capture.attach(cmd)
 		err := cmd.Run()
-		for _, s := range []string{sentinel, secretRead, secretAck, "verificationCode", "privateFixtureOnly"} {
-			if bytes.Contains(stdout.Bytes(), []byte(s)) || bytes.Contains(stderr.Bytes(), []byte(s)) {
-				t.Fatal("sensitive data in command output")
-			}
-		}
+		capture.check(t, "mail-"+scenario, err, sentinel, secretRead, secretAck, "mongodb://", "verificationCode", "privateFixtureOnly")
 		var r result
-		if (err == nil) != wantOK || json.Unmarshal(stdout.Bytes(), &r) != nil {
+		if (err == nil) != wantOK || (capture.stdout.Len() > 0 && json.Unmarshal(capture.stdout.Bytes(), &r) != nil) {
 			t.Fatalf("unexpected result: %s success=%t", action, err == nil)
 		}
 		return r
 	}
-	first := call("inspect", secretRead, "list", "", 0, true)
+	call("invalid-action", "inspect", secretRead, "invalid-private-input", "", 0, false)
+	first := call("list", "inspect", secretRead, "list", "", 0, true)
 	if len(first.Items) != 32 || first.NextAfter != first.Items[31].ID {
 		t.Fatal("first page")
 	}
-	tail := call("inspect", secretRead, "list", first.NextAfter, 0, true)
+	tail := call("tail", "inspect", secretRead, "list", first.NextAfter, 0, true)
 	if len(tail.Items) != 2 || tail.NextAfter != "" {
 		t.Fatal("last page or cutoff")
 	}
 	item := first.Items[0]
-	if r := call("inspect", secretRead, "acknowledge", item.ID, int(item.Revision), false); r.Failure != "operation_failed" {
+	if r := call("denied", "inspect", secretRead, "acknowledge", item.ID, int(item.Revision), false); r.Failure != "operation_failed" {
 		t.Fatal("read principal acknowledged a receipt")
 	}
-	if r := call("confirm", secretAck, "acknowledge", item.ID, int(item.Revision+1), false); r.Failure != "changed_or_closed" {
+	if r := call("stale", "confirm", secretAck, "acknowledge", item.ID, int(item.Revision+1), false); r.Failure != "changed_or_closed" {
 		t.Fatal("stale observation accepted")
 	}
-	if r := call("confirm", secretAck, "acknowledge", item.ID, int(item.Revision), true); r.Acknowledged == nil || !*r.Acknowledged {
+	if r := call("acknowledged", "confirm", secretAck, "acknowledge", item.ID, int(item.Revision), true); r.Acknowledged == nil || !*r.Acknowledged {
 		t.Fatal("owner did not record review")
 	}
-	if r := call("confirm", secretAck, "acknowledge", item.ID, int(item.Revision), false); r.Failure != "changed_or_closed" {
+	if r := call("duplicate", "confirm", secretAck, "acknowledge", item.ID, int(item.Revision), false); r.Failure != "changed_or_closed" {
 		t.Fatal("duplicate review accepted")
+	}
+	call("empty", "inspect", secretRead, "list", tail.Items[1].ID, 0, true)
+	var reviewed struct {
+		Open                       bool
+		Revision, ReviewedRevision int64
+		ReviewedAt                 time.Time
+		Outcome, Restoration       string
+	}
+	oid, err := bson.ObjectIDFromHex(item.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := rows.FindOne(t.Context(), bson.M{"_id": oid}).Decode(&reviewed); err != nil || reviewed.Open || reviewed.Revision != 2 || reviewed.ReviewedRevision != 1 || reviewed.ReviewedAt.IsZero() || reviewed.Outcome != "reserved" || reviewed.Restoration != "pending" {
+		t.Fatal("receipt decision did not preserve history at its reviewed revision")
 	}
 	current, err := challenges.FindOne(t.Context(), bson.M{"_id": "unchanged"}).Raw()
 	if err != nil || !bytes.Equal(original, current) {
