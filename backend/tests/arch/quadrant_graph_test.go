@@ -168,6 +168,11 @@ func declaredDirections(g gateInventory) []string {
 				issues = append(issues, fmt.Sprintf("%s: owner=%s symbol=%s after %s with no declared unit", u.file, u.owner, u.Register, a))
 			}
 		}
+		for _, a := range u.AfterIfSelected {
+			if _, ok := g.units[a]; !ok {
+				issues = append(issues, fmt.Sprintf("%s: owner=%s symbol=%s afterIfSelected %s with no declared unit", u.file, u.owner, u.Register, a))
+			}
+		}
 	}
 	slices.Sort(issues)
 	return slices.Compact(issues)
@@ -312,5 +317,10 @@ func TestQuadrantGraphExamples(t *testing.T) {
 	edges, issues = selectedDirections(spi.Profile{ID: "passive"}, units, plan)
 	if len(issues) != 0 || len(edges) != 1 || edges[0].kind != "contributes" {
 		t.Fatalf("passive receiver and unselected ordering: %v %v", edges, issues)
+	}
+	units["low"] = low
+	deadAfterIfSelected := declaredDirections(gateInventory{units: units})
+	if len(deadAfterIfSelected) != 1 || !strings.Contains(deadAfterIfSelected[0], "afterIfSelected absent") {
+		t.Fatalf("dead afterIfSelected reference not rejected: %v", deadAfterIfSelected)
 	}
 }

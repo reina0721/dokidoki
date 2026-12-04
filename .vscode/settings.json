@@ -1,0 +1,12 @@
+{
+  "go.toolsEnvVars": {
+    "GOWORK": "${workspaceFolder}/backend/.cache/go.work",
+    "GOMODCACHE": "${workspaceFolder}/backend/.cache/modules"
+  },
+  "gopls": {
+    "env": {
+      "GOWORK": "${workspaceFolder}/backend/.cache/go.work",
+      "GOMODCACHE": "${workspaceFolder}/backend/.cache/modules"
+    }
+  }
+}

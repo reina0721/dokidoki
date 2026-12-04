@@ -27,9 +27,11 @@ import (
 // each domain leaf without maintaining a centralized hardcoded registry:
 //   - assets has no HTTP routes or user-facing locale; use its journal error.
 //   - probes serves machine health JSON; use its unavailable status literal.
-//   - every other HTTP domain leaf owns internal/locales/en.json; pick the first
-//     sorted English message so physical deletion proves 0 bytes of embedded i18n survive.
-func domainCopyMarker(t *testing.T, ownerDir string) string {
+//   - HTTP domain leaves with internal/locales/en.json use their first sorted
+//     English message so physical deletion proves 0 bytes of embedded i18n survive.
+//   - Any future non-HTTP domain leaf without en.json falls back to its first
+//     declared unit ID so optional/background leaves require zero test edits.
+func domainCopyMarker(t *testing.T, ownerDir string, manifest spi.Manifest) string {
 	t.Helper()
 	switch filepath.Base(ownerDir) {
 	case "assets":
@@ -38,19 +40,27 @@ func domainCopyMarker(t *testing.T, ownerDir string) string {
 		return "{\"status\":\"unavailable\"}"
 	}
 	raw, err := os.ReadFile(filepath.Join(ownerDir, "internal", "locales", "en.json"))
-	if err != nil {
+	if err == nil {
+		var entries map[string]string
+		if err := json.Unmarshal(raw, &entries); err != nil {
+			t.Fatalf("%s: parse en.json: %v", ownerDir, err)
+		}
+		for _, k := range slices.Sorted(maps.Keys(entries)) {
+			if msg := strings.TrimSpace(entries[k]); msg != "" {
+				return msg
+			}
+		}
+		t.Fatalf("%s: en.json has no non-empty message entries", ownerDir)
+	}
+	if !os.IsNotExist(err) {
 		t.Fatalf("%s: read en.json for physical removal marker: %v", ownerDir, err)
 	}
-	var entries map[string]string
-	if err := json.Unmarshal(raw, &entries); err != nil {
-		t.Fatalf("%s: parse en.json: %v", ownerDir, err)
-	}
-	for _, k := range slices.Sorted(maps.Keys(entries)) {
-		if msg := strings.TrimSpace(entries[k]); msg != "" {
-			return msg
+	for _, u := range manifest.Units {
+		if strings.TrimSpace(u.ID) != "" {
+			return u.ID
 		}
 	}
-	t.Fatalf("%s: en.json has no non-empty message entries", ownerDir)
+	t.Fatalf("%s: no en.json or unit ID available as physical removal marker", ownerDir)
 	return ""
 }
 
@@ -61,24 +71,29 @@ func TestDomainExpressionPhysicalRemoval(t *testing.T) {
 		t.Fatal(err)
 	}
 	fullDeps := strings.Fields(string(f.command("full dependencies", "go", []string{"list", "-deps", "./cmd/server"}, 0)))
-	dirs := domainRemovalManifests(t, f.dir)
+	selected := selectedLeaves(t, f.dir, "serverfull")
+	dirs := domainRemovalManifests(t, f.dir, selected)
 	if len(dirs) == 0 {
-		t.Fatal("no domain leaves discovered for physical removal check")
+		t.Fatal("no selected serverfull domain leaves discovered for physical removal check")
 	}
 	mainSource, err := os.ReadFile(filepath.Join(f.root, "tests/arch/testdata/favoritesremoval/plan/main.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	writeRemovalFile(t, filepath.Join(f.dir, "cmd/copycut/main.go"), bytes.ReplaceAll(mainSource, []byte("/catalog/testshape"), []byte("/catalog/copycut")))
-	for _, manifest := range dirs {
-		dir := filepath.Dir(manifest)
+	for _, manifestPath := range dirs {
+		var manifest spi.Manifest
+		if err := manifestfile.Read(manifestPath, &manifest); err != nil {
+			t.Fatalf("%s: %v", manifestPath, err)
+		}
+		dir := filepath.Dir(manifestPath)
 		name := filepath.Base(dir)
 		relative, err := filepath.Rel(f.dir, dir)
 		if err != nil {
 			t.Fatal(err)
 		}
 		owner := filepath.ToSlash(relative)
-		marker := domainCopyMarker(t, dir)
+		marker := domainCopyMarker(t, dir, manifest)
 		if marker == "" || !bytes.Contains(positive, []byte(marker)) || !linkedDomain(fullDeps, owner) {
 			t.Fatalf("invalid full control owner %s marker %q", owner, marker)
 		}
@@ -136,34 +151,23 @@ func TestDomainExpressionPhysicalRemoval(t *testing.T) {
 		}
 	}
 }
-func domainRemovalManifests(t *testing.T, module string) []string {
+func domainRemovalManifests(t *testing.T, module string, selected map[string]bool) []string {
 	t.Helper()
 	paths, err := filepath.Glob(filepath.Join(module, "extensions/domains/*/*/extension.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	slices.Sort(paths)
 	var owners []string
 	for _, path := range paths {
-		var manifest spi.Manifest
-		if err := manifestfile.Read(path, &manifest); err != nil {
-			t.Fatalf("%s: %v", path, err)
+		relDir, err := filepath.Rel(module, filepath.Dir(path))
+		if err != nil {
+			t.Fatal(err)
 		}
-		found := false
-		for _, unit := range manifest.Units {
-			for _, capability := range unit.Provides {
-				if capability.Name == "assets.journal" {
-					found = true
-				}
-			}
-			for _, contribution := range unit.Contributes {
-				if contribution.Slot == "transport.http.routes" {
-					found = true
-				}
-			}
+		if !selected[filepath.ToSlash(relDir)] {
+			continue
 		}
-		if found {
-			owners = append(owners, path)
-		}
+		owners = append(owners, path)
 	}
 	return owners
 }

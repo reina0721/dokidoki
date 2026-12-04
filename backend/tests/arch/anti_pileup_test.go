@@ -82,3 +82,44 @@ func TestAntiGlobalPileup(t *testing.T) {
 		}
 	}
 }
+
+// TestSystemAndPlatformNoDomainLiteralCoupling prevents lower quadrants (system/ and platform/)
+// from hardcoding concrete domain unit IDs (domains.<leaf>.*), preserving open-ended leaf removal.
+func TestSystemAndPlatformNoDomainLiteralCoupling(t *testing.T) {
+	root := projectRoot(t)
+	domainUnitRe := regexp.MustCompile(`^domains\.[a-z][a-z0-9_-]*(\.[a-z0-9_-]+)*$`)
+	for _, relRoot := range []string{"extensions/system", "extensions/platform"} {
+		absRoot := filepath.Join(root, filepath.FromSlash(relRoot))
+		err := filepath.WalkDir(absRoot, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() && d.Name() == "testdata" {
+				return filepath.SkipDir
+			}
+			if d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+				return nil
+			}
+			fset := token.NewFileSet()
+			file, parseErr := parser.ParseFile(fset, p, nil, 0)
+			if parseErr != nil {
+				return parseErr
+			}
+			ast.Inspect(file, func(n ast.Node) bool {
+				lit, ok := n.(*ast.BasicLit)
+				if !ok || lit.Kind != token.STRING {
+					return true
+				}
+				val, unqErr := strconv.Unquote(lit.Value)
+				if unqErr == nil && domainUnitRe.MatchString(val) {
+					t.Errorf("%s: lower quadrant %s hardcodes domain unit literal %q; accept a passive contribution slot or neutral port instead", fset.Position(lit.Pos()), relRoot, val)
+				}
+				return true
+			})
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}

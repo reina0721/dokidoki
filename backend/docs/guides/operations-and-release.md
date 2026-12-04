@@ -1,0 +1,88 @@
+# 五进程运行维护与发布审计手册
+
+[← 上一篇：本地开发、扩展接入与分层测试指南](development-and-testing.md) · [文档中心](../README.md)
+
+本手册面向生产部署与值班运维，说明五个可交付进程的运行规程、安全审计与凭据轮换操作、中立指标值班排障、特性模式切换，以及双架构构建与供应链审计流程。完整环境变量列表见[标准运行配置字典](../specs/configuration.md)。
+
+---
+
+## 一、五个可交付进程的职责与运维操作
+
+所有进程入口位于 [`backend/cmd/`](../../cmd/README.md)，收到 `SIGTERM` 或 `SIGINT` 时均会先停止接收新工作、排空在途请求或已领取租约，随后逆序释放底层连接并按实际结果返回退出码。
+
+| 可执行命令（构建产物前缀） | 发行选集 | 最小数据库/上游身份建议 | 典型运行方式与动作控制 |
+|---|---|---|---|
+| `server`（`dokidoki-*`） | `serverfull` | 站点业务读写身份（副本集）+ 各已启用集成的最小作用域凭据 | 常驻在线服务；负载均衡器探测 `GET /healthz`（存活）与 `GET /readyz`（就绪，失主返回 `503`）。 |
+| `data-maintenance` | `datamaintain` | 诊断/报表用只读身份；执行 `apply` 修复时临时切换受控写身份 | 单次批处理退出；通过 `MAINTENANCE_MODE` 选择 `inspect`（索引诊断）、`plan` / `apply` / `verify`（序列修复）或 `retention`（数据保留报告）。 |
+| `video-index-worker` | `videoindexworker` | 视频恢复账本读写身份 + 搜索索引写身份（`VIDEO_SEARCH_WRITE_*`） | 常驻后台守护进程；按租约消费持久意图账本将权威视频投影同步至搜索集群（确保 `VIDEO_INDEX_REPAIR_ATTEMPT_TIMEOUT < VIDEO_INDEX_REPAIR_LEASE`）。 |
+| `video-index-ops` | `videoindexops` | `status` / `manual` 用只读身份；`inventory` / `replay` 用受控写身份 | 单次运维命令退出；设 `VIDEO_INDEX_REPAIR_ACTION=status` 查积压、`manual` 查人工介入分页、`replay` 配合 `VIDEO_INDEX_REPAIR_ID` 重放指定条目。 |
+| `mail-delivery-ops` | `maildeliveryops` | 仅限访问邮件投递记录集合的受限身份（不挂载 SMTP 发信器） | 单次运维命令退出；分页核查状态为 `unknown` 或滞留的投递收据，人工核实后按指定收据 ID、版本与截止时间确认归档。 |
+
+### 媒体资产离线盘点报表
+复用 `data-maintenance` 进程，设置 `MAINTENANCE_MODE=retention` 与 `MAINTENANCE_REPORT=assets`，使用只读账号扫描预留账本、引用账本及各业务域贡献的 `assets.uses@1` 引用槽（每页最多 128 槽分页拉取），输出仅含分类计数、最老未决签发秒数与已扫描槽数的脱敏 JSON 报表（验收参考 [`tools/retentionviews/asset_report_test.go`](../../tools/retentionviews/asset_report_test.go)）。
+
+---
+
+## 二、安全审计、动态调级与上游凭据轮换
+
+1. **独立持久审计与补投交接**：
+   - 生产启用持久审计时，显式配置独立 `AUDIT_DATABASE`、`AUDIT_RETENTION_DAYS`、专用只读检索角色 `AUDIT_READER_ROLE` / `AUDIT_READER_USER` 以及实例独占持久卷 `AUDIT_JOURNAL_PATH`。
+   - 实例下线或回滚前，确认 `audit.delivery` 无新增 `queued` 且本地补投卷已排空（或由同实例继任进程独占接管同一持久卷）。
+2. **运行时 mTLS 动态日志调级**：
+   - 线上排障需临时开启 `debug` 日志时，无需修改配置重启实例：通过仅绑定环回地址的 `LOG_CONTROL_LISTEN` 端口，持专用运维客户端证书发起带有效期的调级请求；租约到期自动恢复原 `LOG_LEVEL`，且调级操作本身记入持久安全审计。
+3. **零停机三阶段上游凭据轮换**：
+   - **阶段 1（双身份并存）**：在上游（图片/视频直传、搜索集群读写分权账号、SMTP、密钥管理或数据库）签发第二套最小权限凭据，先启动少量绑定新凭据的候选实例验证真实签发/检索/发信正常；
+   - **阶段 2（切流排空）**：滚动更新其余实例并排空旧实例在途连接；
+   - **阶段 3（吊销核验）**：在上游吊销旧凭据，并用独立探测确认旧凭据已被拒绝；日志与指标全程不输出任何凭据原文。
+
+---
+
+## 三、在线读缓存与观看合并模式切换
+
+1. **视频公开详情读模式（`VIDEO_DETAIL_MODE`）**：
+   - 默认 `direct` 每次回源读取；
+   - 当全部在线写者均已维护修订号后，指定新数据代际 `VIDEO_DETAIL_WRITER_EPOCH`，按 `shadow`（影子比对零流量影响，观察 `read.cache` 的 `shadow_different` 为 0）→ `flight`（单飞合并并发冷读）→ `l1`（配合 `VIDEO_DETAIL_PERCENT` 从小比例灰度至 `100`）渐进放量；
+   - 数据库切主、从备份恢复或紧急回切时，递增 `VIDEO_DETAIL_WRITER_EPOCH` 或直接设回 `VIDEO_DETAIL_MODE=direct` 滚动重启。
+2. **观看历史写入模式（`HISTORY_WATCH_MODE`）**：
+   - 默认 `coalesce` 合并同主体同日重叠观看上报；若需切回逐次同步直写，先优雅排空当前实例缓冲，再以 `HISTORY_WATCH_MODE=sync` 启动。
+
+---
+
+## 四、值班可观测性指标与排障速查
+
+配置 `TELEMETRY_METRICS_LISTEN` 后，私有环回监听端 `GET /metrics` 导出四个核心指标族：`dokidoki_observations_total{signal,operation,outcome}`、`dokidoki_operation_duration_seconds_bucket`、`dokidoki_operations_in_flight{signal}` 与 `dokidoki_trace_export_spans_total{outcome}`（受控信号白名单定义见 [`observability/internal/metrics/labels.go`](../../extensions/system/observability/internal/metrics/labels.go)，指标标签绝不含 URL、用户 ID、邮箱或原始搜索词）：
+
+| 中立信号（`signal`） | 关键操作与结果（`operation` / `outcome`） | 异常信号排查方向 |
+|---|---|---|
+| `http.server` / `http.drain` | HTTP 方法及 `probe`；关注 `server_error`、`timeout`、`panic` 及 `http.drain/shutdown/timeout` | 结合结构化安全日志与 `readiness.compare`（`host_only` / `neither_ready`）排查慢下游或排空阻塞。 |
+| `database.pool` / `database.command` | `checkout`（`timeout` / `error`）、`read` / `write` / `transaction.*` / `commit` / `abort` | `checkout` 等待升高时优先检查副本集主节点状态、慢查询索引（可用 `data-maintenance` 运行只读 `inspect`）与 `DATABASE_MAX_POOL_SIZE`。 |
+| `dependency.gate` / `http.client` | 五路集成通道的 `limited`（并发满）、`open`（熔断打开）、`timeout`、`failed` | 核查对应上游端点连通性、TLS 证书、凭据有效期及对应 `*_DEPENDENCY_POLICY` 阈值，避免盲目放大全局超时。 |
+| `admission.rate` / `admission.origin` | `login` / `register` / `mail` / `signing` / `credentials` / `guarded`；区分 `would_*` 与实际拦截 | 开启 `enforce` 前先核对 `would_rate` / `would_cross` 是否符合预期代理 CIDR 与前端 Origin 配置。 |
+| `password.work` / `input.work` | Argon2id `hash` / `compare`（`busy` / `timeout`）；输入 `regexp` / `dto` / `page` / `query_pattern`（`over`） | `password.work` 出现 `busy` 说明突发认证触达 `ACCOUNTS_PASSWORD_MAX_IN_FLIGHT` 保护上限；`input.work` `over` 指示慢分页或复杂查询。 |
+| `read.cache` / `storage.confirm` | L1 缓存 `hit` / `join` / `load` / `superseded` / `oversize`；观看合并 `admit` / `settle` | 监控热读回源合并收益、单条超限旁路与合并写落盘延迟。 |
+| `mail.delivery` / `audit.delivery` / `audit.replay` | 邮件 `send`；审计 `confirmed` / `queued` / `capacity` / `unconfirmed` | 邮件异常配合 `mail-delivery-ops` 核对未决收据；审计出现 `queued` / `capacity` 立即检查审计主库连通性与持久卷空间。 |
+
+### 隔离灾备与恢复演练
+在对索引、序列或恢复流程做生产变更前，可在隔离副本集环境参考 [`tools/recoverydrill/isolated.example.json`](../../tools/recoverydrill/isolated.example.json) 与 [`tools/recoverydrill/`](../../tools/recoverydrill) 演练套件完成端到端诊断、修复与回切复核。
+
+---
+
+## 五、双架构构建、容器镜像与供应链审计
+
+1. **构建五个进程的跨平台静态二进制**：
+   - 在 `backend/` 下运行 `make release`（或 `.\tools\go.ps1 release`），在 `backend/dist/` 生成本机、`linux/amd64` 与 `linux/arm64`（均以 `CGO_ENABLED=0` 静态编译，内嵌邮件与多语言资源）及 `release-<os>-<arch>.json` 清单。
+   - 目标机部署前使用 `sha256sum` 或 `Get-FileHash -Algorithm SHA256` 对照清单中的 `Binaries[].SHA256` 校验产物完整性；保留上一版二进制与清单以便秒级排空回切。
+2. **执行供应链漏洞、SBOM 与许可证核查**：
+   - 运行 `make release-audit`（或 `.\tools\go.ps1 --task release-audit`），校验三模块 `go mod verify`、基于本地官方漏洞库快照扫描符号级调用图（`govulncheck`）、生成 CycloneDX 组件清单并输出 `dist/audit/summary.json`（工具实现说明见 [`tools/localrelease/README.md`](../../tools/localrelease/README.md)）。
+3. **构建最小化非 root 容器镜像**：
+   - 构建上下文固定为 `backend/`（受 [`.dockerignore`](../../.dockerignore) 白名单严格保护）：
+     ```sh
+     cd backend
+     mkdir -p dist
+     docker buildx build --platform linux/amd64,linux/arm64 --output type=oci,dest=dist/dokidoki.oci.tar .
+     ```
+   - 最终运行阶段基于 `distroless/static-debian13:nonroot`，内置系统根 CA 并以非特权用户运行。
+
+---
+
+[← 上一篇：本地开发、扩展接入与分层测试指南](development-and-testing.md) · [文档中心](../README.md)

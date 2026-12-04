@@ -6,6 +6,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -87,11 +88,34 @@ func TestConfigSelectorExamples(t *testing.T) {
 
 func TestSelectedResourceOwnership(t *testing.T) {
 	root := projectRoot(t)
-	selected := selectedLeaves(t, root, "serverfull")
+	owners := map[string]bool{}
+	entries, err := os.ReadDir(filepath.Join(root, "extensions", "catalog"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		for owner := range selectedLeaves(t, root, entry.Name()) {
+			owners[owner] = true
+		}
+	}
+	// Also audit any declared leaf on disk (e.g. optional or newly added leaves not yet
+	// selected into a release profile) so collection/config ownership is enforced everywhere.
+	for _, pattern := range []string{"extensions/*/*/extension.json", "extensions/domains/*/*/extension.json"} {
+		files, err := fs.Glob(os.DirFS(root), pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range files {
+			owners[path.Dir(file)] = true
+		}
+	}
 	collections := map[string]ownershipUse{}
 	readers := map[string][]ownershipUse{}
 	configKey := regexp.MustCompile("^[A-Z][A-Z0-9_]+$")
-	for owner := range selected {
+	for _, owner := range slices.Sorted(maps.Keys(owners)) {
 		var manifest spi.Manifest
 		if err := manifestfile.Read(filepath.Join(root, owner, "extension.json"), &manifest); err != nil {
 			t.Fatal(err)

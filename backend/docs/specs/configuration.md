@@ -1,0 +1,95 @@
+# 标准运行配置字典
+
+[← 上一篇：五大业务域 20 叶全景目录](domain-catalog.md) · [文档中心](../README.md)
+
+所有运行配置均由消费该配置的扩展叶在自身 `extension.json` 中显式声明，由 [`system/config`](../../extensions/system/config/extension.go) 在图预检通过后按选集切片提供只读视图。进程环境变量优先于工作目录中的 `.env`，本地开发模板见 [`backend/.env.example`](../../.env.example)。
+
+---
+
+## 一、静态查询指定发行的配置清单
+
+不同可执行进程只读取自身选集实际包含单元的配置键。在仓库根或 `backend/` 下可随时静态导出任一发行的精确配置声明（输出纯 JSON，可纳入发布变更对比）：
+
+```powershell
+# 在 backend/ 下查看完整在线服务 serverfull 的全部配置键、所属单元与读取函数
+.\tools\go.ps1 run ./tools/extcatalog config -profile serverfull
+
+# 查看离线维护命令 datamaintain 或视频索引守护进程 videoindexworker 的配置键
+.\tools\go.ps1 run ./tools/extcatalog config -profile datamaintain
+.\tools\go.ps1 run ./tools/extcatalog config -profile videoindexworker
+```
+
+---
+
+## 二、分组配置字典
+
+### 1. 服务监听、TLS 与跨域策略（`system/http` · `platform/webpolicy` · `domains/site/probes`）
+
+| 配置键 | 默认值 | 用途与边界说明 |
+|---|---|---|
+| `SERVER_ENV` | `dev` | 运行环境标识（`dev` / `prod`）。`dev` 下允许未配证书自动签发进程内临时 localhost TLS 证书并放宽本机回环 CORS。 |
+| `SERVER_HOST`、`SERVER_PORT` | `127.0.0.1`、`30000` | HTTP/HTTPS 监听地址与端口。 |
+| `SERVER_TLS_MODE` | `direct` | `direct` 直接终止 HTTPS；置于受信 HTTPS 反向代理后时设为 `proxy` 监听纯 HTTP。 |
+| `SSL_CERT`、`SSL_KEY` | 空 | `SERVER_TLS_MODE=direct` 时指定的 PEM 证书与私钥文件路径。 |
+| `CORS_ALLOWED_ORIGINS`、`SERVER_ROOT_URL` | 空 | 逗号分隔的完整允许 Origin（如 `https://app.example.org,https://console.example.org`）及站点根域名。 |
+| `PROBES_REQUIRE_HOST_READY` | `false` | 默认 `/readyz` 按依赖主库就绪作答并上报 `readiness.compare` 指标；设为 `true` 时在宿主启动未完或进入排空阶段提前返回 `503`。 |
+| `LOG_LEVEL` | `info` | 默认结构化日志级别（`debug` / `info` / `warn` / `error`）。 |
+
+### 2. 数据库连接池与事务（`system/database`）
+
+| 配置键 | 默认值 | 用途与边界说明 |
+|---|---|---|
+| `DATABASE_NAME` | 必填 | 业务数据库名称。多文档 RBAC、注册与凭据变更要求连接副本集或分片集群。 |
+| `DATABASE_URI` | 必填 | 标准 MongoDB 连接 URI（支持内含副本集参数与认证源）。 |
+| `DATABASE_USERNAME`、`DATABASE_PASSWORD` | 空 | 独立数据库认证用户名与密码（未内嵌于 URI 时使用）。 |
+| `DATABASE_TLS_CA_BASE64`、`DATABASE_TLS_CERT_BASE64`、`DATABASE_TLS_KEY_BASE64` | 空 | 双向 TLS 的 Base64 编码 CA、客户端证书与私钥（启用时须三项同时配置）。 |
+| `DATABASE_MAX_POOL_SIZE`、`DATABASE_TIMEOUT` | `100`、`8s` | 连接池最大连接数，以及连接、选主与单次操作超时。 |
+
+### 3. 入口准入、防刷与密码计算预算（`platform/webpolicy` · `platform/validation` · `identity/accounts`）
+
+| 配置键 | 默认值 | 用途与边界说明 |
+|---|---|---|
+| `ADMISSION_LOGIN_POLICY`、`ADMISSION_REGISTER_POLICY`、`ADMISSION_MAIL_POLICY`、`ADMISSION_SIGNING_POLICY` | 空（仅观察） | JSON 策略对象：`{ "mode": "observe\|enforce", "ratePerSecond", "burst", "maxInFlight", "maxKeys", "idleTTL" }`。灰度时先开 `observe` 观察 `would_*` 指标，确认后再切 `enforce`。 |
+| `ADMISSION_TRUSTED_PROXIES`、`ADMISSION_ALLOWED_ORIGINS`、`ADMISSION_ENFORCE_ORIGIN` | 空 | 可信反向代理 Socket CIDR 列表、允许的浏览器 Origin 列表，以及按类别启用强制来源检查的逗号列表（`login,register,mail,signing,credentials,guarded`）。 |
+| `ACCOUNTS_PASSWORD_MEMORY_KIB`、`ACCOUNTS_PASSWORD_TIME`、`ACCOUNTS_PASSWORD_THREADS` | `65536`、`3`、`2` | Argon2id 密码哈希内存成本（KiB）、迭代轮数与并行线程度。 |
+| `ACCOUNTS_PASSWORD_MAX_IN_FLIGHT` | 无上限 | 单实例并发 Argon2id 计算上限，防止突发登录耗尽容器内存或 CPU。 |
+| `VALIDATION_DTO_OBSERVE_BUDGET`、`TAG_SEARCH_QUERY_TIMEOUT` | 空 | DTO 校验耗时观测阈值与标签检索查询超时（Go `time.Duration` 格式，如 `500ms`）。 |
+| `TOTP_MAX_ADDITIONAL_WINDOWS` | 空 | 部署级 TOTP 时间漂移窗口上限保护。 |
+
+### 4. 持久安全审计、动态调级与遥测观测（`system/auditstore` · `system/http` · `system/observability`）
+
+| 配置键 | 默认值 | 用途与边界说明 |
+|---|---|---|
+| `AUDIT_DATABASE`、`AUDIT_RETENTION_DAYS` | 空 | 独立于业务库的专用审计数据库名及已确认审计记录保留天数。 |
+| `AUDIT_READER_ROLE`、`AUDIT_READER_USER` | 空 | 部署绑定的仅具备审计库只读检索权限的角色与账号。 |
+| `AUDIT_JOURNAL_PATH`、`AUDIT_JOURNAL_CAPACITY` | 空 | 本实例独占持久卷上的未确认审计补投文件路径与字节上限。 |
+| `LOG_CONTROL_LISTEN`、`LOG_CONTROL_SERVER_CERT`、`LOG_CONTROL_SERVER_KEY`、`LOG_CONTROL_CLIENT_CA` | 空 | 可选环回地址 mTLS 动态日志调级监听端及服务端证书、私钥与运维客户端 CA（PEM）。 |
+| `TELEMETRY_METRICS_LISTEN` | 空 | 私有环回地址 Prometheus 指标抓取监听（如 `127.0.0.1:9090`，仅暴露 `GET /metrics`）。 |
+| `TELEMETRY_TRACE_ENDPOINT`、`TELEMETRY_TRACE_SAMPLE_RATIO` | 空、`0.1` | Zipkin v2 追踪接收端点 URL 与本地根采样比例。 |
+| `TELEMETRY_TRUSTED_PEERS`、`TELEMETRY_TRACE_ORIGINS` | 空 | 允许承接上游 `traceparent` 的可信对端 CIDR 与允许透传追踪头的出站目标 Origin 白名单。 |
+
+### 5. 五路外部集成与通道熔断策略（`integrations/*` · `system/dependency`）
+
+| 配置键 | 所属集成 | 用途与边界说明 |
+|---|---|---|
+| `IMAGE_UPLOAD_ENDPOINT`、`IMAGE_UPLOAD_BEARER_TOKEN` | `imageupload` | 图片直传创建端点与 Bearer 凭据（签发 URL 默认有效期 660 秒）。 |
+| `VIDEO_UPLOAD_ENDPOINT`、`VIDEO_UPLOAD_BEARER_TOKEN` | `videoupload` | 视频 TUS 可续传会话创建端点与 Bearer 凭据。 |
+| `VIDEO_SEARCH_ENDPOINTS`、`VIDEO_SEARCH_TARGET` | `videosearch` | 逗号分隔的 HTTPS 搜索节点列表及目标索引/别名（省略 `TARGET` 时自动按模式发现唯一视频索引）。 |
+| `VIDEO_SEARCH_READ_USER`、`VIDEO_SEARCH_READ_PASSWORD`、`VIDEO_SEARCH_WRITE_USER`、`VIDEO_SEARCH_WRITE_PASSWORD` | `videosearch` | 生产推荐的读写分权凭据对（单身份部署可使用 `VIDEO_SEARCH_SHARED_USER` / `VIDEO_SEARCH_SHARED_PASSWORD`）。 |
+| `MAIL_DELIVERY_HOST`、`MAIL_DELIVERY_PORT`、`MAIL_DELIVERY_USER`、`MAIL_DELIVERY_PASSWORD`、`MAIL_FROM_ADDRESS` | `maildelivery` | STARTTLS 邮件服务器连接参数与信封发件地址（`MAIL_FROM_ADDRESS` 可独立于登录账号）。 |
+| `SECRET_LOCATION`、`SECRET_ACCESS_ID`、`SECRET_ACCESS_KEY`、`SECRET_RESOURCE_BINDINGS` | `secretreader` | 外部密钥管理服务区域/端点、访问凭据，以及逻辑资源到物理密钥的显式 JSON 白名单（如 `{"console.staging-backend":"physical-id"}`，未绑定资源一律拒绝）。 |
+| `IMAGE_SIGNING_DEPENDENCY_POLICY`、`VIDEO_UPLOAD_DEPENDENCY_POLICY`、`VIDEO_INDEX_DEPENDENCY_POLICY`、`EMAIL_DELIVERY_DEPENDENCY_POLICY`、`SECRET_READ_DEPENDENCY_POLICY` | `system/dependency` | 各出站通道独立的预算与熔断 JSON：`{ "timeout", "maxInFlight", "failures", "openFor" }`（启用半开熔断须同时指定 `failures` 与 `openFor`）。 |
+
+### 6. 热读缓存、观看合并与后台运维进程参数
+
+| 配置键 | 默认值 / 消费进程 | 用途与边界说明 |
+|---|---|---|
+| `VIDEO_DETAIL_MODE`、`VIDEO_DETAIL_WRITER_EPOCH`、`VIDEO_DETAIL_PERCENT` | `direct`（`server`） | 视频公开详情读模式：`direct`（直读主源）、`shadow`（影子比对）、`flight`（仅单飞合并）、`l1`（启用有界内存快照，配合 `WRITER_EPOCH` 数据代际与 `0-100` 灰度比例）。 |
+| `HISTORY_WATCH_MODE` | `coalesce`（`server`） | 观看历史写入模式：`coalesce` 合并同主体同日高频进度并在确认后返回，`sync` 逐次同步直写。 |
+| `MAINTENANCE_MODE`、`MAINTENANCE_REPORT` | `data-maintenance` | 离线维护动作选择（`inspect` / `plan` / `apply` / `verify` / `retention`）及指定保留报表（如 `assets` 盘点）。 |
+| `VIDEO_INDEX_REPAIR_HOLD`、`LEASE`、`BACKOFF`、`MAX_BACKOFF`、`MAX_ATTEMPTS`、`POLL`、`ATTEMPT_TIMEOUT`、`INVENTORY_INTERVAL` | `server` / `video-index-worker` | 持久视频索引恢复账本的持有窗口、租约时长（须满足 `ATTEMPT_TIMEOUT < LEASE`）、指数退避与库存核对周期。 |
+| `VIDEO_INDEX_REPAIR_ACTION`、`VIDEO_INDEX_REPAIR_ID` | `video-index-ops` | 索引运维单次命令动作（`status` / `manual` / `inventory` / `replay`）及人工重放目标记录 ID。 |
+
+---
+
+[← 上一篇：五大业务域 20 叶全景目录](domain-catalog.md) · [文档中心](../README.md)

@@ -1,0 +1,67 @@
+# 数据存储、安全审计与外部集成
+
+[← 上一篇：单叶自治与具名扩展协议](extension-autonomy.md) · [文档中心](../README.md)
+
+系统对持久化数据库、安全审计账本与五类外部上游服务实行严格的**所有权封装与故障隔离**：公共契约层不泄露底层驱动类型或云厂商私有词汇，业务域不直接读取他叶集合，出站外部调用全部受独立预算、并发与熔断器管控。
+
+---
+
+## 一、数据库宿主与单叶私有仓储边界
+
+### 1. 不透明连接与被动索引准备（`system/database` + `internal/dbconn`）
+- **单池宿主管理**：[`extensions/system/database`](../../extensions/system/database/extension.json) 独占管理 MongoDB 连接池生命周期、读写偏好（普通查询优先从节点，授权核验与多文档事务强制走主节点）及主库写就绪探针 `storage.write-readiness@1`。
+- **不透明连接传递**：数据库宿主不向公共契约暴露裸 `*mongo.Database` 句柄，而是通过 `database.connection@1` 将受控连接引用（[`extensions/internal/dbconn/connection.go`](../../extensions/internal/dbconn/connection.go)）传递给各持久化叶的根注册函数，再由各叶收口于私有 `internal/store/` 内访问本叶集合。
+- **确定性准备序（`database.setup@1`）**：各持久化叶向 `database.setup@1` 贡献无副作用的索引与序列准备描述（含 `Order` 与同级 `Suborder`）。`system.database.pool` 在自身 `Init` 阶段按确定性顺序在候选连接上执行全部准备项（验收见 [`tests/compat/setup_order_test.go`](../../tests/compat/setup_order_test.go)）；发现存量索引定义冲突或唯一键脏数据时立即返回集合与字段诊断，未全部通过前绝不对外发布就绪连接或打开 HTTP 监听。
+- **快照事务协议**：跨文档原子写入统一消费 [`contracts/infra/transaction.Transactor`](../../contracts/infra/transaction/transaction.go)（底层实现位于 [`system/database/internal/session/transaction.go`](../../extensions/system/database/internal/session/transaction.go)，固定 `snapshot` 读关注、`primary` 读偏好与 `majority` 写关注）。驱动在瞬态冲突下可能重放事务闭包，因此事务闭包内严禁夹杂无幂等保护的外部网络写调用。
+
+### 2. 跨叶零直读他叶集合原则
+- **核心红线**：每个 MongoDB 业务集合有且仅有一个所有者扩展叶（由 [`tests/arch/ownership_test.go`](../../tests/arch/ownership_test.go) 静态核验），**严禁业务叶跨过边界直接查询或 `$lookup` 其他叶的集合**（尤其是严禁任何外部叶直读 `accounts` 的安全凭据集合）。
+- **标准协作模式（先本叶裁剪，再窄端口批量水合）**：
+  1. 列表查询先在本叶自有集合内完成过滤、确定性排序与分页裁剪（单页上限 `<= 100` 条逻辑主键 `accountId` / `videoUuid`）；
+  2. 再通过目标域公开的窄只读批量端口（如 `accounts.directory@1`、`profiles.cards@1`、`videos.author-feed@1`、`blocking.visibility@1`）做单次有界批量补全；
+  3. 仅对确需单次数据库服务端只读聚合的特殊场景，必须在 `internal/projection` 下实现并通过 [`tests/arch/projection_ownership_test.go`](../../tests/arch/projection_ownership_test.go) 的只读静态证明。
+
+---
+
+## 二、持久安全审计与动态日志控制面
+
+1. **高风险裁决点审计（`platform/audit` + `system/auditstore`）**：
+   - 登录/凭证变更、RBAC 角色与权限指派、管理审核/清空、受控密钥读取（`site/secrets`）及动态日志调级等高敏操作，在最终业务裁决点显式调用可选 `audit.recorder@1`（声明守卫见 [`tests/arch/audit_declarations_test.go`](../../tests/arch/audit_declarations_test.go)）。
+   - [`system/auditstore`](../../extensions/system/auditstore/extension.go) 使用**独立于业务库的专用审计数据库**（`AUDIT_DATABASE`），按部署配置的保留天数建立过期策略，并仅授权专用审计只读角色（`AUDIT_READER_ROLE`）检索，常规业务管理权限无法越权读取或篡改审计账本。
+   - **本机持久卷故障补投**：当审计主库瞬时不可达或写确认未知时，未确认事实立即落盘至本实例独占私有权限的持久卷日志文件（[`journal.go`](../../extensions/system/auditstore/internal/store/journal.go)，Windows/Unix 均强制校验目录与文件私有 ACL），后台重放协程在主库恢复后按唯一事实 ID 幂等补投。
+2. **环回 mTLS 动态日志调级**：
+   - 仅当显式配置 `LOG_CONTROL_LISTEN` 及服务端证书与专用运维客户端 CA 时，[`system/http`](../../extensions/system/http/extension.go) 在环回地址开启独立双向 TLS 控制端口，支持带租约有效期的运行时日志级别临时上调，到期自动恢复默认级别并全程写入安全审计。
+
+---
+
+## 三、五大中立外部集成与出站故障隔离
+
+五个外部集成叶位于 [`extensions/integrations/`](../../extensions/integrations)，统一借用 [`system/outboundhttp`](../../extensions/system/outboundhttp/extension.go) 的受控连接池，并经 [`system/dependency`](../../extensions/system/dependency/extension.go) 施加通道级超时预算、最大并发数（`maxInFlight`）与连续失败半开熔断器（`failures` + `openFor`）：
+
+| 集成扩展叶 | 提供的中立能力端口 | 职责与安全边界 |
+|---|---|---|
+| [`integrations/imageupload`](../../extensions/integrations/imageupload/extension.json) | `media.image-upload@1` | 按资产域预分配的对象名与有效期向上游申请一次性图片直传 URL；Bearer 凭据严格锁死配置源站，上传数据流由客户端直达存储边缘，**零文件字节流经后端 API**。 |
+| [`integrations/videoupload`](../../extensions/integrations/videoupload/extension.json) | `media.resumable-upload@1` | 校验合法正整数文件字节长度，向上游创建 TUS 1.0.0 可续传会话并返回上传地址。 |
+| [`integrations/videosearch`](../../extensions/integrations/videosearch/extension.json) | `video-search.candidates@1`、`video-search.projection@1` | 物理分离检索读端口与索引写端口（支持双账号最小权限部署）；仅返回候选视频标识，最终公开可见性始终由视频主库权威判定。 |
+| [`integrations/maildelivery`](../../extensions/integrations/maildelivery/extension.json) | `mail.delivery@1` | 强制 STARTTLS 投递多段（`multipart/alternative` 纯文本 + HTML）邮件，精确区分投递前拒绝、已确认接收与结果未知三态供上层账本补偿。 |
+| [`integrations/secretreader`](../../extensions/integrations/secretreader/extension.json) | `secrets.read@1` | 将逻辑资源名按 `SECRET_RESOURCE_BINDINGS` 显式白名单映射至物理密钥并只读拉取，绝不向上层泄露云厂商原始 SDK 错误或范围外资源。 |
+
+---
+
+## 四、核心高并发与最终一致性机制
+
+1. **媒体资产预留/引用双账本与多提供者盘点（`domains/library/assets`）**：
+   - 签发头像、视频封面、动态分组封面或视频流上传前，资产域先持久化 `reserved` 记录与稳定 `assetId`/对象名，再调用上游签发并推进至 `issued`（网络超时记为 `issuing-unknown` 留待核查）。
+   - 业务提交引用时，`Attach` 严格核验预留记录归属当前 `accountId` 且用途匹配，阻断跨用户冒用。
+   - 离线盘点采用反转贡献槽 `assets.uses@1`：`profiles`、`feedgroups`、`videos` 各自贡献引用扫描器，由 `datamaintain` 汇总未决签发与引用计数，新增或移除任意资产消费域均无需修改 `library/assets`。
+2. **视频详情有界 L1 热读缓存与单飞合并（`domains/video/videos`）**：
+   - [`videos/store.go`](../../extensions/domains/video/videos/store.go) 与 [`videos/internal/store/videos.go`](../../extensions/domains/video/videos/internal/store/videos.go) 针对公开视频基础投影提供单键回源合并（Singleflight）与有界缓存机制（通过 `read.cache` 中立指标上报命中、合并与逐出）。
+   - 缓存仅存储 **100% 语言无关、无会话态** 的不可变快照；命中后仍按每次请求实时叠加调用者会话、双向屏蔽过滤、关注与个人赞踩视图，确保权限与屏蔽零过期窗口。
+3. **跨重启持久搜索索引恢复（`videos.index-intents@1`）**：
+   - 视频过审发布、编辑或下架删除在同一 MongoDB 事务内写入带代际（Generation）的持久索引意图账本（[`indexrepair/ledger.go`](../../extensions/domains/video/videos/internal/store/indexrepair/ledger.go)）；在线同步写 ES 若遇超时或进程重启，由独立守护进程 `video-index-worker` 按租约领取未决意图对账重放，旧代际迟到写入会被代际锁安全拒收，超限异常转入 `manual` 由 `video-index-ops` 人工核验重放。
+4. **观看历史分片合并缓冲（`domains/library/history`）**：
+   - 默认 `HISTORY_WATCH_MODE=coalesce` 将同一主体、同一目标在自然日内的并发高频观看进度上报合并并在持久化确认（`storage.confirm`）后返回，大幅削减热点视频下的重复写放大；关停时完整排空缓冲，亦可一键切回 `sync` 逐次直写。
+
+---
+
+[← 上一篇：单叶自治与具名扩展协议](extension-autonomy.md) · [文档中心](../README.md)

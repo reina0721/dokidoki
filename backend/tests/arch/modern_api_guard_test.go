@@ -56,8 +56,10 @@ func TestModernAPINoLegacyWireFieldsOrHardcodedPresenterProse(t *testing.T) {
 			}
 		}
 
-		// Strictly inspect HTTP handler packages for hardcoded Han prose and err.Error() leaks.
-		if !strings.Contains(rel, "/internal/http/") {
+		// Strictly inspect HTTP presenter/transport packages for hardcoded Han prose and err.Error() leaks.
+		if !strings.Contains(rel, "/internal/http/") &&
+			!strings.Contains(rel, "/internal/httpapi/") &&
+			!strings.Contains(rel, "/internal/transport/") {
 			return nil
 		}
 		fset := token.NewFileSet()

@@ -1,0 +1,72 @@
+# 后端工程文档中心
+
+[← 返回后端总入口](../README.md)
+
+本目录是 DokiDoki 后端唯一的常驻工程文档中心。为彻底杜绝“架构原理、接口说明、待办计划与历史变更在同一篇文档里上下混写”，全部文档严格按 **五个正交维度** 组织，每一篇文档仅承担单一职责。
+
+---
+
+## 一、五维文档全景索引
+
+### 1. 架构设计（`architecture/` · What & Why）
+只阐述**当前真实有效的系统结构、分层边界、生命周期机制与不变量**，不含操作流水账与待办批次。
+
+| 文档 | 核心内容 |
+|---|---|
+| [模块、四象限与发行全景](architecture/overview.md) | 三个本地 Go 模块单向依赖关系、四象限 41 个扩展叶职责划分、6 份静态发行 `profile` 与 5 个进程映射。 |
+| [微内核原语与生命周期](architecture/kernel-and-lifecycle.md) | `graph` 确定性拓扑与环证据、`bind` 强类型短寿命槽与封存、`host` 状态机与 `Defer` 逆序资源回收、三类上下文边界与优雅排空。 |
+| [单叶自治与具名扩展协议](architecture/extension-autonomy.md) | Manifest Format 2（`to`/`from` 具名绑定）、能力与集合贡献槽、单叶标准内部解剖、单元拆分克制红线与“删叶 100% 净退”四环守卫。 |
+| [数据存储、安全审计与外部集成](architecture/data-and-integrations.md) | `system/database` 不透明连接与准备序、跨叶零直读他叶集合原则、持久审计与补投、五路外部集成预算/熔断隔离、资产双账本、有界 L1 热读与索引恢复。 |
+
+### 2. 契约说明（`specs/` · Contract Reference）
+前后端联调、跨叶协作与部署配置的**唯一事实源**。
+
+| 文档 | 核心内容 |
+|---|---|
+| [现代 HTTP 协议与认证权限规范](specs/http-and-auth.md) | `/api/v1` 资源路由与 HTTP 动词铁律、状态码矩阵、泛型信封与双轨错误协议、`dokidoki_session` 单 Cookie / Bearer / Argon2id、五段权限码守卫、媒体直传与 TUS 1.0.0、OpenAPI 拼装。 |
+| [去中心化全量 i18n 与表达规范](specs/i18n-and-expression.md) | 无状态 BCP-47 协商（保底 `en`）、与 `profiles` 持久偏好解耦、`Content-Language`/`Vary` 纪律、叶内轻量 `Catalog` 与 `platform/expression` 富模板双轨分治、多语言 UGC 标签边界。 |
+| [五大业务域 20 叶全景目录](specs/domain-catalog.md) | 内外业务主键规范（`UUIDv7` + `int64`），以及 `identity`、`community`、`library`、`video`、`site` 共 20 个业务扩展叶的职责、跨叶窄端口、现代路由族与 `openapi.yaml` 索引。 |
+| [标准运行配置字典](specs/configuration.md) | 全量中立环境变量分组参考（服务/TLS、数据库、准入与密码、审计与调级、遥测指标、五路集成与运维开关）及 `extcatalog config` 核查方式。 |
+
+### 3. 实操指南（`guides/` · How-To & Runbooks）
+面向日常开发与线上值班的**可执行步骤手册**。
+
+| 文档 | 核心内容 |
+|---|---|
+| [本地开发、扩展接入与分层测试指南](guides/development-and-testing.md) | 本地工作区准备、新增/修改单叶五步标准 SOP、L1/L2/L3 分层测试执行纪律与常见架构守卫排障。 |
+| [五进程运行维护与发布审计手册](guides/operations-and-release.md) | 五个可交付进程运维规程、持久审计与 mTLS 动态日志调级、上游三阶段凭据轮换、中立指标值班排障、模式灰度、隔离恢复演练与双架构供应链审计。 |
+
+### 4. 演进计划（`plans/` · To-Be & Roadmap）
+只存放**尚未合入闭环的在途实施批次与远期架构蓝图**。
+
+| 文档 | 核心内容 |
+|---|---|
+| [现代 API 与全量 i18n 收官及全栈联调计划](plans/active-modernization.md) | 汇总 Batch 0–7 代码落盘基线，明确一次性 L3 终验签收清单、新 `web`/`console` 契约对接清单及全景预留准入红线。 |
+| [高可玩性编号体系与社区玩法蓝图](plans/playful-ids-and-community.md) | Phase 2 热插拔社区玩法设计：编号矩阵、Trigger × Rule × Effect 引擎、造物主控制台与用户探索玩法、`vanity` / `playgrounds` / `atmosphere` 三叶边界及 6 项防环/性能硬约束。 |
+
+### 5. 架构变更（`changelog/` · History & ADRs）
+按时间线沉淀**历次架构跃迁背景、已拍板核心决策（ADR）与历史清退对照表**。
+
+| 文档 | 核心内容 |
+|---|---|
+| [六阶段架构演进史与核心 ADR](changelog/architecture-evolution.md) | 从原 TS 契约蒸馏、微内核拆解、底座加固、社区演进、中立端口到现代 API/i18n 的完整演进脉络、D1–D5 决策依据及 Git 历史提交永久链接。 |
+| [历史包袱清退对照台账](changelog/legacy-retirement-ledger.md) | 原 TS / KIRAKIRA 旧环境变量、旧监控指标、5 枚旧 Cookie、111 条旧路由及历史怪癖的清退处置对照表。 |
+
+---
+
+## 二、后端文档治理与维护契约（防再次腐化铁律）
+
+多人协作与后续迭代维护文档时，必须严格遵守以下四条治理规则（其中落位与链接规则由 CI `make doccheck` 强制校验）：
+
+1. **受控落位唯一性（CI 强拦截）**：
+   - 全仓文档严格限制在仓库根 `README.md`、`backend/README.md`、源码目录就近入口（`cmd/README.md`、`extensions/README.md`、`tools/**/README.md`、`tests/**/README.md`）以及本目录的五个标准子目录 `architecture/`、`specs/`、`guides/`、`plans/`、`changelog/` 内；
+   - **严禁**在仓库根重建 `docs/`，**严禁**在 `backend/docs/` 下新建按临时战役命名的野生子目录（否则 `doccheck` 直接报 `ungoverned-doc-location` 阻断合并）。
+2. **单篇内容正交铁律（禁打补丁式追加）**：
+   - 修改系统架构或模块边界 → 直接原位更新 `architecture/` 对应章节，**禁止**把“本次新增了什么、旧版原本是什么”堆在架构正文里；
+   - 修改接口、错误码、多语言规则或环境变量 → 原位更新叶内 `openapi.yaml` 与 `specs/`；
+   - 新增运维动作或开发步骤 → 原位更新 `guides/`，保持 `backend/README.md`、`cmd/README.md`、`extensions/README.md` 极简不膨胀。
+3. **计划转正与核销闭环**：
+   - 新特性动工前的设计方案放入 `plans/`；
+   - 当某批次或特性全部实施完毕后，必须在收官提交中将终态设计合入 `architecture/` 或 `specs/`、将里程碑摘要记入 `changelog/`，并**从 `plans/` 中核销或删除已完结计划**，确保 `plans/` 永远只反映真实待办。
+4. **零断链门禁**：
+   - 任何涉及 `.md` 文件或被引用源码路径/行号的改动，提交前必须运行 `.\tools\go.ps1 --task doccheck`（或 `make doccheck`）确认 `issues: 0`。

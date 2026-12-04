@@ -1,28 +1,8 @@
 import {execFileSync} from 'node:child_process';
-import {createHash} from 'node:crypto';
 
-export const evidenceRevision = 'e82dc0a549695549b03bd27789f343b90a937462';
-export const preModernRevision = '45c76241f0177eda8b4f11188ed013069b571d7b';
-
-export function historicalDocument(name) {
-  const base = 'docs/architecture-upgrade/';
-  return name.startsWith(base + 'foundation-review/') || name.startsWith(base + 'community-evolution/') ||
-    name.startsWith(base + '01-current-state/') && name !== base + '01-current-state/routes-and-setups.md' ||
-    name === base + '05-tech-stack/evaluation-matrix.md' || name === base + '06-migration-and-acceptance/phased-roadmap.md' ||
-    name === 'docs/architecture-upgrade-plan.md' || name === 'docs/wheel-replace-plan.md';
-}
-
-export function preModernDocument(name) {
-  const base = 'docs/architecture-upgrade/';
-  return name === 'docs/distill-spec.md' ||
-    name === base + '01-current-state/routes-and-setups.md' ||
-    name.startsWith(base + '02-kernel-and-contexts/') ||
-    name.startsWith(base + '03-extension-ecosystem/') ||
-    name === base + '05-tech-stack/minimal-custom-scope.md';
-}
-
-// All lookups share the same Git tree. New and edited pages keep checking the working tree.
-export function openEvidence(root, revision = evidenceRevision) {
+// Offline Git tree reader used to verify same-repository commit permalinks
+// even after historical directories have been retired from the working tree.
+export function openEvidence(root, revision) {
   const git = args => execFileSync('git', args, {cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024});
   const entries = new Map();
   const folded = new Set();
@@ -37,11 +17,6 @@ export function openEvidence(root, revision = evidenceRevision) {
   const blobs = new Map();
   return {
     revision,
-    unchanged(name, source) {
-      const canonical = source.replaceAll('\r\n', '\n');
-      const header = 'blob ' + Buffer.byteLength(canonical) + '\0';
-      return entries.get(name)?.object === createHash('sha1').update(header).update(canonical).digest('hex');
-    },
     status(name) {
       if (name === '') return null;
       let current = '';

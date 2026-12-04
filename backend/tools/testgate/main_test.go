@@ -51,3 +51,21 @@ func TestShortTierAllowsExplicitSkipsWhenOtherTestsPass(t *testing.T) {
 		t.Fatal("expected short mode to fail when zero tests passed")
 	}
 }
+
+func TestCollectAutoInputsNormalizesLeaves(t *testing.T) {
+	inputs, err := collectAutoInputs(".", runOptions{
+		leaves:  []string{"domains/site/secrets", "extensions/domains/video/tags"},
+		changed: []string{"backend/extensions/catalog/serverfull/profile.json"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"extensions/domains/site/secrets/extension.json",
+		"extensions/domains/video/tags/extension.json",
+		"backend/extensions/catalog/serverfull/profile.json",
+	}
+	if strings.Join(inputs, ",") != strings.Join(want, ",") {
+		t.Fatalf("inputs = %v, want %v", inputs, want)
+	}
+}
