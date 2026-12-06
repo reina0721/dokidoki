@@ -19,6 +19,7 @@ func EnsureIndex(indexes Indexes) func(context.Context, *mongo.Database) error {
 		}
 		return indexes.EnsureIndexes(ctx, col, false,
 			[]string{"feedGroupCreatorUuid", "createDateTime", "feedGroupUuid"},
+			[]string{"feedGroupCreatorUuid", "uuidList"},
 			[]string{"isUpdatedAfterReview", "createDateTime", "feedGroupUuid"},
 		)
 	}

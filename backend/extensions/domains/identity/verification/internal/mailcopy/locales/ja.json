@@ -40,6 +40,14 @@
     "SendGeneralEmailVerificationCode": {
       "subject": "メールアドレスの確認",
       "instruction": "次のコードを入力して、このメールアドレスを確認してください。"
+    },
+    "magic_login": {
+      "subject": "DokiDoki にログイン",
+      "instruction": "次のワンタイムリンクを開いて DokiDoki アカウントにログインしてください。"
+    },
+    "login_alert": {
+      "subject": "新しいログインが検出されました",
+      "instruction": "新しい端末または地域から DokiDoki アカウントへのログインが検出されました。心当たりがない場合は、直ちにセッションを取り消し、パスワードを変更してください。"
     }
   }
 }

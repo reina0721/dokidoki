@@ -1,6 +1,7 @@
 {
   "feed.invalid_pagination": "Invalid pagination parameters.",
   "feed.invalid_cursor": "Invalid feed pagination cursor.",
+  "feed.invalid_kind": "Invalid feed kind; expected videos, moments, or all.",
   "feed.group_not_found": "Feed group not found.",
   "feed.service_unavailable": "Feed service is temporarily unavailable."
 }

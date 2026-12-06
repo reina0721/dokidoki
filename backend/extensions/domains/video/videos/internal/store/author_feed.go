@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -81,6 +82,27 @@ func mapAuthorFeedDocs(docs []authorFeedDoc) []AuthorFeedItem {
 	return out
 }
 
+func authorFeedFilter(authorAccountIDs []string, excludedTagIDs []int64, now int64) bson.M {
+	clauses := bson.A{
+		bson.M{"$or": bson.A{
+			bson.M{"uploaderUUID": bson.M{"$in": authorAccountIDs}},
+			bson.M{"acceptedParticipantAccountIds": bson.M{"$in": authorAccountIDs}},
+		}},
+		publishedStatusFilter(),
+		bson.M{"$or": bson.A{
+			bson.M{"visibility": bson.M{"$exists": false}},
+			bson.M{"visibility": ""},
+			bson.M{"visibility": "public"},
+			bson.M{"visibility": "followers_only"},
+		}},
+		activeStoryFilter(now),
+	}
+	if len(excludedTagIDs) > 0 {
+		clauses = append(clauses, bson.M{"tagIds": bson.M{"$nin": excludedTagIDs}})
+	}
+	return bson.M{"$and": clauses}
+}
+
 func (r AuthorFeedReader) PageByAuthors(ctx context.Context, authorAccountIDs []string, page, pageSize int) ([]AuthorFeedItem, int64, error) {
 	return r.PageByAuthorsFiltered(ctx, authorAccountIDs, nil, page, pageSize)
 }
@@ -94,13 +116,7 @@ func (r AuthorFeedReader) PageByAuthorsFiltered(ctx context.Context, authorAccou
 		return nil, 0, errors.New("videos database unavailable")
 	}
 	col := db.Collection("videos", options.Collection().SetReadPreference(readpref.SecondaryPreferred()))
-	filter := bson.M{
-		"uploaderUUID":  bson.M{"$in": authorAccountIDs},
-		"pendingReview": false,
-	}
-	if len(excludedTagIDs) > 0 {
-		filter["tagIds"] = bson.M{"$nin": excludedTagIDs}
-	}
+	filter := authorFeedFilter(authorAccountIDs, excludedTagIDs, time.Now().UnixMilli())
 	total, err := col.CountDocuments(ctx, filter)
 	if err != nil {
 		return nil, 0, err
@@ -134,18 +150,14 @@ func (r AuthorFeedReader) CursorByAuthors(ctx context.Context, authorAccountIDs 
 		return nil, false, errors.New("videos database unavailable")
 	}
 	col := db.Collection("videos", options.Collection().SetReadPreference(readpref.SecondaryPreferred()))
-	filter := bson.M{
-		"uploaderUUID":  bson.M{"$in": authorAccountIDs},
-		"pendingReview": false,
-	}
-	if len(excludedTagIDs) > 0 {
-		filter["tagIds"] = bson.M{"$nin": excludedTagIDs}
-	}
+	filter := authorFeedFilter(authorAccountIDs, excludedTagIDs, time.Now().UnixMilli())
 	if hasCursor {
-		filter["$or"] = bson.A{
+		clauses := filter["$and"].(bson.A)
+		clauses = append(clauses, bson.M{"$or": bson.A{
 			bson.M{"uploadDate": bson.M{"$lt": beforeUploadDate}},
 			bson.M{"uploadDate": beforeUploadDate, "videoId": bson.M{"$lt": beforeVideoID}},
-		}
+		}})
+		filter["$and"] = clauses
 	}
 	cur, err := col.Find(ctx, filter, options.Find().
 		SetProjection(authorFeedProjection()).

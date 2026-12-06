@@ -1,0 +1,12 @@
+{
+  "compliance.invalid_input": "The submitted compliance parameters are invalid.",
+  "compliance.invalid_document": "The submitted identity document format is invalid.",
+  "compliance.already_verified": "This account has already completed real-name verification.",
+  "compliance.document_already_used": "This identity document is already associated with another account.",
+  "compliance.verification_rejected": "Real-name verification could not be approved with the submitted details.",
+  "compliance.provider_unavailable": "Real-name verification service is temporarily unavailable. Please try again later.",
+  "compliance.invalid_pin": "The guardian PIN is incorrect.",
+  "compliance.youth_mode_not_enabled": "Youth Mode is not currently enabled on this account.",
+  "compliance.rate_limited": "Too many compliance verification attempts. Please try again later.",
+  "compliance.service_unavailable": "Compliance service is temporarily unavailable. Please try again later."
+}

@@ -70,3 +70,58 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/v1/me/playback-progress/{videoRef}:
+    put:
+      tags: [history]
+      summary: Sync per-part float-second playback resume progress with idempotent coalescing
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Playback progress acknowledged
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+    get:
+      tags: [history]
+      summary: Retrieve per-part float-second playback resume progress for a video
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Video playback resume state
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/playback-progress:
+    get:
+      tags: [history]
+      summary: List current user's recent video playback resume entries
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Paginated recent playback resume entries
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"

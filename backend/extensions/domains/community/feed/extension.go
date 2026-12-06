@@ -8,6 +8,7 @@ import (
 type FollowingAuthors = httpapi.FollowingAuthors
 type GroupAuthors = httpapi.GroupAuthors
 type AuthorVideos = httpapi.AuthorVideos
+type MomentAuthorFeed = httpapi.MomentAuthorFeed
 type ProfileCards = httpapi.ProfileCards
 type ContentPolicy = httpapi.ContentPolicy
 type Guard = httpapi.Guard
@@ -17,6 +18,7 @@ type RouteInputs struct {
 	Following FollowingAuthors
 	Groups    GroupAuthors
 	Videos    AuthorVideos
+	Moments   MomentAuthorFeed
 	Profiles  ProfileCards
 	Blocking  ContentPolicy
 	Guard     Guard
@@ -28,6 +30,7 @@ func RegisterHTTP(in RouteInputs) error {
 		Following: in.Following,
 		Groups:    in.Groups,
 		Videos:    in.Videos,
+		Moments:   in.Moments,
 		Profiles:  in.Profiles,
 		Blocking:  in.Blocking,
 		Guard:     in.Guard,

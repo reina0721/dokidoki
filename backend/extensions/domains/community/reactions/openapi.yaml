@@ -1,0 +1,389 @@
+paths:
+  /api/v1/reactions/{targetType}/{targetRef}:
+    get:
+      operationId: getReactionSummary
+      tags: [reactions]
+      summary: Get pre-aggregated likes, emoji reaction counts, coin count, and current viewer selections for a target
+      parameters:
+        - name: targetType
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry]
+        - name: targetRef
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+      responses:
+        "200":
+          description: Pre-aggregated reaction counts and viewer state
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/reactions/{targetType}/{targetRef}/{reactionKey}:
+    put:
+      operationId: addReaction
+      tags: [reactions]
+      summary: Idempotently add a like or emoji reaction to a polymorphic target
+      parameters:
+        - name: targetType
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry]
+        - name: targetRef
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+        - name: reactionKey
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [like, love, haha, wow, sad, angry, fire, clap, star, rocket, heart, cry, party, thinking, "100", sparkles]
+      responses:
+        "200":
+          description: Reaction toggle outcome and updated summary
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: removeReaction
+      tags: [reactions]
+      summary: Idempotently remove a like or emoji reaction from a polymorphic target
+      parameters:
+        - name: targetType
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry]
+        - name: targetRef
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+        - name: reactionKey
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [like, love, haha, wow, sad, angry, fire, clap, star, rocket, heart, cry, party, thinking, "100", sparkles]
+      responses:
+        "200":
+          description: Reaction removal outcome and updated summary
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/reactions/{targetType}/{targetRef}/coins:
+    post:
+      operationId: tipCoins
+      tags: [reactions, coins]
+      summary: Atomically tip 1 or 2 virtual coins to a target work (max 2 cumulative coins per user per work)
+      parameters:
+        - name: targetType
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry]
+        - name: targetRef
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount:
+                  type: integer
+                  minimum: 1
+                  maximum: 2
+      responses:
+        "200":
+          description: Atomic coin tip result, updated balance, creator accrual, and reaction summary
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/reactions/{targetType}/{targetRef}/triple:
+    post:
+      operationId: tripleCombo
+      tags: [reactions, coins]
+      summary: Idempotently execute one-click triple combo (Like + Coin + Default Favorite Folder)
+      parameters:
+        - name: targetType
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry]
+        - name: targetRef
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                coins:
+                  type: integer
+                  minimum: 1
+                  maximum: 2
+                  default: 1
+      responses:
+        "200":
+          description: Idempotent triple combo outcome and updated reaction summary
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/me/likes:
+    get:
+      operationId: listMyLikes
+      tags: [reactions]
+      summary: List the authenticated user's liked works with pagination and optional targetType filter
+      parameters:
+        - name: targetType
+          in: query
+          schema:
+            type: string
+            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry]
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Paginated liked works
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/me/coins/wallet:
+    get:
+      operationId: getMyCoinWallet
+      tags: [reactions, coins]
+      summary: Read the authenticated user's coin balance, daily grant status, and creator EXP/revenue weight
+      responses:
+        "200":
+          description: User coin wallet summary
+        "401":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/me/coins/daily-grant:
+    post:
+      operationId: claimDailyCoinGrant
+      tags: [reactions, coins]
+      summary: Idempotently claim +1 daily coin once per UTC calendar day
+      responses:
+        "200":
+          description: Daily grant result and updated coin balance
+        "401":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/me/coins/history:
+    get:
+      operationId: listMyCoinHistory
+      tags: [reactions, coins]
+      summary: List the authenticated user's recent coined works with pagination and optional targetType filter
+      parameters:
+        - name: targetType
+          in: query
+          schema:
+            type: string
+            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry]
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Paginated recent coin history
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/users/{uid}/likes:
+    get:
+      operationId: listUserLikes
+      tags: [reactions]
+      summary: List a user's liked works enforcing privacy.likes and bidirectional block settings
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+        - name: targetType
+          in: query
+          schema:
+            type: string
+            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry]
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Paginated liked works
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/users/{uid}/coins:
+    get:
+      operationId: listUserCoinHistory
+      tags: [reactions, coins]
+      summary: List a user's recent coined works enforcing privacy.coins and bidirectional block settings
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+        - name: targetType
+          in: query
+          schema:
+            type: string
+            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry]
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Paginated recent coin history
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/admin/users/{uid}/coins/grant:
+    post:
+      operationId: adminGrantCoins
+      tags: [reactions, coins, admin]
+      summary: Atomically grant virtual coins to a user wallet with ledger and audit trail (admin)
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount:
+                  type: integer
+                  minimum: 1
+                  maximum: 10000
+                reason:
+                  type: string
+                  maxLength: 200
+      responses:
+        "200":
+          description: Granted coins and updated user wallet state
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"

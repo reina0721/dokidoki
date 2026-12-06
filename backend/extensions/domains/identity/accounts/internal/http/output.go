@@ -37,12 +37,65 @@ type SessionStatusData struct {
 }
 
 type ActiveSessionData struct {
-	SessionID  string `json:"sessionId"`
-	UserAgent  string `json:"userAgent,omitempty"`
-	CreatedAt  string `json:"createdAt"`
-	LastSeenAt string `json:"lastSeenAt"`
-	ExpiresAt  string `json:"expiresAt"`
-	Current    bool   `json:"current"`
+	SessionID  string  `json:"sessionId"`
+	UserAgent  string  `json:"userAgent,omitempty"`
+	MaskedIP   string  `json:"maskedIp,omitempty"`
+	GeoCountry string  `json:"geoCountry,omitempty"`
+	GeoRegion  string  `json:"geoRegion,omitempty"`
+	GeoCity    string  `json:"geoCity,omitempty"`
+	Trusted    bool    `json:"trusted"`
+	TrustedAt  *string `json:"trustedAt,omitempty"`
+	CreatedAt  string  `json:"createdAt"`
+	LastSeenAt string  `json:"lastSeenAt"`
+	ExpiresAt  string  `json:"expiresAt"`
+	Current    bool    `json:"current"`
+}
+
+type SessionTrustData struct {
+	SessionID string `json:"sessionId"`
+	Trusted   bool   `json:"trusted"`
+}
+
+type RegistrationPolicyData struct {
+	Mode      string `json:"mode"`
+	UpdatedAt string `json:"updatedAt,omitempty"`
+}
+
+type PublicQuizQuestionData struct {
+	QuestionID string   `json:"questionId"`
+	Prompt     string   `json:"prompt"`
+	Options    []string `json:"options"`
+}
+
+type EntranceQuizData struct {
+	Questions any `json:"questions"`
+}
+
+type EntranceQuizSubmitData struct {
+	Passed        bool   `json:"passed"`
+	Score         int    `json:"score"`
+	Correct       int    `json:"correct"`
+	Total         int    `json:"total"`
+	QuizPassToken string `json:"quizPassToken,omitempty"`
+	ExpiresAt     string `json:"expiresAt,omitempty"`
+}
+
+type DeactivationData struct {
+	AccountID               string `json:"accountId"`
+	UID                     int64  `json:"uid"`
+	LifecycleState          string `json:"lifecycleState"`
+	DeactivationRequestedAt string `json:"deactivationRequestedAt"`
+	CoolingOffDays          int    `json:"coolingOffDays"`
+	ScheduledDeletionAt     string `json:"scheduledDeletionAt"`
+}
+
+type MemorialData struct {
+	AccountID             string  `json:"accountId"`
+	UID                   int64   `json:"uid"`
+	LifecycleState        string  `json:"lifecycleState"`
+	MemorializedAt        *string `json:"memorializedAt,omitempty"`
+	MemorialReason        string  `json:"memorialReason,omitempty"`
+	MemorialCommentPolicy string  `json:"memorialCommentPolicy,omitempty"`
 }
 
 type RestrictionData struct {

@@ -1,6 +1,6 @@
 # 标准运行配置字典
 
-[← 上一篇：五大业务域 21 叶全景目录](domain-catalog.md) · [文档中心](../README.md)
+[← 上一篇：五大业务域 34 叶全景目录](domain-catalog.md) · [文档中心](../README.md)
 
 所有运行配置均由消费该配置的扩展叶在自身 `extension.json` 中显式声明，由 [`system/config`](../../extensions/system/config/extension.go) 在图预检通过后按选集切片提供只读视图。进程环境变量优先于工作目录中的 `.env`，本地开发模板见 [`backend/.env.example`](../../.env.example)。
 
@@ -14,8 +14,9 @@
 # 在 backend/ 下查看完整在线服务 serverfull 的全部配置键、所属单元与读取函数
 .\tools\go.ps1 run ./tools/extcatalog config -profile serverfull
 
-# 查看离线维护命令 datamaintain 或视频索引守护进程 videoindexworker 的配置键
+# 查看离线维护、媒体转码工作器或视频索引守护进程的配置键
 .\tools\go.ps1 run ./tools/extcatalog config -profile datamaintain
+.\tools\go.ps1 run ./tools/extcatalog config -profile mediaworker
 .\tools\go.ps1 run ./tools/extcatalog config -profile videoindexworker
 ```
 
@@ -69,24 +70,32 @@
 | `TELEMETRY_TRACE_ENDPOINT`、`TELEMETRY_TRACE_SAMPLE_RATIO` | 空、`0.1` | Zipkin v2 追踪接收端点 URL 与本地根采样比例。 |
 | `TELEMETRY_TRUSTED_PEERS`、`TELEMETRY_TRACE_ORIGINS` | 空 | 允许承接上游 `traceparent` 的可信对端 CIDR 与允许透传追踪头的出站目标 Origin 白名单。 |
 
-### 5. 六路外部集成与通道熔断策略（`integrations/*` · `system/dependency`）
+### 5. 十一路外部集成与通道熔断策略（`integrations/*` · `system/dependency`）
 
 | 配置键 | 所属集成 | 用途与边界说明 |
 |---|---|---|
 | `IMAGE_UPLOAD_ENDPOINT`、`IMAGE_UPLOAD_BEARER_TOKEN` | `imageupload` | 图片直传创建端点与 Bearer 凭据（签发 URL 默认有效期 660 秒）。 |
 | `VIDEO_UPLOAD_ENDPOINT`、`VIDEO_UPLOAD_BEARER_TOKEN` | `videoupload` | 视频 TUS 可续传会话创建端点与 Bearer 凭据。 |
+| `OBJECT_STORAGE_DRIVER`、`OBJECT_STORAGE_ENDPOINT`、`OBJECT_STORAGE_REGION`、`OBJECT_STORAGE_BUCKET`、`OBJECT_STORAGE_ACCESS_KEY_ID`、`OBJECT_STORAGE_SECRET_ACCESS_KEY`、`OBJECT_STORAGE_PATH_STYLE`、`OBJECT_STORAGE_PUBLIC_BASE_URL`、`OBJECT_STORAGE_LOCAL_ROOT`、`OBJECT_STORAGE_SIGNING_SECRET` | `objectstorage` | 统一对象存储驱动（`local` / `s3` / `disabled`）；`s3` 兼容 AWS S3、Cloudflare R2 与 MinIO，`local` 使用本机私有目录与 HMAC 签名令牌经 `library/mediaedge` 流式读写。 |
+| `MEDIAPROC_FFMPEG_BIN`、`MEDIAPROC_FFPROBE_BIN`、`MEDIAPROC_MAX_PIXELS`、`MEDIAPROC_THREADS` | `mediaproc` | 仅 `media-worker` 读取：本地 `ffmpeg`/`ffprobe` 可执行路径、防解压炸弹像素上限与转码线程数。 |
+| `ASR_DRIVER`、`ASR_CLI_BIN`、`ASR_CLI_MODEL_PATH`、`ASR_HTTP_ENDPOINT`、`ASR_HTTP_API_KEY`、`ASR_MODEL` | `speechasr` | 仅 `media-worker` 读取：语音识别驱动（`disabled` / `cli` / `http`）与本地模型或 HTTP 转写端点配置。 |
+| `GEOIP_MMDB_PATH` | `geoip` | 离线 MMDB IP 属地数据库路径；留空时优雅降级为空查询。 |
+| `REALNAME_PROVIDER_MODE`、`REALNAME_PROVIDER_ENDPOINT`、`REALNAME_PROVIDER_API_KEY` | `realname` | 实名核验模式（`disabled` / `sandbox` / `http`）及上游接口端点与凭据。 |
 | `VIDEO_SEARCH_ENDPOINTS`、`VIDEO_SEARCH_TARGET` | `videosearch` | 逗号分隔的 HTTPS 搜索节点列表及目标索引/别名（省略 `TARGET` 时自动按模式发现唯一视频索引）。 |
 | `VIDEO_SEARCH_READ_USER`、`VIDEO_SEARCH_READ_PASSWORD`、`VIDEO_SEARCH_WRITE_USER`、`VIDEO_SEARCH_WRITE_PASSWORD` | `videosearch` | 生产推荐的读写分权凭据对（单身份部署可使用 `VIDEO_SEARCH_SHARED_USER` / `VIDEO_SEARCH_SHARED_PASSWORD`）。 |
 | `MAIL_DELIVERY_HOST`、`MAIL_DELIVERY_PORT`、`MAIL_DELIVERY_USER`、`MAIL_DELIVERY_PASSWORD`、`MAIL_FROM_ADDRESS` | `maildelivery` | STARTTLS 邮件服务器连接参数与信封发件地址（`MAIL_FROM_ADDRESS` 可独立于登录账号）。 |
 | `SECRET_LOCATION`、`SECRET_ACCESS_ID`、`SECRET_ACCESS_KEY`、`SECRET_RESOURCE_BINDINGS` | `secretreader` | 外部密钥管理服务区域/端点、访问凭据，以及逻辑资源到物理密钥的显式 JSON 白名单（如 `{"console.staging-backend":"physical-id"}`，未绑定资源一律拒绝）。 |
 | `UPDATE_DEFAULT_FEED_URL`、`UPDATE_TRUSTED_PUBLIC_KEYS`、`UPDATE_ALLOWED_PRIVATE_CIDRS`、`UPDATE_ALLOW_INSECURE_HTTP`、`UPDATE_MAX_BUNDLE_BYTES` | `releasefeed` | 可选默认更新源根 URL、逗号分隔的受信任 Ed25519 发布公钥（`<keyId>:<base64>`，只读固化禁经 HTTP 修改）、可选内网镜像放行 CIDR、开发纯 HTTP 开关与单归档包字节上限（默认 512 MiB）。 |
-| `IMAGE_SIGNING_DEPENDENCY_POLICY`、`VIDEO_UPLOAD_DEPENDENCY_POLICY`、`VIDEO_INDEX_DEPENDENCY_POLICY`、`EMAIL_DELIVERY_DEPENDENCY_POLICY`、`SECRET_READ_DEPENDENCY_POLICY`、`UPDATE_FEED_DEPENDENCY_POLICY` | `system/dependency` | 各出站通道独立的预算与熔断 JSON：`{ "timeout", "maxInFlight", "failures", "openFor" }`（启用半开熔断须同时指定 `failures` 与 `openFor`）。 |
+| `IMAGE_SIGNING_DEPENDENCY_POLICY`、`VIDEO_UPLOAD_DEPENDENCY_POLICY`、`OBJECT_STORAGE_DEPENDENCY_POLICY`、`REALNAME_PROVIDER_DEPENDENCY_POLICY`、`ASR_DEPENDENCY_POLICY`、`VIDEO_INDEX_DEPENDENCY_POLICY`、`EMAIL_DELIVERY_DEPENDENCY_POLICY`、`SECRET_READ_DEPENDENCY_POLICY`、`UPDATE_FEED_DEPENDENCY_POLICY` | `system/dependency` | 各出站通道独立的预算与熔断 JSON：`{ "timeout", "maxInFlight", "failures", "openFor" }`（启用半开熔断须同时指定 `failures` 与 `openFor`）。 |
 
-### 6. 热读缓存、互动边界、观看合并与后台运维进程参数
+### 6. 热读缓存、异步队列、合规与后台运维进程参数
 
 | 配置键 | 默认值 / 消费进程 | 用途与边界说明 |
 |---|---|---|
 | `HOTCACHE_ENABLED` | `true`（`server`） | `system/hotcache` 实例内有界 L1 缓存与单飞合并总开关；设为 `false` 可一键降级直读主源以便排障或回切。 |
+| `JOBS_GENERAL_WORKER_ENABLED`、`JOBS_GENERAL_CONCURRENCY`、`JOBS_GENERAL_POLL_INTERVAL` | `true`、`4`、`2s`（`server`） | 在线服务内置轻量异步队列工作器开关、并发数与轮询间隔。 |
+| `JOBS_MEDIA_CONCURRENCY`、`JOBS_MEDIA_POLL_INTERVAL` | `2`、`2s`（`media-worker`） | 独立媒体转码工作器的并发槽位与队列轮询间隔。 |
+| `COMPLIANCE_HASH_PEPPER` | 空（`server`） | 实名证件号加盐摘要密钥（HMAC-SHA256），未配置时仅允许非生产默认测试盐值。 |
 | `VIDEOS_VIEW_DEDUP_WINDOW` | `6h`（`server`） | `domains.videos.views` 登录与匿名视频播放量内存去重窗口（Go `time.Duration` 格式）；设 `0` 仅依赖默认有界窗口策略。 |
 | `RELATIONSHIPS_MAX_FOLLOWING` | `2000`（`server`） | 单账号最大关注数上限，保护关注动态流纯读扩散查询预算。 |
 | `FEEDGROUPS_MAX_MEMBERS` | `500`（`server`） | 单个动态关注分组允许包含的最大作者数上限。 |
@@ -99,4 +108,4 @@
 
 ---
 
-[← 上一篇：五大业务域 21 叶全景目录](domain-catalog.md) · [文档中心](../README.md)
+[← 上一篇：五大业务域 34 叶全景目录](domain-catalog.md) · [文档中心](../README.md)

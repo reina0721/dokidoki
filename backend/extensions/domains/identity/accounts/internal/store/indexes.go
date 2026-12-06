@@ -17,9 +17,15 @@ func Ensure(ctx context.Context, db *mongo.Database, indexes UniqueIndexes) erro
 	if err := indexes.EnsureUniqueFields(ctx, auths, "UUID", "uid", "email", "emailLowerCase"); err != nil {
 		return err
 	}
-	if _, err := auths.Indexes().CreateOne(ctx, mongo.IndexModel{
-		Keys:    bson.D{{Key: "restrictionState", Value: 1}, {Key: "restrictedAt", Value: -1}, {Key: "uid", Value: 1}},
-		Options: options.Index().SetName("account_restriction_state"),
+	if _, err := auths.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "restrictionState", Value: 1}, {Key: "restrictedAt", Value: -1}, {Key: "uid", Value: 1}},
+			Options: options.Index().SetName("account_restriction_state"),
+		},
+		{
+			Keys:    bson.D{{Key: "lifecycleState", Value: 1}, {Key: "scheduledDeletionAt", Value: 1}},
+			Options: options.Index().SetName("account_lifecycle_scheduled_deletion"),
+		},
 	}); err != nil {
 		return err
 	}
@@ -36,6 +42,26 @@ func Ensure(ctx context.Context, db *mongo.Database, indexes UniqueIndexes) erro
 			Keys:    bson.D{{Key: "expiresAtDate", Value: 1}},
 			Options: options.Index().SetName("session_expires_ttl").SetExpireAfterSeconds(0),
 		},
+	}); err != nil {
+		return err
+	}
+	quizBank := db.Collection("entrance-quiz-bank")
+	if err := indexes.EnsureUniqueFields(ctx, quizBank, "questionId"); err != nil {
+		return err
+	}
+	if _, err := quizBank.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "active", Value: 1}, {Key: "order", Value: 1}},
+		Options: options.Index().SetName("entrance_quiz_active_order"),
+	}); err != nil {
+		return err
+	}
+	quizPasses := db.Collection("entrance-quiz-passes")
+	if err := indexes.EnsureUniqueFields(ctx, quizPasses, "tokenHash"); err != nil {
+		return err
+	}
+	if _, err := quizPasses.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "expiresAtDate", Value: 1}},
+		Options: options.Index().SetName("entrance_quiz_pass_expires_ttl").SetExpireAfterSeconds(0),
 	}); err != nil {
 		return err
 	}

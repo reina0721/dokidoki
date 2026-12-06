@@ -23,7 +23,7 @@ func (*Account) ValidEmail(email string) bool {
 func (a *Account) FactorSession(_ context.Context, uuid, token string) (string, string, string, string, string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.read(uuid != "" && token != "" && a.UUID == uuid && a.Token == token)
+	return a.read(uuid != "" && a.UUID == uuid && (token == "" || a.Token == token))
 }
 func (a *Account) FactorByEmail(_ context.Context, lower string) (string, string, string, string, string, error) {
 	a.mu.Lock()

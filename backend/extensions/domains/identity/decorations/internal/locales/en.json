@@ -1,0 +1,18 @@
+{
+  "decorations.grant_not_found": "User does not hold the specified decoration item.",
+  "decorations.invalid_asset_key": "Decoration asset key is invalid.",
+  "decorations.invalid_color_hex": "Color hex value must use #RGB, #RRGGBB, or #RRGGBBAA format.",
+  "decorations.invalid_description": "Decoration description must be at most 500 characters.",
+  "decorations.invalid_expires_at": "Decoration expiry timestamp must be a valid future timestamp.",
+  "decorations.invalid_item_id": "Decoration item ID must be 1 to 64 ASCII letters, digits, underscores, or hyphens.",
+  "decorations.invalid_name": "Decoration name must be between 1 and 100 characters.",
+  "decorations.invalid_slot": "Decoration slot must be avatar_frame, space_bg, comment_bubble, nickname_color, fan_badge, or sticker.",
+  "decorations.invalid_uid": "User ID must be a positive integer.",
+  "decorations.item_expired": "Decoration item has expired and cannot be equipped.",
+  "decorations.item_not_found": "Decoration item was not found or is inactive.",
+  "decorations.not_owned": "You do not own the requested decoration item.",
+  "decorations.rate_limited": "Too many decoration requests. Please try again later.",
+  "decorations.service_unavailable": "Decorations service is temporarily unavailable.",
+  "decorations.slot_mismatch": "Decoration item cannot be equipped in that slot.",
+  "decorations.user_not_found": "Target user was not found."
+}

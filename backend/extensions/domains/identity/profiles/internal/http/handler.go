@@ -2,7 +2,10 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -14,10 +17,23 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/geoip"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/extlink"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/locales"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/profile"
+)
+
+const (
+	bannerMaxBytes        int64 = 10 << 20
+	maxOnboardingTags           = 20
+	maxOnboardingFollows        = 20
+	maxPinnedWorks              = 3
+	maxExternalLinks            = 10
+	jobKindNamespace            = "profiles"
+	jobKindVerifyExtLink        = jobKindNamespace + ".verify_extlink"
 )
 
 type AccountSummary = struct {
@@ -35,6 +51,18 @@ type AccountDirectory interface {
 	BatchByUIDs(ctx context.Context, uids []int64) (map[int64]AccountSummary, error)
 }
 
+type DirectUploadGrant = struct {
+	AssetKey  string
+	UploadURL string
+	Method    string
+	Headers   map[string]string
+	ExpiresAt int64
+}
+
+type PurposeUploadSigner interface {
+	SignDirectUpload(ctx context.Context, owner, purpose, contentType string, maxBytes int64) (DirectUploadGrant, error)
+}
+
 type Guard interface {
 	Optional(func(http.ResponseWriter, *http.Request, *access.Principal)) http.HandlerFunc
 	RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
@@ -43,14 +71,21 @@ type Guard interface {
 }
 
 type Handlers struct {
-	Store     api.Store
-	Names     api.Names
-	Accounts  AccountDirectory
-	Guard     Guard
-	Responder transport.Responder
-	Audit     audit.Recorder
-	Admission admission.Policy
-	Clock     clock.Source
+	Store         api.Store
+	Names         api.Names
+	Accounts      AccountDirectory
+	Guard         Guard
+	Responder     transport.Responder
+	Audit         audit.Recorder
+	Admission     admission.Policy
+	Clock         clock.Source
+	PurposeUpload PurposeUploadSigner
+	PeerExtractor geoip.PeerExtractor
+	GeoIP         geoip.Lookup
+	SafeHTTP      extlink.SafeFetcher
+	DNSResolver   extlink.TXTResolver
+	Jobs          jobs.Enqueuer
+	ServerRootURL string
 }
 
 func (h Handlers) Register(routes transport.Routes) error {
@@ -66,6 +101,21 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPatch, Path: "/api/v1/admin/users/{uid}/profile", Permission: "admin.users.write", Handle: h.Guard.RequirePermission("admin.users.write", h.adminPatchProfile)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/users/{uid}/profile/approve", Permission: "admin.users.write", Handle: h.Guard.RequirePermission("admin.users.write", h.adminApprove)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/users/{uid}/profile/clear", Permission: "admin.users.write", Handle: h.Guard.RequirePermission("admin.users.write", h.adminClear)},
+		{Method: http.MethodGet, Path: "/api/v1/onboarding/recommendations", Handle: h.Guard.Optional(h.getOnboardingRecommendations)},
+		{Method: http.MethodPut, Path: "/api/v1/me/onboarding", Handle: h.Guard.RequireActiveSession(h.completeOnboarding)},
+		{Method: http.MethodPost, Path: "/api/v1/me/banner/upload-sessions", Handle: h.Guard.RequireActiveSession(h.createBannerUploadSession)},
+		{Method: http.MethodPut, Path: "/api/v1/me/space/pinned-works", Handle: h.Guard.RequireActiveSession(h.putPinnedWorks)},
+		{Method: http.MethodGet, Path: "/api/v1/me/external-links", Handle: h.Guard.RequireSession(h.getMyExternalLinks)},
+		{Method: http.MethodPut, Path: "/api/v1/me/external-links", Handle: h.Guard.RequireActiveSession(h.putMyExternalLinks)},
+		{Method: http.MethodPost, Path: "/api/v1/me/external-links/{linkId}/verify", Handle: h.Guard.RequireActiveSession(h.verifyExternalLink)},
+		{Method: http.MethodPut, Path: "/api/v1/me/status", Handle: h.Guard.RequireActiveSession(h.putMyStatus)},
+		{Method: http.MethodDelete, Path: "/api/v1/me/status", Handle: h.Guard.RequireSession(h.deleteMyStatus)},
+		{Method: http.MethodPut, Path: "/api/v1/me/mood", Handle: h.Guard.RequireActiveSession(h.putMyMood)},
+		{Method: http.MethodDelete, Path: "/api/v1/me/mood", Handle: h.Guard.RequireSession(h.deleteMyMood)},
+		{Method: http.MethodPost, Path: "/api/v1/users/{uid}/visits", Handle: h.Guard.RequireSession(h.recordSpaceVisit)},
+		{Method: http.MethodGet, Path: "/api/v1/me/space/visitors", Handle: h.Guard.RequireSession(h.listMyVisitors)},
+		{Method: http.MethodDelete, Path: "/api/v1/me/space/visitors/{visitorUid}", Handle: h.Guard.RequireSession(h.deleteMyVisitor)},
+		{Method: http.MethodDelete, Path: "/api/v1/me/space/visitors", Handle: h.Guard.RequireSession(h.clearMyVisitors)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "profiles"
@@ -85,6 +135,26 @@ func (h Handlers) writeErr(w http.ResponseWriter, r *http.Request, status int, c
 func (h Handlers) writeRateLimited(w http.ResponseWriter, r *http.Request, retryAfter int) {
 	w.Header().Set("Cache-Control", "no-store")
 	transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "profiles.rate_limited", nil)
+}
+
+func (h Handlers) touchIPRegion(r *http.Request, accountID string) {
+	if h.PeerExtractor == nil || h.GeoIP == nil || accountID == "" {
+		return
+	}
+	addr, ok := h.PeerExtractor.ClientIP(r)
+	if !ok {
+		return
+	}
+	loc, found, err := h.GeoIP.LookupIP(r.Context(), addr, transport.AcceptedLocales(r.Context()))
+	if err != nil || !found {
+		return
+	}
+	region := loc.DisplayRegion()
+	if loc.CountryCode == "" && region == "" {
+		return
+	}
+	// Best-effort non-blocking projection; failure does not abort the caller's profile write.
+	_ = h.Store.TouchActiveRegion(r.Context(), accountID, loc.CountryCode, region, clock.Now(h.Clock).UnixMilli())
 }
 
 func (h Handlers) getMe(w http.ResponseWriter, r *http.Request, p access.Principal) {
@@ -127,6 +197,7 @@ func (h Handlers) patchMyProfile(w http.ResponseWriter, r *http.Request, p acces
 		h.writeErr(w, r, http.StatusServiceUnavailable, "profiles.service_unavailable")
 		return
 	}
+	h.touchIPRegion(r, p.AccountID)
 	h.Responder.OK(w, r, toProfileData(saved))
 }
 
@@ -178,6 +249,7 @@ func (h Handlers) getPublicProfile(w http.ResponseWriter, r *http.Request, viewe
 	prof, err := h.Store.GetPublicProfile(r.Context(), uid, viewerID)
 	switch {
 	case err == nil:
+		transport.ApplyIndexingHeaders(w.Header(), prof.DisallowSearchIndexing, prof.DisallowAICrawling)
 		h.Responder.OK(w, r, toProfileData(prof))
 	case errors.Is(err, api.ErrBlocked):
 		h.writeErr(w, r, http.StatusForbidden, "profiles.blocked")
@@ -215,6 +287,580 @@ func (h Handlers) checkUsername(w http.ResponseWriter, r *http.Request, viewer *
 		return
 	}
 	h.Responder.OK(w, r, UsernameAvailabilityData{Username: name, Available: avail})
+}
+
+func (h Handlers) getOnboardingRecommendations(w http.ResponseWriter, r *http.Request, viewer *access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	var viewerID string
+	if viewer != nil {
+		viewerID = viewer.AccountID
+	}
+	rec, err := h.Store.GetOnboardingRecommendations(r.Context(), viewerID)
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "profiles.service_unavailable")
+		return
+	}
+	creators := make([]RecommendedCreatorData, 0, len(rec.Creators))
+	for _, c := range rec.Creators {
+		row := RecommendedCreatorData{
+			AccountID: c.AccountID,
+			UID:       c.UID,
+			Username:  c.Username,
+			Nickname:  c.Nickname,
+			Avatar:    c.Avatar,
+			Signature: c.Signature,
+		}
+		if c.Badge != nil {
+			row.Badge = &BadgeData{
+				Tier:     c.Badge.Tier,
+				Title:    c.Badge.Title,
+				Category: c.Badge.Category,
+			}
+		}
+		creators = append(creators, row)
+	}
+	tags := make([]RecommendedTagData, 0, len(rec.InterestTags))
+	for _, t := range rec.InterestTags {
+		tags = append(tags, RecommendedTagData{
+			TagID:         t.TagID,
+			DefaultLocale: t.DefaultLocale,
+			DisplayName:   t.DisplayName,
+		})
+	}
+	interestIDs := rec.InterestTagIDs
+	if interestIDs == nil {
+		interestIDs = []int64{}
+	}
+	h.Responder.OK(w, r, OnboardingRecommendationsData{
+		OnboardingCompleted:   rec.OnboardingCompleted,
+		OnboardingCompletedAt: formatMillis(rec.OnboardingCompletedAt),
+		InterestTagIDs:        interestIDs,
+		InterestTags:          tags,
+		Creators:              creators,
+	})
+}
+
+func (h Handlers) completeOnboarding(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		h.writeRateLimited(w, r, retryAfter)
+		return
+	}
+	defer release()
+	var in CompleteOnboardingRequest
+	if !h.Responder.Decode(w, r, &in) {
+		return
+	}
+	if len(in.InterestTagIDs) > maxOnboardingTags || len(in.FollowUIDs) > maxOnboardingFollows {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_input")
+		return
+	}
+	tagIDs := make([]int64, 0, len(in.InterestTagIDs))
+	seenTags := make(map[int64]struct{}, len(in.InterestTagIDs))
+	for _, tid := range in.InterestTagIDs {
+		if tid <= 0 {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_input")
+			return
+		}
+		if _, dup := seenTags[tid]; dup {
+			continue
+		}
+		seenTags[tid] = struct{}{}
+		tagIDs = append(tagIDs, tid)
+	}
+	followUIDs := make([]int64, 0, len(in.FollowUIDs))
+	seenUIDs := make(map[int64]struct{}, len(in.FollowUIDs))
+	for _, uid := range in.FollowUIDs {
+		if uid <= 0 {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_uid")
+			return
+		}
+		if uid == p.UID {
+			continue
+		}
+		if _, dup := seenUIDs[uid]; dup {
+			continue
+		}
+		seenUIDs[uid] = struct{}{}
+		followUIDs = append(followUIDs, uid)
+	}
+	res, err := h.Store.CompleteOnboarding(r.Context(), p.AccountID, p.UID, tagIDs, followUIDs, clock.Now(h.Clock).UnixMilli())
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "profiles.service_unavailable")
+		return
+	}
+	h.Responder.OK(w, r, OnboardingResultData{
+		InterestTagIDs:        res.InterestTagIDs,
+		OnboardingCompleted:   res.OnboardingCompleted,
+		OnboardingCompletedAt: formatMillis(res.OnboardingCompletedAt),
+		FollowedCount:         res.FollowedCount,
+	})
+}
+
+func (h Handlers) createBannerUploadSession(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	if h.PurposeUpload == nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "profiles.banner_upload_unavailable")
+		return
+	}
+	release, originOK, allowed, retryAfter := admission.BeginSigningWithRetry(r.Context(), h.Admission, admission.VerifiedUUID(p.AccountID))
+	if !originOK {
+		h.writeErr(w, r, http.StatusForbidden, "profiles.origin_denied")
+		return
+	}
+	if !allowed {
+		h.writeRateLimited(w, r, retryAfter)
+		return
+	}
+	defer release()
+	grant, err := h.PurposeUpload.SignDirectUpload(r.Context(), p.AccountID, "profile-banner", "image/*", bannerMaxBytes)
+	if err != nil || grant.UploadURL == "" || grant.AssetKey == "" {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "profiles.banner_upload_unavailable")
+		return
+	}
+	expiresAt := formatMillis(grant.ExpiresAt)
+	if expiresAt == "" {
+		expiresAt = clock.Now(h.Clock).UTC().Add(660 * time.Second).Format(time.RFC3339)
+	}
+	h.Responder.Created(w, r, BannerUploadGrantData{
+		AssetKey:  grant.AssetKey,
+		UploadURL: grant.UploadURL,
+		Method:    grant.Method,
+		Headers:   grant.Headers,
+		ExpiresAt: expiresAt,
+	})
+}
+
+func (h Handlers) putPinnedWorks(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		h.writeRateLimited(w, r, retryAfter)
+		return
+	}
+	defer release()
+	var in UpdatePinnedWorksRequest
+	if !h.Responder.Decode(w, r, &in) {
+		return
+	}
+	if len(in.Works) > maxPinnedWorks {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_input")
+		return
+	}
+	refs := make([]api.FeaturedWorkRef, 0, len(in.Works))
+	seen := make(map[string]struct{}, len(in.Works))
+	for _, item := range in.Works {
+		kind := strings.TrimSpace(item.Kind)
+		targetID := strings.TrimSpace(item.TargetID)
+		if (kind != "video" && kind != "moment" && kind != "article") || targetID == "" || utf8.RuneCountInString(targetID) > 128 {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_input")
+			return
+		}
+		key := kind + ":" + targetID
+		if _, dup := seen[key]; dup {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_input")
+			return
+		}
+		seen[key] = struct{}{}
+		refs = append(refs, api.FeaturedWorkRef{Kind: kind, TargetID: targetID})
+	}
+	cards, err := h.Store.SetPinnedWorks(r.Context(), p.AccountID, p.UID, refs, clock.Now(h.Clock).UnixMilli())
+	switch {
+	case err == nil:
+		out := make([]FeaturedWorkData, 0, len(cards))
+		for _, c := range cards {
+			out = append(out, toFeaturedWorkData(c))
+		}
+		h.Responder.OK(w, r, out)
+	case errors.Is(err, api.ErrWorkNotFound):
+		h.writeErr(w, r, http.StatusNotFound, "profiles.work_not_found")
+	case errors.Is(err, api.ErrWorkNotOwned):
+		h.writeErr(w, r, http.StatusForbidden, "profiles.work_not_owned")
+	default:
+		h.writeErr(w, r, http.StatusServiceUnavailable, "profiles.service_unavailable")
+	}
+}
+
+func (h Handlers) getMyExternalLinks(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	links, err := h.Store.GetExternalLinks(r.Context(), p.AccountID)
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "profiles.service_unavailable")
+		return
+	}
+	out := make([]ExternalLinkOwnerData, 0, len(links))
+	for _, l := range links {
+		out = append(out, toExternalLinkOwnerData(l))
+	}
+	h.Responder.OK(w, r, out)
+}
+
+func (h Handlers) putMyExternalLinks(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		h.writeRateLimited(w, r, retryAfter)
+		return
+	}
+	defer release()
+	var in UpdateExternalLinksRequest
+	if !h.Responder.Decode(w, r, &in) {
+		return
+	}
+	if len(in.Links) > maxExternalLinks {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_input")
+		return
+	}
+	parsed := make([]api.ExternalLinkInput, 0, len(in.Links))
+	for _, item := range in.Links {
+		label := strings.TrimSpace(item.Label)
+		rawURL := strings.TrimSpace(item.URL)
+		method := strings.TrimSpace(item.VerifyMethod)
+		if label == "" || utf8.RuneCountInString(label) > 64 {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_input")
+			return
+		}
+		u, err := extlink.ValidateHTTPSURL(rawURL)
+		if err != nil {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_input")
+			return
+		}
+		if method != "" && method != extlink.MethodDNSTXT && method != extlink.MethodRelMe {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_input")
+			return
+		}
+		parsed = append(parsed, api.ExternalLinkInput{
+			LinkID:       strings.TrimSpace(item.LinkID),
+			Label:        label,
+			URL:          u.String(),
+			VerifyMethod: method,
+		})
+	}
+	saved, err := h.Store.PutExternalLinks(r.Context(), p.AccountID, p.UID, parsed, clock.Now(h.Clock).UnixMilli())
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "profiles.service_unavailable")
+		return
+	}
+	out := make([]ExternalLinkOwnerData, 0, len(saved))
+	for _, l := range saved {
+		out = append(out, toExternalLinkOwnerData(l))
+	}
+	h.Responder.OK(w, r, out)
+}
+
+func (h Handlers) verifyExternalLink(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	linkID := strings.TrimSpace(r.PathValue("linkId"))
+	if linkID == "" {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_input")
+		return
+	}
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		h.writeRateLimited(w, r, retryAfter)
+		return
+	}
+	defer release()
+
+	var req VerifyExternalLinkRequest
+	if r.Body != nil {
+		body, err := io.ReadAll(io.LimitReader(r.Body, 4096))
+		if err != nil {
+			h.writeErr(w, r, http.StatusBadRequest, "profiles.invalid_input")
+			return
+		}
+		if len(strings.TrimSpace(string(body))) > 0 {
+			dec := json.NewDecoder(strings.NewReader(string(body)))
+			dec.DisallowUnknownFields()
+			if err := dec.Decode(&req); err != nil {
+				h.writeErr(w, r, http.StatusBadRequest, "profiles.invalid_input")
+				return
+			}
+		}
+	}
+	method := strings.TrimSpace(req.VerifyMethod)
+	if method != "" && method != extlink.MethodDNSTXT && method != extlink.MethodRelMe {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_input")
+		return
+	}
+
+	now := clock.Now(h.Clock).UnixMilli()
+	link, err := h.Store.MarkExternalLinkPending(r.Context(), p.AccountID, linkID, method, now)
+	if errors.Is(err, api.ErrExternalLinkNotFound) {
+		h.writeErr(w, r, http.StatusNotFound, "profiles.external_link_not_found")
+		return
+	}
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "profiles.service_unavailable")
+		return
+	}
+	effectiveMethod := link.VerifyMethod
+	if effectiveMethod == "" {
+		effectiveMethod = extlink.MethodRelMe
+	}
+
+	if h.Jobs != nil {
+		payload, mErr := json.Marshal(struct {
+			AccountID string `json:"accountId"`
+			UID       int64  `json:"uid"`
+			LinkID    string `json:"linkId"`
+			Method    string `json:"method"`
+		}{
+			AccountID: p.AccountID,
+			UID:       p.UID,
+			LinkID:    linkID,
+			Method:    effectiveMethod,
+		})
+		if mErr != nil {
+			h.writeErr(w, r, http.StatusServiceUnavailable, "profiles.service_unavailable")
+			return
+		}
+		jobID, qErr := h.Jobs.Enqueue(r.Context(), jobs.Request{
+			Queue:       jobs.QueueGeneral,
+			Kind:        jobKindVerifyExtLink,
+			DedupeKey:   "extlink:" + p.AccountID + ":" + linkID,
+			Payload:     payload,
+			MaxAttempts: 3,
+		})
+		if qErr != nil && !errors.Is(qErr, jobs.ErrDuplicateJob) {
+			h.writeErr(w, r, http.StatusServiceUnavailable, "profiles.service_unavailable")
+			return
+		}
+		h.Responder.OK(w, r, VerifyExternalLinkResponse{
+			Link:   toExternalLinkOwnerData(link),
+			Queued: true,
+			JobID:  jobID,
+		})
+		return
+	}
+
+	// Execute inline when durable background job enqueuer is not wired.
+	username := ""
+	if prof, _, gErr := h.Store.GetMe(r.Context(), p.AccountID); gErr == nil {
+		username = prof.Username
+	}
+	verifier := extlink.Verifier{
+		Resolver:      h.DNSResolver,
+		HTTPClient:    h.SafeHTTP,
+		ServerRootURL: h.ServerRootURL,
+	}
+	ok, vErr := verifier.Verify(r.Context(), effectiveMethod, link.URL, link.VerifyToken, p.UID, username)
+	status := extlink.StatusFailed
+	if vErr == nil && ok {
+		status = extlink.StatusVerified
+	}
+	updated, uErr := h.Store.UpdateExternalLinkVerification(r.Context(), p.AccountID, linkID, effectiveMethod, status, clock.Now(h.Clock).UnixMilli())
+	if uErr != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "profiles.service_unavailable")
+		return
+	}
+	h.Responder.OK(w, r, VerifyExternalLinkResponse{
+		Link:   toExternalLinkOwnerData(updated),
+		Queued: false,
+	})
+}
+
+func (h Handlers) putMyStatus(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		h.writeRateLimited(w, r, retryAfter)
+		return
+	}
+	defer release()
+	var in UpdateStatusRequest
+	if !h.Responder.Decode(w, r, &in) {
+		return
+	}
+	code := strings.TrimSpace(in.Code)
+	label := strings.TrimSpace(in.Label)
+	emoji := strings.TrimSpace(in.Emoji)
+	switch code {
+	case "online", "away", "busy", "invisible", "custom":
+	default:
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_input")
+		return
+	}
+	if utf8.RuneCountInString(label) > 40 || utf8.RuneCountInString(emoji) > 16 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_input")
+		return
+	}
+	saved, err := h.Store.SetOnlineStatus(r.Context(), p.AccountID, p.UID, api.OnlineStatus{
+		Code:  code,
+		Label: label,
+		Emoji: emoji,
+	}, clock.Now(h.Clock).UnixMilli())
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "profiles.service_unavailable")
+		return
+	}
+	h.touchIPRegion(r, p.AccountID)
+	h.Responder.OK(w, r, OnlineStatusData{Code: saved.Code, Label: saved.Label, Emoji: saved.Emoji})
+}
+
+func (h Handlers) deleteMyStatus(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		h.writeRateLimited(w, r, retryAfter)
+		return
+	}
+	defer release()
+	if err := h.Store.ClearOnlineStatus(r.Context(), p.AccountID, p.UID, clock.Now(h.Clock).UnixMilli()); err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "profiles.service_unavailable")
+		return
+	}
+	h.Responder.NoContent(w, r)
+}
+
+func (h Handlers) putMyMood(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		h.writeRateLimited(w, r, retryAfter)
+		return
+	}
+	defer release()
+	var in UpdateMoodRequest
+	if !h.Responder.Decode(w, r, &in) {
+		return
+	}
+	text := strings.TrimSpace(in.Text)
+	emoji := strings.TrimSpace(in.Emoji)
+	if text == "" || utf8.RuneCountInString(text) > 100 || utf8.RuneCountInString(emoji) > 16 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_input")
+		return
+	}
+	ttlHours := in.TTLHours
+	if ttlHours == 0 {
+		ttlHours = 24
+	}
+	if ttlHours < 1 || ttlHours > 168 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_input")
+		return
+	}
+	nowTime := clock.Now(h.Clock)
+	expiresAt := nowTime.Add(time.Duration(ttlHours) * time.Hour).UnixMilli()
+	saved, err := h.Store.SetMood(r.Context(), p.AccountID, p.UID, api.Mood{
+		Text:      text,
+		Emoji:     emoji,
+		ExpiresAt: expiresAt,
+	}, nowTime.UnixMilli())
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "profiles.service_unavailable")
+		return
+	}
+	h.touchIPRegion(r, p.AccountID)
+	h.Responder.OK(w, r, MoodData{Text: saved.Text, Emoji: saved.Emoji, ExpiresAt: formatMillis(saved.ExpiresAt)})
+}
+
+func (h Handlers) deleteMyMood(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		h.writeRateLimited(w, r, retryAfter)
+		return
+	}
+	defer release()
+	if err := h.Store.ClearMood(r.Context(), p.AccountID, p.UID, clock.Now(h.Clock).UnixMilli()); err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "profiles.service_unavailable")
+		return
+	}
+	h.Responder.NoContent(w, r)
+}
+
+func (h Handlers) recordSpaceVisit(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	uid, err := strconv.ParseInt(r.PathValue("uid"), 10, 64)
+	if err != nil || uid <= 0 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_uid")
+		return
+	}
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Interaction, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		h.writeRateLimited(w, r, retryAfter)
+		return
+	}
+	defer release()
+	err = h.Store.RecordVisit(r.Context(), uid, p.AccountID, p.UID, clock.Now(h.Clock).UnixMilli())
+	switch {
+	case err == nil:
+		h.Responder.NoContent(w, r)
+	case errors.Is(err, api.ErrBlocked):
+		h.writeErr(w, r, http.StatusForbidden, "profiles.blocked")
+	case errors.Is(err, api.ErrNotFound):
+		h.writeErr(w, r, http.StatusNotFound, "profiles.not_found")
+	default:
+		h.writeErr(w, r, http.StatusServiceUnavailable, "profiles.service_unavailable")
+	}
+}
+
+func (h Handlers) listMyVisitors(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	pg, errs := transport.ParseOffsetPage(r.URL.Query(), 20, 100, nil, "", "")
+	if len(errs) > 0 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_pagination", errs...)
+		return
+	}
+	rows, total, invisible, err := h.Store.ListMyVisitors(r.Context(), p.AccountID, pg.Page, pg.PageSize)
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "profiles.service_unavailable")
+		return
+	}
+	items := make([]VisitorData, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, VisitorData{
+			AccountID: row.AccountID,
+			UID:       row.UID,
+			Username:  row.Username,
+			Nickname:  row.Nickname,
+			Avatar:    row.Avatar,
+			Signature: row.Signature,
+			VisitedAt: formatMillis(row.VisitedAt),
+		})
+	}
+	h.Responder.OK(w, r, VisitorsListData{
+		Items:          items,
+		InvisibleVisit: invisible,
+	}, &transport.Meta{Page: &transport.PageMeta{
+		Page: pg.Page, PageSize: pg.PageSize, Total: total, HasMore: int64(pg.Page*pg.PageSize) < total,
+	}})
+}
+
+func (h Handlers) deleteMyVisitor(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	visitorUID, err := strconv.ParseInt(r.PathValue("visitorUid"), 10, 64)
+	if err != nil || visitorUID <= 0 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_uid")
+		return
+	}
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		h.writeRateLimited(w, r, retryAfter)
+		return
+	}
+	defer release()
+	if err := h.Store.DeleteMyVisitor(r.Context(), p.AccountID, visitorUID); err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "profiles.service_unavailable")
+		return
+	}
+	h.Responder.NoContent(w, r)
+}
+
+func (h Handlers) clearMyVisitors(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		h.writeRateLimited(w, r, retryAfter)
+		return
+	}
+	defer release()
+	if err := h.Store.ClearMyVisitors(r.Context(), p.AccountID); err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "profiles.service_unavailable")
+		return
+	}
+	h.Responder.NoContent(w, r)
 }
 
 func (h Handlers) adminListUsers(blockedOnly bool) func(http.ResponseWriter, *http.Request, access.Principal) {
@@ -353,6 +999,15 @@ func (h Handlers) adminClear(w http.ResponseWriter, r *http.Request, p access.Pr
 	h.Responder.OK(w, r, map[string]any{"uid": uid, "cleared": true})
 }
 
+func validBannerCrop(c BannerCropData) bool {
+	if math.IsNaN(c.FocusX) || math.IsInf(c.FocusX, 0) ||
+		math.IsNaN(c.FocusY) || math.IsInf(c.FocusY, 0) ||
+		math.IsNaN(c.Zoom) || math.IsInf(c.Zoom, 0) {
+		return false
+	}
+	return c.FocusX >= 0 && c.FocusX <= 1 && c.FocusY >= 0 && c.FocusY <= 1 && c.Zoom >= 1 && c.Zoom <= 4
+}
+
 func buildProfilePatch(in UpdateProfileRequest, editorID string, now int64, markPending bool) (api.ProfilePatch, string) {
 	patch := api.ProfilePatch{EditorID: editorID, EditedAt: now}
 	if markPending {
@@ -399,6 +1054,21 @@ func buildProfilePatch(in UpdateProfileRequest, editorID string, now int64, mark
 		}
 		patch.BannerImage = &v
 	}
+	if in.BannerCrop.Set {
+		if in.BannerCrop.Null {
+			patch.ClearBannerCrop = true
+		} else {
+			if !validBannerCrop(in.BannerCrop.Value) {
+				return patch, "profiles.invalid_input"
+			}
+			crop := api.BannerCrop{
+				FocusX: in.BannerCrop.Value.FocusX,
+				FocusY: in.BannerCrop.Value.FocusY,
+				Zoom:   in.BannerCrop.Value.Zoom,
+			}
+			patch.BannerCrop = &crop
+		}
+	}
 	if in.Signature.Set {
 		v := ""
 		if !in.Signature.Null {
@@ -432,6 +1102,10 @@ func buildProfilePatch(in UpdateProfileRequest, editorID string, now int64, mark
 		patch.Birthday = &v
 	}
 	return patch, ""
+}
+
+func validVisibilityValue(v string) bool {
+	return v == "" || v == "public" || v == "followers" || v == "private"
 }
 
 func buildSettingsFields(in UpdateSettingsRequest) (map[string]any, string) {
@@ -494,24 +1168,89 @@ func buildSettingsFields(in UpdateSettingsRequest) (map[string]any, string) {
 	setBool(in.SharpAppearanceMode, "sharpAppearanceMode")
 	setBool(in.FlatAppearanceMode, "flatAppearanceMode")
 	setBool(in.ShowCSSDoodle, "showCssDoodle")
+
 	if in.Privacy.Set {
 		if in.Privacy.Null {
 			return nil, "profiles.invalid_input"
 		}
 		priv := in.Privacy.Value
-		for _, v := range []string{priv.Favorites, priv.Following, priv.Followers, priv.History, priv.LinkedAccounts, priv.Website} {
-			if v != "" && v != "public" && v != "followers" && v != "private" {
+		setVis := func(opt transport.Optional[string], field string) bool {
+			if !opt.Set {
+				return true
+			}
+			if opt.Null {
+				return false
+			}
+			v := strings.TrimSpace(opt.Value)
+			if !validVisibilityValue(v) {
+				return false
+			}
+			fields["privacy."+field] = v
+			return true
+		}
+		if !setVis(priv.Favorites, "favorites") ||
+			!setVis(priv.Following, "following") ||
+			!setVis(priv.Followers, "followers") ||
+			!setVis(priv.Likes, "likes") ||
+			!setVis(priv.Coins, "coins") ||
+			!setVis(priv.History, "history") ||
+			!setVis(priv.LinkedAccounts, "linkedAccounts") ||
+			!setVis(priv.Website, "website") ||
+			!setVis(priv.ShowRecentVisitors, "showRecentVisitors") {
+			return nil, "profiles.invalid_input"
+		}
+		if priv.TimelineRange.Set {
+			if priv.TimelineRange.Null {
 				return nil, "profiles.invalid_input"
 			}
+			v := strings.TrimSpace(priv.TimelineRange.Value)
+			if v != "all" && v != "6m" && v != "3d" {
+				return nil, "profiles.invalid_input"
+			}
+			fields["privacy.timelineRange"] = v
 		}
-		fields["privacy"] = api.PrivacySettings{
-			Favorites:      priv.Favorites,
-			Following:      priv.Following,
-			Followers:      priv.Followers,
-			History:        priv.History,
-			LinkedAccounts: priv.LinkedAccounts,
-			Website:        priv.Website,
+		setInteractionPolicy := func(opt transport.Optional[string], field string) bool {
+			if !opt.Set {
+				return true
+			}
+			if opt.Null {
+				return false
+			}
+			v := strings.TrimSpace(opt.Value)
+			if v != "everyone" && v != "followers" && v != "mutual" && v != "none" {
+				return false
+			}
+			fields["privacy."+field] = v
+			return true
 		}
+		if !setInteractionPolicy(priv.AllowDirectMessage, "allowDirectMessage") ||
+			!setInteractionPolicy(priv.AllowMention, "allowMention") {
+			return nil, "profiles.invalid_input"
+		}
+		if priv.DefaultOriginalImageDownload.Set {
+			if priv.DefaultOriginalImageDownload.Null {
+				return nil, "profiles.invalid_input"
+			}
+			v := strings.TrimSpace(priv.DefaultOriginalImageDownload.Value)
+			if v != "allow" && v != "followers" && v != "deny" {
+				return nil, "profiles.invalid_input"
+			}
+			fields["privacy.defaultOriginalImageDownload"] = v
+		}
+		setBool(priv.DefaultWatermarkEnabled, "privacy.defaultWatermarkEnabled")
+		if priv.WatermarkText.Set {
+			v := ""
+			if !priv.WatermarkText.Null {
+				v = strings.TrimSpace(priv.WatermarkText.Value)
+				if utf8.RuneCountInString(v) > 64 {
+					return nil, "profiles.invalid_input"
+				}
+			}
+			fields["privacy.watermarkText"] = v
+		}
+		setBool(priv.DisallowSearchIndexing, "privacy.disallowSearchIndexing")
+		setBool(priv.DisallowAICrawling, "privacy.disallowAICrawling")
+		setBool(priv.InvisibleVisit, "privacy.invisibleVisit")
 	}
 	return fields, ""
 }

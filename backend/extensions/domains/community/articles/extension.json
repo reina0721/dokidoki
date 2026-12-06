@@ -1,0 +1,346 @@
+{
+  "format": 2,
+  "id": "domains.articles",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.articles.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "articles"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.articles.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
+        },
+        {
+          "name": "assets.references",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.References"
+        }
+      ],
+      "provides": [
+        {
+          "name": "articles.store",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.articles.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "articles.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "profiles.cards",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "profiles.interaction-privacy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Privacy"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Following"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Blocking"
+        },
+        {
+          "name": "assets.purpose-upload",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.PurposeUpload"
+        },
+        {
+          "name": "content.embed-lookup",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.EmbedLookup"
+        },
+        {
+          "name": "webpolicy.client-peer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.PeerExtractor"
+        },
+        {
+          "name": "geoip.lookup",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.GeoIP"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "GET /api/v1/articles",
+            "POST /api/v1/articles",
+            "GET /api/v1/me/articles",
+            "POST /api/v1/articles/image-upload-sessions",
+            "GET /api/v1/articles/{articleId}",
+            "PATCH /api/v1/articles/{articleId}",
+            "DELETE /api/v1/articles/{articleId}",
+            "GET /api/v1/articles/{articleId}/revisions",
+            "GET /api/v1/articles/{articleId}/revisions/{revision}",
+            "GET /api/v1/articles/{articleId}/revisions/{fromRev}/diff/{toRev}",
+            "POST /api/v1/articles/{articleId}/errata",
+            "GET /api/v1/articles/{articleId}/errata",
+            "POST /api/v1/articles/{articleId}/errata/{errataId}/accept",
+            "POST /api/v1/articles/{articleId}/errata/{errataId}/reject",
+            "POST /api/v1/anthologies",
+            "GET /api/v1/anthologies",
+            "GET /api/v1/anthologies/{anthologyId}",
+            "PATCH /api/v1/anthologies/{anthologyId}",
+            "DELETE /api/v1/anthologies/{anthologyId}",
+            "PUT /api/v1/anthologies/{anthologyId}/articles",
+            "PUT /api/v1/anthologies/{anthologyId}/subscription",
+            "DELETE /api/v1/anthologies/{anthologyId}/subscription",
+            "GET /api/v1/me/anthology-subscriptions",
+            "GET /api/v1/users/{uid}/anthologies",
+            "GET /api/v1/admin/articles/pending",
+            "POST /api/v1/admin/articles/{articleId}/approve",
+            "POST /api/v1/admin/articles/{articleId}/reject",
+            "DELETE /api/v1/admin/articles/{articleId}"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.articles.space",
+      "register": "RegisterSpace",
+      "requires": [
+        {
+          "name": "articles.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Following"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "space.works",
+          "major": 1,
+          "ids": [
+            "article"
+          ],
+          "to": "in.Space"
+        },
+        {
+          "slot": "content.embed-resolvers",
+          "major": 1,
+          "ids": [
+            "article"
+          ],
+          "to": "in.Embeds"
+        }
+      ]
+    },
+    {
+      "id": "domains.articles.comment-target",
+      "register": "RegisterCommentTarget",
+      "requires": [
+        {
+          "name": "articles.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Following"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Blocking"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "comments.targets",
+          "major": 1,
+          "ids": [
+            "article"
+          ],
+          "to": "in.Targets"
+        }
+      ]
+    },
+    {
+      "id": "domains.articles.assets",
+      "register": "RegisterAssets",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "assets.uses",
+          "major": 1,
+          "ids": [
+            "articles"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    },
+    {
+      "id": "domains.articles.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "articles.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "articles"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.articles.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "name": "articles.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "articles"
+          ],
+          "to": "in.Hooks"
+        }
+      ]
+    }
+  ]
+}

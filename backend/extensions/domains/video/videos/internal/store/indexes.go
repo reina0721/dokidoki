@@ -13,9 +13,9 @@ type Indexes interface {
 	EnsureUniqueFields(context.Context, *mongo.Collection, ...string) error
 }
 
-// EnsureIndexes installs unique videoUuid indexes and a Mongo partial unique index on
-// positive videoId ({videoId: {$gt: 0}}) so draft videos bind only UUIDv7 videoUuid
-// without colliding before publication approval (Decision D4).
+// EnsureIndexes installs unique videoUuid indexes, a Mongo partial unique index on
+// positive videoId ({videoId: {$gt: 0}}), read indexes for feeds/scheduling/stories/collaborators,
+// and the unique (videoUuid, partId) index on video-heatmaps.
 func EnsureIndexes(ctx context.Context, db *mongo.Database, indexes Indexes) error {
 	var highest int64
 	for _, name := range []string{"videos", "removed-videos"} {
@@ -48,6 +48,13 @@ func EnsureIndexes(ctx context.Context, db *mongo.Database, indexes Indexes) err
 	if err != nil {
 		return err
 	}
+	// Unique (videoUuid, partId) index for audience replay/seek heatmaps.
+	if _, err := db.Collection("video-heatmaps").Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "videoUuid", Value: 1}, {Key: "partId", Value: 1}},
+		Options: options.Index().SetName("videoUuid_partId_unique").SetUnique(true),
+	}); err != nil {
+		return err
+	}
 	if readIndexes, ok := indexes.(interface {
 		EnsureReadIndex(context.Context, *mongo.Collection, ...string) error
 	}); ok {
@@ -58,6 +65,12 @@ func EnsureIndexes(ctx context.Context, db *mongo.Database, indexes Indexes) err
 			{"pendingReview", "watchedCount", "videoId"},
 			{"pendingReview", "editDateTime", "videoUuid"},
 			{"pendingReview", "tagIds", "uploadDate"},
+			{"status", "scheduledPublishAt"},
+			{"format", "expiresAt"},
+			{"format", "status", "visibility", "uploadDate", "videoId"},
+			{"acceptedParticipantUids", "status", "uploadDate", "videoId"},
+			{"acceptedParticipantAccountIds", "status", "uploadDate", "videoId"},
+			{"collaborators.accountId", "editDateTime"},
 		} {
 			if err := readIndexes.EnsureReadIndex(ctx, videosCol, fields...); err != nil {
 				return err

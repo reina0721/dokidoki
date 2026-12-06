@@ -1,0 +1,236 @@
+package moments
+
+import (
+	"context"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/api"
+	persistence "github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/internal/store"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/internal/visibility"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+)
+
+type SpaceInputs struct {
+	Store      api.Store
+	Following  Following
+	Mutual     Mutual
+	FeedGroups FeedGroups
+	Blocking   BlockRelations
+	Works      content.SpaceSink
+	Embeds     content.EmbedSink
+}
+
+func firstCoverURL(media []api.MediaItem) string {
+	for _, m := range media {
+		if m.ImageKey != "" {
+			return m.ImageKey
+		}
+	}
+	return ""
+}
+
+func summarySnippet(body string, maxRunes int) string {
+	if maxRunes <= 0 || utf8.RuneCountInString(body) <= maxRunes {
+		return body
+	}
+	var b strings.Builder
+	n := 0
+	for _, r := range body {
+		if n >= maxRunes {
+			break
+		}
+		b.WriteRune(r)
+		n++
+	}
+	return b.String()
+}
+
+// RegisterSpace contributes space.works@1 (Kind: "moment") and content.embed-resolvers@1 (Kind: "moment")
+// from a thin unit depending solely on moments.store@1 and optional relationship/blocking ports.
+func RegisterSpace(in SpaceInputs) error {
+	chk := visibility.Checker{
+		Following:  in.Following,
+		Mutual:     in.Mutual,
+		FeedGroups: in.FeedGroups,
+		Blocking:   in.Blocking,
+	}
+	if err := in.Works.AddSpaceProvider(content.SpaceProvider{
+		Kind:       "moment",
+		ListWorks:  in.Store.ListSpaceWorks,
+		CountWorks: in.Store.CountSpaceWorks,
+		ResolveWorks: func(ctx context.Context, viewerAccountID string, ids []string) (map[string]content.WorkSummary, error) {
+			byID, err := in.Store.BatchGetByIDs(ctx, ids)
+			if err != nil {
+				return nil, err
+			}
+			out := make(map[string]content.WorkSummary, len(byID))
+			for _, id := range ids {
+				m, ok := byID[id]
+				if !ok || m.Status != api.StatusPublished {
+					continue
+				}
+				allowed, _, visErr := chk.CanView(ctx, viewerAccountID, m, false)
+				if visErr != nil {
+					return nil, visErr
+				}
+				if !allowed {
+					continue
+				}
+				out[id] = content.WorkSummary{
+					Kind:            "moment",
+					ID:              m.MomentID,
+					Title:           m.Title,
+					Summary:         summarySnippet(m.Body, 200),
+					CoverURL:        firstCoverURL(m.Media),
+					AuthorAccountID: m.AuthorAccountID,
+					AuthorUID:       m.AuthorUID,
+					Visibility:      m.Visibility,
+					AgeRating:       m.AgeRating,
+					YouthApproved:   m.YouthPoolApproved,
+					Popularity:      m.LikeCount + m.RepostCount + m.CommentCount,
+					CreatedAt:       m.CreatedAt,
+					UpdatedAt:       m.UpdatedAt,
+				}
+			}
+			return out, nil
+		},
+	}); err != nil {
+		return err
+	}
+	return in.Embeds.AddEmbedResolver(content.EmbedResolver{
+		Kind: "moment",
+		BatchResolve: func(ctx context.Context, viewerAccountID string, ids []string) (map[string]content.EmbedCard, error) {
+			byID, err := in.Store.BatchGetByIDs(ctx, ids)
+			if err != nil {
+				return nil, err
+			}
+			out := make(map[string]content.EmbedCard, len(ids))
+			for _, id := range ids {
+				m, ok := byID[id]
+				if !ok || m.Status != api.StatusPublished {
+					out[id] = content.EmbedCard{
+						Kind:      "moment",
+						ID:        id,
+						Available: false,
+						Reason:    "unavailable",
+					}
+					continue
+				}
+				allowed, _, visErr := chk.CanView(ctx, viewerAccountID, m, false)
+				if visErr != nil {
+					return nil, visErr
+				}
+				if !allowed {
+					out[id] = content.EmbedCard{
+						Kind:      "moment",
+						ID:        id,
+						Available: false,
+						Reason:    "unavailable",
+					}
+					continue
+				}
+				out[id] = content.EmbedCard{
+					Kind:      "moment",
+					ID:        m.MomentID,
+					Title:     m.Title,
+					Summary:   summarySnippet(m.Body, 200),
+					CoverURL:  firstCoverURL(m.Media),
+					AuthorUID: m.AuthorUID,
+					Available: true,
+				}
+			}
+			return out, nil
+		},
+	})
+}
+
+type CommentTargetInputs struct {
+	Store      api.Store
+	Following  Following
+	Mutual     Mutual
+	FeedGroups FeedGroups
+	Blocking   BlockRelations
+	Targets    content.TargetSink
+}
+
+// RegisterCommentTarget contributes comments.targets@1 (TargetType: "moment").
+func RegisterCommentTarget(in CommentTargetInputs) error {
+	chk := visibility.Checker{
+		Following:  in.Following,
+		Mutual:     in.Mutual,
+		FeedGroups: in.FeedGroups,
+		Blocking:   in.Blocking,
+	}
+	return in.Targets.AddTargetResolver(content.TargetResolver{
+		TargetType: "moment",
+		Resolve: func(ctx context.Context, ref, viewerAccountID, _ string) (content.ResolvedTarget, bool, error) {
+			m, found, err := in.Store.GetByID(ctx, strings.TrimSpace(ref))
+			if err != nil || !found {
+				return content.ResolvedTarget{}, false, err
+			}
+			allowed, reason, err := chk.CanView(ctx, viewerAccountID, m, false)
+			if err != nil {
+				return content.ResolvedTarget{}, false, err
+			}
+			mode := m.CommentPolicy.Mode
+			if mode == "" {
+				mode = api.CommentPolicyOpen
+			}
+			return content.ResolvedTarget{
+				TargetType:     "moment",
+				TargetID:       m.MomentID,
+				OwnerAccountID: m.AuthorAccountID,
+				OwnerUID:       m.AuthorUID,
+				Accessible:     allowed,
+				DenyingReason:  reason,
+				Policy: content.CommentPolicy{
+					Mode:          mode,
+					MinFollowDays: m.CommentPolicy.MinFollowDays,
+				},
+			}, true, nil
+		},
+	})
+}
+
+type AssetUseInputs struct {
+	Database dbconn.Connection
+	Out      media.SourceSink
+}
+
+// RegisterAssetUses contributes assets.uses@1 ("moments") scanning all image & motion-video slots.
+func RegisterAssetUses(in AssetUseInputs) error {
+	return in.Out.AddSource(media.Source{
+		ID:     "moments",
+		Reader: persistence.AssetReader{Database: in.Database},
+	})
+}
+
+type ExportInputs struct {
+	Store   api.Store
+	Sources content.ExportSink
+}
+
+// RegisterExport contributes dataexport.sources@1 ("moments", "moments-export.json").
+func RegisterExport(in ExportInputs) error {
+	return in.Sources.AddExportSource(content.ExportSource{
+		ID:       "moments",
+		Filename: "moments-export.json",
+		Export:   in.Store.ExportAccountData,
+	})
+}
+
+type CleanupInputs struct {
+	Store api.Store
+	Hooks content.CleanupSink
+}
+
+// RegisterCleanup contributes accounts.cleanup@1 ("moments") deleting private/pending/draft moments on anonymization.
+func RegisterCleanup(in CleanupInputs) error {
+	return in.Hooks.AddCleanupHook(content.CleanupHook{
+		ID:               "moments",
+		AnonymizeAccount: in.Store.AnonymizeAccount,
+	})
+}

@@ -16,7 +16,19 @@ func EnsureIndex(indexes Indexes) func(context.Context, *mongo.Database) error {
 		if err := indexes.EnsureIndexes(ctx, db.Collection(reservations), false, []string{"status", "createdAt"}, []string{"expiresAt"}, []string{"owner", "purpose"}); err != nil {
 			return err
 		}
-		return indexes.EnsureIndexes(ctx, db.Collection(references), false, []string{"owner", "purpose"}, []string{"entityStage"})
+		if err := indexes.EnsureIndexes(ctx, db.Collection(references), false, []string{"owner", "purpose"}, []string{"entityStage"}); err != nil {
+			return err
+		}
+		if err := indexes.EnsureIndexes(ctx, db.Collection(assetMetadataCol), true, []string{"assetKey"}); err != nil {
+			return err
+		}
+		if err := indexes.EnsureIndexes(ctx, db.Collection(assetMetadataCol), false, []string{"owner", "purpose"}); err != nil {
+			return err
+		}
+		if err := indexes.EnsureIndexes(ctx, db.Collection(multipartSessionsCol), true, []string{"uploadId"}); err != nil {
+			return err
+		}
+		return indexes.EnsureIndexes(ctx, db.Collection(multipartSessionsCol), false, []string{"owner", "status"}, []string{"expiresAt"})
 	}
 }
 

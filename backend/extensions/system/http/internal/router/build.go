@@ -115,19 +115,29 @@ func (routes *Routes) BuildWithErrors(layers *Layers, errHandlers *ErrorHandlers
 			next.ServeHTTP(w, r.WithContext(transport.BeginRequest(r.Context(), info)))
 		})
 	})
+	var perRouteLayers []transport.Layer
 	if layers != nil {
 		ordered := slices.Clone(layers.items)
 		slices.SortFunc(ordered, func(a, b transport.Layer) int { return cmp.Compare(a.Order, b.Order) })
 		for _, l := range ordered {
+			if l.SkipStreaming {
+				perRouteLayers = append(perRouteLayers, l)
+				continue
+			}
 			mux.Use(l.Wrap)
 		}
 	}
 	owners := make(map[string]string, len(routes.items))
 	for _, r := range routes.items {
 		key := r.Method + " " + r.Path
-		bound := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		var bound http.Handler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			r.Handle.ServeHTTP(w, req.WithContext(transport.Dispatch(req.Context(), r.OperationOwner, r.OperationName)))
 		})
+		if !r.Streaming {
+			for i := len(perRouteLayers) - 1; i >= 0; i-- {
+				bound = perRouteLayers[i].Wrap(bound)
+			}
+		}
 		if err := mountRoute(mux, r.Method, r.Path, bound); err != nil {
 			return nil, fmt.Errorf("route %s owned by %q: %w", key, routes.owners[r.ID], err)
 		}

@@ -1,0 +1,175 @@
+{
+  "format": 2,
+  "id": "domains.dataexport",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.dataexport.setup",
+      "register": "RegisterSetups",
+      "contributes": [
+        {
+          "to": "in.Setups",
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "dataexport"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.dataexport.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "to": "in.Database",
+          "name": "database.connection",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Clock",
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        }
+      ],
+      "provides": [
+        {
+          "from": "result",
+          "name": "dataexport.store",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.dataexport.http",
+      "register": "BindHTTP",
+      "requires": [
+        {
+          "to": "in.Decisions",
+          "name": "sessionguard.decisions",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Responder",
+          "name": "webpolicy.responder",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Store",
+          "name": "dataexport.store",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Enqueuer",
+          "name": "jobs.enqueuer",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Objects",
+          "name": "storage.objects",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Admission",
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Audit",
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Clock",
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local"
+        },
+        {
+          "to": "in.Random",
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Routes",
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "POST /api/v1/me/data-exports",
+            "GET /api/v1/me/data-exports",
+            "GET /api/v1/me/data-exports/{exportId}/download"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.dataexport.worker",
+      "register": "RegisterWorker",
+      "accepts": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "factory": "NewSources",
+          "method": "AddExportSource",
+          "identity": "SourceID",
+          "afterContributors": true,
+          "to": "in.Sources"
+        }
+      ],
+      "requires": [
+        {
+          "to": "in.Store",
+          "name": "dataexport.store",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Objects",
+          "name": "storage.objects",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Clock",
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Handlers",
+          "slot": "jobs.handlers",
+          "major": 1,
+          "ids": [
+            "dataexport.package",
+            "dataexport.expire-cleanup"
+          ]
+        },
+        {
+          "to": "in.Schedules",
+          "slot": "jobs.schedules",
+          "major": 1,
+          "ids": [
+            "dataexport.expire-sweep"
+          ]
+        }
+      ]
+    }
+  ]
+}

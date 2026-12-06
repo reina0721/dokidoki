@@ -1,0 +1,18 @@
+{
+  "subtitles.asr": "正在通过语音识别异步生成字幕轨道。",
+  "subtitles.invalid_ref": "视频标识不合法。",
+  "subtitles.invalid_part": "视频分P标识不合法。",
+  "subtitles.invalid_input": "字幕请求参数不合法。",
+  "subtitles.invalid_pagination": "分页参数不合法。",
+  "subtitles.invalid_subtitle": "字幕内容为空、格式损坏或不是有效的 UTF-8 文本。",
+  "subtitles.payload_too_large": "字幕内容超过 5 MiB 上限。",
+  "subtitles.video_not_found": "视频不存在。",
+  "subtitles.video_access_denied": "无权访问该视频。",
+  "subtitles.not_found": "字幕轨道不存在。",
+  "subtitles.submission_not_found": "字幕投稿不存在。",
+  "subtitles.submission_not_pending": "该字幕投稿已完成审核，无法重复操作。",
+  "subtitles.forbidden": "您没有权限管理该视频的字幕。",
+  "subtitles.blocked": "您无法向该创作者的视频提交字幕。",
+  "subtitles.rate_limited": "字幕操作过于频繁，请稍后再试。",
+  "subtitles.service_unavailable": "字幕服务暂不可用。"
+}

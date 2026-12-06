@@ -13,21 +13,42 @@ type AssetReader struct{ Database Source }
 
 func (s AssetReader) AssetUses(ctx context.Context, limit int, visit media.Visit) error {
 	return media.ReadPages(ctx, limit, visit, func(emit func(media.Use) error) error {
-		cursor, err := dbconn.Database(s.Database).Collection("user-infos").Find(ctx, bson.M{"avatar": bson.M{"$type": "string", "$ne": ""}}, options.Find().SetProjection(bson.M{"UUID": 1, "avatar": 1}).SetSort(bson.D{{Key: "_id", Value: 1}}).SetBatchSize(int32(limit)))
+		filter := bson.M{
+			"$or": bson.A{
+				bson.M{"avatar": bson.M{"$type": "string", "$ne": ""}},
+				bson.M{"userBannerImage": bson.M{"$type": "string", "$ne": ""}},
+			},
+		}
+		cursor, err := dbconn.Database(s.Database).Collection("user-infos").Find(
+			ctx,
+			filter,
+			options.Find().
+				SetProjection(bson.M{"UUID": 1, "avatar": 1, "userBannerImage": 1}).
+				SetSort(bson.D{{Key: "_id", Value: 1}}).
+				SetBatchSize(int32(limit)),
+		)
 		if err != nil {
 			return err
 		}
 		defer cursor.Close(ctx)
 		for cursor.Next(ctx) {
 			var row struct {
-				ID   string `bson:"UUID"`
-				Name string `bson:"avatar"`
+				ID     string `bson:"UUID"`
+				Avatar string `bson:"avatar"`
+				Banner string `bson:"userBannerImage"`
 			}
 			if err := cursor.Decode(&row); err != nil {
 				return err
 			}
-			if err := emit(media.Use{Entity: "profile/" + row.ID, Slot: "avatar", Fingerprint: media.Fingerprint(row.Name)}); err != nil {
-				return err
+			if row.Avatar != "" {
+				if err := emit(media.Use{Entity: "profile/" + row.ID, Slot: "avatar", Fingerprint: media.Fingerprint(row.Avatar)}); err != nil {
+					return err
+				}
+			}
+			if row.Banner != "" {
+				if err := emit(media.Use{Entity: "profile/" + row.ID, Slot: "banner", Fingerprint: media.Fingerprint(row.Banner)}); err != nil {
+					return err
+				}
 			}
 		}
 		return cursor.Err()

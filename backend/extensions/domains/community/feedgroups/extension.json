@@ -57,7 +57,12 @@
         {
           "name": "feedgroups.authors",
           "version": "1.0.0",
-          "from": "result"
+          "from": "out.Authors"
+        },
+        {
+          "name": "feedgroups.membership",
+          "version": "1.0.0",
+          "from": "out.Membership"
         }
       ]
     },

@@ -1,0 +1,171 @@
+paths:
+  /api/v1/me/official-verification:
+    post:
+      operationId: submitOfficialVerificationApplication
+      summary: Submit an official verification badge application
+      tags: [identity, badges]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "201":
+          description: Verification application submitted
+        "401":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    get:
+      operationId: getMyOfficialVerification
+      summary: Get the authenticated user's active official verification badge and applications
+      tags: [identity, badges]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Active official verification badge and application history
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/official-verifications/applications:
+    get:
+      operationId: adminListOfficialVerificationApplications
+      summary: List official verification applications for moderation
+      tags: [identity, badges, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, approved, rejected]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Paginated official verification applications
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/official-verifications/applications/{applicationId}/approve:
+    post:
+      operationId: adminApproveOfficialVerificationApplication
+      summary: Approve a pending official verification application and grant the badge
+      tags: [identity, badges, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: applicationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Application approved and official verification granted
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/official-verifications/applications/{applicationId}/reject:
+    post:
+      operationId: adminRejectOfficialVerificationApplication
+      summary: Reject a pending official verification application
+      tags: [identity, badges, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: applicationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Application rejected
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/users/{uid}/official-verification:
+    put:
+      operationId: adminGrantOfficialVerification
+      summary: Directly grant or update a user's official verification badge
+      tags: [identity, badges, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Official verification badge granted
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminRevokeOfficialVerification
+      summary: Revoke a user's active official verification badge
+      tags: [identity, badges, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "204":
+          description: Official verification badge revoked
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"

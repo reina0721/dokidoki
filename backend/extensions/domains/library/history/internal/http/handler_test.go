@@ -90,8 +90,8 @@ func TestHistoryModernUpsertAnchorPreservationAndI18n(t *testing.T) {
 	if err := h.Register(routes); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes) != 4 {
-		t.Fatalf("expected 4 history routes, got %d", len(routes))
+	if len(routes) != 7 {
+		t.Fatalf("expected 7 history routes, got %d", len(routes))
 	}
 
 	// 1. Omitted anchor leaves UpsertInput.Anchor == nil (never clobbers existing anchor!)

@@ -99,3 +99,11 @@ paths:
       responses:
         "200":
           description: Account-bound verification email accepted for delivery
+  /api/v1/auth/magic-link:
+    post:
+      operationId: requestMagicLoginLink
+      summary: Send a single-use passwordless email magic login link
+      tags: [identity, auth, verification]
+      responses:
+        "200":
+          description: Magic login link accepted for delivery

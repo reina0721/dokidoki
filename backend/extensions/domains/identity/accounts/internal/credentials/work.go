@@ -151,6 +151,21 @@ func (p *Passwords) Compare(ctx context.Context, stored, value string) error {
 	})
 }
 
+var dummyArgonSalt = [argonSaltLen]byte{0x44, 0x6f, 0x6b, 0x69, 0x44, 0x6f, 0x6b, 0x69, 0x44, 0x75, 0x6d, 0x6d, 0x79, 0x53, 0x61, 0x6c}
+
+// DummyCompare performs constant-time Argon2id work when an account identifier is absent
+// to eliminate timing side-channels that reveal account existence.
+func (p *Passwords) DummyCompare(ctx context.Context, value string) {
+	if value == "" || len(value) > MaxPasswordBytes {
+		return
+	}
+	mem, iterations, threads := p.params()
+	_ = p.work(ctx, "compare", func() error { // timing-equalization work always returns mismatch by design
+		_ = argon2.IDKey([]byte(value), dummyArgonSalt[:], iterations, mem, threads, argonKeyLen)
+		return ErrPasswordMismatch
+	})
+}
+
 func parseArgon2id(encoded string) (mem, iterations uint32, threads uint8, salt, hash []byte, err error) {
 	parts := strings.Split(encoded, "$")
 	if len(parts) != 6 || parts[0] != "" || parts[1] != "argon2id" {

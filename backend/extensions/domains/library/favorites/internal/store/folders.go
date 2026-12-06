@@ -438,6 +438,75 @@ func (s Store) AddVideo(ctx context.Context, ownerAccountID string, favoriteID i
 	return out, nil
 }
 
+// AddVideoToDefault idempotently adds a published video to the user's earliest
+// favorite folder, creating a default public folder when the user has none yet.
+func (s Store) AddVideoToDefault(ctx context.Context, ownerAccountID string, ownerUID int64, videoRef string, now int64) (favoriteID int64, added bool, err error) {
+	if s.deps.Videos == nil {
+		return 0, false, errors.New("video resolver unavailable")
+	}
+	db, err := s.database()
+	if err != nil {
+		return 0, false, err
+	}
+	v, found, err := s.deps.Videos.Resolve(ctx, videoRef)
+	if err != nil {
+		return 0, false, err
+	}
+	if !found || !v.Published {
+		return 0, false, api.ErrVideoNotFound
+	}
+	var folder folderDoc
+	findErr := db.Collection("favorites").FindOne(
+		ctx,
+		bson.M{"ownerAccountId": ownerAccountID},
+		options.FindOne().SetSort(bson.D{{Key: "createdAt", Value: 1}, {Key: "favoritesId", Value: 1}}),
+	).Decode(&folder)
+	switch {
+	case findErr == nil:
+		favoriteID = folder.FavoriteID
+	case errors.Is(findErr, mongo.ErrNoDocuments):
+		created, cErr := s.Create(ctx, api.CreateFolderInput{
+			OwnerAccountID: ownerAccountID,
+			OwnerUID:       ownerUID,
+			Title:          "Default",
+			Visibility:     api.VisibilityPublic,
+			Now:            now,
+		})
+		if cErr != nil {
+			return 0, false, cErr
+		}
+		favoriteID = created.FavoriteID
+	default:
+		return 0, false, findErr
+	}
+	res, err := db.Collection("favorite-items").UpdateOne(
+		ctx,
+		bson.M{"favoriteId": favoriteID, "videoUuid": v.VideoUUID},
+		bson.M{
+			"$setOnInsert": bson.M{
+				"favoriteId": favoriteID,
+				"videoUuid":  v.VideoUUID,
+				"videoId":    v.VideoID,
+				"addedAt":    now,
+			},
+		},
+		options.UpdateOne().SetUpsert(true),
+	)
+	if err != nil && !mongo.IsDuplicateKeyError(err) {
+		return 0, false, err
+	}
+	if res != nil && res.UpsertedCount > 0 {
+		added = true
+		// Best-effort folder mtime update after item insertion succeeds.
+		_, _ = db.Collection("favorites").UpdateOne(
+			ctx,
+			bson.M{"favoritesId": favoriteID, "ownerAccountId": ownerAccountID},
+			bson.M{"$set": bson.M{"updatedAt": now}},
+		)
+	}
+	return favoriteID, added, nil
+}
+
 func (s Store) RemoveVideo(ctx context.Context, ownerAccountID string, favoriteID int64, videoRef string, now int64) error {
 	db, err := s.database()
 	if err != nil {

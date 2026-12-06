@@ -26,7 +26,7 @@ func ownsSDK(pkg, dep string) bool {
 	case under(dep, "net/smtp"), under(dep, "github.com/wneessen/go-mail"):
 		return private && owner == "extensions/integrations/maildelivery"
 	case under(dep, "github.com/aws/aws-sdk-go"), under(dep, "github.com/aws/aws-sdk-go-v2"):
-		return private && owner == "extensions/integrations/secretreader"
+		return private && (owner == "extensions/integrations/secretreader" || owner == "extensions/integrations/objectstorage")
 	case under(dep, "github.com/cloudflare/cloudflare-go"):
 		return private && (owner == "extensions/integrations/imageupload" || owner == "extensions/integrations/videoupload")
 	case under(dep, "github.com/elastic/elastic-transport-go"), under(dep, "github.com/elastic/go-elasticsearch"):
@@ -191,6 +191,9 @@ func TestCapabilityBoundaryExamples(t *testing.T) {
 		{"extensions/platform/webpolicy/internal/ingress", "github.com/redis/go-redis/v9", false},
 		{"extensions/integrations/cachebus/internal/client", "github.com/redis/go-redis/v9", true},
 		{"extensions/integrations/realtimebus/internal/client", "github.com/nats-io/nats.go", true},
+		{"extensions/integrations/objectstorage/internal/s3driver", "github.com/aws/aws-sdk-go-v2/service/s3", true},
+		{"extensions/domains/library/assets/internal/store", "github.com/aws/aws-sdk-go-v2/service/s3", false},
+		{"extensions/system/jobs/internal/store", "go.mongodb.org/mongo-driver/v2/bson", true},
 		{"extensions/domains/video/videos/internal/viewcount", "container/list", false},
 		{"extensions/domains/video/videos/internal/store", "container/ring", false},
 		{"extensions/domains/video/videos/internal/store", "golang.org/x/sync/singleflight", false},

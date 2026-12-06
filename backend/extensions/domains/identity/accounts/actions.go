@@ -7,6 +7,8 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/geoip"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
@@ -63,6 +65,10 @@ func BindRegistrationSources(in RegistrationInputs) (result Registration, err er
 
 type Guard = endpoint.Guard
 type Cookies = endpoint.CookiePolicy
+type UsernameLookup = session.UsernameLookup
+type MagicLinkVerifier = session.MagicLinkVerifier
+type SecurityAlerter = session.SecurityAlerter
+type ActiveRegionToucher = session.ActiveRegionToucher
 
 type HTTPDependencies struct {
 	Registration Registration
@@ -81,24 +87,32 @@ func RegisterHTTP(routes transport.Routes, deps HTTPDependencies) error {
 }
 
 type HTTPInputs struct {
-	Routes       transport.Routes
-	Registration Registration
-	Credentials  api.CredentialStore
-	Proofs       Proofs
-	Guard        Guard
-	Cookies      Cookies
-	Responder    transport.Responder
-	Audit        audit.Recorder
-	Passwords    *Passwords
-	Admission    admission.Policy
-	Clock        clock.Source
-	Random       entropy.Generator
+	Routes         transport.Routes
+	Registration   Registration
+	Credentials    api.CredentialStore
+	Proofs         Proofs
+	Guard          Guard
+	Cookies        Cookies
+	Responder      transport.Responder
+	Audit          audit.Recorder
+	Passwords      *Passwords
+	Admission      admission.Policy
+	Clock          clock.Source
+	Random         entropy.Generator
+	PeerExtractor  geoip.PeerExtractor
+	GeoIP          geoip.Lookup
+	SecurityAlert  SecurityAlerter
+	UsernameLookup UsernameLookup
+	ActiveRegion   ActiveRegionToucher
+	Enqueuer       jobs.Enqueuer
 }
 
 func BindHTTPSources(in HTTPInputs) error {
 	sessions := &session.Accounts{
 		Clock: in.Clock, Random: in.Random, Passwords: in.Passwords.accountWork(),
 		Admission: in.Admission, Audit: in.Audit, Store: in.Credentials, Proofs: in.Proofs,
+		UsernameLookup: in.UsernameLookup, SecurityAlert: in.SecurityAlert,
+		ActiveRegion: in.ActiveRegion, Enqueuer: in.Enqueuer,
 	}
 	changes := &credentials.Accounts{
 		Clock: in.Clock, Random: in.Random, Passwords: in.Passwords.accountWork(),
@@ -108,5 +122,42 @@ func BindHTTPSources(in HTTPInputs) error {
 		RegistrationAction: in.Registration,
 		Sessions:           sessions,
 		Changes:            changes,
+		PeerExtractor:      in.PeerExtractor,
+		GeoIP:              in.GeoIP,
+	}, in.Guard, in.Cookies, in.Responder)
+}
+
+type SecurityHTTPInputs struct {
+	Routes         transport.Routes
+	Credentials    api.CredentialStore
+	Guard          Guard
+	Cookies        Cookies
+	Responder      transport.Responder
+	Audit          audit.Recorder
+	Passwords      *Passwords
+	Admission      admission.Policy
+	Clock          clock.Source
+	Random         entropy.Generator
+	PeerExtractor  geoip.PeerExtractor
+	GeoIP          geoip.Lookup
+	MagicLink      MagicLinkVerifier
+	SecurityAlert  SecurityAlerter
+	UsernameLookup UsernameLookup
+	ActiveRegion   ActiveRegionToucher
+	Enqueuer       jobs.Enqueuer
+}
+
+func BindSecurityHTTP(in SecurityHTTPInputs) error {
+	sessions := &session.Accounts{
+		Clock: in.Clock, Random: in.Random, Passwords: in.Passwords.accountWork(),
+		Admission: in.Admission, Audit: in.Audit, Store: in.Credentials,
+		UsernameLookup: in.UsernameLookup, MagicLink: in.MagicLink,
+		SecurityAlert: in.SecurityAlert, ActiveRegion: in.ActiveRegion,
+		Enqueuer: in.Enqueuer,
+	}
+	return endpoint.RegisterSecurity(in.Routes, endpoint.SecurityActions{
+		Operations:    sessions,
+		PeerExtractor: in.PeerExtractor,
+		GeoIP:         in.GeoIP,
 	}, in.Guard, in.Cookies, in.Responder)
 }

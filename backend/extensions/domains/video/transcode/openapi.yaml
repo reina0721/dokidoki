@@ -1,0 +1,128 @@
+paths:
+  /api/v1/videos/{videoUuid}/parts/{partId}/transcode:
+    post:
+      tags: [transcode]
+      summary: Trigger asynchronous adaptive video transcode for a video part
+      parameters:
+        - name: videoUuid
+          in: path
+          required: true
+          schema: { type: string }
+        - name: partId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201":
+          description: Transcode job queued
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/v1/videos/{videoUuid}/transcode-jobs:
+    get:
+      tags: [transcode]
+      summary: List transcode jobs and progress for a video
+      parameters:
+        - name: videoUuid
+          in: path
+          required: true
+          schema: { type: string }
+        - name: partId
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Paginated transcode job history
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/videos/{videoRef}/playback-manifest:
+    get:
+      tags: [transcode]
+      summary: Retrieve signed adaptive HLS/DASH/audio-only playback manifest metadata
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+        - name: partId
+          in: query
+          schema: { type: string }
+        - name: X-Video-Access-Token
+          in: header
+          schema: { type: string }
+      responses:
+        "200":
+          description: Signed playback manifest URLs and rendition ladder metadata
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/videos/{videoUuid}/candidate-covers:
+    get:
+      tags: [transcode]
+      summary: List auto-extracted candidate cover keyframes with signed preview URLs and BlurHash
+      parameters:
+        - name: videoUuid
+          in: path
+          required: true
+          schema: { type: string }
+        - name: partId
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Candidate cover list
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/videos/{videoRef}/parts/{partId}/sprites:
+    get:
+      tags: [transcode]
+      summary: Retrieve signed WebVTT sprite manifest and tiled thumbnail sprite sheets for scrubbing preview
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+        - name: partId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: X-Video-Access-Token
+          in: header
+          schema: { type: string }
+      responses:
+        "200":
+          description: Signed WebVTT sprite manifest and tile sheet metadata
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"

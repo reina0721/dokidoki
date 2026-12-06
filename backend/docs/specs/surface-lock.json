@@ -2,6 +2,11 @@
   "schema": 1,
   "httpRoutes": [
     {
+      "route": "DELETE /api/v1/admin/articles/{articleId}",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
       "route": "DELETE /api/v1/admin/comments/{commentId}",
       "leaf": "extensions/domains/video/comments",
       "unit": "domains.comments.http"
@@ -12,6 +17,11 @@
       "unit": "domains.danmaku.http"
     },
     {
+      "route": "DELETE /api/v1/admin/decorations/catalog/{itemId}",
+      "leaf": "extensions/domains/identity/decorations",
+      "unit": "domains.decorations.http"
+    },
+    {
       "route": "DELETE /api/v1/admin/feed-groups/{groupId}",
       "leaf": "extensions/domains/community/feedgroups",
       "unit": "domains.feedgroups.http"
@@ -20,6 +30,11 @@
       "route": "DELETE /api/v1/admin/invitations/{code}",
       "leaf": "extensions/domains/identity/invitations",
       "unit": "domains.invitations.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/moments/{momentId}",
+      "leaf": "extensions/domains/community/moments",
+      "unit": "domains.moments.http"
     },
     {
       "route": "DELETE /api/v1/admin/rbac/permissions/{permissionId}",
@@ -37,6 +52,21 @@
       "unit": "domains.tags.http"
     },
     {
+      "route": "DELETE /api/v1/admin/users/{uid}/decorations/{itemId}",
+      "leaf": "extensions/domains/identity/decorations",
+      "unit": "domains.decorations.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/users/{uid}/memorialize",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.security-http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/users/{uid}/official-verification",
+      "leaf": "extensions/domains/identity/badges",
+      "unit": "domains.badges.http"
+    },
+    {
       "route": "DELETE /api/v1/admin/users/{uid}/restriction",
       "leaf": "extensions/domains/identity/accounts",
       "unit": "domains.accounts.http"
@@ -47,7 +77,32 @@
       "unit": "domains.videos.http"
     },
     {
+      "route": "DELETE /api/v1/anthologies/{anthologyId}",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "DELETE /api/v1/anthologies/{anthologyId}/subscription",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "DELETE /api/v1/articles/{articleId}",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
       "route": "DELETE /api/v1/comments/{commentId}",
+      "leaf": "extensions/domains/video/comments",
+      "unit": "domains.comments.http"
+    },
+    {
+      "route": "DELETE /api/v1/comments/{commentId}/feature",
+      "leaf": "extensions/domains/video/comments",
+      "unit": "domains.comments.http"
+    },
+    {
+      "route": "DELETE /api/v1/comments/{commentId}/pin",
       "leaf": "extensions/domains/video/comments",
       "unit": "domains.comments.http"
     },
@@ -102,9 +157,74 @@
       "unit": "domains.history.http"
     },
     {
+      "route": "DELETE /api/v1/me/mood",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
+    },
+    {
       "route": "DELETE /api/v1/me/sessions/{sessionId}",
       "leaf": "extensions/domains/identity/accounts",
       "unit": "domains.accounts.http"
+    },
+    {
+      "route": "DELETE /api/v1/me/sessions/{sessionId}/trust",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.security-http"
+    },
+    {
+      "route": "DELETE /api/v1/me/space/visitors",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
+    },
+    {
+      "route": "DELETE /api/v1/me/space/visitors/{visitorUid}",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
+    },
+    {
+      "route": "DELETE /api/v1/me/status",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
+    },
+    {
+      "route": "DELETE /api/v1/media/multipart-uploads/{uploadId}",
+      "leaf": "extensions/domains/library/mediaedge",
+      "unit": "domains.mediaedge.http"
+    },
+    {
+      "route": "DELETE /api/v1/moments/{momentId}",
+      "leaf": "extensions/domains/community/moments",
+      "unit": "domains.moments.http"
+    },
+    {
+      "route": "DELETE /api/v1/moments/{momentId}/like",
+      "leaf": "extensions/domains/community/moments",
+      "unit": "domains.moments.http"
+    },
+    {
+      "route": "DELETE /api/v1/reactions/{targetType}/{targetRef}/{reactionKey}",
+      "leaf": "extensions/domains/community/reactions",
+      "unit": "domains.reactions.http"
+    },
+    {
+      "route": "DELETE /api/v1/video-collections/{collectionId}",
+      "leaf": "extensions/domains/video/collections",
+      "unit": "domains.collections.http"
+    },
+    {
+      "route": "DELETE /api/v1/video-collections/{collectionId}/subscription",
+      "leaf": "extensions/domains/video/collections",
+      "unit": "domains.collections.http"
+    },
+    {
+      "route": "DELETE /api/v1/videos/{videoRef}/interactive-graph",
+      "leaf": "extensions/domains/video/interactive",
+      "unit": "domains.interactive.http"
+    },
+    {
+      "route": "DELETE /api/v1/videos/{videoRef}/subtitles/{subtitleId}",
+      "leaf": "extensions/domains/video/subtitles",
+      "unit": "domains.subtitles.http"
     },
     {
       "route": "DELETE /api/v1/videos/{videoRef}/vote",
@@ -117,9 +237,24 @@
       "unit": "domains.videos.http"
     },
     {
+      "route": "DELETE /api/v1/videos/{videoUuid}/collaborators/{uid}",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.extended-http"
+    },
+    {
+      "route": "DELETE /api/v1/videos/{videoUuid}/schedule",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.extended-http"
+    },
+    {
       "route": "GET /api/v1/accounts/availability",
       "leaf": "extensions/domains/identity/accounts",
       "unit": "domains.accounts.http"
+    },
+    {
+      "route": "GET /api/v1/admin/articles/pending",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
     },
     {
       "route": "GET /api/v1/admin/feed-groups/pending",
@@ -130,6 +265,16 @@
       "route": "GET /api/v1/admin/invitations/{code}",
       "leaf": "extensions/domains/identity/invitations",
       "unit": "domains.invitations.http"
+    },
+    {
+      "route": "GET /api/v1/admin/moments/pending",
+      "leaf": "extensions/domains/community/moments",
+      "unit": "domains.moments.http"
+    },
+    {
+      "route": "GET /api/v1/admin/official-verifications/applications",
+      "leaf": "extensions/domains/identity/badges",
+      "unit": "domains.badges.http"
     },
     {
       "route": "GET /api/v1/admin/rbac/permissions",
@@ -182,14 +327,94 @@
       "unit": "domains.videos.http"
     },
     {
+      "route": "GET /api/v1/anthologies",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "GET /api/v1/anthologies/{anthologyId}",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "GET /api/v1/articles",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "GET /api/v1/articles/{articleId}",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "GET /api/v1/articles/{articleId}/errata",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "GET /api/v1/articles/{articleId}/revisions",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "GET /api/v1/articles/{articleId}/revisions/{fromRev}/diff/{toRev}",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "GET /api/v1/articles/{articleId}/revisions/{revision}",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
       "route": "GET /api/v1/auth/2fa/status",
       "leaf": "extensions/domains/identity/verification",
       "unit": "domains.verification.http"
     },
     {
+      "route": "GET /api/v1/auth/entrance-quiz",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.security-http"
+    },
+    {
+      "route": "GET /api/v1/auth/registration-policy",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.security-http"
+    },
+    {
       "route": "GET /api/v1/auth/session",
       "leaf": "extensions/domains/identity/accounts",
       "unit": "domains.accounts.http"
+    },
+    {
+      "route": "GET /api/v1/comments/{commentId}/replies",
+      "leaf": "extensions/domains/video/comments",
+      "unit": "domains.comments.http"
+    },
+    {
+      "route": "GET /api/v1/comments/{commentId}/thread",
+      "leaf": "extensions/domains/video/comments",
+      "unit": "domains.comments.http"
+    },
+    {
+      "route": "GET /api/v1/comments/{targetType}/{targetRef}",
+      "leaf": "extensions/domains/video/comments",
+      "unit": "domains.comments.http"
+    },
+    {
+      "route": "GET /api/v1/comments/{targetType}/{targetRef}/paragraph-counts",
+      "leaf": "extensions/domains/video/comments",
+      "unit": "domains.comments.http"
+    },
+    {
+      "route": "GET /api/v1/comments/{targetType}/{targetRef}/pending",
+      "leaf": "extensions/domains/video/comments",
+      "unit": "domains.comments.http"
+    },
+    {
+      "route": "GET /api/v1/decorations/catalog",
+      "leaf": "extensions/domains/identity/decorations",
+      "unit": "domains.decorations.http"
     },
     {
       "route": "GET /api/v1/feed",
@@ -212,9 +437,49 @@
       "unit": "domains.verification.http"
     },
     {
+      "route": "GET /api/v1/me/anthology-subscriptions",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "GET /api/v1/me/articles",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
       "route": "GET /api/v1/me/blocks",
       "leaf": "extensions/domains/community/blocking",
       "unit": "domains.blocking.http"
+    },
+    {
+      "route": "GET /api/v1/me/coins/history",
+      "leaf": "extensions/domains/community/reactions",
+      "unit": "domains.reactions.http"
+    },
+    {
+      "route": "GET /api/v1/me/coins/wallet",
+      "leaf": "extensions/domains/community/reactions",
+      "unit": "domains.reactions.http"
+    },
+    {
+      "route": "GET /api/v1/me/data-exports",
+      "leaf": "extensions/domains/identity/dataexport",
+      "unit": "domains.dataexport.http"
+    },
+    {
+      "route": "GET /api/v1/me/data-exports/{exportId}/download",
+      "leaf": "extensions/domains/identity/dataexport",
+      "unit": "domains.dataexport.http"
+    },
+    {
+      "route": "GET /api/v1/me/decorations",
+      "leaf": "extensions/domains/identity/decorations",
+      "unit": "domains.decorations.http"
+    },
+    {
+      "route": "GET /api/v1/me/external-links",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
     },
     {
       "route": "GET /api/v1/me/favorites",
@@ -242,6 +507,31 @@
       "unit": "domains.invitations.http"
     },
     {
+      "route": "GET /api/v1/me/likes",
+      "leaf": "extensions/domains/community/reactions",
+      "unit": "domains.reactions.http"
+    },
+    {
+      "route": "GET /api/v1/me/official-verification",
+      "leaf": "extensions/domains/identity/badges",
+      "unit": "domains.badges.http"
+    },
+    {
+      "route": "GET /api/v1/me/playback-progress",
+      "leaf": "extensions/domains/library/history",
+      "unit": "domains.history.http"
+    },
+    {
+      "route": "GET /api/v1/me/playback-progress/{videoRef}",
+      "leaf": "extensions/domains/library/history",
+      "unit": "domains.history.http"
+    },
+    {
+      "route": "GET /api/v1/me/realname-verification",
+      "leaf": "extensions/domains/identity/compliance",
+      "unit": "domains.compliance.http"
+    },
+    {
       "route": "GET /api/v1/me/sessions",
       "leaf": "extensions/domains/identity/accounts",
       "unit": "domains.accounts.http"
@@ -252,9 +542,74 @@
       "unit": "domains.profiles.http"
     },
     {
+      "route": "GET /api/v1/me/space/visitors",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
+    },
+    {
+      "route": "GET /api/v1/me/stories/archive",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.extended-http"
+    },
+    {
+      "route": "GET /api/v1/me/video-collaborations",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.extended-http"
+    },
+    {
+      "route": "GET /api/v1/me/video-collection-subscriptions",
+      "leaf": "extensions/domains/video/collections",
+      "unit": "domains.collections.http"
+    },
+    {
       "route": "GET /api/v1/me/videos",
       "leaf": "extensions/domains/video/videos",
       "unit": "domains.videos.http"
+    },
+    {
+      "route": "GET /api/v1/me/youth-mode",
+      "leaf": "extensions/domains/identity/compliance",
+      "unit": "domains.compliance.http"
+    },
+    {
+      "route": "GET /api/v1/media/assets/{assetKey}",
+      "leaf": "extensions/domains/library/mediaedge",
+      "unit": "domains.mediaedge.http"
+    },
+    {
+      "route": "GET /api/v1/media/objects/{token}",
+      "leaf": "extensions/domains/library/mediaedge",
+      "unit": "domains.mediaedge.http"
+    },
+    {
+      "route": "GET /api/v1/moments",
+      "leaf": "extensions/domains/community/moments",
+      "unit": "domains.moments.http"
+    },
+    {
+      "route": "GET /api/v1/moments/{momentId}",
+      "leaf": "extensions/domains/community/moments",
+      "unit": "domains.moments.http"
+    },
+    {
+      "route": "GET /api/v1/onboarding/recommendations",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
+    },
+    {
+      "route": "GET /api/v1/reactions/{targetType}/{targetRef}",
+      "leaf": "extensions/domains/community/reactions",
+      "unit": "domains.reactions.http"
+    },
+    {
+      "route": "GET /api/v1/shorts",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.extended-http"
+    },
+    {
+      "route": "GET /api/v1/stories",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.extended-http"
     },
     {
       "route": "GET /api/v1/tags",
@@ -277,6 +632,16 @@
       "unit": "domains.profiles.http"
     },
     {
+      "route": "GET /api/v1/users/{uid}/anthologies",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "GET /api/v1/users/{uid}/coins",
+      "leaf": "extensions/domains/community/reactions",
+      "unit": "domains.reactions.http"
+    },
+    {
       "route": "GET /api/v1/users/{uid}/favorites",
       "leaf": "extensions/domains/library/favorites",
       "unit": "domains.favorites.http"
@@ -292,9 +657,34 @@
       "unit": "domains.relationships.http"
     },
     {
+      "route": "GET /api/v1/users/{uid}/likes",
+      "leaf": "extensions/domains/community/reactions",
+      "unit": "domains.reactions.http"
+    },
+    {
       "route": "GET /api/v1/users/{uid}/relationship-stats",
       "leaf": "extensions/domains/community/relationships",
       "unit": "domains.relationships.http"
+    },
+    {
+      "route": "GET /api/v1/users/{uid}/stories",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.extended-http"
+    },
+    {
+      "route": "GET /api/v1/users/{uid}/video-collections",
+      "leaf": "extensions/domains/video/collections",
+      "unit": "domains.collections.http"
+    },
+    {
+      "route": "GET /api/v1/users/{uid}/works",
+      "leaf": "extensions/domains/community/space",
+      "unit": "domains.space.http"
+    },
+    {
+      "route": "GET /api/v1/video-collections/{collectionId}",
+      "leaf": "extensions/domains/video/collections",
+      "unit": "domains.collections.http"
     },
     {
       "route": "GET /api/v1/videos",
@@ -317,6 +707,56 @@
       "unit": "domains.danmaku.http"
     },
     {
+      "route": "GET /api/v1/videos/{videoRef}/interactive-graph",
+      "leaf": "extensions/domains/video/interactive",
+      "unit": "domains.interactive.http"
+    },
+    {
+      "route": "GET /api/v1/videos/{videoRef}/interactive-graph/stats",
+      "leaf": "extensions/domains/video/interactive",
+      "unit": "domains.interactive.http"
+    },
+    {
+      "route": "GET /api/v1/videos/{videoRef}/parts/{partId}/chapters",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.extended-http"
+    },
+    {
+      "route": "GET /api/v1/videos/{videoRef}/parts/{partId}/heatmap",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.heatmap"
+    },
+    {
+      "route": "GET /api/v1/videos/{videoRef}/parts/{partId}/sprites",
+      "leaf": "extensions/domains/video/transcode",
+      "unit": "domains.transcode.http"
+    },
+    {
+      "route": "GET /api/v1/videos/{videoRef}/parts/{partId}/subtitles",
+      "leaf": "extensions/domains/video/subtitles",
+      "unit": "domains.subtitles.http"
+    },
+    {
+      "route": "GET /api/v1/videos/{videoRef}/playback-manifest",
+      "leaf": "extensions/domains/video/transcode",
+      "unit": "domains.transcode.http"
+    },
+    {
+      "route": "GET /api/v1/videos/{videoUuid}/candidate-covers",
+      "leaf": "extensions/domains/video/transcode",
+      "unit": "domains.transcode.http"
+    },
+    {
+      "route": "GET /api/v1/videos/{videoUuid}/subtitle-submissions",
+      "leaf": "extensions/domains/video/subtitles",
+      "unit": "domains.subtitles.http"
+    },
+    {
+      "route": "GET /api/v1/videos/{videoUuid}/transcode-jobs",
+      "leaf": "extensions/domains/video/transcode",
+      "unit": "domains.transcode.http"
+    },
+    {
       "route": "GET /healthz",
       "leaf": "extensions/domains/site/probes",
       "unit": "domains.probes.http"
@@ -330,6 +770,16 @@
       "route": "PATCH /api/v1/admin/users/{uid}/profile",
       "leaf": "extensions/domains/identity/profiles",
       "unit": "domains.profiles.http"
+    },
+    {
+      "route": "PATCH /api/v1/anthologies/{anthologyId}",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "PATCH /api/v1/articles/{articleId}",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
     },
     {
       "route": "PATCH /api/v1/me/email",
@@ -362,9 +812,19 @@
       "unit": "domains.profiles.http"
     },
     {
+      "route": "PATCH /api/v1/moments/{momentId}",
+      "leaf": "extensions/domains/community/moments",
+      "unit": "domains.moments.http"
+    },
+    {
       "route": "PATCH /api/v1/tags/{tagId}",
       "leaf": "extensions/domains/video/tags",
       "unit": "domains.tags.http"
+    },
+    {
+      "route": "PATCH /api/v1/video-collections/{collectionId}",
+      "leaf": "extensions/domains/video/collections",
+      "unit": "domains.collections.http"
     },
     {
       "route": "PATCH /api/v1/videos/{videoUuid}",
@@ -372,9 +832,44 @@
       "unit": "domains.videos.http"
     },
     {
+      "route": "POST /api/v1/admin/articles/{articleId}/approve",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "POST /api/v1/admin/articles/{articleId}/reject",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "POST /api/v1/admin/decorations/catalog",
+      "leaf": "extensions/domains/identity/decorations",
+      "unit": "domains.decorations.http"
+    },
+    {
       "route": "POST /api/v1/admin/feed-groups/{groupId}/approve",
       "leaf": "extensions/domains/community/feedgroups",
       "unit": "domains.feedgroups.http"
+    },
+    {
+      "route": "POST /api/v1/admin/moments/{momentId}/approve",
+      "leaf": "extensions/domains/community/moments",
+      "unit": "domains.moments.http"
+    },
+    {
+      "route": "POST /api/v1/admin/moments/{momentId}/reject",
+      "leaf": "extensions/domains/community/moments",
+      "unit": "domains.moments.http"
+    },
+    {
+      "route": "POST /api/v1/admin/official-verifications/applications/{applicationId}/approve",
+      "leaf": "extensions/domains/identity/badges",
+      "unit": "domains.badges.http"
+    },
+    {
+      "route": "POST /api/v1/admin/official-verifications/applications/{applicationId}/reject",
+      "leaf": "extensions/domains/identity/badges",
+      "unit": "domains.badges.http"
     },
     {
       "route": "POST /api/v1/admin/rbac/permissions",
@@ -407,6 +902,21 @@
       "unit": "domains.systemupdate.http"
     },
     {
+      "route": "POST /api/v1/admin/users/{uid}/coins/grant",
+      "leaf": "extensions/domains/community/reactions",
+      "unit": "domains.reactions.http"
+    },
+    {
+      "route": "POST /api/v1/admin/users/{uid}/decorations",
+      "leaf": "extensions/domains/identity/decorations",
+      "unit": "domains.decorations.http"
+    },
+    {
+      "route": "POST /api/v1/admin/users/{uid}/memorialize",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.security-http"
+    },
+    {
       "route": "POST /api/v1/admin/users/{uid}/profile/approve",
       "leaf": "extensions/domains/identity/profiles",
       "unit": "domains.profiles.http"
@@ -427,6 +937,46 @@
       "unit": "domains.videos.http"
     },
     {
+      "route": "POST /api/v1/anthologies",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "POST /api/v1/articles",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "POST /api/v1/articles/image-upload-sessions",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "POST /api/v1/articles/{articleId}/errata",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "POST /api/v1/articles/{articleId}/errata/{errataId}/accept",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "POST /api/v1/articles/{articleId}/errata/{errataId}/reject",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "POST /api/v1/auth/deactivation/cancel",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.security-http"
+    },
+    {
+      "route": "POST /api/v1/auth/entrance-quiz/submit",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.security-http"
+    },
+    {
       "route": "POST /api/v1/auth/login",
       "leaf": "extensions/domains/identity/accounts",
       "unit": "domains.accounts.http"
@@ -442,6 +992,16 @@
       "unit": "domains.accounts.http"
     },
     {
+      "route": "POST /api/v1/auth/magic-link",
+      "leaf": "extensions/domains/identity/verification",
+      "unit": "domains.verification.magic-link"
+    },
+    {
+      "route": "POST /api/v1/auth/magic-link/verify",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.security-http"
+    },
+    {
       "route": "POST /api/v1/auth/password-reset",
       "leaf": "extensions/domains/identity/accounts",
       "unit": "domains.accounts.http"
@@ -455,6 +1015,26 @@
       "route": "POST /api/v1/avatars/upload-sessions",
       "leaf": "extensions/domains/identity/avatars",
       "unit": "domains.avatars.http"
+    },
+    {
+      "route": "POST /api/v1/comments/image-upload-sessions",
+      "leaf": "extensions/domains/video/comments",
+      "unit": "domains.comments.http"
+    },
+    {
+      "route": "POST /api/v1/comments/{commentId}/approve",
+      "leaf": "extensions/domains/video/comments",
+      "unit": "domains.comments.http"
+    },
+    {
+      "route": "POST /api/v1/comments/{commentId}/reject",
+      "leaf": "extensions/domains/video/comments",
+      "unit": "domains.comments.http"
+    },
+    {
+      "route": "POST /api/v1/comments/{targetType}/{targetRef}",
+      "leaf": "extensions/domains/video/comments",
+      "unit": "domains.comments.http"
     },
     {
       "route": "POST /api/v1/feed-groups/cover-upload-sessions",
@@ -492,9 +1072,34 @@
       "unit": "domains.verification.http"
     },
     {
+      "route": "POST /api/v1/me/banner/upload-sessions",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
+    },
+    {
       "route": "POST /api/v1/me/blocks",
       "leaf": "extensions/domains/community/blocking",
       "unit": "domains.blocking.http"
+    },
+    {
+      "route": "POST /api/v1/me/coins/daily-grant",
+      "leaf": "extensions/domains/community/reactions",
+      "unit": "domains.reactions.http"
+    },
+    {
+      "route": "POST /api/v1/me/data-exports",
+      "leaf": "extensions/domains/identity/dataexport",
+      "unit": "domains.dataexport.http"
+    },
+    {
+      "route": "POST /api/v1/me/deactivation",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.security-http"
+    },
+    {
+      "route": "POST /api/v1/me/external-links/{linkId}/verify",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
     },
     {
       "route": "POST /api/v1/me/favorites",
@@ -517,14 +1122,99 @@
       "unit": "domains.invitations.http"
     },
     {
+      "route": "POST /api/v1/me/official-verification",
+      "leaf": "extensions/domains/identity/badges",
+      "unit": "domains.badges.http"
+    },
+    {
+      "route": "POST /api/v1/me/realname-verification",
+      "leaf": "extensions/domains/identity/compliance",
+      "unit": "domains.compliance.http"
+    },
+    {
+      "route": "POST /api/v1/me/video-collaborations/{videoUuid}/accept",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.extended-http"
+    },
+    {
+      "route": "POST /api/v1/me/video-collaborations/{videoUuid}/decline",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.extended-http"
+    },
+    {
+      "route": "POST /api/v1/me/youth-mode/extend",
+      "leaf": "extensions/domains/identity/compliance",
+      "unit": "domains.compliance.http"
+    },
+    {
+      "route": "POST /api/v1/me/youth-mode/heartbeat",
+      "leaf": "extensions/domains/identity/compliance",
+      "unit": "domains.compliance.http"
+    },
+    {
+      "route": "POST /api/v1/media/multipart-uploads",
+      "leaf": "extensions/domains/library/mediaedge",
+      "unit": "domains.mediaedge.http"
+    },
+    {
+      "route": "POST /api/v1/media/multipart-uploads/{uploadId}/complete",
+      "leaf": "extensions/domains/library/mediaedge",
+      "unit": "domains.mediaedge.http"
+    },
+    {
+      "route": "POST /api/v1/media/multipart-uploads/{uploadId}/parts",
+      "leaf": "extensions/domains/library/mediaedge",
+      "unit": "domains.mediaedge.http"
+    },
+    {
+      "route": "POST /api/v1/moments",
+      "leaf": "extensions/domains/community/moments",
+      "unit": "domains.moments.http"
+    },
+    {
+      "route": "POST /api/v1/moments/media-upload-sessions",
+      "leaf": "extensions/domains/community/moments",
+      "unit": "domains.moments.http"
+    },
+    {
+      "route": "POST /api/v1/moments/{momentId}/repost",
+      "leaf": "extensions/domains/community/moments",
+      "unit": "domains.moments.http"
+    },
+    {
+      "route": "POST /api/v1/reactions/{targetType}/{targetRef}/coins",
+      "leaf": "extensions/domains/community/reactions",
+      "unit": "domains.reactions.http"
+    },
+    {
+      "route": "POST /api/v1/reactions/{targetType}/{targetRef}/triple",
+      "leaf": "extensions/domains/community/reactions",
+      "unit": "domains.reactions.http"
+    },
+    {
       "route": "POST /api/v1/tags",
       "leaf": "extensions/domains/video/tags",
       "unit": "domains.tags.http"
     },
     {
+      "route": "POST /api/v1/users/{uid}/visits",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
+    },
+    {
       "route": "POST /api/v1/verification/email-codes",
       "leaf": "extensions/domains/identity/verification",
       "unit": "domains.verification.http"
+    },
+    {
+      "route": "POST /api/v1/video-collections",
+      "leaf": "extensions/domains/video/collections",
+      "unit": "domains.collections.http"
+    },
+    {
+      "route": "POST /api/v1/video-collections/cover-upload-sessions",
+      "leaf": "extensions/domains/video/collections",
+      "unit": "domains.collections.http"
     },
     {
       "route": "POST /api/v1/videos",
@@ -552,9 +1242,79 @@
       "unit": "domains.danmaku.http"
     },
     {
+      "route": "POST /api/v1/videos/{videoRef}/interactive-graph/endings/{endingCode}/reach",
+      "leaf": "extensions/domains/video/interactive",
+      "unit": "domains.interactive.http"
+    },
+    {
+      "route": "POST /api/v1/videos/{videoRef}/parts/{partId}/heatmap-events",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.heatmap"
+    },
+    {
+      "route": "POST /api/v1/videos/{videoRef}/parts/{partId}/subtitle-submissions",
+      "leaf": "extensions/domains/video/subtitles",
+      "unit": "domains.subtitles.http"
+    },
+    {
+      "route": "POST /api/v1/videos/{videoRef}/parts/{partId}/subtitles",
+      "leaf": "extensions/domains/video/subtitles",
+      "unit": "domains.subtitles.http"
+    },
+    {
+      "route": "POST /api/v1/videos/{videoRef}/unlock",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.extended-http"
+    },
+    {
       "route": "POST /api/v1/videos/{videoRef}/views",
       "leaf": "extensions/domains/video/videos",
       "unit": "domains.videos.http"
+    },
+    {
+      "route": "POST /api/v1/videos/{videoUuid}/collaborators",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.extended-http"
+    },
+    {
+      "route": "POST /api/v1/videos/{videoUuid}/parts/{partId}/asr-subtitles",
+      "leaf": "extensions/domains/video/subtitles",
+      "unit": "domains.subtitles.http"
+    },
+    {
+      "route": "POST /api/v1/videos/{videoUuid}/parts/{partId}/transcode",
+      "leaf": "extensions/domains/video/transcode",
+      "unit": "domains.transcode.http"
+    },
+    {
+      "route": "POST /api/v1/videos/{videoUuid}/schedule",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.extended-http"
+    },
+    {
+      "route": "POST /api/v1/videos/{videoUuid}/submit",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.extended-http"
+    },
+    {
+      "route": "POST /api/v1/videos/{videoUuid}/subtitle-submissions/{submissionId}/approve",
+      "leaf": "extensions/domains/video/subtitles",
+      "unit": "domains.subtitles.http"
+    },
+    {
+      "route": "POST /api/v1/videos/{videoUuid}/subtitle-submissions/{submissionId}/reject",
+      "leaf": "extensions/domains/video/subtitles",
+      "unit": "domains.subtitles.http"
+    },
+    {
+      "route": "PUT /api/v1/admin/auth/entrance-quiz",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.security-http"
+    },
+    {
+      "route": "PUT /api/v1/admin/auth/registration-policy",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.security-http"
     },
     {
       "route": "PUT /api/v1/admin/rbac/roles/{roleId}/permissions",
@@ -567,6 +1327,11 @@
       "unit": "domains.systemupdate.http"
     },
     {
+      "route": "PUT /api/v1/admin/users/{uid}/official-verification",
+      "leaf": "extensions/domains/identity/badges",
+      "unit": "domains.badges.http"
+    },
+    {
       "route": "PUT /api/v1/admin/users/{uid}/restriction",
       "leaf": "extensions/domains/identity/accounts",
       "unit": "domains.accounts.http"
@@ -577,9 +1342,39 @@
       "unit": "domains.rbac.http"
     },
     {
+      "route": "PUT /api/v1/anthologies/{anthologyId}/articles",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "PUT /api/v1/anthologies/{anthologyId}/subscription",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
+      "route": "PUT /api/v1/comments/{commentId}/feature",
+      "leaf": "extensions/domains/video/comments",
+      "unit": "domains.comments.http"
+    },
+    {
+      "route": "PUT /api/v1/comments/{commentId}/pin",
+      "leaf": "extensions/domains/video/comments",
+      "unit": "domains.comments.http"
+    },
+    {
       "route": "PUT /api/v1/comments/{commentId}/vote",
       "leaf": "extensions/domains/video/comments",
       "unit": "domains.comments.http"
+    },
+    {
+      "route": "PUT /api/v1/me/decorations/equipped",
+      "leaf": "extensions/domains/identity/decorations",
+      "unit": "domains.decorations.http"
+    },
+    {
+      "route": "PUT /api/v1/me/external-links",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
     },
     {
       "route": "PUT /api/v1/me/favorites/{favoriteId}/videos/{videoRef}",
@@ -597,6 +1392,76 @@
       "unit": "domains.history.http"
     },
     {
+      "route": "PUT /api/v1/me/mood",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
+    },
+    {
+      "route": "PUT /api/v1/me/onboarding",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
+    },
+    {
+      "route": "PUT /api/v1/me/playback-progress/{videoRef}",
+      "leaf": "extensions/domains/library/history",
+      "unit": "domains.history.http"
+    },
+    {
+      "route": "PUT /api/v1/me/sessions/{sessionId}/trust",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.security-http"
+    },
+    {
+      "route": "PUT /api/v1/me/space/pinned-works",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
+    },
+    {
+      "route": "PUT /api/v1/me/status",
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http"
+    },
+    {
+      "route": "PUT /api/v1/me/youth-mode",
+      "leaf": "extensions/domains/identity/compliance",
+      "unit": "domains.compliance.http"
+    },
+    {
+      "route": "PUT /api/v1/media/direct/{token}",
+      "leaf": "extensions/domains/library/mediaedge",
+      "unit": "domains.mediaedge.http"
+    },
+    {
+      "route": "PUT /api/v1/moments/{momentId}/like",
+      "leaf": "extensions/domains/community/moments",
+      "unit": "domains.moments.http"
+    },
+    {
+      "route": "PUT /api/v1/reactions/{targetType}/{targetRef}/{reactionKey}",
+      "leaf": "extensions/domains/community/reactions",
+      "unit": "domains.reactions.http"
+    },
+    {
+      "route": "PUT /api/v1/video-collections/{collectionId}/seasons",
+      "leaf": "extensions/domains/video/collections",
+      "unit": "domains.collections.http"
+    },
+    {
+      "route": "PUT /api/v1/video-collections/{collectionId}/subscription",
+      "leaf": "extensions/domains/video/collections",
+      "unit": "domains.collections.http"
+    },
+    {
+      "route": "PUT /api/v1/videos/{videoRef}/interactive-graph",
+      "leaf": "extensions/domains/video/interactive",
+      "unit": "domains.interactive.http"
+    },
+    {
+      "route": "PUT /api/v1/videos/{videoRef}/parts/{partId}/chapters",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.extended-http"
+    },
+    {
       "route": "PUT /api/v1/videos/{videoRef}/vote",
       "leaf": "extensions/domains/video/votes",
       "unit": "domains.votes.http"
@@ -604,28 +1469,60 @@
   ],
   "openAPIFiles": [
     {
+      "leaf": "extensions/domains/community/articles",
+      "sha256": "53003e1393cd32a60d8c1a8a61a879a6e039bc42467711afa265363ba1a1f00f"
+    },
+    {
       "leaf": "extensions/domains/community/blocking",
       "sha256": "a0869cff76aa0715137a798fbd88238c4d68d5cd81ce2adef8edff006e3469fd"
     },
     {
       "leaf": "extensions/domains/community/feed",
-      "sha256": "387d7f4f4baf365b6c6193d35324f9cf6465a87540cf8417ea04f29e6bc2816d"
+      "sha256": "92fc7d286cbf0704249330c9d0b830264b7dc714d33173bd5e7a1c388059979b"
     },
     {
       "leaf": "extensions/domains/community/feedgroups",
       "sha256": "3849dda5601441464f9a72d0de61b76bb6eb30a950240732cf717f8ca7500ce8"
     },
     {
+      "leaf": "extensions/domains/community/moments",
+      "sha256": "37876d0bd6fa44fbe4d4d2825c167d5f313ab38b063ae500903140ad3e14d207"
+    },
+    {
+      "leaf": "extensions/domains/community/reactions",
+      "sha256": "4cc28c1613a6a94af21355635c76b26658dea95a32771be6fc0bdf29abb83327"
+    },
+    {
       "leaf": "extensions/domains/community/relationships",
       "sha256": "c7a079704c1ba01a2ff98613f6e0e1b552e84fc4e1f25014eaf86dfced4e2a2c"
     },
     {
+      "leaf": "extensions/domains/community/space",
+      "sha256": "ed1a9253ce7b769d3c557ded9a9f7edc8a0f31e06a7c8303f88c0cbd8bb8bda9"
+    },
+    {
       "leaf": "extensions/domains/identity/accounts",
-      "sha256": "7ac5d62207946eecb19227880e3b65a4b279c21073d9f207c4ba383778bb5da8"
+      "sha256": "6577d99cd6ac17c23d59755e99f06465ef09503d079efa6d95522ab668683e3d"
     },
     {
       "leaf": "extensions/domains/identity/avatars",
       "sha256": "ada7cfc86df394eb29e6f348d2cb17249eafd86c139796d8cbc26782f39ae68c"
+    },
+    {
+      "leaf": "extensions/domains/identity/badges",
+      "sha256": "98534770992c0af243c947449df87627a60372e4323ef3e257e21d37d8d80c44"
+    },
+    {
+      "leaf": "extensions/domains/identity/compliance",
+      "sha256": "57612828035f13a28bab3bfced8aa96406e4aa64ebb2308671d851996e6bbc17"
+    },
+    {
+      "leaf": "extensions/domains/identity/dataexport",
+      "sha256": "f54688c29af028948c78a1a1eaceab06f244a9aeb100051aa28087972d6f2b97"
+    },
+    {
+      "leaf": "extensions/domains/identity/decorations",
+      "sha256": "a64e07f78d34609ddae901948821e84d2a43e628b06b0f08640a596cd9190074"
     },
     {
       "leaf": "extensions/domains/identity/invitations",
@@ -633,7 +1530,7 @@
     },
     {
       "leaf": "extensions/domains/identity/profiles",
-      "sha256": "4a65d62f9ea4f0053b31ff011409b1523fb38eb1d9d6c214744a0d4b90db6251"
+      "sha256": "23c6e240bbc10c7c3526066b412b536efd49568e9f5da4c0d79d7cf4ca4a885c"
     },
     {
       "leaf": "extensions/domains/identity/rbac",
@@ -641,7 +1538,7 @@
     },
     {
       "leaf": "extensions/domains/identity/verification",
-      "sha256": "7eb8372941683238a2ec30b64c99c33cbbdff946f20d0ef8d3544e6450571534"
+      "sha256": "6785f1207e34f04f9e5f4d3cd1cec14fba52f34d107c6f17c1ee6d77384d3ab9"
     },
     {
       "leaf": "extensions/domains/library/favorites",
@@ -649,7 +1546,11 @@
     },
     {
       "leaf": "extensions/domains/library/history",
-      "sha256": "44d3afee727c42ab99a5e9c14b6c3a65edf39f97ce528336e77ae187bd145ce3"
+      "sha256": "0767928045f5c6de3b437705b03ea99ccbf1c7e5b86abef9bf00cdb660a46da6"
+    },
+    {
+      "leaf": "extensions/domains/library/mediaedge",
+      "sha256": "5b8e5bc6e23453b75fde128abb19aedb4a4dd587aeab42c87a2eb2e62b6781d7"
     },
     {
       "leaf": "extensions/domains/site/probes",
@@ -664,20 +1565,36 @@
       "sha256": "9895eac2dd4e9b7514034bf371174b1787b55ca6e4bd5bac88846770fa6562e3"
     },
     {
+      "leaf": "extensions/domains/video/collections",
+      "sha256": "45cf62cebefb3cbbae18419c10fd0b5952f0e1e2de84a4f062fead8fc9855619"
+    },
+    {
       "leaf": "extensions/domains/video/comments",
-      "sha256": "3973b172d07b558e4a1f5740182782512d1e5e4ad2f290507e662a182bbed7b8"
+      "sha256": "ced4350bf1d7e1bba3198f8f689b60dbb3f54d56a6e2d41bb5304d0759ef6116"
     },
     {
       "leaf": "extensions/domains/video/danmaku",
       "sha256": "99afc6da9e4f6c894510762b054fff425c742682a0aabd817dac857c57289316"
     },
     {
+      "leaf": "extensions/domains/video/interactive",
+      "sha256": "d2313aaba6b5092c11b968255215e3f2f2b0ff7b71189e94f178ccf46f904787"
+    },
+    {
+      "leaf": "extensions/domains/video/subtitles",
+      "sha256": "8f7a7257b188d2a07834667f2c8a6c92533b9873b2d15e0636bee2cadb2f2019"
+    },
+    {
       "leaf": "extensions/domains/video/tags",
       "sha256": "a72b4be3857209bbb2a8e8fa800c18641d264fd447f4018117860e1d80b497e9"
     },
     {
+      "leaf": "extensions/domains/video/transcode",
+      "sha256": "8f266b658350b2d3a98a8ef727143f982bb193b7363c83e1e1963a36e839bb40"
+    },
+    {
       "leaf": "extensions/domains/video/videos",
-      "sha256": "00d427eb17753ff53333cec15b06f4c2cc7dc724b419f8c978d68c3f993f270d"
+      "sha256": "c8d8bf2df8f9d8445c423921cc865cd4aabf4715148da662da998a610639d998"
     },
     {
       "leaf": "extensions/domains/video/votes",
@@ -710,6 +1627,27 @@
       ]
     },
     {
+      "leaf": "extensions/domains/identity/compliance",
+      "unit": "domains.compliance.http",
+      "keys": [
+        "COMPLIANCE_HASH_PEPPER"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.http",
+      "keys": [
+        "SERVER_ROOT_URL"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/profiles",
+      "unit": "domains.profiles.worker",
+      "keys": [
+        "SERVER_ROOT_URL"
+      ]
+    },
+    {
       "leaf": "extensions/domains/identity/verification",
       "unit": "domains.verification.delivery-ops",
       "keys": [
@@ -717,6 +1655,13 @@
         "VERIFICATION_DELIVERY_BEFORE",
         "VERIFICATION_DELIVERY_ID",
         "VERIFICATION_DELIVERY_REVISION"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/verification",
+      "unit": "domains.verification.magic-link",
+      "keys": [
+        "SERVER_ROOT_URL"
       ]
     },
     {
@@ -802,6 +1747,13 @@
       ]
     },
     {
+      "leaf": "extensions/integrations/geoip",
+      "unit": "integrations.geoip.lookup",
+      "keys": [
+        "GEOIP_MMDB_PATH"
+      ]
+    },
+    {
       "leaf": "extensions/integrations/imageupload",
       "unit": "integrations.imageupload.sign",
       "keys": [
@@ -820,6 +1772,43 @@
         "MAIL_DELIVERY_PORT",
         "MAIL_DELIVERY_USER",
         "MAIL_FROM_ADDRESS"
+      ]
+    },
+    {
+      "leaf": "extensions/integrations/mediaproc",
+      "unit": "integrations.mediaproc.processor",
+      "keys": [
+        "MEDIAPROC_FFMPEG_BIN",
+        "MEDIAPROC_FFPROBE_BIN",
+        "MEDIAPROC_MAX_PIXELS",
+        "MEDIAPROC_THREADS"
+      ]
+    },
+    {
+      "leaf": "extensions/integrations/objectstorage",
+      "unit": "integrations.objectstorage.store",
+      "keys": [
+        "OBJECT_STORAGE_ACCESS_KEY_ID",
+        "OBJECT_STORAGE_BUCKET",
+        "OBJECT_STORAGE_DEPENDENCY_POLICY",
+        "OBJECT_STORAGE_DRIVER",
+        "OBJECT_STORAGE_ENDPOINT",
+        "OBJECT_STORAGE_LOCAL_ROOT",
+        "OBJECT_STORAGE_PATH_STYLE",
+        "OBJECT_STORAGE_PUBLIC_BASE_URL",
+        "OBJECT_STORAGE_REGION",
+        "OBJECT_STORAGE_SECRET_ACCESS_KEY",
+        "OBJECT_STORAGE_SIGNING_SECRET"
+      ]
+    },
+    {
+      "leaf": "extensions/integrations/realname",
+      "unit": "integrations.realname.provider",
+      "keys": [
+        "REALNAME_PROVIDER_API_KEY",
+        "REALNAME_PROVIDER_DEPENDENCY_POLICY",
+        "REALNAME_PROVIDER_ENDPOINT",
+        "REALNAME_PROVIDER_MODE"
       ]
     },
     {
@@ -843,6 +1832,19 @@
         "SECRET_LOCATION",
         "SECRET_READ_DEPENDENCY_POLICY",
         "SECRET_RESOURCE_BINDINGS"
+      ]
+    },
+    {
+      "leaf": "extensions/integrations/speechasr",
+      "unit": "integrations.speechasr.transcriber",
+      "keys": [
+        "ASR_CLI_BIN",
+        "ASR_CLI_MODEL_PATH",
+        "ASR_DEPENDENCY_POLICY",
+        "ASR_DRIVER",
+        "ASR_HTTP_API_KEY",
+        "ASR_HTTP_ENDPOINT",
+        "ASR_MODEL"
       ]
     },
     {
@@ -983,6 +1985,23 @@
       ]
     },
     {
+      "leaf": "extensions/system/jobs",
+      "unit": "system.jobs.general-worker",
+      "keys": [
+        "JOBS_GENERAL_CONCURRENCY",
+        "JOBS_GENERAL_POLL_INTERVAL",
+        "JOBS_GENERAL_WORKER_ENABLED"
+      ]
+    },
+    {
+      "leaf": "extensions/system/jobs",
+      "unit": "system.jobs.media-worker",
+      "keys": [
+        "JOBS_MEDIA_CONCURRENCY",
+        "JOBS_MEDIA_POLL_INTERVAL"
+      ]
+    },
+    {
       "leaf": "extensions/system/maintenance",
       "unit": "system.maintenance.run",
       "keys": [
@@ -1047,6 +2066,13 @@
   ],
   "dbSetups": [
     {
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.setup",
+      "ids": [
+        "articles"
+      ]
+    },
+    {
       "leaf": "extensions/domains/community/blocking",
       "unit": "domains.blocking.setup",
       "ids": [
@@ -1061,6 +2087,20 @@
       ]
     },
     {
+      "leaf": "extensions/domains/community/moments",
+      "unit": "domains.moments.setup",
+      "ids": [
+        "moments"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/reactions",
+      "unit": "domains.reactions.setup",
+      "ids": [
+        "reactions"
+      ]
+    },
+    {
       "leaf": "extensions/domains/community/relationships",
       "unit": "domains.relationships.setup",
       "ids": [
@@ -1072,6 +2112,34 @@
       "unit": "domains.accounts.setup",
       "ids": [
         "accounts"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/badges",
+      "unit": "domains.badges.setup",
+      "ids": [
+        "badges"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/compliance",
+      "unit": "domains.compliance.setup",
+      "ids": [
+        "compliance"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/dataexport",
+      "unit": "domains.dataexport.setup",
+      "ids": [
+        "dataexport"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/decorations",
+      "unit": "domains.decorations.setup",
+      "ids": [
+        "decorations"
       ]
     },
     {
@@ -1131,6 +2199,13 @@
       ]
     },
     {
+      "leaf": "extensions/domains/video/collections",
+      "unit": "domains.collections.setup",
+      "ids": [
+        "video-collections"
+      ]
+    },
+    {
       "leaf": "extensions/domains/video/comments",
       "unit": "domains.comments.setup",
       "ids": [
@@ -1145,10 +2220,31 @@
       ]
     },
     {
+      "leaf": "extensions/domains/video/interactive",
+      "unit": "domains.interactive.setup",
+      "ids": [
+        "interactive-video"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/subtitles",
+      "unit": "domains.subtitles.setup",
+      "ids": [
+        "subtitles"
+      ]
+    },
+    {
       "leaf": "extensions/domains/video/tags",
       "unit": "domains.tags.setup",
       "ids": [
         "video-tag"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/transcode",
+      "unit": "domains.transcode.setup",
+      "ids": [
+        "transcode"
       ]
     },
     {
@@ -1164,9 +2260,201 @@
       "ids": [
         "video-vote"
       ]
+    },
+    {
+      "leaf": "extensions/system/jobs",
+      "unit": "system.jobs.setup",
+      "ids": [
+        "jobs"
+      ]
     }
   ],
   "bsonModels": [
+    {
+      "leaf": "extensions/domains/community/articles",
+      "pkg": "extensions/domains/community/articles/internal/store",
+      "struct": "anthologyDoc",
+      "fields": [
+        "anthologyId",
+        "completed",
+        "cover",
+        "createdAt",
+        "description",
+        "items",
+        "ownerAccountId",
+        "ownerUid",
+        "subscriberCount",
+        "title",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/articles",
+      "pkg": "extensions/domains/community/articles/internal/store",
+      "struct": "anthologyItemDoc",
+      "fields": [
+        "articleId",
+        "chapterTitle",
+        "order"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/articles",
+      "pkg": "extensions/domains/community/articles/internal/store",
+      "struct": "anthologySubscriptionDoc",
+      "fields": [
+        "accountId",
+        "anthologyId",
+        "subscribedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/articles",
+      "pkg": "extensions/domains/community/articles/internal/store",
+      "struct": "articleDoc",
+      "fields": [
+        "ageRating",
+        "articleId",
+        "astBlocks",
+        "authorAccountId",
+        "authorUid",
+        "commentPolicy",
+        "cover",
+        "createdAt",
+        "currentRevision",
+        "embeddedRefs",
+        "format",
+        "imageKeys",
+        "ipRegion",
+        "markdown",
+        "paragraphs",
+        "readingTimeSeconds",
+        "rejectReason",
+        "sanitizedHtml",
+        "status",
+        "summary",
+        "tags",
+        "title",
+        "toc",
+        "updatedAt",
+        "viewCount",
+        "visibility",
+        "wordCount",
+        "youthPoolApproved"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/articles",
+      "pkg": "extensions/domains/community/articles/internal/store",
+      "struct": "astBlockDoc",
+      "fields": [
+        "embedId",
+        "embedKind",
+        "id",
+        "imageKey",
+        "items",
+        "language",
+        "level",
+        "text",
+        "type"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/articles",
+      "pkg": "extensions/domains/community/articles/internal/store",
+      "struct": "commentPolicyDoc",
+      "fields": [
+        "minFollowDays",
+        "mode"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/articles",
+      "pkg": "extensions/domains/community/articles/internal/store",
+      "struct": "embedRefDoc",
+      "fields": [
+        "id",
+        "kind"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/articles",
+      "pkg": "extensions/domains/community/articles/internal/store",
+      "struct": "errataDoc",
+      "fields": [
+        "articleId",
+        "createdAt",
+        "errataId",
+        "originalExcerpt",
+        "paragraphHash",
+        "proposerAccountId",
+        "proposerUid",
+        "reason",
+        "reviewNote",
+        "reviewedAt",
+        "reviewedBy",
+        "revisionNumber",
+        "status",
+        "suggestedExcerpt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/articles",
+      "pkg": "extensions/domains/community/articles/internal/store",
+      "struct": "ipRegionDoc",
+      "fields": [
+        "countryCode",
+        "regionName"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/articles",
+      "pkg": "extensions/domains/community/articles/internal/store",
+      "struct": "paragraphAnchorDoc",
+      "fields": [
+        "hash",
+        "index",
+        "preview"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/articles",
+      "pkg": "extensions/domains/community/articles/internal/store",
+      "struct": "removedArticleDoc",
+      "fields": [
+        "\u003cinline\u003e",
+        "deletedAt",
+        "deletedBy"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/articles",
+      "pkg": "extensions/domains/community/articles/internal/store",
+      "struct": "revisionDoc",
+      "fields": [
+        "articleId",
+        "astBlocks",
+        "changeSummary",
+        "createdAt",
+        "editorAccountId",
+        "errataId",
+        "format",
+        "markdown",
+        "revisionNumber",
+        "summary",
+        "title"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/articles",
+      "pkg": "extensions/domains/community/articles/internal/store",
+      "struct": "tocEntryDoc",
+      "fields": [
+        "id",
+        "level",
+        "text"
+      ]
+    },
     {
       "leaf": "extensions/domains/community/blocking",
       "pkg": "extensions/domains/community/blocking/internal/store",
@@ -1197,6 +2485,206 @@
       ]
     },
     {
+      "leaf": "extensions/domains/community/moments",
+      "pkg": "extensions/domains/community/moments/internal/store",
+      "struct": "attachmentDoc",
+      "fields": [
+        "kind",
+        "poi",
+        "refId"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/moments",
+      "pkg": "extensions/domains/community/moments/internal/store",
+      "struct": "commentPolicyDoc",
+      "fields": [
+        "minFollowDays",
+        "mode"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/moments",
+      "pkg": "extensions/domains/community/moments/internal/store",
+      "struct": "ipRegionDoc",
+      "fields": [
+        "countryCode",
+        "regionName"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/moments",
+      "pkg": "extensions/domains/community/moments/internal/store",
+      "struct": "mediaAnchorDoc",
+      "fields": [
+        "anchorId",
+        "kind",
+        "label",
+        "metadata",
+        "refId",
+        "targetUid",
+        "x",
+        "y"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/moments",
+      "pkg": "extensions/domains/community/moments/internal/store",
+      "struct": "mediaItemDoc",
+      "fields": [
+        "anchors",
+        "aspectRatio",
+        "blurhash",
+        "height",
+        "imageKey",
+        "kind",
+        "mediaId",
+        "motionVideoKey",
+        "width"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/moments",
+      "pkg": "extensions/domains/community/moments/internal/store",
+      "struct": "momentDoc",
+      "fields": [
+        "ageRating",
+        "allowedGroupIds",
+        "attachments",
+        "authorAccountId",
+        "authorUid",
+        "body",
+        "commentCount",
+        "commentPolicy",
+        "createdAt",
+        "deletedAt",
+        "ipRegion",
+        "kind",
+        "likeCount",
+        "media",
+        "momentId",
+        "rejectReason",
+        "repost",
+        "repostCount",
+        "status",
+        "title",
+        "topics",
+        "updatedAt",
+        "visibility",
+        "youthPoolApproved"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/moments",
+      "pkg": "extensions/domains/community/moments/internal/store",
+      "struct": "poiDoc",
+      "fields": [
+        "address",
+        "lat",
+        "lng",
+        "name"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/moments",
+      "pkg": "extensions/domains/community/moments/internal/store",
+      "struct": "repostDoc",
+      "fields": [
+        "mode",
+        "parentMomentId",
+        "rootMomentId"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/moments",
+      "pkg": "extensions/domains/community/moments/internal/store",
+      "struct": "voteDoc",
+      "fields": [
+        "accountId",
+        "createdAt",
+        "momentId"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/reactions",
+      "pkg": "extensions/domains/community/reactions/internal/store",
+      "struct": "coinGiftDoc",
+      "fields": [
+        "accountId",
+        "amount",
+        "firstCoinedAt",
+        "lastCoinedAt",
+        "recipientAccountId",
+        "recipientUid",
+        "targetId",
+        "targetType",
+        "uid"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/reactions",
+      "pkg": "extensions/domains/community/reactions/internal/store",
+      "struct": "coinLedgerDoc",
+      "fields": [
+        "accountId",
+        "balanceAfter",
+        "counterpartyAccountId",
+        "createdAt",
+        "delta",
+        "entryId",
+        "kind",
+        "reason",
+        "targetId",
+        "targetType",
+        "uid"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/reactions",
+      "pkg": "extensions/domains/community/reactions/internal/store",
+      "struct": "coinWalletDoc",
+      "fields": [
+        "_id",
+        "accountId",
+        "balance",
+        "creatorExp",
+        "creatorRevenueWeight",
+        "lastDailyGrantDate",
+        "totalEarned",
+        "totalSpent",
+        "uid",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/reactions",
+      "pkg": "extensions/domains/community/reactions/internal/store",
+      "struct": "reactionCountDoc",
+      "fields": [
+        "_id",
+        "coinCount",
+        "counts",
+        "likeCount",
+        "targetId",
+        "targetType",
+        "totalReactions",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/reactions",
+      "pkg": "extensions/domains/community/reactions/internal/store",
+      "struct": "reactionDoc",
+      "fields": [
+        "accountId",
+        "createdAt",
+        "reactionKey",
+        "targetId",
+        "targetType",
+        "uid"
+      ]
+    },
+    {
       "leaf": "extensions/domains/community/relationships",
       "pkg": "extensions/domains/community/relationships/internal/store",
       "struct": "counterDoc",
@@ -1216,9 +2704,15 @@
         "__v",
         "authenticatorType",
         "bannedUntil",
+        "coolingOffDays",
+        "deactivationRequestedAt",
         "editDateTime",
         "email",
         "emailLowerCase",
+        "lifecycleState",
+        "memorialCommentPolicy",
+        "memorialReason",
+        "memorializedAt",
         "mutedUntil",
         "passwordHashHash",
         "passwordHint",
@@ -1228,6 +2722,7 @@
         "restrictionReason",
         "restrictionState",
         "roles",
+        "scheduledDeletionAt",
         "token",
         "uid",
         "userCreateDateTime",
@@ -1237,16 +2732,75 @@
     {
       "leaf": "extensions/domains/identity/accounts",
       "pkg": "extensions/domains/identity/accounts/internal/store",
+      "struct": "lifecycleDoc",
+      "fields": [
+        "UUID",
+        "lifecycleState",
+        "memorialCommentPolicy",
+        "memorializedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/accounts",
+      "pkg": "extensions/domains/identity/accounts/internal/store",
+      "struct": "quizPassDoc",
+      "fields": [
+        "createdAt",
+        "expiresAt",
+        "expiresAtDate",
+        "passed",
+        "score",
+        "tokenHash",
+        "usedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/accounts",
+      "pkg": "extensions/domains/identity/accounts/internal/store",
+      "struct": "quizQuestionDoc",
+      "fields": [
+        "active",
+        "correctIndex",
+        "options",
+        "order",
+        "prompt",
+        "questionId",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/accounts",
+      "pkg": "extensions/domains/identity/accounts/internal/store",
+      "struct": "registrationPolicyDoc",
+      "fields": [
+        "_id",
+        "mode",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/accounts",
+      "pkg": "extensions/domains/identity/accounts/internal/store",
       "struct": "sessionDoc",
       "fields": [
         "accountId",
         "createdAt",
+        "deviceFingerprint",
         "expiresAt",
         "expiresAtDate",
+        "geoCity",
+        "geoCountry",
+        "geoRegion",
+        "ipHash",
         "lastSeenAt",
+        "maskedIp",
         "revokedAt",
         "sessionId",
         "tokenHash",
+        "trusted",
+        "trustedAt",
         "uid",
         "userAgent"
       ]
@@ -1261,6 +2815,136 @@
         "roles",
         "uid",
         "userCreateDateTime"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/badges",
+      "pkg": "extensions/domains/identity/badges/internal/store",
+      "struct": "applicationDoc",
+      "fields": [
+        "accountId",
+        "applicationId",
+        "category",
+        "createdAt",
+        "evidenceAssetKeys",
+        "evidenceNote",
+        "reviewNote",
+        "reviewedAt",
+        "reviewerAccountId",
+        "status",
+        "tier",
+        "title",
+        "uid"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/badges",
+      "pkg": "extensions/domains/identity/badges/internal/store",
+      "struct": "verificationDoc",
+      "fields": [
+        "accountId",
+        "category",
+        "expiresAt",
+        "grantedAt",
+        "grantedBy",
+        "tier",
+        "title",
+        "uid"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/compliance",
+      "pkg": "extensions/domains/identity/compliance/internal/store",
+      "struct": "realnameDoc",
+      "fields": [
+        "accountId",
+        "birthYearMonth",
+        "documentHash",
+        "documentType",
+        "isAdult",
+        "maskedDocument",
+        "maskedName",
+        "providerRef",
+        "verifiedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/compliance",
+      "pkg": "extensions/domains/identity/compliance/internal/store",
+      "struct": "youthModeDoc",
+      "fields": [
+        "accountId",
+        "curfewEndHour",
+        "curfewStartHour",
+        "dailyLimitMinutes",
+        "enabled",
+        "extendedUntil",
+        "pinHash",
+        "timezone",
+        "updatedAt",
+        "usageDay",
+        "usedSecondsToday"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/dataexport",
+      "pkg": "extensions/domains/identity/dataexport/internal/store",
+      "struct": "exportDoc",
+      "fields": [
+        "accountId",
+        "archivePasswordHint",
+        "errorCode",
+        "expiresAt",
+        "exportId",
+        "fileSizeBytes",
+        "objectKey",
+        "readyAt",
+        "requestedAt",
+        "status"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/decorations",
+      "pkg": "extensions/domains/identity/decorations/internal/store",
+      "struct": "catalogDoc",
+      "fields": [
+        "active",
+        "assetKey",
+        "colorHex",
+        "createdAt",
+        "description",
+        "freeForAll",
+        "itemId",
+        "name",
+        "slot",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/decorations",
+      "pkg": "extensions/domains/identity/decorations/internal/store",
+      "struct": "equippedDoc",
+      "fields": [
+        "accountId",
+        "avatarFrameItemId",
+        "commentBubbleItemId",
+        "fanBadgeItemId",
+        "nicknameColorItemId",
+        "spaceBgItemId",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/decorations",
+      "pkg": "extensions/domains/identity/decorations/internal/store",
+      "struct": "userDecorationDoc",
+      "fields": [
+        "accountId",
+        "expiresAt",
+        "grantedAt",
+        "itemId",
+        "slot",
+        "source"
       ]
     },
     {
@@ -1284,13 +2968,90 @@
     {
       "leaf": "extensions/domains/identity/profiles",
       "pkg": "extensions/domains/identity/profiles/internal/store",
+      "struct": "bannerCropDoc",
+      "fields": [
+        "focusX",
+        "focusY",
+        "zoom"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/profiles",
+      "pkg": "extensions/domains/identity/profiles/internal/store",
+      "struct": "externalLinkDoc",
+      "fields": [
+        "label",
+        "lastCheckedAt",
+        "linkId",
+        "status",
+        "url",
+        "verifiedAt",
+        "verifyMethod",
+        "verifyToken"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/profiles",
+      "pkg": "extensions/domains/identity/profiles/internal/store",
+      "struct": "featuredWorkDoc",
+      "fields": [
+        "kind",
+        "pinnedAt",
+        "targetId"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/profiles",
+      "pkg": "extensions/domains/identity/profiles/internal/store",
+      "struct": "ipRegionDoc",
+      "fields": [
+        "countryCode",
+        "regionName",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/profiles",
+      "pkg": "extensions/domains/identity/profiles/internal/store",
+      "struct": "moodDoc",
+      "fields": [
+        "emoji",
+        "expiresAt",
+        "text"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/profiles",
+      "pkg": "extensions/domains/identity/profiles/internal/store",
+      "struct": "onlineStatusDoc",
+      "fields": [
+        "code",
+        "emoji",
+        "label"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/profiles",
+      "pkg": "extensions/domains/identity/profiles/internal/store",
       "struct": "privacyDoc",
       "fields": [
+        "allowDirectMessage",
+        "allowMention",
+        "coins",
+        "defaultOriginalImageDownload",
+        "defaultWatermarkEnabled",
+        "disallowAICrawling",
+        "disallowSearchIndexing",
         "favorites",
         "followers",
         "following",
         "history",
+        "invisibleVisit",
+        "likes",
         "linkedAccounts",
+        "showRecentVisitors",
+        "timelineRange",
+        "watermarkText",
         "website"
       ]
     },
@@ -1301,16 +3062,23 @@
       "fields": [
         "UUID",
         "avatar",
+        "bannerCrop",
         "createDateTime",
         "editDateTime",
+        "externalLinks",
+        "featuredWorks",
         "gender",
         "isUpdatedAfterReview",
+        "lastActiveIpRegion",
+        "mood",
+        "onlineStatus",
         "signature",
         "uid",
         "userBannerImage",
         "userBirthday",
         "userNickname",
-        "username"
+        "username",
+        "usernameLowerCase"
       ]
     },
     {
@@ -1324,11 +3092,13 @@
         "devMode",
         "editDateTime",
         "flatAppearanceMode",
+        "interestTagIds",
         "locale",
         "noRecentSearch",
         "noRelatedVideos",
         "noSearchRecommendations",
         "noViewHistory",
+        "onboardingCompletedAt",
         "openInNewWindow",
         "privacy",
         "reducedMotion",
@@ -1341,6 +3111,18 @@
         "uid",
         "unitSystem",
         "wallpaper"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/profiles",
+      "pkg": "extensions/domains/identity/profiles/internal/store",
+      "struct": "visitorDoc",
+      "fields": [
+        "spaceAccountId",
+        "visitedAt",
+        "visitedAtDate",
+        "visitorAccountId",
+        "visitorUid"
       ]
     },
     {
@@ -1419,6 +3201,65 @@
       ]
     },
     {
+      "leaf": "extensions/domains/identity/verification",
+      "pkg": "extensions/domains/identity/verification/internal/store",
+      "struct": "magicLinkDoc",
+      "fields": [
+        "accountId",
+        "createdAt",
+        "emailLowerCase",
+        "expiresAt",
+        "tokenHash",
+        "usedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/library/assets",
+      "pkg": "extensions/domains/library/assets/internal/store",
+      "struct": "metadataDoc",
+      "fields": [
+        "assetKey",
+        "blurhash",
+        "height",
+        "owner",
+        "purpose",
+        "status",
+        "updatedAt",
+        "variants",
+        "width"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/library/assets",
+      "pkg": "extensions/domains/library/assets/internal/store",
+      "struct": "multipartSessionDoc",
+      "fields": [
+        "contentType",
+        "createdAt",
+        "declaredBytes",
+        "expiresAt",
+        "objectKey",
+        "owner",
+        "providerUploadId",
+        "purpose",
+        "status",
+        "uploadId"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/library/assets",
+      "pkg": "extensions/domains/library/assets/internal/store",
+      "struct": "variantDoc",
+      "fields": [
+        "bytes",
+        "format",
+        "height",
+        "key",
+        "preset",
+        "width"
+      ]
+    },
+    {
       "leaf": "extensions/domains/library/favorites",
       "pkg": "extensions/domains/library/favorites/internal/store",
       "struct": "favoriteItemDoc",
@@ -1460,6 +3301,34 @@
       ]
     },
     {
+      "leaf": "extensions/domains/library/history",
+      "pkg": "extensions/domains/library/history/internal/store",
+      "struct": "partProgressDoc",
+      "fields": [
+        "clientUpdatedAt",
+        "completed",
+        "deviceId",
+        "durationSeconds",
+        "partId",
+        "positionSeconds",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/library/history",
+      "pkg": "extensions/domains/library/history/internal/store",
+      "struct": "playbackProgressDoc",
+      "fields": [
+        "accountId",
+        "lastPartId",
+        "parts",
+        "uid",
+        "updatedAt",
+        "videoId",
+        "videoUuid"
+      ]
+    },
+    {
       "leaf": "extensions/domains/site/systemupdate",
       "pkg": "extensions/domains/site/systemupdate/internal/store",
       "struct": "configDocument",
@@ -1493,21 +3362,125 @@
       ]
     },
     {
+      "leaf": "extensions/domains/video/collections",
+      "pkg": "extensions/domains/video/collections/internal/store",
+      "struct": "collectionDoc",
+      "fields": [
+        "collectionId",
+        "cover",
+        "createdAt",
+        "description",
+        "kind",
+        "ownerAccountId",
+        "ownerUid",
+        "seasons",
+        "subscriberCount",
+        "title",
+        "updatedAt",
+        "visibility"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/collections",
+      "pkg": "extensions/domains/video/collections/internal/store",
+      "struct": "episodeDoc",
+      "fields": [
+        "customTitle",
+        "episodeNumber",
+        "sortOrder",
+        "videoUuid"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/collections",
+      "pkg": "extensions/domains/video/collections/internal/store",
+      "struct": "seasonDoc",
+      "fields": [
+        "episodes",
+        "seasonNumber",
+        "title"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/collections",
+      "pkg": "extensions/domains/video/collections/internal/store",
+      "struct": "subscriptionDoc",
+      "fields": [
+        "accountId",
+        "collectionId",
+        "subscribedAt"
+      ]
+    },
+    {
       "leaf": "extensions/domains/video/comments",
       "pkg": "extensions/domains/video/comments/internal/store",
       "struct": "commentDoc",
       "fields": [
         "accountId",
+        "authorLiked",
+        "authorReplied",
         "commentId",
         "createdAt",
         "downvotes",
+        "featured",
         "floor",
+        "hotScore",
+        "images",
+        "ipRegion",
+        "isTargetAuthor",
+        "mentionAccountIds",
+        "mentionUids",
+        "moderationStatus",
+        "paragraphHash",
+        "parentCommentId",
+        "pinned",
+        "replyCount",
+        "replyToAccountId",
+        "replyToUid",
+        "rootCommentId",
+        "stickerId",
+        "targetId",
+        "targetOwnerAccountId",
+        "targetType",
         "text",
+        "timestamps",
+        "tombstoned",
         "uid",
         "updatedAt",
         "upvotes",
         "videoId",
         "videoUuid"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/comments",
+      "pkg": "extensions/domains/video/comments/internal/store",
+      "struct": "existingIndex",
+      "fields": [
+        "key",
+        "name",
+        "partialFilterExpression",
+        "unique"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/comments",
+      "pkg": "extensions/domains/video/comments/internal/store",
+      "struct": "ipRegionDoc",
+      "fields": [
+        "countryCode",
+        "regionName"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/comments",
+      "pkg": "extensions/domains/video/comments/internal/store",
+      "struct": "timestampDoc",
+      "fields": [
+        "length",
+        "offset",
+        "raw",
+        "seconds"
       ]
     },
     {
@@ -1551,6 +3524,111 @@
       ]
     },
     {
+      "leaf": "extensions/domains/video/interactive",
+      "pkg": "extensions/domains/video/interactive/internal/store",
+      "struct": "choiceDoc",
+      "fields": [
+        "choiceId",
+        "conditionExpr",
+        "durationSeconds",
+        "label",
+        "targetNodeId",
+        "triggerAtSeconds"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/interactive",
+      "pkg": "extensions/domains/video/interactive/internal/store",
+      "struct": "endingStatDoc",
+      "fields": [
+        "endingCode",
+        "reachCount",
+        "updatedAt",
+        "videoUuid"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/interactive",
+      "pkg": "extensions/domains/video/interactive/internal/store",
+      "struct": "graphDoc",
+      "fields": [
+        "entryNodeId",
+        "nodes",
+        "updatedAt",
+        "videoUuid"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/interactive",
+      "pkg": "extensions/domains/video/interactive/internal/store",
+      "struct": "nodeDoc",
+      "fields": [
+        "choices",
+        "endingCode",
+        "endingTitle",
+        "isEnding",
+        "nodeId",
+        "partId",
+        "title"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/interactive",
+      "pkg": "extensions/domains/video/interactive/internal/store",
+      "struct": "userEndingDoc",
+      "fields": [
+        "accountId",
+        "endingCode",
+        "reachedAt",
+        "videoUuid"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/subtitles",
+      "pkg": "extensions/domains/video/subtitles/internal/store",
+      "struct": "submissionDoc",
+      "fields": [
+        "contributorAccountId",
+        "contributorUid",
+        "createdAt",
+        "cueCount",
+        "format",
+        "label",
+        "language",
+        "note",
+        "partId",
+        "rawObjectKey",
+        "reviewNote",
+        "reviewedAt",
+        "reviewerAccountId",
+        "status",
+        "submissionId",
+        "videoUuid",
+        "vttObjectKey"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/subtitles",
+      "pkg": "extensions/domains/video/subtitles/internal/store",
+      "struct": "subtitleDoc",
+      "fields": [
+        "contributorAccountId",
+        "contributorUid",
+        "createdAt",
+        "cueCount",
+        "format",
+        "label",
+        "language",
+        "partId",
+        "rawObjectKey",
+        "source",
+        "subtitleId",
+        "updatedAt",
+        "videoUuid",
+        "vttObjectKey"
+      ]
+    },
+    {
       "leaf": "extensions/domains/video/tags",
       "pkg": "extensions/domains/video/tags/internal/store",
       "struct": "localizedNameDoc",
@@ -1570,6 +3648,102 @@
         "names",
         "tagId",
         "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/transcode",
+      "pkg": "extensions/domains/video/transcode/internal/store",
+      "struct": "audioTrackDoc",
+      "fields": [
+        "channels",
+        "codec",
+        "index",
+        "language",
+        "title"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/transcode",
+      "pkg": "extensions/domains/video/transcode/internal/store",
+      "struct": "candidateCoverDoc",
+      "fields": [
+        "assetKey",
+        "blurhash",
+        "height",
+        "index",
+        "width"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/transcode",
+      "pkg": "extensions/domains/video/transcode/internal/store",
+      "struct": "jobDoc",
+      "fields": [
+        "codecs",
+        "completedAt",
+        "createdAt",
+        "emitAudioOnly",
+        "errorCode",
+        "jobId",
+        "maxHeight",
+        "normalizeLoudness",
+        "partId",
+        "preserveHdr",
+        "progressPct",
+        "requestedBy",
+        "sourceObjectKey",
+        "stage",
+        "status",
+        "updatedAt",
+        "videoUuid"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/transcode",
+      "pkg": "extensions/domains/video/transcode/internal/store",
+      "struct": "renditionDoc",
+      "fields": [
+        "audioKbps",
+        "codec",
+        "hdr",
+        "height",
+        "maxFps",
+        "name",
+        "videoKbps",
+        "width"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/transcode",
+      "pkg": "extensions/domains/video/transcode/internal/store",
+      "struct": "spritesDoc",
+      "fields": [
+        "cueCount",
+        "intervalSec",
+        "spriteKeys",
+        "thumbHeight",
+        "thumbWidth",
+        "webvttKey"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/transcode",
+      "pkg": "extensions/domains/video/transcode/internal/store",
+      "struct": "videoRenditionsDoc",
+      "fields": [
+        "audioOnlyHlsKey",
+        "audioTracks",
+        "candidateCovers",
+        "dashManifestKey",
+        "durationSeconds",
+        "hdrPreserved",
+        "hlsMasterKey",
+        "loudnessNormalized",
+        "partId",
+        "renditions",
+        "sprites",
+        "updatedAt",
+        "videoUuid"
       ]
     },
     {
@@ -1593,20 +3767,98 @@
     {
       "leaf": "extensions/domains/video/videos",
       "pkg": "extensions/domains/video/videos/internal/store",
+      "struct": "chapterDoc",
+      "fields": [
+        "endSeconds",
+        "startSeconds",
+        "title"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/videos",
+      "pkg": "extensions/domains/video/videos/internal/store",
+      "struct": "collaboratorDoc",
+      "fields": [
+        "accountId",
+        "invitedAt",
+        "respondedAt",
+        "role",
+        "status",
+        "uid"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/videos",
+      "pkg": "extensions/domains/video/videos/internal/store",
+      "struct": "commentPolicyDoc",
+      "fields": [
+        "minFollowDays",
+        "mode"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/videos",
+      "pkg": "extensions/domains/video/videos/internal/store",
+      "struct": "heatmapDoc",
+      "fields": [
+        "buckets",
+        "partId",
+        "totalSamples",
+        "updatedAt",
+        "videoUuid"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/videos",
+      "pkg": "extensions/domains/video/videos/internal/store",
+      "struct": "ipRegionDoc",
+      "fields": [
+        "countryCode",
+        "regionName"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/videos",
+      "pkg": "extensions/domains/video/videos/internal/store",
+      "struct": "partSegmentsDoc",
+      "fields": [
+        "introEndSeconds",
+        "introStartSeconds",
+        "outroEndSeconds",
+        "outroStartSeconds"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/videos",
+      "pkg": "extensions/domains/video/videos/internal/store",
       "struct": "videoDoc",
       "fields": [
+        "acceptedParticipantAccountIds",
+        "acceptedParticipantUids",
+        "accessPasswordHash",
+        "ageRating",
+        "aspectHeight",
+        "aspectWidth",
+        "collaborators",
+        "commentPolicy",
         "copyright",
         "description",
         "duration",
         "editDateTime",
+        "expiresAt",
+        "format",
         "image",
+        "ipRegion",
         "originalAuthor",
         "originalLink",
         "pendingReview",
         "rejectReason",
+        "scheduledPublishAt",
         "status",
+        "storyArchivedAt",
         "tagIds",
         "title",
+        "unlockSecret",
         "uploadDate",
         "uploaderId",
         "uploaderUUID",
@@ -1614,7 +3866,9 @@
         "videoId",
         "videoPart",
         "videoUuid",
-        "watchedCount"
+        "visibility",
+        "watchedCount",
+        "youthPoolApproved"
       ]
     },
     {
@@ -1622,9 +3876,11 @@
       "pkg": "extensions/domains/video/videos/internal/store",
       "struct": "videoPartDoc",
       "fields": [
+        "chapters",
         "duration",
         "id",
         "link",
+        "segments",
         "videoPartTitle"
       ]
     },
@@ -1705,6 +3961,46 @@
         "pageAfter",
         "pending",
         "stage"
+      ]
+    },
+    {
+      "leaf": "extensions/system/jobs",
+      "pkg": "extensions/system/jobs/internal/store",
+      "struct": "jobDocument",
+      "fields": [
+        "attempts",
+        "createdAt",
+        "dedupeKey",
+        "finishedAt",
+        "jobId",
+        "kind",
+        "lastError",
+        "leaseToken",
+        "leaseUntil",
+        "maxAttempts",
+        "payload",
+        "priority",
+        "progressPct",
+        "queue",
+        "runAt",
+        "stage",
+        "status",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/system/jobs",
+      "pkg": "extensions/system/jobs/internal/store",
+      "struct": "scheduleDocument",
+      "fields": [
+        "intervalMs",
+        "kind",
+        "lastJobId",
+        "lastRunAt",
+        "nextRunAt",
+        "queue",
+        "scheduleId",
+        "updatedAt"
       ]
     }
   ]

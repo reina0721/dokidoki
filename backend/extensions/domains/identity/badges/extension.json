@@ -1,0 +1,173 @@
+{
+  "format": 2,
+  "id": "domains.badges",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.badges.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "badges"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.badges.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "hotcache.factory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Cache"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "provides": [
+        {
+          "name": "badges.store",
+          "version": "1.0.0",
+          "from": "out.Store"
+        },
+        {
+          "name": "badges.summary",
+          "version": "1.0.0",
+          "from": "out.Summary"
+        }
+      ]
+    },
+    {
+      "id": "domains.badges.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "badges.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "accounts.directory",
+          "range": "1.0",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "POST /api/v1/me/official-verification",
+            "GET /api/v1/me/official-verification",
+            "GET /api/v1/admin/official-verifications/applications",
+            "POST /api/v1/admin/official-verifications/applications/{applicationId}/approve",
+            "POST /api/v1/admin/official-verifications/applications/{applicationId}/reject",
+            "PUT /api/v1/admin/users/{uid}/official-verification",
+            "DELETE /api/v1/admin/users/{uid}/official-verification"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.badges.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "name": "badges.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "badges"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    },
+    {
+      "id": "domains.badges.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "badges.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "badges"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    }
+  ]
+}

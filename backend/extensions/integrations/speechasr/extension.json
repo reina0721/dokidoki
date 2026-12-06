@@ -1,0 +1,49 @@
+{
+  "format": 2,
+  "id": "integrations.speechasr",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "integrations.speechasr.transcriber",
+      "register": "Bind",
+      "load": "Load",
+      "loadMode": "section",
+      "settings": "in.Settings",
+      "config": [
+        "ASR_DRIVER",
+        "ASR_HTTP_ENDPOINT",
+        "ASR_HTTP_API_KEY",
+        "ASR_MODEL",
+        "ASR_CLI_BIN",
+        "ASR_CLI_MODEL_PATH",
+        "ASR_DEPENDENCY_POLICY"
+      ],
+      "provides": [
+        {
+          "from": "transcriber",
+          "name": "media.asr",
+          "version": "1.0.0"
+        }
+      ],
+      "requires": [
+        {
+          "name": "outboundhttp.client",
+          "range": "1.0",
+          "to": "in.Client"
+        },
+        {
+          "name": "dependency.gates",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Gates"
+        }
+      ]
+    }
+  ]
+}

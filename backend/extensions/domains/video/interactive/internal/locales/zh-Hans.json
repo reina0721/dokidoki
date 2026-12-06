@@ -1,0 +1,14 @@
+{
+  "interactive.invalid_ref": "视频标识不合法。",
+  "interactive.invalid_input": "互动视频请求参数不合法。",
+  "interactive.invalid_graph": "互动视频分支图不合法或缺少可达结局。",
+  "interactive.video_not_found": "未找到对应的视频。",
+  "interactive.not_found": "未找到该视频的互动分支图。",
+  "interactive.ending_not_found": "未找到对应的互动视频结局编号。",
+  "interactive.forbidden": "无权管理该视频的互动分支图。",
+  "interactive.password_required": "该互动视频受密码保护，请先解锁视频。",
+  "interactive.followers_only": "该互动视频仅对关注作者的粉丝可见。",
+  "interactive.private_video": "该互动视频为私密状态，无法查看。",
+  "interactive.rate_limited": "互动视频请求过于频繁，请稍后再试。",
+  "interactive.service_unavailable": "互动视频服务暂不可用。"
+}

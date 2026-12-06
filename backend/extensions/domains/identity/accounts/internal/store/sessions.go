@@ -23,16 +23,24 @@ const (
 )
 
 type sessionDoc struct {
-	SessionID     string    `bson:"sessionId"`
-	AccountID     string    `bson:"accountId"`
-	UID           int64     `bson:"uid"`
-	TokenHash     string    `bson:"tokenHash"`
-	UserAgent     string    `bson:"userAgent,omitempty"`
-	CreatedAt     int64     `bson:"createdAt"`
-	LastSeenAt    int64     `bson:"lastSeenAt"`
-	ExpiresAt     int64     `bson:"expiresAt"`
-	ExpiresAtDate time.Time `bson:"expiresAtDate,omitempty"`
-	RevokedAt     *int64    `bson:"revokedAt,omitempty"`
+	SessionID         string    `bson:"sessionId"`
+	AccountID         string    `bson:"accountId"`
+	UID               int64     `bson:"uid"`
+	TokenHash         string    `bson:"tokenHash"`
+	UserAgent         string    `bson:"userAgent,omitempty"`
+	MaskedIP          string    `bson:"maskedIp,omitempty"`
+	IPHash            string    `bson:"ipHash,omitempty"`
+	GeoCountry        string    `bson:"geoCountry,omitempty"`
+	GeoRegion         string    `bson:"geoRegion,omitempty"`
+	GeoCity           string    `bson:"geoCity,omitempty"`
+	DeviceFingerprint string    `bson:"deviceFingerprint,omitempty"`
+	Trusted           bool      `bson:"trusted,omitempty"`
+	TrustedAt         *int64    `bson:"trustedAt,omitempty"`
+	CreatedAt         int64     `bson:"createdAt"`
+	LastSeenAt        int64     `bson:"lastSeenAt"`
+	ExpiresAt         int64     `bson:"expiresAt"`
+	ExpiresAtDate     time.Time `bson:"expiresAtDate,omitempty"`
+	RevokedAt         *int64    `bson:"revokedAt,omitempty"`
 }
 
 type cachedSession struct {
@@ -47,20 +55,32 @@ func (s *Store) sessions() *mongo.Collection {
 
 // CreateSession stores a hashed multi-device session row and returns its UUIDv7 sessionId.
 func (s *Store) CreateSession(ctx context.Context, accountID string, uid int64, rawToken, userAgent string, now, expiresAt int64) (string, error) {
+	return s.CreateSessionWithMeta(ctx, accountID, uid, rawToken, api.SessionMeta{UserAgent: userAgent}, now, expiresAt)
+}
+
+// CreateSessionWithMeta stores a hashed multi-device session row with masked IP, offline GeoIP,
+// and device fingerprint metadata, returning its UUIDv7 sessionId.
+func (s *Store) CreateSessionWithMeta(ctx context.Context, accountID string, uid int64, rawToken string, meta api.SessionMeta, now, expiresAt int64) (string, error) {
 	sessionID, err := identifier.NewAccountID()
 	if err != nil {
 		return "", err
 	}
 	doc := sessionDoc{
-		SessionID:     sessionID,
-		AccountID:     accountID,
-		UID:           uid,
-		TokenHash:     credentials.HashSessionToken(rawToken),
-		UserAgent:     userAgent,
-		CreatedAt:     now,
-		LastSeenAt:    now,
-		ExpiresAt:     expiresAt,
-		ExpiresAtDate: time.UnixMilli(expiresAt).UTC(),
+		SessionID:         sessionID,
+		AccountID:         accountID,
+		UID:               uid,
+		TokenHash:         credentials.HashSessionToken(rawToken),
+		UserAgent:         meta.UserAgent,
+		MaskedIP:          meta.MaskedIP,
+		IPHash:            meta.IPHash,
+		GeoCountry:        meta.GeoCountry,
+		GeoRegion:         meta.GeoRegion,
+		GeoCity:           meta.GeoCity,
+		DeviceFingerprint: meta.DeviceFingerprint,
+		CreatedAt:         now,
+		LastSeenAt:        now,
+		ExpiresAt:         expiresAt,
+		ExpiresAtDate:     time.UnixMilli(expiresAt).UTC(),
 	}
 	if _, err := s.sessions().InsertOne(ctx, doc); err != nil {
 		return "", err
@@ -130,15 +150,16 @@ func (s *Store) loadSessionPrimary(ctx context.Context, tokenHash string, now in
 		return access.Principal{}, 0, false, err
 	}
 
-	// Hydrate restriction state (mutedUntil / bannedUntil) from user-auths.
+	// Hydrate restriction state (mutedUntil / bannedUntil) and lifecycle state from user-auths.
 	var acct struct {
 		RestrictionState string `bson:"restrictionState"`
 		MutedUntil       *int64 `bson:"mutedUntil"`
 		BannedUntil      *int64 `bson:"bannedUntil"`
+		LifecycleState   string `bson:"lifecycleState"`
 	}
 	acctErr := s.accounts().FindOne(ctx,
 		bson.M{"UUID": doc.AccountID},
-		options.FindOne().SetProjection(bson.M{"_id": 0, "restrictionState": 1, "mutedUntil": 1, "bannedUntil": 1}),
+		options.FindOne().SetProjection(bson.M{"_id": 0, "restrictionState": 1, "mutedUntil": 1, "bannedUntil": 1, "lifecycleState": 1}),
 	).Decode(&acct)
 	if errors.Is(acctErr, mongo.ErrNoDocuments) {
 		return access.Principal{}, 0, false, nil
@@ -173,11 +194,12 @@ func (s *Store) loadSessionPrimary(ctx context.Context, tokenHash string, now in
 	}
 
 	return access.Principal{
-		AccountID:   doc.AccountID,
-		UID:         doc.UID,
-		SessionID:   doc.SessionID,
-		MutedUntil:  mutedUntil,
-		BannedUntil: bannedUntil,
+		AccountID:      doc.AccountID,
+		UID:            doc.UID,
+		SessionID:      doc.SessionID,
+		MutedUntil:     mutedUntil,
+		BannedUntil:    bannedUntil,
+		LifecycleState: acct.LifecycleState,
 	}, doc.ExpiresAt, true, nil
 }
 
@@ -201,14 +223,77 @@ func (s *Store) ListActiveSessions(ctx context.Context, accountID string, now in
 			return nil, err
 		}
 		out = append(out, api.SessionInfo{
-			SessionID:  doc.SessionID,
-			UserAgent:  doc.UserAgent,
-			CreatedAt:  doc.CreatedAt,
-			LastSeenAt: doc.LastSeenAt,
-			ExpiresAt:  doc.ExpiresAt,
+			SessionID:         doc.SessionID,
+			UserAgent:         doc.UserAgent,
+			MaskedIP:          doc.MaskedIP,
+			GeoCountry:        doc.GeoCountry,
+			GeoRegion:         doc.GeoRegion,
+			GeoCity:           doc.GeoCity,
+			DeviceFingerprint: doc.DeviceFingerprint,
+			Trusted:           doc.Trusted,
+			TrustedAt:         doc.TrustedAt,
+			CreatedAt:         doc.CreatedAt,
+			LastSeenAt:        doc.LastSeenAt,
+			ExpiresAt:         doc.ExpiresAt,
 		})
 	}
 	return out, cur.Err()
+}
+
+// ListRecentSessionSignals returns prior login device and GeoIP signals for anomaly detection.
+func (s *Store) ListRecentSessionSignals(ctx context.Context, accountID string, limit int) ([]api.SessionSignal, error) {
+	if accountID == "" {
+		return nil, nil
+	}
+	if limit <= 0 || limit > 100 {
+		limit = 50
+	}
+	cur, err := s.sessions().Find(ctx,
+		bson.M{"accountId": accountID},
+		options.Find().
+			SetProjection(bson.M{"_id": 0, "deviceFingerprint": 1, "geoCountry": 1, "geoRegion": 1, "trusted": 1}).
+			SetSort(bson.D{{Key: "createdAt", Value: -1}}).
+			SetLimit(int64(limit)),
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+	out := make([]api.SessionSignal, 0, 8)
+	for cur.Next(ctx) {
+		var row sessionDoc
+		if err := cur.Decode(&row); err != nil {
+			return nil, err
+		}
+		out = append(out, api.SessionSignal{
+			DeviceFingerprint: row.DeviceFingerprint,
+			GeoCountry:        row.GeoCountry,
+			GeoRegion:         row.GeoRegion,
+			Trusted:           row.Trusted,
+		})
+	}
+	return out, cur.Err()
+}
+
+// SetSessionTrusted marks or unmarks an active owned device session as trusted.
+func (s *Store) SetSessionTrusted(ctx context.Context, accountID, sessionID string, trusted bool, now int64) (bool, error) {
+	if accountID == "" || sessionID == "" {
+		return false, nil
+	}
+	var update bson.M
+	if trusted {
+		update = bson.M{"$set": bson.M{"trusted": true, "trustedAt": now}}
+	} else {
+		update = bson.M{"$set": bson.M{"trusted": false}, "$unset": bson.M{"trustedAt": ""}}
+	}
+	res, err := s.sessions().UpdateOne(ctx,
+		bson.M{"accountId": accountID, "sessionId": sessionID, "revokedAt": nil, "expiresAt": bson.M{"$gt": now}},
+		update,
+	)
+	if err != nil {
+		return false, err
+	}
+	return res.MatchedCount == 1, nil
 }
 
 // RevokeSession marks one device session revoked and invalidates its L1 cache entry.

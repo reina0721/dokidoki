@@ -1,0 +1,193 @@
+{
+  "format": 2,
+  "id": "domains.transcode",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.transcode.setup",
+      "register": "RegisterSetups",
+      "contributes": [
+        {
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "transcode"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.transcode.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        }
+      ],
+      "provides": [
+        {
+          "name": "transcode.store",
+          "version": "1.0.0",
+          "from": "out.Store"
+        },
+        {
+          "name": "transcode.manifests",
+          "version": "1.0.0",
+          "from": "out.Manifests"
+        }
+      ]
+    },
+    {
+      "id": "domains.transcode.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "transcode.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "videos.access",
+          "range": "1.0",
+          "to": "in.Videos"
+        },
+        {
+          "name": "jobs.enqueuer",
+          "range": "1.0",
+          "to": "in.Enqueuer"
+        },
+        {
+          "name": "storage.objects",
+          "range": "1.0",
+          "to": "in.Objects"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Following"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Random"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "POST /api/v1/videos/{videoUuid}/parts/{partId}/transcode",
+            "GET /api/v1/videos/{videoUuid}/transcode-jobs",
+            "GET /api/v1/videos/{videoRef}/playback-manifest",
+            "GET /api/v1/videos/{videoUuid}/candidate-covers",
+            "GET /api/v1/videos/{videoRef}/parts/{partId}/sprites"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.transcode.worker",
+      "register": "RegisterWorker",
+      "requires": [
+        {
+          "name": "transcode.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "storage.objects",
+          "range": "1.0",
+          "to": "in.Objects"
+        },
+        {
+          "name": "media.processor",
+          "range": "1.0",
+          "to": "in.Processor"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "jobs.handlers",
+          "major": 1,
+          "ids": [
+            "transcode.video"
+          ],
+          "to": "in.Handlers"
+        }
+      ]
+    },
+    {
+      "id": "domains.transcode.index-inspections",
+      "register": "RegisterIndexInspections",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Connection"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "transcode"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    }
+  ]
+}

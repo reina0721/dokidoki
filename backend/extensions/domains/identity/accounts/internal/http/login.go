@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/geoip"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/credentials"
@@ -40,6 +41,8 @@ type Actions struct {
 	RegistrationAction
 	Sessions
 	Changes
+	PeerExtractor geoip.PeerExtractor
+	GeoIP         geoip.Lookup
 }
 
 type endpoints struct {
@@ -91,57 +94,75 @@ func (e endpoints) login() stdhttp.HandlerFunc {
 		if !e.responder.Decode(w, r, &in) {
 			return
 		}
+		meta := extractSessionMeta(r, e.actions.PeerExtractor, e.actions.GeoIP, in.DeviceFingerprint)
 		res := e.actions.Login(r.Context(), signin.Input{
-			Email:     in.Email,
-			Password:  in.Password,
-			OTP:       in.TOTPCode,
-			Code:      in.VerificationCode,
-			UserAgent: r.UserAgent(),
+			Email:              in.Email,
+			Identifier:         in.Identifier,
+			Password:           in.Password,
+			OTP:                in.TOTPCode,
+			Code:               in.VerificationCode,
+			UserAgent:          r.UserAgent(),
+			DeviceFingerprint:  in.DeviceFingerprint,
+			CancelDeactivation: in.CancelDeactivation,
+			Locale:             preferredLocale(r),
+			SessionMeta:        meta,
 		})
-		switch res.Decision {
-		case signin.Authenticated:
-			w.Header().Set("Cache-Control", "no-store")
-			if e.cookies != nil {
-				e.cookies.SetSession(w, res.Token, session.DefaultSessionTTL)
-			}
-			var uid int64
-			if res.UID != nil {
-				uid = *res.UID
-			}
-			e.responder.OK(w, r, AuthSessionData{
-				AccountID: res.AccountID,
-				UID:       uid,
-				SessionID: res.SessionID,
-				Factor:    res.Factor,
-				ExpiresAt: formatRFC3339Millis(res.ExpiresAt),
-			})
-		case signin.InvalidInput:
-			e.writeError(w, r, stdhttp.StatusUnprocessableEntity, "accounts.invalid_input", nil)
-		case signin.PasswordTooLong:
-			e.writeError(w, r, stdhttp.StatusUnprocessableEntity, "accounts.password_too_long", map[string]any{"maxBytes": credentials.MaxPasswordBytes})
-		case signin.OriginDenied:
-			e.writeError(w, r, stdhttp.StatusForbidden, "accounts.origin_denied", nil)
-		case signin.CapacityDenied:
-			e.writeRateLimited(w, r, res.RetryAfterSeconds)
-		case signin.AccountBanned:
-			if res.BannedUntil != nil && *res.BannedUntil > 0 {
-				e.writeError(w, r, stdhttp.StatusForbidden, "accounts.account_banned_until", map[string]any{"until": formatRFC3339Millis(*res.BannedUntil)})
-			} else {
-				e.writeError(w, r, stdhttp.StatusForbidden, "accounts.account_banned", nil)
-			}
-		case signin.AccountMissing, signin.PasswordMismatch:
-			e.writeError(w, r, stdhttp.StatusUnauthorized, "accounts.invalid_credentials", nil)
-		case signin.TOTPRequired:
-			e.writeError(w, r, stdhttp.StatusUnauthorized, "accounts.totp_required", nil)
-		case signin.TOTPFailed:
-			e.writeError(w, r, stdhttp.StatusUnauthorized, "accounts.totp_invalid", nil)
-		case signin.EmailCodeRequired:
-			e.writeError(w, r, stdhttp.StatusUnauthorized, "accounts.email_code_required", nil)
-		case signin.EmailCodeMalformed, signin.EmailProofFailed:
-			e.writeError(w, r, stdhttp.StatusUnauthorized, "accounts.email_code_invalid", nil)
-		default:
-			e.writeError(w, r, stdhttp.StatusServiceUnavailable, "accounts.service_unavailable", nil)
+		e.writeSignInResult(w, r, res)
+	}
+}
+
+func (e endpoints) writeSignInResult(w stdhttp.ResponseWriter, r *stdhttp.Request, res signin.Result) {
+	switch res.Decision {
+	case signin.Authenticated:
+		w.Header().Set("Cache-Control", "no-store")
+		if e.cookies != nil {
+			e.cookies.SetSession(w, res.Token, session.DefaultSessionTTL)
 		}
+		var uid int64
+		if res.UID != nil {
+			uid = *res.UID
+		}
+		e.responder.OK(w, r, AuthSessionData{
+			AccountID: res.AccountID,
+			UID:       uid,
+			SessionID: res.SessionID,
+			Factor:    res.Factor,
+			ExpiresAt: formatRFC3339Millis(res.ExpiresAt),
+		})
+	case signin.InvalidInput:
+		e.writeError(w, r, stdhttp.StatusUnprocessableEntity, "accounts.invalid_input", nil)
+	case signin.PasswordTooLong:
+		e.writeError(w, r, stdhttp.StatusUnprocessableEntity, "accounts.password_too_long", map[string]any{"maxBytes": credentials.MaxPasswordBytes})
+	case signin.OriginDenied:
+		e.writeError(w, r, stdhttp.StatusForbidden, "accounts.origin_denied", nil)
+	case signin.CapacityDenied:
+		e.writeRateLimited(w, r, res.RetryAfterSeconds)
+	case signin.AccountBanned:
+		if res.BannedUntil != nil && *res.BannedUntil > 0 {
+			e.writeError(w, r, stdhttp.StatusForbidden, "accounts.account_banned_until", map[string]any{"until": formatRFC3339Millis(*res.BannedUntil)})
+		} else {
+			e.writeError(w, r, stdhttp.StatusForbidden, "accounts.account_banned", nil)
+		}
+	case signin.AccountMemorialized:
+		e.writeError(w, r, stdhttp.StatusForbidden, "accounts.account_memorialized", nil)
+	case signin.AccountDeactivating:
+		e.writeError(w, r, stdhttp.StatusForbidden, "accounts.account_deactivating", nil)
+	case signin.NotDeactivating:
+		e.writeError(w, r, stdhttp.StatusConflict, "accounts.not_deactivating", nil)
+	case signin.MagicLinkInvalid:
+		e.writeError(w, r, stdhttp.StatusUnauthorized, "accounts.magic_link_invalid", nil)
+	case signin.AccountMissing, signin.PasswordMismatch:
+		e.writeError(w, r, stdhttp.StatusUnauthorized, "accounts.invalid_credentials", nil)
+	case signin.TOTPRequired:
+		e.writeError(w, r, stdhttp.StatusUnauthorized, "accounts.totp_required", nil)
+	case signin.TOTPFailed:
+		e.writeError(w, r, stdhttp.StatusUnauthorized, "accounts.totp_invalid", nil)
+	case signin.EmailCodeRequired:
+		e.writeError(w, r, stdhttp.StatusUnauthorized, "accounts.email_code_required", nil)
+	case signin.EmailCodeMalformed, signin.EmailProofFailed:
+		e.writeError(w, r, stdhttp.StatusUnauthorized, "accounts.email_code_invalid", nil)
+	default:
+		e.writeError(w, r, stdhttp.StatusServiceUnavailable, "accounts.service_unavailable", nil)
 	}
 }
 
@@ -218,6 +239,12 @@ func (e endpoints) listSessions(w stdhttp.ResponseWriter, r *stdhttp.Request, pr
 		out = append(out, ActiveSessionData{
 			SessionID:  row.SessionID,
 			UserAgent:  row.UserAgent,
+			MaskedIP:   row.MaskedIP,
+			GeoCountry: row.GeoCountry,
+			GeoRegion:  row.GeoRegion,
+			GeoCity:    row.GeoCity,
+			Trusted:    row.Trusted,
+			TrustedAt:  formatOptionalMillis(row.TrustedAt),
 			CreatedAt:  formatRFC3339Millis(row.CreatedAt),
 			LastSeenAt: formatRFC3339Millis(row.LastSeenAt),
 			ExpiresAt:  formatRFC3339Millis(row.ExpiresAt),

@@ -1,0 +1,217 @@
+{
+  "format": 2,
+  "id": "domains.reactions",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.reactions.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "reactions"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.reactions.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Connection"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "videos.resolver",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Videos"
+        },
+        {
+          "name": "space.work-lookup",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Works"
+        },
+        {
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "profiles.relationship-privacy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Privacy"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Following"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Blocking"
+        },
+        {
+          "name": "favorites.default-video",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Favorites"
+        },
+        {
+          "name": "hotcache.factory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.HotCache"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "provides": [
+        {
+          "name": "reactions.store",
+          "version": "1.0.0",
+          "from": "out.Store"
+        }
+      ]
+    },
+    {
+      "id": "domains.reactions.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "reactions.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "GET /api/v1/reactions/{targetType}/{targetRef}",
+            "PUT /api/v1/reactions/{targetType}/{targetRef}/{reactionKey}",
+            "DELETE /api/v1/reactions/{targetType}/{targetRef}/{reactionKey}",
+            "POST /api/v1/reactions/{targetType}/{targetRef}/coins",
+            "POST /api/v1/reactions/{targetType}/{targetRef}/triple",
+            "GET /api/v1/me/likes",
+            "GET /api/v1/me/coins/wallet",
+            "POST /api/v1/me/coins/daily-grant",
+            "GET /api/v1/me/coins/history",
+            "GET /api/v1/users/{uid}/likes",
+            "GET /api/v1/users/{uid}/coins",
+            "POST /api/v1/admin/users/{uid}/coins/grant"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.reactions.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "reactions.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "reactions"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.reactions.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "name": "reactions.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "reactions"
+          ],
+          "to": "in.Hooks"
+        }
+      ]
+    }
+  ]
+}

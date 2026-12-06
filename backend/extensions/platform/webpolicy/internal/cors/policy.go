@@ -15,7 +15,9 @@ import (
 func CORS(cfg Settings) func(http.Handler) http.Handler {
 	methods := []string{"GET", "HEAD", "POST", "DELETE", "OPTIONS", "PATCH", "PUT", "CONNECT", "TRACE"}
 	policy := cors.New(cors.Options{
-		AllowedMethods: methods, AllowedHeaders: []string{"*"}, AllowCredentials: true, OptionsPassthrough: true,
+		AllowedMethods: methods, AllowedHeaders: []string{"*"},
+		ExposedHeaders: []string{"ETag", "Location", "Content-Range", "Accept-Ranges", "X-Robots-Tag"},
+		AllowCredentials: true, OptionsPassthrough: true,
 		AllowOriginRequestFunc: func(r *http.Request, origin string) bool {
 			u, ok := HTTPOrigin(origin)
 			if !ok {

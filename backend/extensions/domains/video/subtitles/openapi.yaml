@@ -1,0 +1,215 @@
+paths:
+  /api/v1/videos/{videoRef}/parts/{partId}/subtitles:
+    get:
+      tags: [subtitles]
+      summary: List active subtitle tracks with signed raw and normalized WebVTT URLs
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+        - name: partId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: X-Video-Access-Token
+          in: header
+          schema: { type: string }
+      responses:
+        "200":
+          description: Active subtitle tracks for this video part
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [subtitles]
+      summary: Upload an SRT, ASS/SSA, or WebVTT subtitle track as video author or co-creator
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+        - name: partId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201":
+          description: Subtitle track validated, converted to WebVTT, and persisted
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/v1/videos/{videoRef}/subtitles/{subtitleId}:
+    delete:
+      tags: [subtitles]
+      summary: Delete a subtitle track as video owner, co-creator, or subtitle moderator
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+        - name: subtitleId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Subtitle track deleted
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/videos/{videoRef}/parts/{partId}/subtitle-submissions:
+    post:
+      tags: [subtitles]
+      summary: Submit a crowd-sourced subtitle track for creator review
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+        - name: partId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: X-Video-Access-Token
+          in: header
+          schema: { type: string }
+      responses:
+        "201":
+          description: Crowd-sourced subtitle submission created in pending state
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/v1/videos/{videoUuid}/subtitle-submissions:
+    get:
+      tags: [subtitles]
+      summary: List crowd-sourced subtitle submissions for a video
+      parameters:
+        - name: videoUuid
+          in: path
+          required: true
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { type: string, enum: [all, pending, approved, rejected] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Paginated crowd-sourced subtitle submissions
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/videos/{videoUuid}/subtitle-submissions/{submissionId}/approve:
+    post:
+      tags: [subtitles]
+      summary: Approve a pending crowd-sourced subtitle submission and promote it transactionally
+      parameters:
+        - name: videoUuid
+          in: path
+          required: true
+          schema: { type: string }
+        - name: submissionId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Submission approved and promoted to active subtitles
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/videos/{videoUuid}/subtitle-submissions/{submissionId}/reject:
+    post:
+      tags: [subtitles]
+      summary: Reject a pending crowd-sourced subtitle submission with a review note
+      parameters:
+        - name: videoUuid
+          in: path
+          required: true
+          schema: { type: string }
+        - name: submissionId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Submission marked rejected
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/videos/{videoUuid}/parts/{partId}/asr-subtitles:
+    post:
+      tags: [subtitles]
+      summary: Enqueue an asynchronous ASR subtitle transcription job for a video part
+      parameters:
+        - name: videoUuid
+          in: path
+          required: true
+          schema: { type: string }
+        - name: partId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201":
+          description: Async ASR job enqueued on the media queue
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"

@@ -24,6 +24,41 @@ type HistoryEntryData struct {
 	UpdatedAt   string  `json:"updatedAt,omitempty"`
 }
 
+type SyncPlaybackProgressRequest struct {
+	PartID          string  `json:"partId"`
+	PositionSeconds float64 `json:"positionSeconds"`
+	DurationSeconds float64 `json:"durationSeconds"`
+	Completed       bool    `json:"completed"`
+	DeviceID        string  `json:"deviceId,omitempty"`
+	ClientUpdatedAt int64   `json:"clientUpdatedAt"`
+}
+
+type PartProgressData struct {
+	PartID          string  `json:"partId"`
+	PositionSeconds float64 `json:"positionSeconds"`
+	DurationSeconds float64 `json:"durationSeconds"`
+	Completed       bool    `json:"completed"`
+	DeviceID        string  `json:"deviceId,omitempty"`
+	ClientUpdatedAt int64   `json:"clientUpdatedAt"`
+	UpdatedAt       string  `json:"updatedAt,omitempty"`
+}
+
+type SyncPlaybackProgressData struct {
+	VideoUUID string           `json:"videoUuid"`
+	VideoID   int64            `json:"videoId,omitempty"`
+	Part      PartProgressData `json:"part"`
+	Accepted  bool             `json:"accepted"`
+	Persisted bool             `json:"persisted"`
+}
+
+type PlaybackProgressData struct {
+	VideoUUID  string                      `json:"videoUuid"`
+	VideoID    int64                       `json:"videoId,omitempty"`
+	LastPartID string                      `json:"lastPartId"`
+	Parts      map[string]PartProgressData `json:"parts"`
+	UpdatedAt  string                      `json:"updatedAt,omitempty"`
+}
+
 func formatMillis(ms int64) string {
 	if ms <= 0 {
 		return ""
@@ -42,5 +77,31 @@ func toEntryData(e api.Entry) HistoryEntryData {
 		Uploader:    e.Uploader,
 		UploaderUID: e.UploaderUID,
 		UpdatedAt:   formatMillis(e.UpdatedAt),
+	}
+}
+
+func toPartProgressData(p api.PartProgress) PartProgressData {
+	return PartProgressData{
+		PartID:          p.PartID,
+		PositionSeconds: p.PositionSeconds,
+		DurationSeconds: p.DurationSeconds,
+		Completed:       p.Completed,
+		DeviceID:        p.DeviceID,
+		ClientUpdatedAt: p.ClientUpdatedAt,
+		UpdatedAt:       formatMillis(p.UpdatedAt),
+	}
+}
+
+func toPlaybackProgressData(p api.PlaybackProgress) PlaybackProgressData {
+	parts := make(map[string]PartProgressData, len(p.Parts))
+	for k, v := range p.Parts {
+		parts[k] = toPartProgressData(v)
+	}
+	return PlaybackProgressData{
+		VideoUUID:  p.VideoUUID,
+		VideoID:    p.VideoID,
+		LastPartID: p.LastPartID,
+		Parts:      parts,
+		UpdatedAt:  formatMillis(p.UpdatedAt),
 	}
 }

@@ -1,0 +1,12 @@
+{
+  "collections.invalid_id": "Invalid video collection identifier.",
+  "collections.invalid_input": "Invalid video collection parameters.",
+  "collections.invalid_pagination": "Invalid pagination parameters.",
+  "collections.not_found": "Video collection not found.",
+  "collections.forbidden": "You do not have permission to access or modify this video collection.",
+  "collections.video_not_found": "One or more referenced videos could not be found or are not accessible.",
+  "collections.upload_unavailable": "Collection cover upload service is temporarily unavailable.",
+  "collections.origin_denied": "Request origin is not permitted for upload signing.",
+  "collections.rate_limited": "Too many collection requests. Please try again later.",
+  "collections.service_unavailable": "Video collections service is temporarily unavailable."
+}

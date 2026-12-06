@@ -1,0 +1,270 @@
+package client_test
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/asr"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/speechasr/internal/client"
+)
+
+type spyGate struct {
+	begins   int
+	failures int
+	blockErr error
+}
+
+func (g *spyGate) Begin(ctx context.Context) (context.Context, func(bool), error) {
+	g.begins++
+	if g.blockErr != nil {
+		return nil, nil, g.blockErr
+	}
+	return ctx, func(failed bool) {
+		if failed {
+			g.failures++
+		}
+	}, nil
+}
+
+func TestDisabledDriverReturnsUnavailable(t *testing.T) {
+	c := client.New(client.Settings{Driver: client.DriverDisabled}, nil, nil)
+	_, err := c.Transcribe(t.Context(), asr.Request{AudioPath: "/tmp/sample.wav"})
+	if !errors.Is(err, asr.ErrUnavailable) {
+		t.Fatalf("got err %v, want asr.ErrUnavailable", err)
+	}
+}
+
+func TestSandboxDriverReturnsDeterministicWebVTT(t *testing.T) {
+	c := client.New(client.Settings{Driver: client.DriverSandbox}, nil, nil)
+	res, err := c.Transcribe(t.Context(), asr.Request{
+		AudioPath:    "/tmp/ignored.wav",
+		LanguageHint: "ja",
+	})
+	if err != nil {
+		t.Fatalf("sandbox Transcribe failed: %v", err)
+	}
+	if res.Language != "ja" {
+		t.Fatalf("Language = %q, want ja", res.Language)
+	}
+	if !strings.HasPrefix(res.WebVTT, "WEBVTT\n\n") || len(res.Cues) != 2 {
+		t.Fatalf("unexpected sandbox result: %+v", res)
+	}
+	if res.Cues[0].Start != 0 || res.Cues[0].End != 2500*time.Millisecond {
+		t.Fatalf("unexpected cue[0] timing: %+v", res.Cues[0])
+	}
+}
+
+func TestHTTPDriverMultipartAuthGateAndSameOrigin(t *testing.T) {
+	tmp := t.TempDir()
+	audioPath := filepath.Join(tmp, "clip.wav")
+	audioPayload := []byte("RIFF-fake-audio-bytes")
+	if err := os.WriteFile(audioPath, audioPayload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var gotAuth, gotModel, gotRespFmt, gotLang, gotFilename string
+	var gotFileBytes []byte
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/audio/transcriptions":
+			gotAuth = r.Header.Get("Authorization")
+			if err := r.ParseMultipartForm(1 << 20); err != nil {
+				t.Errorf("ParseMultipartForm: %v", err)
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			gotModel = r.FormValue("model")
+			gotRespFmt = r.FormValue("response_format")
+			gotLang = r.FormValue("language")
+
+			f, hdr, err := r.FormFile("file")
+			if err != nil {
+				t.Errorf("FormFile: %v", err)
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			gotFilename = hdr.Filename
+			gotFileBytes, _ = io.ReadAll(f)
+			_ = f.Close() // Multipart test upload descriptor closed after reading payload.
+
+			w.Header().Set("Content-Type", "text/vtt")
+			_, _ = io.WriteString(w, "WEBVTT\n\nNOTE auto-generated\n\n1\n00:00:00.250 --> 00:00:01.750 align:start\nHello world\nSecond line\n\n00:02.000 --> 00:04.500\nNext cue\n")
+
+		case "/v1/audio/fail":
+			w.WriteHeader(http.StatusServiceUnavailable)
+
+		case "/v1/audio/redirect":
+			http.Redirect(w, r, "https://other-origin.invalid/leak", http.StatusFound)
+
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	t.Run("successful transcription", func(t *testing.T) {
+		gate := &spyGate{}
+		c := client.New(client.Settings{
+			Driver:       client.DriverHTTP,
+			HTTPEndpoint: srv.URL + "/v1/audio/transcriptions",
+			HTTPAPIKey:   "secret-token",
+			Model:        "whisper-1",
+		}, srv.Client(), gate)
+
+		res, err := c.Transcribe(t.Context(), asr.Request{
+			AudioPath:    audioPath,
+			LanguageHint: "en",
+		})
+		if err != nil {
+			t.Fatalf("HTTP Transcribe failed: %v", err)
+		}
+		if gotAuth != "Bearer secret-token" {
+			t.Fatalf("Authorization = %q, want Bearer secret-token", gotAuth)
+		}
+		if gotModel != "whisper-1" || gotRespFmt != "vtt" || gotLang != "en" || gotFilename != "clip.wav" {
+			t.Fatalf("unexpected multipart fields: model=%q fmt=%q lang=%q file=%q", gotModel, gotRespFmt, gotLang, gotFilename)
+		}
+		if string(gotFileBytes) != string(audioPayload) {
+			t.Fatalf("uploaded file bytes mismatch: got %q", string(gotFileBytes))
+		}
+		if gate.begins != 1 || gate.failures != 0 {
+			t.Fatalf("unexpected gate counts: %+v", gate)
+		}
+		if len(res.Cues) != 2 {
+			t.Fatalf("got %d cues, want 2: %+v", len(res.Cues), res.Cues)
+		}
+		if res.Cues[0].Start != 250*time.Millisecond || res.Cues[0].End != 1750*time.Millisecond || res.Cues[0].Text != "Hello world\nSecond line" {
+			t.Fatalf("unexpected cue[0]: %+v", res.Cues[0])
+		}
+		if res.Cues[1].Start != 2*time.Second || res.Cues[1].End != 4500*time.Millisecond || res.Cues[1].Text != "Next cue" {
+			t.Fatalf("unexpected cue[1]: %+v", res.Cues[1])
+		}
+	})
+
+	t.Run("upstream 503 maps to ErrUnavailable and reports gate failure", func(t *testing.T) {
+		gate := &spyGate{}
+		c := client.New(client.Settings{
+			Driver:       client.DriverHTTP,
+			HTTPEndpoint: srv.URL + "/v1/audio/fail",
+			HTTPAPIKey:   "secret-token",
+		}, srv.Client(), gate)
+
+		_, err := c.Transcribe(t.Context(), asr.Request{AudioPath: audioPath})
+		if !errors.Is(err, asr.ErrUnavailable) {
+			t.Fatalf("got err %v, want asr.ErrUnavailable", err)
+		}
+		if gate.begins != 1 || gate.failures != 1 {
+			t.Fatalf("expected 1 gate failure, got %+v", gate)
+		}
+	})
+
+	t.Run("cross-origin redirect is blocked by SameOriginClient", func(t *testing.T) {
+		c := client.New(client.Settings{
+			Driver:       client.DriverHTTP,
+			HTTPEndpoint: srv.URL + "/v1/audio/redirect",
+			HTTPAPIKey:   "secret-token",
+		}, srv.Client(), nil)
+
+		_, err := c.Transcribe(t.Context(), asr.Request{AudioPath: audioPath})
+		if !errors.Is(err, asr.ErrUnavailable) {
+			t.Fatalf("expected ErrUnavailable on cross-origin redirect, got %v", err)
+		}
+	})
+}
+
+func TestCLIDriverInvokesExplicitArgvAndReadsGeneratedVTT(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script fixture requires POSIX /bin/sh")
+	}
+	tmp := t.TempDir()
+	audioPath := filepath.Join(tmp, "speech.wav")
+	if err := os.WriteFile(audioPath, []byte("fake-audio"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	argsRecord := filepath.Join(tmp, "args.txt")
+	scriptPath := filepath.Join(tmp, "fake-whisper.sh")
+	script := `#!/bin/sh
+set -eu
+printf '%s\n' "$@" > "` + argsRecord + `"
+AUDIO="$1"
+shift
+OUTDIR=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --output_dir)
+      OUTDIR="$2"
+      shift 2
+      ;;
+    *)
+      shift
+      ;;
+  esac
+done
+BASE="$(basename "$AUDIO" .wav)"
+cat <<'EOF' > "$OUTDIR/$BASE.vtt"
+WEBVTT
+
+00:00:00.000 --> 00:00:01.200
+CLI fixture cue one
+
+00:00:01.200 --> 00:00:03.400
+CLI fixture cue two
+EOF
+`
+	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	c := client.New(client.Settings{
+		Driver:       client.DriverCLI,
+		CLIBin:       scriptPath,
+		CLIModelPath: "/models/small.pt",
+	}, nil, nil)
+
+	res, err := c.Transcribe(t.Context(), asr.Request{
+		AudioPath:    audioPath,
+		LanguageHint: "zh",
+	})
+	if err != nil {
+		t.Fatalf("CLI Transcribe failed: %v", err)
+	}
+	if res.Language != "zh" || len(res.Cues) != 2 {
+		t.Fatalf("unexpected CLI result: %+v", res)
+	}
+	if res.Cues[0].Text != "CLI fixture cue one" || res.Cues[1].End != 3400*time.Millisecond {
+		t.Fatalf("unexpected CLI cues: %+v", res.Cues)
+	}
+
+	recorded, err := os.ReadFile(argsRecord)
+	if err != nil {
+		t.Fatalf("read recorded argv: %v", err)
+	}
+	argText := string(recorded)
+	for _, want := range []string{audioPath, "--output_format", "vtt", "--output_dir", "--model", "/models/small.pt", "--language", "zh"} {
+		if !strings.Contains(argText, want) {
+			t.Errorf("CLI argv missing %q:\n%s", want, argText)
+		}
+	}
+
+	t.Run("missing binary returns ErrUnavailable", func(t *testing.T) {
+		missing := client.New(client.Settings{
+			Driver: client.DriverCLI,
+			CLIBin: filepath.Join(tmp, "does-not-exist"),
+		}, nil, nil)
+		_, err := missing.Transcribe(t.Context(), asr.Request{AudioPath: audioPath})
+		if !errors.Is(err, asr.ErrUnavailable) {
+			t.Fatalf("got err %v, want asr.ErrUnavailable", err)
+		}
+	})
+}

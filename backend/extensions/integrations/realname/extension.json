@@ -1,0 +1,53 @@
+{
+  "format": 2,
+  "id": "integrations.realname",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "integrations.realname.provider",
+      "register": "Bind",
+      "load": "Load",
+      "loadMode": "section",
+      "settings": "in.Settings",
+      "config": [
+        "REALNAME_PROVIDER_MODE",
+        "REALNAME_PROVIDER_ENDPOINT",
+        "REALNAME_PROVIDER_API_KEY",
+        "REALNAME_PROVIDER_DEPENDENCY_POLICY"
+      ],
+      "requires": [
+        {
+          "name": "outboundhttp.client",
+          "range": "1.0",
+          "to": "in.Client"
+        },
+        {
+          "name": "dependency.gates",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Gates"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Clock"
+        }
+      ],
+      "provides": [
+        {
+          "name": "identity.realname-provider",
+          "version": "1.0.0",
+          "from": "provider"
+        }
+      ]
+    }
+  ]
+}

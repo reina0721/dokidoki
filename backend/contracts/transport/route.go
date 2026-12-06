@@ -10,6 +10,7 @@ type Route struct {
 	ID, Method, Path              string
 	OperationOwner, OperationName string
 	Permission                    string
+	Streaming                     bool
 	Handle                        http.Handler
 }
 

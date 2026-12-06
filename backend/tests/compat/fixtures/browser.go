@@ -50,8 +50,13 @@ func (d *BrowserClient) Call(method, path string, input any) map[string]any {
 	}
 	defer resp.Body.Close()
 	var result map[string]any
-	if resp.StatusCode != 200 || json.NewDecoder(resp.Body).Decode(&result) != nil {
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		d.t.Fatalf("%s %s status %d", method, path, resp.StatusCode)
+	}
+	if resp.StatusCode != http.StatusNoContent {
+		if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+			d.t.Fatalf("%s %s decode error: %v", method, path, err)
+		}
 	}
 	return result
 }

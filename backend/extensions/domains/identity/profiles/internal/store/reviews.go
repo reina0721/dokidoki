@@ -83,9 +83,10 @@ func (p *Profiles) AdminListUsers(ctx context.Context, q api.AdminUsersQuery) ([
 			}{Email: s.Email, Roles: s.Roles, At: s.CreatedAt}
 		}
 	}
+	nowMillis := clock.Now(p.Clock).UnixMilli()
 	out := make([]api.Profile, 0, len(docs))
 	for _, d := range docs {
-		prof := toAPIProfile(d, nil)
+		prof := toAPIProfile(d, nil, nowMillis)
 		if s, ok := summaries[d.UUID]; ok {
 			prof.Email = s.Email
 			if s.Roles != nil {
@@ -124,13 +125,14 @@ func (p *Profiles) adminListRestrictedUsers(ctx context.Context, q api.AdminUser
 	for _, d := range docs {
 		byID[d.UUID] = d
 	}
+	nowMillis := clock.Now(p.Clock).UnixMilli()
 	out := make([]api.Profile, 0, len(rows))
 	for _, r := range rows {
 		d, ok := byID[r.AccountID]
 		if !ok {
 			d = profileDoc{UUID: r.AccountID, UID: r.UID}
 		}
-		prof := toAPIProfile(d, nil)
+		prof := toAPIProfile(d, nil, nowMillis)
 		prof.Email = r.Email
 		if r.Roles != nil {
 			prof.Roles = r.Roles

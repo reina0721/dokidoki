@@ -35,11 +35,11 @@ type LayerInputs struct {
 }
 
 func BindAdmission(in LayerInputs) error {
-	timeout := middleware.Timeout(20 * time.Second)
-	wrap := timeout
+	localeWrap := locale.Middleware()
 	if in.RequestSource != nil {
-		wrap = func(next http.Handler) http.Handler {
-			return timeout(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		baseLocale := localeWrap
+		localeWrap = func(next http.Handler) http.Handler {
+			return baseLocale(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				next.ServeHTTP(w, r.WithContext(in.RequestSource.Context(r)))
 			}))
 		}
@@ -48,9 +48,9 @@ func BindAdmission(in LayerInputs) error {
 		{ID: "access-log", Order: 10, Wrap: access.Observe(in.Logger, in.Observer)},
 		{ID: "recovery", Order: 20, Wrap: recover.Recover(in.Logger)},
 		{ID: "cors", Order: 30, Wrap: cors.CORS(in.Settings)},
-		{ID: "locale", Order: 35, Wrap: locale.Middleware()},
+		{ID: "locale", Order: 35, Wrap: localeWrap},
 		{ID: "head", Order: 40, Wrap: middleware.GetHead},
-		{ID: "request-timeout", Order: 50, Wrap: wrap},
+		{ID: "request-timeout", Order: 50, SkipStreaming: true, Wrap: middleware.Timeout(20 * time.Second)},
 	} {
 		if err := in.Layers.AddLayer(l); err != nil {
 			return err

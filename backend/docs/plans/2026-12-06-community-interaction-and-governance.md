@@ -2,6 +2,8 @@
 
 Status: proposed
 
+> 进展说明：Batch C1（`video/comments` 两层楼中楼与多态目标底座）与 Batch C2（`community/moments` 图文动态）已完成落地并转入常驻架构与已实现清单；Batch C3（`notifications`）与 Batch C4（`moderation`）仍待后续排期实施。
+
 [← 社区演进总览](community-evolution-roadmap.md) · [阶段一 ADR](../changelog/adr/2026-12-06-phase1-closed-loop-and-hot-concurrency.md) · [下一篇：独立实时长连接网关与多副本扩容蓝图 →](2026-12-06-realtime-gateway-and-scaling.md)
 
 ## Problem

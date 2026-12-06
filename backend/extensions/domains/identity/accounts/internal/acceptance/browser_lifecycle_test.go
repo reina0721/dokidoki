@@ -12,7 +12,7 @@ func TestUserBrowserLifecycle(t *testing.T) {
 	d := fixtures.NewBrowserClient(t)
 	const email = "Reader@example.test"
 	now := time.Now().UnixMilli()
-	const invitation = "INV-AB24-CD68"
+	const invitation = "INV1-AB24-CD68"
 	_, err := d.DB.Collection("user-invitation-codes").InsertOne(t.Context(), bson.M{"creatorUUID": "existing", "creatorUid": int64(919), "invitationCode": invitation, "disabled": false, "generationDateTime": now, "editDateTime": now, "createDateTime": now})
 	if err != nil {
 		t.Fatal(err)

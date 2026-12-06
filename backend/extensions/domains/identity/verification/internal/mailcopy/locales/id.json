@@ -40,6 +40,14 @@
     "SendGeneralEmailVerificationCode": {
       "subject": "Verifikasi alamat email",
       "instruction": "Masukkan kode berikut untuk memverifikasi alamat email ini."
+    },
+    "magic_login": {
+      "subject": "Masuk ke DokiDoki",
+      "instruction": "Buka tautan sekali pakai berikut untuk masuk ke akun DokiDoki Anda."
+    },
+    "login_alert": {
+      "subject": "Aktivitas masuk baru terdeteksi",
+      "instruction": "Kami mendeteksi aktivitas masuk ke akun DokiDoki Anda dari perangkat atau lokasi baru. Jika bukan Anda, segera cabut sesi aktif dan ubah kata sandi Anda."
     }
   }
 }

@@ -163,7 +163,33 @@
         {
           "name": "favorites.repository",
           "version": "1.0.0",
-          "from": "result"
+          "from": "out.Repository"
+        },
+        {
+          "name": "favorites.default-video",
+          "version": "1.0.0",
+          "from": "out.DefaultVideo"
+        }
+      ]
+    },
+    {
+      "id": "domains.favorites.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "favorites"
+          ],
+          "to": "in.Out"
         }
       ]
     }

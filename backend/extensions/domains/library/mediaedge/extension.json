@@ -1,0 +1,71 @@
+{
+  "format": 2,
+  "id": "domains.mediaedge",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.mediaedge.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Auth"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "assets.multipart",
+          "range": "1.0",
+          "to": "in.Multipart"
+        },
+        {
+          "name": "assets.metadata",
+          "range": "1.0",
+          "to": "in.Metadata"
+        },
+        {
+          "name": "storage.objects",
+          "range": "1.0",
+          "to": "in.Objects"
+        },
+        {
+          "name": "storage.local-tokens",
+          "range": "1.0",
+          "to": "in.LocalTokens"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "POST /api/v1/media/multipart-uploads",
+            "POST /api/v1/media/multipart-uploads/{uploadId}/parts",
+            "POST /api/v1/media/multipart-uploads/{uploadId}/complete",
+            "DELETE /api/v1/media/multipart-uploads/{uploadId}",
+            "PUT /api/v1/media/direct/{token}",
+            "GET /api/v1/media/objects/{token}",
+            "GET /api/v1/media/assets/{assetKey}"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+paths:
+  /api/v1/videos/{videoRef}/interactive-graph:
+    get:
+      tags: [interactive]
+      summary: Get the branching interactive video graph for a video
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+        - name: X-Video-Access-Token
+          in: header
+          required: false
+          schema: { type: string }
+      responses:
+        "200":
+          description: Interactive video graph
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      tags: [interactive]
+      summary: Create or replace the validated interactive branching graph for an owned video
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Interactive video graph saved
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [interactive]
+      summary: Delete the interactive branching graph for an owned video
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Interactive video graph deleted
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/videos/{videoRef}/interactive-graph/endings/{endingCode}/reach:
+    post:
+      tags: [interactive]
+      summary: Record that the authenticated viewer reached a specific interactive video ending (idempotent)
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+        - name: endingCode
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Ending achievement recorded
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/videos/{videoRef}/interactive-graph/stats:
+    get:
+      tags: [interactive]
+      summary: Get ending reach counts, percentages, and viewer's unlocked endings for an interactive video
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Ending reach distribution and viewer progress
+        "404":
+          $ref: "#/components/responses/Error"

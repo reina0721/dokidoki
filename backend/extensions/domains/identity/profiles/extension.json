@@ -45,8 +45,13 @@
       "register": "RegisterNames",
       "provides": [
         {
-          "from": "result",
+          "from": "out.Names",
           "name": "profiles.names",
+          "version": "1.0.0"
+        },
+        {
+          "from": "out.UsernameLookup",
+          "name": "profiles.username-lookup",
           "version": "1.0.0"
         }
       ],
@@ -70,8 +75,13 @@
       ],
       "provides": [
         {
-          "from": "result",
+          "from": "out.RelationshipPrivacy",
           "name": "profiles.relationship-privacy",
+          "version": "1.0.0"
+        },
+        {
+          "from": "out.InteractionPrivacy",
+          "name": "profiles.interaction-privacy",
           "version": "1.0.0"
         }
       ]
@@ -79,6 +89,12 @@
     {
       "id": "domains.profiles.http",
       "register": "BindRoutes",
+      "settings": "in.Settings",
+      "loadMode": "section",
+      "load": "LoadRouteSettings",
+      "config": [
+        "SERVER_ROOT_URL"
+      ],
       "contributes": [
         {
           "to": "in.Routes",
@@ -95,7 +111,22 @@
             "GET /api/v1/admin/users/blocked",
             "PATCH /api/v1/admin/users/{uid}/profile",
             "POST /api/v1/admin/users/{uid}/profile/approve",
-            "POST /api/v1/admin/users/{uid}/profile/clear"
+            "POST /api/v1/admin/users/{uid}/profile/clear",
+            "GET /api/v1/onboarding/recommendations",
+            "PUT /api/v1/me/onboarding",
+            "POST /api/v1/me/banner/upload-sessions",
+            "PUT /api/v1/me/space/pinned-works",
+            "GET /api/v1/me/external-links",
+            "PUT /api/v1/me/external-links",
+            "POST /api/v1/me/external-links/{linkId}/verify",
+            "PUT /api/v1/me/status",
+            "DELETE /api/v1/me/status",
+            "PUT /api/v1/me/mood",
+            "DELETE /api/v1/me/mood",
+            "POST /api/v1/users/{uid}/visits",
+            "GET /api/v1/me/space/visitors",
+            "DELETE /api/v1/me/space/visitors/{visitorUid}",
+            "DELETE /api/v1/me/space/visitors"
           ]
         }
       ],
@@ -145,6 +176,41 @@
           "range": "1.0",
           "optional": true,
           "fallback": "local"
+        },
+        {
+          "to": "in.PurposeUpload",
+          "name": "assets.purpose-upload",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.PeerExtractor",
+          "name": "webpolicy.client-peer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.GeoIP",
+          "name": "geoip.lookup",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.SafeHTTP",
+          "name": "outboundhttp.safe-client",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Jobs",
+          "name": "jobs.enqueuer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
         }
       ]
     },
@@ -176,7 +242,12 @@
         {
           "name": "profiles.operations",
           "version": "1.0.0",
-          "from": "result"
+          "from": "out.Operations"
+        },
+        {
+          "name": "profiles.ip-region",
+          "version": "1.0.0",
+          "from": "out.IPRegion"
         }
       ],
       "requires": [
@@ -228,6 +299,48 @@
           "name": "transaction.within",
           "range": "1.0",
           "to": "in.Transactions"
+        },
+        {
+          "name": "space.work-lookup",
+          "range": "1.0",
+          "to": "in.Works",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "name": "badges.summary",
+          "range": "1.0",
+          "to": "in.Badges",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "name": "decorations.equipped",
+          "range": "1.0",
+          "to": "in.Decorations",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "name": "accounts.lifecycle",
+          "range": "1.0",
+          "to": "in.Lifecycle",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "name": "relationships.batch-follow",
+          "range": "1.0",
+          "to": "in.BatchFollow",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "name": "tags.cards",
+          "range": "1.0",
+          "to": "in.Tags",
+          "optional": true,
+          "fallback": "empty"
         }
       ]
     },
@@ -273,6 +386,13 @@
           "to": "in.Cache",
           "optional": true,
           "fallback": "empty"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "to": "in.Clock",
+          "optional": true,
+          "fallback": "local"
         }
       ]
     },
@@ -290,6 +410,119 @@
         {
           "to": "in.Out",
           "slot": "assets.uses",
+          "major": 1,
+          "ids": [
+            "profiles"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.worker",
+      "register": "RegisterWorker",
+      "settings": "in.Settings",
+      "loadMode": "section",
+      "load": "LoadWorkerSettings",
+      "config": [
+        "SERVER_ROOT_URL"
+      ],
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "to": "in.Clock",
+          "optional": true,
+          "fallback": "local"
+        },
+        {
+          "name": "profiles.card-invalidation",
+          "range": "1.0",
+          "to": "in.Cards",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "name": "outboundhttp.safe-client",
+          "range": "1.0",
+          "to": "in.SafeHTTP",
+          "optional": true,
+          "fallback": "empty"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Handlers",
+          "slot": "jobs.handlers",
+          "major": 1,
+          "ids": [
+            "profiles.verify-extlink",
+            "profiles.expire-moods"
+          ]
+        },
+        {
+          "to": "in.Schedules",
+          "slot": "jobs.schedules",
+          "major": 1,
+          "ids": [
+            "profiles.mood-sweep"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.dataexport",
+      "register": "RegisterDataExport",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "profiles"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.profiles.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "profiles.card-invalidation",
+          "range": "1.0",
+          "to": "in.Cards",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "to": "in.Clock",
+          "optional": true,
+          "fallback": "local"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "accounts.cleanup",
           "major": 1,
           "ids": [
             "profiles"

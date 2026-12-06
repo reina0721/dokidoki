@@ -1,0 +1,119 @@
+paths:
+  /api/v1/media/multipart-uploads:
+    post:
+      operationId: initMultipartUpload
+      tags: [Media]
+      summary: Initialize a multipart direct upload session (S3/R2/MinIO or local disk)
+      responses:
+        '201':
+          description: Multipart session initialized
+        '422':
+          description: Invalid request
+        '429':
+          description: Signing rate limit exceeded
+  /api/v1/media/multipart-uploads/{uploadId}/parts:
+    post:
+      operationId: presignMultipartPart
+      tags: [Media]
+      summary: Issue a presigned URL for one multipart chunk
+      parameters:
+        - name: uploadId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Part upload URL issued
+        '403':
+          description: Session ownership mismatch
+        '404':
+          description: Session not found
+  /api/v1/media/multipart-uploads/{uploadId}/complete:
+    post:
+      operationId: completeMultipartUpload
+      tags: [Media]
+      summary: Complete a multipart upload and trigger derivative processing
+      parameters:
+        - name: uploadId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Upload completed
+        '403':
+          description: Session ownership mismatch
+        '404':
+          description: Session not found
+  /api/v1/media/multipart-uploads/{uploadId}:
+    delete:
+      operationId: abortMultipartUpload
+      tags: [Media]
+      summary: Abort an open multipart upload session
+      parameters:
+        - name: uploadId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Upload aborted
+        '403':
+          description: Session ownership mismatch
+        '404':
+          description: Session not found
+  /api/v1/media/direct/{token}:
+    put:
+      operationId: directLocalUpload
+      tags: [Media]
+      summary: Signed direct single-part or multipart chunk upload endpoint for local storage driver
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Upload accepted
+        '401':
+          description: Invalid or expired token
+  /api/v1/media/objects/{token}:
+    get:
+      operationId: signedLocalObjectDownload
+      tags: [Media]
+      summary: Signed Range-capable media download endpoint for local storage driver
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Full media stream
+        '206':
+          description: Partial byte-range media stream
+        '401':
+          description: Invalid or expired token
+        '404':
+          description: Object not found
+  /api/v1/media/assets/{assetKey}:
+    get:
+      operationId: getAssetMetadata
+      tags: [Media]
+      summary: Fetch processed image dimensions, BlurHash, and AVIF/WebP derivative variants
+      parameters:
+        - name: assetKey
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Asset metadata
+        '404':
+          description: Metadata not found

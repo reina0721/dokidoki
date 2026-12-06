@@ -1,0 +1,18 @@
+{
+  "reactions.invalid_target_type": "不支持的互动目标类型。",
+  "reactions.invalid_target_ref": "无效的互动目标标识。",
+  "reactions.invalid_reaction_key": "不支持的表情表态键。",
+  "reactions.invalid_coin_amount": "硬币数量超出允许范围。",
+  "reactions.invalid_uid": "无效的用户 UID。",
+  "reactions.invalid_pagination": "无效的分页参数。",
+  "reactions.invalid_input": "请求输入参数无效。",
+  "reactions.target_not_found": "未找到目标内容。",
+  "reactions.user_not_found": "未找到目标用户。",
+  "reactions.cannot_coin_own_work": "不能给自己的作品投币。",
+  "reactions.coin_limit_reached": "已达到该作品的投币上限。",
+  "reactions.insufficient_coins": "硬币余额不足。",
+  "reactions.blocked": "受屏蔽设置限制，无法执行此操作。",
+  "reactions.privacy_restricted": "该用户的点赞或投币记录受隐私设置保护。",
+  "reactions.rate_limited": "请求过于频繁，请稍后再试。",
+  "reactions.service_unavailable": "互动表态服务暂时不可用。"
+}

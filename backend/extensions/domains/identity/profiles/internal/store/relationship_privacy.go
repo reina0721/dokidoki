@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -34,8 +35,54 @@ func (p RelationshipPrivacy) RelationshipPrivacy(ctx context.Context, uuid strin
 	add("following", doc.Privacy.Following)
 	add("followers", doc.Privacy.Followers)
 	add("favorites", doc.Privacy.Favorites)
+	add("likes", doc.Privacy.Likes)
+	add("coins", doc.Privacy.Coins)
 	add("history", doc.Privacy.History)
 	return entries, nil
+}
+
+func defaultInteractionPrivacy(d privacyDoc) api.InteractionPrivacy {
+	out := api.InteractionPrivacy{
+		TimelineRange:                d.TimelineRange,
+		AllowDirectMessage:           d.AllowDirectMessage,
+		AllowMention:                 d.AllowMention,
+		DefaultOriginalImageDownload: d.DefaultOriginalImageDownload,
+		DefaultWatermarkEnabled:      d.DefaultWatermarkEnabled,
+		WatermarkText:                d.WatermarkText,
+		DisallowSearchIndexing:       d.DisallowSearchIndexing,
+		DisallowAICrawling:           d.DisallowAICrawling,
+	}
+	if out.TimelineRange == "" {
+		out.TimelineRange = "all"
+	}
+	if out.AllowDirectMessage == "" {
+		out.AllowDirectMessage = "everyone"
+	}
+	if out.AllowMention == "" {
+		out.AllowMention = "everyone"
+	}
+	if out.DefaultOriginalImageDownload == "" {
+		out.DefaultOriginalImageDownload = "allow"
+	}
+	return out
+}
+
+func (p RelationshipPrivacy) InteractionPrivacy(ctx context.Context, accountID string) (api.InteractionPrivacy, error) {
+	if accountID == "" {
+		return defaultInteractionPrivacy(privacyDoc{}), nil
+	}
+	var doc struct {
+		Privacy privacyDoc `bson:"privacy"`
+	}
+	col := dbconn.Database(p.Database).Collection("user-settings", options.Collection().SetReadPreference(readpref.Primary()))
+	err := col.FindOne(ctx, bson.M{"UUID": accountID}, options.FindOne().SetProjection(bson.M{"privacy": 1})).Decode(&doc)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return defaultInteractionPrivacy(privacyDoc{}), nil
+	}
+	if err != nil {
+		return api.InteractionPrivacy{}, err
+	}
+	return defaultInteractionPrivacy(doc.Privacy), nil
 }
 
 type missingPrivacy struct{ error }

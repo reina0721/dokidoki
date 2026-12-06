@@ -22,10 +22,26 @@ type Inputs struct {
 	Observer telemetry.Observer
 }
 
-func Bind(in Inputs) (borrowed *http.Client, err error) {
+type SafeHTTPClient interface {
+	Do(*http.Request) (*http.Response, error)
+	Fetch(ctx context.Context, rawURL string, headers map[string]string, maxBytes int64) (statusCode int, finalURL string, body []byte, err error)
+}
+
+type Outputs struct {
+	Client *http.Client
+	Safe   SafeHTTPClient
+}
+
+func Bind(in Inputs) (out Outputs, err error) {
 	client, err := pool.RegisterWithSettings(in.Units, http.DefaultTransport, in.Settings)
 	if err == nil && in.Observer != nil {
 		client.Transport = pool.Observe(client.Transport, in.Observer)
 	}
-	return client, err
+	if err != nil {
+		return Outputs{}, err
+	}
+	return Outputs{
+		Client: client,
+		Safe:   pool.NewSafeClient(client),
+	}, nil
 }

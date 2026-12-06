@@ -1,0 +1,185 @@
+{
+  "format": 2,
+  "id": "domains.compliance",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.compliance.setup",
+      "register": "RegisterSetups",
+      "contributes": [
+        {
+          "to": "in.Setups",
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "compliance"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.compliance.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "to": "in.Database",
+          "name": "database.connection",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Cache",
+          "name": "hotcache.factory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Clock",
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        }
+      ],
+      "provides": [
+        {
+          "from": "out.Store",
+          "name": "compliance.store",
+          "version": "1.0.0"
+        },
+        {
+          "from": "out.Status",
+          "name": "compliance.status",
+          "version": "1.0.0"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Evaluators",
+          "slot": "sessionguard.compliance-evaluator",
+          "major": 1,
+          "ids": [
+            "compliance-evaluator"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.compliance.http",
+      "register": "BindHTTP",
+      "load": "LoadSettings",
+      "loadMode": "section",
+      "settings": "in.Settings",
+      "config": [
+        "COMPLIANCE_HASH_PEPPER"
+      ],
+      "requires": [
+        {
+          "to": "in.Store",
+          "name": "compliance.store",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Realname",
+          "name": "identity.realname-provider",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Decisions",
+          "name": "sessionguard.decisions",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Responder",
+          "name": "webpolicy.responder",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Admission",
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Audit",
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Clock",
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Routes",
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "GET /api/v1/me/realname-verification",
+            "POST /api/v1/me/realname-verification",
+            "GET /api/v1/me/youth-mode",
+            "PUT /api/v1/me/youth-mode",
+            "POST /api/v1/me/youth-mode/heartbeat",
+            "POST /api/v1/me/youth-mode/extend"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.compliance.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "to": "in.Store",
+          "name": "compliance.store",
+          "range": "1.0"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Sources",
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "compliance"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.compliance.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "to": "in.Store",
+          "name": "compliance.store",
+          "range": "1.0"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Hooks",
+          "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "compliance"
+          ]
+        }
+      ]
+    }
+  ]
+}

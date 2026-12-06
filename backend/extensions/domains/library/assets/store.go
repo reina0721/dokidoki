@@ -14,11 +14,12 @@ import (
 type StoreOutputs struct {
 	Journal    api.Journal
 	References api.References
+	Metadata   api.MetadataStore
 }
 
 func BindStore(db dbconn.Connection) (out StoreOutputs, err error) {
 	repository := store.New(db)
-	return StoreOutputs{repository, repository}, nil
+	return StoreOutputs{repository, repository, repository}, nil
 }
 
 type SetupInputs struct{ Setups dbconn.Preparations }

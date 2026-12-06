@@ -93,24 +93,27 @@ func (s *Sender) SendCode(ctx context.Context, in action.Input, bound bool) (res
 	if bound || in.UUID != "" {
 		a, err := s.Challenges.Session(ctx, in.UUID, in.Token)
 		if err != nil {
-			cause = proof.FromStore(err)
-			outcome = fault.Classify(cause)
-			resp.Code = action.MailSessionFailed
-			return resp
-		}
-		if s.Admission != nil {
-			subject = admission.VerifiedUUID(a.UUID)
-		}
-		if bound {
-			if a.Type == "totp" {
-				resp.Code = action.OtherFactor
+			if bound {
+				cause = proof.FromStore(err)
+				outcome = fault.Classify(cause)
+				resp.Code = action.MailSessionFailed
 				return resp
 			}
-			if a.Email == "" || a.Type == "" {
-				resp.Code = action.MailAccountIncomplete
-				return resp
+		} else {
+			if s.Admission != nil {
+				subject = admission.VerifiedUUID(a.UUID)
 			}
-			owner, to = a.UUID, a.Email
+			if bound {
+				if a.Type == "totp" {
+					resp.Code = action.OtherFactor
+					return resp
+				}
+				if a.Email == "" || a.Type == "" {
+					resp.Code = action.MailAccountIncomplete
+					return resp
+				}
+				owner, to = a.UUID, a.Email
+			}
 		}
 	}
 	if !admission.AllowOrigin(ctx, s.Admission, admission.Mail) {

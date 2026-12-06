@@ -3,12 +3,16 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/profile"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
+
+const visitorTTLSeconds int32 = 90 * 24 * 3600
 
 type Registration struct{ Database Source }
 
@@ -21,10 +25,12 @@ func (s Registration) Seed(tx context.Context, uuid string, uid int64, username 
 	if db == nil || session == nil || !session.TransactionRunning() || session.Client() != db.Client() {
 		return errors.New("profile initialization requires the registration transaction")
 	}
+	lowerUsername := strings.ToLower(profile.NormalizeUsername(username))
 	info := bson.M{
 		"UUID":                 uuid,
 		"uid":                  uid,
 		"username":             username,
+		"usernameLowerCase":    lowerUsername,
 		"isUpdatedAfterReview": true,
 		"editDateTime":         created,
 		"createDateTime":       created,
@@ -62,14 +68,48 @@ func Ensure(indexes Indexes) func(context.Context, *mongo.Database) error {
 		}
 		if _, err := infos.Indexes().CreateMany(ctx, []mongo.IndexModel{
 			{
+				Keys: bson.D{{Key: "usernameLowerCase", Value: 1}},
+				Options: options.Index().
+					SetName("usernameLowerCase_unique_partial").
+					SetUnique(true).
+					SetPartialFilterExpression(bson.M{
+						"usernameLowerCase": bson.M{"$type": "string", "$gt": ""},
+					}),
+			},
+			{
 				Keys: bson.D{{Key: "isUpdatedAfterReview", Value: 1}, {Key: "uid", Value: 1}},
 			},
 			{
 				Keys: bson.D{{Key: "editDateTime", Value: -1}, {Key: "UUID", Value: -1}},
 			},
+			{
+				Keys: bson.D{{Key: "mood.expiresAt", Value: 1}},
+				Options: options.Index().
+					SetName("mood_expiresAt_partial").
+					SetPartialFilterExpression(bson.M{
+						"mood.expiresAt": bson.M{"$gt": int64(0)},
+					}),
+			},
 		}); err != nil {
 			return err
 		}
-		return indexes.EnsureUniqueFields(ctx, db.Collection("user-settings"), "UUID", "uid")
+		if err := indexes.EnsureUniqueFields(ctx, db.Collection("user-settings"), "UUID", "uid"); err != nil {
+			return err
+		}
+		visitors := db.Collection("space-visitors")
+		_, err := visitors.Indexes().CreateMany(ctx, []mongo.IndexModel{
+			{
+				Keys:    bson.D{{Key: "spaceAccountId", Value: 1}, {Key: "visitorAccountId", Value: 1}},
+				Options: options.Index().SetUnique(true),
+			},
+			{
+				Keys: bson.D{{Key: "spaceAccountId", Value: 1}, {Key: "visitedAt", Value: -1}},
+			},
+			{
+				Keys:    bson.D{{Key: "visitedAtDate", Value: 1}},
+				Options: options.Index().SetExpireAfterSeconds(visitorTTLSeconds),
+			},
+		})
+		return err
 	}
 }

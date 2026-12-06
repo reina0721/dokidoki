@@ -9,6 +9,11 @@
   "profiles.invalid_unit_system": "度量单位必须为 metric 或 imperial。",
   "profiles.not_found": "未找到对应的用户资料。",
   "profiles.blocked": "根据屏蔽设置，无法查看该用户资料。",
+  "profiles.origin_denied": "当前请求来源不被允许签发上传凭证。",
+  "profiles.banner_upload_unavailable": "主页头图上传服务暂时不可用。",
+  "profiles.work_not_found": "指定的置顶作品不存在或当前不可访问。",
+  "profiles.work_not_owned": "仅支持置顶本人创作的作品。",
+  "profiles.external_link_not_found": "未找到指定的外链名片。",
   "profiles.rate_limited": "资料操作过于频繁，请稍后再试。",
   "profiles.service_unavailable": "用户资料服务暂时不可用，请稍后重试。"
 }

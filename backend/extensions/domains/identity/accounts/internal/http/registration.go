@@ -14,15 +14,18 @@ func (e endpoints) register() stdhttp.HandlerFunc {
 		if !e.responder.Decode(w, r, &in) {
 			return
 		}
+		meta := extractSessionMeta(r, e.actions.PeerExtractor, e.actions.GeoIP, in.DeviceFingerprint)
 		res := e.actions.Register(r.Context(), api.RegistrationInput{
 			Email:            in.Email,
 			Username:         in.Username,
 			VerificationCode: in.VerificationCode,
 			Password:         in.Password,
 			InvitationCode:   in.InvitationCode,
+			QuizPassToken:    in.QuizPassToken,
 			PasswordHint:     in.PasswordHint,
 			Nickname:         in.Nickname,
 			UserAgent:        r.UserAgent(),
+			SessionMeta:      meta,
 		})
 		switch res.State {
 		case api.AccountRegistered:
@@ -50,6 +53,8 @@ func (e endpoints) register() stdhttp.HandlerFunc {
 			e.writeRateLimited(w, r, res.RetryAfterSeconds)
 		case api.InvitationUnavailable:
 			e.writeError(w, r, stdhttp.StatusUnprocessableEntity, "accounts.invitation_unavailable", nil)
+		case api.QuizPassUnavailable:
+			e.writeError(w, r, stdhttp.StatusUnprocessableEntity, "accounts.quiz_pass_unavailable", nil)
 		case api.RegistrationEmailTaken:
 			e.writeError(w, r, stdhttp.StatusConflict, "accounts.email_taken", nil)
 		case api.RegistrationProofFailed:

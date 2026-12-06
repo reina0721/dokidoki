@@ -52,6 +52,12 @@ func (s *Accounts) ChangeEmail(ctx context.Context, accountID string, in securit
 	}
 	event.Actor = audit.UUID(record.UUID)
 	event.Object = audit.Ref("account", record.UUID)
+	if record.IsMemorialized() {
+		return security.Change{Code: security.AccountMemorialized, Disposition: fault.Rejected}
+	}
+	if record.IsDeactivating() || record.IsAnonymized() {
+		return security.Change{Code: security.AccountFrozen, Disposition: fault.Rejected}
+	}
 	if !admission.AllowOrigin(ctx, s.Admission, admission.Credentials) {
 		return security.Change{Code: security.EmailOriginDenied, Disposition: fault.Rejected}
 	}
@@ -109,6 +115,12 @@ func (s *Accounts) ChangePassword(ctx context.Context, accountID, currentSession
 	}
 	event.Actor = audit.UUID(account.UUID)
 	event.Object = audit.Ref("account", account.UUID)
+	if account.IsMemorialized() {
+		return security.Change{Code: security.AccountMemorialized, Disposition: fault.Rejected}
+	}
+	if account.IsDeactivating() || account.IsAnonymized() {
+		return security.Change{Code: security.AccountFrozen, Disposition: fault.Rejected}
+	}
 	if !admission.AllowOrigin(ctx, s.Admission, admission.Credentials) {
 		return security.Change{Code: security.PasswordOriginDenied, Disposition: fault.Rejected}
 	}
@@ -181,6 +193,12 @@ func (s *Accounts) RecoverPassword(ctx context.Context, in security.PasswordReco
 	if lookup == nil {
 		event.Actor = audit.UUID(account.UUID)
 		event.Object = audit.Ref("account", account.UUID)
+		if account.IsMemorialized() {
+			return security.Change{Code: security.AccountMemorialized, Disposition: fault.Rejected}
+		}
+		if account.IsDeactivating() || account.IsAnonymized() {
+			return security.Change{Code: security.AccountFrozen, Disposition: fault.Rejected}
+		}
 		event.Outcome = audit.Unconfirmed
 		now := clock.Now(s.Clock).UnixMilli()
 		lookup = s.rotatePassword(ctx, passwords, account, in.New, now)

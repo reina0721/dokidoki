@@ -33,12 +33,19 @@ type document struct {
 	PasswordUpdated   int64    `bson:"passwordUpdateDateTime" json:"-"`
 	Edited            int64    `bson:"editDateTime" json:"-"`
 	Version           int      `bson:"__v" json:"-"`
-	RestrictionState  string   `bson:"restrictionState,omitempty" json:"-"`
-	MutedUntil        *int64   `bson:"mutedUntil,omitempty" json:"-"`
-	BannedUntil       *int64   `bson:"bannedUntil,omitempty" json:"-"`
-	RestrictionReason string   `bson:"restrictionReason,omitempty" json:"-"`
-	RestrictedAt      *int64   `bson:"restrictedAt,omitempty" json:"-"`
-	RestrictedBy      string   `bson:"restrictedBy,omitempty" json:"-"`
+	RestrictionState        string   `bson:"restrictionState,omitempty" json:"-"`
+	MutedUntil              *int64   `bson:"mutedUntil,omitempty" json:"-"`
+	BannedUntil             *int64   `bson:"bannedUntil,omitempty" json:"-"`
+	RestrictionReason       string   `bson:"restrictionReason,omitempty" json:"-"`
+	RestrictedAt            *int64   `bson:"restrictedAt,omitempty" json:"-"`
+	RestrictedBy            string   `bson:"restrictedBy,omitempty" json:"-"`
+	LifecycleState          string   `bson:"lifecycleState,omitempty" json:"-"`
+	DeactivationRequestedAt *int64   `bson:"deactivationRequestedAt,omitempty" json:"-"`
+	CoolingOffDays          int      `bson:"coolingOffDays,omitempty" json:"-"`
+	ScheduledDeletionAt     *int64   `bson:"scheduledDeletionAt,omitempty" json:"-"`
+	MemorializedAt          *int64   `bson:"memorializedAt,omitempty" json:"-"`
+	MemorialReason          string   `bson:"memorialReason,omitempty" json:"-"`
+	MemorialCommentPolicy   string   `bson:"memorialCommentPolicy,omitempty" json:"-"`
 }
 
 type Database = dbconn.Connection
@@ -98,6 +105,15 @@ func (s *Store) EmailExists(ctx context.Context, email string) (bool, error) {
 func (s *Store) ByEmail(ctx context.Context, email string) (api.Credentials, error) {
 	var account document
 	err := s.accounts().FindOne(ctx, bson.M{"emailLowerCase": strings.ToLower(email)}).Decode(&account)
+	return api.Credentials(account), normalizeMissing(err)
+}
+
+func (s *Store) ByUID(ctx context.Context, uid int64) (api.Credentials, error) {
+	if uid <= 0 {
+		return api.Credentials{}, absentAccount{mongo.ErrNoDocuments}
+	}
+	var account document
+	err := s.accounts().FindOne(ctx, bson.M{"uid": uid}).Decode(&account)
 	return api.Credentials(account), normalizeMissing(err)
 }
 

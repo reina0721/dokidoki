@@ -79,6 +79,24 @@ func (t *Templates) RenderVerificationEmail(locale, scenario, code string) (Emai
 	return mailTemplates{t}.RenderMail([]string{locale}, scenario, code, 30*time.Minute)
 }
 
+// RenderMagicLink renders the localized magic login link email.
+func (t *Templates) RenderMagicLink(accepted []string, actionURL string, ttl time.Duration) (Email, error) {
+	library := t.library.Load()
+	if library == nil {
+		return Email{}, errors.New("verification templates not ready")
+	}
+	return library.RenderMagicLink(accepted, actionURL, ttl)
+}
+
+// RenderLoginAlert renders the localized anomalous login security alert email.
+func (t *Templates) RenderLoginAlert(accepted []string, maskedIP, region, userAgent, occurredAt string) (Email, error) {
+	library := t.library.Load()
+	if library == nil {
+		return Email{}, errors.New("verification templates not ready")
+	}
+	return library.RenderLoginAlert(accepted, maskedIP, region, userAgent, occurredAt)
+}
+
 type mailTemplates struct{ templates *Templates }
 
 func (m mailTemplates) RenderMail(accepted []string, scenario, code string, ttl time.Duration) (Email, error) {

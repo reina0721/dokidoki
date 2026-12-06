@@ -9,8 +9,9 @@ import (
 // RegistrationInput and RegistrationResult belong to the registration use case.
 // The HTTP owner maps the incoming and outgoing wire formats separately.
 type RegistrationInput struct {
-	Email, Username, VerificationCode, Password, InvitationCode, UserAgent string  `json:"-"`
-	PasswordHint, Nickname                                                 *string `json:"-"`
+	Email, Username, VerificationCode, Password, InvitationCode, QuizPassToken, UserAgent string      `json:"-"`
+	PasswordHint, Nickname                                                                *string     `json:"-"`
+	SessionMeta                                                                           SessionMeta `json:"-"`
 }
 
 // RegistrationState identifies the decision reached by the registration owner.
@@ -25,6 +26,7 @@ const (
 	RegistrationBusy
 	InvitationCheckFailed
 	InvitationUnavailable
+	QuizPassUnavailable
 	RegistrationEmailTaken
 	RegistrationEmailCheckFailed
 	HashReservationFailed

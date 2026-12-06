@@ -1,0 +1,19 @@
+{
+  "badges.application_not_found": "未找到对应的官方认证申请。",
+  "badges.application_not_pending": "该官方认证申请已审核完成，无法重复操作。",
+  "badges.invalid_application_id": "认证申请编号格式无效。",
+  "badges.invalid_category": "认证领域分类长度不能超过 64 个字符。",
+  "badges.invalid_evidence": "认证证明材料说明或附件列表无效。",
+  "badges.invalid_expires_at": "认证有效期必须是有效的未来时间。",
+  "badges.invalid_pagination": "分页参数无效。",
+  "badges.invalid_review_note": "审核备注长度不能超过 1000 个字符。",
+  "badges.invalid_status": "状态筛选仅支持 pending、approved 或 rejected。",
+  "badges.invalid_tier": "认证类型仅支持 creator_yellow、organization_blue 或 domain_expert。",
+  "badges.invalid_title": "认证头衔长度必须在 1 到 100 个字符之间。",
+  "badges.invalid_uid": "用户 UID 必须是正整数。",
+  "badges.pending_application_exists": "您已有一条待审核的官方认证申请，请等待审核结果。",
+  "badges.rate_limited": "认证操作过于频繁，请稍后再试。",
+  "badges.service_unavailable": "官方认证服务暂时不可用。",
+  "badges.user_not_found": "未找到目标用户。",
+  "badges.verification_not_found": "该用户当前未持有官方认证标识。"
+}

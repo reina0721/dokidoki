@@ -1,0 +1,208 @@
+{
+  "format": 2,
+  "id": "domains.collections",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.collections.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "video-collections"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.collections.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Connection"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "assets.references",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.References"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "provides": [
+        {
+          "name": "collections.store",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.collections.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "collections.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "videos.access",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.VideoAccess"
+        },
+        {
+          "name": "videos.cards",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.VideoCards"
+        },
+        {
+          "name": "profiles.cards",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "assets.purpose-upload",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.PurposeUpload"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "POST /api/v1/video-collections/cover-upload-sessions",
+            "POST /api/v1/video-collections",
+            "GET /api/v1/video-collections/{collectionId}",
+            "PATCH /api/v1/video-collections/{collectionId}",
+            "DELETE /api/v1/video-collections/{collectionId}",
+            "PUT /api/v1/video-collections/{collectionId}/seasons",
+            "PUT /api/v1/video-collections/{collectionId}/subscription",
+            "DELETE /api/v1/video-collections/{collectionId}/subscription",
+            "GET /api/v1/me/video-collection-subscriptions",
+            "GET /api/v1/users/{uid}/video-collections"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.collections.asset-uses",
+      "register": "RegisterAssetUses",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "assets.uses",
+          "major": 1,
+          "ids": [
+            "collections"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    },
+    {
+      "id": "domains.collections.embeds",
+      "register": "RegisterEmbeds",
+      "requires": [
+        {
+          "name": "collections.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "content.embed-resolvers",
+          "major": 1,
+          "ids": [
+            "collection"
+          ],
+          "to": "in.Embeds"
+        }
+      ]
+    },
+    {
+      "id": "domains.collections.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "collections.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "collections"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "mediaedge.signing_denied": "媒体上传请求过于频繁，请稍后重试。",
+  "mediaedge.invalid_request": "媒体上传请求参数无效。",
+  "mediaedge.not_found": "未找到对应的上传会话或媒体资产。",
+  "mediaedge.forbidden": "你无权操作该上传会话。",
+  "mediaedge.invalid_token": "上传或下载签名令牌无效或已过期。",
+  "mediaedge.unavailable": "媒体存储服务暂时不可用。"
+}

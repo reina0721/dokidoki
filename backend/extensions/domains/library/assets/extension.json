@@ -63,6 +63,11 @@
           "from": "out.References",
           "name": "assets.references",
           "version": "1.0.0"
+        },
+        {
+          "from": "out.Metadata",
+          "name": "assets.metadata",
+          "version": "1.0.0"
         }
       ]
     },
@@ -211,6 +216,134 @@
           "name": "assets.video-stream",
           "version": "2.0.0",
           "from": "stream"
+        }
+      ]
+    },
+    {
+      "id": "domains.assets.purpose",
+      "register": "BindPurpose",
+      "requires": [
+        {
+          "name": "assets.journal",
+          "range": "1.0",
+          "to": "in.Journal"
+        },
+        {
+          "name": "storage.objects",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Objects"
+        },
+        {
+          "name": "media.image-upload",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.ImageAdapter"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
+        }
+      ],
+      "provides": [
+        {
+          "name": "assets.purpose-upload",
+          "version": "1.0.0",
+          "from": "purpose"
+        }
+      ]
+    },
+    {
+      "id": "domains.assets.multipart",
+      "register": "BindMultipart",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "storage.objects",
+          "range": "1.0",
+          "to": "in.Objects"
+        },
+        {
+          "name": "jobs.enqueuer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Enqueuer"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
+        }
+      ],
+      "provides": [
+        {
+          "name": "assets.multipart",
+          "version": "1.0.0",
+          "from": "mp"
+        }
+      ]
+    },
+    {
+      "id": "domains.assets.image-worker",
+      "register": "RegisterImageWorker",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "storage.objects",
+          "range": "1.0",
+          "to": "in.Objects"
+        },
+        {
+          "name": "media.processor",
+          "range": "1.0",
+          "to": "in.Processor"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "jobs.handlers",
+          "major": 1,
+          "ids": [
+            "assets.process-image"
+          ],
+          "to": "in.Handlers"
         }
       ]
     }

@@ -158,3 +158,144 @@ paths:
       responses:
         "200":
           description: Password reset completed
+  /api/v1/auth/registration-policy:
+    get:
+      operationId: getRegistrationPolicy
+      summary: Read the current public registration admission mode
+      tags: [identity, auth]
+      responses:
+        "200":
+          description: Current registration admission mode
+  /api/v1/admin/auth/registration-policy:
+    put:
+      operationId: updateRegistrationPolicy
+      summary: Update the platform registration admission mode
+      tags: [identity, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Registration admission mode updated
+  /api/v1/auth/entrance-quiz:
+    get:
+      operationId: getEntranceQuiz
+      summary: Fetch randomized active entrance quiz questions without answers
+      tags: [identity, auth]
+      responses:
+        "200":
+          description: Active entrance quiz questions
+  /api/v1/auth/entrance-quiz/submit:
+    post:
+      operationId: submitEntranceQuiz
+      summary: Grade entrance quiz answers and issue a one-time registration pass when score is at least 80 percent
+      tags: [identity, auth]
+      responses:
+        "200":
+          description: Quiz grading outcome and optional quiz pass token
+  /api/v1/admin/auth/entrance-quiz:
+    put:
+      operationId: updateEntranceQuizBank
+      summary: Replace the configurable entrance quiz question bank
+      tags: [identity, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Entrance quiz question bank updated
+  /api/v1/auth/magic-link/verify:
+    post:
+      operationId: verifyMagicLoginLink
+      summary: Consume a single-use email magic login token and issue an authenticated session
+      tags: [identity, auth]
+      responses:
+        "200":
+          description: Authenticated session issued via magic link
+  /api/v1/me/sessions/{sessionId}/trust:
+    put:
+      operationId: trustMySession
+      summary: Mark an active device session owned by the authenticated user as trusted
+      tags: [identity, accounts]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Session marked as trusted
+    delete:
+      operationId: untrustMySession
+      summary: Remove the trusted-device mark from an active session owned by the authenticated user
+      tags: [identity, accounts]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Session trust cleared
+  /api/v1/me/deactivation:
+    post:
+      operationId: requestMyDeactivation
+      summary: Freeze the authenticated account into a cooling-off period before automatic anonymization
+      tags: [identity, accounts]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Account deactivation scheduled and all sessions revoked
+  /api/v1/auth/deactivation/cancel:
+    post:
+      operationId: cancelAccountDeactivation
+      summary: Cancel an in-progress cooling-off deactivation using credentials and issue a fresh session
+      tags: [identity, auth]
+      responses:
+        "200":
+          description: Account restored to active and authenticated session issued
+  /api/v1/admin/users/{uid}/memorialize:
+    post:
+      operationId: memorializeUserAccount
+      summary: Place a user account into permanent memorial protection state and revoke all sessions
+      tags: [identity, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Account transitioned to memorialized state
+    delete:
+      operationId: unmemorializeUserAccount
+      summary: Restore a memorialized user account back to active state
+      tags: [identity, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Account restored to active state

@@ -9,6 +9,11 @@
   "profiles.invalid_unit_system": "The unit system must be either metric or imperial.",
   "profiles.not_found": "The requested user profile was not found.",
   "profiles.blocked": "This profile is not available due to blocking preferences.",
+  "profiles.origin_denied": "The request origin is not permitted for upload signing.",
+  "profiles.banner_upload_unavailable": "Banner upload signing is temporarily unavailable.",
+  "profiles.work_not_found": "One or more selected works were not found or cannot be accessed.",
+  "profiles.work_not_owned": "You can only pin works that you own.",
+  "profiles.external_link_not_found": "The specified external link was not found.",
   "profiles.rate_limited": "Too many profile requests. Please slow down and try again.",
   "profiles.service_unavailable": "Profile service is temporarily unavailable. Please try again later."
 }

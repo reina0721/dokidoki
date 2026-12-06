@@ -26,6 +26,9 @@ func inspection(reader inspector) port.Inspection {
 			{ID: "profiles.profile-edit-time", Collection: "user-infos", Keys: bson.D{{Key: "editDateTime", Value: -1}, {Key: "UUID", Value: -1}}},
 			{ID: "profiles.settings-uuid", Collection: "user-settings", Keys: bson.D{{Key: "UUID", Value: 0}}, Unique: true},
 			{ID: "profiles.settings-uid", Collection: "user-settings", Keys: bson.D{{Key: "uid", Value: 0}}, Unique: true},
+			{ID: "profiles.visitors-unique", Collection: "space-visitors", Keys: bson.D{{Key: "spaceAccountId", Value: 0}, {Key: "visitorAccountId", Value: 0}}, Unique: true},
+			{ID: "profiles.visitors-recent", Collection: "space-visitors", Keys: bson.D{{Key: "spaceAccountId", Value: 0}, {Key: "visitedAt", Value: -1}}},
+			{ID: "profiles.visitors-ttl", Collection: "space-visitors", Keys: bson.D{{Key: "visitedAtDate", Value: 1}}},
 		})
 	}}
 }

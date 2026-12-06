@@ -40,6 +40,14 @@
     "SendGeneralEmailVerificationCode": {
       "subject": "Verify your email address",
       "instruction": "Enter this code to verify this email address."
+    },
+    "magic_login": {
+      "subject": "Sign in to DokiDoki",
+      "instruction": "Open this one-time link to sign in to your DokiDoki account."
+    },
+    "login_alert": {
+      "subject": "New sign-in detected",
+      "instruction": "We detected a sign-in to your DokiDoki account from a new device or location. If this was not you, revoke your sessions and change your password immediately."
     }
   }
 }

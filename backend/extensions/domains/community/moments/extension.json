@@ -1,0 +1,427 @@
+{
+  "format": 2,
+  "id": "domains.moments",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.moments.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "moments"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.moments.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Connection"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Random"
+        },
+        {
+          "name": "assets.references",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.References"
+        },
+        {
+          "name": "assets.metadata",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.AssetMeta"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Following"
+        },
+        {
+          "name": "relationships.mutual",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Mutual"
+        },
+        {
+          "name": "feedgroups.membership",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.FeedGroups"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Blocking"
+        }
+      ],
+      "provides": [
+        {
+          "name": "moments.store",
+          "version": "1.0.0",
+          "from": "out.Store"
+        },
+        {
+          "name": "moments.author-feed",
+          "version": "1.0.0",
+          "from": "out.AuthorFeed"
+        }
+      ]
+    },
+    {
+      "id": "domains.moments.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "moments.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "assets.purpose-upload",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.PurposeUpload"
+        },
+        {
+          "name": "assets.metadata",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.AssetMeta"
+        },
+        {
+          "name": "content.embed-lookup",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Embeds"
+        },
+        {
+          "name": "profiles.cards",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "profiles.interaction-privacy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Privacy"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Following"
+        },
+        {
+          "name": "relationships.mutual",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Mutual"
+        },
+        {
+          "name": "feedgroups.membership",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.FeedGroups"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Blocking"
+        },
+        {
+          "name": "blocking.content-policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.ContentPolicy"
+        },
+        {
+          "name": "webpolicy.client-peer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.PeerExtractor"
+        },
+        {
+          "name": "geoip.lookup",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.GeoIP"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "POST /api/v1/moments/media-upload-sessions",
+            "POST /api/v1/moments",
+            "GET /api/v1/moments",
+            "GET /api/v1/moments/{momentId}",
+            "PATCH /api/v1/moments/{momentId}",
+            "DELETE /api/v1/moments/{momentId}",
+            "PUT /api/v1/moments/{momentId}/like",
+            "DELETE /api/v1/moments/{momentId}/like",
+            "POST /api/v1/moments/{momentId}/repost",
+            "GET /api/v1/admin/moments/pending",
+            "POST /api/v1/admin/moments/{momentId}/approve",
+            "POST /api/v1/admin/moments/{momentId}/reject",
+            "DELETE /api/v1/admin/moments/{momentId}"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.moments.space",
+      "register": "RegisterSpace",
+      "requires": [
+        {
+          "name": "moments.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Following"
+        },
+        {
+          "name": "relationships.mutual",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Mutual"
+        },
+        {
+          "name": "feedgroups.membership",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.FeedGroups"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Blocking"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "space.works",
+          "major": 1,
+          "ids": [
+            "moment"
+          ],
+          "to": "in.Works"
+        },
+        {
+          "slot": "content.embed-resolvers",
+          "major": 1,
+          "ids": [
+            "moment"
+          ],
+          "to": "in.Embeds"
+        }
+      ]
+    },
+    {
+      "id": "domains.moments.comment-target",
+      "register": "RegisterCommentTarget",
+      "requires": [
+        {
+          "name": "moments.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Following"
+        },
+        {
+          "name": "relationships.mutual",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Mutual"
+        },
+        {
+          "name": "feedgroups.membership",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.FeedGroups"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Blocking"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "comments.targets",
+          "major": 1,
+          "ids": [
+            "moment"
+          ],
+          "to": "in.Targets"
+        }
+      ]
+    },
+    {
+      "id": "domains.moments.assets",
+      "register": "RegisterAssetUses",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "assets.uses",
+          "major": 1,
+          "ids": [
+            "moments"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    },
+    {
+      "id": "domains.moments.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "moments.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "moments"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.moments.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "name": "moments.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "moments"
+          ],
+          "to": "in.Hooks"
+        }
+      ]
+    }
+  ]
+}

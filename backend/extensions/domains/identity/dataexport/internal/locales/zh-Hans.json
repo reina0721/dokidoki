@@ -1,0 +1,12 @@
+{
+  "dataexport.package": "正在打包个人数据归档。",
+  "dataexport.invalid_id": "数据导出编号无效。",
+  "dataexport.invalid_pagination": "分页参数无效。",
+  "dataexport.cooldown_active": "您当前已有进行中或 24 小时内创建的数据导出请求，请稍后再试。",
+  "dataexport.rate_limited": "数据导出请求过于频繁，请稍后再试。",
+  "dataexport.not_found": "未找到对应的个人数据导出记录。",
+  "dataexport.not_ready": "个人数据导出包仍在生成中，请稍后再试。",
+  "dataexport.failed": "个人数据导出包生成失败，请重新发起导出申请。",
+  "dataexport.expired": "个人数据导出包已过期并清理，无法继续下载。",
+  "dataexport.service_unavailable": "个人数据导出服务暂不可用，请稍后再试。"
+}

@@ -4,7 +4,9 @@ import (
 	"context"
 	"strconv"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/api"
 	storage "github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/internal/maintenance"
@@ -36,11 +38,12 @@ func LoadStoreSettings(_ context.Context, s config.Section) (StoreSettings, erro
 type ReadOutputs struct {
 	Following   api.Following
 	FeedAuthors api.FeedAuthors
+	Mutual      api.MutualChecker
 }
 
 func BindRead(db dbconn.Connection) (result ReadOutputs, err error) {
 	s := &store.Store{DB: db}
-	return ReadOutputs{Following: s, FeedAuthors: s}, nil
+	return ReadOutputs{Following: s, FeedAuthors: s, Mutual: s}, nil
 }
 
 func BindUnfollow(db dbconn.Connection) (result api.MutualUnfollower, err error) {
@@ -54,17 +57,25 @@ type StoreInputs struct {
 	Profiles   ProfileCards
 	Privacy    Privacy
 	Blocking   BlockRelations
+	Clock      clock.Source
 }
 
-func BindStore(in StoreInputs) (result api.Store, err error) {
-	return &store.Store{
+type StoreOutputs struct {
+	Store       api.Store
+	BatchFollow api.BatchFollower
+}
+
+func BindStore(in StoreInputs) (out StoreOutputs, err error) {
+	st := &store.Store{
 		DB:           in.Connection,
 		Accounts:     in.Accounts,
 		Profiles:     in.Profiles,
 		Privacy:      in.Privacy,
 		Blocking:     in.Blocking,
+		Clock:        in.Clock,
 		MaxFollowing: in.Settings.MaxFollowing,
-	}, nil
+	}
+	return StoreOutputs{Store: st, BatchFollow: st}, nil
 }
 
 type SetupInputs struct{ Setups dbconn.Preparations }
@@ -95,4 +106,18 @@ func RegisterRepair(in RepairInputs) error {
 		return err
 	}
 	return in.Out.AddRepair(r)
+}
+
+type ExportInputs struct {
+	Connection dbconn.Connection
+	Out        content.ExportSink
+}
+
+func RegisterDataExport(in ExportInputs) error {
+	st := &store.Store{DB: in.Connection}
+	return in.Out.AddExportSource(content.ExportSource{
+		ID:       "relationships",
+		Filename: "relationships-following.json",
+		Export:   st.ExportFollowing,
+	})
 }

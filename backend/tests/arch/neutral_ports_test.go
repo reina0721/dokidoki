@@ -216,7 +216,7 @@ func storageImplementation(pkg string) bool {
 		return true
 	case owner == "extensions/system/database":
 		return under(sub, "internal")
-	case owner == "extensions/system/auditstore":
+	case owner == "extensions/system/auditstore", owner == "extensions/system/jobs":
 		return under(sub, "internal/store")
 	case strings.HasPrefix(owner, "extensions/domains/"):
 		return under(sub, "internal/store") || under(sub, "internal/maintenance")

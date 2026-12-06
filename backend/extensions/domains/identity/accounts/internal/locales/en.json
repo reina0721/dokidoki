@@ -18,5 +18,11 @@
   "accounts.email_unchanged": "The new email address must differ from the current email address.",
   "accounts.old_email_mismatch": "The current email address does not match your account.",
   "accounts.old_password_invalid": "The current password is incorrect.",
+  "accounts.quiz_pass_unavailable": "The entrance quiz pass is invalid, expired, or has already been used.",
+  "accounts.magic_link_invalid": "The sign-in link is invalid or has expired.",
+  "accounts.account_memorialized": "This account is permanently protected in memorial state and cannot be accessed or modified.",
+  "accounts.account_deactivating": "This account is currently frozen pending deactivation.",
+  "accounts.already_deactivating": "This account already has a deactivation request in progress.",
+  "accounts.not_deactivating": "This account does not have an active deactivation request that can be canceled.",
   "accounts.service_unavailable": "Account service is temporarily unavailable. Please try again later."
 }

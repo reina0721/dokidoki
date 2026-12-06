@@ -2,24 +2,24 @@ paths:
   /api/v1/videos:
     get:
       tags: [videos]
-      summary: List or search published videos
+      summary: List or search published public videos
       responses:
         "200":
-          description: Paginated published videos
+          description: Paginated published public videos
     post:
       tags: [videos]
-      summary: Create a pending video draft bound to a UUIDv7 videoUuid
+      summary: Create a private draft or pending video submission bound to a UUIDv7 videoUuid
       responses:
         "201":
-          description: Video draft created
+          description: Video draft or submission created
   /api/v1/me/videos:
     get:
       tags: [videos]
-      summary: List current user's own videos across pending, rejected, and published states
+      summary: List current user's own videos across draft, pending, rejected, scheduled, and published states
       parameters:
         - name: status
           in: query
-          schema: { type: string, enum: [all, pending, rejected, published] }
+          schema: { type: string, enum: [all, draft, pending, rejected, scheduled, published] }
         - name: page
           in: query
           schema: { type: integer, minimum: 1 }
@@ -34,15 +34,21 @@ paths:
   /api/v1/videos/{videoRef}:
     get:
       tags: [videos]
-      summary: Get published video details by videoId, DK1 shortcode, or videoUuid (pure read)
+      summary: Get video details by videoId, DK1 shortcode, or videoUuid with visibility and compliance enforcement (pure read)
       parameters:
         - name: videoRef
           in: path
           required: true
           schema: { type: string }
+        - name: X-Video-Access-Token
+          in: header
+          required: false
+          schema: { type: string }
       responses:
         "200":
           description: Video detail
+        "403":
+          $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
   /api/v1/videos/{videoRef}/views:
@@ -57,10 +63,26 @@ paths:
       responses:
         "204":
           description: View recorded
+  /api/v1/videos/{videoRef}/unlock:
+    post:
+      tags: [videos]
+      summary: Verify a password-protected video's password and issue a short-lived signed access token
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Signed 24-hour unlock access token
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/v1/videos/{videoUuid}:
     patch:
       tags: [videos]
-      summary: Update an owned video draft, rejected submission, or published video metadata
+      summary: Update an owned video draft, rejected submission, scheduled video, or published video metadata
       parameters:
         - name: videoUuid
           in: path
@@ -84,6 +106,223 @@ paths:
       responses:
         "204":
           description: Video deleted
+  /api/v1/videos/{videoUuid}/submit:
+    post:
+      tags: [videos]
+      summary: Validate and submit a private draft for moderation review
+      parameters:
+        - name: videoUuid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Video submitted for review
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/videos/{videoUuid}/schedule:
+    post:
+      tags: [videos]
+      summary: Schedule a video for future automatic publication
+      parameters:
+        - name: videoUuid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Publication schedule saved
+        "409":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [videos]
+      summary: Cancel a scheduled future publication
+      parameters:
+        - name: videoUuid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Publication schedule cleared
+  /api/v1/shorts:
+    get:
+      tags: [videos]
+      summary: Cursor-paginated feed of published public vertical short videos
+      parameters:
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50 }
+      responses:
+        "200":
+          description: Cursor-paginated vertical shorts
+  /api/v1/stories:
+    get:
+      tags: [videos]
+      summary: List active unexpired public timed stories
+      responses:
+        "200":
+          description: Paginated active stories
+  /api/v1/users/{uid}/stories:
+    get:
+      tags: [videos]
+      summary: List active unexpired timed stories for a specific creator
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Paginated user active stories
+  /api/v1/me/stories/archive:
+    get:
+      tags: [videos]
+      summary: List the authenticated creator's expired archived private stories
+      responses:
+        "200":
+          description: Paginated archived stories
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/videos/{videoUuid}/collaborators:
+    post:
+      tags: [videos]
+      summary: Invite a co-creator to a joint video submission
+      parameters:
+        - name: videoUuid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Collaborator invited
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/videos/{videoUuid}/collaborators/{uid}:
+    delete:
+      tags: [videos]
+      summary: Revoke or leave a co-creator collaboration on a video
+      parameters:
+        - name: videoUuid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "204":
+          description: Collaborator removed
+  /api/v1/me/video-collaborations:
+    get:
+      tags: [videos]
+      summary: List video collaboration invitations and memberships for the current user
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [all, pending, accepted, declined, revoked] }
+      responses:
+        "200":
+          description: Paginated collaboration entries
+  /api/v1/me/video-collaborations/{videoUuid}/accept:
+    post:
+      tags: [videos]
+      summary: Accept a pending co-creator video collaboration invitation
+      parameters:
+        - name: videoUuid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Collaboration accepted
+  /api/v1/me/video-collaborations/{videoUuid}/decline:
+    post:
+      tags: [videos]
+      summary: Decline a pending co-creator video collaboration invitation
+      parameters:
+        - name: videoUuid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Collaboration declined
+  /api/v1/videos/{videoRef}/parts/{partId}/chapters:
+    get:
+      tags: [videos]
+      summary: Get chapter markers and intro/outro skip segments for a video part
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+        - name: partId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Part chapters and OP/ED segments
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      tags: [videos]
+      summary: Replace chapter markers and intro/outro skip segments for a video part
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+        - name: partId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Part chapters and segments updated
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/videos/{videoRef}/parts/{partId}/heatmap-events:
+    post:
+      tags: [videos]
+      summary: Submit batched replay/seek heatmap bucketing events for a video part
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+        - name: partId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "204":
+          description: Heatmap events accepted into coalescing buffer
+  /api/v1/videos/{videoRef}/parts/{partId}/heatmap:
+    get:
+      tags: [videos]
+      summary: Get normalized 100-bucket high-energy replay/seek curve and peak buckets for a video part
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+        - name: partId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Normalized heatmap curve and peak bucket indices
   /api/v1/videos/upload-sessions:
     post:
       tags: [videos]
@@ -108,7 +347,7 @@ paths:
   /api/v1/admin/videos/{videoUuid}/approve:
     post:
       tags: [videos]
-      summary: Approve a pending draft and allocate its sequential videoId and DK1 shortcode (admin)
+      summary: Approve a pending submission and allocate its sequential videoId and DK1 shortcode (admin)
       parameters:
         - name: videoUuid
           in: path
@@ -116,11 +355,11 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         "200":
-          description: Video published
+          description: Video published or scheduled
   /api/v1/admin/videos/{videoUuid}/reject:
     post:
       tags: [videos]
-      summary: Reject a pending video draft with a moderation reason (admin)
+      summary: Reject a pending video submission with a moderation reason (admin)
       parameters:
         - name: videoUuid
           in: path

@@ -7,16 +7,11 @@ import (
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/geoip"
 )
 
 func (p *Policy) Context(r *http.Request) context.Context {
-	if !p.needPeer && p.observer == nil && len(p.cfg.enforce) == 0 {
-		return r.Context()
-	}
-	s := admission.Source{Origin: admission.AbsentOrigin}
-	if p.needPeer {
-		s.Peer = p.peer(r)
-	}
+	s := admission.Source{Origin: admission.AbsentOrigin, Peer: p.peer(r)}
 	origin := r.Header.Values("Origin")
 	switch {
 	case len(origin) != 0:
@@ -96,4 +91,21 @@ func (p *Policy) source(ctx context.Context) admission.Source {
 	// An absent Origin is a fact established by this instance's ingress.
 	// A missing or foreign classifier cannot attest to an SSR request.
 	return admission.Source{Origin: admission.CrossOrigin}
+}
+
+// ClientIP returns the resolved client IP honoring ADMISSION_TRUSTED_PROXIES.
+func (p *Policy) ClientIP(r *http.Request) (netip.Addr, bool) {
+	if r == nil {
+		return netip.Addr{}, false
+	}
+	if s, ok := p.scope.From(r.Context()); ok && s.Peer.IsValid() {
+		return s.Peer, true
+	}
+	addr := p.peer(r)
+	return addr, addr.IsValid()
+}
+
+// SanitizeIP masks an IP address to a privacy-preserving prefix for session listings.
+func (p *Policy) SanitizeIP(addr netip.Addr) string {
+	return geoip.SanitizeAddr(addr)
 }

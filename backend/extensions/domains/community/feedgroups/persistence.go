@@ -33,8 +33,14 @@ func LoadRepositorySettings(_ context.Context, s config.Section) (RepositorySett
 	return cfg, nil
 }
 
-func BindAuthors(db dbconn.Connection) (result api.Authors, err error) {
-	return &store.FeedGroups{Database: db}, nil
+type AuthorsOutputs struct {
+	Authors    api.Authors
+	Membership api.MembershipChecker
+}
+
+func BindAuthors(db dbconn.Connection) (out AuthorsOutputs, err error) {
+	fg := &store.FeedGroups{Database: db}
+	return AuthorsOutputs{Authors: fg, Membership: fg}, nil
 }
 
 type StoreInputs struct {

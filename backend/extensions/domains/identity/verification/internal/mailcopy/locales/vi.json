@@ -40,6 +40,14 @@
     "SendGeneralEmailVerificationCode": {
       "subject": "Xác minh địa chỉ email",
       "instruction": "Nhập mã sau để xác minh địa chỉ email này."
+    },
+    "magic_login": {
+      "subject": "Đăng nhập DokiDoki",
+      "instruction": "Mở liên kết dùng một lần dưới đây để đăng nhập vào tài khoản DokiDoki của bạn."
+    },
+    "login_alert": {
+      "subject": "Phát hiện đăng nhập mới",
+      "instruction": "Chúng tôi phát hiện lượt đăng nhập vào tài khoản DokiDoki của bạn từ thiết bị hoặc vị trí mới. Nếu không phải bạn, hãy thu hồi các phiên và đổi mật khẩu ngay."
     }
   }
 }

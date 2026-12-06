@@ -1,0 +1,112 @@
+{
+  "format": 2,
+  "id": "domains.interactive",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.interactive.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "interactive-video"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.interactive.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Connection"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "provides": [
+        {
+          "name": "interactive.store",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.interactive.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "interactive.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "videos.access",
+          "range": "1.0",
+          "to": "in.Videos"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Following"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "GET /api/v1/videos/{videoRef}/interactive-graph",
+            "PUT /api/v1/videos/{videoRef}/interactive-graph",
+            "DELETE /api/v1/videos/{videoRef}/interactive-graph",
+            "POST /api/v1/videos/{videoRef}/interactive-graph/endings/{endingCode}/reach",
+            "GET /api/v1/videos/{videoRef}/interactive-graph/stats"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    }
+  ]
+}

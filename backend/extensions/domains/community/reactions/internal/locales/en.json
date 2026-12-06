@@ -1,0 +1,18 @@
+{
+  "reactions.invalid_target_type": "Unsupported reaction target type.",
+  "reactions.invalid_target_ref": "Invalid reaction target identifier.",
+  "reactions.invalid_reaction_key": "Unsupported reaction key.",
+  "reactions.invalid_coin_amount": "Coin amount is out of the allowed range.",
+  "reactions.invalid_uid": "Invalid user UID.",
+  "reactions.invalid_pagination": "Invalid pagination parameters.",
+  "reactions.invalid_input": "Invalid request input.",
+  "reactions.target_not_found": "Target content was not found.",
+  "reactions.user_not_found": "User not found.",
+  "reactions.cannot_coin_own_work": "You cannot tip coins to your own work.",
+  "reactions.coin_limit_reached": "You have reached the maximum coin limit for this work.",
+  "reactions.insufficient_coins": "Insufficient coin balance.",
+  "reactions.blocked": "This action is unavailable due to block settings.",
+  "reactions.privacy_restricted": "This user's likes or coin history is private.",
+  "reactions.rate_limited": "Too many requests. Please try again later.",
+  "reactions.service_unavailable": "Reactions service is temporarily unavailable."
+}

@@ -58,14 +58,15 @@ func TestProfileSeedUsesTheRegistrationTransaction(t *testing.T) {
 	if err := settings.FindOne(ctx, bson.M{"UUID": "committed"}).Decode(&setting); err != nil {
 		t.Fatal(err)
 	}
-	if profile["userNickname"] != "" || profile["isUpdatedAfterReview"] != true || profile["username"] != "é" || profile["editDateTime"] != int64(101) || setting["createDateTime"] != int64(101) {
+	if profile["userNickname"] != "" || profile["isUpdatedAfterReview"] != true || profile["username"] != "é" || profile["usernameLowerCase"] != "é" || profile["editDateTime"] != int64(101) || setting["createDateTime"] != int64(101) {
 		t.Fatal(profile, setting)
 	}
-	for _, field := range []string{"userPrivaryVisibilitiesSetting", "userLinkedAccountsVisibilitiesSetting"} {
-		a, ok := setting[field].(bson.A)
-		if !ok || len(a) != 0 {
-			t.Fatal(field, setting)
-		}
+	if setting["locale"] != "en" || setting["timezone"] != "UTC" || setting["unitSystem"] != "metric" || setting["themeType"] != "system" {
+		t.Fatal("unexpected default settings:", setting)
+	}
+	priv, ok := setting["privacy"].(bson.D)
+	if !ok || len(priv) != 0 {
+		t.Fatal("expected empty privacy document:", setting)
 	}
 	row, err := profiles.FindOne(ctx, bson.M{"UUID": "absent-nick"}).Raw()
 	if err != nil || row.Lookup("userNickname").Type != 0 {

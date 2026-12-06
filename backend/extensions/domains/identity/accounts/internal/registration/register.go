@@ -74,12 +74,43 @@ func (s *Accounts) Register(ctx context.Context, in api.RegistrationInput) api.R
 		return res
 	}
 	defer release()
-	available, checkErr := s.Invitations.Available(ctx, in.InvitationCode)
-	if checkErr != nil {
-		return fail(api.InvitationCheckFailed, checkErr)
+	mode := api.RegistrationModeInviteOnly
+	var policyStore api.RegistrationPolicyStore
+	if ps, ok := s.Store.(api.RegistrationPolicyStore); ok {
+		policyStore = ps
+		policy, policyErr := ps.GetRegistrationPolicy(ctx)
+		if policyErr != nil {
+			return fail(api.InvitationCheckFailed, policyErr)
+		}
+		if policy.Mode != "" {
+			mode = policy.Mode
+		}
 	}
-	if !available {
-		return fail(api.InvitationUnavailable, nil)
+	var quizPassHash string
+	switch mode {
+	case api.RegistrationModeOpen:
+		// Open registration requires neither an invitation code nor a quiz pass.
+	case api.RegistrationModeQuizPass:
+		rawPass := strings.TrimSpace(in.QuizPassToken)
+		if rawPass == "" || policyStore == nil {
+			return fail(api.QuizPassUnavailable, nil)
+		}
+		quizPassHash = credentials.HashSessionToken(rawPass)
+		valid, checkErr := policyStore.CheckQuizPass(ctx, quizPassHash, clock.Now(s.Clock).UnixMilli())
+		if checkErr != nil {
+			return fail(api.InvitationCheckFailed, checkErr)
+		}
+		if !valid {
+			return fail(api.QuizPassUnavailable, nil)
+		}
+	default:
+		available, checkErr := s.Invitations.Available(ctx, in.InvitationCode)
+		if checkErr != nil {
+			return fail(api.InvitationCheckFailed, checkErr)
+		}
+		if !available {
+			return fail(api.InvitationUnavailable, nil)
+		}
 	}
 	exists, err := s.Store.EmailExists(ctx, in.Email)
 	if exists {
@@ -124,9 +155,16 @@ func (s *Accounts) Register(ctx context.Context, in api.RegistrationInput) api.R
 		PasswordUpdated: now,
 	}
 	event.Object = audit.Ref("account", record.UUID)
-	uid, sessionID, err := s.Persist(ctx, record, name, in.Nickname, in.InvitationCode, in.UserAgent, expiresAt)
+	meta := in.SessionMeta
+	if meta.UserAgent == "" {
+		meta.UserAgent = in.UserAgent
+	}
+	uid, sessionID, err := s.persistWithPolicy(ctx, record, name, in.Nickname, mode, in.InvitationCode, quizPassHash, meta, expiresAt)
 	if fault.Is(err, ErrInvitationUnavailable) {
 		return fail(api.InvitationUnavailable, nil)
+	}
+	if fault.Is(err, ErrQuizPassUnavailable) {
+		return fail(api.QuizPassUnavailable, nil)
 	}
 	if err != nil {
 		event.Outcome = audit.WriteFailure(err)

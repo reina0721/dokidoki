@@ -1,0 +1,50 @@
+paths:
+  /api/v1/users/{uid}/works:
+    get:
+      operationId: listUserSpaceWorks
+      summary: Search and browse a user's published works across genres with tabbed aggregation
+      tags: [community, space]
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: tab
+          in: query
+          schema:
+            type: string
+            enum: [all, video, moment, article]
+            default: all
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [latest, popular]
+            default: latest
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Cross-genre works list with per-tab counts and cursor pagination
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"

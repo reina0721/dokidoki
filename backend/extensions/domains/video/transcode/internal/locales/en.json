@@ -1,0 +1,14 @@
+{
+  "transcode.video": "Transcoding adaptive video renditions, covers, and preview sprites.",
+  "transcode.invalid_ref": "Invalid video reference.",
+  "transcode.invalid_part": "Invalid video part identifier.",
+  "transcode.invalid_input": "Invalid transcode request parameters.",
+  "transcode.invalid_pagination": "Invalid pagination parameters.",
+  "transcode.video_not_found": "Video not found.",
+  "transcode.video_access_denied": "Access to this video is restricted.",
+  "transcode.forbidden": "You do not have permission to manage transcoding for this video.",
+  "transcode.renditions_not_found": "Playback manifest is not available yet for this video part.",
+  "transcode.sprites_not_found": "Preview sprites are not available yet for this video part.",
+  "transcode.rate_limited": "Too many transcode requests. Please try again later.",
+  "transcode.service_unavailable": "Video transcode service is temporarily unavailable."
+}

@@ -49,6 +49,8 @@ const (
 	RecoveryProofFailed
 	RecoveryWriteFailed
 	PasswordRecovered
+	AccountMemorialized
+	AccountFrozen
 )
 
 type Change struct {

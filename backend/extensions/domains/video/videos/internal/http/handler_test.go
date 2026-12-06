@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/shortcode"
@@ -32,6 +33,12 @@ func (g fakeGuard) RequireActiveSession(next func(http.ResponseWriter, *http.Req
 }
 func (g fakeGuard) RequirePermission(_ string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.p) }
+}
+func (g fakeGuard) EvaluateCompliance(_ context.Context, _ *access.Principal, _ string, _ bool) (access.ComplianceDecision, error) {
+	return access.ComplianceDecision{Allowed: true}, nil
+}
+func (g fakeGuard) CheckCompliance(_ http.ResponseWriter, _ *http.Request, _ *access.Principal, _ string, _ bool) (access.ComplianceDecision, bool) {
+	return access.ComplianceDecision{Allowed: true}, true
 }
 
 type stubResponder struct{}
@@ -133,6 +140,66 @@ func (f *fakeVideoStore) Resolve(context.Context, string) (api.ResolvedVideo, bo
 func (f *fakeVideoStore) BatchByRefs(context.Context, []string) (map[string]api.VideoCard, error) {
 	return nil, nil
 }
+func (f *fakeVideoStore) SubmitDraft(context.Context, string, string, int64) (api.Video, error) {
+	return f.draft, nil
+}
+func (f *fakeVideoStore) SchedulePublish(context.Context, string, string, int64, int64) (api.Video, error) {
+	return f.draft, nil
+}
+func (f *fakeVideoStore) CancelSchedule(context.Context, string, string, int64) (api.Video, error) {
+	return f.draft, nil
+}
+func (f *fakeVideoStore) ListShortsCursor(context.Context, api.ShortsCursorQuery) ([]api.Video, bool, error) {
+	return nil, false, nil
+}
+func (f *fakeVideoStore) ListActiveStories(context.Context, api.StoriesQuery) ([]api.Video, int64, error) {
+	return nil, 0, nil
+}
+func (f *fakeVideoStore) ListMyArchivedStories(context.Context, string, int64, int, int) ([]api.Video, int64, error) {
+	return nil, 0, nil
+}
+func (f *fakeVideoStore) UnlockWithPassword(context.Context, string, string, int64) (api.UnlockResult, error) {
+	return api.UnlockResult{}, nil
+}
+func (f *fakeVideoStore) InviteCollaborator(context.Context, api.InviteCollaboratorInput) (api.Video, error) {
+	return f.draft, nil
+}
+func (f *fakeVideoStore) RemoveCollaborator(context.Context, string, string, int64, int64) (api.Video, error) {
+	return f.draft, nil
+}
+func (f *fakeVideoStore) ListMyCollaborations(context.Context, string, string, int, int) ([]api.CollaborationEntry, int64, error) {
+	return nil, 0, nil
+}
+func (f *fakeVideoStore) RespondCollaboration(context.Context, string, string, int64, bool, int64) (api.Video, error) {
+	return f.draft, nil
+}
+func (f *fakeVideoStore) UpdatePartChapters(context.Context, api.UpdatePartChaptersInput) (api.VideoPart, error) {
+	return api.VideoPart{}, nil
+}
+func (f *fakeVideoStore) PublishDueScheduled(context.Context, int64) (int, error) { return 0, nil }
+func (f *fakeVideoStore) ExpireDueStories(context.Context, int64) (int, error)    { return 0, nil }
+func (f *fakeVideoStore) ResolveAccess(context.Context, string) (api.VideoAccessInfo, bool, error) {
+	return api.VideoAccessInfo{}, false, nil
+}
+func (f *fakeVideoStore) VerifyUnlockToken(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+func (f *fakeVideoStore) ListWorksForSpace(context.Context, content.SpaceQuery, bool, int64) ([]content.WorkSummary, bool, error) {
+	return nil, false, nil
+}
+func (f *fakeVideoStore) CountWorksForSpace(context.Context, content.SpaceQuery, bool, int64) (int64, error) {
+	return 0, nil
+}
+func (f *fakeVideoStore) ResolveWorksForSpace(context.Context, string, []string, func(context.Context, string) (bool, error), int64) (map[string]content.WorkSummary, error) {
+	return nil, nil
+}
+func (f *fakeVideoStore) BatchResolveEmbeds(context.Context, string, []string, func(context.Context, string) (bool, error), int64) (map[string]content.EmbedCard, error) {
+	return nil, nil
+}
+func (f *fakeVideoStore) ExportAccountVideos(context.Context, string) ([]byte, error) {
+	return []byte(`{"videos":[]}`), nil
+}
+func (f *fakeVideoStore) CleanupAccountVideos(context.Context, string, int64) error { return nil }
 
 type fakeStreams struct{}
 

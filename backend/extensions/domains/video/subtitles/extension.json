@@ -1,0 +1,252 @@
+{
+  "format": 2,
+  "id": "domains.subtitles",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.subtitles.setup",
+      "register": "RegisterSetups",
+      "contributes": [
+        {
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "subtitles"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.subtitles.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "assets.references",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.References"
+        }
+      ],
+      "provides": [
+        {
+          "name": "subtitles.store",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.subtitles.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "subtitles.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "videos.access",
+          "range": "1.0",
+          "to": "in.Videos"
+        },
+        {
+          "name": "storage.objects",
+          "range": "1.0",
+          "to": "in.Objects"
+        },
+        {
+          "name": "jobs.enqueuer",
+          "range": "1.0",
+          "to": "in.Enqueuer"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Blocking"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Following"
+        },
+        {
+          "name": "rbac.path",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Permissions"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Random"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "GET /api/v1/videos/{videoRef}/parts/{partId}/subtitles",
+            "POST /api/v1/videos/{videoRef}/parts/{partId}/subtitles",
+            "DELETE /api/v1/videos/{videoRef}/subtitles/{subtitleId}",
+            "POST /api/v1/videos/{videoRef}/parts/{partId}/subtitle-submissions",
+            "GET /api/v1/videos/{videoUuid}/subtitle-submissions",
+            "POST /api/v1/videos/{videoUuid}/subtitle-submissions/{submissionId}/approve",
+            "POST /api/v1/videos/{videoUuid}/subtitle-submissions/{submissionId}/reject",
+            "POST /api/v1/videos/{videoUuid}/parts/{partId}/asr-subtitles"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.subtitles.worker",
+      "register": "RegisterWorker",
+      "requires": [
+        {
+          "name": "subtitles.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "storage.objects",
+          "range": "1.0",
+          "to": "in.Objects"
+        },
+        {
+          "name": "media.asr",
+          "range": "1.0",
+          "to": "in.ASR"
+        },
+        {
+          "name": "transcode.manifests",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Manifests"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Random"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "jobs.handlers",
+          "major": 1,
+          "ids": [
+            "subtitles.asr"
+          ],
+          "to": "in.Handlers"
+        }
+      ]
+    },
+    {
+      "id": "domains.subtitles.assets",
+      "register": "RegisterAssetUses",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "assets.uses",
+          "major": 1,
+          "ids": [
+            "subtitles"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    },
+    {
+      "id": "domains.subtitles.index-inspections",
+      "register": "RegisterIndexInspections",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Connection"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "subtitles"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    }
+  ]
+}

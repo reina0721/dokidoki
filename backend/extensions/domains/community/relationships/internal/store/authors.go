@@ -2,9 +2,11 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/api"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -60,6 +62,7 @@ type Store struct {
 	Profiles     ProfileCards
 	Privacy      Privacy
 	Blocking     BlockRelations
+	Clock        clock.Source
 	MaxFollowing int
 }
 
@@ -119,6 +122,181 @@ func (s *Store) IsFollowing(ctx context.Context, actorAccountID, targetAccountID
 	}
 	n, err := col.CountDocuments(ctx, bson.M{"followerUuid": actorAccountID, "followingUuid": targetAccountID}, options.Count().SetLimit(1))
 	return n > 0, err
+}
+
+func (s *Store) IsMutual(ctx context.Context, accountA, accountB string) (bool, error) {
+	if accountA == "" || accountB == "" || accountA == accountB {
+		return false, nil
+	}
+	ab, err := s.IsFollowing(ctx, accountA, accountB)
+	if err != nil || !ab {
+		return false, err
+	}
+	return s.IsFollowing(ctx, accountB, accountA)
+}
+
+func (s *Store) FollowedSince(ctx context.Context, followerAccountID, targetAccountID string) (int64, bool, error) {
+	if followerAccountID == "" || targetAccountID == "" || followerAccountID == targetAccountID {
+		return 0, false, nil
+	}
+	col, err := s.colRead()
+	if err != nil {
+		return 0, false, err
+	}
+	var row struct {
+		CreatedAt int64 `bson:"followingCreateTime"`
+	}
+	err = col.FindOne(
+		ctx,
+		bson.M{"followerUuid": followerAccountID, "followingUuid": targetAccountID},
+		options.FindOne().SetProjection(bson.M{"followingCreateTime": 1}),
+	).Decode(&row)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	return row.CreatedAt, true, nil
+}
+
+// BatchFollow idempotently follows multiple target accounts (used by cold-start onboarding),
+// skipping self, blocked, or missing accounts and respecting MaxFollowing.
+func (s *Store) BatchFollow(ctx context.Context, actorAccountID string, _ int64, targetAccountIDs []string) (int, error) {
+	if actorAccountID == "" || len(targetAccountIDs) == 0 {
+		return 0, nil
+	}
+	targets := make([]string, 0, len(targetAccountIDs))
+	seen := make(map[string]struct{}, len(targetAccountIDs))
+	for _, id := range targetAccountIDs {
+		if id == "" || id == actorAccountID {
+			continue
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		targets = append(targets, id)
+	}
+	if len(targets) == 0 {
+		return 0, nil
+	}
+	var resolved map[string]AccountSummary
+	if s.Accounts != nil {
+		var err error
+		resolved, err = s.Accounts.BatchByAccountIDs(ctx, targets)
+		if err != nil {
+			return 0, err
+		}
+	}
+	limit := int64(s.maxFollowing())
+	var currentCount int64
+	if limit > 0 {
+		var err error
+		currentCount, _, err = s.readCounters(ctx, actorAccountID, true)
+		if err != nil {
+			return 0, err
+		}
+	}
+	col, err := s.colWrite()
+	if err != nil {
+		return 0, err
+	}
+	now := clock.Now(s.Clock).UnixMilli()
+	added := 0
+	for _, targetID := range targets {
+		if limit > 0 && currentCount >= limit {
+			break
+		}
+		var targetUID int64
+		if resolved != nil {
+			acc, ok := resolved[targetID]
+			if !ok || acc.AccountID == "" {
+				continue
+			}
+			targetUID = acc.UID
+		}
+		if s.Blocking != nil {
+			blocked, byOther, _, bErr := s.Blocking.BlockRelations(ctx, actorAccountID, targetID, targetUID)
+			if bErr != nil {
+				return added, bErr
+			}
+			if blocked || byOther {
+				continue
+			}
+		}
+		res, err := col.UpdateOne(
+			ctx,
+			bson.M{"followerUuid": actorAccountID, "followingUuid": targetID},
+			bson.M{
+				"$setOnInsert": bson.M{
+					"followerUuid":          actorAccountID,
+					"followingUuid":         targetID,
+					"followingType":         "normal",
+					"followingCreateTime":   now,
+					"followingEditDateTime": now,
+				},
+			},
+			options.UpdateOne().SetUpsert(true),
+		)
+		if mongo.IsDuplicateKeyError(err) {
+			continue
+		}
+		if err != nil {
+			return added, err
+		}
+		if res.UpsertedCount == 1 {
+			if err := s.incCountersOnFollow(ctx, actorAccountID, targetID, now); err != nil {
+				return added, err
+			}
+			added++
+			currentCount++
+		}
+	}
+	return added, nil
+}
+
+// ExportFollowing serializes the account's following edges for personal data export.
+func (s *Store) ExportFollowing(ctx context.Context, accountID string) ([]byte, error) {
+	if accountID == "" {
+		return []byte("[]"), nil
+	}
+	col, err := s.colRead()
+	if err != nil {
+		return nil, err
+	}
+	cur, err := col.Find(ctx, bson.M{"followerUuid": accountID}, options.Find().
+		SetSort(bson.D{{Key: "followingCreateTime", Value: -1}, {Key: "_id", Value: -1}}).
+		SetLimit(10000))
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+	type exportRow struct {
+		FollowingAccountID string `json:"followingAccountId"`
+		FollowingType      string `json:"followingType"`
+		FollowedAt         int64  `json:"followedAt"`
+	}
+	rows := []exportRow{}
+	for cur.Next(ctx) {
+		var doc struct {
+			FollowingUUID string `bson:"followingUuid"`
+			FollowingType string `bson:"followingType"`
+			CreatedAt     int64  `bson:"followingCreateTime"`
+		}
+		if err := cur.Decode(&doc); err != nil {
+			return nil, err
+		}
+		rows = append(rows, exportRow{
+			FollowingAccountID: doc.FollowingUUID,
+			FollowingType:      doc.FollowingType,
+			FollowedAt:         doc.CreatedAt,
+		})
+	}
+	if err := cur.Err(); err != nil {
+		return nil, err
+	}
+	return json.Marshal(rows)
 }
 
 func (s *Store) isFollowingPrimary(ctx context.Context, actorAccountID, targetAccountID string) (bool, error) {

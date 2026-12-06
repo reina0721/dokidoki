@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 type Indexes interface {
@@ -24,8 +26,22 @@ func EnsureLookup(indexes Indexes) func(context.Context, *mongo.Database) error 
 			if err := read.EnsureReadIndex(ctx, db.Collection("browsing-histories"), "accountId", "targetType", "updatedAt"); err != nil {
 				return err
 			}
-			return read.EnsureReadIndex(ctx, db.Collection("browsing-histories"), "accountId", "updatedAt", "targetId")
+			if err := read.EnsureReadIndex(ctx, db.Collection("browsing-histories"), "accountId", "updatedAt", "targetId"); err != nil {
+				return err
+			}
 		}
-		return nil
+		if db == nil {
+			return nil
+		}
+		_, err := db.Collection(collectionPlaybackProgress).Indexes().CreateMany(ctx, []mongo.IndexModel{
+			{
+				Keys:    bson.D{{Key: "accountId", Value: 1}, {Key: "videoUuid", Value: 1}},
+				Options: options.Index().SetUnique(true),
+			},
+			{
+				Keys: bson.D{{Key: "accountId", Value: 1}, {Key: "updatedAt", Value: -1}},
+			},
+		})
+		return err
 	}
 }

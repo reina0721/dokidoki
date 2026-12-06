@@ -2,7 +2,7 @@
 
 [← 上一篇：单叶自治与具名扩展协议](extension-autonomy.md) · [文档中心](../README.md)
 
-系统对持久化数据库、安全审计账本与五类外部上游服务实行严格的**所有权封装与故障隔离**：公共契约层不泄露底层驱动类型或云厂商私有词汇，业务域不直接读取他叶集合，出站外部调用全部受独立预算、并发与熔断器管控。
+系统对持久化数据库、安全审计账本与十一类外部上游服务实行严格的**所有权封装与故障隔离**：公共契约层不泄露底层驱动类型或云厂商私有词汇，业务域不直接读取他叶集合，出站外部调用全部受独立预算、并发与熔断器管控。
 
 ---
 
@@ -34,14 +34,19 @@
 
 ---
 
-## 三、六大中立外部集成与出站故障隔离
+## 三、十一大中立外部集成与出站故障隔离
 
-六个外部集成叶位于 [`extensions/integrations/`](../../extensions/integrations)，统一借用 [`system/outboundhttp`](../../extensions/system/outboundhttp/extension.go) 的受控连接池，并经 [`system/dependency`](../../extensions/system/dependency/extension.go) 施加通道级超时预算、最大并发数（`maxInFlight`）与连续失败半开熔断器（`failures` + `openFor`）：
+十一个外部集成叶位于 [`extensions/integrations/`](../../extensions/integrations)，按需借用 [`system/outboundhttp`](../../extensions/system/outboundhttp/extension.go) 的受控连接池，并经 [`system/dependency`](../../extensions/system/dependency/extension.go) 施加通道级超时预算、最大并发数（`maxInFlight`）与连续失败半开熔断器（`failures` + `openFor`）：
 
 | 集成扩展叶 | 提供的中立能力端口 | 职责与安全边界 |
 |---|---|---|
 | [`integrations/imageupload`](../../extensions/integrations/imageupload/extension.json) | `media.image-upload@1` | 按资产域预分配的对象名与有效期向上游申请一次性图片直传 URL；Bearer 凭据严格锁死配置源站，上传数据流由客户端直达存储边缘，**零文件字节流经后端 API**。 |
 | [`integrations/videoupload`](../../extensions/integrations/videoupload/extension.json) | `media.resumable-upload@1` | 校验合法正整数文件字节长度，向上游创建 TUS 1.0.0 可续传会话并返回上传地址。 |
+| [`integrations/objectstorage`](../../extensions/integrations/objectstorage/extension.json) | `storage.objects@1`、`storage.local-tokens@1` | 标准 S3/R2/MinIO 分片预签名与本机私有磁盘存储双驱动适配；本机驱动签发 HMAC-SHA256 短效令牌交由 `library/mediaedge` 流式收发（跳过通用超时与 1 MiB 请求体上限）。 |
+| [`integrations/mediaproc`](../../extensions/integrations/mediaproc/extension.json) | `media.processor@1` | 封装 FFmpeg/FFprobe 多分辨率 CMAF HLS/DASH 转码、HDR 色彩透传、EBU R128 响度均衡、独立纯音频流与多音轨、候选封面抽帧、雪碧图 + WebVTT，以及防解压炸弹图片处理（EXIF 归一、BlurHash、AVIF/WebP、版权水印）。 |
+| [`integrations/speechasr`](../../extensions/integrations/speechasr/extension.json) | `asr.transcriber@1` | 可插拔语音识别（本地 CLI / HTTP API）字幕自动转写适配；未配置时优雅降级返回明确不可用状态。 |
+| [`integrations/geoip`](../../extensions/integrations/geoip/extension.json) | `geoip.lookup@1` | 基于离线 MMDB 数据库解析省/国家地区级 IP 属地并支持多语种本地化回退，未配置时零副作用空实现。 |
+| [`integrations/realname`](../../extensions/integrations/realname/extension.json) | `identity.realname-provider@1` | 实名核验上游提供商适配（支持本地确定性沙盒驱动与 HTTPS 远端核验），仅向上层暴露年龄段与脱敏核验结果，不外泄证件原值。 |
 | [`integrations/videosearch`](../../extensions/integrations/videosearch/extension.json) | `video-search.candidates@1`、`video-search.projection@1` | 物理分离检索读端口与索引写端口（支持双账号最小权限部署）；仅返回候选视频标识，最终公开可见性始终由视频主库权威判定。 |
 | [`integrations/maildelivery`](../../extensions/integrations/maildelivery/extension.json) | `mail.delivery@1` | 强制 STARTTLS 投递多段（`multipart/alternative` 纯文本 + HTML）邮件，精确区分投递前拒绝、已确认接收与结果未知三态供上层账本补偿。 |
 | [`integrations/secretreader`](../../extensions/integrations/secretreader/extension.json) | `secrets.read@1` | 将逻辑资源名按 `SECRET_RESOURCE_BINDINGS` 显式白名单映射至物理密钥并只读拉取，绝不向上层泄露云厂商原始 SDK 错误或范围外资源。 |
@@ -51,11 +56,14 @@
 
 ## 四、核心高并发与最终一致性机制
 
-1. **媒体资产预留/引用双账本与多提供者盘点（`domains/library/assets`）**：
-   - 签发头像、视频封面、动态分组封面或视频流上传前，资产域先持久化 `reserved` 记录与稳定 `assetId`/对象名，再调用上游签发并推进至 `issued`（网络超时记为 `issuing-unknown` 留待核查）。
-   - 业务提交引用时，`Attach` 严格核验预留记录归属当前 `accountId` 且用途匹配，阻断跨用户冒用。
-   - 离线盘点采用反转贡献槽 `assets.uses@1`：`profiles`、`feedgroups`、`videos` 各自贡献引用扫描器，由 `datamaintain` 汇总未决签发与引用计数，新增或移除任意资产消费域均无需修改 `library/assets`。
-2. **实例内有界 L1 热读缓存与单飞合并（`system/hotcache`）**：
+1. **媒体资产预留/引用双账本与多提供者盘点（`domains/library/assets` + `domains/library/mediaedge`）**：
+   - 签发头像、头图、视频封面、动态多图/实况照片、长文插图、合集封面、评论配图、字幕或分片上传前，资产域先持久化 `reserved` 记录与稳定对象名，再调用 `storage.objects@1` 或传统直传端口签发并推进至 `issued`。
+   - 业务提交引用时，`Attach` 严格核验预留记录归属当前 `accountId` 且用途匹配，阻断跨用户冒用；本地存储直传与字节 Range 下载由 `library/mediaedge` 标记 `Route.Streaming: true` 绕过通用 1 MiB 限制与请求超时层。
+   - 离线盘点采用反转贡献槽 `assets.uses@1`：`profiles`、`feedgroups`、`videos`、`collections`、`moments`、`articles`、`comments`、`subtitles` 各自贡献引用扫描器，由 `datamaintain` 汇总盘点。
+2. **持久异步任务队列与轻重分流（`system/jobs` + `cmd/media-worker`）**：
+   - [`system/jobs`](../../extensions/system/jobs/extension.json) 基于 MongoDB 服务端时钟 `$$NOW` 原子抢占租约、后台心跳续期、指数退避重试与 `manual` 死信归档，支持一次性投递（`jobs.enqueuer@1`）与多实例防重周期调度（`jobs.schedules@1`），关停 `Quiesce` 阶段先停止新领单再排空在途任务。
+   - 轻量任务（账号冷静期匿名化、数据导出打包、定时上架、快拍到期归档、外链核验与心情过期清理）由在线服务内置的 `system.jobs.general-worker` 消费；重型 FFmpeg 转码、衍生图与 ASR 任务隔离至独立无 HTTP 进程 [`cmd/media-worker`](../../cmd/media-worker/main.go)（`system.jobs.media-worker`）。
+3. **实例内有界 L1 热读缓存与单飞合并（`system/hotcache`）**：
    - [`system/hotcache`](../../extensions/system/hotcache/extension.json) 提供 `hotcache.factory@1`（通过 `HOTCACHE_ENABLED` 启停），在 `internal/store` 内封装自适应 **W-TinyLFU**（`otter/v2`）与 `golang.org/x/sync/singleflight`，对外保持纯标准库窄契约 [`contracts/infra/hotcache`](../../contracts/infra/hotcache/cache.go)。命名空间默认按条数上限（`Spec.MaxEntries > 0`、`GetOrLoad` / `GetOrLoadWithTTL` 免调用方手算字节）抗扫描限容，仅在显式配置 `Spec.MaxBytes > 0` 时启用字节加权限容并统计 `read_cache_evicted_bytes`；同时桥接宿主可控时钟、支持 `Delete`/`Purge` 世代防脏回填（`superseded`），并在停机 `Quiesce`/`Defer` 阶段取消在途回源、等待任务排空后清空缓存。
    - 当前承载 6 个热读模型命名空间（`accounts-session`、`rbac-permissions`、`profiles-card`、`blocking-policy`、`videos-detail` 30s TTL、`votes-summary` 5s TTL）及播放量去重命名空间 `videos-view-dedup`。
    - 缓存绝不保存跨用户混合的个人态；命中后按每次请求实时叠加调用者双向屏蔽、关注状态与个人赞踩视图。写入路径（如视频审核/编辑/驳回/删除、角色变更、禁言/封禁、改密/登出、资料更新、屏蔽规则增删）均立即触发对应键失效；极高敏 `RequireBearerOnly` 接口显式走绕缓存的直读主库端口。

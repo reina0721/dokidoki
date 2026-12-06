@@ -1,0 +1,13 @@
+{
+  "space.invalid_cursor": "Pagination cursor is invalid.",
+  "space.invalid_pagination": "Invalid pagination parameters.",
+  "space.invalid_query": "Search query must be at most 100 characters.",
+  "space.invalid_sort": "Sort option must be latest or popular.",
+  "space.invalid_tab": "Tab filter must be all, video, moment, or article.",
+  "space.invalid_uid": "User ID must be a positive integer.",
+  "space.rate_limited": "Too many requests. Please try again later.",
+  "space.service_unavailable": "User space service is temporarily unavailable.",
+  "space.user_blocked": "This user's works are unavailable due to block settings.",
+  "space.user_not_found": "Target user was not found.",
+  "space.youth_restricted": "Access is currently restricted by youth mode policy."
+}

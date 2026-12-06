@@ -2,18 +2,30 @@ paths:
   /api/v1/videos/{videoRef}/comments:
     get:
       tags: [comments]
-      summary: List paginated comments for a video ordered by immutable floor or creation time
+      summary: List paginated root comments for a video ordered by hot score, immutable floor, or creation time
       parameters:
         - name: videoRef
           in: path
           required: true
           schema: { type: string }
+        - name: sortBy
+          in: query
+          schema: { type: string, enum: [hot, floor, createdAt] }
+        - name: sortOrder
+          in: query
+          schema: { type: string, enum: [asc, desc] }
+        - name: authorOnly
+          in: query
+          schema: { type: boolean }
+        - name: previewReplies
+          in: query
+          schema: { type: integer, minimum: 0, maximum: 5 }
       responses:
         "200":
-          description: Paginated comments
+          description: Paginated video comments
     post:
       tags: [comments]
-      summary: Post a new comment and allocate an immutable monotonic floor
+      summary: Post a new root comment or nested reply on a video
       parameters:
         - name: videoRef
           in: path
@@ -22,10 +34,93 @@ paths:
       responses:
         "201":
           description: Comment created
+  /api/v1/comments/{targetType}/{targetRef}:
+    get:
+      tags: [comments]
+      summary: List paginated root comments for any polymorphic content target
+      parameters:
+        - name: targetType
+          in: path
+          required: true
+          schema: { type: string }
+        - name: targetRef
+          in: path
+          required: true
+          schema: { type: string }
+        - name: sortBy
+          in: query
+          schema: { type: string, enum: [hot, floor, createdAt] }
+        - name: sortOrder
+          in: query
+          schema: { type: string, enum: [asc, desc] }
+        - name: authorOnly
+          in: query
+          schema: { type: boolean }
+        - name: paragraphHash
+          in: query
+          schema: { type: string }
+        - name: previewReplies
+          in: query
+          schema: { type: integer, minimum: 0, maximum: 5 }
+      responses:
+        "200":
+          description: Paginated polymorphic comments
+    post:
+      tags: [comments]
+      summary: Post a rich-media root comment, nested reply, or paragraph annotation on a polymorphic target
+      parameters:
+        - name: targetType
+          in: path
+          required: true
+          schema: { type: string }
+        - name: targetRef
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201":
+          description: Comment created
+  /api/v1/comments/image-upload-sessions:
+    post:
+      tags: [comments]
+      summary: Create a signed direct-upload grant for attaching an image to a comment
+      responses:
+        "201":
+          description: Signed comment image upload grant
+  /api/v1/comments/{commentId}/replies:
+    get:
+      tags: [comments]
+      summary: List cursor-paginated chronological replies under a root comment
+      parameters:
+        - name: commentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Cursor-paginated comment replies
+  /api/v1/comments/{commentId}/thread:
+    get:
+      tags: [comments]
+      summary: Trace the ordered conversation chain leading to and from a comment
+      parameters:
+        - name: commentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Ordered conversation thread trace
   /api/v1/comments/{commentId}:
     delete:
       tags: [comments]
-      summary: Delete an owned comment
+      summary: Delete an owned comment (or tombstone root comment with active replies)
       parameters:
         - name: commentId
           in: path
@@ -33,11 +128,11 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         "204":
-          description: Comment deleted
+          description: Comment deleted or tombstoned
   /api/v1/admin/comments/{commentId}:
     delete:
       tags: [comments]
-      summary: Delete a comment (admin)
+      summary: Delete or tombstone a comment (admin)
       parameters:
         - name: commentId
           in: path
@@ -45,11 +140,11 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         "204":
-          description: Comment deleted
+          description: Comment deleted or tombstoned
   /api/v1/comments/{commentId}/vote:
     put:
       tags: [comments]
-      summary: Vote on a comment (idempotent)
+      summary: Vote on a comment (idempotent, updates hot score and authorLiked)
       parameters:
         - name: commentId
           in: path
@@ -69,3 +164,105 @@ paths:
       responses:
         "204":
           description: Vote removed
+  /api/v1/comments/{commentId}/pin:
+    put:
+      tags: [comments]
+      summary: Pin a root comment to the top of its target thread (target owner or admin)
+      parameters:
+        - name: commentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Comment pinned
+    delete:
+      tags: [comments]
+      summary: Unpin a root comment (target owner or admin)
+      parameters:
+        - name: commentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Comment unpinned
+  /api/v1/comments/{commentId}/feature:
+    put:
+      tags: [comments]
+      summary: Mark a comment as featured (target owner or admin)
+      parameters:
+        - name: commentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Comment featured
+    delete:
+      tags: [comments]
+      summary: Remove featured mark from a comment (target owner or admin)
+      parameters:
+        - name: commentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Comment unfeatured
+  /api/v1/comments/{targetType}/{targetRef}/pending:
+    get:
+      tags: [comments]
+      summary: List pre-moderation pending comments for a target (target owner or admin)
+      parameters:
+        - name: targetType
+          in: path
+          required: true
+          schema: { type: string }
+        - name: targetRef
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Paginated pending comments
+  /api/v1/comments/{commentId}/approve:
+    post:
+      tags: [comments]
+      summary: Approve a pending pre-moderation comment (target owner or admin)
+      parameters:
+        - name: commentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Comment approved
+  /api/v1/comments/{commentId}/reject:
+    post:
+      tags: [comments]
+      summary: Reject a pending pre-moderation comment (target owner or admin)
+      parameters:
+        - name: commentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Comment rejected
+  /api/v1/comments/{targetType}/{targetRef}/paragraph-counts:
+    get:
+      tags: [comments]
+      summary: Count active approved comments grouped by paragraphHash for an article or target
+      parameters:
+        - name: targetType
+          in: path
+          required: true
+          schema: { type: string }
+        - name: targetRef
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Paragraph annotation counts map

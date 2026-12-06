@@ -30,9 +30,9 @@ func (s AssetReader) scanAssetSlots(ctx context.Context, name string, limit int,
 	// Preserve the original array offset even when a part has an empty locator.
 	cursor, err := dbconn.Database(s.Database).Collection(name).Aggregate(ctx, bson.A{
 		bson.M{"$sort": bson.D{{Key: "_id", Value: 1}}},
-		bson.M{"$project": bson.M{"videoId": 1, "image": 1, "parts": bson.M{"$cond": bson.A{bson.M{"$isArray": "$videoPart"}, "$videoPart", bson.A{}}}}},
+		bson.M{"$project": bson.M{"videoUuid": 1, "videoId": 1, "image": 1, "parts": bson.M{"$cond": bson.A{bson.M{"$isArray": "$videoPart"}, "$videoPart", bson.A{}}}}},
 		bson.M{"$unwind": bson.M{"path": "$parts", "includeArrayIndex": "partIndex", "preserveNullAndEmptyArrays": true}},
-		bson.M{"$project": bson.M{"videoId": 1, "image": 1, "partIndex": 1, "link": "$parts.link"}},
+		bson.M{"$project": bson.M{"videoUuid": 1, "videoId": 1, "image": 1, "partIndex": 1, "link": "$parts.link"}},
 	}, options.Aggregate().SetBatchSize(int32(limit)))
 	if err != nil {
 		return err
@@ -40,6 +40,7 @@ func (s AssetReader) scanAssetSlots(ctx context.Context, name string, limit int,
 	defer cursor.Close(ctx)
 	for cursor.Next(ctx) {
 		var row struct {
+			UUID  string `bson:"videoUuid"`
 			ID    int64  `bson:"videoId"`
 			Image string `bson:"image"`
 			Index *int64 `bson:"partIndex"`
@@ -48,7 +49,10 @@ func (s AssetReader) scanAssetSlots(ctx context.Context, name string, limit int,
 		if err := cursor.Decode(&row); err != nil {
 			return err
 		}
-		entity := "video/" + strconv.FormatInt(row.ID, 10)
+		entity := "video/" + row.UUID
+		if row.UUID == "" {
+			entity = "video/" + strconv.FormatInt(row.ID, 10)
+		}
 		if row.Image != "" && (row.Index == nil || *row.Index == 0) {
 			if err := emit(media.Use{Entity: entity, Slot: "cover", Fingerprint: media.Fingerprint(row.Image)}); err != nil {
 				return err

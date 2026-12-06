@@ -73,6 +73,66 @@ func (c *Catalog) RenderMail(accepted []string, scenario, code string, ttl time.
 	return Email{Subject: subject, Text: textBody, HTML: htmlBody}, nil
 }
 
+// RenderMagicLink renders the localized HTML and plain-text email for a single-use magic login link.
+func (c *Catalog) RenderMagicLink(accepted []string, actionURL string, ttl time.Duration) (Email, error) {
+	view, err := c.load()
+	if err != nil {
+		return Email{}, err
+	}
+	if ttl <= 0 {
+		ttl = 15 * time.Minute
+	}
+	locale := ResolveLocale(accepted)
+	subject, err := view.Render(locale, ScenarioMagicLogin, "subject", nil)
+	if err != nil {
+		return Email{}, errors.New("magic link email subject unavailable")
+	}
+	count, unit, plural := expiryQuantity(locale, ttl)
+	params := map[string]string{
+		"ActionURL": actionURL,
+		"TTLCount":  count,
+		"TTLUnit":   unit,
+		"TTLPlural": plural,
+	}
+	htmlBody, err := view.Render(locale, ScenarioMagicLogin, "magic_html", params)
+	if err != nil {
+		return Email{}, errors.New("magic link email body unavailable")
+	}
+	textBody, err := view.Render(locale, ScenarioMagicLogin, "magic_text", params)
+	if err != nil {
+		return Email{}, errors.New("magic link email plain-text body unavailable")
+	}
+	return Email{Subject: subject, Text: textBody, HTML: htmlBody}, nil
+}
+
+// RenderLoginAlert renders the localized HTML and plain-text security alert email for anomalous logins.
+func (c *Catalog) RenderLoginAlert(accepted []string, maskedIP, region, userAgent, occurredAt string) (Email, error) {
+	view, err := c.load()
+	if err != nil {
+		return Email{}, err
+	}
+	locale := ResolveLocale(accepted)
+	subject, err := view.Render(locale, ScenarioLoginAlert, "subject", nil)
+	if err != nil {
+		return Email{}, errors.New("login alert email subject unavailable")
+	}
+	params := map[string]string{
+		"MaskedIP":   maskedIP,
+		"Region":     region,
+		"UserAgent":  userAgent,
+		"OccurredAt": occurredAt,
+	}
+	htmlBody, err := view.Render(locale, ScenarioLoginAlert, "alert_html", params)
+	if err != nil {
+		return Email{}, errors.New("login alert email body unavailable")
+	}
+	textBody, err := view.Render(locale, ScenarioLoginAlert, "alert_text", params)
+	if err != nil {
+		return Email{}, errors.New("login alert email plain-text body unavailable")
+	}
+	return Email{Subject: subject, Text: textBody, HTML: htmlBody}, nil
+}
+
 // A caller-selected scenario outside the owner's catalog is a business rejection.
 type unknownScenario struct{}
 

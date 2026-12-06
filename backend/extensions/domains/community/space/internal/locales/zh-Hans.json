@@ -1,0 +1,13 @@
+{
+  "space.invalid_cursor": "分页游标无效。",
+  "space.invalid_pagination": "分页参数无效。",
+  "space.invalid_query": "搜索关键词长度不能超过 100 个字符。",
+  "space.invalid_sort": "排序方式仅支持 latest 或 popular。",
+  "space.invalid_tab": "分栏参数仅支持 all、video、moment 或 article。",
+  "space.invalid_uid": "用户 UID 必须是正整数。",
+  "space.rate_limited": "请求过于频繁，请稍后再试。",
+  "space.service_unavailable": "用户空间服务暂时不可用。",
+  "space.user_blocked": "由于拉黑设置，暂时无法查看该用户的作品。",
+  "space.user_not_found": "未找到目标用户。",
+  "space.youth_restricted": "当前受青少年模式时段或配额策略限制，暂不可访问。"
+}

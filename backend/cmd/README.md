@@ -8,7 +8,8 @@
 
 | 命令目录 | 二进制前缀 | 绑定发行选集 | 入口与装配运行实现 |
 |---|---|---|---|
-| [`cmd/server/`](server/main.go) | `dokidoki` | [`serverfull`](../extensions/catalog/serverfull/profile.json) | 在线 HTTP API 服务入口 · [运行与排空](../extensions/catalog/serverfull/run.go) |
+| [`cmd/server/`](server/main.go) | `dokidoki` | [`serverfull`](../extensions/catalog/serverfull/profile.json) | 在线 HTTP API 服务入口（含轻量通用异步任务工作器） · [运行与排空](../extensions/catalog/serverfull/run.go) |
+| [`cmd/media-worker/`](media-worker/main.go) | `media-worker` | [`mediaworker`](../extensions/catalog/mediaworker/profile.json) | 重型媒体后台守护进程（FFmpeg 自适应转码、雪碧图/衍生图与 ASR 字幕转写） · [运行实现](../extensions/catalog/mediaworker/run.go) |
 | [`cmd/data-maintenance/`](data-maintenance/main.go) | `data-maintenance` | [`datamaintain`](../extensions/catalog/datamaintain/profile.json) | 离线索引诊断、受控序列修复与数据保留/资产盘点单次任务 · [运行实现](../extensions/catalog/datamaintain/run.go) |
 | [`cmd/video-index-worker/`](video-index-worker/main.go) | `video-index-worker` | [`videoindexworker`](../extensions/catalog/videoindexworker/profile.json) | 后台视频搜索索引持久意图对账与恢复守护进程 · [运行实现](../extensions/catalog/videoindexworker/run.go) |
 | [`cmd/video-index-ops/`](video-index-ops/main.go) | `video-index-ops` | [`videoindexops`](../extensions/catalog/videoindexops/profile.json) | 视频索引积压状态读取、库存登记与人工重放单次命令 · [运行实现](../extensions/catalog/videoindexops/run.go) |

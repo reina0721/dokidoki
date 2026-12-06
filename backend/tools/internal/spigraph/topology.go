@@ -362,6 +362,18 @@ func isCrossCuttingPassiveSlot(slot string) bool {
 		return true
 	case strings.HasPrefix(slot, "validation.rules@"):
 		return true
+	case strings.HasPrefix(slot, "jobs."):
+		return true
+	case strings.HasPrefix(slot, "dataexport."):
+		return true
+	case strings.HasPrefix(slot, "accounts.cleanup@"):
+		return true
+	case strings.HasPrefix(slot, "space.works@"):
+		return true
+	case strings.HasPrefix(slot, "content.embed-resolvers@"):
+		return true
+	case strings.HasPrefix(slot, "comments.targets@"):
+		return true
 	default:
 		return false
 	}

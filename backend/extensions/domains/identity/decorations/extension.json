@@ -1,0 +1,178 @@
+{
+  "format": 2,
+  "id": "domains.decorations",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.decorations.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "decorations"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.decorations.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "hotcache.factory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Cache"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "provides": [
+        {
+          "name": "decorations.store",
+          "version": "1.0.0",
+          "from": "out.Store"
+        },
+        {
+          "name": "decorations.equipped",
+          "version": "1.0.0",
+          "from": "out.Equipped"
+        },
+        {
+          "name": "stickers.validate",
+          "version": "1.0.0",
+          "from": "out.Stickers"
+        }
+      ]
+    },
+    {
+      "id": "domains.decorations.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "decorations.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "accounts.directory",
+          "range": "1.0",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "GET /api/v1/decorations/catalog",
+            "GET /api/v1/me/decorations",
+            "PUT /api/v1/me/decorations/equipped",
+            "POST /api/v1/admin/decorations/catalog",
+            "DELETE /api/v1/admin/decorations/catalog/{itemId}",
+            "POST /api/v1/admin/users/{uid}/decorations",
+            "DELETE /api/v1/admin/users/{uid}/decorations/{itemId}"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.decorations.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "name": "decorations.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "decorations"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    },
+    {
+      "id": "domains.decorations.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "decorations.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "decorations"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    }
+  ]
+}

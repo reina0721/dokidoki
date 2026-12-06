@@ -43,7 +43,7 @@ func TestAccountHTTPMongo(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	const invite = "INV-A001-B002"
+	const invite = "INV1-A001-B002"
 	const email = "Member@example.test"
 	const general = "general-email-verification-codes"
 	const bound = "general-2fa-email-verification-codes"

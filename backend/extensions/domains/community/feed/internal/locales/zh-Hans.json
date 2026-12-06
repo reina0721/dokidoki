@@ -1,6 +1,7 @@
 {
   "feed.invalid_pagination": "分页参数不合法。",
   "feed.invalid_cursor": "动态流分页游标不合法。",
+  "feed.invalid_kind": "动态流类型不合法，仅支持 videos、moments 或 all。",
   "feed.group_not_found": "未找到该动态分组。",
   "feed.service_unavailable": "动态流服务暂不可用。"
 }

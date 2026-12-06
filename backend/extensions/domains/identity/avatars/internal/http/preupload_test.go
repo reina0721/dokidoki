@@ -1,6 +1,8 @@
 package httpapi_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"github.com/reina0721/dokidoki/backend/tests/compat/fixtures"
@@ -34,6 +36,19 @@ func TestAvatarImagesContract(t *testing.T) {
 	defer provider.Close()
 	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
 	if _, err := db.Collection("user-auths").InsertOne(ctx, bson.M{"uid": int64(7), "UUID": "viewer", "token": "signed-in", "email": "viewer@invalid.test", "emailLowerCase": "viewer@invalid.test"}); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte("signed-in"))
+	now := time.Now().UnixMilli()
+	if _, err := db.Collection("user_sessions").InsertOne(ctx, bson.M{
+		"sessionId":  "sess-avatar-test",
+		"accountId":  "viewer",
+		"uid":        int64(7),
+		"tokenHash":  hex.EncodeToString(sum[:]),
+		"createdAt":  now,
+		"lastSeenAt": now,
+		"expiresAt":  now + int64(time.Hour/time.Millisecond),
+	}); err != nil {
 		t.Fatal(err)
 	}
 	server := fixtures.StartWithConfig(t, "dev", db, map[string]string{"IMAGE_UPLOAD_ENDPOINT": provider.URL, "IMAGE_UPLOAD_BEARER_TOKEN": "images-test"})

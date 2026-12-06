@@ -122,6 +122,37 @@ func (g *FeedGroups) GroupAuthors(ctx context.Context, owner, group string) ([]s
 	return row.Authors, nil
 }
 
+func (g *FeedGroups) IsMemberOfAny(ctx context.Context, ownerAccountID string, groupIDs []string, memberAccountID string) (bool, error) {
+	if ownerAccountID == "" || memberAccountID == "" || len(groupIDs) == 0 {
+		return false, nil
+	}
+	filtered := make([]string, 0, len(groupIDs))
+	seen := make(map[string]struct{}, len(groupIDs))
+	for _, id := range groupIDs {
+		if id == "" {
+			continue
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		filtered = append(filtered, id)
+	}
+	if len(filtered) == 0 {
+		return false, nil
+	}
+	col, err := g.readCollection()
+	if err != nil {
+		return false, err
+	}
+	n, err := col.CountDocuments(ctx, bson.M{
+		"feedGroupCreatorUuid": ownerAccountID,
+		"feedGroupUuid":        bson.M{"$in": filtered},
+		"uuidList":             memberAccountID,
+	}, options.Count().SetLimit(1))
+	return n > 0, err
+}
+
 func (g *FeedGroups) resolveMembers(ctx context.Context, ownerAccountID string, uids []int64) ([]string, error) {
 	if len(uids) == 0 {
 		return []string{}, nil

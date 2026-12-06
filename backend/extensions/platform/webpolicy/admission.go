@@ -6,6 +6,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/geoip"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/api"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/ingress"
@@ -26,6 +27,7 @@ type AdmissionInputs struct {
 type AdmissionOutputs struct {
 	Policy        admission.Policy
 	RequestSource api.RequestSource
+	ClientPeer    geoip.PeerExtractor
 }
 
 func BindAdmissionClock(in AdmissionInputs) (result AdmissionOutputs, err error) {
@@ -33,5 +35,6 @@ func BindAdmissionClock(in AdmissionInputs) (result AdmissionOutputs, err error)
 	return AdmissionOutputs{
 		Policy:        p,
 		RequestSource: p,
+		ClientPeer:    p,
 	}, nil
 }

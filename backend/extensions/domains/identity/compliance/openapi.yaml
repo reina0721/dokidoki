@@ -1,0 +1,158 @@
+paths:
+  /api/v1/me/realname-verification:
+    get:
+      operationId: getMyRealnameVerification
+      summary: Get the authenticated user's masked real-name verification status
+      tags: [identity, compliance]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Masked real-name verification status
+    post:
+      operationId: submitMyRealnameVerification
+      summary: Submit identity document details for real-name KYC verification
+      tags: [identity, compliance]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fullName, documentType, documentNumber]
+              properties:
+                fullName:
+                  type: string
+                documentType:
+                  type: string
+                  enum: [national_id, passport]
+                documentNumber:
+                  type: string
+      responses:
+        "201":
+          description: Real-name verification completed
+        "403":
+          description: Real-name verification rejected
+        "409":
+          description: Account already verified or document already associated with another account
+        "422":
+          description: Invalid identity document or input
+        "429":
+          description: Verification rate limit exceeded
+  /api/v1/me/youth-mode:
+    get:
+      operationId: getMyYouthMode
+      summary: Get the authenticated user's Youth Mode settings and daily quota status
+      tags: [identity, compliance]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Current Youth Mode settings and remaining quota
+    put:
+      operationId: updateMyYouthMode
+      summary: Enable, update, or disable Youth Mode with guardian PIN protection
+      tags: [identity, compliance]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled:
+                  type: boolean
+                pin:
+                  type: string
+                newPin:
+                  type: string
+                curfewStartHour:
+                  type: integer
+                  minimum: 0
+                  maximum: 23
+                curfewEndHour:
+                  type: integer
+                  minimum: 0
+                  maximum: 23
+                dailyLimitMinutes:
+                  type: integer
+                  minimum: 1
+                  maximum: 1440
+                timezone:
+                  type: string
+      responses:
+        "200":
+          description: Updated Youth Mode status
+        "403":
+          description: Invalid guardian PIN
+        "422":
+          description: Invalid Youth Mode parameters
+        "429":
+          description: Guardian PIN verification rate limited
+  /api/v1/me/youth-mode/heartbeat:
+    post:
+      operationId: reportYouthModeHeartbeat
+      summary: Record active Youth Mode usage seconds and query remaining quota
+      tags: [identity, compliance]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [deltaSeconds]
+              properties:
+                deltaSeconds:
+                  type: integer
+                  minimum: 1
+                  maximum: 300
+      responses:
+        "200":
+          description: Updated remaining quota and lock state
+        "422":
+          description: Invalid heartbeat delta
+  /api/v1/me/youth-mode/extend:
+    post:
+      operationId: extendYouthModeSession
+      summary: Temporarily extend a Youth Mode session with the guardian PIN
+      tags: [identity, compliance]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pin, extendMinutes]
+              properties:
+                pin:
+                  type: string
+                extendMinutes:
+                  type: integer
+                  minimum: 1
+                  maximum: 120
+      responses:
+        "200":
+          description: Youth Mode session temporarily extended
+        "403":
+          description: Invalid guardian PIN
+        "409":
+          description: Youth Mode is not currently enabled
+        "422":
+          description: Invalid extension parameters
+        "429":
+          description: Guardian PIN verification rate limited

@@ -1,0 +1,59 @@
+paths:
+  /api/v1/me/data-exports:
+    post:
+      operationId: createMyDataExport
+      summary: Request an asynchronous AES-256 encrypted personal data archive export
+      tags: [identity, dataexport]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "201":
+          description: Export job queued and one-time archive password returned
+        "429":
+          description: Export cooldown or rate limit active
+    get:
+      operationId: listMyDataExports
+      summary: List personal data export requests for the authenticated user
+      tags: [identity, dataexport]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+      responses:
+        "200":
+          description: Paginated list of personal data export records
+  /api/v1/me/data-exports/{exportId}/download:
+    get:
+      operationId: downloadMyDataExport
+      summary: Issue a short-lived signed download URL for a completed personal data archive
+      tags: [identity, dataexport]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: exportId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Short-TTL presigned download grant
+        "404":
+          description: Export record not found
+        "409":
+          description: Export archive is not ready or failed
+        "410":
+          description: Export archive has expired

@@ -16,15 +16,18 @@ type SessionResolvers struct{ resolve access.SessionResolver }
 type DirectSessionResolvers struct{ resolve access.DirectSessionResolver }
 type PermissionChecks struct{ check access.PermissionCheck }
 type DirectPermissionChecks struct{ check access.DirectPermissionCheck }
+type ComplianceEvaluators struct{ eval access.ComplianceEvaluator }
 
-func NewSessionResolvers() *SessionResolvers                               { return &SessionResolvers{} }
-func NewDirectSessionResolvers() *DirectSessionResolvers                   { return &DirectSessionResolvers{} }
-func NewPermissionChecks() *PermissionChecks                               { return &PermissionChecks{} }
-func NewDirectPermissionChecks() *DirectPermissionChecks                   { return &DirectPermissionChecks{} }
-func (*SessionResolvers) Identity(access.SessionResolver) string           { return "session-resolver" }
-func (*DirectSessionResolvers) Identity(access.DirectSessionResolver) string { return "direct-session-resolver" }
-func (*PermissionChecks) Identity(access.PermissionCheck) string           { return "permission-check" }
-func (*DirectPermissionChecks) Identity(access.DirectPermissionCheck) string { return "direct-permission-check" }
+func NewSessionResolvers() *SessionResolvers                                     { return &SessionResolvers{} }
+func NewDirectSessionResolvers() *DirectSessionResolvers                         { return &DirectSessionResolvers{} }
+func NewPermissionChecks() *PermissionChecks                                     { return &PermissionChecks{} }
+func NewDirectPermissionChecks() *DirectPermissionChecks                         { return &DirectPermissionChecks{} }
+func NewComplianceEvaluators() *ComplianceEvaluators                             { return &ComplianceEvaluators{} }
+func (*SessionResolvers) Identity(access.SessionResolver) string                 { return "session-resolver" }
+func (*DirectSessionResolvers) Identity(access.DirectSessionResolver) string     { return "direct-session-resolver" }
+func (*PermissionChecks) Identity(access.PermissionCheck) string                 { return "permission-check" }
+func (*DirectPermissionChecks) Identity(access.DirectPermissionCheck) string     { return "direct-permission-check" }
+func (*ComplianceEvaluators) Identity(access.ComplianceEvaluator) string         { return "compliance-evaluator" }
 
 func (s *SessionResolvers) AddResolver(r access.SessionResolver) error {
 	if r == nil || s.resolve != nil {
@@ -58,11 +61,20 @@ func (s *DirectPermissionChecks) AddDirectPermissionCheck(c access.DirectPermiss
 	return nil
 }
 
+func (s *ComplianceEvaluators) AddComplianceEvaluator(e access.ComplianceEvaluator) error {
+	if e == nil || s.eval != nil {
+		return errors.New("missing or duplicate compliance evaluator")
+	}
+	s.eval = e
+	return nil
+}
+
 type ProofInputs struct {
 	SessionResolvers       *SessionResolvers
 	DirectSessionResolvers *DirectSessionResolvers
 	PermissionChecks       *PermissionChecks
 	DirectPermissionChecks *DirectPermissionChecks
+	ComplianceEvaluators   *ComplianceEvaluators
 	Audit                  audit.Recorder
 	Admission              admission.Policy
 	Responder              transport.Responder
@@ -81,14 +93,19 @@ func BindProofs(in ProofInputs) (result *api.Auth, err error) {
 	if in.DirectPermissionChecks != nil {
 		directPerm = in.DirectPermissionChecks.check
 	}
+	var compliance access.ComplianceEvaluator
+	if in.ComplianceEvaluators != nil {
+		compliance = in.ComplianceEvaluators.eval
+	}
 	return guard.NewModernAuthWithOptions(guard.Options{
-		Resolver:       in.SessionResolvers.resolve,
-		DirectResolver: directRes,
-		PermCheck:      in.PermissionChecks.check,
-		DirectPerm:     directPerm,
-		Recorder:       in.Audit,
-		Policy:         in.Admission,
-		Responder:      in.Responder,
-		Clock:          in.Clock,
+		Resolver:            in.SessionResolvers.resolve,
+		DirectResolver:      directRes,
+		PermCheck:           in.PermissionChecks.check,
+		DirectPerm:          directPerm,
+		ComplianceEvaluator: compliance,
+		Recorder:            in.Audit,
+		Policy:              in.Admission,
+		Responder:           in.Responder,
+		Clock:               in.Clock,
 	}), nil
 }

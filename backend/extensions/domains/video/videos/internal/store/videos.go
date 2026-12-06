@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -69,6 +70,10 @@ type VideoStore struct {
 	detailCache hotcache.Namespace
 }
 
+func (s *VideoStore) nowMillis() int64 {
+	return clock.Now(s.Clock).UnixMilli()
+}
+
 func (s *VideoStore) InitCache(factory hotcache.Factory) error {
 	if factory == nil {
 		return nil
@@ -97,78 +102,272 @@ func (s *VideoStore) invalidateCache(videoUUID string, videoID int64) {
 	}
 }
 
+type chapterDoc struct {
+	Title        string  `bson:"title"`
+	StartSeconds float64 `bson:"startSeconds"`
+	EndSeconds   float64 `bson:"endSeconds"`
+}
+
+type partSegmentsDoc struct {
+	IntroStartSeconds *float64 `bson:"introStartSeconds,omitempty"`
+	IntroEndSeconds   *float64 `bson:"introEndSeconds,omitempty"`
+	OutroStartSeconds *float64 `bson:"outroStartSeconds,omitempty"`
+	OutroEndSeconds   *float64 `bson:"outroEndSeconds,omitempty"`
+}
+
 type videoPartDoc struct {
-	PartID   int     `bson:"id"`
-	Title    string  `bson:"videoPartTitle"`
-	Link     string  `bson:"link"`
-	Duration float64 `bson:"duration,omitempty"`
+	PartID   int              `bson:"id"`
+	Title    string           `bson:"videoPartTitle"`
+	Link     string           `bson:"link"`
+	Duration float64          `bson:"duration,omitempty"`
+	Chapters []chapterDoc     `bson:"chapters,omitempty"`
+	Segments *partSegmentsDoc `bson:"segments,omitempty"`
+}
+
+type commentPolicyDoc struct {
+	Mode          string `bson:"mode,omitempty"`
+	MinFollowDays int    `bson:"minFollowDays,omitempty"`
+}
+
+type ipRegionDoc struct {
+	CountryCode string `bson:"countryCode,omitempty"`
+	RegionName  string `bson:"regionName,omitempty"`
+}
+
+type collaboratorDoc struct {
+	AccountID   string `bson:"accountId"`
+	UID         int64  `bson:"uid"`
+	Role        string `bson:"role"`
+	Status      string `bson:"status"`
+	InvitedAt   int64  `bson:"invitedAt"`
+	RespondedAt int64  `bson:"respondedAt,omitempty"`
 }
 
 type videoDoc struct {
-	VideoUUID       string         `bson:"videoUuid"`
-	VideoID         int64          `bson:"videoId,omitempty"`
-	PendingReview   bool           `bson:"pendingReview"`
-	Status          string         `bson:"status"`
-	RejectReason    string         `bson:"rejectReason,omitempty"`
-	Title           string         `bson:"title"`
-	Description     string         `bson:"description,omitempty"`
-	Cover           string         `bson:"image,omitempty"`
-	Category        string         `bson:"videoCategory,omitempty"`
-	Copyright       string         `bson:"copyright,omitempty"`
-	OriginalAuthor  string         `bson:"originalAuthor,omitempty"`
-	OriginalLink    string         `bson:"originalLink,omitempty"`
-	Duration        float64        `bson:"duration"`
-	TagIDs          []int64        `bson:"tagIds,omitempty"`
-	Parts           []videoPartDoc `bson:"videoPart"`
-	AuthorAccountID string         `bson:"uploaderUUID"`
-	AuthorUID       int64          `bson:"uploaderId"`
-	WatchedCount    int64          `bson:"watchedCount"`
-	UploadedAt      int64          `bson:"uploadDate"`
-	UpdatedAt       int64          `bson:"editDateTime"`
+	VideoUUID                     string            `bson:"videoUuid"`
+	VideoID                       int64             `bson:"videoId,omitempty"`
+	PendingReview                 bool              `bson:"pendingReview"`
+	Status                        string            `bson:"status"`
+	RejectReason                  string            `bson:"rejectReason,omitempty"`
+	ScheduledPublishAt            int64             `bson:"scheduledPublishAt,omitempty"`
+	Visibility                    string            `bson:"visibility,omitempty"`
+	AccessPasswordHash            string            `bson:"accessPasswordHash,omitempty"`
+	UnlockSecret                  string            `bson:"unlockSecret,omitempty"`
+	AgeRating                     string            `bson:"ageRating,omitempty"`
+	YouthPoolApproved             bool              `bson:"youthPoolApproved,omitempty"`
+	CommentPolicy                 *commentPolicyDoc `bson:"commentPolicy,omitempty"`
+	IPRegion                      *ipRegionDoc      `bson:"ipRegion,omitempty"`
+	Format                        string            `bson:"format,omitempty"`
+	AspectWidth                   int               `bson:"aspectWidth,omitempty"`
+	AspectHeight                  int               `bson:"aspectHeight,omitempty"`
+	ExpiresAt                     int64             `bson:"expiresAt,omitempty"`
+	StoryArchivedAt               int64             `bson:"storyArchivedAt,omitempty"`
+	Collaborators                 []collaboratorDoc `bson:"collaborators,omitempty"`
+	AcceptedParticipantAccountIDs []string          `bson:"acceptedParticipantAccountIds,omitempty"`
+	AcceptedParticipantUIDs       []int64           `bson:"acceptedParticipantUids,omitempty"`
+	Title                         string            `bson:"title"`
+	Description                   string            `bson:"description,omitempty"`
+	Cover                         string            `bson:"image,omitempty"`
+	Category                      string            `bson:"videoCategory,omitempty"`
+	Copyright                     string            `bson:"copyright,omitempty"`
+	OriginalAuthor                string            `bson:"originalAuthor,omitempty"`
+	OriginalLink                  string            `bson:"originalLink,omitempty"`
+	Duration                      float64           `bson:"duration"`
+	TagIDs                        []int64           `bson:"tagIds,omitempty"`
+	Parts                         []videoPartDoc    `bson:"videoPart"`
+	AuthorAccountID               string            `bson:"uploaderUUID"`
+	AuthorUID                     int64             `bson:"uploaderId"`
+	WatchedCount                  int64             `bson:"watchedCount"`
+	UploadedAt                    int64             `bson:"uploadDate"`
+	UpdatedAt                     int64             `bson:"editDateTime"`
+}
+
+func effectiveStatus(d videoDoc) string {
+	if d.Status != "" {
+		return d.Status
+	}
+	if d.PendingReview {
+		return api.StatusPending
+	}
+	return api.StatusPublished
+}
+
+func effectiveVisibility(d videoDoc) string {
+	if v := NormalizeVisibility(d.Visibility); v != "" {
+		return v
+	}
+	return api.VisibilityPublic
+}
+
+func effectiveFormat(d videoDoc) string {
+	if f := NormalizeFormat(d.Format); f != "" {
+		return f
+	}
+	return api.FormatStandard
+}
+
+func effectiveAgeRating(d videoDoc) string {
+	if r := NormalizeAgeRating(d.AgeRating); r != "" {
+		return r
+	}
+	return "all"
+}
+
+func isStoryExpired(d videoDoc, now int64) bool {
+	return effectiveFormat(d) == api.FormatStory && d.ExpiresAt > 0 && d.ExpiresAt <= now
+}
+
+func isSearchIndexable(d videoDoc, now int64) bool {
+	return effectiveStatus(d) == api.StatusPublished &&
+		d.VideoID > 0 &&
+		effectiveVisibility(d) == api.VisibilityPublic &&
+		!isStoryExpired(d, now)
+}
+
+func publishedStatusFilter() bson.M {
+	return bson.M{"$or": bson.A{
+		bson.M{"status": api.StatusPublished},
+		bson.M{"status": bson.M{"$exists": false}, "pendingReview": false},
+		bson.M{"status": "", "pendingReview": false},
+	}}
+}
+
+func publicVisibilityFilter() bson.M {
+	return bson.M{"$or": bson.A{
+		bson.M{"visibility": bson.M{"$exists": false}},
+		bson.M{"visibility": ""},
+		bson.M{"visibility": api.VisibilityPublic},
+	}}
+}
+
+func activeStoryFilter(now int64) bson.M {
+	return bson.M{"$or": bson.A{
+		bson.M{"format": bson.M{"$ne": api.FormatStory}},
+		bson.M{"expiresAt": bson.M{"$gt": now}},
+	}}
+}
+
+func toAPIPart(p videoPartDoc) api.VideoPart {
+	out := api.VideoPart{
+		PartID:   p.PartID,
+		Title:    p.Title,
+		Link:     p.Link,
+		Duration: p.Duration,
+	}
+	if len(p.Chapters) > 0 {
+		out.Chapters = make([]api.Chapter, 0, len(p.Chapters))
+		for _, ch := range p.Chapters {
+			out.Chapters = append(out.Chapters, api.Chapter{
+				Title:        ch.Title,
+				StartSeconds: ch.StartSeconds,
+				EndSeconds:   ch.EndSeconds,
+			})
+		}
+	}
+	if p.Segments != nil {
+		seg := &api.PartSegments{}
+		if p.Segments.IntroStartSeconds != nil {
+			v := *p.Segments.IntroStartSeconds
+			seg.IntroStartSeconds = &v
+		}
+		if p.Segments.IntroEndSeconds != nil {
+			v := *p.Segments.IntroEndSeconds
+			seg.IntroEndSeconds = &v
+		}
+		if p.Segments.OutroStartSeconds != nil {
+			v := *p.Segments.OutroStartSeconds
+			seg.OutroStartSeconds = &v
+		}
+		if p.Segments.OutroEndSeconds != nil {
+			v := *p.Segments.OutroEndSeconds
+			seg.OutroEndSeconds = &v
+		}
+		out.Segments = seg
+	}
+	return out
 }
 
 func toAPIVideo(d videoDoc) api.Video {
 	parts := make([]api.VideoPart, 0, len(d.Parts))
 	for _, p := range d.Parts {
-		parts = append(parts, api.VideoPart{PartID: p.PartID, Title: p.Title, Link: p.Link, Duration: p.Duration})
+		parts = append(parts, toAPIPart(p))
 	}
 	tagIDs := d.TagIDs
 	if tagIDs == nil {
 		tagIDs = []int64{}
 	}
-	status := d.Status
-	if status == "" {
-		if d.PendingReview {
-			status = api.StatusPending
-		} else {
-			status = api.StatusPublished
-		}
-	}
+	status := effectiveStatus(d)
 	sc := ""
 	if d.VideoID > 0 {
 		sc, _ = shortcode.Encode(d.VideoID)
 	}
+	cp := api.CommentPolicy{Mode: api.CommentPolicyOpen}
+	if d.CommentPolicy != nil && d.CommentPolicy.Mode != "" {
+		cp.Mode = d.CommentPolicy.Mode
+		cp.MinFollowDays = d.CommentPolicy.MinFollowDays
+	}
+	var ipReg *api.IPRegion
+	if d.IPRegion != nil && (d.IPRegion.CountryCode != "" || d.IPRegion.RegionName != "") {
+		ipReg = &api.IPRegion{
+			CountryCode: d.IPRegion.CountryCode,
+			RegionName:  d.IPRegion.RegionName,
+		}
+	}
+	collabs := make([]api.Collaborator, 0, len(d.Collaborators))
+	for _, c := range d.Collaborators {
+		collabs = append(collabs, api.Collaborator{
+			AccountID:   c.AccountID,
+			UID:         c.UID,
+			Role:        c.Role,
+			Status:      c.Status,
+			InvitedAt:   c.InvitedAt,
+			RespondedAt: c.RespondedAt,
+		})
+	}
+	accIDs := slices.Clone(d.AcceptedParticipantAccountIDs)
+	if len(accIDs) == 0 && d.AuthorAccountID != "" {
+		accIDs = []string{d.AuthorAccountID}
+	}
+	accUIDs := slices.Clone(d.AcceptedParticipantUIDs)
+	if len(accUIDs) == 0 && d.AuthorUID > 0 {
+		accUIDs = []int64{d.AuthorUID}
+	}
 	return api.Video{
-		VideoUUID:       d.VideoUUID,
-		VideoID:         d.VideoID,
-		ShortCode:       sc,
-		Status:          status,
-		RejectReason:    d.RejectReason,
-		Title:           d.Title,
-		Description:     d.Description,
-		Cover:           d.Cover,
-		Category:        d.Category,
-		Copyright:       d.Copyright,
-		OriginalAuthor:  d.OriginalAuthor,
-		OriginalLink:    d.OriginalLink,
-		Duration:        d.Duration,
-		TagIDs:          tagIDs,
-		Parts:           parts,
-		AuthorAccountID: d.AuthorAccountID,
-		AuthorUID:       d.AuthorUID,
-		WatchedCount:    d.WatchedCount,
-		UploadedAt:      d.UploadedAt,
-		UpdatedAt:       d.UpdatedAt,
+		VideoUUID:                     d.VideoUUID,
+		VideoID:                       d.VideoID,
+		ShortCode:                     sc,
+		Status:                        status,
+		RejectReason:                  d.RejectReason,
+		ScheduledPublishAt:            d.ScheduledPublishAt,
+		Visibility:                    effectiveVisibility(d),
+		HasPassword:                   d.AccessPasswordHash != "",
+		AgeRating:                     effectiveAgeRating(d),
+		YouthPoolApproved:             d.YouthPoolApproved,
+		CommentPolicy:                 cp,
+		IPRegion:                      ipReg,
+		Format:                        effectiveFormat(d),
+		AspectWidth:                   d.AspectWidth,
+		AspectHeight:                  d.AspectHeight,
+		ExpiresAt:                     d.ExpiresAt,
+		StoryArchivedAt:               d.StoryArchivedAt,
+		Collaborators:                 collabs,
+		AcceptedParticipantAccountIDs: accIDs,
+		AcceptedParticipantUIDs:       accUIDs,
+		Title:                         d.Title,
+		Description:                   d.Description,
+		Cover:                         d.Cover,
+		Category:                      d.Category,
+		Copyright:                     d.Copyright,
+		OriginalAuthor:                d.OriginalAuthor,
+		OriginalLink:                  d.OriginalLink,
+		Duration:                      d.Duration,
+		TagIDs:                        tagIDs,
+		Parts:                         parts,
+		AuthorAccountID:               d.AuthorAccountID,
+		AuthorUID:                     d.AuthorUID,
+		WatchedCount:                  d.WatchedCount,
+		UploadedAt:                    d.UploadedAt,
+		UpdatedAt:                     d.UpdatedAt,
 	}
 }
 
@@ -244,11 +443,45 @@ func (s *VideoStore) allocateVideoID(ctx context.Context, db *mongo.Database, sp
 	return candidate, nil
 }
 
-// CreateDraft persists a new pending video draft bound only to its UUIDv7 videoUuid.
+// CreateDraft persists a new video submission bound only to its UUIDv7 videoUuid.
+// When SaveAsDraft is true, it is stored as a private draft (pendingReview: false, status: "draft")
+// and never enters the moderation queue until submitted.
 func (s *VideoStore) CreateDraft(ctx context.Context, in api.CreateDraftInput) (api.Video, error) {
 	db, err := s.database()
 	if err != nil {
 		return api.Video{}, err
+	}
+	vis := NormalizeVisibility(in.Visibility)
+	if vis == "" {
+		return api.Video{}, api.ErrInvalidInput
+	}
+	format := NormalizeFormat(in.Format)
+	if format == "" {
+		return api.Video{}, api.ErrInvalidInput
+	}
+	ageRating := NormalizeAgeRating(in.AgeRating)
+	if ageRating == "" {
+		return api.Video{}, api.ErrInvalidInput
+	}
+	cp, cpOK := NormalizeCommentPolicy(in.CommentPolicy)
+	if !cpOK {
+		return api.Video{}, api.ErrInvalidInput
+	}
+	var passwordHash, unlockSecret string
+	if vis == api.VisibilityPassword {
+		if in.Password == "" && !in.SaveAsDraft {
+			return api.Video{}, api.ErrInvalidInput
+		}
+		if in.Password != "" {
+			passwordHash, err = HashAccessPassword(in.Password)
+			if err != nil {
+				return api.Video{}, err
+			}
+			unlockSecret, err = GenerateUnlockSecret()
+			if err != nil {
+				return api.Video{}, err
+			}
+		}
 	}
 	vidUUID, err := identifier.NewVideoUUID()
 	if err != nil {
@@ -260,26 +493,77 @@ func (s *VideoStore) CreateDraft(ctx context.Context, in api.CreateDraftInput) (
 		if pid <= 0 {
 			pid = i + 1
 		}
-		parts = append(parts, videoPartDoc{PartID: pid, Title: p.Title, Link: p.Link, Duration: p.Duration})
+		maxDur := p.Duration
+		if maxDur <= 0 {
+			maxDur = in.Duration
+		}
+		chDocs, segDoc, vErr := ValidatePartChaptersAndSegments(p.Chapters, p.Segments, maxDur)
+		if vErr != nil {
+			return api.Video{}, vErr
+		}
+		parts = append(parts, videoPartDoc{
+			PartID:   pid,
+			Title:    p.Title,
+			Link:     p.Link,
+			Duration: p.Duration,
+			Chapters: chDocs,
+			Segments: segDoc,
+		})
+	}
+	status := api.StatusPending
+	pendingReview := true
+	if in.SaveAsDraft {
+		status = api.StatusDraft
+		pendingReview = false
+	}
+	expiresAt := in.ExpiresAt
+	if format == api.FormatStory && expiresAt <= 0 {
+		expiresAt = in.Now + int64((24 * time.Hour).Milliseconds())
+	}
+	var ipReg *ipRegionDoc
+	if in.IPRegion != nil && (in.IPRegion.CountryCode != "" || in.IPRegion.RegionName != "") {
+		ipReg = &ipRegionDoc{CountryCode: in.IPRegion.CountryCode, RegionName: in.IPRegion.RegionName}
+	}
+	var accIDs []string
+	if in.AuthorAccountID != "" {
+		accIDs = []string{in.AuthorAccountID}
+	}
+	var accUIDs []int64
+	if in.AuthorUID > 0 {
+		accUIDs = []int64{in.AuthorUID}
 	}
 	doc := videoDoc{
-		VideoUUID:       vidUUID,
-		PendingReview:   true,
-		Status:          api.StatusPending,
-		Title:           in.Title,
-		Description:     in.Description,
-		Cover:           in.Cover,
-		Category:        in.Category,
-		Copyright:       in.Copyright,
-		OriginalAuthor:  in.OriginalAuthor,
-		OriginalLink:    in.OriginalLink,
-		Duration:        in.Duration,
-		TagIDs:          in.TagIDs,
-		Parts:           parts,
-		AuthorAccountID: in.AuthorAccountID,
-		AuthorUID:       in.AuthorUID,
-		UploadedAt:      in.Now,
-		UpdatedAt:       in.Now,
+		VideoUUID:                     vidUUID,
+		PendingReview:                 pendingReview,
+		Status:                        status,
+		ScheduledPublishAt:            in.ScheduledPublishAt,
+		Visibility:                    vis,
+		AccessPasswordHash:            passwordHash,
+		UnlockSecret:                  unlockSecret,
+		AgeRating:                     ageRating,
+		YouthPoolApproved:             in.YouthPoolApproved,
+		CommentPolicy:                 &commentPolicyDoc{Mode: cp.Mode, MinFollowDays: cp.MinFollowDays},
+		IPRegion:                      ipReg,
+		Format:                        format,
+		AspectWidth:                   in.AspectWidth,
+		AspectHeight:                  in.AspectHeight,
+		ExpiresAt:                     expiresAt,
+		AcceptedParticipantAccountIDs: accIDs,
+		AcceptedParticipantUIDs:       accUIDs,
+		Title:                         in.Title,
+		Description:                   in.Description,
+		Cover:                         in.Cover,
+		Category:                      in.Category,
+		Copyright:                     in.Copyright,
+		OriginalAuthor:                in.OriginalAuthor,
+		OriginalLink:                  in.OriginalLink,
+		Duration:                      in.Duration,
+		TagIDs:                        in.TagIDs,
+		Parts:                         parts,
+		AuthorAccountID:               in.AuthorAccountID,
+		AuthorUID:                     in.AuthorUID,
+		UploadedAt:                    in.Now,
+		UpdatedAt:                     in.Now,
 	}
 	err = s.withTx(ctx, func(tx context.Context) error {
 		if _, err := db.Collection("videos").InsertOne(tx, doc); err != nil {
@@ -310,7 +594,7 @@ func (s *VideoStore) CreateDraft(ctx context.Context, in api.CreateDraftInput) (
 }
 
 // UpdateVideo allows an author to edit metadata on drafts, rejected videos (re-submitting
-// them to pending review), or published videos (refreshing search projection and cache).
+// them to pending review), scheduled, or published videos (reconciling search projection and cache).
 func (s *VideoStore) UpdateVideo(ctx context.Context, in api.UpdateVideoInput) (api.Video, error) {
 	db, err := s.database()
 	if err != nil {
@@ -358,6 +642,66 @@ func (s *VideoStore) UpdateVideo(ctx context.Context, in api.UpdateVideoInput) (
 		if in.TagIDs != nil {
 			set["tagIds"] = *in.TagIDs
 		}
+		targetVis := effectiveVisibility(cur)
+		if in.Visibility != nil {
+			v := NormalizeVisibility(*in.Visibility)
+			if v == "" {
+				return api.ErrInvalidInput
+			}
+			targetVis = v
+			set["visibility"] = v
+			if v != api.VisibilityPassword {
+				unset["accessPasswordHash"] = ""
+				unset["unlockSecret"] = ""
+			}
+		}
+		if in.Password != nil && *in.Password != "" {
+			hash, hErr := HashAccessPassword(*in.Password)
+			if hErr != nil {
+				return hErr
+			}
+			secret, sErr := GenerateUnlockSecret()
+			if sErr != nil {
+				return sErr
+			}
+			set["accessPasswordHash"] = hash
+			set["unlockSecret"] = secret
+		} else if targetVis == api.VisibilityPassword && cur.AccessPasswordHash == "" && effectiveStatus(cur) != api.StatusDraft {
+			return api.ErrInvalidInput
+		}
+		if in.AgeRating != nil {
+			r := NormalizeAgeRating(*in.AgeRating)
+			if r == "" {
+				return api.ErrInvalidInput
+			}
+			set["ageRating"] = r
+		}
+		if in.YouthPoolApproved != nil {
+			set["youthPoolApproved"] = *in.YouthPoolApproved
+		}
+		if in.CommentPolicy != nil {
+			cp, ok := NormalizeCommentPolicy(in.CommentPolicy)
+			if !ok {
+				return api.ErrInvalidInput
+			}
+			set["commentPolicy"] = commentPolicyDoc{Mode: cp.Mode, MinFollowDays: cp.MinFollowDays}
+		}
+		if in.Format != nil {
+			f := NormalizeFormat(*in.Format)
+			if f == "" {
+				return api.ErrInvalidInput
+			}
+			set["format"] = f
+		}
+		if in.AspectWidth != nil {
+			set["aspectWidth"] = *in.AspectWidth
+		}
+		if in.AspectHeight != nil {
+			set["aspectHeight"] = *in.AspectHeight
+		}
+		if in.ExpiresAt != nil {
+			set["expiresAt"] = *in.ExpiresAt
+		}
 		if in.Parts != nil {
 			parts := make([]videoPartDoc, 0, len(*in.Parts))
 			for i, p := range *in.Parts {
@@ -365,7 +709,26 @@ func (s *VideoStore) UpdateVideo(ctx context.Context, in api.UpdateVideoInput) (
 				if pid <= 0 {
 					pid = i + 1
 				}
-				parts = append(parts, videoPartDoc{PartID: pid, Title: p.Title, Link: p.Link, Duration: p.Duration})
+				maxDur := p.Duration
+				if maxDur <= 0 {
+					if in.Duration != nil {
+						maxDur = *in.Duration
+					} else {
+						maxDur = cur.Duration
+					}
+				}
+				chDocs, segDoc, vErr := ValidatePartChaptersAndSegments(p.Chapters, p.Segments, maxDur)
+				if vErr != nil {
+					return vErr
+				}
+				parts = append(parts, videoPartDoc{
+					PartID:   pid,
+					Title:    p.Title,
+					Link:     p.Link,
+					Duration: p.Duration,
+					Chapters: chDocs,
+					Segments: segDoc,
+				})
 			}
 			set["videoPart"] = parts
 		}
@@ -392,7 +755,7 @@ func (s *VideoStore) UpdateVideo(ctx context.Context, in api.UpdateVideoInput) (
 				return err
 			}
 		}
-		if !updated.PendingReview && updated.VideoID > 0 && s.Intents != nil && s.Index != nil && s.Index.Enabled() {
+		if updated.VideoID > 0 && s.Intents != nil && s.Index != nil && s.Index.Enabled() {
 			if err := s.Intents.Fence(tx, updated.VideoID); err != nil {
 				return err
 			}
@@ -403,20 +766,31 @@ func (s *VideoStore) UpdateVideo(ctx context.Context, in api.UpdateVideoInput) (
 		return api.Video{}, err
 	}
 	s.invalidateCache(updated.VideoUUID, updated.VideoID)
-	if !updated.PendingReview && updated.VideoID > 0 && s.Index != nil && s.Index.Enabled() {
-		var gen int64
-		if s.Intents != nil {
-			gen, _ = s.Intents.Intent(ctx, updated.VideoID)
-		}
-		if err := s.Index.Publish(ctx, s.buildProjection(ctx, updated)); err == nil && s.Intents != nil && gen > 0 {
-			_, _ = s.Intents.Confirm(ctx, updated.VideoID, gen)
-		}
-	}
+	s.syncSearchIndex(ctx, updated, in.Now)
 	return toAPIVideo(updated), nil
 }
 
+func (s *VideoStore) syncSearchIndex(ctx context.Context, doc videoDoc, now int64) {
+	if s.Index == nil || !s.Index.Enabled() || doc.VideoID <= 0 {
+		return
+	}
+	var gen int64
+	if s.Intents != nil {
+		gen, _ = s.Intents.Intent(ctx, doc.VideoID)
+	}
+	var err error
+	if isSearchIndexable(doc, now) {
+		err = s.Index.Publish(ctx, s.buildProjection(ctx, doc))
+	} else {
+		err = s.Index.Delete(ctx, doc.VideoID)
+	}
+	if err == nil && s.Intents != nil && gen > 0 {
+		_, _ = s.Intents.Confirm(ctx, doc.VideoID, gen)
+	}
+}
+
 // ApproveDraft allocates the sequential public videoId inside the approval transaction
-// and transitions the draft to published.
+// and transitions the submission to published (or scheduled when scheduledPublishAt > now).
 func (s *VideoStore) ApproveDraft(ctx context.Context, in api.ApproveInput) (api.Video, error) {
 	db, err := s.database()
 	if err != nil {
@@ -432,8 +806,12 @@ func (s *VideoStore) ApproveDraft(ctx context.Context, in api.ApproveInput) (api
 			}
 			return err
 		}
-		if !cur.PendingReview && cur.VideoID > 0 {
+		st := effectiveStatus(cur)
+		if st == api.StatusPublished || st == api.StatusScheduled {
 			return api.ErrAlreadyPublished
+		}
+		if st == api.StatusDraft {
+			return api.ErrInvalidState
 		}
 		vidID := cur.VideoID
 		if vidID <= 0 {
@@ -443,6 +821,13 @@ func (s *VideoStore) ApproveDraft(ctx context.Context, in api.ApproveInput) (api
 			}
 			vidID = allocated
 		}
+		targetStatus := api.StatusPublished
+		unset := bson.M{"rejectReason": ""}
+		if cur.ScheduledPublishAt > in.Now {
+			targetStatus = api.StatusScheduled
+		} else if cur.ScheduledPublishAt > 0 {
+			unset["scheduledPublishAt"] = ""
+		}
 		err := col.FindOneAndUpdate(
 			tx,
 			bson.M{"videoUuid": in.VideoUUID},
@@ -450,10 +835,10 @@ func (s *VideoStore) ApproveDraft(ctx context.Context, in api.ApproveInput) (api
 				"$set": bson.M{
 					"videoId":       vidID,
 					"pendingReview": false,
-					"status":        api.StatusPublished,
+					"status":        targetStatus,
 					"editDateTime":  in.Now,
 				},
-				"$unset": bson.M{"rejectReason": ""},
+				"$unset": unset,
 			},
 			options.FindOneAndUpdate().SetReturnDocument(options.After),
 		).Decode(&updated)
@@ -468,7 +853,7 @@ func (s *VideoStore) ApproveDraft(ctx context.Context, in api.ApproveInput) (api
 				return err
 			}
 		}
-		if s.Intents != nil && s.Index != nil && s.Index.Enabled() {
+		if targetStatus == api.StatusPublished && s.Intents != nil && s.Index != nil && s.Index.Enabled() && isSearchIndexable(updated, in.Now) {
 			if err := s.Intents.Fence(tx, vidID); err != nil {
 				return err
 			}
@@ -479,14 +864,8 @@ func (s *VideoStore) ApproveDraft(ctx context.Context, in api.ApproveInput) (api
 		return api.Video{}, err
 	}
 	s.invalidateCache(updated.VideoUUID, updated.VideoID)
-	if s.Index != nil && s.Index.Enabled() && updated.VideoID > 0 {
-		var gen int64
-		if s.Intents != nil {
-			gen, _ = s.Intents.Intent(ctx, updated.VideoID)
-		}
-		if err := s.Index.Publish(ctx, s.buildProjection(ctx, updated)); err == nil && s.Intents != nil && gen > 0 {
-			_, _ = s.Intents.Confirm(ctx, updated.VideoID, gen)
-		}
+	if isSearchIndexable(updated, in.Now) {
+		s.syncSearchIndex(ctx, updated, in.Now)
 	}
 	return toAPIVideo(updated), nil
 }
@@ -506,8 +885,12 @@ func (s *VideoStore) RejectDraft(ctx context.Context, in api.RejectInput) (api.V
 		}
 		return api.Video{}, err
 	}
-	if !cur.PendingReview && cur.VideoID > 0 {
+	st := effectiveStatus(cur)
+	if st == api.StatusPublished || st == api.StatusScheduled {
 		return api.Video{}, api.ErrAlreadyPublished
+	}
+	if st == api.StatusDraft {
+		return api.Video{}, api.ErrInvalidState
 	}
 	var updated videoDoc
 	err = col.FindOneAndUpdate(
@@ -586,7 +969,7 @@ func (s *VideoStore) DeleteByUUID(ctx context.Context, videoUUID, actorAccountID
 			return err
 		}
 		if s.References != nil {
-			_ = s.References.Mark(tx, "video/"+videoUUID, "archived")
+			_ = s.References.Mark(tx, "video/"+videoUUID, "archived") // Archival reference mark is best-effort during delete transaction.
 		}
 		if s.Intents != nil && s.Index != nil && s.Index.Enabled() && removed.VideoID > 0 {
 			if err := s.Intents.Fence(tx, removed.VideoID); err != nil {
@@ -644,11 +1027,12 @@ func (s *VideoStore) GetByRef(ctx context.Context, ref string, includePending bo
 			return api.Video{}, err
 		}
 		q := bson.M{}
-		for k, v := range filter {
-			q[k] = v
-		}
 		if !includePending {
-			q["pendingReview"] = false
+			q = bson.M{"$and": bson.A{filter, publishedStatusFilter()}}
+		} else {
+			for k, v := range filter {
+				q[k] = v
+			}
 		}
 		var doc videoDoc
 		err = db.Collection("videos", options.Collection().SetReadPreference(rp)).FindOne(loadCtx, q).Decode(&doc)
@@ -724,8 +1108,12 @@ func (s *VideoStore) BatchByRefs(ctx context.Context, refs []string) (map[string
 	if len(or) == 0 {
 		return map[string]api.VideoCard{}, nil
 	}
+	filter := bson.M{"$and": bson.A{
+		publishedStatusFilter(),
+		bson.M{"$or": or},
+	}}
 	cur, err := db.Collection("videos", options.Collection().SetReadPreference(readpref.SecondaryPreferred())).
-		Find(ctx, bson.M{"pendingReview": false, "$or": or})
+		Find(ctx, filter)
 	if err != nil {
 		return nil, err
 	}
@@ -763,10 +1151,30 @@ func (s *VideoStore) ListPublished(ctx context.Context, q api.ListQuery) ([]api.
 	if err != nil {
 		return nil, 0, err
 	}
+	now := q.Now
+	if now <= 0 {
+		now = s.nowMillis()
+	}
 	col := db.Collection("videos", options.Collection().SetReadPreference(readpref.SecondaryPreferred()))
-	filter := bson.M{"pendingReview": false}
+	clauses := bson.A{
+		publishedStatusFilter(),
+		publicVisibilityFilter(),
+		activeStoryFilter(now),
+	}
 	if q.AuthorUID != nil {
-		filter["uploaderId"] = *q.AuthorUID
+		clauses = append(clauses, bson.M{"$or": bson.A{
+			bson.M{"uploaderId": *q.AuthorUID},
+			bson.M{"acceptedParticipantUids": *q.AuthorUID},
+		}})
+	}
+	if q.Format != "" {
+		clauses = append(clauses, bson.M{"format": q.Format})
+	}
+	if q.YouthOnly {
+		clauses = append(clauses, bson.M{"youthPoolApproved": true})
+	}
+	if q.MinUploadedAt > 0 {
+		clauses = append(clauses, bson.M{"uploadDate": bson.M{"$gte": q.MinUploadedAt}})
 	}
 	if len(q.TagIDs) > 0 || len(q.BlockedTags) > 0 {
 		tagFilter := bson.M{}
@@ -776,17 +1184,18 @@ func (s *VideoStore) ListPublished(ctx context.Context, q api.ListQuery) ([]api.
 		if len(q.BlockedTags) > 0 {
 			tagFilter["$nin"] = q.BlockedTags
 		}
-		filter["tagIds"] = tagFilter
+		clauses = append(clauses, bson.M{"tagIds": tagFilter})
 	}
 	if q.CandidateIDs != nil {
 		if len(q.CandidateIDs) == 0 {
 			return []api.Video{}, 0, nil
 		}
-		filter["videoId"] = bson.M{"$in": q.CandidateIDs}
+		clauses = append(clauses, bson.M{"videoId": bson.M{"$in": q.CandidateIDs}})
 	}
 	if len(q.BlockedAuthors) > 0 {
-		filter["uploaderUUID"] = bson.M{"$nin": q.BlockedAuthors}
+		clauses = append(clauses, bson.M{"uploaderUUID": bson.M{"$nin": q.BlockedAuthors}})
 	}
+	filter := bson.M{"$and": clauses}
 
 	// Preserve search engine relevance ordering when candidate IDs are provided.
 	if q.SortBy == "relevance" && len(q.CandidateIDs) > 0 {
@@ -862,7 +1271,7 @@ func (s *VideoStore) ListPending(ctx context.Context, page, pageSize int) ([]api
 		return nil, 0, err
 	}
 	col := db.Collection("videos", options.Collection().SetReadPreference(readpref.Primary()))
-	filter := bson.M{"pendingReview": true, "status": bson.M{"$ne": api.StatusRejected}}
+	filter := bson.M{"pendingReview": true, "status": bson.M{"$nin": bson.A{api.StatusRejected, api.StatusDraft}}}
 	total, err := col.CountDocuments(ctx, filter)
 	if err != nil {
 		return nil, 0, err
@@ -896,17 +1305,20 @@ func (s *VideoStore) ListByAuthor(ctx context.Context, authorAccountID, status s
 		return nil, 0, err
 	}
 	col := db.Collection("videos", options.Collection().SetReadPreference(readpref.Primary()))
-	filter := bson.M{"uploaderUUID": authorAccountID}
+	clauses := bson.A{bson.M{"uploaderUUID": authorAccountID}}
 	switch status {
+	case api.StatusDraft:
+		clauses = append(clauses, bson.M{"status": api.StatusDraft})
+	case api.StatusScheduled:
+		clauses = append(clauses, bson.M{"status": api.StatusScheduled})
 	case api.StatusPublished:
-		filter["pendingReview"] = false
+		clauses = append(clauses, publishedStatusFilter())
 	case api.StatusPending:
-		filter["pendingReview"] = true
-		filter["status"] = bson.M{"$ne": api.StatusRejected}
+		clauses = append(clauses, bson.M{"pendingReview": true, "status": bson.M{"$nin": bson.A{api.StatusRejected, api.StatusDraft}}})
 	case api.StatusRejected:
-		filter["pendingReview"] = true
-		filter["status"] = api.StatusRejected
+		clauses = append(clauses, bson.M{"status": api.StatusRejected})
 	}
+	filter := bson.M{"$and": clauses}
 	total, err := col.CountDocuments(ctx, filter)
 	if err != nil {
 		return nil, 0, err
@@ -943,11 +1355,12 @@ func (s *VideoStore) RestoreIndex(ctx context.Context, id int64, fence func(cont
 	if err != nil {
 		return err
 	}
+	now := s.nowMillis()
 	return s.withTx(ctx, func(tx context.Context) error {
 		var doc videoDoc
 		err := db.Collection("videos", options.Collection().SetReadPreference(readpref.Primary())).
-			FindOne(tx, bson.M{"videoId": id, "pendingReview": false}).Decode(&doc)
-		published := err == nil
+			FindOne(tx, bson.M{"videoId": id}).Decode(&doc)
+		found := err == nil
 		if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
 			return err
 		}
@@ -956,7 +1369,7 @@ func (s *VideoStore) RestoreIndex(ctx context.Context, id int64, fence func(cont
 				return err
 			}
 		}
-		if published {
+		if found && isSearchIndexable(doc, now) {
 			return s.Index.Publish(tx, s.buildProjection(tx, doc))
 		}
 		return s.Index.Delete(tx, id)

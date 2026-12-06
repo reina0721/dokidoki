@@ -40,6 +40,14 @@
     "SendGeneralEmailVerificationCode": {
       "subject": "验证邮箱地址",
       "instruction": "请输入以下验证码，验证此邮箱地址。"
+    },
+    "magic_login": {
+      "subject": "登录 DokiDoki",
+      "instruction": "请打开以下一次性安全链接登录你的 DokiDoki 账户。"
+    },
+    "login_alert": {
+      "subject": "检测到新设备或异地登录",
+      "instruction": "我们检测到你的 DokiDoki 账户在新设备或新地区登录。如果这不是你本人操作，请立即撤销会话并修改密码。"
     }
   }
 }

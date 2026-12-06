@@ -1,0 +1,18 @@
+{
+  "subtitles.asr": "Generating automatic speech recognition subtitles.",
+  "subtitles.invalid_ref": "Invalid video reference.",
+  "subtitles.invalid_part": "Invalid video part identifier.",
+  "subtitles.invalid_input": "Invalid subtitle request parameters.",
+  "subtitles.invalid_pagination": "Invalid pagination parameters.",
+  "subtitles.invalid_subtitle": "Subtitle content is empty, malformed, or not valid UTF-8.",
+  "subtitles.payload_too_large": "Subtitle content exceeds the 5 MiB limit.",
+  "subtitles.video_not_found": "Video not found.",
+  "subtitles.video_access_denied": "Access to this video is restricted.",
+  "subtitles.not_found": "Subtitle track not found.",
+  "subtitles.submission_not_found": "Subtitle submission not found.",
+  "subtitles.submission_not_pending": "Subtitle submission has already been reviewed.",
+  "subtitles.forbidden": "You do not have permission to manage subtitles for this video.",
+  "subtitles.blocked": "You cannot submit subtitles for this creator's video.",
+  "subtitles.rate_limited": "Too many subtitle requests. Please try again later.",
+  "subtitles.service_unavailable": "Subtitles service is temporarily unavailable."
+}

@@ -13,7 +13,7 @@ paths:
   /api/v1/me/profile:
     patch:
       operationId: updateMyProfile
-      summary: Partially update the authenticated user's profile
+      summary: Partially update the authenticated user's profile and banner crop focal point
       tags: [identity, profiles]
       security:
         - sessionCookie: []
@@ -34,7 +34,7 @@ paths:
           description: User settings
     patch:
       operationId: updateMySettings
-      summary: Partially update user preferences (locale, timezone, unitSystem, reducedMotion, privacy)
+      summary: Partially update user preferences and fine-grained privacy settings without clobbering unspecified fields
       tags: [identity, profiles]
       security:
         - sessionCookie: []
@@ -45,7 +45,7 @@ paths:
   /api/v1/users/{uid}:
     get:
       operationId: getPublicUserProfile
-      summary: Get a user's public profile by UID
+      summary: Get a user's public profile by UID with hydrated pinned works, badge, decorations, IP region, and indexing headers
       tags: [identity, profiles]
       parameters:
         - name: uid
@@ -147,3 +147,181 @@ paths:
       responses:
         "200":
           description: Profile fields cleared
+  /api/v1/onboarding/recommendations:
+    get:
+      operationId: getOnboardingRecommendations
+      summary: Get cold-start onboarding state and recommended active creators
+      tags: [identity, profiles, onboarding]
+      responses:
+        "200":
+          description: Onboarding state and creator recommendations
+  /api/v1/me/onboarding:
+    put:
+      operationId: completeMyOnboarding
+      summary: Save cold-start interest tags, mark onboarding complete, and optionally batch-follow recommended creators
+      tags: [identity, profiles, onboarding]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Onboarding preferences saved
+  /api/v1/me/banner/upload-sessions:
+    post:
+      operationId: createMyBannerUploadSession
+      summary: Issue a signed direct-upload session for a profile banner image
+      tags: [identity, profiles]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "201":
+          description: Signed banner upload grant
+  /api/v1/me/space/pinned-works:
+    put:
+      operationId: putMyPinnedWorks
+      summary: Configure up to 3 featured/pinned works on the authenticated user's space
+      tags: [identity, profiles, space]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Updated pinned works
+  /api/v1/me/external-links:
+    get:
+      operationId: getMyExternalLinks
+      summary: List the authenticated user's external link cards including ownership verification tokens
+      tags: [identity, profiles]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Owner external links
+    put:
+      operationId: putMyExternalLinks
+      summary: Replace up to 10 HTTPS external link cards and issue verification tokens for new or changed URLs
+      tags: [identity, profiles]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Updated external links
+  /api/v1/me/external-links/{linkId}/verify:
+    post:
+      operationId: verifyMyExternalLink
+      summary: Trigger asynchronous or inline DNS TXT / rel="me" ownership verification for an external link
+      tags: [identity, profiles]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: linkId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Verification queued or completed
+  /api/v1/me/status:
+    put:
+      operationId: setMyOnlineStatus
+      summary: Set the authenticated user's custom online status
+      tags: [identity, profiles]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Online status updated
+    delete:
+      operationId: clearMyOnlineStatus
+      summary: Clear the authenticated user's online status
+      tags: [identity, profiles]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Online status cleared
+  /api/v1/me/mood:
+    put:
+      operationId: setMyMood
+      summary: Set a timed mood signature that automatically expires after ttlHours (1..168, default 24)
+      tags: [identity, profiles]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Mood signature updated
+    delete:
+      operationId: clearMyMood
+      summary: Clear the authenticated user's current mood signature
+      tags: [identity, profiles]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Mood signature cleared
+  /api/v1/users/{uid}/visits:
+    post:
+      operationId: recordUserSpaceVisit
+      summary: Record a deduplicated visit to a user's space unless self, blocked, or invisibleVisit is enabled
+      tags: [identity, profiles, space]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "204":
+          description: Visit processed
+  /api/v1/me/space/visitors:
+    get:
+      operationId: listMySpaceVisitors
+      summary: List recent visitors to the authenticated user's space (empty when invisibleVisit is enabled)
+      tags: [identity, profiles, space]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Paginated recent space visitors
+    delete:
+      operationId: clearMySpaceVisitors
+      summary: Clear all recorded recent visitors on the authenticated user's space
+      tags: [identity, profiles, space]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "204":
+          description: All visitor records cleared
+  /api/v1/me/space/visitors/{visitorUid}:
+    delete:
+      operationId: deleteMySpaceVisitor
+      summary: Remove a specific visitor record from the authenticated user's space
+      tags: [identity, profiles, space]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: visitorUid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "204":
+          description: Visitor record removed

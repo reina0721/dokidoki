@@ -25,10 +25,15 @@ func inspection(reader inspector) port.Inspection {
 			{ID: "accounts.email", Collection: "user-auths", Keys: bson.D{{Key: "email", Value: 0}}, Unique: true},
 			{ID: "accounts.email-lower", Collection: "user-auths", Keys: bson.D{{Key: "emailLowerCase", Value: 0}}, Unique: true},
 			{ID: "accounts.restriction-state", Collection: "user-auths", Keys: bson.D{{Key: "restrictionState", Value: 1}, {Key: "restrictedAt", Value: -1}, {Key: "uid", Value: 1}}},
+			{ID: "accounts.lifecycle-scheduled-deletion", Collection: "user-auths", Keys: bson.D{{Key: "lifecycleState", Value: 1}, {Key: "scheduledDeletionAt", Value: 1}}},
 			{ID: "accounts.sessions.id", Collection: "user_sessions", Keys: bson.D{{Key: "sessionId", Value: 0}}, Unique: true},
 			{ID: "accounts.sessions.token-hash", Collection: "user_sessions", Keys: bson.D{{Key: "tokenHash", Value: 0}}, Unique: true},
 			{ID: "accounts.sessions.account-active", Collection: "user_sessions", Keys: bson.D{{Key: "accountId", Value: 1}, {Key: "revokedAt", Value: 1}}},
 			{ID: "accounts.sessions.expires-ttl", Collection: "user_sessions", Keys: bson.D{{Key: "expiresAtDate", Value: 1}}},
+			{ID: "accounts.quiz-bank.question-id", Collection: "entrance-quiz-bank", Keys: bson.D{{Key: "questionId", Value: 0}}, Unique: true},
+			{ID: "accounts.quiz-bank.active-order", Collection: "entrance-quiz-bank", Keys: bson.D{{Key: "active", Value: 1}, {Key: "order", Value: 1}}},
+			{ID: "accounts.quiz-passes.token-hash", Collection: "entrance-quiz-passes", Keys: bson.D{{Key: "tokenHash", Value: 0}}, Unique: true},
+			{ID: "accounts.quiz-passes.expires-ttl", Collection: "entrance-quiz-passes", Keys: bson.D{{Key: "expiresAtDate", Value: 1}}},
 		})
 	}}
 }

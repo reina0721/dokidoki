@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
@@ -21,6 +22,7 @@ type CardInvalidator = api.CardInvalidator
 type SenderFacts struct {
 	Database Source
 	Cache    hotcache.Namespace
+	Clock    clock.Source
 }
 
 func NewSenderFacts(db Source, factory hotcache.Factory) (*SenderFacts, error) {
@@ -51,11 +53,22 @@ func (p *SenderFacts) InvalidateCard(accountID string, uid int64) {
 	}
 }
 
-func (p *SenderFacts) storeCard(ctx context.Context, card api.ProfileCard) {
+func (p *SenderFacts) cardTTL(mood *moodDoc) time.Duration {
+	ttl := profileCardCacheTTL
+	if mood != nil && mood.ExpiresAt > 0 {
+		remaining := time.UnixMilli(mood.ExpiresAt).Sub(clock.Now(p.Clock))
+		if remaining > 0 && remaining < ttl {
+			ttl = remaining
+		}
+	}
+	return ttl
+}
+
+func (p *SenderFacts) storeCard(ctx context.Context, card api.ProfileCard, mood *moodDoc) {
 	if p == nil || p.Cache == nil {
 		return
 	}
-	entry := hotcache.Entry{Value: card, TTL: profileCardCacheTTL}
+	entry := hotcache.Entry{Value: card, TTL: p.cardTTL(mood)}
 	if card.AccountID != "" {
 		p.Cache.Set(ctx, "id:"+card.AccountID, entry)
 	}
@@ -138,7 +151,7 @@ func (p *SenderFacts) BatchByAccountIDs(ctx context.Context, accountIDs []string
 			Gender:    d.Gender,
 		}
 		out[d.UUID] = card
-		p.storeCard(ctx, card)
+		p.storeCard(ctx, card, d.Mood)
 	}
 	return out, nil
 }
@@ -190,7 +203,7 @@ func (p *SenderFacts) BatchByUIDs(ctx context.Context, uids []int64) (map[int64]
 			Gender:    d.Gender,
 		}
 		out[d.UID] = card
-		p.storeCard(ctx, card)
+		p.storeCard(ctx, card, d.Mood)
 	}
 	return out, nil
 }

@@ -25,6 +25,15 @@ type FeedAuthors interface {
 	FollowingAuthors(context.Context, string) ([]string, error)
 }
 
+type BatchFollower interface {
+	BatchFollow(ctx context.Context, actorAccountID string, actorUID int64, targetAccountIDs []string) (int, error)
+}
+
+type MutualChecker interface {
+	IsMutual(ctx context.Context, accountA, accountB string) (bool, error)
+	FollowedSince(ctx context.Context, followerAccountID, targetAccountID string) (int64, bool, error)
+}
+
 type Stats struct {
 	UID            int64
 	FollowingCount int64

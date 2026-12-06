@@ -1,0 +1,12 @@
+{
+  "collections.invalid_id": "视频合集标识不合法。",
+  "collections.invalid_input": "视频合集参数不合法。",
+  "collections.invalid_pagination": "分页参数不合法。",
+  "collections.not_found": "未找到该视频合集。",
+  "collections.forbidden": "无权访问或修改该视频合集。",
+  "collections.video_not_found": "部分引用的视频不存在或无权加入合集。",
+  "collections.upload_unavailable": "合集封面上传服务暂不可用。",
+  "collections.origin_denied": "当前来源不允许申请上传签名。",
+  "collections.rate_limited": "请求过于频繁，请稍后再试。",
+  "collections.service_unavailable": "视频合集服务暂不可用。"
+}

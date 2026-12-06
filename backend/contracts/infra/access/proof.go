@@ -12,15 +12,56 @@ const (
 	AuthBearer AuthMethod = "bearer"
 )
 
+const (
+	LifecycleActive       = "active"
+	LifecycleDeactivating = "deactivating"
+	LifecycleAnonymized   = "anonymized"
+	LifecycleMemorialized = "memorialized"
+
+	RatingAll    = "all"
+	RatingTeen   = "teen"
+	RatingMature = "mature"
+	RatingAdult  = "adult"
+)
+
 // Principal is the authenticated identity produced by SessionResolver.
 type Principal struct {
-	AccountID   string
-	UID         int64
-	SessionID   string
-	AuthMethod  AuthMethod
-	MutedUntil  *int64 // UnixMilli; nil = not muted, <=0 = permanent mute, >0 = expires at timestamp
-	BannedUntil *int64 // UnixMilli; nil = not banned, <=0 = permanent ban, >0 = expires at timestamp
+	AccountID      string
+	UID            int64
+	SessionID      string
+	AuthMethod     AuthMethod
+	MutedUntil     *int64 // UnixMilli; nil = not muted, <=0 = permanent mute, >0 = expires at timestamp
+	BannedUntil    *int64 // UnixMilli; nil = not banned, <=0 = permanent ban, >0 = expires at timestamp
+	LifecycleState string // "", "active", "deactivating", "anonymized", "memorialized"
+	AgeVerified    bool
+	IsMinor        bool
+	YouthMode      bool
 }
+
+// IsDeactivating reports whether the account is currently frozen in its cooling-off period.
+func (p Principal) IsDeactivating() bool {
+	return p.LifecycleState == LifecycleDeactivating
+}
+
+// IsMemorialized reports whether the account is permanently protected as a memorial account.
+func (p Principal) IsMemorialized() bool {
+	return p.LifecycleState == LifecycleMemorialized
+}
+
+// IsFrozen reports whether normal authenticated actions must be blocked due to lifecycle state.
+func (p Principal) IsFrozen() bool {
+	return p.LifecycleState == LifecycleDeactivating || p.LifecycleState == LifecycleAnonymized || p.LifecycleState == LifecycleMemorialized
+}
+
+// ComplianceDecision describes the server-side outcome of age-rating and youth-mode access evaluation.
+type ComplianceDecision struct {
+	Allowed   bool
+	Code      string // semantic error code suffix (e.g. "age_restricted", "youth_curfew", "youth_quota_exceeded", "youth_pool_only")
+	YouthOnly bool   // true when active youth mode restricts public listings to youth-approved content
+}
+
+// ComplianceEvaluator checks age-rating access and youth-mode schedule/quota policies for a request.
+type ComplianceEvaluator func(ctx context.Context, principal *Principal, contentRating string, youthApproved bool) (ComplianceDecision, error)
 
 // IsMuted reports whether the principal is actively muted at nowMillis.
 func (p Principal) IsMuted(nowMillis int64) bool {

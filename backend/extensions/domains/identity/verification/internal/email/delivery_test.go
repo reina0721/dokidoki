@@ -254,7 +254,7 @@ func TestDeniedMailBudgetPreservesReservationAndSessionOrder(t *testing.T) {
 	f, db := verificationtest.New(t, mongoadapters.ForDatabase)
 	p := &observedMailAdmission{origin: true}
 	f.Mail.Admission = p
-	in := action.Input{Email: "known@example.test", Purpose: "registration"}
+	in := action.Input{Email: "known@example.test", Purpose: "general"}
 	f.Account.UUID, f.Account.Token, f.Account.Email, f.Account.Method = "verified", "live", in.Email, "email"
 	for _, c := range []struct {
 		bound        bool

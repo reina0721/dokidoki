@@ -1,0 +1,14 @@
+{
+  "interactive.invalid_ref": "Invalid video reference.",
+  "interactive.invalid_input": "Invalid interactive video request parameters.",
+  "interactive.invalid_graph": "Interactive video graph is invalid or has no reachable ending.",
+  "interactive.video_not_found": "Referenced video was not found.",
+  "interactive.not_found": "Interactive video graph not found.",
+  "interactive.ending_not_found": "Interactive video ending code not found.",
+  "interactive.forbidden": "You do not have permission to manage this interactive video graph.",
+  "interactive.password_required": "A valid video unlock token is required to view this interactive video.",
+  "interactive.followers_only": "This interactive video is only visible to followers of the creator.",
+  "interactive.private_video": "This interactive video is private.",
+  "interactive.rate_limited": "Too many interactive video requests. Please try again later.",
+  "interactive.service_unavailable": "Interactive video service is temporarily unavailable."
+}

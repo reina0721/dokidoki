@@ -1,0 +1,117 @@
+paths:
+  /api/v1/video-collections/cover-upload-sessions:
+    post:
+      tags: [collections]
+      summary: Create a direct upload grant for a video collection cover image
+      responses:
+        "201":
+          description: Direct cover upload grant
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/video-collections:
+    post:
+      tags: [collections]
+      summary: Create a new video collection or multi-season series
+      responses:
+        "201":
+          description: Video collection created
+  /api/v1/video-collections/{collectionId}:
+    get:
+      tags: [collections]
+      summary: Get video collection details, seasons, hydrated episode cards, and subscription state
+      parameters:
+        - name: collectionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Video collection detail
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
+      tags: [collections]
+      summary: Update owned video collection metadata or visibility
+      parameters:
+        - name: collectionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Video collection updated
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [collections]
+      summary: Delete an owned video collection and its subscriptions
+      parameters:
+        - name: collectionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Video collection deleted
+  /api/v1/video-collections/{collectionId}/seasons:
+    put:
+      tags: [collections]
+      summary: Replace seasons and ordered episode lists for an owned video collection
+      parameters:
+        - name: collectionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Collection seasons replaced
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/video-collections/{collectionId}/subscription:
+    put:
+      tags: [collections]
+      summary: Subscribe to a video collection or series (idempotent)
+      parameters:
+        - name: collectionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Subscription active with updated subscriber count
+    delete:
+      tags: [collections]
+      summary: Unsubscribe from a video collection or series (idempotent)
+      parameters:
+        - name: collectionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Subscription removed with updated subscriber count
+  /api/v1/me/video-collection-subscriptions:
+    get:
+      tags: [collections]
+      summary: List video collections subscribed to by the authenticated user
+      responses:
+        "200":
+          description: Paginated collection subscriptions
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/users/{uid}/video-collections:
+    get:
+      tags: [collections]
+      summary: List video collections owned by a specific user
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Paginated user video collections

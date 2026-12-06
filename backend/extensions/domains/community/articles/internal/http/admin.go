@@ -1,0 +1,169 @@
+package httpapi
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/api"
+)
+
+func (h Handlers) adminListPending(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	pg, errs := transport.ParseOffsetPage(r.URL.Query(), 20, 100, nil, "", "")
+	if len(errs) > 0 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_pagination", errs...)
+		return
+	}
+	rows, total, err := h.Store.ListPendingArticles(r.Context(), pg.Page, pg.PageSize)
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
+		return
+	}
+	authorIDs := make([]string, 0, len(rows))
+	for _, row := range rows {
+		authorIDs = append(authorIDs, row.AuthorAccountID)
+	}
+	cards := h.fetchProfileMap(r.Context(), authorIDs)
+	items := make([]ArticleSummaryDTO, 0, len(rows))
+	for _, row := range rows {
+		card, ok := cards[row.AuthorAccountID]
+		items = append(items, toArticleSummary(row, toAuthorCard(card, ok)))
+	}
+	h.Responder.OK(w, r, items, &transport.Meta{
+		Page: &transport.PageMeta{
+			Page:     pg.Page,
+			PageSize: pg.PageSize,
+			Total:    total,
+			HasMore:  int64(pg.Page*pg.PageSize) < total,
+		},
+	})
+}
+
+func (h Handlers) adminApprove(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	articleID := strings.TrimSpace(r.PathValue("articleId"))
+	if articleID == "" {
+		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
+		return
+	}
+	var in AdminApproveRequest
+	if !decodeOptionalBody(h, w, r, &in) {
+		return
+	}
+	saved, err := h.Store.ApproveArticle(r.Context(), articleID, in.YouthPoolApproved, p.AccountID, clock.Now(h.Clock).UnixMilli())
+	event := audit.Event{
+		Action:  audit.Define("articles.admin.approve"),
+		Actor:   audit.UUID(p.AccountID),
+		Object:  audit.Ref("article", articleID),
+		Outcome: audit.Succeeded,
+	}
+	switch {
+	case err == nil:
+		// Audit emission is non-fatal after the moderation commit succeeds.
+		_ = audit.Emit(r.Context(), h.Audit, event)
+		cards := h.fetchProfileMap(r.Context(), []string{saved.AuthorAccountID})
+		card, ok := cards[saved.AuthorAccountID]
+		h.Responder.OK(w, r, toArticleSummary(saved, toAuthorCard(card, ok)))
+	case errors.Is(err, api.ErrNotFound):
+		event.Outcome = audit.Denied
+		// Audit emission is non-fatal for denied moderation attempts.
+		_ = audit.Emit(r.Context(), h.Audit, event)
+		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
+	case errors.Is(err, api.ErrAlreadyPublished):
+		event.Outcome = audit.Denied
+		// Audit emission is non-fatal for duplicate approval attempts.
+		_ = audit.Emit(r.Context(), h.Audit, event)
+		h.writeErr(w, r, http.StatusConflict, "articles.already_published")
+	default:
+		event.Outcome = audit.WriteFailure(err)
+		// Audit emission is non-fatal on moderation storage failures.
+		_ = audit.Emit(r.Context(), h.Audit, event)
+		h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
+	}
+}
+
+func (h Handlers) adminReject(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	articleID := strings.TrimSpace(r.PathValue("articleId"))
+	if articleID == "" {
+		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
+		return
+	}
+	var in AdminRejectRequest
+	if !decodeOptionalBody(h, w, r, &in) {
+		return
+	}
+	reason := strings.TrimSpace(in.Reason)
+	if utf8.RuneCountInString(reason) > maxReviewNoteRunes {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_input")
+		return
+	}
+	saved, err := h.Store.RejectArticle(r.Context(), articleID, reason, p.AccountID, clock.Now(h.Clock).UnixMilli())
+	event := audit.Event{
+		Action:  audit.Define("articles.admin.reject"),
+		Actor:   audit.UUID(p.AccountID),
+		Object:  audit.Ref("article", articleID),
+		Outcome: audit.Succeeded,
+	}
+	switch {
+	case err == nil:
+		// Audit emission is non-fatal after moderation rejection commits.
+		_ = audit.Emit(r.Context(), h.Audit, event)
+		cards := h.fetchProfileMap(r.Context(), []string{saved.AuthorAccountID})
+		card, ok := cards[saved.AuthorAccountID]
+		h.Responder.OK(w, r, toArticleSummary(saved, toAuthorCard(card, ok)))
+	case errors.Is(err, api.ErrNotFound):
+		event.Outcome = audit.Denied
+		// Audit emission is non-fatal for missing article rejection attempts.
+		_ = audit.Emit(r.Context(), h.Audit, event)
+		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
+	case errors.Is(err, api.ErrAlreadyPublished):
+		event.Outcome = audit.Denied
+		// Audit emission is non-fatal for rejecting an already published article.
+		_ = audit.Emit(r.Context(), h.Audit, event)
+		h.writeErr(w, r, http.StatusConflict, "articles.already_published")
+	default:
+		event.Outcome = audit.WriteFailure(err)
+		// Audit emission is non-fatal on moderation storage failures.
+		_ = audit.Emit(r.Context(), h.Audit, event)
+		h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
+	}
+}
+
+func (h Handlers) adminDelete(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	articleID := strings.TrimSpace(r.PathValue("articleId"))
+	if articleID == "" {
+		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
+		return
+	}
+	err := h.Store.DeleteArticle(r.Context(), articleID, p.AccountID, true, clock.Now(h.Clock).UnixMilli())
+	event := audit.Event{
+		Action:  audit.Define("articles.admin.delete"),
+		Actor:   audit.UUID(p.AccountID),
+		Object:  audit.Ref("article", articleID),
+		Outcome: audit.Succeeded,
+	}
+	switch {
+	case err == nil:
+		// Audit emission is non-fatal after administrative deletion commits.
+		_ = audit.Emit(r.Context(), h.Audit, event)
+		h.Responder.NoContent(w, r)
+	case errors.Is(err, api.ErrNotFound):
+		event.Outcome = audit.Denied
+		// Audit emission is non-fatal when target article does not exist.
+		_ = audit.Emit(r.Context(), h.Audit, event)
+		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
+	default:
+		event.Outcome = audit.WriteFailure(err)
+		// Audit emission is non-fatal on administrative deletion storage failures.
+		_ = audit.Emit(r.Context(), h.Audit, event)
+		h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
+	}
+}

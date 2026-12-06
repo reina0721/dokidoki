@@ -89,7 +89,7 @@ func TestCancelledDeliveryRestoresOnlyItsOwnGeneration(t *testing.T) {
 func TestBoundEmailHasSeparateFiveSendBudget(t *testing.T) {
 	s, _ := verificationtest.New(t, mongoadapters.ForDatabase)
 	s.Account.UUID, s.Account.Token, s.Account.Email, s.Account.Method = "verify", "session", "bound@example.test", "email"
-	input := action.Input{UUID: "verify", Token: "session", Purpose: "login"}
+	input := action.Input{UUID: "verify", Token: "session", Purpose: "general"}
 	now := time.Date(2026, 6, 18, 12, 0, 0, 0, time.Local)
 	s.Now = func() time.Time { return now }
 	for i := 0; i < 5; i++ {

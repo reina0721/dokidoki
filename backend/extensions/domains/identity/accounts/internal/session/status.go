@@ -137,3 +137,34 @@ func (s *Accounts) ClearRestriction(ctx context.Context, actor access.Principal,
 	event.Outcome = audit.Succeeded
 	return res, nil
 }
+
+// SetSessionTrusted marks or clears the trusted-device flag on an owned active session.
+func (s *Accounts) SetSessionTrusted(ctx context.Context, principal access.Principal, targetSessionID string, trusted bool) (bool, error) {
+	action := audit.Define("accounts.session.trust")
+	if !trusted {
+		action = audit.Define("accounts.session.untrust")
+	}
+	event := audit.Event{
+		Action:  action,
+		Actor:   audit.UUID(principal.AccountID),
+		Object:  audit.Ref("session", targetSessionID),
+		Outcome: audit.Unconfirmed,
+	}
+	defer func() { audit.Emit(ctx, s.Audit, event) }()
+	secStore, ok := s.Store.(api.SessionSecurityStore)
+	if !ok {
+		event.Outcome = audit.Failed
+		return false, nil
+	}
+	matched, err := secStore.SetSessionTrusted(ctx, principal.AccountID, targetSessionID, trusted, clock.Now(s.Clock).UnixMilli())
+	if err != nil {
+		event.Outcome = audit.WriteFailure(err)
+		return false, err
+	}
+	if !matched {
+		event.Outcome = audit.Unchanged
+		return false, nil
+	}
+	event.Outcome = audit.Succeeded
+	return true, nil
+}

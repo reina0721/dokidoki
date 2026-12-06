@@ -88,6 +88,16 @@
           "method": "AddDirectPermissionCheck",
           "identity": "Identity",
           "to": "in.DirectPermissionChecks"
+        },
+        {
+          "slot": "sessionguard.compliance-evaluator",
+          "major": 1,
+          "afterContributors": true,
+          "cardinality": "0..1",
+          "factory": "NewComplianceEvaluators",
+          "method": "AddComplianceEvaluator",
+          "identity": "Identity",
+          "to": "in.ComplianceEvaluators"
         }
       ]
     },

@@ -110,6 +110,11 @@
           "from": "result.RequestSource",
           "name": "webpolicy.request-source",
           "version": "1.0.0"
+        },
+        {
+          "from": "result.ClientPeer",
+          "name": "webpolicy.client-peer",
+          "version": "1.0.0"
         }
       ]
     },

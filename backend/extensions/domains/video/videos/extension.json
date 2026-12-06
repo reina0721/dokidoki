@@ -118,6 +118,11 @@
           "name": "videos.cards",
           "version": "1.0.0",
           "from": "out.Cards"
+        },
+        {
+          "name": "videos.access",
+          "version": "1.0.0",
+          "from": "out.Access"
         }
       ]
     },
@@ -184,6 +189,13 @@
           "to": "in.Preferences"
         },
         {
+          "name": "profiles.interaction-privacy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Privacy"
+        },
+        {
           "name": "blocking.content-policy",
           "range": "1.0",
           "optional": true,
@@ -247,6 +259,20 @@
           "to": "in.Streams"
         },
         {
+          "name": "webpolicy.client-peer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.PeerExtractor"
+        },
+        {
+          "name": "geoip.lookup",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.GeoIP"
+        },
+        {
           "name": "sessionguard.decisions",
           "range": "1.0",
           "to": "in.Guard"
@@ -298,6 +324,370 @@
             "DELETE /api/v1/admin/videos/{videoUuid}"
           ],
           "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.extended-http",
+      "register": "RegisterExtendedHTTP",
+      "requires": [
+        {
+          "name": "videos.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "profiles.cards",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "profiles.interaction-privacy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Privacy"
+        },
+        {
+          "name": "blocking.content-policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Blocking"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Relations"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Following"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "POST /api/v1/videos/{videoUuid}/submit",
+            "POST /api/v1/videos/{videoUuid}/schedule",
+            "DELETE /api/v1/videos/{videoUuid}/schedule",
+            "POST /api/v1/videos/{videoRef}/unlock",
+            "GET /api/v1/shorts",
+            "GET /api/v1/stories",
+            "GET /api/v1/users/{uid}/stories",
+            "GET /api/v1/me/stories/archive",
+            "POST /api/v1/videos/{videoUuid}/collaborators",
+            "DELETE /api/v1/videos/{videoUuid}/collaborators/{uid}",
+            "GET /api/v1/me/video-collaborations",
+            "POST /api/v1/me/video-collaborations/{videoUuid}/accept",
+            "POST /api/v1/me/video-collaborations/{videoUuid}/decline",
+            "GET /api/v1/videos/{videoRef}/parts/{partId}/chapters",
+            "PUT /api/v1/videos/{videoRef}/parts/{partId}/chapters"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.heatmap-store",
+      "register": "BindHeatmap",
+      "unitSink": "in.Units",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Connection"
+        },
+        {
+          "name": "hotcache.factory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.HotCache"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "provides": [
+        {
+          "name": "videos.heatmap",
+          "version": "1.0.0",
+          "from": "out"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.heatmap",
+      "register": "RegisterHeatmap",
+      "requires": [
+        {
+          "name": "videos.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "videos.heatmap",
+          "range": "1.0",
+          "to": "in.Buffer"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Following"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "POST /api/v1/videos/{videoRef}/parts/{partId}/heatmap-events",
+            "GET /api/v1/videos/{videoRef}/parts/{partId}/heatmap"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.space",
+      "register": "RegisterSpace",
+      "requires": [
+        {
+          "name": "videos.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Following"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "space.works",
+          "major": 1,
+          "ids": [
+            "video"
+          ],
+          "to": "in.Space"
+        },
+        {
+          "slot": "content.embed-resolvers",
+          "major": 1,
+          "ids": [
+            "video"
+          ],
+          "to": "in.Embeds"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.comment-target",
+      "register": "RegisterCommentTarget",
+      "requires": [
+        {
+          "name": "videos.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Following"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Blocking"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "comments.targets",
+          "major": 1,
+          "ids": [
+            "video"
+          ],
+          "to": "in.Targets"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.scheduler",
+      "register": "RegisterScheduler",
+      "requires": [
+        {
+          "name": "videos.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "jobs.handlers",
+          "major": 1,
+          "ids": [
+            "videos.publish-scheduled",
+            "videos.expire-stories"
+          ],
+          "to": "in.Handlers"
+        },
+        {
+          "slot": "jobs.schedules",
+          "major": 1,
+          "ids": [
+            "videos.schedule-sweep",
+            "videos.story-sweep"
+          ],
+          "to": "in.Schedules"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "videos.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "videos"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "name": "videos.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "videos"
+          ],
+          "to": "in.Out"
         }
       ]
     },

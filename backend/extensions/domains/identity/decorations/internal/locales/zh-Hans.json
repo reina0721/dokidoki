@@ -1,0 +1,18 @@
+{
+  "decorations.grant_not_found": "该用户未持有指定的数字装扮。",
+  "decorations.invalid_asset_key": "装扮资源键格式无效。",
+  "decorations.invalid_color_hex": "颜色色值必须为 #RGB、#RRGGBB 或 #RRGGBBAA 格式。",
+  "decorations.invalid_description": "装扮简介长度不能超过 500 个字符。",
+  "decorations.invalid_expires_at": "装扮有效期必须是有效的未来时间。",
+  "decorations.invalid_item_id": "装扮编号必须由 1 到 64 位字母、数字、下划线或连字符组成。",
+  "decorations.invalid_name": "装扮名称长度必须在 1 到 100 个字符之间。",
+  "decorations.invalid_slot": "装扮槽位仅支持 avatar_frame、space_bg、comment_bubble、nickname_color、fan_badge 或 sticker。",
+  "decorations.invalid_uid": "用户 UID 必须是正整数。",
+  "decorations.item_expired": "该数字装扮已过期，无法佩戴。",
+  "decorations.item_not_found": "未找到对应的装扮或该装扮已下架。",
+  "decorations.not_owned": "您尚未拥有该数字装扮。",
+  "decorations.rate_limited": "装扮操作过于频繁，请稍后再试。",
+  "decorations.service_unavailable": "数字装扮服务暂时不可用。",
+  "decorations.slot_mismatch": "该装扮与目标佩戴槽位不匹配。",
+  "decorations.user_not_found": "未找到目标用户。"
+}

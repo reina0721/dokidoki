@@ -1,0 +1,19 @@
+{
+  "badges.application_not_found": "Verification application was not found.",
+  "badges.application_not_pending": "Verification application has already been reviewed.",
+  "badges.invalid_application_id": "Verification application ID is invalid.",
+  "badges.invalid_category": "Verification category must be at most 64 characters.",
+  "badges.invalid_evidence": "Verification evidence note or attachment list is invalid.",
+  "badges.invalid_expires_at": "Verification expiry timestamp must be a valid future timestamp.",
+  "badges.invalid_pagination": "Invalid pagination parameters.",
+  "badges.invalid_review_note": "Review note must be at most 1000 characters.",
+  "badges.invalid_status": "Status filter must be pending, approved, or rejected.",
+  "badges.invalid_tier": "Verification tier must be creator_yellow, organization_blue, or domain_expert.",
+  "badges.invalid_title": "Verification title must be between 1 and 100 characters.",
+  "badges.invalid_uid": "User ID must be a positive integer.",
+  "badges.pending_application_exists": "You already have a pending official verification application.",
+  "badges.rate_limited": "Too many verification requests. Please try again later.",
+  "badges.service_unavailable": "Official verification service is temporarily unavailable.",
+  "badges.user_not_found": "Target user was not found.",
+  "badges.verification_not_found": "User does not hold an active official verification badge."
+}

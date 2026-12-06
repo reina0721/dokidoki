@@ -22,25 +22,27 @@ var (
 )
 
 type Options struct {
-	Resolver       access.SessionResolver
-	DirectResolver access.DirectSessionResolver
-	PermCheck      access.PermissionCheck
-	DirectPerm     access.DirectPermissionCheck
-	Recorder       audit.Recorder
-	Policy         admission.Policy
-	Responder      transport.Responder
-	Clock          clock.Source
+	Resolver            access.SessionResolver
+	DirectResolver      access.DirectSessionResolver
+	PermCheck           access.PermissionCheck
+	DirectPerm          access.DirectPermissionCheck
+	ComplianceEvaluator access.ComplianceEvaluator
+	Recorder            audit.Recorder
+	Policy              admission.Policy
+	Responder           transport.Responder
+	Clock               clock.Source
 }
 
 type Auth struct {
-	resolver       access.SessionResolver
-	directResolver access.DirectSessionResolver
-	permCheck      access.PermissionCheck
-	directPerm     access.DirectPermissionCheck
-	recorder       audit.Recorder
-	policy         admission.Policy
-	responder      transport.Responder
-	clock          clock.Source
+	resolver            access.SessionResolver
+	directResolver      access.DirectSessionResolver
+	permCheck           access.PermissionCheck
+	directPerm          access.DirectPermissionCheck
+	complianceEvaluator access.ComplianceEvaluator
+	recorder            audit.Recorder
+	policy              admission.Policy
+	responder           transport.Responder
+	clock               clock.Source
 }
 
 // NewModernAuth builds an Auth guard using SessionResolver + PermissionCheck + Responder.
@@ -58,14 +60,15 @@ func NewModernAuth(resolver access.SessionResolver, permCheck access.PermissionC
 // resolvers (for RequireBearerOnly) and a controllable clock source.
 func NewModernAuthWithOptions(opts Options) *Auth {
 	return &Auth{
-		resolver:       opts.Resolver,
-		directResolver: opts.DirectResolver,
-		permCheck:      opts.PermCheck,
-		directPerm:     opts.DirectPerm,
-		recorder:       opts.Recorder,
-		policy:         opts.Policy,
-		responder:      opts.Responder,
-		clock:          opts.Clock,
+		resolver:            opts.Resolver,
+		directResolver:      opts.DirectResolver,
+		permCheck:           opts.PermCheck,
+		directPerm:          opts.DirectPerm,
+		complianceEvaluator: opts.ComplianceEvaluator,
+		recorder:            opts.Recorder,
+		policy:              opts.Policy,
+		responder:           opts.Responder,
+		clock:               opts.Clock,
 	}
 }
 
@@ -99,7 +102,7 @@ func (a *Auth) Optional(next func(http.ResponseWriter, *http.Request, *access.Pr
 			a.writeModernError(w, r, http.StatusServiceUnavailable, "auth.unavailable", nil)
 			return
 		}
-		if !valid || principal.IsBanned(a.nowMillis()) {
+		if !valid || principal.IsBanned(a.nowMillis()) || principal.IsFrozen() {
 			next(w, r, nil)
 			return
 		}
@@ -206,6 +209,9 @@ func (a *Auth) RequireBearerOnly(permission string, next func(http.ResponseWrite
 			a.writeRestrictionError(w, r, "auth.account_banned", "auth.account_banned_until", principal.BannedUntil)
 			return
 		}
+		if !a.checkLifecycleState(w, r, principal) {
+			return
+		}
 		principal.AuthMethod = access.AuthBearer
 		if permission != "" && !a.authorizePermission(w, r, principal, permission, true) {
 			return
@@ -242,8 +248,67 @@ func (a *Auth) authenticateAny(w http.ResponseWriter, r *http.Request) (access.P
 		a.writeRestrictionError(w, r, "auth.account_banned", "auth.account_banned_until", principal.BannedUntil)
 		return access.Principal{}, false
 	}
+	if !a.checkLifecycleState(w, r, principal) {
+		return access.Principal{}, false
+	}
 	principal.AuthMethod = method
 	return principal, true
+}
+
+func (a *Auth) checkLifecycleState(w http.ResponseWriter, r *http.Request, principal access.Principal) bool {
+	switch principal.LifecycleState {
+	case access.LifecycleMemorialized:
+		a.recordRejection(r.Context(), sessionDecision, audit.Denied)
+		a.writeModernError(w, r, http.StatusForbidden, "auth.account_memorialized", nil)
+		return false
+	case access.LifecycleDeactivating:
+		a.recordRejection(r.Context(), sessionDecision, audit.Denied)
+		a.writeModernError(w, r, http.StatusForbidden, "auth.account_deactivating", nil)
+		return false
+	case access.LifecycleAnonymized:
+		a.recordRejection(r.Context(), sessionDecision, audit.Denied)
+		a.writeModernError(w, r, http.StatusUnauthorized, "auth.unauthenticated", nil)
+		return false
+	default:
+		return true
+	}
+}
+
+// EvaluateCompliance checks age-rating and youth-mode access rules without writing an HTTP response.
+func (a *Auth) EvaluateCompliance(ctx context.Context, principal *access.Principal, contentRating string, youthApproved bool) (access.ComplianceDecision, error) {
+	if a.complianceEvaluator != nil {
+		return a.complianceEvaluator(ctx, principal, contentRating, youthApproved)
+	}
+	if contentRating == access.RatingAdult && (principal == nil || !principal.AgeVerified || principal.IsMinor) {
+		return access.ComplianceDecision{Allowed: false, Code: "age_restricted"}, nil
+	}
+	if principal != nil && principal.YouthMode && !youthApproved {
+		return access.ComplianceDecision{Allowed: false, Code: "youth_pool_only", YouthOnly: true}, nil
+	}
+	return access.ComplianceDecision{Allowed: true, YouthOnly: principal != nil && principal.YouthMode}, nil
+}
+
+// CheckCompliance evaluates compliance policy and writes a localized 403/503 error response on denial.
+func (a *Auth) CheckCompliance(w http.ResponseWriter, r *http.Request, principal *access.Principal, contentRating string, youthApproved bool) (access.ComplianceDecision, bool) {
+	decision, err := a.EvaluateCompliance(r.Context(), principal, contentRating, youthApproved)
+	if err != nil {
+		a.writeModernError(w, r, http.StatusServiceUnavailable, "auth.unavailable", nil)
+		return access.ComplianceDecision{}, false
+	}
+	if decision.Allowed {
+		return decision, true
+	}
+	switch decision.Code {
+	case "youth_curfew":
+		a.writeModernError(w, r, http.StatusForbidden, "auth.youth_curfew", nil)
+	case "youth_quota_exceeded":
+		a.writeModernError(w, r, http.StatusForbidden, "auth.youth_quota_exceeded", nil)
+	case "youth_pool_only":
+		a.writeModernError(w, r, http.StatusForbidden, "auth.youth_pool_only", nil)
+	default:
+		a.writeModernError(w, r, http.StatusForbidden, "auth.age_restricted", nil)
+	}
+	return decision, false
 }
 
 func (a *Auth) writeRestrictionError(w http.ResponseWriter, r *http.Request, permanentCode, timedCode string, until *int64) {

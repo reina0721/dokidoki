@@ -1,0 +1,12 @@
+{
+  "dataexport.package": "Packaging personal data archive.",
+  "dataexport.invalid_id": "The data export identifier is invalid.",
+  "dataexport.invalid_pagination": "The pagination parameters are invalid.",
+  "dataexport.cooldown_active": "A personal data export is already in progress or was recently requested. Please wait before requesting another.",
+  "dataexport.rate_limited": "Too many data export requests. Please slow down and try again later.",
+  "dataexport.not_found": "The requested personal data export was not found.",
+  "dataexport.not_ready": "The personal data export archive is still being prepared.",
+  "dataexport.failed": "The personal data export archive failed to generate. Please request a new export.",
+  "dataexport.expired": "The personal data export archive has expired and is no longer available for download.",
+  "dataexport.service_unavailable": "Personal data export service is temporarily unavailable. Please try again later."
+}

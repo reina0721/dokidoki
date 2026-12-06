@@ -1,0 +1,148 @@
+paths:
+  /api/v1/decorations/catalog:
+    get:
+      operationId: listDecorationCatalog
+      summary: List active digital decorations and stickers in the catalog
+      tags: [identity, decorations]
+      parameters:
+        - name: slot
+          in: query
+          schema:
+            type: string
+            enum: [avatar_frame, space_bg, comment_bubble, nickname_color, fan_badge, sticker]
+      responses:
+        "200":
+          description: Active decoration catalog items
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/decorations:
+    get:
+      operationId: getMyDecorations
+      summary: Get the authenticated user's decoration backpack and currently equipped slots
+      tags: [identity, decorations]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: User decoration backpack and equipped state
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/decorations/equipped:
+    put:
+      operationId: updateMyEquippedDecorations
+      summary: Update the authenticated user's equipped digital decorations
+      tags: [identity, decorations]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Equipped decorations updated
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/decorations/catalog:
+    post:
+      operationId: adminUpsertDecorationCatalogItem
+      summary: Create or update a decoration or sticker catalog item
+      tags: [identity, decorations, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Decoration catalog item saved
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/decorations/catalog/{itemId}:
+    delete:
+      operationId: adminDeleteDecorationCatalogItem
+      summary: Delete a decoration or sticker catalog item
+      tags: [identity, decorations, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Decoration catalog item deleted
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/users/{uid}/decorations:
+    post:
+      operationId: adminGrantUserDecoration
+      summary: Grant a decoration or sticker item to a user with optional expiry
+      tags: [identity, decorations, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Decoration granted to user
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/users/{uid}/decorations/{itemId}:
+    delete:
+      operationId: adminRevokeUserDecoration
+      summary: Revoke a decoration item from a user and unequip it if equipped
+      tags: [identity, decorations, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Decoration revoked from user
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"

@@ -44,6 +44,28 @@
       ]
     },
     {
+      "id": "domains.comments.targets",
+      "register": "BindTargets",
+      "accepts": [
+        {
+          "slot": "comments.targets",
+          "major": 1,
+          "factory": "NewTargets",
+          "method": "AddTargetResolver",
+          "identity": "TargetType",
+          "afterContributors": true,
+          "to": "in.Targets"
+        }
+      ],
+      "provides": [
+        {
+          "name": "comments.target-registry",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
       "id": "domains.comments.store",
       "register": "BindStore",
       "requires": [
@@ -58,8 +80,17 @@
           "to": "in.Transactions"
         },
         {
+          "name": "comments.target-registry",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Targets"
+        },
+        {
           "name": "videos.resolver",
           "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
           "to": "in.Resolver"
         },
         {
@@ -68,6 +99,20 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Profiles"
+        },
+        {
+          "name": "profiles.username-lookup",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.UsernameLookup"
+        },
+        {
+          "name": "profiles.interaction-privacy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.InteractionPrivacy"
         },
         {
           "name": "blocking.content-policy",
@@ -82,6 +127,48 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Relations"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Following"
+        },
+        {
+          "name": "relationships.mutual",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Mutual"
+        },
+        {
+          "name": "assets.references",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.AssetRefs"
+        },
+        {
+          "name": "stickers.validate",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Stickers"
+        },
+        {
+          "name": "badges.summary",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Badges"
+        },
+        {
+          "name": "decorations.equipped",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Decorations"
         },
         {
           "name": "telemetry.observe",
@@ -138,6 +225,34 @@
           "optional": true,
           "fallback": "local",
           "to": "in.Clock"
+        },
+        {
+          "name": "assets.purpose-upload",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.PurposeUpload"
+        },
+        {
+          "name": "webpolicy.client-peer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.PeerExtractor"
+        },
+        {
+          "name": "geoip.lookup",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.GeoIP"
+        },
+        {
+          "name": "rbac.path",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Permissions"
         }
       ],
       "contributes": [
@@ -147,12 +262,67 @@
           "ids": [
             "GET /api/v1/videos/{videoRef}/comments",
             "POST /api/v1/videos/{videoRef}/comments",
+            "GET /api/v1/comments/{targetType}/{targetRef}",
+            "POST /api/v1/comments/{targetType}/{targetRef}",
+            "POST /api/v1/comments/image-upload-sessions",
+            "GET /api/v1/comments/{commentId}/replies",
+            "GET /api/v1/comments/{commentId}/thread",
             "DELETE /api/v1/comments/{commentId}",
             "DELETE /api/v1/admin/comments/{commentId}",
             "PUT /api/v1/comments/{commentId}/vote",
-            "DELETE /api/v1/comments/{commentId}/vote"
+            "DELETE /api/v1/comments/{commentId}/vote",
+            "PUT /api/v1/comments/{commentId}/pin",
+            "DELETE /api/v1/comments/{commentId}/pin",
+            "PUT /api/v1/comments/{commentId}/feature",
+            "DELETE /api/v1/comments/{commentId}/feature",
+            "GET /api/v1/comments/{targetType}/{targetRef}/pending",
+            "POST /api/v1/comments/{commentId}/approve",
+            "POST /api/v1/comments/{commentId}/reject",
+            "GET /api/v1/comments/{targetType}/{targetRef}/paragraph-counts"
           ],
           "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.comments.assets",
+      "register": "RegisterAssetUses",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "assets.uses",
+          "major": 1,
+          "ids": [
+            "comments"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    },
+    {
+      "id": "domains.comments.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "comments"
+          ],
+          "to": "in.Out"
         }
       ]
     },

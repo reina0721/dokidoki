@@ -24,7 +24,12 @@
         {
           "name": "outboundhttp.client",
           "version": "1.0.0",
-          "from": "borrowed"
+          "from": "out.Client"
+        },
+        {
+          "name": "outboundhttp.safe-client",
+          "version": "1.0.0",
+          "from": "out.Safe"
         }
       ],
       "unitSink": "in.Units",

@@ -1,0 +1,41 @@
+{
+  "format": 2,
+  "id": "integrations.mediaproc",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "integrations.mediaproc.processor",
+      "register": "Bind",
+      "load": "Load",
+      "loadMode": "section",
+      "settings": "in.Settings",
+      "config": [
+        "MEDIAPROC_FFMPEG_BIN",
+        "MEDIAPROC_FFPROBE_BIN",
+        "MEDIAPROC_MAX_PIXELS",
+        "MEDIAPROC_THREADS"
+      ],
+      "requires": [
+        {
+          "name": "dependency.gates",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Gates"
+        }
+      ],
+      "provides": [
+        {
+          "from": "processor",
+          "name": "media.processor",
+          "version": "1.0.0"
+        }
+      ]
+    }
+  ]
+}

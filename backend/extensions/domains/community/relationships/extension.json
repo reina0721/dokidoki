@@ -63,6 +63,11 @@
           "name": "relationships.feed-authors",
           "version": "1.0.0",
           "from": "result.FeedAuthors"
+        },
+        {
+          "name": "relationships.mutual",
+          "version": "1.0.0",
+          "from": "result.Mutual"
         }
       ]
     },
@@ -124,13 +129,25 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Blocking"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
         }
       ],
       "provides": [
         {
           "name": "relationships.store",
           "version": "1.0.0",
-          "from": "result"
+          "from": "out.Store"
+        },
+        {
+          "name": "relationships.batch-follow",
+          "version": "1.0.0",
+          "from": "out.BatchFollow"
         }
       ]
     },
@@ -201,6 +218,27 @@
             "GET /api/v1/users/{uid}/followers"
           ],
           "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.relationships.dataexport",
+      "register": "RegisterDataExport",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Connection"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "relationships"
+          ]
         }
       ]
     }

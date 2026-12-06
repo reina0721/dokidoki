@@ -5,8 +5,13 @@ import (
 	"io"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/mediaproc"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/internal/issue"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/internal/store"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 )
 
 type ImageInputs struct {
@@ -49,4 +54,52 @@ type StreamInputs struct {
 
 func BindStreams(in StreamInputs) (stream Streams, err error) {
 	return issue.Streams{Adapter: in.Adapter, Journal: in.Journal, Clock: in.Clock, Random: in.Random}, nil
+}
+
+type PurposeInputs struct {
+	Clock        clock.Source
+	Random       io.Reader
+	Objects      objectstore.Store
+	ImageAdapter api.ImageAdapter
+	Journal      api.Journal
+}
+
+func BindPurpose(in PurposeInputs) (purpose api.PurposeSigner, err error) {
+	return issue.PurposeUploads{
+		Clock:        in.Clock,
+		Random:       in.Random,
+		Objects:      in.Objects,
+		ImageAdapter: in.ImageAdapter,
+		Journal:      in.Journal,
+	}, nil
+}
+
+type MultipartInputs struct {
+	Database dbconn.Connection
+	Objects  objectstore.Store
+	Enqueuer jobs.Enqueuer
+	Clock    clock.Source
+	Random   io.Reader
+}
+
+func BindMultipart(in MultipartInputs) (mp api.MultipartManager, err error) {
+	return issue.MultipartService{
+		Clock:    in.Clock,
+		Random:   in.Random,
+		Store:    store.New(in.Database),
+		Objects:  in.Objects,
+		Enqueuer: in.Enqueuer,
+	}, nil
+}
+
+type ImageWorkerInputs struct {
+	Database  dbconn.Connection
+	Objects   objectstore.Store
+	Processor mediaproc.Processor
+	Clock     clock.Source
+	Handlers  jobs.HandlerSink
+}
+
+func RegisterImageWorker(in ImageWorkerInputs) error {
+	return in.Handlers.AddHandler(issue.ImageProcessHandler(store.New(in.Database), in.Objects, in.Processor, in.Clock))
 }

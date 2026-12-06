@@ -1,20 +1,68 @@
 package http
 
 type RegisterRequest struct {
-	Email            string  `json:"email"`
-	VerificationCode string  `json:"verificationCode"`
-	Password         string  `json:"password"`
-	PasswordHint     *string `json:"passwordHint,omitempty"`
-	InvitationCode   string  `json:"invitationCode"`
-	Username         string  `json:"username"`
-	Nickname         *string `json:"nickname,omitempty"`
+	Email             string  `json:"email"`
+	VerificationCode  string  `json:"verificationCode"`
+	Password          string  `json:"password"`
+	PasswordHint      *string `json:"passwordHint,omitempty"`
+	InvitationCode    string  `json:"invitationCode,omitempty"`
+	QuizPassToken     string  `json:"quizPassToken,omitempty"`
+	Username          string  `json:"username"`
+	Nickname          *string `json:"nickname,omitempty"`
+	DeviceFingerprint string  `json:"deviceFingerprint,omitempty"`
 }
 
 type LoginRequest struct {
-	Email            string `json:"email"`
-	Password         string `json:"password"`
-	TOTPCode         string `json:"totpCode,omitempty"`
-	VerificationCode string `json:"verificationCode,omitempty"`
+	Email              string `json:"email,omitempty"`
+	Identifier         string `json:"identifier,omitempty"`
+	Password           string `json:"password"`
+	TOTPCode           string `json:"totpCode,omitempty"`
+	VerificationCode   string `json:"verificationCode,omitempty"`
+	CancelDeactivation bool   `json:"cancelDeactivation,omitempty"`
+	DeviceFingerprint  string `json:"deviceFingerprint,omitempty"`
+}
+
+type MagicLinkVerifyRequest struct {
+	Token              string `json:"token"`
+	CancelDeactivation bool   `json:"cancelDeactivation,omitempty"`
+	DeviceFingerprint  string `json:"deviceFingerprint,omitempty"`
+}
+
+type UpdateRegistrationPolicyRequest struct {
+	Mode string `json:"mode"`
+}
+
+type SubmitEntranceQuizRequest struct {
+	Answers map[string]int `json:"answers"`
+}
+
+type EntranceQuizQuestionInput struct {
+	QuestionID   string   `json:"questionId"`
+	Prompt       string   `json:"prompt"`
+	Options      []string `json:"options"`
+	CorrectIndex int      `json:"correctIndex"`
+	Active       bool     `json:"active"`
+}
+
+type UpdateEntranceQuizRequest struct {
+	Questions []EntranceQuizQuestionInput `json:"questions"`
+}
+
+type RequestDeactivationRequest struct {
+	Password       string `json:"password"`
+	CoolingOffDays int    `json:"coolingOffDays,omitempty"`
+}
+
+type CancelDeactivationRequest struct {
+	Email             string `json:"email,omitempty"`
+	Identifier        string `json:"identifier,omitempty"`
+	Password          string `json:"password"`
+	DeviceFingerprint string `json:"deviceFingerprint,omitempty"`
+}
+
+type MemorializeRequest struct {
+	Reason        string `json:"reason,omitempty"`
+	CommentPolicy string `json:"commentPolicy,omitempty"`
 }
 
 type ChangeEmailRequest struct {

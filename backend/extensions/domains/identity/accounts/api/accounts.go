@@ -30,11 +30,18 @@ type InvitationIssuer interface {
 
 // SessionInfo describes one active multi-device session row.
 type SessionInfo struct {
-	SessionID  string
-	UserAgent  string
-	CreatedAt  int64
-	LastSeenAt int64
-	ExpiresAt  int64
+	SessionID         string
+	UserAgent         string
+	MaskedIP          string
+	GeoCountry        string
+	GeoRegion         string
+	GeoCity           string
+	DeviceFingerprint string
+	Trusted           bool
+	TrustedAt         *int64
+	CreatedAt         int64
+	LastSeenAt        int64
+	ExpiresAt         int64
 }
 
 // Credentials carries the values on which the credential compare-and-swap depends.
@@ -55,6 +62,32 @@ type Credentials struct {
 	RestrictionReason                string   `json:"-"`
 	RestrictedAt                     *int64   `json:"-"`
 	RestrictedBy                     string   `json:"-"`
+	LifecycleState                   string   `json:"-"`
+	DeactivationRequestedAt          *int64   `json:"-"`
+	CoolingOffDays                   int      `json:"-"`
+	ScheduledDeletionAt              *int64   `json:"-"`
+	MemorializedAt                   *int64   `json:"-"`
+	MemorialReason                   string   `json:"-"`
+	MemorialCommentPolicy            string   `json:"-"`
+}
+
+func (c Credentials) EffectiveLifecycleState() string {
+	if c.LifecycleState == "" {
+		return access.LifecycleActive
+	}
+	return c.LifecycleState
+}
+
+func (c Credentials) IsDeactivating() bool {
+	return c.LifecycleState == access.LifecycleDeactivating
+}
+
+func (c Credentials) IsMemorialized() bool {
+	return c.LifecycleState == access.LifecycleMemorialized
+}
+
+func (c Credentials) IsAnonymized() bool {
+	return c.LifecycleState == access.LifecycleAnonymized
 }
 
 func (c Credentials) IsBanned(nowMillis int64) bool {

@@ -60,6 +60,32 @@
       ]
     },
     {
+      "id": "domains.history.progress",
+      "register": "BindProgress",
+      "provides": [
+        {
+          "name": "history.progress",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ],
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "telemetry.observe",
+          "range": "1.0",
+          "to": "in.Observer",
+          "optional": true,
+          "fallback": "empty"
+        }
+      ],
+      "unitSink": "in.Units"
+    },
+    {
       "id": "domains.history.filter",
       "register": "BindFilter",
       "requires": [
@@ -109,7 +135,10 @@
             "PUT /api/v1/me/history/{targetType}/{targetId}",
             "DELETE /api/v1/me/history/{targetType}/{targetId}",
             "DELETE /api/v1/me/history",
-            "GET /api/v1/me/history"
+            "GET /api/v1/me/history",
+            "PUT /api/v1/me/playback-progress/{videoRef}",
+            "GET /api/v1/me/playback-progress/{videoRef}",
+            "GET /api/v1/me/playback-progress"
           ],
           "to": "in.Routes"
         }
@@ -124,6 +153,27 @@
           "name": "history.search",
           "range": "1.0",
           "to": "in.Reader"
+        },
+        {
+          "name": "history.progress",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Progress"
+        },
+        {
+          "name": "profiles.preferences",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Preferences"
+        },
+        {
+          "name": "videos.resolver",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Videos"
         },
         {
           "name": "sessionguard.decisions",
@@ -176,6 +226,27 @@
           "name": "database.connection",
           "range": "1.0",
           "to": "in.Connection"
+        }
+      ]
+    },
+    {
+      "id": "domains.history.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "history"
+          ],
+          "to": "in.Out"
         }
       ]
     }

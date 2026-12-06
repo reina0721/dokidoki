@@ -1,0 +1,14 @@
+{
+  "transcode.video": "正在异步转码自适应视频流、候选封面与预览雪碧图。",
+  "transcode.invalid_ref": "视频标识不合法。",
+  "transcode.invalid_part": "视频分P标识不合法。",
+  "transcode.invalid_input": "转码请求参数不合法。",
+  "transcode.invalid_pagination": "分页参数不合法。",
+  "transcode.video_not_found": "视频不存在。",
+  "transcode.video_access_denied": "无权访问该视频。",
+  "transcode.forbidden": "您没有权限管理该视频的转码任务。",
+  "transcode.renditions_not_found": "该视频分P的播放清单尚未就绪。",
+  "transcode.sprites_not_found": "该视频分P的进度条预览雪碧图尚未就绪。",
+  "transcode.rate_limited": "转码请求过于频繁，请稍后再试。",
+  "transcode.service_unavailable": "视频转码服务暂不可用。"
+}

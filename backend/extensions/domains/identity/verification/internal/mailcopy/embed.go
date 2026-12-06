@@ -48,6 +48,67 @@ var scenarios = [...]string{
 	"SendGeneralEmailVerificationCode",
 }
 
+const (
+	ScenarioMagicLogin = "magic_login"
+	ScenarioLoginAlert = "login_alert"
+)
+
+var extraScenarios = [...]string{
+	ScenarioMagicLogin,
+	ScenarioLoginAlert,
+}
+
+const magicHTMLLayout = `<!doctype html>
+<html lang="{{.Locale}}">
+<head>
+  <meta charset="utf-8">
+</head>
+<body style="margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif">
+  <main style="max-width:560px;margin:32px auto;padding:32px;background:#fff">
+    <p style="margin:0 0 24px;font-weight:bold">DokiDoki</p>
+    <p>{{.Instruction}}</p>
+    <p style="margin:24px 0"><a href="{{.ActionURL}}" style="color:#d6336c;word-break:break-all">{{.ActionURL}}</a></p>
+    <p style="font-size:14px;line-height:1.6">{{template "notice" .}}</p>
+  </main>
+</body>
+</html>`
+
+const magicTextLayout = `DokiDoki
+
+{{.Instruction}}
+
+{{.ActionURL}}
+
+{{template "notice" .}}`
+
+const alertHTMLLayout = `<!doctype html>
+<html lang="{{.Locale}}">
+<head>
+  <meta charset="utf-8">
+</head>
+<body style="margin:0;background:#f6f5f3;color:#202022;font-family:Arial,sans-serif">
+  <main style="max-width:560px;margin:32px auto;padding:32px;background:#fff">
+    <p style="margin:0 0 24px;font-weight:bold">DokiDoki</p>
+    <p>{{.Instruction}}</p>
+    <ul style="margin:20px 0;padding-left:20px;font-size:14px;line-height:1.7">
+      <li>IP: {{.MaskedIP}}</li>
+      <li>Region: {{.Region}}</li>
+      <li>Device: {{.UserAgent}}</li>
+      <li>Time: {{.OccurredAt}}</li>
+    </ul>
+  </main>
+</body>
+</html>`
+
+const alertTextLayout = `DokiDoki
+
+{{.Instruction}}
+
+IP: {{.MaskedIP}}
+Region: {{.Region}}
+Device: {{.UserAgent}}
+Time: {{.OccurredAt}}`
+
 // Resource carries only the loader during binding. Verification owns the
 // HTML/plain-text layouts, translations, required scenarios, and field mappings.
 func Resource() expression.Resource {
@@ -64,14 +125,21 @@ func definition(files fs.FS) (expression.Definition, error) {
 		return expression.Definition{}, err
 	}
 	const expiryNotice = `{{define "notice"}}{{.ExpiryPrefix}}{{.TTLCount}}{{.Separator}}{{if eq .TTLUnit "minute"}}{{.Minute}}{{else if eq .TTLUnit "second"}}{{.Second}}{{else}}{{.Millisecond}}{{end}}{{if .TTLPlural}}{{.PluralSuffix}}{{end}}{{.ExpirySuffix}}{{end}}`
+	allScenarios := make([]string, 0, len(scenarios)+len(extraScenarios))
+	allScenarios = append(allScenarios, scenarios[:]...)
+	allScenarios = append(allScenarios, extraScenarios[:]...)
 	d := expression.Definition{
 		Programs: map[string]expression.Source{
-			"subject": {Body: "DokiDoki · {{.Subject}}", Static: true},
-			"html":    {Body: string(htmlLayout) + expiryNotice, HTML: true},
-			"text":    {Body: string(textLayout) + expiryNotice, HTML: false},
+			"subject":    {Body: "DokiDoki · {{.Subject}}", Static: true},
+			"html":       {Body: string(htmlLayout) + expiryNotice, HTML: true},
+			"text":       {Body: string(textLayout) + expiryNotice, HTML: false},
+			"magic_html": {Body: magicHTMLLayout + expiryNotice, HTML: true},
+			"magic_text": {Body: magicTextLayout + expiryNotice, HTML: false},
+			"alert_html": {Body: alertHTMLLayout, HTML: true},
+			"alert_text": {Body: alertTextLayout, HTML: false},
 		},
-		Parameters: []string{"Code", "TTLCount", "TTLUnit", "TTLPlural"},
-		Messages:   make(map[expression.Key]map[string]string, len(supportedLocales)*len(scenarios)),
+		Parameters: []string{"Code", "TTLCount", "TTLUnit", "TTLPlural", "ActionURL", "MaskedIP", "Region", "UserAgent", "OccurredAt"},
+		Messages:   make(map[expression.Key]map[string]string, len(supportedLocales)*len(allScenarios)),
 	}
 	for _, locale := range supportedLocales {
 		data, err := fs.ReadFile(files, "locales/"+locale+".json")
@@ -88,7 +156,7 @@ func definition(files fs.FS) (expression.Definition, error) {
 			v2.Second == "" || v2.Millisecond == "" || v2.Separator == nil || v2.PluralSuffix == nil {
 			return expression.Definition{}, fmt.Errorf("locale %s has invalid verification expiry copy", locale)
 		}
-		for _, scenario := range scenarios {
+		for _, scenario := range allScenarios {
 			msg := pack.Messages[scenario]
 			if msg.Subject == "" || msg.Instruction == "" {
 				return expression.Definition{}, fmt.Errorf("locale %s lacks verification copy for %s", locale, scenario)

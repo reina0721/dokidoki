@@ -17,10 +17,21 @@ type OperationInputs struct {
 	Following    Following
 	Cards        api.CardInvalidator
 	Clock        clock.Source
+	Works        store.WorkLookup
+	Badges       store.BadgeSummaryReader
+	Decorations  store.DecorationsReader
+	Lifecycle    store.LifecycleReader
+	BatchFollow  store.BatchFollower
+	Tags         store.TagCards
 }
 
-func BindOperations(in OperationInputs) (result Operations, err error) {
-	return &store.Profiles{
+type OperationOutputs struct {
+	Operations Operations
+	IPRegion   api.ActiveRegionRecorder
+}
+
+func BindOperations(in OperationInputs) (out OperationOutputs, err error) {
+	st := &store.Profiles{
 		References:   in.References,
 		Tx:           in.Transactions,
 		Clock:        in.Clock,
@@ -30,6 +41,16 @@ func BindOperations(in OperationInputs) (result Operations, err error) {
 		Blocking:     in.Blocking,
 		Following:    in.Following,
 		Cards:        in.Cards,
+		Works:        in.Works,
+		Badges:       in.Badges,
+		Decorations:  in.Decorations,
+		Lifecycle:    in.Lifecycle,
+		BatchFollow:  in.BatchFollow,
+		Tags:         in.Tags,
+	}
+	return OperationOutputs{
+		Operations: st,
+		IPRegion:   st,
 	}, nil
 }
 
@@ -46,6 +67,7 @@ func BindPublic(in ReadInputs) (out PublicOutputs, err error) {
 	if err != nil {
 		return PublicOutputs{}, err
 	}
+	p.Clock = in.Clock
 	return PublicOutputs{
 		Sender:          p,
 		Uploader:        p,
