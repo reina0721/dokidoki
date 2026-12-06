@@ -3,7 +3,14 @@ package store
 import (
 	"context"
 	"errors"
+	"io"
+	"strconv"
+	"strings"
+	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/favorites/api"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
@@ -11,6 +18,18 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
+)
+
+const (
+	collectionFavorites          = "favorites"
+	collectionFavoriteItems      = "favorite-items"
+	collectionFavoriteSubs       = "favorite-subscriptions"
+	collectionFavoriteCollabs    = "favorite-collaborators"
+	collectionFavoriteCollabLogs = "favorite-collab-logs"
+
+	libraryConfigNamespace  = "library"
+	defaultFavoriteMaxItems = 1000
+	folderPreviewLimit      = 10
 )
 
 // Consumer-owned unnamed struct aliases (zero cross-domain Go imports).
@@ -41,6 +60,18 @@ type VideoCards interface {
 	BatchByRefs(ctx context.Context, refs []string) (map[string]VideoCard, error)
 }
 
+// WorkLookup structurally matches space.work-lookup@1.0.0 without cross-leaf imports.
+type WorkLookup interface {
+	ResolveWork(ctx context.Context, viewerAccountID, kind, id string) (content.WorkSummary, bool, error)
+}
+
+// AssetReferences structurally matches assets.references@1.0.0 without cross-leaf imports.
+type AssetReferences interface {
+	Attach(ctx context.Context, owner, purpose, entity, slot, name string) error
+	Mark(ctx context.Context, entity, stage string) error
+	Detach(ctx context.Context, owner, purpose, entity, slot string) error
+}
+
 type AccountSummary = struct {
 	AccountID string
 	UID       int64
@@ -69,12 +100,16 @@ type BlockRelations interface {
 }
 
 type Dependencies struct {
-	Videos    VideoResolver
-	Cards     VideoCards
-	Accounts  AccountDirectory
-	Privacy   Privacy
-	Following Following
-	Blocking  BlockRelations
+	Videos     VideoResolver
+	Cards      VideoCards
+	Works      WorkLookup
+	Accounts   AccountDirectory
+	Privacy    Privacy
+	Following  Following
+	Blocking   BlockRelations
+	References AssetReferences
+	RuntimeCfg runtimecfg.Reader
+	Random     io.Reader
 }
 
 type Store struct {
@@ -92,22 +127,122 @@ func New(conn dbconn.Connection, tx transaction.Transactor, deps ...Dependencies
 }
 
 type folderDoc struct {
-	FavoriteID     int64  `bson:"favoritesId"`
-	OwnerAccountID string `bson:"ownerAccountId"`
-	OwnerUID       int64  `bson:"creator"`
-	Title          string `bson:"title"`
-	Description    string `bson:"description,omitempty"`
-	Cover          string `bson:"cover,omitempty"`
-	Visibility     string `bson:"visibility"`
-	CreatedAt      int64  `bson:"createdAt"`
-	UpdatedAt      int64  `bson:"updatedAt"`
+	FavoriteID      int64  `bson:"favoritesId"`
+	OwnerAccountID  string `bson:"ownerAccountId"`
+	OwnerUID        int64  `bson:"creator"`
+	Title           string `bson:"title"`
+	Description     string `bson:"description,omitempty"`
+	Cover           string `bson:"cover,omitempty"`
+	Visibility      string `bson:"visibility"`
+	SubscriberCount int64  `bson:"subscriberCount,omitempty"`
+	CreatedAt       int64  `bson:"createdAt"`
+	UpdatedAt       int64  `bson:"updatedAt"`
 }
 
 type favoriteItemDoc struct {
-	FavoriteID int64  `bson:"favoriteId"`
-	VideoUUID  string `bson:"videoUuid"`
-	VideoID    int64  `bson:"videoId"`
-	AddedAt    int64  `bson:"addedAt"`
+	FavoriteID       int64   `bson:"favoriteId"`
+	TargetType       string  `bson:"targetType,omitempty"`
+	TargetRef        string  `bson:"targetRef,omitempty"`
+	VideoUUID        string  `bson:"videoUuid"`
+	VideoID          int64   `bson:"videoId,omitempty"`
+	Title            string  `bson:"title,omitempty"`
+	Cover            string  `bson:"cover,omitempty"`
+	Duration         float64 `bson:"duration,omitempty"`
+	AuthorAccountID  string  `bson:"authorAccountId,omitempty"`
+	AuthorUID        int64   `bson:"authorUid,omitempty"`
+	Note             string  `bson:"note,omitempty"`
+	SortWeight       int64   `bson:"sortWeight,omitempty"`
+	AddedByAccountID string  `bson:"addedByAccountId,omitempty"`
+	AddedAt          int64   `bson:"addedAt"`
+	UpdatedAt        int64   `bson:"updatedAt,omitempty"`
+}
+
+type libraryRuntimePolicy struct {
+	FavoriteMaxItems int
+}
+
+func (s Store) maxItemsPerFolder(ctx context.Context) int {
+	cfg, _, err := runtimecfg.Load(ctx, s.deps.RuntimeCfg, libraryConfigNamespace, libraryRuntimePolicy{
+		FavoriteMaxItems: defaultFavoriteMaxItems,
+	})
+	if err != nil || cfg.FavoriteMaxItems < 1 {
+		return defaultFavoriteMaxItems
+	}
+	return cfg.FavoriteMaxItems
+}
+
+func itemSlotKey(targetType, targetRef string) string {
+	if targetType == "" || targetType == api.TargetVideo {
+		return targetRef
+	}
+	return targetType + ":" + targetRef
+}
+
+func normalizeItemDoc(d favoriteItemDoc) favoriteItemDoc {
+	if d.TargetType == "" {
+		d.TargetType = api.TargetVideo
+	}
+	if d.TargetRef == "" && d.TargetType == api.TargetVideo {
+		d.TargetRef = d.VideoUUID
+	}
+	if d.UpdatedAt == 0 {
+		d.UpdatedAt = d.AddedAt
+	}
+	return d
+}
+
+func toAPIFavoriteItem(d favoriteItemDoc) api.FavoriteItem {
+	d = normalizeItemDoc(d)
+	return api.FavoriteItem{
+		FavoriteID:       d.FavoriteID,
+		TargetType:       d.TargetType,
+		TargetRef:        d.TargetRef,
+		VideoID:          d.VideoID,
+		Title:            d.Title,
+		Cover:            d.Cover,
+		Duration:         d.Duration,
+		AuthorAccountID:  d.AuthorAccountID,
+		AuthorUID:        d.AuthorUID,
+		Note:             d.Note,
+		SortWeight:       d.SortWeight,
+		AddedByAccountID: d.AddedByAccountID,
+		AddedAt:          d.AddedAt,
+		UpdatedAt:        d.UpdatedAt,
+		Available:        true,
+	}
+}
+
+func folderEntityID(favoriteID int64) string {
+	return "favorite/" + strconv.FormatInt(favoriteID, 10)
+}
+
+func mapAssetRefError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if strings.Contains(strings.ToLower(err.Error()), "ownership mismatch") {
+		return api.ErrAssetOwnershipMismatch
+	}
+	return err
+}
+
+func (s Store) syncCoverAsset(ctx context.Context, ownerAccountID string, favoriteID int64, oldCover, newCover string) error {
+	if s.deps.References == nil || oldCover == newCover {
+		return nil
+	}
+	entity := folderEntityID(favoriteID)
+	if newCover != "" {
+		return mapAssetRefError(s.deps.References.Attach(ctx, ownerAccountID, api.PurposeFavoriteCover, entity, "cover", newCover))
+	}
+	return mapAssetRefError(s.deps.References.Detach(ctx, ownerAccountID, api.PurposeFavoriteCover, entity, "cover"))
+}
+
+func (s Store) newLogID(nowMillis int64) string {
+	id, err := entropy.UUIDv7At(entropy.Reader(s.deps.Random), time.UnixMilli(nowMillis))
+	if err != nil {
+		return strconv.FormatInt(nowMillis, 36)
+	}
+	return id
 }
 
 func toAPIFolder(d folderDoc) api.Folder {
@@ -116,15 +251,16 @@ func toAPIFolder(d folderDoc) api.Folder {
 		vis = api.VisibilityPublic
 	}
 	return api.Folder{
-		FavoriteID:     d.FavoriteID,
-		OwnerAccountID: d.OwnerAccountID,
-		OwnerUID:       d.OwnerUID,
-		Title:          d.Title,
-		Description:    d.Description,
-		Cover:          d.Cover,
-		Visibility:     vis,
-		CreatedAt:      d.CreatedAt,
-		UpdatedAt:      d.UpdatedAt,
+		FavoriteID:      d.FavoriteID,
+		OwnerAccountID:  d.OwnerAccountID,
+		OwnerUID:        d.OwnerUID,
+		Title:           d.Title,
+		Description:     d.Description,
+		Cover:           d.Cover,
+		Visibility:      vis,
+		SubscriberCount: d.SubscriberCount,
+		CreatedAt:       d.CreatedAt,
+		UpdatedAt:       d.UpdatedAt,
 	}
 }
 
@@ -218,8 +354,10 @@ func (s Store) Create(ctx context.Context, in api.CreateFolderInput) (api.Folder
 			CreatedAt:      in.Now,
 			UpdatedAt:      in.Now,
 		}
-		_, err = db.Collection("favorites").InsertOne(tx, saved)
-		return err
+		if _, err := db.Collection(collectionFavorites).InsertOne(tx, saved); err != nil {
+			return err
+		}
+		return s.syncCoverAsset(tx, in.OwnerAccountID, id, "", in.Cover)
 	})
 	if err != nil {
 		return api.Folder{}, err
@@ -232,7 +370,7 @@ func (s Store) listFolders(ctx context.Context, filter bson.M, page, pageSize in
 	if err != nil {
 		return nil, 0, err
 	}
-	col := db.Collection("favorites", options.Collection().SetReadPreference(readpref.SecondaryPreferred()))
+	col := db.Collection(collectionFavorites, options.Collection().SetReadPreference(readpref.SecondaryPreferred()))
 	total, err := col.CountDocuments(ctx, filter)
 	if err != nil {
 		return nil, 0, err
@@ -257,7 +395,9 @@ func (s Store) listFolders(ctx context.Context, filter bson.M, page, pageSize in
 	if err != nil {
 		return nil, 0, err
 	}
-	defer cur.Close(ctx)
+	defer func() {
+		_ = cur.Close(ctx) // Folder list cursor drained or errored; close error cannot alter decoded rows.
+	}()
 	var docs []folderDoc
 	if err := cur.All(ctx, &docs); err != nil {
 		return nil, 0, err
@@ -299,41 +439,49 @@ func (s Store) Update(ctx context.Context, in api.UpdateFolderInput) (api.Folder
 	if err != nil {
 		return api.Folder{}, err
 	}
-	col := db.Collection("favorites")
-	var existing folderDoc
-	err = col.FindOne(ctx, bson.M{"favoritesId": in.FavoriteID}).Decode(&existing)
-	if errors.Is(err, mongo.ErrNoDocuments) {
-		return api.Folder{}, api.ErrNotFound
-	}
-	if err != nil {
-		return api.Folder{}, err
-	}
-	if existing.OwnerAccountID != in.OwnerAccountID {
-		return api.Folder{}, api.ErrForbidden
-	}
-	set := bson.M{"updatedAt": in.Now}
-	if in.Title != nil {
-		set["title"] = *in.Title
-	}
-	if in.Description != nil {
-		set["description"] = *in.Description
-	}
-	if in.Cover != nil {
-		set["cover"] = *in.Cover
-	}
-	if in.Visibility != nil {
-		set["visibility"] = *in.Visibility
-	}
 	var updated folderDoc
-	err = col.FindOneAndUpdate(
-		ctx,
-		bson.M{"favoritesId": in.FavoriteID, "ownerAccountId": in.OwnerAccountID},
-		bson.M{"$set": set},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&updated)
-	if errors.Is(err, mongo.ErrNoDocuments) {
-		return api.Folder{}, api.ErrNotFound
-	}
+	err = s.withTx(ctx, func(tx context.Context) error {
+		col := db.Collection(collectionFavorites, options.Collection().SetReadPreference(readpref.Primary()))
+		var existing folderDoc
+		err := col.FindOne(tx, bson.M{"favoritesId": in.FavoriteID}).Decode(&existing)
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return api.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if existing.OwnerAccountID != in.OwnerAccountID {
+			return api.ErrForbidden
+		}
+		set := bson.M{"updatedAt": in.Now}
+		if in.Title != nil {
+			set["title"] = *in.Title
+		}
+		if in.Description != nil {
+			set["description"] = *in.Description
+		}
+		newCover := existing.Cover
+		if in.Cover != nil {
+			set["cover"] = *in.Cover
+			newCover = *in.Cover
+		}
+		if in.Visibility != nil {
+			set["visibility"] = *in.Visibility
+		}
+		err = col.FindOneAndUpdate(
+			tx,
+			bson.M{"favoritesId": in.FavoriteID, "ownerAccountId": in.OwnerAccountID},
+			bson.M{"$set": set},
+			options.FindOneAndUpdate().SetReturnDocument(options.After),
+		).Decode(&updated)
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return api.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		return s.syncCoverAsset(tx, existing.OwnerAccountID, existing.FavoriteID, existing.Cover, newCover)
+	})
 	if err != nil {
 		return api.Folder{}, err
 	}
@@ -345,7 +493,7 @@ func (s Store) Delete(ctx context.Context, ownerAccountID string, favoriteID int
 	if err != nil {
 		return err
 	}
-	col := db.Collection("favorites")
+	col := db.Collection(collectionFavorites)
 	var existing folderDoc
 	err = col.FindOne(ctx, bson.M{"favoritesId": favoriteID}).Decode(&existing)
 	if errors.Is(err, mongo.ErrNoDocuments) {
@@ -365,8 +513,22 @@ func (s Store) Delete(ctx context.Context, ownerAccountID string, favoriteID int
 		if res.DeletedCount == 0 {
 			return api.ErrNotFound
 		}
-		_, err = db.Collection("favorite-items").DeleteMany(tx, bson.M{"favoriteId": favoriteID})
-		return err
+		if _, err := db.Collection(collectionFavoriteItems).DeleteMany(tx, bson.M{"favoriteId": favoriteID}); err != nil {
+			return err
+		}
+		if _, err := db.Collection(collectionFavoriteSubs).DeleteMany(tx, bson.M{"favoriteId": favoriteID}); err != nil {
+			return err
+		}
+		if _, err := db.Collection(collectionFavoriteCollabs).DeleteMany(tx, bson.M{"favoriteId": favoriteID}); err != nil {
+			return err
+		}
+		if _, err := db.Collection(collectionFavoriteCollabLogs).DeleteMany(tx, bson.M{"favoriteId": favoriteID}); err != nil {
+			return err
+		}
+		if existing.Cover != "" {
+			return s.syncCoverAsset(tx, existing.OwnerAccountID, existing.FavoriteID, existing.Cover, "")
+		}
+		return nil
 	})
 }
 
@@ -374,68 +536,27 @@ func (s Store) AddVideo(ctx context.Context, ownerAccountID string, favoriteID i
 	if s.deps.Videos == nil {
 		return api.FavoriteVideo{}, errors.New("video resolver unavailable")
 	}
-	db, err := s.database()
+	item, err := s.AddItem(ctx, api.UpsertItemInput{
+		ActorAccountID: ownerAccountID,
+		FavoriteID:     favoriteID,
+		TargetType:     api.TargetVideo,
+		TargetRef:      videoRef,
+		Now:            now,
+	})
 	if err != nil {
 		return api.FavoriteVideo{}, err
 	}
-	var folder folderDoc
-	err = db.Collection("favorites").FindOne(ctx, bson.M{"favoritesId": favoriteID}).Decode(&folder)
-	if errors.Is(err, mongo.ErrNoDocuments) {
-		return api.FavoriteVideo{}, api.ErrNotFound
-	}
-	if err != nil {
-		return api.FavoriteVideo{}, err
-	}
-	if folder.OwnerAccountID != ownerAccountID {
-		return api.FavoriteVideo{}, api.ErrForbidden
-	}
-	v, found, err := s.deps.Videos.Resolve(ctx, videoRef)
-	if err != nil {
-		return api.FavoriteVideo{}, err
-	}
-	if !found || !v.Published {
-		return api.FavoriteVideo{}, api.ErrVideoNotFound
-	}
-	itemsCol := db.Collection("favorite-items")
-	_, err = itemsCol.UpdateOne(
-		ctx,
-		bson.M{"favoriteId": favoriteID, "videoUuid": v.VideoUUID},
-		bson.M{
-			"$setOnInsert": bson.M{
-				"favoriteId": favoriteID,
-				"videoUuid":  v.VideoUUID,
-				"videoId":    v.VideoID,
-				"addedAt":    now,
-			},
-		},
-		options.UpdateOne().SetUpsert(true),
-	)
-	if err != nil && !mongo.IsDuplicateKeyError(err) {
-		return api.FavoriteVideo{}, err
-	}
-	_, _ = db.Collection("favorites").UpdateOne(
-		ctx,
-		bson.M{"favoritesId": favoriteID, "ownerAccountId": ownerAccountID},
-		bson.M{"$set": bson.M{"updatedAt": now}},
-	)
-	out := api.FavoriteVideo{
-		FavoriteID:      favoriteID,
-		VideoUUID:       v.VideoUUID,
-		VideoID:         v.VideoID,
-		AuthorAccountID: v.AuthorAccountID,
-		AuthorUID:       v.AuthorUID,
-		AddedAt:         now,
-	}
-	if s.deps.Cards != nil {
-		if cards, cErr := s.deps.Cards.BatchByRefs(ctx, []string{v.VideoUUID}); cErr == nil {
-			if c, ok := cards[v.VideoUUID]; ok {
-				out.Title = c.Title
-				out.Cover = c.Cover
-				out.Duration = c.Duration
-			}
-		}
-	}
-	return out, nil
+	return api.FavoriteVideo{
+		FavoriteID:      item.FavoriteID,
+		VideoUUID:       item.TargetRef,
+		VideoID:         item.VideoID,
+		Title:           item.Title,
+		Cover:           item.Cover,
+		Duration:        item.Duration,
+		AuthorAccountID: item.AuthorAccountID,
+		AuthorUID:       item.AuthorUID,
+		AddedAt:         item.AddedAt,
+	}, nil
 }
 
 // AddVideoToDefault idempotently adds a published video to the user's earliest
@@ -456,7 +577,7 @@ func (s Store) AddVideoToDefault(ctx context.Context, ownerAccountID string, own
 		return 0, false, api.ErrVideoNotFound
 	}
 	var folder folderDoc
-	findErr := db.Collection("favorites").FindOne(
+	findErr := db.Collection(collectionFavorites).FindOne(
 		ctx,
 		bson.M{"ownerAccountId": ownerAccountID},
 		options.FindOne().SetSort(bson.D{{Key: "createdAt", Value: 1}, {Key: "favoritesId", Value: 1}}),
@@ -479,15 +600,21 @@ func (s Store) AddVideoToDefault(ctx context.Context, ownerAccountID string, own
 	default:
 		return 0, false, findErr
 	}
-	res, err := db.Collection("favorite-items").UpdateOne(
+	res, err := db.Collection(collectionFavoriteItems).UpdateOne(
 		ctx,
 		bson.M{"favoriteId": favoriteID, "videoUuid": v.VideoUUID},
 		bson.M{
 			"$setOnInsert": bson.M{
-				"favoriteId": favoriteID,
-				"videoUuid":  v.VideoUUID,
-				"videoId":    v.VideoID,
-				"addedAt":    now,
+				"favoriteId":       favoriteID,
+				"targetType":       api.TargetVideo,
+				"targetRef":        v.VideoUUID,
+				"videoUuid":        v.VideoUUID,
+				"videoId":          v.VideoID,
+				"authorAccountId":  v.AuthorAccountID,
+				"authorUid":        v.AuthorUID,
+				"addedByAccountId": ownerAccountID,
+				"addedAt":          now,
+				"updatedAt":        now,
 			},
 		},
 		options.UpdateOne().SetUpsert(true),
@@ -498,7 +625,7 @@ func (s Store) AddVideoToDefault(ctx context.Context, ownerAccountID string, own
 	if res != nil && res.UpsertedCount > 0 {
 		added = true
 		// Best-effort folder mtime update after item insertion succeeds.
-		_, _ = db.Collection("favorites").UpdateOne(
+		_, _ = db.Collection(collectionFavorites).UpdateOne(
 			ctx,
 			bson.M{"favoritesId": favoriteID, "ownerAccountId": ownerAccountID},
 			bson.M{"$set": bson.M{"updatedAt": now}},
@@ -508,110 +635,34 @@ func (s Store) AddVideoToDefault(ctx context.Context, ownerAccountID string, own
 }
 
 func (s Store) RemoveVideo(ctx context.Context, ownerAccountID string, favoriteID int64, videoRef string, now int64) error {
-	db, err := s.database()
-	if err != nil {
-		return err
-	}
-	var folder folderDoc
-	err = db.Collection("favorites").FindOne(ctx, bson.M{"favoritesId": favoriteID}).Decode(&folder)
-	if errors.Is(err, mongo.ErrNoDocuments) {
-		return api.ErrNotFound
-	}
-	if err != nil {
-		return err
-	}
-	if folder.OwnerAccountID != ownerAccountID {
-		return api.ErrForbidden
-	}
-	videoUUID := videoRef
-	if s.deps.Videos != nil {
-		if v, found, rErr := s.deps.Videos.Resolve(ctx, videoRef); rErr == nil && found && v.VideoUUID != "" {
-			videoUUID = v.VideoUUID
-		}
-	}
-	if _, err := db.Collection("favorite-items").DeleteOne(ctx, bson.M{"favoriteId": favoriteID, "videoUuid": videoUUID}); err != nil {
-		return err
-	}
-	_, _ = db.Collection("favorites").UpdateOne(
-		ctx,
-		bson.M{"favoritesId": favoriteID, "ownerAccountId": ownerAccountID},
-		bson.M{"$set": bson.M{"updatedAt": now}},
-	)
-	return nil
+	return s.RemoveItem(ctx, ownerAccountID, 0, favoriteID, api.TargetVideo, videoRef, now)
 }
 
 func (s Store) ListVideos(ctx context.Context, viewerAccountID string, favoriteID int64, page, pageSize int) ([]api.FavoriteVideo, int64, error) {
-	db, err := s.database()
+	items, total, err := s.ListItems(ctx, api.ListItemsQuery{
+		ViewerAccountID: viewerAccountID,
+		FavoriteID:      favoriteID,
+		TargetType:      api.TargetVideo,
+		Sort:            api.SortAddedDesc,
+		Page:            page,
+		PageSize:        pageSize,
+	})
 	if err != nil {
 		return nil, 0, err
 	}
-	var folder folderDoc
-	err = db.Collection("favorites", options.Collection().SetReadPreference(readpref.SecondaryPreferred())).
-		FindOne(ctx, bson.M{"favoritesId": favoriteID}).Decode(&folder)
-	if errors.Is(err, mongo.ErrNoDocuments) {
-		return nil, 0, api.ErrNotFound
-	}
-	if err != nil {
-		return nil, 0, err
-	}
-	if folder.OwnerAccountID != viewerAccountID {
-		vis := folder.Visibility
-		if vis == "" {
-			vis = api.VisibilityPublic
-		}
-		if vis != api.VisibilityPublic {
-			return nil, 0, api.ErrForbidden
-		}
-		if err := s.checkViewerAccess(ctx, folder.OwnerAccountID, folder.OwnerUID, viewerAccountID); err != nil {
-			return nil, 0, err
-		}
-	}
-	itemsCol := db.Collection("favorite-items", options.Collection().SetReadPreference(readpref.SecondaryPreferred()))
-	filter := bson.M{"favoriteId": favoriteID}
-	total, err := itemsCol.CountDocuments(ctx, filter)
-	if err != nil {
-		return nil, 0, err
-	}
-	if total == 0 {
-		return []api.FavoriteVideo{}, 0, nil
-	}
-	skip := int64((page - 1) * pageSize)
-	cur, err := itemsCol.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "addedAt", Value: -1}, {Key: "videoUuid", Value: -1}}).
-		SetSkip(skip).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer cur.Close(ctx)
-	var docs []favoriteItemDoc
-	if err := cur.All(ctx, &docs); err != nil {
-		return nil, 0, err
-	}
-	refs := make([]string, 0, len(docs))
-	out := make([]api.FavoriteVideo, 0, len(docs))
-	for _, d := range docs {
-		refs = append(refs, d.VideoUUID)
+	out := make([]api.FavoriteVideo, 0, len(items))
+	for _, it := range items {
 		out = append(out, api.FavoriteVideo{
-			FavoriteID: d.FavoriteID,
-			VideoUUID:  d.VideoUUID,
-			VideoID:    d.VideoID,
-			AddedAt:    d.AddedAt,
+			FavoriteID:      it.FavoriteID,
+			VideoUUID:       it.TargetRef,
+			VideoID:         it.VideoID,
+			Title:           it.Title,
+			Cover:           it.Cover,
+			Duration:        it.Duration,
+			AuthorAccountID: it.AuthorAccountID,
+			AuthorUID:       it.AuthorUID,
+			AddedAt:         it.AddedAt,
 		})
-	}
-	if s.deps.Cards != nil && len(refs) > 0 {
-		if cards, cErr := s.deps.Cards.BatchByRefs(ctx, refs); cErr == nil {
-			for i := range out {
-				if c, ok := cards[out[i].VideoUUID]; ok {
-					out[i].VideoID = c.VideoID
-					out[i].Title = c.Title
-					out[i].Cover = c.Cover
-					out[i].Duration = c.Duration
-					out[i].AuthorAccountID = c.AuthorAccountID
-					out[i].AuthorUID = c.AuthorUID
-				}
-			}
-		}
 	}
 	return out, total, nil
 }

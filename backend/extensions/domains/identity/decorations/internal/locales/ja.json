@@ -1,0 +1,18 @@
+{
+  "decorations.grant_not_found": "このユーザーは指定されたデコレーションアイテムを保有していません。",
+  "decorations.invalid_asset_key": "デコレーション素材キーが無効です。",
+  "decorations.invalid_color_hex": "カラーコードは #RGB、#RRGGBB、または #RRGGBBAA 形式で指定してください。",
+  "decorations.invalid_description": "デコレーションの説明は500文字以内で指定してください。",
+  "decorations.invalid_expires_at": "デコレーションの有効期限は将来の有効な日時を指定してください。",
+  "decorations.invalid_item_id": "デコレーションアイテムIDは1〜64文字の半角英数字、アンダースコア、またはハイフンで指定してください。",
+  "decorations.invalid_name": "デコレーション名は1〜100文字で指定してください。",
+  "decorations.invalid_slot": "デコレーションスロットは avatar_frame、space_bg、comment_bubble、nickname_color、fan_badge、または sticker を指定してください。",
+  "decorations.invalid_uid": "ユーザーUIDは正の整数で指定してください。",
+  "decorations.item_expired": "このデコレーションアイテムは有効期限が切れているため装備できません。",
+  "decorations.item_not_found": "デコレーションアイテムが見つからないか、公開終了しています。",
+  "decorations.not_owned": "指定されたデコレーションアイテムを所有していません。",
+  "decorations.rate_limited": "デコレーション操作のリクエストが多すぎます。しばらくしてから再試行してください。",
+  "decorations.service_unavailable": "デコレーションサービスは一時的に利用できません。",
+  "decorations.slot_mismatch": "このデコレーションアイテムはそのスロットに装備できません。",
+  "decorations.user_not_found": "対象のユーザーが見つかりません。"
+}

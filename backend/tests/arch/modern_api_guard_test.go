@@ -103,7 +103,7 @@ func containsHan(s string) bool {
 }
 
 // TestModernAPILeafLocalesAndOpenAPICoverage verifies every HTTP domain leaf
-// owns its own openapi.yaml and internal/locales/{en,zh-Hans}.json (probes exempt from locales),
+// owns its own openapi.yaml and internal/locales/{en,zh-Hans,zh-Hant,ja,ko}.json (probes exempt from locales),
 // and that `extcatalog openapi -profile serverfull` passes 1:1 route parity.
 func TestModernAPILeafLocalesAndOpenAPICoverage(t *testing.T) {
 	root := projectRoot(t)
@@ -136,7 +136,7 @@ func TestModernAPILeafLocalesAndOpenAPICoverage(t *testing.T) {
 		if filepath.Base(dir) == "probes" {
 			continue
 		}
-		for _, loc := range []string{"en.json", "zh-Hans.json"} {
+		for _, loc := range []string{"en.json", "zh-Hans.json", "zh-Hant.json", "ja.json", "ko.json"} {
 			if _, err := os.Stat(filepath.Join(dir, "internal", "locales", loc)); err != nil {
 				t.Errorf("%s: HTTP domain leaf missing internal/locales/%s", rel, loc)
 			}

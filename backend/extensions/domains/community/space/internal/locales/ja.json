@@ -1,0 +1,13 @@
+{
+  "space.invalid_cursor": "ページネーションカーソルが無効です。",
+  "space.invalid_pagination": "ページネーションパラメータが無効です。",
+  "space.invalid_query": "検索キーワードは100文字以内で指定してください。",
+  "space.invalid_sort": "並び順は latest または popular を指定してください。",
+  "space.invalid_tab": "タブフィルターは all、video、moment、または article を指定してください。",
+  "space.invalid_uid": "ユーザーUIDは正の整数で指定してください。",
+  "space.rate_limited": "リクエストが多すぎます。しばらくしてから再試行してください。",
+  "space.service_unavailable": "ユーザースペースサービスは一時的に利用できません。",
+  "space.user_blocked": "ブロック設定のため、このユーザーの作品は閲覧できません。",
+  "space.user_not_found": "対象のユーザーが見つかりません。",
+  "space.youth_restricted": "青少年モードの制限により、現在アクセスできません。"
+}

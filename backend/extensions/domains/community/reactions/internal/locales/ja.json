@@ -1,0 +1,18 @@
+{
+  "reactions.invalid_target_type": "サポートされていないリアクション対象種別です。",
+  "reactions.invalid_target_ref": "リアクション対象の識別子が無効です。",
+  "reactions.invalid_reaction_key": "サポートされていないリアクションキーです。",
+  "reactions.invalid_coin_amount": "コイン枚数が許可範囲外です。",
+  "reactions.invalid_uid": "ユーザーUIDが無効です。",
+  "reactions.invalid_pagination": "ページネーションパラメータが無効です。",
+  "reactions.invalid_input": "リクエストの入力パラメータが無効です。",
+  "reactions.target_not_found": "対象のコンテンツが見つかりません。",
+  "reactions.user_not_found": "ユーザーが見つかりません。",
+  "reactions.cannot_coin_own_work": "ご自身の作品にはコインを贈れません。",
+  "reactions.coin_limit_reached": "この作品へのコイン贈呈上限に達しています。",
+  "reactions.insufficient_coins": "コイン残高が不足しています。",
+  "reactions.blocked": "ブロック設定のため、この操作は実行できません。",
+  "reactions.privacy_restricted": "このユーザーのいいね・コイン履歴は非公開です。",
+  "reactions.rate_limited": "リクエストが多すぎます。しばらくしてから再試行してください。",
+  "reactions.service_unavailable": "リアクションサービスは一時的に利用できません。"
+}

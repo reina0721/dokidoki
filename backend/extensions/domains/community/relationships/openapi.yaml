@@ -2,15 +2,27 @@ paths:
   /api/v1/me/following/{uid}:
     put:
       tags: [relationships]
-      summary: Follow a user (idempotent)
+      summary: Follow a user with optional relation type (idempotent)
       parameters:
         - name: uid
           in: path
           required: true
           schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                relationType:
+                  type: string
+                  enum: [normal, special, whisper]
       responses:
         "200":
           description: Following user
+        "400":
+          $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
         "404":
@@ -30,10 +42,146 @@ paths:
       responses:
         "204":
           description: Unfollowed user
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/following/{uid}/type:
+    patch:
+      tags: [relationships]
+      summary: Switch follow relation type between normal, special, and whisper
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [relationType]
+              properties:
+                relationType:
+                  type: string
+                  enum: [normal, special, whisper]
+      responses:
+        "200":
+          description: Updated follow relation type
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/following/{uid}/alias:
+    put:
+      tags: [relationships]
+      summary: Set or update a private alias for a followed user
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [alias]
+              properties:
+                alias:
+                  type: string
+                  minLength: 1
+                  maxLength: 30
+      responses:
+        "200":
+          description: Saved private alias
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [relationships]
+      summary: Delete a private alias for a followed user (idempotent)
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "204":
+          description: Deleted private alias
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/aliases:
+    get:
+      tags: [relationships]
+      summary: List all private follow aliases owned by the current user
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Paginated alias list
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/friends:
+    get:
+      tags: [relationships]
+      summary: List mutual non-whisper friends of the current user
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Paginated mutual friends list
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/followers/{uid}:
+    delete:
+      tags: [relationships]
+      summary: Remove a non-whisper follower (idempotent; never reveals whisper followers)
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "204":
+          description: Follower removed or not following
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /api/v1/users/{uid}/relationship-stats:
     get:
       tags: [relationships]
-      summary: Get follower and following counts for a user
+      summary: Get public follower and following counts for a user
       parameters:
         - name: uid
           in: path
@@ -44,10 +192,12 @@ paths:
           description: Relationship stats
         "404":
           $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/v1/users/{uid}/following:
     get:
       tags: [relationships]
-      summary: List users followed by target user
+      summary: List users followed by target user (whisper follows visible only to self)
       parameters:
         - name: uid
           in: path
@@ -59,6 +209,12 @@ paths:
         - name: pageSize
           in: query
           schema: { type: integer, minimum: 1, maximum: 100 }
+        - name: relationType
+          in: query
+          schema: { type: string, enum: [normal, special, whisper] }
+        - name: includeWhisper
+          in: query
+          schema: { type: boolean }
       responses:
         "200":
           description: Paginated following list
@@ -66,10 +222,12 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/v1/users/{uid}/followers:
     get:
       tags: [relationships]
-      summary: List followers of target user
+      summary: List public (non-whisper) followers of target user
       parameters:
         - name: uid
           in: path
@@ -87,4 +245,43 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/users/{uid}/mutual-follows:
+    get:
+      tags: [relationships]
+      summary: List accounts followed by viewer who also follow target user
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Mutual follows intersection count and paginated preview cards
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/recommendations/people:
+    get:
+      tags: [relationships]
+      summary: Recommend peers based on 2-hop co-follow social graph overlap
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50 }
+      responses:
+        "200":
+          description: Ranked peer recommendations
+        "422":
           $ref: "#/components/responses/Error"

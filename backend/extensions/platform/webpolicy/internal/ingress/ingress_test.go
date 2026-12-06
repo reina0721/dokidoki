@@ -368,3 +368,72 @@ func TestCursorSweepBypassesUnrefilledBucketAndNeverEvictsLimitedKey(t *testing.
 		t.Fatal("unrefilled rate-limited account must NEVER be evicted or reset")
 	}
 }
+
+type stubDistributedStore struct {
+	mu      sync.Mutex
+	calls   int
+	lastKey string
+	lastLim int
+	lastWin time.Duration
+	allow   bool
+	retry   time.Duration
+	err     error
+}
+
+func (s *stubDistributedStore) Allow(_ context.Context, bucketKey string, limit int, window time.Duration) (bool, time.Duration, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls++
+	s.lastKey = bucketKey
+	s.lastLim = limit
+	s.lastWin = window
+	return s.allow, s.retry, s.err
+}
+
+func TestDistributedStoreDelegationFallbackAndOpenAPIClass(t *testing.T) {
+	wall := &rateClock{at: time.Unix(3000, 0)}
+	cfg, err := Load(t.Context(), section{
+		"ADMISSION_DEFAULT_MODE":   "enforce",
+		"ADMISSION_OPENAPI_POLICY": `{"ratePerSecond":2,"burst":120}`,
+		"ADMISSION_LOGIN_POLICY":   `{"peerRatePerSecond":0.5,"peerBurst":1}`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	dist := &stubDistributedStore{allow: true}
+	p := NewWithOptions(cfg, nil, wall, dist)
+
+	req := httptest.NewRequest("GET", "/api/v1/videos", nil)
+	req.RemoteAddr = "198.51.100.10:4444"
+	ctx := p.Context(req)
+
+	// 1. OpenAPI class delegates to distributed store with 120 / 60s window!
+	rel, ok, retry := admission.BeginWithRetry(ctx, p, admission.OpenAPI, admission.Subject{})
+	rel()
+	if !ok || retry != 0 || dist.calls != 1 || dist.lastLim != 120 || dist.lastWin != 60*time.Second || !strings.Contains(dist.lastKey, "admission:openapi:peer:198.51.100.10") {
+		t.Fatalf("distributed OpenAPI allow mismatch: ok=%t retry=%d calls=%d lim=%d win=%v key=%q", ok, retry, dist.calls, dist.lastLim, dist.lastWin, dist.lastKey)
+	}
+
+	// 2. Distributed store rejection propagates real Retry-After.
+	dist.allow = false
+	dist.retry = 7 * time.Second
+	rel, ok, retry = admission.BeginWithRetry(ctx, p, admission.OpenAPI, admission.Subject{})
+	rel()
+	if ok || retry != 7 {
+		t.Fatalf("distributed deny mismatch: ok=%t retry=%d", ok, retry)
+	}
+
+	// 3. When distributed store returns disabled/transient error, falls back seamlessly to local limiter!
+	dist.err = errors.New("distributed store disabled")
+	rel, ok, retry = admission.BeginWithRetry(ctx, p, admission.Login, admission.Subject{})
+	rel()
+	if !ok || retry != 0 {
+		t.Fatalf("local fallback 1st attempt should pass: ok=%t retry=%d", ok, retry)
+	}
+	rel, ok, retry = admission.BeginWithRetry(ctx, p, admission.Login, admission.Subject{})
+	rel()
+	if ok || retry != 2 {
+		t.Fatalf("local fallback 2nd attempt should enforce local 2s refill: ok=%t retry=%d", ok, retry)
+	}
+}

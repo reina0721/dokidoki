@@ -5,10 +5,18 @@ const colocatedDocRe = /^(?:README\.md|AGENTS\.md|(?:web|console)\/README\.md|ba
 const backendDocRe = /^backend\/docs\/(?:README\.md|(?:architecture|specs|guides|plans|changelog)\/[a-z0-9][a-z0-9-]*\.md|changelog\/(?:adr|upgrades|postmortem)\/[a-z0-9][a-z0-9-]*\.md)$/;
 const agentAssetRe = /^\.agents\/(?:templates\/AGENTS\.md|skills\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(?:SKILL\.md|(?:references|templates)\/[a-z0-9][a-z0-9-]*\.md))$/;
 
+const entryFacadeRe = /^(?:README\.md|(?:backend|web|console)\/README\.md)$/;
 const datedPlanRe = /^backend\/docs\/plans\/\d{4}-\d{2}-\d{2}-[a-z0-9-]+\.md$/;
 const datedAdrRe = /^backend\/docs\/changelog\/adr\/\d{4}-\d{2}-\d{2}-[a-z0-9-]+\.md$/;
 const upgradeDocRe = /^backend\/docs\/changelog\/upgrades\/[a-z0-9][a-z0-9-]*\.md$/;
 const postmortemDocRe = /^backend\/docs\/changelog\/postmortem\/[a-z0-9][a-z0-9-]*\.md$/;
+const featureInventoryRe = /^backend\/docs\/plans\/(?:backend|web|console)-features-(?:implemented|unimplemented)\.md$/;
+
+const legacyScriptRefRe = /\b(?:go\.ps1|run\.ps1|go\.cmd|Taskfile\.ya?ml|powershell(?:\.exe)?)\b/i;
+const metaHeadingRe = /(?:阅读导航|按认知顺序|What\s*&\s*Why|\bSOP\b|三步规程|执行纪律|铁律|硬门槛|外简内熟|外简内深|全景|速览|守卫矩阵|活代码参照|\d+\s*分钟.*启动)/i;
+const numberedEntryHeadingRe = /^[一二三四五六七八九十]+、/;
+const metaOpeningRe = /(?:本(?:指南|手册|文档|规范|页)(?:面向|旨在|是新|按时间顺序记录|汇总)|初次接手(?:后端)?|为彻底杜绝|为杜绝[“"])/;
+const facadePollutionRe = /(?:反堆积|连坐|防白升维|四环守卫|假守卫|手搓|新一代|沉浸式|全方位赋能|赋能)/;
 
 export function loadBudgets(toolDir) {
   const budgetFile = path.join(toolDir, 'budgets.json');
@@ -36,21 +44,30 @@ function parseFrontmatter(text, parseYaml) {
   return parsed;
 }
 
-function extractH2HeadingsFromTokens(tokens) {
+function extractHeadingsFromTokens(tokens) {
   if (!Array.isArray(tokens)) {
     throw new Error('validateGovernance requires options.tokens from markdown-it');
   }
-  const headings = [];
+  const all = [];
+  const h2 = [];
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
-    if (token.type === 'heading_open' && token.tag === 'h2' && token.level === 0) {
+    if (token.type === 'heading_open' && token.level === 0) {
       const inline = tokens[i + 1];
-      if (inline && inline.type === 'inline') {
-        headings.push(inline.content.trim());
-      }
+      const title = inline && inline.type === 'inline' ? inline.content.trim() : '';
+      const line = token.map ? token.map[0] + 1 : 1;
+      all.push({ tag: token.tag, title, line });
+      if (token.tag === 'h2') h2.push(title);
     }
   }
-  return headings;
+  return { all, h2 };
+}
+
+function inlineProseWithoutCode(inlineToken) {
+  if (!inlineToken || !Array.isArray(inlineToken.children)) return '';
+  return inlineToken.children
+    .map(c => (c.type === 'text' ? c.content : c.type === 'softbreak' || c.type === 'hardbreak' ? ' ' : ''))
+    .join('');
 }
 
 export function validateGovernance(root, relPath, rawSource, budgets = {}, options = {}) {
@@ -62,8 +79,7 @@ export function validateGovernance(root, relPath, rawSource, budgets = {}, optio
     fs.existsSync(path.join(root, 'backend/docs')) &&
     !fs.existsSync(path.join(root, 'docs/architecture-upgrade'));
 
-  // 1. Controlled Markdown location check (active whenever modern backend/docs hub owns repository docs,
-  // and always enforced for any path under .agents/).
+  // 1. Controlled Markdown location check.
   if (relPath.startsWith('.agents/') && !agentAssetRe.test(relPath)) {
     issues.push({ from: relPath, line: 1, reason: 'ungoverned-doc-location' });
     return issues;
@@ -88,9 +104,10 @@ export function validateGovernance(root, relPath, rawSource, budgets = {}, optio
       reason: 'doc-budget-exceeded',
       fragment: `${[...text].length}>${budget.maxChars}`,
     });
+    return issues;
   }
 
-  // 3. SKILL.md frontmatter & directory-name parity check.
+  // 3. SKILL.md frontmatter, directory-name parity & legacy script check.
   const skillMatch = /^\.agents\/skills\/([a-z0-9]+(?:-[a-z0-9]+)*)\/SKILL\.md$/.exec(relPath);
   if (skillMatch) {
     const dirName = skillMatch[1];
@@ -102,10 +119,17 @@ export function validateGovernance(root, relPath, rawSource, budgets = {}, optio
     } else if (name !== dirName) {
       issues.push({ from: relPath, line: 2, reason: 'skill-name-mismatch', fragment: name });
     }
+    const lines = text.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      const m = legacyScriptRefRe.exec(lines[i]);
+      if (m) {
+        issues.push({ from: relPath, line: i + 1, reason: 'legacy-script-reference', fragment: m[0] });
+      }
+    }
     return issues;
   }
 
-  const headings = extractH2HeadingsFromTokens(options.tokens);
+  const { all: allHeadings, h2: headings } = extractHeadingsFromTokens(options.tokens);
   const topLines = text.split('\n').slice(0, 8);
 
   // 4. Dated sharded proposal check (backend/docs/plans/YYYY-MM-DD-*.md).
@@ -155,8 +179,8 @@ export function validateGovernance(root, relPath, rawSource, budgets = {}, optio
         issues.push({ from: relPath, line: 1, reason: 'missing-upgrade-section', fragment: req });
       }
     }
-    const tokens = text.trim().split(/\s+/).filter(Boolean).length;
-    if (tokens > 500 || [...text].length > 2500) {
+    const wordTokens = text.trim().split(/\s+/).filter(Boolean).length;
+    if (wordTokens > 500 || [...text].length > 2500) {
       issues.push({ from: relPath, line: 1, reason: 'doc-budget-exceeded' });
     }
   }
@@ -166,6 +190,108 @@ export function validateGovernance(root, relPath, rawSource, budgets = {}, optio
     for (const req of ['执行摘要', '根因与逃逸路径', '永久防护措施']) {
       if (!headings.includes(req)) {
         issues.push({ from: relPath, line: 1, reason: 'missing-postmortem-section', fragment: req });
+      }
+    }
+  }
+
+  // 8. Legacy script references across governed docs and templates (excluding historical retirement ledger).
+  if (relPath !== 'backend/docs/changelog/legacy-retirement-ledger.md') {
+    const lines = text.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      const m = legacyScriptRefRe.exec(lines[i]);
+      if (m) {
+        issues.push({ from: relPath, line: i + 1, reason: 'legacy-script-reference', fragment: m[0] });
+      }
+    }
+  }
+
+  // 9. Human-facing documentation prose, heading & facade craft checks (skip .agents/* and AGENTS.md).
+  const isAgentInternal = relPath === 'AGENTS.md' || relPath.startsWith('.agents/');
+  const isHistoricalDoc = relPath.startsWith('backend/docs/changelog/') || datedPlanRe.test(relPath);
+  if (!isAgentInternal) {
+    // 9a. Brand casing consistency (DokiDoki vs stray all-caps DOKIDOKI in prose outside code spans).
+    for (const tok of options.tokens) {
+      if (tok.type !== 'inline') continue;
+      const prose = inlineProseWithoutCode(tok);
+      if (/\bDOKIDOKI\b/.test(prose)) {
+        issues.push({
+          from: relPath,
+          line: tok.map ? tok.map[0] + 1 : 1,
+          reason: 'brand-case-drift',
+          fragment: 'DOKIDOKI',
+        });
+      }
+      if (!isHistoricalDoc) {
+        const metaMatch = metaOpeningRe.exec(prose);
+        if (metaMatch) {
+          issues.push({
+            from: relPath,
+            line: tok.map ? tok.map[0] + 1 : 1,
+            reason: 'meta-narration-opening',
+            fragment: metaMatch[0],
+          });
+        }
+      }
+    }
+
+    // 9b. Direct noun headings (no meta-commentary, stage directions, or bureaucratic slogans).
+    if (!featureInventoryRe.test(relPath) && !isHistoricalDoc) {
+      for (const h of allHeadings) {
+        const metaH = metaHeadingRe.exec(h.title);
+        if (metaH) {
+          issues.push({
+            from: relPath,
+            line: h.line,
+            reason: 'meta-narration-heading',
+            fragment: metaH[0],
+          });
+        }
+        if (entryFacadeRe.test(relPath) && h.tag === 'h2' && numberedEntryHeadingRe.test(h.title)) {
+          issues.push({
+            from: relPath,
+            line: h.line,
+            reason: 'meta-narration-heading',
+            fragment: h.title,
+          });
+        }
+      }
+    }
+
+    // 9c. Entry README facade structure & anti-jargon-pollution checks.
+    if (enforceModernPlacement && entryFacadeRe.test(relPath)) {
+      const lines = text.split('\n');
+      for (let i = 0; i < lines.length; i++) {
+        if (/\|\s*[—–]\s*\|/.test(lines[i])) {
+          issues.push({
+            from: relPath,
+            line: i + 1,
+            reason: 'facade-structure-incomplete',
+            fragment: 'empty-table-cell',
+          });
+        }
+      }
+      for (const tok of options.tokens) {
+        if (tok.type !== 'inline') continue;
+        const prose = inlineProseWithoutCode(tok);
+        const bad = facadePollutionRe.exec(prose);
+        if (bad) {
+          issues.push({
+            from: relPath,
+            line: tok.map ? tok.map[0] + 1 : 1,
+            reason: 'ai-jargon-pollution',
+            fragment: bad[0],
+          });
+        }
+      }
+      const isFullCheckout = fs.existsSync(path.join(root, 'backend/go.mod'));
+      if (isFullCheckout && relPath === 'README.md' && allHeadings.length > 0) {
+        const fences = options.tokens.filter(t => t.type === 'fence').map(t => t.info.trim().split(/\s+/)[0]);
+        if (!fences.includes('mermaid')) {
+          issues.push({ from: relPath, line: 1, reason: 'facade-structure-incomplete', fragment: 'mermaid' });
+        }
+        if (!fences.includes('sh') && !fences.includes('bash')) {
+          issues.push({ from: relPath, line: 1, reason: 'facade-structure-incomplete', fragment: 'quickstart-sh' });
+        }
       }
     }
   }

@@ -1,0 +1,684 @@
+paths:
+  /api/v1/admin/moderation/sensitive-words:
+    get:
+      operationId: adminListSensitiveWords
+      tags: [community, moderation, admin]
+      summary: List site-wide tiered sensitive word rules with filtering and pagination
+      parameters:
+        - name: tier
+          in: query
+          schema: { type: string, enum: [reject, mask, post_then_review, silent_queue] }
+        - name: category
+          in: query
+          schema: { type: string }
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: enabled
+          in: query
+          schema: { type: boolean }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated sensitive word rules
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: adminCreateSensitiveWord
+      tags: [community, moderation, admin]
+      summary: Add one sensitive word rule (or batch items) and atomically hot-reload contentfilter
+      responses:
+        "201":
+          description: Sensitive word rule created and hot-reloaded
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/moderation/sensitive-words/import:
+    post:
+      operationId: adminImportSensitiveWords
+      tags: [community, moderation, admin]
+      summary: Bulk-upsert tiered sensitive word rules and trigger atomic cross-replica hot-reload
+      responses:
+        "200":
+          description: Sensitive words imported and hot-reloaded
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/moderation/sensitive-words/{wordId}:
+    patch:
+      operationId: adminUpdateSensitiveWord
+      tags: [community, moderation, admin]
+      summary: Update a tiered sensitive word rule and atomically hot-reload contentfilter
+      parameters:
+        - name: wordId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Sensitive word rule updated
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminDeleteSensitiveWord
+      tags: [community, moderation, admin]
+      summary: Delete a sensitive word rule and atomically hot-reload contentfilter
+      parameters:
+        - name: wordId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Sensitive word rule deleted
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/moderation/sensitive-words/test:
+    post:
+      operationId: adminTestSensitiveWords
+      tags: [community, moderation, admin]
+      summary: Live dry-run preview showing matched words, variant normalization, sanitized preview, and effective tier
+      responses:
+        "200":
+          description: Dry-run matching result
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/moderation/cases:
+    get:
+      operationId: adminListModerationCases
+      tags: [community, moderation, admin]
+      summary: List moderation priority dispatch queue filtered by status, targetType, and minimum priority
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [open, in_review, resolved, dismissed] }
+        - name: targetType
+          in: query
+          schema: { type: string }
+        - name: minPriority
+          in: query
+          schema: { type: integer, minimum: 0 }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [priority, latest], default: priority }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated moderation cases
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/moderation/cases/{caseId}:
+    get:
+      operationId: adminGetModerationCaseDetail
+      tags: [community, moderation, admin]
+      summary: Fetch full case detail including frozen snapshot, merged reports, and action history
+      parameters:
+        - name: caseId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Moderation case detail
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/moderation/cases/{caseId}/claim:
+    post:
+      operationId: adminClaimModerationCase
+      tags: [community, moderation, admin]
+      summary: Acquire an atomic exclusive reviewer lease lock on an open or expired-lease moderation case
+      parameters:
+        - name: caseId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Lease lock acquired
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/moderation/cases/{caseId}/release:
+    post:
+      operationId: adminReleaseModerationCase
+      tags: [community, moderation, admin]
+      summary: Release an active reviewer lease lock back to the open queue
+      parameters:
+        - name: caseId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Lease lock released
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/moderation/cases/{caseId}/resolve:
+    post:
+      operationId: adminResolveModerationCase
+      tags: [community, moderation, admin]
+      summary: Adjudicate a moderation case, execute target removal or sanctions, record immutable actions, and notify parties
+      parameters:
+        - name: caseId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Case resolved
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/moderation/cases/batch-resolve:
+    post:
+      operationId: adminBatchResolveModerationCases
+      tags: [community, moderation, admin]
+      summary: Resolve a bounded batch of moderation cases with per-case status reporting
+      responses:
+        "200":
+          description: Batch resolution outcome
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/moderation/qa-samples/draw:
+    post:
+      operationId: adminDrawQASamples
+      tags: [community, moderation, admin]
+      summary: Randomly draw unsampled resolved moderation cases for post-resolution QA audit
+      responses:
+        "201":
+          description: QA samples drawn
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/moderation/qa-samples:
+    get:
+      operationId: adminListQASamples
+      tags: [community, moderation, admin]
+      summary: List moderation QA audit samples with reviewer accuracy metrics
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending, reviewed] }
+        - name: reviewerAccountId
+          in: query
+          schema: { type: string }
+        - name: verdict
+          in: query
+          schema: { type: string, enum: [accurate, overturned] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: QA samples and reviewer accuracy statistics
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/moderation/qa-samples/{sampleId}/review:
+    post:
+      operationId: adminReviewQASample
+      tags: [community, moderation, admin]
+      summary: Submit a QA review verdict (accurate or overturned) and update reviewer accuracy metrics
+      parameters:
+        - name: sampleId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: QA sample reviewed
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/reports:
+    post:
+      operationId: submitUserReport
+      tags: [community, moderation]
+      summary: Submit a full-scenario user report with immutable snapshot freeze, deduplicated case merging, and auto-escalation
+      responses:
+        "201":
+          description: Report recorded
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/reports:
+    get:
+      operationId: listMyReports
+      tags: [community, moderation]
+      summary: Track the current user's submitted reports and case resolution receipts
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [open, in_review, resolved, dismissed] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated reporter submissions with receipts
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/users/{uid}/capability-restrictions:
+    get:
+      operationId: adminListUserCapabilityRestrictions
+      tags: [community, moderation, admin]
+      summary: List active (or historical) single-capability restrictions for a user
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+        - name: includeExpired
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: User capability restrictions
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: adminSetUserCapabilityRestriction
+      tags: [community, moderation, admin]
+      summary: Issue or update a timed or permanent single-capability restriction with optional credit deduction and penalty notice
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: Capability restriction applied
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/users/{uid}/capability-restrictions/{capability}:
+    delete:
+      operationId: adminRevokeUserCapabilityRestriction
+      tags: [community, moderation, admin]
+      summary: Lift an active single-capability restriction for a user
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+        - name: capability
+          in: path
+          required: true
+          schema: { type: string, enum: [danmaku, profile_edit, dm, comment, post, recommend_demote, upload, report] }
+      responses:
+        "204":
+          description: Capability restriction revoked
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/restrictions:
+    get:
+      operationId: listMyCapabilityRestrictions
+      tags: [community, moderation]
+      summary: View active single-capability restrictions and expiry timestamps for the current user
+      responses:
+        "200":
+          description: Active capability restrictions
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/credit-score:
+    get:
+      operationId: getMyCreditScore
+      tags: [community, moderation]
+      summary: Retrieve current community credit score, configured bounds, standing, and clean recovery schedule
+      responses:
+        "200":
+          description: Credit score summary
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/credit-score/ledger:
+    get:
+      operationId: listMyCreditScoreLedger
+      tags: [community, moderation]
+      summary: List immutable community credit score ledger entries for the current user
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated credit score ledger entries
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/users/{uid}/credit-score/adjust:
+    post:
+      operationId: adminAdjustUserCreditScore
+      tags: [community, moderation, admin]
+      summary: Adjust a user's community credit score within configured bounds and append an immutable ledger entry
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: Credit score adjusted
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/penalties:
+    get:
+      operationId: listMyPenalties
+      tags: [community, moderation]
+      summary: List formal penalty notices including violation clause, credit delta, and appeal deadline
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated penalty notices
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/appeals:
+    post:
+      operationId: submitModerationAppeal
+      tags: [community, moderation]
+      summary: Submit an evidence-backed appeal against an active penalty notice before its appeal deadline
+      responses:
+        "201":
+          description: Appeal submitted
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    get:
+      operationId: listMyModerationAppeals
+      tags: [community, moderation]
+      summary: List the current user's submitted moderation appeals and resolution outcomes
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated user appeals
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/appeals:
+    get:
+      operationId: adminListModerationAppeals
+      tags: [community, moderation, admin]
+      summary: List moderation appeals for administrative review
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending, approved, rejected] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated admin appeals queue
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/appeals/{appealId}/resolve:
+    post:
+      operationId: adminResolveModerationAppeal
+      tags: [community, moderation, admin]
+      summary: Approve or reject an appeal; approval restores credit score, lifts capability restriction, and restores target content
+      parameters:
+        - name: appealId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Appeal resolved
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/governance/transparency/{month}:
+    get:
+      operationId: getMonthlyGovernanceTransparency
+      tags: [community, moderation]
+      summary: Public non-PII monthly governance transparency report for YYYY-MM
+      parameters:
+        - name: month
+          in: path
+          required: true
+          schema: { type: string, pattern: "^20[0-9]{2}-(0[1-9]|1[0-2])$" }
+      responses:
+        "200":
+          description: Aggregated public governance report
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/jury/apply:
+    post:
+      operationId: applyDisciplineJury
+      tags: [community, moderation, jury]
+      summary: Apply to join the crowdsourced Discipline Jury (requires high credit score and zero active penalties)
+      responses:
+        "201":
+          description: Jury membership activated
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/jury/status:
+    get:
+      operationId: getMyJuryStatus
+      tags: [community, moderation, jury]
+      summary: Inspect current Discipline Jury membership, eligibility, and consensus alignment stats
+      responses:
+        "200":
+          description: Discipline Jury status summary
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/jury/cases:
+    post:
+      operationId: adminCreateJuryCase
+      tags: [community, moderation, jury, admin]
+      summary: Escalate a disputed comment or danmaku case to the Discipline Jury with author identity scrubbing
+      responses:
+        "201":
+          description: Anonymized jury case created
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/jury/cases/next:
+    get:
+      operationId: getNextJuryCase
+      tags: [community, moderation, jury]
+      summary: Dispatch a randomized scrubbed anonymous jury case to an eligible juror excluding self-authored and voted cases
+      responses:
+        "200":
+          description: Scrubbed anonymous jury case or null when queue is empty
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/jury/cases/{juryCaseId}/vote:
+    post:
+      operationId: voteJuryCase
+      tags: [community, moderation, jury]
+      summary: Cast one juror verdict vote and trigger automatic quorum supermajority settlement
+      parameters:
+        - name: juryCaseId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201":
+          description: Vote recorded
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/community-notes:
+    post:
+      operationId: createCommunityNote
+      tags: [community, moderation, community-notes]
+      summary: Author a contextual Community Note with validated citation URLs
+      responses:
+        "201":
+          description: Community Note created in needs_more_ratings status
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/community-notes/{targetType}/{targetRef}:
+    get:
+      operationId: listCommunityNotes
+      tags: [community, moderation, community-notes]
+      summary: Retrieve published helpful Community Notes for a target (and optionally pending notes for authenticated raters)
+      parameters:
+        - name: targetType
+          in: path
+          required: true
+          schema: { type: string }
+        - name: targetRef
+          in: path
+          required: true
+          schema: { type: string }
+        - name: includePending
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Matching Community Notes
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/community-notes/{noteId}/rate:
+    post:
+      operationId: rateCommunityNote
+      tags: [community, moderation, community-notes]
+      summary: Rate a Community Note and recompute Cross-Perspective Bridging Consensus status
+      parameters:
+        - name: noteId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201":
+          description: Rating recorded and bridging consensus updated
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"

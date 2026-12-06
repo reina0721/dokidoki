@@ -11,8 +11,8 @@
 
 外部产品拥有自己的扩展树、命令与 `extensions/assemble`。独立试验在临时模块中复制归档业务代码、从同一版本 `assemble.Template()` 取得本地装配器，以公共 kernel/contracts 和固定的生成器构建。复制本目录两个叶的 `bindings.go` 和 `extension.json` 到对应原版叶后，继续沿用格式 1 的 profile 和其余老叶。完整生成、严格检查、冷编译和进程消费可从仓库根运行。[装配器模板](../../../../extensions/assemble/template.go) · [独立消费者](../../archive_consumer_test.go)
 
-```powershell
-.\backend\tools\go.ps1 -C tests/arch test -count=1 -run '^TestExternalArchiveConsumption$/^external-named-readers$' .
+```sh
+./tools/go -C tests/arch test -count=1 -run '^TestExternalArchiveConsumption$/^external-named-readers$' .
 ```
 
 纯 v1 对照冻结了原归档清单、注册符号、实参及结果顺序和所生成目录的摘要。新工具同时读 v1/v2；未知格式或缺失具名字段会给出诊断。仍运行 v1 工具的部署可把 `DOKIDOKI_V1_EXTCATALOG` 指向归档中的绝对路径，额外验证旧工具拒绝 v2 后仍能还原原版选集与生成结果。兼容窗口的最后外部读者由部署方登记。当前没有预设删除版本；最后消费者采用具名声明、归档回切也完成退役后再撤除 v1 读者。[旧读者与实物回切](../../archive_reader_test.go)

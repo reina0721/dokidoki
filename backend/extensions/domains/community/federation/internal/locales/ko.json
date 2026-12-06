@@ -1,0 +1,21 @@
+{
+  "federation.actor_not_opted_in": "연합 활동을 게시하기 전에 계정에서 연합 기능을 활성화하세요.",
+  "federation.atproto_disabled": "AT Protocol 식별자 확인 기능이 현재 비활성화되어 있습니다.",
+  "federation.cfg_allowed_domains": "연합을 허용할 원격 인스턴스 도메인 목록(쉼표 구분, 비워 두면 차단 도메인 외 모두 허용).",
+  "federation.cfg_atproto_enabled": "AT Protocol DID 및 핸들 확인 엔드포인트 활성화 여부.",
+  "federation.cfg_blocked_domains": "연합이 차단된 원격 인스턴스 도메인 목록(쉼표 구분).",
+  "federation.cfg_enabled": "선택적 ActivityPub 및 페디버스 브리지 활성화 여부(기본값 비활성화).",
+  "federation.cfg_instance_domain": "ActivityPub 액터 URI와 WebFinger에 사용되는 기본 공개 인스턴스 도메인.",
+  "federation.cfg_max_inbox_body_bytes": "인바운드 ActivityPub Inbox 요청 본문의 최대 바이트 크기.",
+  "federation.cfg_require_http_signature": "모든 인바운드 ActivityPub Inbox 요청에 RSA-SHA256 HTTP 서명을 필수로 요구합니다.",
+  "federation.disabled": "이 인스턴스에서는 연합 기능이 비활성화되어 있습니다.",
+  "federation.domain_blocked": "원격 인스턴스 도메인이 연합 정책에 의해 차단되었습니다.",
+  "federation.handle_taken": "해당 연합 핸들은 이미 다른 계정에서 사용 중입니다.",
+  "federation.invalid_input": "연합 요청 형식 또는 매개변수가 올바르지 않습니다.",
+  "federation.invalid_signature": "인바운드 ActivityPub HTTP 서명 검증에 실패했습니다.",
+  "federation.not_found": "요청한 연합 액터 또는 도메인 정책을 찾을 수 없습니다.",
+  "federation.payload_too_large": "인바운드 ActivityPub 요청 본문이 허용 크기를 초과했습니다.",
+  "federation.rate_limited": "연합 요청이 너무 많습니다. 잠시 후 다시 시도하세요.",
+  "federation.unavailable": "연합 서비스를 일시적으로 사용할 수 없습니다.",
+  "federation.unsupported_activity": "지원되지 않는 ActivityPub 활동 유형입니다."
+}

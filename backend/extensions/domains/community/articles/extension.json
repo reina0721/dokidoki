@@ -341,6 +341,27 @@
           "to": "in.Hooks"
         }
       ]
+    },
+    {
+      "id": "domains.articles.feed-source",
+      "register": "RegisterFeedSource",
+      "requires": [
+        {
+          "name": "articles.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "feed.sources",
+          "major": 1,
+          "ids": [
+            "article"
+          ],
+          "to": "in.Sources"
+        }
+      ]
     }
   ]
 }

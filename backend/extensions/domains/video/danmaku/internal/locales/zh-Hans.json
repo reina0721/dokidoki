@@ -1,11 +1,22 @@
 {
-  "danmaku.invalid_ref": "视频标识不合法。",
-  "danmaku.invalid_input": "弹幕参数不合法。",
-  "danmaku.invalid_range": "弹幕时间区间或数量限制不合法。",
-  "danmaku.video_not_found": "未找到该视频。",
   "danmaku.blocked": "无法在此视频发送弹幕。",
+  "danmaku.content_rejected": "弹幕内容未通过敏感词或安全策略检测。",
+  "danmaku.forbidden": "无权执行此弹幕操作。",
+  "danmaku.invalid_batch": "批量弹幕操作需要合法的操作类型及 1 至 100 条弹幕标识。",
+  "danmaku.invalid_date": "历史快照日期格式不合法，应为 YYYY-MM-DD。",
+  "danmaku.invalid_input": "弹幕参数不合法。",
+  "danmaku.invalid_mask": "弹幕防挡蒙版数据不合法或包含不安全的 SVG 内容。",
+  "danmaku.invalid_pagination": "分页参数不合法。",
+  "danmaku.invalid_part": "视频分 P 标识不合法。",
+  "danmaku.invalid_range": "弹幕时间区间或数量限制不合法。",
+  "danmaku.invalid_ref": "视频标识不合法。",
+  "danmaku.invalid_script": "高级定位脚本弹幕参数不合法。",
+  "danmaku.jobs_unavailable": "后台蒙版生成队列暂不可用。",
+  "danmaku.mask_job_exists": "该视频分 P 的蒙版生成任务已在队列中。",
   "danmaku.not_found": "未找到该弹幕。",
-  "danmaku.forbidden": "无权删除此弹幕。",
+  "danmaku.pool_forbidden": "无权向该弹幕池发送弹幕。",
+  "danmaku.quota_exceeded": "已达到该弹幕池的数量配额上限。",
   "danmaku.rate_limited": "弹幕操作过于频繁，请稍后再试。",
-  "danmaku.service_unavailable": "弹幕服务暂不可用。"
+  "danmaku.service_unavailable": "弹幕服务暂不可用。",
+  "danmaku.video_not_found": "未找到该视频。"
 }

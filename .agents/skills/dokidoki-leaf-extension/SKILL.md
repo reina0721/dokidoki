@@ -33,15 +33,15 @@ description: Use when adding or modifying a domain or integration extension leaf
 - **日常编码阶段（叶内自治闭环）**：
   - 不必反复提交 `extensions/catalog/*/profile.json`、`catalog_gen.go` 或全局路由底账的变更，避免与其他并行分支在全局汇聚文件上提早冲突；
   - 直接使用秒级单叶快反验证：
-    ```powershell
-    .\tools\go.ps1 -Fast test -count=1 ./extensions/domains/<group>/<leaf>/...
-    .\tools\go.ps1 --task arch-static
+    ```sh
+    ./tools/go --fast test -count=1 ./extensions/domains/<group>/<leaf>/...
+    make arch-static
     ```
 - **合流收口阶段（单点接入选集）**：
   - 在变基到最新目标基线后，将新增单元加入对应 `extensions/catalog/<profile>/profile.json`，一次性执行绑定生成与核验：
-    ```powershell
-    .\tools\go.ps1 run ./tools/extcatalog generate -profile serverfull
-    .\tools\go.ps1 run ./tools/extcatalog check -profile serverfull
-    .\tools\go.ps1 run ./tools/extcatalog openapi -profile serverfull
+    ```sh
+    ./tools/go run ./tools/extcatalog generate -profile serverfull
+    ./tools/go run ./tools/extcatalog check -profile serverfull
+    ./tools/go run ./tools/extcatalog openapi -profile serverfull
     ```
   - 随后按 [dokidoki-scoped-gates](../dokidoki-scoped-gates/SKILL.md) 跑 `gate-auto` 与 `surface-check`。

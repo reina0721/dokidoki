@@ -5,7 +5,7 @@ description: Use when reviewing pull requests, auditing Go microkernel units or 
 
 # DokiDoki 微内核生命周期与架构防御审查工作流
 
-对标 `deepseek-harness` 的 `dsh-code-review`、`cordis-styling-nitpicking` 与 `dsh-error-handling`。审查前先运行 `.\tools\go.ps1 -Fast run ./tools/testgate -tier=auto -plan-only -git-base <verified-base-ref>` 明确变更波及面，先读所属模块契约再审阅 diff，绝不凭印象审查。
+对标 `deepseek-harness` 的 `dsh-code-review`、`cordis-styling-nitpicking` 与 `dsh-error-handling`。审查前先运行 `./tools/go --fast run ./tools/testgate -tier=auto -plan-only -git-base <verified-base-ref>` 明确变更波及面，先读所属模块契约再审阅 diff，绝不凭印象审查。
 
 ## 1. 微内核与扩展生命周期三大 P0 阻塞项
 

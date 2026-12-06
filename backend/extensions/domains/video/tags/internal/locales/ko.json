@@ -1,0 +1,10 @@
+{
+  "tags.invalid_input": "태그 매개변수가 올바르지 않습니다.",
+  "tags.invalid_locale": "태그 언어 코드는 유효한 BCP-47 언어 태그여야 합니다.",
+  "tags.invalid_id": "태그 ID는 양의 정수여야 합니다.",
+  "tags.invalid_pagination": "페이지네이션 매개변수가 올바르지 않습니다.",
+  "tags.duplicate_name": "동일한 기본 이름의 태그가 이미 존재합니다.",
+  "tags.not_found": "태그를 찾을 수 없습니다.",
+  "tags.rate_limited": "태그 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+  "tags.service_unavailable": "태그 서비스를 일시적으로 사용할 수 없습니다."
+}

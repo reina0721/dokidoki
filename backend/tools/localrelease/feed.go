@@ -68,7 +68,7 @@ func loadSigningKeys(raw string) ([]ed25519.PrivateKey, error) {
 
 func commandRole(cmd string) string {
 	switch cmd {
-	case "server", "video-index-worker", "media-worker":
+	case "server", "video-index-worker", "media-worker", "realtime-gateway", "async-worker":
 		return "daemon"
 	case "system-updater":
 		return "supervisor"

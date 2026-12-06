@@ -1,0 +1,20 @@
+{
+  "notifications.cfg_async_buffer_size": "非關鍵社交通知有界記憶體緩衝區的容量上限。",
+  "notifications.cfg_digest_max_items": "單封離線電子郵件摘要中最多包含的未讀通知條數。",
+  "notifications.cfg_fanout_chunk_size": "非同步訂閱扇出任務每批處理的訂閱者數量。",
+  "notifications.cfg_fold_recent_actors": "摺疊後的互動通知最多保留的最近互動用戶數量。",
+  "notifications.cfg_fold_window_seconds": "按讚、投幣、收藏與轉發通知的滾動摺疊時間視窗（秒）。",
+  "notifications.fanout": "非同步訂閱扇出通知分發任務。",
+  "notifications.invalid_category": "不支援的通知分類，請使用 reply、mention、interaction、follow、subscription 或 system。",
+  "notifications.invalid_cursor": "分頁游標格式無效或已過期。",
+  "notifications.invalid_input": "請求包含無效或超出範圍的欄位。",
+  "notifications.invalid_pagination": "分頁參數無效。",
+  "notifications.invalid_platform": "不支援的行動端推播平台，請使用 ios 或 android。",
+  "notifications.invalid_subscription": "推播訂閱位址或加密金鑰無效。",
+  "notifications.invalid_timezone": "時區必須是有效的 IANA 時區識別碼。",
+  "notifications.not_found": "找不到該通知。",
+  "notifications.rate_limited": "請求過於頻繁，請稍後再試。",
+  "notifications.service_unavailable": "通知服務暫時無法使用。",
+  "notifications.subscription_not_found": "找不到對應的推播訂閱或裝置權杖。",
+  "notifications.system_inapp_required": "關鍵系統通知的站內送達不可關閉。"
+}

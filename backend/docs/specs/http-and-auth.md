@@ -1,33 +1,33 @@
 # 现代 HTTP 协议与认证权限规范
 
-[← 文档中心](../README.md) · [下一篇：去中心化全量 i18n 与表达规范 →](i18n-and-expression.md)
+[← 文档首页](../README.md) · [下一篇：多语言与表达 →](i18n-and-expression.md)
 
-本规范是新 `web`、新 `console` 及外部客户端接入后端的权威 HTTP 协议事实源，核心设计原则为 **“外简内深 · 规则统一而资产分散 · 零全局堆积物”**：所有客户端面对单一标准化的 JSON 信封与状态码，而路由、DTO、业务错误码与 OpenAPI 片段完全自治收口于各业务叶内部。
+所有客户端共享统一的 `/api/v1` JSON 响应信封与状态码，各业务扩展叶在自身目录内独立维护路由、DTO、错误码与 `openapi.yaml` 片段。
 
 ---
 
 ## 一、公共协议层与单叶自治职责切分
 
-| 协议维度 | 公共层统一基础设施（[`contracts/transport`](../../contracts/transport/envelope.go) + [`platform/webpolicy`](../../extensions/platform/webpolicy/extension.go)） | 各业务扩展叶自持资产（`domains/<group>/<leaf>/`） |
+| 协议维度 | 公共层基础设施（[`contracts/transport`](../../contracts/transport/envelope.go) + [`platform/webpolicy`](../../extensions/platform/webpolicy/extension.go)） | 各业务扩展叶自持资产（`domains/<group>/<leaf>/`） |
 |---|---|---|
 | **信封模型** | 泛型成功信封 `Envelope[T]`、错误信封 `ErrorEnvelope`、分页元数据 `PageMeta` | 具体业务请求与响应 DTO 结构体、字段校验约束 |
-| **语义错误码** | `<namespace>.<reason>` 语法及 4 个平台保留前缀（`http.*`、`admission.*`、`auth.*`、`validation.*`） | **全部业务错误码常量**（严格限定本叶唯一前缀 `<leaf>.*`，零全局错误码表） |
+| **语义错误码** | `<namespace>.<reason>` 语法及 4 个平台保留前缀（`http.*`、`admission.*`、`auth.*`、`validation.*`） | **全部业务错误码常量**（限定本叶唯一前缀 `<leaf>.*`，无全局错误码表） |
 | **编解码与写出** | `Responder` 统一写出器（严格反序列化、状态码注入、`Content-Language`、`Vary`、`requestId`） | 领域结果枚举到 `(HTTP Status, Code, Params)` 的无状态投影 |
 | **机器契约** | [`openapi-base.yaml`](../../contracts/transport/openapi-base.yaml) 基座 Schema 与 `extcatalog` 按选集拼装校验 | 每个 HTTP 业务叶自持 `openapi.yaml` 片段 |
 
 ---
 
-## 二、路由命名、版本化与 HTTP 动词铁律
+## 二、路由命名、版本化与 HTTP 方法
 
 1. **统一版本与控制台分区**：
-   - 所有业务 API 挂载于 `/api/v1/...`；管理端接口统一收口于 `/api/v1/admin/...`（便于边缘网关独立施加网络访问策略与高敏审计）。
-   - 基础设施健康与就绪探针保持云原生标准路径 `GET /healthz` 与 `GET /readyz`。
-2. **HTTP 方法幂等与副作用铁律**：
-   - `GET` / `HEAD`：**100% 纯只读、零写副作用**（严禁在 `GET` 中登出、签发直传会话或修改观看历史）。
+   - 所有业务 API 挂载于 `/api/v1/...`；管理端接口收口于 `/api/v1/admin/...`（便于边缘网关独立施加网络访问策略与高敏审计）。
+   - 基础设施健康与就绪探针使用标准路径 `GET /healthz` 与 `GET /readyz`。
+2. **HTTP 方法幂等与副作用约定**：
+   - `GET` / `HEAD`：纯只读，无写副作用（不在 `GET` 中登出、签发直传会话或修改观看历史）。
    - `POST`：创建非幂等资源或触发具名状态转移（如 `POST /api/v1/auth/logout`、`POST /api/v1/videos/{videoRef}/views`、`POST /api/v1/avatars/upload-sessions`）。
    - `PUT`：幂等全量替换或幂等状态设定（如 `PUT /api/v1/me/following/{uid}`、`PUT /api/v1/videos/{videoRef}/vote`）。
-   - `PATCH`：局部补丁更新（使用三态可选包装区分“未传保持原值”与“显式置空”，严禁未传字段覆盖旧值）。
-   - `DELETE`：删除资源或解除关系；**严禁读取请求 Body**，目标标识一律通过路径参数传递。
+   - `PATCH`：局部补丁更新（使用三态可选包装区分“未传保持原值”与“显式置空”，未传字段不覆盖旧值）。
+   - `DELETE`：删除资源或解除关系；不读取请求消息体，目标标识通过路径参数传递。
 3. **命名与跨域约定**：
    - 路径使用小写连字符复数名词（`kebab-case`，如 `/api/v1/me/feed-groups`），JSON 属性统一使用 `camelCase`，开启 `DisallowUnknownFields()` 拒绝未知拼写错误字段。
    - CORS 预检完整支持 `GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS`；**任何 401/403/500 错误分支均完整保留已注入的 CORS 响应头**，确保前端能正常解析结构化错误体。
@@ -121,7 +121,8 @@
 
 ### 1. 单 Cookie 会话、Bearer 双通道与阶梯账号状态拦截
 - **浏览器单 Cookie（`dokidoki_session`）**：登录或注册成功后仅下发 **1 枚不透明高熵令牌 Cookie**（`HttpOnly; Secure; SameSite=Lax; Path=/`），服务端在 `accounts` 的 `user_sessions` 集合中仅持久化令牌 SHA-256 摘要，支持多设备并存、设备列表查询与单设备吊销、登录轮换、单设备登出及改密/找回密码吊销全设备会话，**绝不在响应 JSON Body 中回传会话令牌**。
-- **Bearer 通道与 `RequireBearerOnly` 直查主库**：[`platform/sessionguard`](../../extensions/platform/sessionguard/extension.go) 同时支持 `Authorization: Bearer <token>`（非 Cookie 请求天然免除浏览器 CSRF 检查）；针对管理端密钥读取（`GET /api/v1/admin/secrets/{resource}`）等极高敏接口启用 `RequireBearerOnly()`，显式拒收任何携带 Cookie 的浏览器请求（返回 `401 auth.bearer_required`），并强制通过绕缓存直查主库端口（`accounts.direct-session@1` 与 `rbac.direct-path@1`）完成实时会话与权限核验。
+- **Bearer 通道、个人访问令牌（PAT）与 `RequireBearerOnly` 直查主库**：[`platform/sessionguard`](../../extensions/platform/sessionguard/extension.go) 同时支持 `Authorization: Bearer <token>` 与 `dk_pat_` 前缀个人访问令牌（经 `sessionguard.pat-resolver@1` 校验细粒度 `ScopeList` 并自动施加 `admission.OpenAPI` 独立限流，超限返回 `429 auth.openapi_rate_limited`）；针对管理端密钥读取（`GET /api/v1/admin/secrets/{resource}`）与审计检索/导出（`/api/v1/admin/audit-logs*`）等极高敏接口启用 `RequireBearerOnly()`，显式拒收任何 Cookie 与 PAT，强制通过绕缓存直查主库端口完成实时会话与权限核验。
+- **可选扩展守卫与全站安全响应头**：`sessionguard` 另提供 `sessionguard.capability-guard@1`（单项能力限制）、`sessionguard.captcha-guard@1`（自适应人机验证 `X-Captcha-Token`）与 `sessionguard.level-guard@1`（社区等级门槛）三个 `0..1` 可选槽；`platform/webpolicy` 全局注入安全响应头层（`Strict-Transport-Security`、`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、`Permissions-Policy`）并支持经 `site/runtimeconfig` 控制台热覆盖。
 - **阶梯禁言与封禁策略（`RequireActiveSession`）**：
   - **禁言（`muted`）**：允许正常登录、浏览、登出、查看会话与修改密码；全部 UGC 与互动写边界通过 `RequireActiveSession()` 统一拦截并返回 `403`。
   - **封禁（`banned`）**：管理端执行封禁时立即吊销该账号全部设备会话并清理缓存，拒绝新登录；可选会话接口携带已失效/封禁令牌时安全降级为游客只读浏览。

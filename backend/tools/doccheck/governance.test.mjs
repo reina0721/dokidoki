@@ -136,4 +136,49 @@ test('governance validates controlled locations, SKILL.md frontmatter, ADR/Plan 
     checkGov(root, 'README.md', 'a'.repeat(101), { 'README.md': { maxChars: 100 } }).map(i => i.reason),
     ['doc-budget-exceeded']
   );
+
+  // 7. Direct technical writing, brand case, legacy scripts, and facade structure positive & negative controls.
+  fs.writeFileSync(path.join(root, 'backend/go.mod'), 'module example.test/backend\n');
+  assert.deepEqual(
+    checkGov(root, 'backend/docs/guides/dev-guide.md', '# 开发指南\n\n本指南面向后端日常研发，说明如何构建。\n\n## 一、后端工程师阅读导航（按认知顺序）\n\n运行 `.\\tools\\go.ps1` 启动 DOKIDOKI 服务。\n').map(i => i.reason),
+    ['legacy-script-reference', 'meta-narration-opening', 'brand-case-drift', 'meta-narration-heading']
+  );
+
+  assert.deepEqual(
+    checkGov(root, 'README.md', '# DokiDoki\n\n新一代沉浸式社区，包含反堆积守卫。\n\n## 一、简介\n\n| A | B |\n|---|---|\n| x | — |\n').map(i => i.reason),
+    [
+      'meta-narration-heading',
+      'facade-structure-incomplete',
+      'ai-jargon-pollution',
+      'facade-structure-incomplete',
+      'facade-structure-incomplete',
+    ]
+  );
+
+  const cleanRootReadme = [
+    '# DokiDoki',
+    '',
+    '支持自适应流媒体、弹幕互动与实时房间的视频社区系统。',
+    '',
+    '## 功能',
+    '',
+    '| 模块 | 说明 |',
+    '|---|---|',
+    '| 视频 | 自适应转码与弹幕 |',
+    '',
+    '## 架构',
+    '',
+    '```mermaid',
+    'flowchart LR',
+    '  A["Web"] --> B["Server"]',
+    '```',
+    '',
+    '## 快速开始',
+    '',
+    '```sh',
+    'cd backend && make run',
+    '```',
+    '',
+  ].join('\n');
+  assert.deepEqual(checkGov(root, 'README.md', cleanRootReadme), []);
 });

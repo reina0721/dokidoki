@@ -63,6 +63,13 @@
           "to": "in.Resolver"
         },
         {
+          "name": "videos.author-feed",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.AuthorFeed"
+        },
+        {
           "name": "blocking.content-policy",
           "range": "1.0",
           "optional": true,
@@ -124,6 +131,48 @@
           "optional": true,
           "fallback": "local",
           "to": "in.Clock"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "jobs.enqueuer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Enqueuer"
+        },
+        {
+          "name": "realtime.publish",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Realtime"
+        },
+        {
+          "name": "contentfilter.checker",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Filter"
+        },
+        {
+          "name": "rbac.path",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Permissions"
+        },
+        {
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Accounts"
         }
       ],
       "contributes": [
@@ -133,10 +182,64 @@
           "ids": [
             "GET /api/v1/videos/{videoRef}/danmaku",
             "POST /api/v1/videos/{videoRef}/danmaku",
+            "GET /api/v1/videos/{videoRef}/parts/{partId}/danmaku",
+            "POST /api/v1/videos/{videoRef}/parts/{partId}/danmaku",
             "DELETE /api/v1/danmaku/{danmakuId}",
-            "DELETE /api/v1/admin/danmaku/{danmakuId}"
+            "DELETE /api/v1/admin/danmaku/{danmakuId}",
+            "POST /api/v1/admin/danmaku/migrate-parts",
+            "PUT /api/v1/danmaku/{danmakuId}/upvote",
+            "DELETE /api/v1/danmaku/{danmakuId}/upvote",
+            "PUT /api/v1/videos/{videoRef}/parts/{partId}/danmaku-masks",
+            "GET /api/v1/videos/{videoRef}/parts/{partId}/danmaku-masks",
+            "POST /api/v1/videos/{videoRef}/parts/{partId}/danmaku-masks/generate",
+            "GET /api/v1/videos/{videoRef}/danmaku/history/dates",
+            "GET /api/v1/videos/{videoRef}/danmaku/history",
+            "GET /api/v1/studio/danmaku",
+            "POST /api/v1/studio/danmaku/batch-action"
           ],
           "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.danmaku.worker",
+      "register": "RegisterWorker",
+      "requires": [
+        {
+          "name": "danmaku.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "jobs.handlers",
+          "major": 1,
+          "ids": [
+            "danmaku.generate-mask"
+          ],
+          "to": "in.Handlers"
+        }
+      ]
+    },
+    {
+      "id": "domains.danmaku.schema",
+      "register": "RegisterSchema",
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "danmaku"
+          ],
+          "to": "in.Schemas"
         }
       ]
     }

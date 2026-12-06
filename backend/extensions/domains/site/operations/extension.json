@@ -1,0 +1,351 @@
+{
+  "format": 2,
+  "id": "domains.operations",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.operations.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "operations"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.operations.schema",
+      "register": "RegisterSchema",
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "operations"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.operations.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "growth.coins",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Coins"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "provides": [
+        {
+          "name": "operations.store",
+          "version": "1.0.0",
+          "from": "out.Store"
+        }
+      ]
+    },
+    {
+      "id": "domains.operations.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "operations.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "hotcache.factory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.HotCache"
+        },
+        {
+          "name": "space.work-lookup",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Works"
+        },
+        {
+          "name": "storage.write-readiness",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.WriteReadiness"
+        },
+        {
+          "name": "storage.objects",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Objects"
+        },
+        {
+          "name": "search.index",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.SearchIndex"
+        },
+        {
+          "name": "jobs.enqueuer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Jobs"
+        },
+        {
+          "name": "realtime.broker",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Realtime"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "GET /api/v1/site/placements",
+            "GET /api/v1/admin/site/placements",
+            "POST /api/v1/admin/site/placements",
+            "PATCH /api/v1/admin/site/placements/{placementId}",
+            "DELETE /api/v1/admin/site/placements/{placementId}",
+            "GET /api/v1/contests",
+            "GET /api/v1/contests/{contestId}",
+            "GET /api/v1/contests/{contestId}/entries",
+            "POST /api/v1/contests/{contestId}/entries",
+            "POST /api/v1/admin/contests",
+            "PATCH /api/v1/admin/contests/{contestId}",
+            "POST /api/v1/admin/contests/{contestId}/sync-entries",
+            "POST /api/v1/admin/contests/{contestId}/entries/{entryId}/score",
+            "POST /api/v1/admin/contests/{contestId}/settle",
+            "GET /api/v1/admin/contests/{contestId}/rewards",
+            "GET /api/v1/site/announcements",
+            "GET /api/v1/site/announcements/{docId}",
+            "GET /api/v1/site/changelogs",
+            "GET /api/v1/site/help-docs",
+            "GET /api/v1/site/help-docs/{slug}",
+            "GET /api/v1/admin/site/docs",
+            "POST /api/v1/admin/site/docs",
+            "PATCH /api/v1/admin/site/docs/{docId}",
+            "DELETE /api/v1/admin/site/docs/{docId}",
+            "POST /api/v1/me/support-tickets",
+            "GET /api/v1/me/support-tickets",
+            "GET /api/v1/me/support-tickets/{ticketId}",
+            "POST /api/v1/me/support-tickets/{ticketId}/messages",
+            "GET /api/v1/admin/support-tickets",
+            "GET /api/v1/admin/support-tickets/{ticketId}",
+            "PATCH /api/v1/admin/support-tickets/{ticketId}",
+            "POST /api/v1/admin/support-tickets/{ticketId}/messages",
+            "GET /api/v1/status",
+            "GET /api/v1/status/incidents",
+            "POST /api/v1/admin/status/incidents",
+            "POST /api/v1/admin/status/incidents/{incidentId}/updates",
+            "PATCH /api/v1/admin/status/incidents/{incidentId}",
+            "POST /api/v1/admin/status/sample"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.operations.worker",
+      "register": "RegisterWorker",
+      "requires": [
+        {
+          "name": "operations.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "storage.write-readiness",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.WriteReadiness"
+        },
+        {
+          "name": "storage.objects",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Objects"
+        },
+        {
+          "name": "search.index",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.SearchIndex"
+        },
+        {
+          "name": "jobs.enqueuer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Jobs"
+        },
+        {
+          "name": "realtime.broker",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Realtime"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "jobs.handlers",
+          "major": 1,
+          "ids": [
+            "operations.health-sample"
+          ],
+          "to": "in.Handlers"
+        },
+        {
+          "slot": "jobs.schedules",
+          "major": 1,
+          "ids": [
+            "operations.health-sample-schedule"
+          ],
+          "to": "in.Schedules"
+        }
+      ]
+    },
+    {
+      "id": "domains.operations.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "operations.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "operations"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.operations.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "name": "operations.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "operations"
+          ],
+          "to": "in.Hooks"
+        }
+      ]
+    }
+  ]
+}

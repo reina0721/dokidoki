@@ -1,0 +1,350 @@
+{
+  "format": 2,
+  "id": "domains.moderation",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.moderation.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "moderation"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.moderation.schema",
+      "register": "RegisterSchema",
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "moderation"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.moderation.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
+        },
+        {
+          "name": "hotcache.factory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.HotCache"
+        }
+      ],
+      "provides": [
+        {
+          "name": "moderation.store",
+          "version": "1.0.0",
+          "from": "out.Store"
+        },
+        {
+          "name": "moderation.demotion",
+          "version": "1.0.0",
+          "from": "out.Demotion"
+        }
+      ]
+    },
+    {
+      "id": "domains.moderation.capability-guard",
+      "register": "RegisterCapabilityGuard",
+      "requires": [
+        {
+          "name": "moderation.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "sessionguard.capability-guard",
+          "major": 1,
+          "ids": [
+            "capability-guard"
+          ],
+          "to": "in.Guards"
+        }
+      ]
+    },
+    {
+      "id": "domains.moderation.engine",
+      "register": "BindEngine",
+      "unitSink": "in.Units",
+      "accepts": [
+        {
+          "slot": "moderation.targets",
+          "major": 1,
+          "factory": "NewTargets",
+          "method": "AddModerationTarget",
+          "identity": "TargetType",
+          "afterContributors": true,
+          "to": "in.Targets"
+        }
+      ],
+      "requires": [
+        {
+          "name": "moderation.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "contentfilter.reloader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Reloader"
+        },
+        {
+          "name": "contentfilter.checker",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Checker"
+        },
+        {
+          "name": "realtime.broker",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Broker"
+        },
+        {
+          "name": "notifications.inbox",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Notifications"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
+        },
+        {
+          "name": "telemetry.logger",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Logger"
+        }
+      ],
+      "provides": [
+        {
+          "name": "moderation.engine",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.moderation.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "moderation.engine",
+          "range": "1.0",
+          "to": "in.Engine"
+        },
+        {
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "GET /api/v1/admin/moderation/sensitive-words",
+            "POST /api/v1/admin/moderation/sensitive-words",
+            "POST /api/v1/admin/moderation/sensitive-words/import",
+            "PATCH /api/v1/admin/moderation/sensitive-words/{wordId}",
+            "DELETE /api/v1/admin/moderation/sensitive-words/{wordId}",
+            "POST /api/v1/admin/moderation/sensitive-words/test",
+            "GET /api/v1/admin/moderation/cases",
+            "GET /api/v1/admin/moderation/cases/{caseId}",
+            "POST /api/v1/admin/moderation/cases/{caseId}/claim",
+            "POST /api/v1/admin/moderation/cases/{caseId}/release",
+            "POST /api/v1/admin/moderation/cases/{caseId}/resolve",
+            "POST /api/v1/admin/moderation/cases/batch-resolve",
+            "POST /api/v1/admin/moderation/qa-samples/draw",
+            "GET /api/v1/admin/moderation/qa-samples",
+            "POST /api/v1/admin/moderation/qa-samples/{sampleId}/review",
+            "POST /api/v1/reports",
+            "GET /api/v1/me/reports",
+            "GET /api/v1/admin/users/{uid}/capability-restrictions",
+            "PUT /api/v1/admin/users/{uid}/capability-restrictions",
+            "DELETE /api/v1/admin/users/{uid}/capability-restrictions/{capability}",
+            "GET /api/v1/me/restrictions",
+            "GET /api/v1/me/credit-score",
+            "GET /api/v1/me/credit-score/ledger",
+            "POST /api/v1/admin/users/{uid}/credit-score/adjust",
+            "GET /api/v1/me/penalties",
+            "POST /api/v1/me/appeals",
+            "GET /api/v1/me/appeals",
+            "GET /api/v1/admin/appeals",
+            "POST /api/v1/admin/appeals/{appealId}/resolve",
+            "GET /api/v1/governance/transparency/{month}",
+            "POST /api/v1/jury/apply",
+            "GET /api/v1/me/jury/status",
+            "POST /api/v1/admin/jury/cases",
+            "GET /api/v1/jury/cases/next",
+            "POST /api/v1/jury/cases/{juryCaseId}/vote",
+            "POST /api/v1/community-notes",
+            "GET /api/v1/community-notes/{targetType}/{targetRef}",
+            "POST /api/v1/community-notes/{noteId}/rate"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.moderation.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "moderation.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "moderation"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.moderation.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "name": "moderation.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "moderation"
+          ],
+          "to": "in.Hooks"
+        }
+      ]
+    }
+  ]
+}

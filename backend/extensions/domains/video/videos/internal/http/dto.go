@@ -67,6 +67,8 @@ type CreateVideoRequest struct {
 	Description        string            `json:"description"`
 	Cover              string            `json:"cover"`
 	Category           string            `json:"category"`
+	Partition          string            `json:"partition,omitempty"`
+	SubPartition       string            `json:"subPartition,omitempty"`
 	Copyright          string            `json:"copyright"`
 	OriginalAuthor     string            `json:"originalAuthor"`
 	OriginalLink       string            `json:"originalLink"`
@@ -88,6 +90,8 @@ type UpdateVideoRequest struct {
 	Description       transport.Optional[string]           `json:"description"`
 	Cover             transport.Optional[string]           `json:"cover"`
 	Category          transport.Optional[string]           `json:"category"`
+	Partition         transport.Optional[string]           `json:"partition"`
+	SubPartition      transport.Optional[string]           `json:"subPartition"`
 	Copyright         transport.Optional[string]           `json:"copyright"`
 	OriginalAuthor    transport.Optional[string]           `json:"originalAuthor"`
 	OriginalLink      transport.Optional[string]           `json:"originalLink"`
@@ -205,6 +209,8 @@ type VideoData struct {
 	Description        string             `json:"description,omitempty"`
 	Cover              string             `json:"cover,omitempty"`
 	Category           string             `json:"category,omitempty"`
+	Partition          string             `json:"partition,omitempty"`
+	SubPartition       string             `json:"subPartition,omitempty"`
 	Copyright          string             `json:"copyright,omitempty"`
 	OriginalAuthor     string             `json:"originalAuthor,omitempty"`
 	OriginalLink       string             `json:"originalLink,omitempty"`
@@ -300,6 +306,10 @@ func toVideoData(v api.Video, author *ProfileCard) VideoData {
 			})
 		}
 	}
+	partition := v.Partition
+	if partition == "" {
+		partition = v.Category
+	}
 	return VideoData{
 		VideoUUID:          v.VideoUUID,
 		VideoID:            v.VideoID,
@@ -323,6 +333,8 @@ func toVideoData(v api.Video, author *ProfileCard) VideoData {
 		Description:        v.Description,
 		Cover:              v.Cover,
 		Category:           v.Category,
+		Partition:          partition,
+		SubPartition:       v.SubPartition,
 		Copyright:          v.Copyright,
 		OriginalAuthor:     v.OriginalAuthor,
 		OriginalLink:       v.OriginalLink,

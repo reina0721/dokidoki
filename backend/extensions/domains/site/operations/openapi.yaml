@@ -1,0 +1,775 @@
+paths:
+  /api/v1/site/placements:
+    get:
+      operationId: listPublicSitePlacements
+      tags: [site, operations, placements]
+      summary: List currently active homepage banners, partition featured placements, and site-wide popups with strong ETag/304 and hotcache
+      parameters:
+        - name: kind
+          in: query
+          schema: { type: string, enum: [banner, partition_featured, popup_notice] }
+        - name: partitionId
+          in: query
+          schema: { type: string }
+        - name: locale
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Active site placements matching the current schedule window
+        "304":
+          description: Not modified (strong ETag matched)
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/admin/site/placements:
+    get:
+      operationId: adminListSitePlacements
+      tags: [site, operations, placements, admin]
+      summary: List all site placement configurations with administrative filters
+      parameters:
+        - name: kind
+          in: query
+          schema: { type: string, enum: [banner, partition_featured, popup_notice] }
+        - name: partitionId
+          in: query
+          schema: { type: string }
+        - name: locale
+          in: query
+          schema: { type: string }
+        - name: enabled
+          in: query
+          schema: { type: boolean }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated placement configurations
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: adminCreateSitePlacement
+      tags: [site, operations, placements, admin]
+      summary: Create a homepage banner, partition featured slot, or site-wide popup notice (audited)
+      responses:
+        "201":
+          description: Placement created and public cache purged
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/admin/site/placements/{placementId}:
+    patch:
+      operationId: adminUpdateSitePlacement
+      tags: [site, operations, placements, admin]
+      summary: Update an existing site placement configuration (audited)
+      parameters:
+        - name: placementId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Placement updated and public cache purged
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminDeleteSitePlacement
+      tags: [site, operations, placements, admin]
+      summary: Delete a site placement configuration (audited)
+      parameters:
+        - name: placementId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Placement deleted and public cache purged
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/contests:
+    get:
+      operationId: listContests
+      tags: [site, operations, contests]
+      summary: List themed submission contests and incentive campaigns
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [draft, open, judging, settled, archived] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated contests list
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/contests/{contestId}:
+    get:
+      operationId: getContest
+      tags: [site, operations, contests]
+      summary: Get themed contest details and top leaderboard summary
+      parameters:
+        - name: contestId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Contest detail and leaderboard summary
+        "404":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/contests/{contestId}/entries:
+    get:
+      operationId: listContestEntries
+      tags: [site, operations, contests]
+      summary: List ranked contest entries ordered by weighted composite final score
+      parameters:
+        - name: contestId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated ranked contest entries
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: submitContestEntry
+      tags: [site, operations, contests]
+      summary: Submit an eligible user work to an open submission contest
+      parameters:
+        - name: contestId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201":
+          description: Contest entry enrolled
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/admin/contests:
+    post:
+      operationId: adminCreateContest
+      tags: [site, operations, contests, admin]
+      summary: Create a themed submission contest with reward tiers and judge/popularity weights (audited)
+      responses:
+        "201":
+          description: Contest created
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/admin/contests/{contestId}:
+    patch:
+      operationId: adminUpdateContest
+      tags: [site, operations, contests, admin]
+      summary: Update contest metadata, schedule, status, weights, or reward tiers (audited)
+      parameters:
+        - name: contestId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Contest updated
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/admin/contests/{contestId}/sync-entries:
+    post:
+      operationId: adminSyncContestEntries
+      tags: [site, operations, contests, admin]
+      summary: Batch-enroll or tag-match auto-enroll candidate works into a contest (audited)
+      parameters:
+        - name: contestId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Batch sync summary and enrolled/updated entries
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/admin/contests/{contestId}/entries/{entryId}/score:
+    post:
+      operationId: adminScoreContestEntry
+      tags: [site, operations, contests, admin]
+      summary: Record judge score for a contest entry and recompute weighted final score (audited)
+      parameters:
+        - name: contestId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: entryId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Entry judge score and recomputed weighted final score
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/admin/contests/{contestId}/settle:
+    post:
+      operationId: adminSettleContest
+      tags: [site, operations, contests, admin]
+      summary: Deterministically rank entries, write idempotent reward ledger rows, and credit optional growth coins (audited)
+      parameters:
+        - name: contestId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Contest settlement summary and reward ledger entries
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/admin/contests/{contestId}/rewards:
+    get:
+      operationId: adminListContestRewards
+      tags: [site, operations, contests, admin]
+      summary: List immutable contest reward ledger records for a contest
+      parameters:
+        - name: contestId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Contest reward ledger entries
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/site/announcements:
+    get:
+      operationId: listSiteAnnouncements
+      tags: [site, operations, editorial]
+      summary: List published official site announcements with strong ETag/304 and hotcache
+      parameters:
+        - name: category
+          in: query
+          schema: { type: string }
+        - name: locale
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated published announcements
+        "304":
+          description: Not modified (strong ETag matched)
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/site/announcements/{docId}:
+    get:
+      operationId: getSiteAnnouncement
+      tags: [site, operations, editorial]
+      summary: Fetch one published official site announcement with strong ETag/304
+      parameters:
+        - name: docId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Published official announcement
+        "304":
+          description: Not modified (strong ETag matched)
+        "404":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/site/changelogs:
+    get:
+      operationId: listSiteChangelogs
+      tags: [site, operations, editorial]
+      summary: List published user-facing product changelogs with strong ETag/304 and hotcache
+      parameters:
+        - name: locale
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated published changelogs
+        "304":
+          description: Not modified (strong ETag matched)
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/site/help-docs:
+    get:
+      operationId: listSiteHelpDocs
+      tags: [site, operations, editorial]
+      summary: List and search published help center articles with strong ETag/304 and hotcache
+      parameters:
+        - name: category
+          in: query
+          schema: { type: string }
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: locale
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated published help docs
+        "304":
+          description: Not modified (strong ETag matched)
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/site/help-docs/{slug}:
+    get:
+      operationId: getSiteHelpDocBySlug
+      tags: [site, operations, editorial]
+      summary: Fetch one published help center article by slug with locale fallback and strong ETag/304
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+        - name: locale
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Published help center document
+        "304":
+          description: Not modified (strong ETag matched)
+        "404":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/admin/site/docs:
+    get:
+      operationId: adminListEditorialDocs
+      tags: [site, operations, editorial, admin]
+      summary: List all official announcements, changelogs, and help center docs including drafts
+      parameters:
+        - name: docType
+          in: query
+          schema: { type: string, enum: [announcement, changelog, help_doc] }
+        - name: published
+          in: query
+          schema: { type: boolean }
+        - name: category
+          in: query
+          schema: { type: string }
+        - name: locale
+          in: query
+          schema: { type: string }
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated editorial docs
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: adminCreateEditorialDoc
+      tags: [site, operations, editorial, admin]
+      summary: Create an announcement, changelog entry, or help center document (audited)
+      responses:
+        "201":
+          description: Editorial document created and cache purged
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/admin/site/docs/{docId}:
+    patch:
+      operationId: adminUpdateEditorialDoc
+      tags: [site, operations, editorial, admin]
+      summary: Update an editorial document (audited)
+      parameters:
+        - name: docId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Editorial document updated and cache purged
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminDeleteEditorialDoc
+      tags: [site, operations, editorial, admin]
+      summary: Delete an editorial document (audited)
+      parameters:
+        - name: docId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Editorial document deleted and cache purged
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/me/support-tickets:
+    post:
+      operationId: createMySupportTicket
+      tags: [site, operations, support]
+      summary: Open a new user feedback or support ticket subject to daily per-user quota
+      responses:
+        "201":
+          description: Support ticket created with initial message
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+    get:
+      operationId: listMySupportTickets
+      tags: [site, operations, support]
+      summary: List paginated support tickets opened by the authenticated user
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [open, in_progress, waiting_user, resolved, closed] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated user support tickets
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/me/support-tickets/{ticketId}:
+    get:
+      operationId: getMySupportTicket
+      tags: [site, operations, support]
+      summary: Get support ticket details and visible conversation messages for the ticket owner (internal staff notes redacted)
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Support ticket and user-visible messages
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/me/support-tickets/{ticketId}/messages:
+    post:
+      operationId: replyMySupportTicket
+      tags: [site, operations, support]
+      summary: Post a follow-up user reply to an owned support ticket (reopens ticket if waiting_user)
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201":
+          description: Follow-up reply added and updated ticket state returned
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/admin/support-tickets:
+    get:
+      operationId: adminListSupportTickets
+      tags: [site, operations, support, admin]
+      summary: List support tickets across all users with status, category, priority, and assignee filters
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [open, in_progress, waiting_user, resolved, closed] }
+        - name: category
+          in: query
+          schema: { type: string, enum: [bug, account, content, billing, suggestion, other] }
+        - name: priority
+          in: query
+          schema: { type: string, enum: [low, normal, high, urgent] }
+        - name: assignee
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated support ticket queue
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/admin/support-tickets/{ticketId}:
+    get:
+      operationId: adminGetSupportTicket
+      tags: [site, operations, support, admin]
+      summary: Get full support ticket conversation including internal staff notes
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Support ticket with all messages including internal notes
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: adminUpdateSupportTicket
+      tags: [site, operations, support, admin]
+      summary: Assign or update status and priority of a support ticket (audited)
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Support ticket updated
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/admin/support-tickets/{ticketId}/messages:
+    post:
+      operationId: adminReplySupportTicket
+      tags: [site, operations, support, admin]
+      summary: Post a staff reply or private internal note on a support ticket (audited)
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201":
+          description: Staff message or internal note recorded
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/status:
+    get:
+      operationId: getPublicSiteStatus
+      tags: [site, operations, status]
+      summary: Get external status page summary with overall health, 24h per-component uptime, recent probe samples, and active incidents (ETag/304)
+      responses:
+        "200":
+          description: Current site status page summary
+        "304":
+          description: Not modified (strong ETag matched)
+
+  /api/v1/status/incidents:
+    get:
+      operationId: listPublicStatusIncidents
+      tags: [site, operations, status]
+      summary: List public status page incident history with strong ETag/304
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [investigating, identified, monitoring, resolved] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated status incidents
+        "304":
+          description: Not modified (strong ETag matched)
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/admin/status/incidents:
+    post:
+      operationId: adminCreateStatusIncident
+      tags: [site, operations, status, admin]
+      summary: Publish a new status page incident or maintenance notice (audited)
+      responses:
+        "201":
+          description: Incident published and status cache purged
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/admin/status/incidents/{incidentId}/updates:
+    post:
+      operationId: adminAddStatusIncidentUpdate
+      tags: [site, operations, status, admin]
+      summary: Append a timeline update and transition status on an existing incident (audited)
+      parameters:
+        - name: incidentId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201":
+          description: Incident update appended and status cache purged
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/admin/status/incidents/{incidentId}:
+    patch:
+      operationId: adminUpdateStatusIncident
+      tags: [site, operations, status, admin]
+      summary: Edit metadata, severity, affected components, or status of an incident (audited)
+      parameters:
+        - name: incidentId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Incident updated and status cache purged
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/admin/status/sample:
+    post:
+      operationId: adminTriggerHealthSample
+      tags: [site, operations, status, admin]
+      summary: Trigger an immediate synchronous subsystem health probe across all monitored components (audited)
+      responses:
+        "201":
+          description: Fresh subsystem health samples recorded and status cache purged
+        "403":
+          $ref: "#/components/responses/Error"

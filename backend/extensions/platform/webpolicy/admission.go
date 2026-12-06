@@ -19,9 +19,10 @@ func LoadAdmission(ctx context.Context, s config.Section) (AdmissionSettings, er
 }
 
 type AdmissionInputs struct {
-	Settings AdmissionSettings
-	Observer telemetry.Observer
-	Clock    clock.Source
+	Settings    AdmissionSettings
+	Observer    telemetry.Observer
+	Clock       clock.Source
+	Distributed admission.DistributedStore
 }
 
 type AdmissionOutputs struct {
@@ -31,7 +32,7 @@ type AdmissionOutputs struct {
 }
 
 func BindAdmissionClock(in AdmissionInputs) (result AdmissionOutputs, err error) {
-	p := ingress.NewWithClock(in.Settings, in.Observer, in.Clock)
+	p := ingress.NewWithOptions(in.Settings, in.Observer, in.Clock, in.Distributed)
 	return AdmissionOutputs{
 		Policy:        p,
 		RequestSource: p,

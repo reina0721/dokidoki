@@ -234,3 +234,57 @@ func RegisterCleanup(in CleanupInputs) error {
 		AnonymizeAccount: in.Store.AnonymizeAccount,
 	})
 }
+
+type FeedSourceInputs struct {
+	AuthorFeed api.MomentAuthorFeed
+	Sources    content.FeedSink
+}
+
+// RegisterFeedSource contributes feed.sources@1 (Kind: "moment") reusing moments.author-feed@1.
+func RegisterFeedSource(in FeedSourceInputs) error {
+	return in.Sources.AddFeedSource(content.FeedSource{
+		Kind: "moment",
+		ListFeed: func(ctx context.Context, q content.FeedQuery) ([]content.FeedItem, bool, error) {
+			if in.AuthorFeed == nil || len(q.AuthorAccountIDs) == 0 {
+				return []content.FeedItem{}, false, nil
+			}
+			var beforeTime int64
+			var beforeID string
+			if q.HasCursor {
+				beforeTime = q.BeforeCreatedAt
+				beforeID = q.BeforeID
+			}
+			limit := q.Limit
+			if limit <= 0 {
+				limit = 20
+			}
+			rows, hasMore, err := in.AuthorFeed.CursorByAuthors(ctx, q.ViewerAccountID, q.AuthorAccountIDs, beforeTime, beforeID, limit)
+			if err != nil {
+				return nil, false, err
+			}
+			out := make([]content.FeedItem, 0, len(rows))
+			for _, m := range rows {
+				out = append(out, content.FeedItem{
+					Kind:            "moment",
+					ID:              m.MomentID,
+					Title:           m.Title,
+					Summary:         summarySnippet(m.Body, 200),
+					CoverURL:        m.CoverURL,
+					AuthorAccountID: m.AuthorAccountID,
+					AuthorUID:       m.AuthorUID,
+					CreatedAt:       m.CreatedAt,
+					Extra: map[string]any{
+						"momentId":     m.MomentID,
+						"momentKind":   m.Kind,
+						"body":         m.Body,
+						"mediaCount":   m.MediaCount,
+						"visibility":   m.Visibility,
+						"repostCount":  m.RepostCount,
+						"commentCount": m.CommentCount,
+					},
+				})
+			}
+			return out, hasMore, nil
+		},
+	})
+}

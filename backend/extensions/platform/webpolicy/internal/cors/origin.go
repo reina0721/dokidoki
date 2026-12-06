@@ -11,6 +11,10 @@ import (
 type Settings struct {
 	Environment, RootDomain string
 	AllowedOrigins          []string
+	SecurityHSTSHeader      string
+	SecurityFrameOptions    string
+	SecurityReferrerPolicy  string
+	SecurityPermissions     string
 }
 
 func Load(ctx context.Context, s config.Section) (Settings, error) {
@@ -34,6 +38,22 @@ func Load(ctx context.Context, s config.Section) (Settings, error) {
 			return Settings{}, &config.FieldError{Field: "CORS_ALLOWED_ORIGINS"}
 		}
 		result.AllowedOrigins = append(result.AllowedOrigins, strings.ToLower(item))
+	}
+	for _, field := range []struct {
+		key string
+		dst *string
+	}{
+		{"SECURITY_HSTS_HEADER", &result.SecurityHSTSHeader},
+		{"SECURITY_FRAME_OPTIONS", &result.SecurityFrameOptions},
+		{"SECURITY_REFERRER_POLICY", &result.SecurityReferrerPolicy},
+		{"SECURITY_PERMISSIONS_POLICY", &result.SecurityPermissions},
+	} {
+		val, _ := s.Lookup(field.key)
+		val = strings.TrimSpace(val)
+		if strings.ContainsAny(val, "\r\n") {
+			return Settings{}, &config.FieldError{Field: field.key}
+		}
+		*field.dst = val
 	}
 	return result, nil
 }

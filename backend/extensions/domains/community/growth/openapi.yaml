@@ -1,0 +1,567 @@
+paths:
+  /api/v1/me/growth:
+    get:
+      operationId: getMyGrowth
+      tags: [community, growth]
+      summary: Get current user EXP, LV0-LV6 level, membership status, streaks, and daily EXP caps
+      responses:
+        "200":
+          description: Current user growth account summary
+        "401":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/me/growth/exp-ledger:
+    get:
+      operationId: listMyExpLedger
+      tags: [community, growth]
+      summary: List paginated immutable EXP ledger entries for the authenticated user
+      parameters:
+        - name: action
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated EXP ledger
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/users/{uid}/level:
+    get:
+      operationId: getUserLevel
+      tags: [community, growth]
+      summary: Get public LV0-LV6 level badge, unlocked partitions, and equipped fan medal for a user
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+      responses:
+        "200":
+          description: Public user level badge
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/admin/users/{uid}/exp/adjust:
+    post:
+      operationId: adminAdjustUserExp
+      tags: [community, growth, admin]
+      summary: Administratively adjust a user's EXP and recompute LV0-LV6 level (audited)
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+      responses:
+        "200":
+          description: EXP adjustment committed
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/quizzes/sessions:
+    post:
+      operationId: createQuizSession
+      tags: [community, growth, quiz]
+      summary: Assemble a random time-limited membership or partition quiz session
+      responses:
+        "201":
+          description: Quiz session created with randomized questions
+        "401":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/quizzes/sessions/{sessionId}/submit:
+    post:
+      operationId: submitQuizSession
+      tags: [community, growth, quiz]
+      summary: Submit answers for an active quiz session (single-use CAS, promotes membership or unlocks partition)
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Quiz graded and promotion/unlock applied if passed
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/me/quizzes/history:
+    get:
+      operationId: listMyQuizHistory
+      tags: [community, growth, quiz]
+      summary: List paginated past quiz attempts for the authenticated user
+      parameters:
+        - name: category
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated quiz attempt history
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/admin/quizzes/questions:
+    get:
+      operationId: adminListQuizQuestions
+      tags: [community, growth, quiz, admin]
+      summary: List quiz bank questions with answers for administrators
+      parameters:
+        - name: category
+          in: query
+          schema: { type: string }
+        - name: active
+          in: query
+          schema: { type: boolean }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated quiz bank questions
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: adminCreateQuizQuestion
+      tags: [community, growth, quiz, admin]
+      summary: Create a new quiz question in the quiz bank (audited)
+      responses:
+        "201":
+          description: Quiz question created
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/admin/quizzes/questions/{questionId}:
+    patch:
+      operationId: adminUpdateQuizQuestion
+      tags: [community, growth, quiz, admin]
+      summary: Update an existing quiz bank question (audited)
+      parameters:
+        - name: questionId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Quiz question updated
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminDeleteQuizQuestion
+      tags: [community, growth, quiz, admin]
+      summary: Delete a quiz bank question (audited)
+      parameters:
+        - name: questionId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Quiz question deleted
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/me/check-in:
+    post:
+      operationId: dailyCheckIn
+      tags: [community, growth, checkin]
+      summary: Perform idempotent daily check-in, update streak, and grant EXP and coin rewards
+      responses:
+        "200":
+          description: Check-in recorded or idempotently returned
+        "401":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/me/check-in/retroactive:
+    post:
+      operationId: retroactiveCheckIn
+      tags: [community, growth, checkin]
+      summary: Consume a retroactive check-in card or configured virtual coins to fill a missed day within the lookback window
+      responses:
+        "200":
+          description: Retroactive check-in applied and streak repaired
+        "401":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/me/check-in/calendar:
+    get:
+      operationId: getMyCheckinCalendar
+      tags: [community, growth, checkin]
+      summary: Retrieve monthly check-in calendar and streak summary
+      parameters:
+        - name: month
+          in: query
+          schema: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$" }
+      responses:
+        "200":
+          description: Monthly check-in calendar
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/me/tasks:
+    get:
+      operationId: listMyTasks
+      tags: [community, growth, tasks]
+      summary: List active novice and daily tasks merged with user progress and claim status
+      parameters:
+        - name: kind
+          in: query
+          schema: { type: string, enum: [novice, daily] }
+      responses:
+        "200":
+          description: Task center list
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/me/tasks/{taskId}/claim:
+    post:
+      operationId: claimMyTaskReward
+      tags: [community, growth, tasks]
+      summary: Atomically claim EXP and coin rewards for a completed novice or daily task
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Task reward settled
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/me/tasks/progress:
+    post:
+      operationId: recordMyTaskProgress
+      tags: [community, growth, tasks]
+      summary: Record step progress toward matching active novice or daily tasks
+      responses:
+        "200":
+          description: Updated task progress records
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/admin/tasks:
+    get:
+      operationId: adminListTasks
+      tags: [community, growth, tasks, admin]
+      summary: List all configured novice and daily task definitions
+      parameters:
+        - name: kind
+          in: query
+          schema: { type: string, enum: [novice, daily] }
+      responses:
+        "200":
+          description: Task definitions
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: adminCreateTask
+      tags: [community, growth, tasks, admin]
+      summary: Create a novice or daily task definition (audited)
+      responses:
+        "201":
+          description: Task definition created
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/admin/tasks/{taskId}:
+    patch:
+      operationId: adminUpdateTask
+      tags: [community, growth, tasks, admin]
+      summary: Update a task definition (audited)
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Task definition updated
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminDeleteTask
+      tags: [community, growth, tasks, admin]
+      summary: Delete a task definition (audited)
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Task definition deleted
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/me/coins/ledger:
+    get:
+      operationId: listMyCoinLedger
+      tags: [community, growth, coins]
+      summary: Get unified virtual coin balance and paginated double-entry coin journal
+      parameters:
+        - name: reason
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Unified coin wallet and double-entry journal
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/me/coins/spend:
+    post:
+      operationId: spendMyCoins
+      tags: [community, growth, coins]
+      summary: Atomically debit virtual coins for rename, bounty, or retroactive_card with idempotency protection
+      responses:
+        "200":
+          description: Virtual coin spend settled
+        "401":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/me/fanclub:
+    post:
+      operationId: createMyFanclub
+      tags: [community, growth, fanclub]
+      summary: Activate the authenticated creator's exclusive fanclub and medal name
+      responses:
+        "201":
+          description: Creator fanclub created
+        "401":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: updateMyFanclub
+      tags: [community, growth, fanclub]
+      summary: Update the authenticated creator's fanclub medal name, description, or active status
+      responses:
+        "200":
+          description: Creator fanclub updated
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/users/{uid}/fanclub:
+    get:
+      operationId: getUserFanclub
+      tags: [community, growth, fanclub]
+      summary: Fetch a creator's public fanclub info and the viewer's membership state
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+      responses:
+        "200":
+          description: Creator fanclub details
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/fanclubs/{creatorUid}/join:
+    post:
+      operationId: joinCreatorFanclub
+      tags: [community, growth, fanclub]
+      summary: Join a creator's active fanclub
+      parameters:
+        - name: creatorUid
+          in: path
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+      responses:
+        "200":
+          description: Fanclub membership active
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: leaveCreatorFanclub
+      tags: [community, growth, fanclub]
+      summary: Leave a creator's fanclub
+      parameters:
+        - name: creatorUid
+          in: path
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+      responses:
+        "204":
+          description: Fanclub membership removed
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/fanclubs/{creatorUid}/intimacy:
+    post:
+      operationId: recordFanclubIntimacy
+      tags: [community, growth, fanclub]
+      summary: Record daily capped interaction intimacy and compute fan medal level progression
+      parameters:
+        - name: creatorUid
+          in: path
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+      responses:
+        "200":
+          description: Intimacy recorded
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/me/fanclubs:
+    get:
+      operationId: listMyFanclubs
+      tags: [community, growth, fanclub]
+      summary: List all fanclubs joined by the authenticated user with live intimacy decay applied
+      responses:
+        "200":
+          description: Joined fanclub memberships
+        "401":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/me/fanclubs/{creatorUid}/equip:
+    put:
+      operationId: equipMyFanMedal
+      tags: [community, growth, fanclub]
+      summary: Equip a joined creator's fan medal as the active site-wide medal
+      parameters:
+        - name: creatorUid
+          in: path
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+      responses:
+        "200":
+          description: Fan medal equipped
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/me/annual-reports/{year}:
+    get:
+      operationId: getMyAnnualReport
+      tags: [community, growth, annual]
+      summary: Retrieve or compute on-demand the authenticated user's immutable annual community footprint snapshot
+      parameters:
+        - name: year
+          in: path
+          required: true
+          schema: { type: integer, minimum: 2020, maximum: 2100 }
+      responses:
+        "200":
+          description: Personal annual community footprint snapshot
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+
+  /api/v1/admin/annual-reports/{year}/generate:
+    post:
+      operationId: adminGenerateAnnualReports
+      tags: [community, growth, annual, admin]
+      summary: Enqueue a heavy background batch job to aggregate annual community footprint snapshots (audited)
+      parameters:
+        - name: year
+          in: path
+          required: true
+          schema: { type: integer, minimum: 2020, maximum: 2100 }
+      responses:
+        "200":
+          description: Heavy annual report generation job queued
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"

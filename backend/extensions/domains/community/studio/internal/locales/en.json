@@ -1,0 +1,22 @@
+{
+  "studio.cfg_batch_max_items": "Maximum number of works allowed in a single batch manuscript update request.",
+  "studio.cfg_default_experiment_sample_size": "Default target viewer sample size for A/B cover CTR split experiments.",
+  "studio.cfg_export_download_ttl_minutes": "Expiration duration in minutes for signed business report export download URLs.",
+  "studio.cfg_fingerprint_max_hamming": "Maximum perceptual image hash Hamming distance treated as a copyright collision alert.",
+  "studio.cfg_max_blocked_words": "Maximum number of creator-specific blocked words allowed per account.",
+  "studio.cfg_max_draft_versions": "Maximum number of immutable auto-save version snapshots retained per cloud draft.",
+  "studio.cfg_max_interaction_batch_items": "Maximum number of interaction inbox items allowed per batch moderation request.",
+  "studio.conflict": "The requested studio operation conflicts with the current resource state.",
+  "studio.forbidden": "You do not have permission to perform this studio operation.",
+  "studio.invalid_fingerprint": "Invalid perceptual fingerprint hash or audio energy signature.",
+  "studio.invalid_input": "Invalid studio request parameters.",
+  "studio.invalid_pagination": "Invalid pagination parameters.",
+  "studio.invalid_range": "Invalid analytics date range; expected 7d, 30d, or 90d.",
+  "studio.invalid_state": "The resource cannot transition from its current state.",
+  "studio.limit_exceeded": "The request exceeds the configured creator studio limit.",
+  "studio.not_found": "The requested studio resource was not found.",
+  "studio.rate_limited": "Too many creator studio requests; please retry shortly.",
+  "studio.service_unavailable": "Creator studio service is temporarily unavailable.",
+  "studio.upload_unavailable": "Direct upload service for studio assets is currently unavailable.",
+  "studio.video_service_unavailable": "Video management service is currently unavailable."
+}

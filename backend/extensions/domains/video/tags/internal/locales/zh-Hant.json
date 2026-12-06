@@ -1,0 +1,10 @@
+{
+  "tags.invalid_input": "標籤參數不合法。",
+  "tags.invalid_locale": "標籤語言代碼必須為有效的 BCP-47 語言標籤。",
+  "tags.invalid_id": "標籤編號必須為正整數。",
+  "tags.invalid_pagination": "分頁參數不合法。",
+  "tags.duplicate_name": "已存在相同主名稱的標籤。",
+  "tags.not_found": "找不到該標籤。",
+  "tags.rate_limited": "標籤操作過於頻繁，請稍後再試。",
+  "tags.service_unavailable": "標籤服務暫時無法使用。"
+}

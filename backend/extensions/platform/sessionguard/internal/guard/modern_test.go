@@ -205,3 +205,165 @@ func TestMutedAndBannedRestrictionsAndBearerOnlyDirectBypass(t *testing.T) {
 		t.Fatalf("RequireBearerOnly direct bypass failed: code=%d cachedDelta=%d direct=%d directPerm=%d", w5.Code, cachedCalls-beforeCached, directCalls, directPermCalls)
 	}
 }
+
+func TestUnregisteredGuardsPassThrough(t *testing.T) {
+	resolver := access.SessionResolver(func(_ context.Context, tok string) (access.Principal, bool, error) {
+		if tok == "sess-tok" {
+			return access.Principal{AccountID: "acct-1", UID: 1}, true, nil
+		}
+		return access.Principal{}, false, nil
+	})
+	auth := NewModernAuthWithOptions(Options{Resolver: resolver})
+
+	p := access.Principal{AccountID: "acct-1", UID: 1, AuthMethod: access.AuthBearer}
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/test", nil)
+	w := httptest.NewRecorder()
+	if !auth.RequireScope(w, req, p, "videos:write") {
+		t.Fatal("Bearer session must pass RequireScope")
+	}
+	if !auth.RequireCapability(w, req, p, "danmaku") {
+		t.Fatal("nil CapabilityGuard must pass through")
+	}
+	if !auth.RequireCaptcha(w, req, "register", "192.0.2.1", "acct-1") {
+		t.Fatal("nil CaptchaGuard must pass through")
+	}
+	if !auth.RequireLevel(w, req, p, "comment.post") {
+		t.Fatal("nil LevelGuard must pass through")
+	}
+
+	// PAT prefix without registered PATResolver falls through to SessionResolver (401).
+	reqPAT := httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
+	reqPAT.Header.Set("Authorization", "Bearer dk_pat_unknown")
+	wPAT := httptest.NewRecorder()
+	auth.RequireSession(func(w http.ResponseWriter, _ *http.Request, _ access.Principal) {
+		w.WriteHeader(http.StatusOK)
+	}).ServeHTTP(wPAT, reqPAT)
+	if wPAT.Code != http.StatusUnauthorized {
+		t.Fatalf("PAT without resolver = %d, want 401", wPAT.Code)
+	}
+}
+
+func TestPATCapabilityCaptchaAndLevelGuardsAllowAndDeny(t *testing.T) {
+	exp := int64(1900000000000)
+	patResolver := access.PATResolver(func(_ context.Context, raw string) (access.Principal, bool, error) {
+		switch raw {
+		case "dk_pat_readonly":
+			return access.Principal{AccountID: "acct-pat", UID: 42, TokenID: "pat-1", ScopeList: "videos:read profile:read"}, true, nil
+		case "dk_pat_star":
+			return access.Principal{AccountID: "acct-pat", UID: 42, TokenID: "pat-2", ScopeList: "*"}, true, nil
+		}
+		return access.Principal{}, false, nil
+	})
+	capGuard := access.CapabilityGuard(func(_ context.Context, accountID, capability string) (access.CapabilityDecision, error) {
+		if accountID == "acct-pat" && capability == "danmaku" {
+			return access.CapabilityDecision{Allowed: false, Reason: "spam", ExpiresAt: &exp}, nil
+		}
+		return access.CapabilityDecision{Allowed: true}, nil
+	})
+	captchaGuard := access.CaptchaGuard(func(_ context.Context, action, remotePeer, accountID, token string) (bool, bool, error) {
+		if action == "comment" {
+			return token == "valid-captcha", true, nil
+		}
+		return true, false, nil
+	})
+	levelGuard := access.LevelGuard(func(_ context.Context, accountID, action string) (bool, int, int, error) {
+		if action == "danmaku.advanced" {
+			return false, 3, 1, nil
+		}
+		return true, 1, 1, nil
+	})
+
+	auth := NewModernAuthWithOptions(Options{
+		Resolver: func(context.Context, string) (access.Principal, bool, error) {
+			return access.Principal{}, false, nil
+		},
+		PATResolver:     patResolver,
+		CapabilityGuard: capGuard,
+		CaptchaGuard:    captchaGuard,
+		LevelGuard:      levelGuard,
+	})
+
+	// 1. PAT authentication + RequireScope allow & deny (with zh-Hans localization).
+	var resolved access.Principal
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/videos", nil)
+	req.Header.Set("Authorization", "Bearer dk_pat_readonly")
+	req = req.WithContext(transport.WithAcceptedLocales(req.Context(), []string{"zh-Hans", "en"}))
+	w := httptest.NewRecorder()
+	auth.RequireSession(func(w http.ResponseWriter, r *http.Request, p access.Principal) {
+		resolved = p
+		if !auth.RequireScope(w, r, p, "videos:read") {
+			t.Error("expected videos:read scope to pass")
+			return
+		}
+		if auth.RequireScope(w, r, p, "videos:write") {
+			t.Error("expected videos:write scope to fail")
+			return
+		}
+	}).ServeHTTP(w, req)
+	var env transport.ErrorEnvelope
+	if resolved.AuthMethod != access.AuthPAT || resolved.TokenID != "pat-1" {
+		t.Fatalf("unexpected PAT principal: %+v", resolved)
+	}
+	if w.Code != http.StatusForbidden || json.Unmarshal(w.Body.Bytes(), &env) != nil || env.Error.Code != "auth.scope_forbidden" || w.Header().Get("Content-Language") != "zh-Hans" {
+		t.Fatalf("scope denial = code %d lang %q env %+v", w.Code, w.Header().Get("Content-Language"), env)
+	}
+
+	// Wildcard PAT passes any scope and works on Optional too.
+	reqStar := httptest.NewRequest(http.MethodGet, "/api/v1/videos", nil)
+	reqStar.Header.Set("Authorization", "Bearer dk_pat_star")
+	wStar := httptest.NewRecorder()
+	auth.Optional(func(w http.ResponseWriter, r *http.Request, p *access.Principal) {
+		if p == nil || p.AuthMethod != access.AuthPAT || !auth.RequireScope(w, r, *p, "anything:write") {
+			t.Fatalf("wildcard PAT failed: %+v", p)
+		}
+		w.WriteHeader(http.StatusOK)
+	}).ServeHTTP(wStar, reqStar)
+	if wStar.Code != http.StatusOK {
+		t.Fatalf("wildcard Optional = %d, want 200", wStar.Code)
+	}
+
+	// 2. CapabilityGuard allow & deny.
+	wCapOK := httptest.NewRecorder()
+	if !auth.RequireCapability(wCapOK, req, resolved, "comment") {
+		t.Fatal("expected comment capability to pass")
+	}
+	wCapDeny := httptest.NewRecorder()
+	if auth.RequireCapability(wCapDeny, req, resolved, "danmaku") {
+		t.Fatal("expected danmaku capability to be denied")
+	}
+	if wCapDeny.Code != http.StatusForbidden || json.Unmarshal(wCapDeny.Body.Bytes(), &env) != nil || env.Error.Code != "auth.capability_restricted" {
+		t.Fatalf("capability denial = %d %+v", wCapDeny.Code, env)
+	}
+
+	// 3. CaptchaGuard allow (not required), deny (missing/bad X-Captcha-Token), allow (valid header).
+	wCapNotReq := httptest.NewRecorder()
+	if !auth.RequireCaptcha(wCapNotReq, req, "browse", "192.0.2.1", resolved.AccountID) {
+		t.Fatal("expected non-required captcha action to pass")
+	}
+	wCapMiss := httptest.NewRecorder()
+	if auth.RequireCaptcha(wCapMiss, req, "comment", "192.0.2.1", resolved.AccountID) {
+		t.Fatal("expected missing X-Captcha-Token to be rejected")
+	}
+	if wCapMiss.Code != http.StatusForbidden || json.Unmarshal(wCapMiss.Body.Bytes(), &env) != nil || env.Error.Code != "auth.captcha_required" {
+		t.Fatalf("captcha denial = %d %+v", wCapMiss.Code, env)
+	}
+	reqWithCaptcha := httptest.NewRequest(http.MethodPost, "/api/v1/comments", nil)
+	reqWithCaptcha.Header.Set("X-Captcha-Token", "valid-captcha")
+	wCapPass := httptest.NewRecorder()
+	if !auth.RequireCaptcha(wCapPass, reqWithCaptcha, "comment", "192.0.2.1", resolved.AccountID) {
+		t.Fatal("expected valid X-Captcha-Token to pass")
+	}
+
+	// 4. LevelGuard allow & deny.
+	wLvlOK := httptest.NewRecorder()
+	if !auth.RequireLevel(wLvlOK, req, resolved, "comment.post") {
+		t.Fatal("expected comment.post level check to pass")
+	}
+	wLvlDeny := httptest.NewRecorder()
+	if auth.RequireLevel(wLvlDeny, req, resolved, "danmaku.advanced") {
+		t.Fatal("expected danmaku.advanced level check to fail")
+	}
+	if wLvlDeny.Code != http.StatusForbidden || json.Unmarshal(wLvlDeny.Body.Bytes(), &env) != nil || env.Error.Code != "auth.level_insufficient" {
+		t.Fatalf("level denial = %d %+v", wLvlDeny.Code, env)
+	}
+}

@@ -1,0 +1,22 @@
+{
+  "studio.cfg_batch_max_items": "单次稿件批量操作允许处理的最大作品数量。",
+  "studio.cfg_default_experiment_sample_size": "作品 A/B 双封面点击率分流实验的默认目标样本量。",
+  "studio.cfg_export_download_ttl_minutes": "经营数据导出报表签名下载链接的有效期（分钟）。",
+  "studio.cfg_fingerprint_max_hamming": "触发站内版权指纹撞车预警的最大感知哈希汉明距离阈值。",
+  "studio.cfg_max_blocked_words": "单个创作者账号允许配置的最大专属屏蔽词数量。",
+  "studio.cfg_max_draft_versions": "单个云端草稿保留的不可变历史快照版本上限。",
+  "studio.cfg_max_interaction_batch_items": "单次互动收件箱批量控评允许处理的最大条目数。",
+  "studio.conflict": "请求的创作中心操作与当前资源状态冲突。",
+  "studio.forbidden": "您无权执行此创作中心操作。",
+  "studio.invalid_fingerprint": "感知图像哈希或音频能量签名格式无效。",
+  "studio.invalid_input": "创作中心请求参数无效。",
+  "studio.invalid_pagination": "分页参数无效。",
+  "studio.invalid_range": "数据时间范围无效，仅支持 7d、30d 或 90d。",
+  "studio.invalid_state": "当前资源状态不允许执行该流转操作。",
+  "studio.limit_exceeded": "请求数量超出创作中心配置上限。",
+  "studio.not_found": "未找到对应的创作中心资源。",
+  "studio.rate_limited": "创作中心请求过于频繁，请稍后重试。",
+  "studio.service_unavailable": "创作中心服务暂时不可用。",
+  "studio.upload_unavailable": "创作中心素材直传服务当前不可用。",
+  "studio.video_service_unavailable": "视频管理服务当前不可用。"
+}

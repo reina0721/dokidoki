@@ -1,0 +1,11 @@
+{
+  "bookmarks.forbidden": "無權操作此書籤或筆記。",
+  "bookmarks.invalid_id": "書籤編號不合法。",
+  "bookmarks.invalid_input": "書籤或筆記參數不合法。",
+  "bookmarks.invalid_pagination": "分頁參數不合法。",
+  "bookmarks.invalid_target": "不支援的書籤目標類型或無效識別碼。",
+  "bookmarks.not_found": "找不到該書籤。",
+  "bookmarks.rate_limited": "書籤請求過於頻繁，請稍後再試。",
+  "bookmarks.service_unavailable": "書籤與筆記服務暫時無法使用。",
+  "bookmarks.too_many_tags": "單則書籤最多允許設定 10 個標籤。"
+}

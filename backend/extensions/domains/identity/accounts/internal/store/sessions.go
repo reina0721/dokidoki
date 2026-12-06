@@ -150,8 +150,9 @@ func (s *Store) loadSessionPrimary(ctx context.Context, tokenHash string, now in
 		return access.Principal{}, 0, false, err
 	}
 
-	// Hydrate restriction state (mutedUntil / bannedUntil) and lifecycle state from user-auths.
+	// Hydrate current UID, restriction state (mutedUntil / bannedUntil), and lifecycle state from user-auths.
 	var acct struct {
+		UID              *int64 `bson:"uid"`
 		RestrictionState string `bson:"restrictionState"`
 		MutedUntil       *int64 `bson:"mutedUntil"`
 		BannedUntil      *int64 `bson:"bannedUntil"`
@@ -159,13 +160,17 @@ func (s *Store) loadSessionPrimary(ctx context.Context, tokenHash string, now in
 	}
 	acctErr := s.accounts().FindOne(ctx,
 		bson.M{"UUID": doc.AccountID},
-		options.FindOne().SetProjection(bson.M{"_id": 0, "restrictionState": 1, "mutedUntil": 1, "bannedUntil": 1, "lifecycleState": 1}),
+		options.FindOne().SetProjection(bson.M{"_id": 0, "uid": 1, "restrictionState": 1, "mutedUntil": 1, "bannedUntil": 1, "lifecycleState": 1}),
 	).Decode(&acct)
 	if errors.Is(acctErr, mongo.ErrNoDocuments) {
 		return access.Principal{}, 0, false, nil
 	}
 	if acctErr != nil {
 		return access.Principal{}, 0, false, acctErr
+	}
+	effectiveUID := doc.UID
+	if acct.UID != nil && *acct.UID > 0 {
+		effectiveUID = *acct.UID
 	}
 
 	var mutedUntil, bannedUntil *int64
@@ -195,7 +200,7 @@ func (s *Store) loadSessionPrimary(ctx context.Context, tokenHash string, now in
 
 	return access.Principal{
 		AccountID:      doc.AccountID,
-		UID:            doc.UID,
+		UID:            effectiveUID,
 		SessionID:      doc.SessionID,
 		MutedUntil:     mutedUntil,
 		BannedUntil:    bannedUntil,

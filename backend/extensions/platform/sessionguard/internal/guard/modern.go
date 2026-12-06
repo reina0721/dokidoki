@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
@@ -14,6 +16,11 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/platform/sessionguard/internal/cookie"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/sessionguard/internal/locales"
 	"github.com/reina0721/dokidoki/backend/kernel/operation"
+)
+
+const (
+	patTokenPrefix     = "dk_pat_"
+	captchaTokenHeader = "X-Captcha-Token"
 )
 
 var (
@@ -27,6 +34,10 @@ type Options struct {
 	PermCheck           access.PermissionCheck
 	DirectPerm          access.DirectPermissionCheck
 	ComplianceEvaluator access.ComplianceEvaluator
+	PATResolver         access.PATResolver
+	CapabilityGuard     access.CapabilityGuard
+	CaptchaGuard        access.CaptchaGuard
+	LevelGuard          access.LevelGuard
 	Recorder            audit.Recorder
 	Policy              admission.Policy
 	Responder           transport.Responder
@@ -39,6 +50,10 @@ type Auth struct {
 	permCheck           access.PermissionCheck
 	directPerm          access.DirectPermissionCheck
 	complianceEvaluator access.ComplianceEvaluator
+	patResolver         access.PATResolver
+	capabilityGuard     access.CapabilityGuard
+	captchaGuard        access.CaptchaGuard
+	levelGuard          access.LevelGuard
 	recorder            audit.Recorder
 	policy              admission.Policy
 	responder           transport.Responder
@@ -65,6 +80,10 @@ func NewModernAuthWithOptions(opts Options) *Auth {
 		permCheck:           opts.PermCheck,
 		directPerm:          opts.DirectPerm,
 		complianceEvaluator: opts.ComplianceEvaluator,
+		patResolver:         opts.PATResolver,
+		capabilityGuard:     opts.CapabilityGuard,
+		captchaGuard:        opts.CaptchaGuard,
+		levelGuard:          opts.LevelGuard,
 		recorder:            opts.Recorder,
 		policy:              opts.Policy,
 		responder:           opts.Responder,
@@ -88,16 +107,30 @@ func (a *Auth) recordRejection(ctx context.Context, action audit.Action, outcome
 	audit.Emit(ctx, a.recorder, audit.Event{Action: action, Object: target, Outcome: outcome})
 }
 
-// Optional resolves the caller if Bearer or session cookie is present, passing nil when anonymous.
+// Optional resolves the caller if Bearer (including PAT) or session cookie is present, passing nil when anonymous.
 // Banned credentials degrade to guest read-only access on Optional public endpoints.
 func (a *Auth) Optional(next func(http.ResponseWriter, *http.Request, *access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		raw, method, ok := extractAnyCredential(r)
-		if !ok || a.resolver == nil {
+		if !ok {
 			next(w, r, nil)
 			return
 		}
-		principal, valid, err := a.resolver(r.Context(), raw)
+		var (
+			principal access.Principal
+			valid     bool
+			err       error
+		)
+		if method == access.AuthBearer && strings.HasPrefix(raw, patTokenPrefix) && a.patResolver != nil {
+			principal, valid, err = a.patResolver(r.Context(), raw)
+			method = access.AuthPAT
+		} else {
+			if a.resolver == nil {
+				next(w, r, nil)
+				return
+			}
+			principal, valid, err = a.resolver(r.Context(), raw)
+		}
 		if err != nil {
 			a.writeModernError(w, r, http.StatusServiceUnavailable, "auth.unavailable", nil)
 			return
@@ -116,9 +149,12 @@ func (a *Auth) Optional(next func(http.ResponseWriter, *http.Request, *access.Pr
 // or delete their own history/content.
 func (a *Auth) RequireSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		principal, ok := a.authenticateAny(w, r)
+		principal, release, ok := a.authenticateAny(w, r)
 		if !ok {
 			return
+		}
+		if release != nil {
+			defer release()
 		}
 		if !a.checkCookieOrigin(w, r, principal) {
 			return
@@ -131,9 +167,12 @@ func (a *Auth) RequireSession(next func(http.ResponseWriter, *http.Request, acce
 // Use on community UGC write endpoints (videos, comments, danmaku, votes, follows, tags, profiles, uploads, etc.).
 func (a *Auth) RequireActiveSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		principal, ok := a.authenticateAny(w, r)
+		principal, release, ok := a.authenticateAny(w, r)
 		if !ok {
 			return
+		}
+		if release != nil {
+			defer release()
 		}
 		if !a.checkCookieOrigin(w, r, principal) {
 			return
@@ -150,9 +189,12 @@ func (a *Auth) RequireActiveSession(next func(http.ResponseWriter, *http.Request
 // RequirePermission enforces Stages 1 (Authenticate + not banned), 2 (Cookie-mutation Origin), and 3 (RBAC permission code).
 func (a *Auth) RequirePermission(permission string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		principal, ok := a.authenticateAny(w, r)
+		principal, release, ok := a.authenticateAny(w, r)
 		if !ok {
 			return
+		}
+		if release != nil {
+			defer release()
 		}
 		if !a.checkCookieOrigin(w, r, principal) {
 			return
@@ -220,39 +262,63 @@ func (a *Auth) RequireBearerOnly(permission string, next func(http.ResponseWrite
 	}
 }
 
-func (a *Auth) authenticateAny(w http.ResponseWriter, r *http.Request) (access.Principal, bool) {
+func (a *Auth) authenticateAny(w http.ResponseWriter, r *http.Request) (access.Principal, func(), bool) {
 	raw, method, ok := extractAnyCredential(r)
 	if !ok {
 		a.recordRejection(r.Context(), sessionDecision, audit.Denied)
 		a.writeModernError(w, r, http.StatusUnauthorized, "auth.unauthenticated", nil)
-		return access.Principal{}, false
+		return access.Principal{}, nil, false
 	}
-	if a.resolver == nil {
-		a.recordRejection(r.Context(), sessionDecision, audit.Failed)
-		a.writeModernError(w, r, http.StatusServiceUnavailable, "auth.unavailable", nil)
-		return access.Principal{}, false
+	var (
+		principal access.Principal
+		valid     bool
+		err       error
+	)
+	if method == access.AuthBearer && strings.HasPrefix(raw, patTokenPrefix) && a.patResolver != nil {
+		principal, valid, err = a.patResolver(r.Context(), raw)
+		method = access.AuthPAT
+	} else {
+		if a.resolver == nil {
+			a.recordRejection(r.Context(), sessionDecision, audit.Failed)
+			a.writeModernError(w, r, http.StatusServiceUnavailable, "auth.unavailable", nil)
+			return access.Principal{}, nil, false
+		}
+		principal, valid, err = a.resolver(r.Context(), raw)
 	}
-	principal, valid, err := a.resolver(r.Context(), raw)
 	if err != nil {
 		a.recordRejection(r.Context(), sessionDecision, audit.Failed)
 		a.writeModernError(w, r, http.StatusServiceUnavailable, "auth.unavailable", nil)
-		return access.Principal{}, false
+		return access.Principal{}, nil, false
 	}
 	if !valid {
 		a.recordRejection(r.Context(), sessionDecision, audit.Denied)
 		a.writeModernError(w, r, http.StatusUnauthorized, "auth.unauthenticated", nil)
-		return access.Principal{}, false
+		return access.Principal{}, nil, false
 	}
 	if principal.IsBanned(a.nowMillis()) {
 		a.recordRejection(r.Context(), sessionDecision, audit.Denied)
 		a.writeRestrictionError(w, r, "auth.account_banned", "auth.account_banned_until", principal.BannedUntil)
-		return access.Principal{}, false
+		return access.Principal{}, nil, false
 	}
 	if !a.checkLifecycleState(w, r, principal) {
-		return access.Principal{}, false
+		return access.Principal{}, nil, false
+	}
+	var release func()
+	if method == access.AuthPAT && a.policy != nil {
+		rel, allowed, retryAfter := admission.BeginWithRetry(r.Context(), a.policy, admission.OpenAPI, admission.VerifiedUUID(principal.AccountID))
+		if !allowed {
+			if rel != nil {
+				rel()
+			}
+			w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+			a.recordRejection(r.Context(), sessionDecision, audit.Denied)
+			a.writeModernError(w, r, http.StatusTooManyRequests, "auth.openapi_rate_limited", map[string]any{"retryAfter": retryAfter})
+			return access.Principal{}, nil, false
+		}
+		release = rel
 	}
 	principal.AuthMethod = method
-	return principal, true
+	return principal, release, true
 }
 
 func (a *Auth) checkLifecycleState(w http.ResponseWriter, r *http.Request, principal access.Principal) bool {
@@ -309,6 +375,88 @@ func (a *Auth) CheckCompliance(w http.ResponseWriter, r *http.Request, principal
 		a.writeModernError(w, r, http.StatusForbidden, "auth.age_restricted", nil)
 	}
 	return decision, false
+}
+
+// RequireScope verifies that a PAT principal holds the required OAuth/API scope.
+// Interactive Cookie and Bearer session principals always pass.
+func (a *Auth) RequireScope(w http.ResponseWriter, r *http.Request, p access.Principal, scope string) bool {
+	if p.HasScope(scope) {
+		return true
+	}
+	a.recordRejection(r.Context(), permissionDecision, audit.Denied)
+	a.writeModernError(w, r, http.StatusForbidden, "auth.scope_forbidden", map[string]any{"scope": scope})
+	return false
+}
+
+// RequireCapability verifies that the principal does not have an active restriction
+// on the named fine-grained capability (passes through when no CapabilityGuard is registered).
+func (a *Auth) RequireCapability(w http.ResponseWriter, r *http.Request, p access.Principal, capability string) bool {
+	if a.capabilityGuard == nil || capability == "" {
+		return true
+	}
+	decision, err := a.capabilityGuard(r.Context(), p.AccountID, capability)
+	if err != nil {
+		a.recordRejection(r.Context(), permissionDecision, audit.Failed)
+		a.writeModernError(w, r, http.StatusServiceUnavailable, "auth.unavailable", nil)
+		return false
+	}
+	if decision.Allowed {
+		return true
+	}
+	a.recordRejection(r.Context(), permissionDecision, audit.Denied)
+	params := map[string]any{"capability": capability}
+	if decision.Reason != "" {
+		params["reason"] = decision.Reason
+	}
+	if decision.ExpiresAt != nil && *decision.ExpiresAt > 0 {
+		params["until"] = time.UnixMilli(*decision.ExpiresAt).UTC().Format(time.RFC3339)
+	}
+	a.writeModernError(w, r, http.StatusForbidden, "auth.capability_restricted", params)
+	return false
+}
+
+// RequireCaptcha evaluates whether action requires human verification and checks
+// the X-Captcha-Token request header (passes through when no CaptchaGuard is registered).
+func (a *Auth) RequireCaptcha(w http.ResponseWriter, r *http.Request, action, remotePeer, accountID string) bool {
+	if a.captchaGuard == nil || action == "" {
+		return true
+	}
+	token := strings.TrimSpace(r.Header.Get(captchaTokenHeader))
+	allowed, required, err := a.captchaGuard(r.Context(), action, remotePeer, accountID, token)
+	if err != nil {
+		a.recordRejection(r.Context(), sessionDecision, audit.Failed)
+		a.writeModernError(w, r, http.StatusServiceUnavailable, "auth.unavailable", nil)
+		return false
+	}
+	if allowed || !required {
+		return true
+	}
+	a.recordRejection(r.Context(), sessionDecision, audit.Denied)
+	a.writeModernError(w, r, http.StatusForbidden, "auth.captcha_required", map[string]any{"action": action})
+	return false
+}
+
+// RequireLevel verifies that the principal meets the minimum community level
+// threshold for action (passes through when no LevelGuard is registered).
+func (a *Auth) RequireLevel(w http.ResponseWriter, r *http.Request, p access.Principal, action string) bool {
+	if a.levelGuard == nil || action == "" {
+		return true
+	}
+	allowed, requiredLevel, currentLevel, err := a.levelGuard(r.Context(), p.AccountID, action)
+	if err != nil {
+		a.recordRejection(r.Context(), permissionDecision, audit.Failed)
+		a.writeModernError(w, r, http.StatusServiceUnavailable, "auth.unavailable", nil)
+		return false
+	}
+	if allowed {
+		return true
+	}
+	a.recordRejection(r.Context(), permissionDecision, audit.Denied)
+	a.writeModernError(w, r, http.StatusForbidden, "auth.level_insufficient", map[string]any{
+		"requiredLevel": requiredLevel,
+		"currentLevel":  currentLevel,
+	})
+	return false
 }
 
 func (a *Auth) writeRestrictionError(w http.ResponseWriter, r *http.Request, permanentCode, timedCode string, until *int64) {

@@ -1,0 +1,17 @@
+{
+  "relationships.invalid_uid": "사용자 ID는 양의 정수여야 합니다.",
+  "relationships.invalid_pagination": "페이지네이션 매개변수가 올바르지 않습니다.",
+  "relationships.invalid_query": "팔로우 관계 조회 매개변수가 올바르지 않습니다.",
+  "relationships.invalid_relation_type": "팔로우 유형은 normal, special 또는 whisper만 허용됩니다.",
+  "relationships.cannot_follow_self": "자기 자신은 팔로우할 수 없습니다.",
+  "relationships.target_not_found": "대상 사용자를 찾을 수 없습니다.",
+  "relationships.not_following": "해당 사용자를 팔로우하고 있지 않습니다.",
+  "relationships.privacy_restricted": "이 사용자의 팔로우/팔로워 목록은 비공개로 설정되어 있습니다.",
+  "relationships.blocked": "차단 관계가 존재하여 팔로우할 수 없습니다.",
+  "relationships.following_limit_exceeded": "최대 팔로우 수에 도달했습니다.",
+  "relationships.special_following_limit_exceeded": "특별 팔로우 최대 수에 도달했습니다.",
+  "relationships.whisper_following_limit_exceeded": "몰래 팔로우 최대 수에 도달했습니다.",
+  "relationships.invalid_alias": "별칭은 제어 문자 없이 1~30자여야 합니다.",
+  "relationships.rate_limited": "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+  "relationships.service_unavailable": "팔로우 관계 서비스를 일시적으로 사용할 수 없습니다."
+}

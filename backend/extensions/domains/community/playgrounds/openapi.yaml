@@ -1,0 +1,382 @@
+paths:
+  /api/v1/achievements:
+    get:
+      operationId: listAchievements
+      tags: [community, playgrounds]
+      summary: List public achievements with unlock counts and unlock rates
+      responses:
+        "200":
+          description: Achievement catalog
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/users/{uid}/achievements:
+    get:
+      operationId: listUserAchievements
+      tags: [community, playgrounds]
+      summary: List a user's unlocked achievement wall with globally unique monotonic certificate numbers
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: User achievement certificate wall
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/achievements/{achievementId}/claim:
+    post:
+      operationId: claimAchievement
+      tags: [community, playgrounds]
+      summary: Verify unlock criteria and atomically issue the next globally unique certificate number
+      parameters:
+        - name: achievementId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201":
+          description: Achievement unlocked with global certificate number
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/achievements:
+    post:
+      operationId: adminCreateAchievement
+      tags: [admin, playgrounds]
+      summary: Create a new achievement definition
+      responses:
+        "201":
+          description: Achievement created
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/achievements/{achievementId}:
+    patch:
+      operationId: adminPatchAchievement
+      tags: [admin, playgrounds]
+      summary: Update an existing achievement definition
+      parameters:
+        - name: achievementId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Achievement updated
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminDeleteAchievement
+      tags: [admin, playgrounds]
+      summary: Delete an achievement definition
+      parameters:
+        - name: achievementId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Achievement deleted
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/users/{uid}/achievements/{achievementId}/grant:
+    post:
+      operationId: adminGrantAchievement
+      tags: [admin, playgrounds]
+      summary: Directly grant an achievement certificate to a specific user UID
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: achievementId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201":
+          description: Achievement certificate granted
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/raffles:
+    post:
+      operationId: createFloorRaffle
+      tags: [community, playgrounds]
+      summary: Create a verifiable comment floor raffle bound to a content target
+      responses:
+        "201":
+          description: Floor raffle created
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/raffles/{raffleId}:
+    get:
+      operationId: getFloorRaffle
+      tags: [community, playgrounds]
+      summary: Retrieve comment floor raffle rules, status, immutable winners, and SHA-256 verification proof
+      parameters:
+        - name: raffleId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Floor raffle detail
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/raffles/{raffleId}/draw:
+    post:
+      operationId: drawFloorRaffle
+      tags: [community, playgrounds]
+      summary: Execute deterministic comment floor raffle draw with anti-alt filtering and freeze immutable proof
+      parameters:
+        - name: raffleId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Immutable raffle draw completed
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/site/festival-theme:
+    get:
+      operationId: getActiveFestivalTheme
+      tags: [community, playgrounds]
+      summary: Fetch the currently active scheduled festival theme with ETag/304 and kill-switch support
+      responses:
+        "200":
+          description: Active festival theme state
+        "304":
+          description: Not Modified
+  /api/v1/admin/site/festival-themes:
+    get:
+      operationId: adminListFestivalThemes
+      tags: [admin, playgrounds]
+      summary: List all scheduled festival themes
+      responses:
+        "200":
+          description: Festival theme list
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: adminCreateFestivalTheme
+      tags: [admin, playgrounds]
+      summary: Create a scheduled festival theme
+      responses:
+        "201":
+          description: Festival theme created
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/site/festival-themes/{themeId}:
+    patch:
+      operationId: adminPatchFestivalTheme
+      tags: [admin, playgrounds]
+      summary: Update a scheduled festival theme or toggle its kill-switch
+      parameters:
+        - name: themeId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Festival theme updated
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminDeleteFestivalTheme
+      tags: [admin, playgrounds]
+      summary: Delete a scheduled festival theme
+      parameters:
+        - name: themeId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Festival theme deleted
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/airdrops/claim:
+    post:
+      operationId: claimPassphraseAirdrop
+      tags: [community, playgrounds]
+      summary: Claim a limited-quota passphrase airdrop atomically with zero oversell
+      responses:
+        "201":
+          description: Airdrop claimed
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "410":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/airdrops:
+    get:
+      operationId: adminListAirdrops
+      tags: [admin, playgrounds]
+      summary: List all passphrase airdrops
+      responses:
+        "200":
+          description: Airdrop list
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: adminCreateAirdrop
+      tags: [admin, playgrounds]
+      summary: Create a limited-quota passphrase airdrop
+      responses:
+        "201":
+          description: Airdrop created
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/airdrops/{airdropId}:
+    patch:
+      operationId: adminPatchAirdrop
+      tags: [admin, playgrounds]
+      summary: Update a passphrase airdrop configuration
+      parameters:
+        - name: airdropId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Airdrop updated
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminDeleteAirdrop
+      tags: [admin, playgrounds]
+      summary: Delete a passphrase airdrop
+      parameters:
+        - name: airdropId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Airdrop deleted
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/time-capsules:
+    post:
+      operationId: createTimeCapsule
+      tags: [community, playgrounds]
+      summary: Seal a new scheduled time capsule that remains redacted until unlockAt
+      responses:
+        "201":
+          description: Time capsule created and sealed
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/time-capsules:
+    get:
+      operationId: listMyTimeCapsules
+      tags: [community, playgrounds]
+      summary: List the authenticated user's time capsules with sealed content redacted until unlockAt
+      responses:
+        "200":
+          description: User time capsules
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/time-capsules/{capsuleId}:
+    get:
+      operationId: getTimeCapsule
+      tags: [community, playgrounds]
+      summary: Retrieve a time capsule, exposing sealed content only once unlockAt is reached
+      parameters:
+        - name: capsuleId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Time capsule detail
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"

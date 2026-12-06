@@ -4,9 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/api"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -15,7 +16,10 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
-const DefaultMaxFollowing = 2000
+const (
+	defaultSpecialFollowersLimit = 500
+	maxSpecialFollowersLimit     = 2000
+)
 
 // Consumer-owned unnamed struct aliases (zero cross-domain Go imports).
 type AccountSummary = struct {
@@ -56,14 +60,31 @@ type BlockRelations interface {
 	BlockRelations(context.Context, string, string, int64) (bool, bool, bool, error)
 }
 
+// BlockRuleSet structurally matches blocking.content-policy@1.0.0.
+type BlockRuleSet = struct {
+	Viewer      string
+	Authors     []*string
+	Tags        []float64
+	Keywords    []string
+	Expressions []*string
+}
+
+// ContentPolicy structurally matches blocking.content-policy@1.0.0.
+type ContentPolicy interface {
+	ForAccount(context.Context, string) (BlockRuleSet, error)
+}
+
 type Store struct {
-	DB           dbconn.Connection
-	Accounts     AccountDirectory
-	Profiles     ProfileCards
-	Privacy      Privacy
-	Blocking     BlockRelations
-	Clock        clock.Source
-	MaxFollowing int
+	DB            dbconn.Connection
+	Accounts      AccountDirectory
+	Profiles      ProfileCards
+	Privacy       Privacy
+	Blocking      BlockRelations
+	ContentPolicy ContentPolicy
+	RuntimeCfg    runtimecfg.Reader
+	PeerRecCache  hotcache.Namespace
+	Clock         clock.Source
+	MaxFollowing  int
 }
 
 type counterDoc struct {
@@ -73,11 +94,42 @@ type counterDoc struct {
 	UpdatedAt      int64  `bson:"updatedAt"`
 }
 
-func (s *Store) maxFollowing() int {
-	if s.MaxFollowing > 0 {
-		return s.MaxFollowing
+type edgeMetaDoc struct {
+	RelationType  string `bson:"relationType"`
+	FollowingType string `bson:"followingType"`
+	CreatedAt     int64  `bson:"followingCreateTime"`
+}
+
+func publicEdgeFilter(base bson.M) bson.M {
+	base["relationType"] = bson.M{"$ne": api.RelationWhisper}
+	base["followingType"] = bson.M{"$ne": api.RelationWhisper}
+	return base
+}
+
+func specialEdgeFilter(base bson.M) bson.M {
+	base["$or"] = bson.A{
+		bson.M{"relationType": api.RelationSpecial},
+		bson.M{"followingType": api.RelationSpecial},
 	}
-	return DefaultMaxFollowing
+	return base
+}
+
+func whisperEdgeFilter(base bson.M) bson.M {
+	base["$or"] = bson.A{
+		bson.M{"relationType": api.RelationWhisper},
+		bson.M{"followingType": api.RelationWhisper},
+	}
+	return base
+}
+
+func normalEdgeFilter(base bson.M) bson.M {
+	base["relationType"] = bson.M{"$nin": bson.A{api.RelationSpecial, api.RelationWhisper}}
+	base["followingType"] = bson.M{"$nin": bson.A{api.RelationSpecial, api.RelationWhisper}}
+	return base
+}
+
+func (s *Store) nowMillis() int64 {
+	return clock.Now(s.Clock).UnixMilli()
 }
 
 func (s *Store) colWrite() (*mongo.Collection, error) {
@@ -124,15 +176,55 @@ func (s *Store) IsFollowing(ctx context.Context, actorAccountID, targetAccountID
 	return n > 0, err
 }
 
+func (s *Store) isPubliclyFollowing(ctx context.Context, actorAccountID, targetAccountID string) (bool, error) {
+	if actorAccountID == "" || targetAccountID == "" || actorAccountID == targetAccountID {
+		return false, nil
+	}
+	col, err := s.colRead()
+	if err != nil {
+		return false, err
+	}
+	n, err := col.CountDocuments(
+		ctx,
+		publicEdgeFilter(bson.M{"followerUuid": actorAccountID, "followingUuid": targetAccountID}),
+		options.Count().SetLimit(1),
+	)
+	return n > 0, err
+}
+
+func (s *Store) outgoingRelation(ctx context.Context, actorAccountID, targetAccountID string) (string, bool, error) {
+	if actorAccountID == "" || targetAccountID == "" || actorAccountID == targetAccountID {
+		return "", false, nil
+	}
+	col, err := s.colRead()
+	if err != nil {
+		return "", false, err
+	}
+	var doc edgeMetaDoc
+	err = col.FindOne(
+		ctx,
+		bson.M{"followerUuid": actorAccountID, "followingUuid": targetAccountID},
+		options.FindOne().SetProjection(bson.M{"_id": 0, "relationType": 1, "followingType": 1}),
+	).Decode(&doc)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return NormalizeRelationType(doc.RelationType, doc.FollowingType), true, nil
+}
+
+// IsMutual returns true only when both directional follow edges exist and NEITHER edge is a whisper follow.
 func (s *Store) IsMutual(ctx context.Context, accountA, accountB string) (bool, error) {
 	if accountA == "" || accountB == "" || accountA == accountB {
 		return false, nil
 	}
-	ab, err := s.IsFollowing(ctx, accountA, accountB)
+	ab, err := s.isPubliclyFollowing(ctx, accountA, accountB)
 	if err != nil || !ab {
 		return false, err
 	}
-	return s.IsFollowing(ctx, accountB, accountA)
+	return s.isPubliclyFollowing(ctx, accountB, accountA)
 }
 
 func (s *Store) FollowedSince(ctx context.Context, followerAccountID, targetAccountID string) (int64, bool, error) {
@@ -158,6 +250,49 @@ func (s *Store) FollowedSince(ctx context.Context, followerAccountID, targetAcco
 		return 0, false, err
 	}
 	return row.CreatedAt, true, nil
+}
+
+// ListSpecialFollowerIDs implements relationships.special-followers@1 using keyset
+// pagination over followerUuid so notification fan-out can stream all special followers safely.
+func (s *Store) ListSpecialFollowerIDs(ctx context.Context, targetAccountID string, afterFollowerID string, limit int) ([]string, error) {
+	if targetAccountID == "" {
+		return nil, nil
+	}
+	if limit <= 0 {
+		limit = defaultSpecialFollowersLimit
+	}
+	if limit > maxSpecialFollowersLimit {
+		limit = maxSpecialFollowersLimit
+	}
+	col, err := s.colRead()
+	if err != nil {
+		return nil, err
+	}
+	filter := specialEdgeFilter(bson.M{"followingUuid": targetAccountID})
+	if afterFollowerID != "" {
+		filter["followerUuid"] = bson.M{"$gt": afterFollowerID}
+	}
+	cur, err := col.Find(ctx, filter, options.Find().
+		SetProjection(bson.M{"_id": 0, "followerUuid": 1}).
+		SetSort(bson.D{{Key: "followerUuid", Value: 1}}).
+		SetLimit(int64(limit)))
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+	var out []string
+	for cur.Next(ctx) {
+		var row struct {
+			FollowerUUID string `bson:"followerUuid"`
+		}
+		if err := cur.Decode(&row); err != nil {
+			return nil, err
+		}
+		if row.FollowerUUID != "" {
+			out = append(out, row.FollowerUUID)
+		}
+	}
+	return out, cur.Err()
 }
 
 // BatchFollow idempotently follows multiple target accounts (used by cold-start onboarding),
@@ -189,20 +324,20 @@ func (s *Store) BatchFollow(ctx context.Context, actorAccountID string, _ int64,
 			return 0, err
 		}
 	}
-	limit := int64(s.maxFollowing())
-	var currentCount int64
-	if limit > 0 {
-		var err error
-		currentCount, _, err = s.readCounters(ctx, actorAccountID, true)
-		if err != nil {
-			return 0, err
-		}
-	}
+	policy := LoadRuntimePolicy(ctx, s.RuntimeCfg, s.MaxFollowing)
+	limit := int64(policy.MaxFollowing)
 	col, err := s.colWrite()
 	if err != nil {
 		return 0, err
 	}
-	now := clock.Now(s.Clock).UnixMilli()
+	var currentCount int64
+	if limit > 0 {
+		currentCount, err = col.CountDocuments(ctx, bson.M{"followerUuid": actorAccountID})
+		if err != nil {
+			return 0, err
+		}
+	}
+	now := s.nowMillis()
 	added := 0
 	for _, targetID := range targets {
 		if limit > 0 && currentCount >= limit {
@@ -232,7 +367,8 @@ func (s *Store) BatchFollow(ctx context.Context, actorAccountID string, _ int64,
 				"$setOnInsert": bson.M{
 					"followerUuid":          actorAccountID,
 					"followingUuid":         targetID,
-					"followingType":         "normal",
+					"relationType":          api.RelationNormal,
+					"followingType":         api.RelationNormal,
 					"followingCreateTime":   now,
 					"followingEditDateTime": now,
 				},
@@ -253,6 +389,9 @@ func (s *Store) BatchFollow(ctx context.Context, actorAccountID string, _ int64,
 			currentCount++
 		}
 	}
+	if added > 0 {
+		s.invalidatePeerRec(actorAccountID)
+	}
 	return added, nil
 }
 
@@ -272,25 +411,23 @@ func (s *Store) ExportFollowing(ctx context.Context, accountID string) ([]byte, 
 		return nil, err
 	}
 	defer cur.Close(ctx)
-	type exportRow struct {
-		FollowingAccountID string `json:"followingAccountId"`
-		FollowingType      string `json:"followingType"`
-		FollowedAt         int64  `json:"followedAt"`
-	}
-	rows := []exportRow{}
+	rows := make([]map[string]any, 0)
 	for cur.Next(ctx) {
 		var doc struct {
 			FollowingUUID string `bson:"followingUuid"`
+			RelationType  string `bson:"relationType"`
 			FollowingType string `bson:"followingType"`
 			CreatedAt     int64  `bson:"followingCreateTime"`
 		}
 		if err := cur.Decode(&doc); err != nil {
 			return nil, err
 		}
-		rows = append(rows, exportRow{
-			FollowingAccountID: doc.FollowingUUID,
-			FollowingType:      doc.FollowingType,
-			FollowedAt:         doc.CreatedAt,
+		relType := NormalizeRelationType(doc.RelationType, doc.FollowingType)
+		rows = append(rows, map[string]any{
+			"followingAccountId": doc.FollowingUUID,
+			"followingType":      relType,
+			"relationType":       relType,
+			"followedAt":         doc.CreatedAt,
 		})
 	}
 	if err := cur.Err(); err != nil {
@@ -306,6 +443,26 @@ func (s *Store) isFollowingPrimary(ctx context.Context, actorAccountID, targetAc
 	}
 	n, err := col.CountDocuments(ctx, bson.M{"followerUuid": actorAccountID, "followingUuid": targetAccountID}, options.Count().SetLimit(1))
 	return n > 0, err
+}
+
+func (s *Store) findEdgePrimary(ctx context.Context, actorAccountID, targetAccountID string) (edgeMetaDoc, bool, error) {
+	col, err := s.colWrite()
+	if err != nil {
+		return edgeMetaDoc{}, false, err
+	}
+	var doc edgeMetaDoc
+	err = col.FindOne(
+		ctx,
+		bson.M{"followerUuid": actorAccountID, "followingUuid": targetAccountID},
+		options.FindOne().SetProjection(bson.M{"_id": 0, "relationType": 1, "followingType": 1, "followingCreateTime": 1}),
+	).Decode(&doc)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return edgeMetaDoc{}, false, nil
+	}
+	if err != nil {
+		return edgeMetaDoc{}, false, err
+	}
+	return doc, true, nil
 }
 
 func (s *Store) FollowingAuthors(ctx context.Context, owner string) ([]string, error) {
@@ -435,56 +592,121 @@ func (s *Store) readCounters(ctx context.Context, accountID string, primary bool
 	if err != nil {
 		return 0, 0, err
 	}
-	followingCount, err = edges.CountDocuments(ctx, bson.M{"followerUuid": accountID})
+	// Public counters strictly exclude whisper edges.
+	followingCount, err = edges.CountDocuments(ctx, publicEdgeFilter(bson.M{"followerUuid": accountID}))
 	if err != nil {
 		return 0, 0, err
 	}
-	followersCount, err = edges.CountDocuments(ctx, bson.M{"followingUuid": accountID})
+	followersCount, err = edges.CountDocuments(ctx, publicEdgeFilter(bson.M{"followingUuid": accountID}))
 	if err != nil {
 		return 0, 0, err
 	}
 	return followingCount, followersCount, nil
 }
 
-// Follow is idempotent: following an already-followed user succeeds cleanly.
-func (s *Store) Follow(ctx context.Context, actorAccountID string, targetUID int64, now int64) error {
-	target, err := s.resolveTarget(ctx, targetUID)
-	if err != nil {
-		return err
-	}
-	if target.AccountID == actorAccountID {
-		return api.ErrCannotFollowSelf
-	}
-	if s.Blocking != nil {
-		blocked, byOther, _, bErr := s.Blocking.BlockRelations(ctx, actorAccountID, target.AccountID, target.UID)
-		if bErr != nil {
-			return bErr
-		}
-		if blocked || byOther {
-			return api.ErrBlocked
-		}
-	}
-	limit := int64(s.maxFollowing())
-	if limit > 0 {
-		followingCount, _, cErr := s.readCounters(ctx, actorAccountID, true)
-		if cErr != nil {
-			return cErr
-		}
-		if followingCount >= limit {
-			already, aErr := s.isFollowingPrimary(ctx, actorAccountID, target.AccountID)
-			if aErr != nil {
-				return aErr
-			}
-			if already {
-				return nil
-			}
-			return api.ErrFollowingLimitExceeded
-		}
-	}
+func (s *Store) checkTierQuota(ctx context.Context, actorAccountID, relationType string, policy RuntimePolicy) error {
 	col, err := s.colWrite()
 	if err != nil {
 		return err
 	}
+	switch relationType {
+	case api.RelationSpecial:
+		if policy.MaxSpecialFollowing > 0 {
+			n, err := col.CountDocuments(ctx, specialEdgeFilter(bson.M{"followerUuid": actorAccountID}))
+			if err != nil {
+				return err
+			}
+			if n >= int64(policy.MaxSpecialFollowing) {
+				return api.ErrSpecialLimitExceeded
+			}
+		}
+	case api.RelationWhisper:
+		if policy.MaxWhisperFollowing > 0 {
+			n, err := col.CountDocuments(ctx, whisperEdgeFilter(bson.M{"followerUuid": actorAccountID}))
+			if err != nil {
+				return err
+			}
+			if n >= int64(policy.MaxWhisperFollowing) {
+				return api.ErrWhisperLimitExceeded
+			}
+		}
+	}
+	return nil
+}
+
+// Follow is backward-compatible and idempotent: following an already-followed user succeeds cleanly.
+func (s *Store) Follow(ctx context.Context, actorAccountID string, targetUID int64, now int64) error {
+	_, err := s.FollowRelation(ctx, actorAccountID, targetUID, "", now)
+	return err
+}
+
+// FollowRelation idempotently follows targetUID with an optional relationType ("normal", "special", "whisper").
+// An empty relationType defaults to "normal" for a new edge and preserves the existing type when already following.
+// Whisper follows never increment public counters and always return NotifyTarget=false.
+func (s *Store) FollowRelation(ctx context.Context, actorAccountID string, targetUID int64, relationType string, now int64) (api.FollowResult, error) {
+	explicit := relationType != ""
+	desired := api.RelationNormal
+	if explicit {
+		v, ok := ValidateRelationType(relationType)
+		if !ok {
+			return api.FollowResult{}, api.ErrInvalidRelationType
+		}
+		desired = v
+	}
+
+	target, err := s.resolveTarget(ctx, targetUID)
+	if err != nil {
+		return api.FollowResult{}, err
+	}
+	if target.AccountID == actorAccountID {
+		return api.FollowResult{}, api.ErrCannotFollowSelf
+	}
+	if s.Blocking != nil {
+		blocked, byOther, _, bErr := s.Blocking.BlockRelations(ctx, actorAccountID, target.AccountID, target.UID)
+		if bErr != nil {
+			return api.FollowResult{}, bErr
+		}
+		if blocked || byOther {
+			return api.FollowResult{}, api.ErrBlocked
+		}
+	}
+
+	policy := LoadRuntimePolicy(ctx, s.RuntimeCfg, s.MaxFollowing)
+	existing, found, err := s.findEdgePrimary(ctx, actorAccountID, target.AccountID)
+	if err != nil {
+		return api.FollowResult{}, err
+	}
+	if found {
+		curType := NormalizeRelationType(existing.RelationType, existing.FollowingType)
+		if !explicit || curType == desired {
+			return api.FollowResult{
+				TargetAccountID: target.AccountID,
+				TargetUID:       target.UID,
+				RelationType:    curType,
+				Created:         false,
+				NotifyTarget:    false,
+			}, nil
+		}
+		return s.switchRelationTypeResolved(ctx, actorAccountID, target, desired, policy, now)
+	}
+
+	col, err := s.colWrite()
+	if err != nil {
+		return api.FollowResult{}, err
+	}
+	if policy.MaxFollowing > 0 {
+		totalCount, cErr := col.CountDocuments(ctx, bson.M{"followerUuid": actorAccountID})
+		if cErr != nil {
+			return api.FollowResult{}, cErr
+		}
+		if totalCount >= int64(policy.MaxFollowing) {
+			return api.FollowResult{}, api.ErrFollowingLimitExceeded
+		}
+	}
+	if err := s.checkTierQuota(ctx, actorAccountID, desired, policy); err != nil {
+		return api.FollowResult{}, err
+	}
+
 	res, err := col.UpdateOne(
 		ctx,
 		bson.M{"followerUuid": actorAccountID, "followingUuid": target.AccountID},
@@ -492,26 +714,149 @@ func (s *Store) Follow(ctx context.Context, actorAccountID string, targetUID int
 			"$setOnInsert": bson.M{
 				"followerUuid":          actorAccountID,
 				"followingUuid":         target.AccountID,
-				"followingType":         "normal",
+				"relationType":          desired,
+				"followingType":         desired,
 				"followingCreateTime":   now,
 				"followingEditDateTime": now,
 			},
 		},
 		options.UpdateOne().SetUpsert(true),
 	)
-	if mongo.IsDuplicateKeyError(err) {
-		return nil
+	if mongo.IsDuplicateKeyError(err) || (err == nil && res.UpsertedCount == 0) {
+		if explicit {
+			return s.switchRelationTypeResolved(ctx, actorAccountID, target, desired, policy, now)
+		}
+		curDoc, ok, fErr := s.findEdgePrimary(ctx, actorAccountID, target.AccountID)
+		if fErr != nil {
+			return api.FollowResult{}, fErr
+		}
+		curType := desired
+		if ok {
+			curType = NormalizeRelationType(curDoc.RelationType, curDoc.FollowingType)
+		}
+		return api.FollowResult{
+			TargetAccountID: target.AccountID,
+			TargetUID:       target.UID,
+			RelationType:    curType,
+			Created:         false,
+			NotifyTarget:    false,
+		}, nil
 	}
 	if err != nil {
-		return err
+		return api.FollowResult{}, err
 	}
-	if res.UpsertedCount == 1 {
-		return s.incCountersOnFollow(ctx, actorAccountID, target.AccountID, now)
+
+	notify := desired != api.RelationWhisper
+	if notify {
+		if err := s.incCountersOnFollow(ctx, actorAccountID, target.AccountID, now); err != nil {
+			return api.FollowResult{}, err
+		}
 	}
-	return nil
+	s.invalidatePeerRec(actorAccountID)
+	return api.FollowResult{
+		TargetAccountID: target.AccountID,
+		TargetUID:       target.UID,
+		RelationType:    desired,
+		Created:         true,
+		NotifyTarget:    notify,
+	}, nil
+}
+
+// SwitchRelationType atomically switches an existing follow edge between normal, special, and whisper,
+// maintaining strict public counter invariants across the whisper visibility boundary.
+func (s *Store) SwitchRelationType(ctx context.Context, actorAccountID string, targetUID int64, relationType string, now int64) (api.FollowResult, error) {
+	desired, ok := ValidateRelationType(relationType)
+	if !ok {
+		return api.FollowResult{}, api.ErrInvalidRelationType
+	}
+	target, err := s.resolveTarget(ctx, targetUID)
+	if err != nil {
+		return api.FollowResult{}, err
+	}
+	if target.AccountID == actorAccountID {
+		return api.FollowResult{}, api.ErrCannotFollowSelf
+	}
+	policy := LoadRuntimePolicy(ctx, s.RuntimeCfg, s.MaxFollowing)
+	return s.switchRelationTypeResolved(ctx, actorAccountID, target, desired, policy, now)
+}
+
+func (s *Store) switchRelationTypeResolved(
+	ctx context.Context,
+	actorAccountID string,
+	target AccountSummary,
+	desired string,
+	policy RuntimePolicy,
+	now int64,
+) (api.FollowResult, error) {
+	existing, found, err := s.findEdgePrimary(ctx, actorAccountID, target.AccountID)
+	if err != nil {
+		return api.FollowResult{}, err
+	}
+	if !found {
+		return api.FollowResult{}, api.ErrNotFollowing
+	}
+	curType := NormalizeRelationType(existing.RelationType, existing.FollowingType)
+	if curType == desired {
+		return api.FollowResult{
+			TargetAccountID: target.AccountID,
+			TargetUID:       target.UID,
+			RelationType:    desired,
+			Created:         false,
+			NotifyTarget:    false,
+		}, nil
+	}
+	if err := s.checkTierQuota(ctx, actorAccountID, desired, policy); err != nil {
+		return api.FollowResult{}, err
+	}
+
+	col, err := s.colWrite()
+	if err != nil {
+		return api.FollowResult{}, err
+	}
+	var prev edgeMetaDoc
+	err = col.FindOneAndUpdate(
+		ctx,
+		bson.M{"followerUuid": actorAccountID, "followingUuid": target.AccountID},
+		bson.M{
+			"$set": bson.M{
+				"relationType":          desired,
+				"followingType":         desired,
+				"followingEditDateTime": now,
+			},
+		},
+		options.FindOneAndUpdate().SetReturnDocument(options.Before),
+	).Decode(&prev)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return api.FollowResult{}, api.ErrNotFollowing
+	}
+	if err != nil {
+		return api.FollowResult{}, err
+	}
+
+	prevType := NormalizeRelationType(prev.RelationType, prev.FollowingType)
+	prevPublic := prevType != api.RelationWhisper
+	nextPublic := desired != api.RelationWhisper
+	if prevPublic && !nextPublic {
+		if err := s.decCountersOnUnfollow(ctx, actorAccountID, target.AccountID, now); err != nil {
+			return api.FollowResult{}, err
+		}
+	} else if !prevPublic && nextPublic {
+		if err := s.incCountersOnFollow(ctx, actorAccountID, target.AccountID, now); err != nil {
+			return api.FollowResult{}, err
+		}
+	}
+	s.invalidatePeerRec(actorAccountID)
+	return api.FollowResult{
+		TargetAccountID: target.AccountID,
+		TargetUID:       target.UID,
+		RelationType:    desired,
+		Created:         false,
+		NotifyTarget:    false,
+	}, nil
 }
 
 // Unfollow is idempotent: deleting a non-existent edge succeeds cleanly.
+// Public counters are only decremented when the deleted edge was not a whisper follow.
 func (s *Store) Unfollow(ctx context.Context, actorAccountID string, targetUID int64) error {
 	target, err := s.resolveTarget(ctx, targetUID)
 	if err != nil {
@@ -524,18 +869,63 @@ func (s *Store) Unfollow(ctx context.Context, actorAccountID string, targetUID i
 	if err != nil {
 		return err
 	}
-	res, err := col.DeleteOne(ctx, bson.M{"followerUuid": actorAccountID, "followingUuid": target.AccountID})
+	var deleted edgeMetaDoc
+	err = col.FindOneAndDelete(ctx, bson.M{"followerUuid": actorAccountID, "followingUuid": target.AccountID}).Decode(&deleted)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	if res.DeletedCount == 1 {
-		return s.decCountersOnUnfollow(ctx, actorAccountID, target.AccountID, time.Now().UnixMilli())
+	if NormalizeRelationType(deleted.RelationType, deleted.FollowingType) != api.RelationWhisper {
+		if err := s.decCountersOnUnfollow(ctx, actorAccountID, target.AccountID, s.nowMillis()); err != nil {
+			return err
+		}
 	}
+	if err := s.deleteAliasPair(ctx, actorAccountID, target.AccountID); err != nil {
+		return err
+	}
+	s.invalidatePeerRec(actorAccountID)
+	return nil
+}
+
+// RemoveFollower atomically removes a public (non-whisper) follower edge where followerUID follows actorAccountID.
+// Whisper followers are strictly untouched and never revealed (idempotent no-op).
+func (s *Store) RemoveFollower(ctx context.Context, actorAccountID string, followerUID int64) error {
+	follower, err := s.resolveTarget(ctx, followerUID)
+	if err != nil {
+		return err
+	}
+	if follower.AccountID == actorAccountID {
+		return nil
+	}
+	col, err := s.colWrite()
+	if err != nil {
+		return err
+	}
+	var deleted edgeMetaDoc
+	err = col.FindOneAndDelete(
+		ctx,
+		publicEdgeFilter(bson.M{"followerUuid": follower.AccountID, "followingUuid": actorAccountID}),
+	).Decode(&deleted)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := s.decCountersOnUnfollow(ctx, follower.AccountID, actorAccountID, s.nowMillis()); err != nil {
+		return err
+	}
+	if err := s.deleteAliasPair(ctx, follower.AccountID, actorAccountID); err != nil {
+		return err
+	}
+	s.invalidatePeerRec(follower.AccountID)
 	return nil
 }
 
 // RemoveMutual removes both directional follow edges between two accounts and
-// reconciles their pre-aggregated counters without creating a blocking cycle.
+// reconciles their pre-aggregated public counters without creating a blocking cycle.
 func (s *Store) RemoveMutual(ctx context.Context, aAccountID, bAccountID string) error {
 	if aAccountID == "" || bAccountID == "" || aAccountID == bAccountID {
 		return nil
@@ -544,20 +934,39 @@ func (s *Store) RemoveMutual(ctx context.Context, aAccountID, bAccountID string)
 	if err != nil {
 		return err
 	}
-	now := time.Now().UnixMilli()
-	if res, err := col.DeleteOne(ctx, bson.M{"followerUuid": aAccountID, "followingUuid": bAccountID}); err != nil {
+	now := s.nowMillis()
+	var delAB edgeMetaDoc
+	err = col.FindOneAndDelete(ctx, bson.M{"followerUuid": aAccountID, "followingUuid": bAccountID}).Decode(&delAB)
+	if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
 		return err
-	} else if res.DeletedCount == 1 {
-		if err := s.decCountersOnUnfollow(ctx, aAccountID, bAccountID, now); err != nil {
-			return err
-		}
 	}
-	if res, err := col.DeleteOne(ctx, bson.M{"followerUuid": bAccountID, "followingUuid": aAccountID}); err != nil {
-		return err
-	} else if res.DeletedCount == 1 {
-		if err := s.decCountersOnUnfollow(ctx, bAccountID, aAccountID, now); err != nil {
-			return err
+	if err == nil {
+		if NormalizeRelationType(delAB.RelationType, delAB.FollowingType) != api.RelationWhisper {
+			if cErr := s.decCountersOnUnfollow(ctx, aAccountID, bAccountID, now); cErr != nil {
+				return cErr
+			}
 		}
+		if aErr := s.deleteAliasPair(ctx, aAccountID, bAccountID); aErr != nil {
+			return aErr
+		}
+		s.invalidatePeerRec(aAccountID)
+	}
+
+	var delBA edgeMetaDoc
+	err = col.FindOneAndDelete(ctx, bson.M{"followerUuid": bAccountID, "followingUuid": aAccountID}).Decode(&delBA)
+	if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+		return err
+	}
+	if err == nil {
+		if NormalizeRelationType(delBA.RelationType, delBA.FollowingType) != api.RelationWhisper {
+			if cErr := s.decCountersOnUnfollow(ctx, bAccountID, aAccountID, now); cErr != nil {
+				return cErr
+			}
+		}
+		if aErr := s.deleteAliasPair(ctx, bAccountID, aAccountID); aErr != nil {
+			return aErr
+		}
+		s.invalidatePeerRec(bAccountID)
 	}
 	return nil
 }
@@ -577,12 +986,15 @@ func (s *Store) Stats(ctx context.Context, targetUID int64, viewerAccountID stri
 		FollowersCount: followersCount,
 	}
 	if viewerAccountID != "" && viewerAccountID != target.AccountID {
-		if ok, e := s.IsFollowing(ctx, viewerAccountID, target.AccountID); e == nil {
-			out.IsFollowing = ok
+		if relType, ok, e := s.outgoingRelation(ctx, viewerAccountID, target.AccountID); e == nil && ok {
+			out.IsFollowing = true
+			out.RelationType = relType
 		}
-		if ok, e := s.IsFollowing(ctx, target.AccountID, viewerAccountID); e == nil {
+		// Never reveal whisper follows from target -> viewer in IsFollowedBy or IsMutual.
+		if ok, e := s.isPubliclyFollowing(ctx, target.AccountID, viewerAccountID); e == nil {
 			out.IsFollowedBy = ok
 		}
+		out.IsMutual = out.IsFollowing && out.RelationType != api.RelationWhisper && out.IsFollowedBy
 	}
 	return out, nil
 }
@@ -615,7 +1027,7 @@ func (s *Store) checkPrivacy(ctx context.Context, targetAccountID, viewerAccount
 		if viewerAccountID == "" {
 			return api.ErrPrivacyRestricted
 		}
-		ok, err := s.IsFollowing(ctx, viewerAccountID, targetAccountID)
+		ok, err := s.isPubliclyFollowing(ctx, viewerAccountID, targetAccountID)
 		if err != nil {
 			return err
 		}
@@ -641,35 +1053,101 @@ func (s *Store) listEdges(ctx context.Context, q api.PageQuery, following bool) 
 	if err != nil {
 		return nil, 0, err
 	}
+	if q.RelationType != "" {
+		if _, ok := ValidateRelationType(q.RelationType); !ok {
+			return nil, 0, api.ErrInvalidRelationType
+		}
+	}
 	privacyKey := "followers"
-	filter := bson.M{"followingUuid": target.AccountID}
 	if following {
 		privacyKey = "following"
-		filter = bson.M{"followerUuid": target.AccountID}
 	}
 	if err := s.checkPrivacy(ctx, target.AccountID, q.ViewerAccountID, privacyKey); err != nil {
 		return nil, 0, err
 	}
-	followingCount, followersCount, err := s.readCounters(ctx, target.AccountID, false)
-	if err != nil {
-		return nil, 0, err
-	}
-	total := followersCount
-	if following {
-		total = followingCount
-	}
-	if total == 0 {
-		return []api.RelationUser{}, 0, nil
-	}
+
 	col, err := s.colRead()
 	if err != nil {
 		return nil, 0, err
 	}
-	skip := int64((q.Page - 1) * q.PageSize)
+
+	isSelf := q.ViewerAccountID != "" && q.ViewerAccountID == target.AccountID
+	var filter bson.M
+	var total int64
+
+	if !following {
+		// Followers list ALWAYS hides whisper edges (even from target self!).
+		filter = publicEdgeFilter(bson.M{"followingUuid": target.AccountID})
+		_, followersCount, err := s.readCounters(ctx, target.AccountID, false)
+		if err != nil {
+			return nil, 0, err
+		}
+		total = followersCount
+	} else {
+		if !isSelf {
+			// Whisper edges are COMPLETELY hidden from non-self viewers.
+			if q.RelationType == api.RelationWhisper {
+				return []api.RelationUser{}, 0, nil
+			}
+			filter = publicEdgeFilter(bson.M{"followerUuid": target.AccountID})
+			followingCount, _, err := s.readCounters(ctx, target.AccountID, false)
+			if err != nil {
+				return nil, 0, err
+			}
+			total = followingCount
+		} else {
+			switch {
+			case q.RelationType == api.RelationWhisper:
+				filter = whisperEdgeFilter(bson.M{"followerUuid": target.AccountID})
+				total, err = col.CountDocuments(ctx, filter)
+				if err != nil {
+					return nil, 0, err
+				}
+			case q.RelationType == api.RelationSpecial:
+				filter = specialEdgeFilter(bson.M{"followerUuid": target.AccountID})
+				total, err = col.CountDocuments(ctx, filter)
+				if err != nil {
+					return nil, 0, err
+				}
+			case q.RelationType == api.RelationNormal:
+				filter = normalEdgeFilter(bson.M{"followerUuid": target.AccountID})
+				total, err = col.CountDocuments(ctx, filter)
+				if err != nil {
+					return nil, 0, err
+				}
+			case q.IncludeWhisper:
+				filter = bson.M{"followerUuid": target.AccountID}
+				total, err = col.CountDocuments(ctx, filter)
+				if err != nil {
+					return nil, 0, err
+				}
+			default:
+				filter = publicEdgeFilter(bson.M{"followerUuid": target.AccountID})
+				followingCount, _, err := s.readCounters(ctx, target.AccountID, false)
+				if err != nil {
+					return nil, 0, err
+				}
+				total = followingCount
+			}
+		}
+	}
+
+	if total == 0 {
+		return []api.RelationUser{}, 0, nil
+	}
+	page := q.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := q.PageSize
+	if pageSize < 1 {
+		pageSize = 20
+	}
+	skip := int64((page - 1) * pageSize)
 	cur, err := col.Find(ctx, filter, options.Find().
 		SetSort(bson.D{{Key: "followingCreateTime", Value: -1}, {Key: "_id", Value: -1}}).
 		SetSkip(skip).
-		SetLimit(int64(q.PageSize)))
+		SetLimit(int64(pageSize)))
 	if err != nil {
 		return nil, 0, err
 	}
@@ -677,6 +1155,8 @@ func (s *Store) listEdges(ctx context.Context, q api.PageQuery, following bool) 
 	var docs []struct {
 		FollowerUUID  string `bson:"followerUuid"`
 		FollowingUUID string `bson:"followingUuid"`
+		RelationType  string `bson:"relationType"`
+		FollowingType string `bson:"followingType"`
 		CreatedAt     int64  `bson:"followingCreateTime"`
 	}
 	if err := cur.All(ctx, &docs); err != nil {
@@ -690,20 +1170,12 @@ func (s *Store) listEdges(ctx context.Context, q api.PageQuery, following bool) 
 			peerID = d.FollowingUUID
 		}
 		ids = append(ids, peerID)
-		out = append(out, api.RelationUser{AccountID: peerID, FollowedAt: d.CreatedAt})
-	}
-	if s.Profiles != nil && len(ids) > 0 {
-		if cards, pErr := s.Profiles.BatchByAccountIDs(ctx, ids); pErr == nil {
-			for i := range out {
-				if c, ok := cards[out[i].AccountID]; ok {
-					out[i].UID = c.UID
-					out[i].Username = c.Username
-					out[i].Nickname = c.Nickname
-					out[i].Avatar = c.Avatar
-					out[i].Signature = c.Signature
-				}
-			}
+		row := api.RelationUser{AccountID: peerID, FollowedAt: d.CreatedAt}
+		if following && isSelf {
+			row.RelationType = NormalizeRelationType(d.RelationType, d.FollowingType)
 		}
+		out = append(out, row)
 	}
+	s.hydrateRelationUsers(ctx, q.ViewerAccountID, out, ids)
 	return out, total, nil
 }

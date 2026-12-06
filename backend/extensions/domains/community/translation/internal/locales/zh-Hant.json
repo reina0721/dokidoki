@@ -1,0 +1,18 @@
+{
+  "translation.cfg_cache_ttl_seconds": "已快取機器翻譯結果的存活時間（秒）。",
+  "translation.cfg_daily_guest_quota": "單一訪客 IP 每日允許發起的翻譯請求上限。",
+  "translation.cfg_daily_user_quota": "單一已登入使用者每日允許發起的翻譯請求上限。",
+  "translation.cfg_enabled": "啟用或停用社區隨選文字翻譯功能。",
+  "translation.cfg_max_text_length": "單次翻譯請求允許的最大文字字元長度。",
+  "translation.cfg_supported_languages": "以逗號分隔的允許目標翻譯語言 BCP-47 清單。",
+  "translation.disabled": "翻譯功能目前已停用。",
+  "translation.invalid_input": "請求包含無效或超出範圍的欄位。",
+  "translation.invalid_language": "語言代碼必須為有效的 BCP-47 語言標籤。",
+  "translation.invalid_text": "待翻譯文字不能為空，且必須為有效的 UTF-8 內容。",
+  "translation.provider_unavailable": "機器翻譯服務供應商暫時無法使用。",
+  "translation.quota_exceeded": "今日翻譯配額（{limit} 次）已達上限，請明日再試。",
+  "translation.rate_limited": "翻譯請求過於頻繁，請稍後再試。",
+  "translation.service_unavailable": "翻譯服務暫時無法使用。",
+  "translation.text_too_long": "待翻譯文字超出允許的最大長度（{max} 個字元）。",
+  "translation.unsupported_language": "不支援所請求的目標翻譯語言。"
+}

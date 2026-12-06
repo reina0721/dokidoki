@@ -2,26 +2,26 @@
 
 `taskcoord` 管理跨对话并发任务的 Git Worktree 物理隔离、共享 `$GIT_COMMON_DIR/agent-tasks/board.json` CAS 任务板、检出本地 `AGENTS.md` 派生，以及基于微内核 SPI 能力依赖图的跨任务冲突预检。
 
-## 常用命令
+## 命令
 
 在 `backend/` 目录下运行：
 
-```powershell
-# 1. 初始化当前检出的本地 AGENTS.md（从主检出或 .agents/templates/AGENTS.md 普通文件复制）
-.\tools\go.ps1 -Fast run ./tools/taskcoord init-agents
+```sh
+# 初始化当前检出的本地 AGENTS.md
+./tools/go --fast run ./tools/taskcoord init-agents
 
-# 2. 预检拟启动任务与当前活跃任务的物理路径与 SPI 契约冲突
-.\tools\go.ps1 -Fast run ./tools/taskcoord check -id ext-danmaku -mode extension -write backend/extensions/domains/video/danmaku
+# 预检拟启动任务与当前活跃任务的物理路径及 SPI 契约冲突
+./tools/go --fast run ./tools/taskcoord check -id ext-danmaku -mode extension -write backend/extensions/domains/video/danmaku
 
-# 3. 原子创建隔离 Worktree（自动启用 git rerere、派生本地 AGENTS.md 并登记任务板）
-.\tools\go.ps1 -Fast run ./tools/taskcoord worktree create -id ext-danmaku -mode extension -write backend/extensions/domains/video/danmaku
+# 创建隔离 Worktree（启用 git rerere、派生本地 AGENTS.md 并登记任务板）
+./tools/go --fast run ./tools/taskcoord worktree create -id ext-danmaku -mode extension -write backend/extensions/domains/video/danmaku
 
-# 4. 当上游契约层提交就绪时，更新状态为 checkpoint 供下游堆叠分支（-depends）接入
-.\tools\go.ps1 -Fast run ./tools/taskcoord update -id arch-seam -rev 1 -mode refactor -status checkpoint -write backend/contracts
+# 上游契约层提交就绪后，更新状态为 checkpoint 供下游堆叠分支（-depends）接入
+./tools/go --fast run ./tools/taskcoord update -id arch-seam -rev 1 -mode refactor -status checkpoint -write backend/contracts
 
-# 5. 任务合流后标记完成并安全回收干净的 Worktree（保留分支与提交历史）
-.\tools\go.ps1 -Fast run ./tools/taskcoord complete -id ext-danmaku -rev 1
-.\tools\go.ps1 -Fast run ./tools/taskcoord worktree remove -id ext-danmaku
+# 任务合流后标记完成并回收干净的 Worktree
+./tools/go --fast run ./tools/taskcoord complete -id ext-danmaku -rev 1
+./tools/go --fast run ./tools/taskcoord worktree remove -id ext-danmaku
 ```
 
 ## 冲突码与推荐策略

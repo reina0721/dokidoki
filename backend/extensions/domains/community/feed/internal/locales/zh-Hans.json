@@ -1,7 +1,12 @@
 {
-  "feed.invalid_pagination": "分页参数不合法。",
-  "feed.invalid_cursor": "动态流分页游标不合法。",
-  "feed.invalid_kind": "动态流类型不合法，仅支持 videos、moments 或 all。",
+  "feed.cfg_celebrity_follower_threshold": "创作者粉丝数超过该阈值后由写扩散自动切换为读扩散拉取。",
+  "feed.cfg_fanout_batch_size": "单批写扩散写入收件箱的最大粉丝数量。",
+  "feed.cfg_inbox_retention_days": "写扩散动态收件箱指针的自动保留天数。",
+  "feed.cfg_max_unread_count": "未读增量计数上限，超出后标记为已封顶。",
   "feed.group_not_found": "未找到该动态分组。",
+  "feed.invalid_cursor": "动态流分页游标不合法。",
+  "feed.invalid_input": "动态流请求参数不合法。",
+  "feed.invalid_kind": "动态流类型不合法，仅支持 all、video、moment、article、post、repost、live 或 answer。",
+  "feed.invalid_pagination": "分页参数不合法。",
   "feed.service_unavailable": "动态流服务暂不可用。"
 }

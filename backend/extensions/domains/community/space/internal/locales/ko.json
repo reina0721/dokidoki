@@ -1,0 +1,13 @@
+{
+  "space.invalid_cursor": "페이지네이션 커서가 올바르지 않습니다.",
+  "space.invalid_pagination": "페이지네이션 매개변수가 올바르지 않습니다.",
+  "space.invalid_query": "검색어는 최대 100자까지 입력할 수 있습니다.",
+  "space.invalid_sort": "정렬 옵션은 latest 또는 popular여야 합니다.",
+  "space.invalid_tab": "탭 필터는 all, video, moment 또는 article이어야 합니다.",
+  "space.invalid_uid": "사용자 UID는 양의 정수여야 합니다.",
+  "space.rate_limited": "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+  "space.service_unavailable": "사용자 공간 서비스를 일시적으로 사용할 수 없습니다.",
+  "space.user_blocked": "차단 설정으로 인해 이 사용자의 작품을 볼 수 없습니다.",
+  "space.user_not_found": "대상 사용자를 찾을 수 없습니다.",
+  "space.youth_restricted": "청소년 보호 모드 정책에 따라 현재 접근이 제한되어 있습니다."
+}

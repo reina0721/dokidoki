@@ -35,6 +35,39 @@ func (stubStore) ExportAccountVideos(context.Context, string) ([]byte, error) {
 	return []byte(`{"videos":[]}`), nil
 }
 func (stubStore) CleanupAccountVideos(context.Context, string, int64) error { return nil }
+func (stubStore) ListFeedVideos(_ context.Context, q content.FeedQuery, _ int64) ([]content.FeedItem, bool, error) {
+	return []content.FeedItem{{Kind: "video", ID: "v-1", Title: "Demo", AuthorAccountID: "author-1"}}, false, nil
+}
+func (stubStore) SearchLocalVideos(_ context.Context, q content.SearchFallbackQuery, _ int64) ([]content.SearchItem, error) {
+	return []content.SearchItem{{Kind: "video", ID: "v-1", Title: "Matched " + q.Keyword, AuthorAccountID: "author-1"}}, nil
+}
+func (stubStore) PublishFromStudio(_ context.Context, _, targetID string, _ []byte, _ int64) (string, error) {
+	if targetID != "" {
+		return targetID, nil
+	}
+	return "v-published-new", nil
+}
+
+type captureSearchSources struct{ sources []content.SearchSource }
+
+func (c *captureSearchSources) AddSearchSource(s content.SearchSource) error {
+	c.sources = append(c.sources, s)
+	return nil
+}
+
+type capturePublishHooks struct{ hooks []content.PublishHook }
+
+func (c *capturePublishHooks) AddPublishHook(h content.PublishHook) error {
+	c.hooks = append(c.hooks, h)
+	return nil
+}
+
+type captureFeedSources struct{ sources []content.FeedSource }
+
+func (c *captureFeedSources) AddFeedSource(s content.FeedSource) error {
+	c.sources = append(c.sources, s)
+	return nil
+}
 
 type captureSpace struct{ providers []content.SpaceProvider }
 
@@ -128,5 +161,41 @@ func TestPassiveRegistrations(t *testing.T) {
 	}
 	if len(cl.hooks) != 1 || cl.hooks[0].ID != "videos" {
 		t.Fatalf("unexpected cleanup hook: %+v", cl.hooks)
+	}
+
+	fs := &captureFeedSources{}
+	if err := RegisterFeedSource(FeedSourceInputs{Store: st, Sources: fs}); err != nil {
+		t.Fatalf("RegisterFeedSource: %v", err)
+	}
+	if len(fs.sources) != 1 || fs.sources[0].Kind != "video" {
+		t.Fatalf("unexpected feed source: %+v", fs.sources)
+	}
+	items, hasMore, err := fs.sources[0].ListFeed(context.Background(), content.FeedQuery{AuthorAccountIDs: []string{"author-1"}, Limit: 10})
+	if err != nil || hasMore || len(items) != 1 || items[0].Kind != "video" {
+		t.Fatalf("ListFeed: items=%+v hasMore=%v err=%v", items, hasMore, err)
+	}
+
+	ss := &captureSearchSources{}
+	if err := RegisterSearchSource(SearchSourceInputs{Store: st, Sources: ss}); err != nil {
+		t.Fatalf("RegisterSearchSource: %v", err)
+	}
+	if len(ss.sources) != 1 || ss.sources[0].Kind != "video" {
+		t.Fatalf("unexpected search source: %+v", ss.sources)
+	}
+	sItems, err := ss.sources[0].SearchLocal(context.Background(), content.SearchFallbackQuery{Keyword: "go", Limit: 5})
+	if err != nil || len(sItems) != 1 || sItems[0].Kind != "video" {
+		t.Fatalf("SearchLocal: items=%+v err=%v", sItems, err)
+	}
+
+	ph := &capturePublishHooks{}
+	if err := RegisterPublishHook(PublishHookInputs{Store: st, Hooks: ph}); err != nil {
+		t.Fatalf("RegisterPublishHook: %v", err)
+	}
+	if len(ph.hooks) != 1 || ph.hooks[0].Kind != "video" {
+		t.Fatalf("unexpected publish hook: %+v", ph.hooks)
+	}
+	pubID, err := ph.hooks[0].Publish(context.Background(), "author-1", "v-draft-1", nil, 1700000000000)
+	if err != nil || pubID != "v-draft-1" {
+		t.Fatalf("PublishHook: pubID=%q err=%v", pubID, err)
 	}
 }

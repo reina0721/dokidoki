@@ -1,0 +1,18 @@
+{
+  "translation.cfg_cache_ttl_seconds": "저장된 기계 번역 결과의 캐시 유지 시간(초)입니다.",
+  "translation.cfg_daily_guest_quota": "비회원 IP 주소당 하루에 허용되는 최대 번역 요청 수입니다.",
+  "translation.cfg_daily_user_quota": "로그인한 사용자당 하루에 허용되는 최대 번역 요청 수입니다.",
+  "translation.cfg_enabled": "커뮤니티 온디맨드 텍스트 번역 기능을 활성화하거나 비활성화합니다.",
+  "translation.cfg_max_text_length": "번역 요청당 허용되는 최대 문자 길이입니다.",
+  "translation.cfg_supported_languages": "허용된 번역 대상 언어의 쉼표로 구분된 BCP-47 목록입니다.",
+  "translation.disabled": "번역 서비스가 현재 비활성화되어 있습니다.",
+  "translation.invalid_input": "요청에 유효하지 않거나 범위를 벗어난 필드가 포함되어 있습니다.",
+  "translation.invalid_language": "언어 코드는 유효한 BCP-47 언어 태그여야 합니다.",
+  "translation.invalid_text": "번역할 텍스트는 비어 있지 않은 유효한 UTF-8 문자열이어야 합니다.",
+  "translation.provider_unavailable": "기계 번역 공급자를 일시적으로 사용할 수 없습니다.",
+  "translation.quota_exceeded": "일일 번역 할당량({limit}회)에 도달했습니다. 내일 다시 시도해 주세요.",
+  "translation.rate_limited": "번역 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+  "translation.service_unavailable": "번역 서비스를 일시적으로 사용할 수 없습니다.",
+  "translation.text_too_long": "텍스트가 허용된 최대 길이({max}자)를 초과했습니다.",
+  "translation.unsupported_language": "요청하신 대상 언어는 지원되지 않습니다."
+}

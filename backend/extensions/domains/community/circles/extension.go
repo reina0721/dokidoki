@@ -1,0 +1,182 @@
+// Package circles binds the interest circles, Tieba-style forums, sub-flairs,
+// structured post templates, autonomous moderation, daily check-ins, and essence
+// knowledge base domain extension leaf.
+package circles
+
+import (
+	"io"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/contentfilter"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/geoip"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/circles/api"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/circles/internal/config"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/circles/internal/contributions"
+	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/community/circles/internal/http"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/circles/internal/store"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+)
+
+type Guard = httpapi.Guard
+type AccountDirectory = httpapi.AccountDirectory
+type ProfileCards = httpapi.ProfileCards
+type PurposeUpload = httpapi.PurposeUploadSigner
+type PatternClassifier = httpapi.PatternClassifier
+type Blocking = contributions.BlockingRelations
+type AssetReferences = store.AssetReferences
+
+type SetupInputs struct {
+	Setups dbconn.Preparations
+}
+
+func RegisterSetup(in SetupInputs) error {
+	return in.Setups.AddSetup(store.Preparation())
+}
+
+type StoreInputs struct {
+	Database     dbconn.Connection
+	Transactions transaction.Transactor
+	Clock        clock.Source
+	Random       io.Reader
+	References   AssetReferences
+}
+
+func BindStore(in StoreInputs) (result api.Store, err error) {
+	return &store.CircleStore{
+		DB:         in.Database,
+		Tx:         in.Transactions,
+		Clock:      in.Clock,
+		Random:     in.Random,
+		References: in.References,
+	}, nil
+}
+
+type SchemaInputs struct {
+	Schemas runtimecfg.SchemaSink
+}
+
+func RegisterSchema(in SchemaInputs) error {
+	return in.Schemas.AddSchema(config.SchemaSpec())
+}
+
+type RouteInputs struct {
+	Routes        transport.Routes
+	Store         api.Store
+	Guard         Guard
+	Responder     transport.Responder
+	RuntimeCfg    runtimecfg.Reader
+	ContentFilter contentfilter.Checker
+	Patterns      PatternClassifier
+	Accounts      AccountDirectory
+	Profiles      ProfileCards
+	PurposeUpload PurposeUpload
+	PeerExtractor geoip.PeerExtractor
+	GeoIP         geoip.Lookup
+	Audit         audit.Recorder
+	Admission     admission.Policy
+	Clock         clock.Source
+}
+
+func RegisterHTTP(in RouteInputs) error {
+	return httpapi.Handlers{
+		Store:         in.Store,
+		Guard:         in.Guard,
+		Responder:     in.Responder,
+		RuntimeCfg:    in.RuntimeCfg,
+		ContentFilter: in.ContentFilter,
+		Patterns:      in.Patterns,
+		Accounts:      in.Accounts,
+		Profiles:      in.Profiles,
+		PurposeUpload: in.PurposeUpload,
+		PeerExtractor: in.PeerExtractor,
+		GeoIP:         in.GeoIP,
+		Audit:         in.Audit,
+		Admission:     in.Admission,
+		Clock:         in.Clock,
+	}.Register(in.Routes)
+}
+
+type SpaceInputs struct {
+	Store  api.Store
+	Space  content.SpaceSink
+	Embeds content.EmbedSink
+}
+
+func RegisterSpace(in SpaceInputs) error {
+	if err := in.Space.AddSpaceProvider(contributions.NewSpaceProvider(in.Store)); err != nil {
+		return err
+	}
+	if err := in.Embeds.AddEmbedResolver(contributions.NewCircleEmbedResolver(in.Store)); err != nil {
+		return err
+	}
+	return in.Embeds.AddEmbedResolver(contributions.NewPostEmbedResolver(in.Store))
+}
+
+type CommentTargetInputs struct {
+	Store    api.Store
+	Blocking Blocking
+	Clock    clock.Source
+	Targets  content.TargetSink
+}
+
+func RegisterCommentTarget(in CommentTargetInputs) error {
+	return in.Targets.AddTargetResolver(contributions.NewCommentTargetResolver(in.Store, in.Blocking, in.Clock))
+}
+
+type EmbedMetadataInputs struct {
+	Store    api.Store
+	Metadata content.EmbedMetadataSink
+}
+
+func RegisterEmbedMetadata(in EmbedMetadataInputs) error {
+	if err := in.Metadata.AddEmbedMetadataProvider(contributions.NewCircleEmbedMetadataProvider(in.Store)); err != nil {
+		return err
+	}
+	return in.Metadata.AddEmbedMetadataProvider(contributions.NewPostEmbedMetadataProvider(in.Store))
+}
+
+type AssetInputs struct {
+	Database dbconn.Connection
+	Out      media.SourceSink
+}
+
+func RegisterAssets(in AssetInputs) error {
+	return in.Out.AddSource(media.Source{
+		ID:     "circles",
+		Reader: store.AssetReader{Database: in.Database},
+	})
+}
+
+type ExportInputs struct {
+	Store   api.Store
+	Sources content.ExportSink
+}
+
+func RegisterExport(in ExportInputs) error {
+	return in.Sources.AddExportSource(contributions.NewExportSource(in.Store))
+}
+
+type CleanupInputs struct {
+	Store api.Store
+	Hooks content.CleanupSink
+}
+
+func RegisterCleanup(in CleanupInputs) error {
+	return in.Hooks.AddCleanupHook(contributions.NewCleanupHook(in.Store))
+}
+
+type FeedSourceInputs struct {
+	Store   api.Store
+	Sources content.FeedSink
+}
+
+func RegisterFeedSource(in FeedSourceInputs) error {
+	return in.Sources.AddFeedSource(contributions.NewFeedSource(in.Store))
+}

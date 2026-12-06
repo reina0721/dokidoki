@@ -1,0 +1,49 @@
+{
+  "format": 2,
+  "id": "integrations.searchindex",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "integrations.searchindex.client",
+      "register": "Bind",
+      "load": "Load",
+      "loadMode": "section",
+      "settings": "in.Settings",
+      "config": [
+        "SEARCH_INDEX_ENDPOINTS",
+        "SEARCH_INDEX_NAME",
+        "SEARCH_INDEX_USERNAME",
+        "SEARCH_INDEX_PASSWORD",
+        "SEARCH_INDEX_ANALYZER"
+      ],
+      "requires": [
+        {
+          "name": "outboundhttp.client",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Client"
+        },
+        {
+          "name": "dependency.gates",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Gates"
+        }
+      ],
+      "provides": [
+        {
+          "name": "search.index",
+          "version": "1.0.0",
+          "from": "client"
+        }
+      ]
+    }
+  ]
+}

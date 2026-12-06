@@ -1,0 +1,8 @@
+{
+  "mediaedge.signing_denied": "メディアアップロードのリクエストが多すぎます。しばらくしてから再試行してください。",
+  "mediaedge.invalid_request": "メディアアップロードのリクエストパラメータが無効です。",
+  "mediaedge.not_found": "指定されたアップロードセッションまたはメディア素材が見つかりません。",
+  "mediaedge.forbidden": "このアップロードセッションにアクセスする権限がありません。",
+  "mediaedge.invalid_token": "アップロードまたはダウンロード用のトークンが無効か、期限切れです。",
+  "mediaedge.unavailable": "メディアストレージサービスは一時的に利用できません。"
+}

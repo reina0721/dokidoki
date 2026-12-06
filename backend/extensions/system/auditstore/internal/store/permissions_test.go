@@ -23,6 +23,7 @@ func TestIsolatedMongoReaderJournalAndTTL(t *testing.T) {
 	ctx, admin := rs.Context, rs.Admin
 	t.Run("independent journal recovery", func(t *testing.T) { testJournalRecovery(t, ctx, admin.Database("retry_fixture")) })
 	t.Run("transaction rollback and retry", func(t *testing.T) { testTransactionReplay(t, ctx, admin.Database("transaction_fixture")) })
+	t.Run("paginated query descending", func(t *testing.T) { testQueryPaginationAndOrder(t, ctx, admin.Database("query_fixture")) })
 	const name = "audit_fixture"
 	db := admin.Database(name)
 	facts := db.Collection(factsCollection)
@@ -71,6 +72,29 @@ func TestIsolatedMongoReaderJournalAndTTL(t *testing.T) {
 	if err := read.FindOne(ctx, bson.M{"_id": first.ID}).Decode(&result); err != nil || result.Action != first.Action || result.Actor != first.Actor {
 		t.Fatal("dedicated reader could not retrieve fact")
 	}
+	page, err := s.Query(ctx, audit.QueryFilter{Action: first.Action, Actor: first.Actor, Page: 1, PageSize: 10})
+	if err != nil || page.Total != 1 || len(page.Items) != 1 || page.Items[0].ID != first.ID {
+		t.Fatalf("Store.Query under restricted emitter role = (%+v, %v), want 1 item matching %s", page, err, first.ID)
+	}
+	idxSpecs, err := facts.Indexes().ListSpecifications(ctx)
+	if err != nil {
+		t.Fatalf("list audit-facts indexes: %v", err)
+	}
+	idxNames := map[string]bool{}
+	for _, spec := range idxSpecs {
+		idxNames[spec.Name] = true
+	}
+	for _, want := range []string{
+		"audit_confirmed_expiry",
+		"audit_facts_occurred_desc",
+		"audit_facts_action_occurred_desc",
+		"audit_facts_actor_occurred_desc",
+		"audit_facts_object_occurred_desc",
+	} {
+		if !idxNames[want] {
+			t.Errorf("missing audit-facts index %q (got %v)", want, idxNames)
+		}
+	}
 	deny := func(err error) {
 		t.Helper()
 		var cmd mongo.CommandError
@@ -80,7 +104,7 @@ func TestIsolatedMongoReaderJournalAndTTL(t *testing.T) {
 		}
 		t.Fatal("access was not denied by MongoDB")
 	}
-	_, err := read.UpdateOne(ctx, bson.M{"_id": "missing"}, bson.M{"$set": bson.M{"action": "none"}})
+	_, err = read.UpdateOne(ctx, bson.M{"_id": "missing"}, bson.M{"$set": bson.M{"action": "none"}})
 	deny(err)
 	deny(reader.Database(name).Collection("other").FindOne(ctx, bson.M{"_id": "missing"}).Err())
 	deny(other.Database(name).Collection(factsCollection).FindOne(ctx, bson.M{"_id": first.ID}).Err())

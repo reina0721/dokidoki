@@ -90,16 +90,42 @@ func (f *fakeHistory) RecordHistoryWithTitle(context.Context, string, int64, int
 }
 
 type fakeVideoStore struct {
-	draft api.Video
+	draft       api.Video
+	published   []api.Video
+	lastListReq api.ListQuery
 }
 
 func (f *fakeVideoStore) CreateDraft(_ context.Context, in api.CreateDraftInput) (api.Video, error) {
-	f.draft = api.Video{VideoUUID: "01950000-0000-7000-8000-000000000100", Status: api.StatusPending, Title: in.Title, Duration: in.Duration, Parts: in.Parts, AuthorAccountID: in.AuthorAccountID, AuthorUID: in.AuthorUID}
+	part := in.Partition
+	if part == "" {
+		part = in.Category
+	}
+	f.draft = api.Video{
+		VideoUUID:       "01950000-0000-7000-8000-000000000100",
+		Status:          api.StatusPending,
+		Title:           in.Title,
+		Category:        in.Category,
+		Partition:       part,
+		SubPartition:    in.SubPartition,
+		Duration:        in.Duration,
+		Parts:           in.Parts,
+		AuthorAccountID: in.AuthorAccountID,
+		AuthorUID:       in.AuthorUID,
+	}
 	return f.draft, nil
 }
 func (f *fakeVideoStore) UpdateVideo(_ context.Context, in api.UpdateVideoInput) (api.Video, error) {
 	if in.Title != nil {
 		f.draft.Title = *in.Title
+	}
+	if in.Category != nil {
+		f.draft.Category = *in.Category
+	}
+	if in.Partition != nil {
+		f.draft.Partition = *in.Partition
+	}
+	if in.SubPartition != nil {
+		f.draft.SubPartition = *in.SubPartition
 	}
 	return f.draft, nil
 }
@@ -128,8 +154,29 @@ func (f *fakeVideoStore) DeleteByUUID(context.Context, string, string, bool, int
 func (f *fakeVideoStore) GetByRef(context.Context, string, bool) (api.Video, error) {
 	return f.draft, nil
 }
-func (f *fakeVideoStore) ListPublished(context.Context, api.ListQuery) ([]api.Video, int64, error) {
-	return []api.Video{f.draft}, 1, nil
+func (f *fakeVideoStore) ListPublished(_ context.Context, q api.ListQuery) ([]api.Video, int64, error) {
+	f.lastListReq = q
+	if len(f.published) == 0 {
+		return []api.Video{f.draft}, 1, nil
+	}
+	var out []api.Video
+	for _, v := range f.published {
+		effPart := v.Partition
+		if effPart == "" {
+			effPart = v.Category
+		}
+		if q.Partition != "" && effPart != q.Partition {
+			continue
+		}
+		if q.SubPartition != "" && v.SubPartition != q.SubPartition {
+			continue
+		}
+		if q.Category != "" && v.Category != q.Category && effPart != q.Category {
+			continue
+		}
+		out = append(out, v)
+	}
+	return out, int64(len(out)), nil
 }
 func (f *fakeVideoStore) ListPending(context.Context, int, int) ([]api.Video, int64, error) {
 	return []api.Video{f.draft}, 1, nil
@@ -195,6 +242,15 @@ func (f *fakeVideoStore) ResolveWorksForSpace(context.Context, string, []string,
 }
 func (f *fakeVideoStore) BatchResolveEmbeds(context.Context, string, []string, func(context.Context, string) (bool, error), int64) (map[string]content.EmbedCard, error) {
 	return nil, nil
+}
+func (f *fakeVideoStore) ListFeedVideos(context.Context, content.FeedQuery, int64) ([]content.FeedItem, bool, error) {
+	return nil, false, nil
+}
+func (f *fakeVideoStore) SearchLocalVideos(context.Context, content.SearchFallbackQuery, int64) ([]content.SearchItem, error) {
+	return nil, nil
+}
+func (f *fakeVideoStore) PublishFromStudio(context.Context, string, string, []byte, int64) (string, error) {
+	return f.draft.VideoUUID, nil
 }
 func (f *fakeVideoStore) ExportAccountVideos(context.Context, string) ([]byte, error) {
 	return []byte(`{"videos":[]}`), nil
@@ -271,5 +327,68 @@ func TestVideosD4DraftPublishPureReadAndTUS(t *testing.T) {
 	routes["POST /api/v1/videos/upload-sessions"].ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/videos/upload-sessions", strings.NewReader(`{"fileSizeBytes":4096}`)))
 	if rec.Code != http.StatusCreated || rec.Header().Get("Location") != "https://uploads.example/tus/123" {
 		t.Fatalf("unexpected upload grant: %d loc=%q", rec.Code, rec.Header().Get("Location"))
+	}
+}
+
+func TestVideosPartitionSubPartitionAndCategoryFiltering(t *testing.T) {
+	st := &fakeVideoStore{
+		published: []api.Video{
+			{VideoUUID: "v-1", VideoID: 1, Status: api.StatusPublished, Title: "Go Microkernel", Category: "tech", Partition: "tech", SubPartition: "golang", AuthorAccountID: "acct-1", AuthorUID: 10},
+			{VideoUUID: "v-2", VideoID: 2, Status: api.StatusPublished, Title: "Rust Async", Category: "tech", Partition: "tech", SubPartition: "rust", AuthorAccountID: "acct-1", AuthorUID: 10},
+			{VideoUUID: "v-3", VideoID: 3, Status: api.StatusPublished, Title: "Legacy Anime AMV", Category: "anime", AuthorAccountID: "acct-1", AuthorUID: 10},
+		},
+	}
+	routes := fakeRoutes{}
+	h := Handlers{
+		Store:     st,
+		Guard:     fakeGuard{p: access.Principal{AccountID: "acct-1", UID: 10}},
+		Responder: stubResponder{},
+	}
+	if err := h.Register(routes); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Create draft omitting partition -> backward-compatible fallback populates partition from category!
+	rec := httptest.NewRecorder()
+	routes["POST /api/v1/videos"].ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/videos", strings.NewReader(`{"title":"Fallback Test","category":"music","duration":60,"parts":[{"title":"P1","link":"s1"}]}`)))
+	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"partition":"music"`) {
+		t.Fatalf("expected partition fallback from category: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 2. Patch partition + subPartition explicitly.
+	req := httptest.NewRequest(http.MethodPatch, "/api/v1/videos/01950000-0000-7000-8000-000000000100", strings.NewReader(`{"partition":"gaming","subPartition":"indie"}`))
+	req.SetPathValue("videoUuid", "01950000-0000-7000-8000-000000000100")
+	rec = httptest.NewRecorder()
+	routes["PATCH /api/v1/videos/{videoUuid}"].ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"partition":"gaming"`) || !strings.Contains(rec.Body.String(), `"subPartition":"indie"`) {
+		t.Fatalf("expected updated partition & subPartition: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 3. GET /api/v1/videos?partition=tech&subPartition=golang filters strictly to v-1.
+	rec = httptest.NewRecorder()
+	routes["GET /api/v1/videos"].ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/videos?partition=tech&subPartition=golang", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"Go Microkernel"`) || strings.Contains(rec.Body.String(), `"Rust Async"`) || st.lastListReq.Partition != "tech" || st.lastListReq.SubPartition != "golang" {
+		t.Fatalf("partition+subPartition filter mismatch: %d %s req=%+v", rec.Code, rec.Body.String(), st.lastListReq)
+	}
+
+	// 4. GET /api/v1/videos?partition=anime matches legacy video v-3 via Category fallback!
+	rec = httptest.NewRecorder()
+	routes["GET /api/v1/videos"].ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/videos?partition=anime", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"Legacy Anime AMV"`) || !strings.Contains(rec.Body.String(), `"partition":"anime"`) {
+		t.Fatalf("legacy category fallback filter mismatch: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 5. GET /api/v1/videos?category=tech matches tech videos.
+	rec = httptest.NewRecorder()
+	routes["GET /api/v1/videos"].ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/videos?category=tech", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"Go Microkernel"`) || !strings.Contains(rec.Body.String(), `"Rust Async"`) || st.lastListReq.Category != "tech" {
+		t.Fatalf("category filter mismatch: %d %s req=%+v", rec.Code, rec.Body.String(), st.lastListReq)
+	}
+
+	// 6. Overly long partition query parameter rejected with 422.
+	rec = httptest.NewRecorder()
+	routes["GET /api/v1/videos"].ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/videos?partition="+strings.Repeat("a", 65), nil))
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("expected 422 for >64-rune partition query, got %d %s", rec.Code, rec.Body.String())
 	}
 }

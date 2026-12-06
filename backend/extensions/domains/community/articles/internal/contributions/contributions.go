@@ -5,6 +5,7 @@ package contributions
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
@@ -276,6 +277,50 @@ func NewCleanupHook(st api.Store) content.CleanupHook {
 		ID: "articles",
 		AnonymizeAccount: func(ctx context.Context, accountID string) error {
 			return st.CleanupAccountData(ctx, accountID)
+		},
+	}
+}
+
+// NewFeedSource builds the feed.sources@1 contributor for Kind "article".
+func NewFeedSource(st api.Store) content.FeedSource {
+	return content.FeedSource{
+		Kind: "article",
+		ListFeed: func(ctx context.Context, q content.FeedQuery) ([]content.FeedItem, bool, error) {
+			if st == nil || len(q.AuthorAccountIDs) == 0 {
+				return []content.FeedItem{}, false, nil
+			}
+			rows, hasMore, err := st.ListFeedArticles(ctx, api.FeedListQuery{
+				AuthorAccountIDs: q.AuthorAccountIDs,
+				BeforeCreatedAt:  q.BeforeCreatedAt,
+				BeforeID:         q.BeforeID,
+				HasCursor:        q.HasCursor,
+				Limit:            q.Limit,
+			})
+			if err != nil {
+				return nil, false, err
+			}
+			out := make([]content.FeedItem, 0, len(rows))
+			for _, art := range rows {
+				out = append(out, content.FeedItem{
+					Kind:            "article",
+					ID:              art.ArticleID,
+					Title:           art.Title,
+					Summary:         art.Summary,
+					CoverURL:        art.Cover,
+					AuthorAccountID: art.AuthorAccountID,
+					AuthorUID:       art.AuthorUID,
+					Tags:            slices.Clone(art.Tags),
+					CreatedAt:       art.CreatedAt,
+					Extra: map[string]any{
+						"articleId":          art.ArticleID,
+						"wordCount":          art.WordCount,
+						"readingTimeSeconds": art.ReadingTimeSeconds,
+						"viewCount":          art.ViewCount,
+						"visibility":         art.Visibility,
+					},
+				})
+			}
+			return out, hasMore, nil
 		},
 	}
 }

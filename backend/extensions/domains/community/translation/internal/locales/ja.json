@@ -1,0 +1,18 @@
+{
+  "translation.cfg_cache_ttl_seconds": "保存された機械翻訳結果のキャッシュ保持時間（秒）。",
+  "translation.cfg_daily_guest_quota": "ゲストIPアドレスごとの1日あたりの最大翻訳リクエスト数。",
+  "translation.cfg_daily_user_quota": "ログインユーザーごとの1日あたりの最大翻訳リクエスト数。",
+  "translation.cfg_enabled": "コミュニティのオンデマンドテキスト翻訳を有効または無効にします。",
+  "translation.cfg_max_text_length": "1回の翻訳リクエストで許可される最大文字数。",
+  "translation.cfg_supported_languages": "許可される翻訳先言語のカンマ区切り BCP-47 リスト。",
+  "translation.disabled": "翻訳サービスは現在無効になっています。",
+  "translation.invalid_input": "リクエストに無効または範囲外の項目が含まれています。",
+  "translation.invalid_language": "言語コードは有効な BCP-47 言語タグで指定してください。",
+  "translation.invalid_text": "翻訳対象のテキストは空でない有効な UTF-8 文字列である必要があります。",
+  "translation.provider_unavailable": "機械翻訳プロバイダーは一時的に利用できません。",
+  "translation.quota_exceeded": "1日の翻訳上限（{limit} 回）に達しました。明日もう一度お試しください。",
+  "translation.rate_limited": "翻訳リクエストが多すぎます。しばらくしてから再試行してください。",
+  "translation.service_unavailable": "翻訳サービスは一時的に利用できません。",
+  "translation.text_too_long": "テキストが許可された最大文字数（{max} 文字）を超えています。",
+  "translation.unsupported_language": "指定された翻訳先言語はサポートされていません。"
+}

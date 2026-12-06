@@ -1,0 +1,12 @@
+{
+  "compliance.invalid_input": "제출된 준법 또는 청소년 보호 모드 매개변수가 올바르지 않습니다.",
+  "compliance.invalid_document": "제출된 신분증 정보 형식이 올바르지 않습니다.",
+  "compliance.already_verified": "이 계정은 이미 실명 인증을 완료했습니다.",
+  "compliance.document_already_used": "이 신분증 정보는 이미 다른 계정에 연결되어 있습니다.",
+  "compliance.verification_rejected": "제출된 정보로 실명 인증을 승인할 수 없습니다. 입력 내용을 확인 후 다시 시도해 주세요.",
+  "compliance.provider_unavailable": "실명 인증 서비스를 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.",
+  "compliance.invalid_pin": "보호자 비밀번호가 올바르지 않습니다.",
+  "compliance.youth_mode_not_enabled": "이 계정에서는 현재 청소년 보호 모드가 활성화되어 있지 않습니다.",
+  "compliance.rate_limited": "인증 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+  "compliance.service_unavailable": "준법 서비스를 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도해 주세요."
+}

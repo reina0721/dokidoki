@@ -1,0 +1,224 @@
+paths:
+  /.well-known/webfinger:
+    get:
+      operationId: getWebFingerResource
+      tags: [community, federation]
+      summary: Resolve an ActivityPub acct:handle@domain resource via WebFinger JRD
+      responses:
+        "200":
+          description: WebFinger JRD document
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /.well-known/atproto-did:
+    get:
+      operationId: getAtprotoWellKnownDID
+      tags: [community, federation]
+      summary: Resolve instance or actor did:web identifier for AT Protocol
+      responses:
+        "200":
+          description: Plaintext did:web identifier
+        "404":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /xrpc/com.atproto.identity.resolveHandle:
+    get:
+      operationId: resolveAtprotoHandle
+      tags: [community, federation]
+      summary: Resolve an opted-in local handle to its AT Protocol did:web identifier
+      responses:
+        "200":
+          description: Resolved DID document
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/federation/actors/{handle}:
+    get:
+      operationId: getActivityPubActor
+      tags: [community, federation]
+      summary: Retrieve an opted-in local user's ActivityPub Person Actor JSON-LD document
+      parameters:
+        - name: handle
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: ActivityPub Person Actor
+        "404":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/federation/actors/{handle}/outbox:
+    get:
+      operationId: getActivityPubOutbox
+      tags: [community, federation]
+      summary: Retrieve a local actor's ActivityPub OrderedCollection outbox
+      parameters:
+        - name: handle
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: ActivityPub Outbox OrderedCollection
+        "404":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/federation/actors/{handle}/followers:
+    get:
+      operationId: getActivityPubFollowers
+      tags: [community, federation]
+      summary: Retrieve a local actor's ActivityPub followers OrderedCollection
+      parameters:
+        - name: handle
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: ActivityPub Followers OrderedCollection
+        "404":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/federation/actors/{handle}/following:
+    get:
+      operationId: getActivityPubFollowing
+      tags: [community, federation]
+      summary: Retrieve a local actor's ActivityPub following OrderedCollection
+      parameters:
+        - name: handle
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: ActivityPub Following OrderedCollection
+        "404":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/federation/actors/{handle}/inbox:
+    post:
+      operationId: postActivityPubInbox
+      tags: [community, federation]
+      summary: Receive a signed ActivityPub activity into a local actor's inbox
+      parameters:
+        - name: handle
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "202":
+          description: Activity accepted
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/federation:
+    get:
+      operationId: getMyFederationSettings
+      tags: [community, federation]
+      summary: Fetch the authenticated user's federation opt-in status and public actor metadata
+      responses:
+        "200":
+          description: User federation status
+        "401":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: updateMyFederationSettings
+      tags: [community, federation]
+      summary: Opt in or update the authenticated user's local federation actor and RSA keypair
+      responses:
+        "200":
+          description: User federation actor updated
+        "401":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/federation/activities:
+    post:
+      operationId: publishFederatedActivity
+      tags: [community, federation]
+      summary: Publish a federated Create/Note activity to the user's outbox and remote followers
+      responses:
+        "201":
+          description: Federated activity published and queued for signed delivery
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/federation/domains:
+    get:
+      operationId: adminListFederationDomains
+      tags: [admin, federation]
+      summary: List instance-level remote federation domain policies
+      responses:
+        "200":
+          description: Domain policy list
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/federation/domains/{domain}:
+    put:
+      operationId: adminUpsertFederationDomain
+      tags: [admin, federation]
+      summary: Allow, silence, or defederate (block) a remote instance domain
+      parameters:
+        - name: domain
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Domain policy updated
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminDeleteFederationDomain
+      tags: [admin, federation]
+      summary: Delete a domain federation policy override
+      parameters:
+        - name: domain
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Domain policy removed
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"

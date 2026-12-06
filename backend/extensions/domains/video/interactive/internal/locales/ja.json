@@ -1,0 +1,14 @@
+{
+  "interactive.invalid_ref": "動画参照が無効です。",
+  "interactive.invalid_input": "インタラクティブ動画のリクエストパラメータが無効です。",
+  "interactive.invalid_graph": "インタラクティブ動画の分岐グラフが無効か、到達可能なエンディングがありません。",
+  "interactive.video_not_found": "指定された動画が見つかりません。",
+  "interactive.not_found": "インタラクティブ動画の分岐グラフが見つかりません。",
+  "interactive.ending_not_found": "指定されたエンディングコードが見つかりません。",
+  "interactive.forbidden": "このインタラクティブ動画の分岐グラフを管理する権限がありません。",
+  "interactive.password_required": "このインタラクティブ動画を視聴するには有効なロック解除トークンが必要です。",
+  "interactive.followers_only": "このインタラクティブ動画は投稿者のフォロワーのみ視聴できます。",
+  "interactive.private_video": "このインタラクティブ動画は非公開です。",
+  "interactive.rate_limited": "インタラクティブ動画のリクエストが多すぎます。しばらくしてから再試行してください。",
+  "interactive.service_unavailable": "インタラクティブ動画サービスは一時的に利用できません。"
+}

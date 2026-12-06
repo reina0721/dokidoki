@@ -267,7 +267,7 @@ func NormalizeBackendPath(raw string) (string, bool) {
 	}
 	top, _, _ := strings.Cut(p, "/")
 	switch top {
-	case "kernel", "contracts", "extensions", "cmd", "tools", "tests", "go.mod", "go.sum", "Taskfile.yml", "Makefile":
+	case "kernel", "contracts", "extensions", "cmd", "tools", "tests", "go.mod", "go.sum", "Makefile", "compose.dev.yaml":
 		return p, true
 	default:
 		return "", false
@@ -345,7 +345,7 @@ func IsBasePath(rel string) (bool, string) {
 }
 
 func isIgnorableBackendDoc(rel string) bool {
-	return strings.HasSuffix(rel, ".md") || rel == ".env.example" || rel == "Taskfile.yml" || rel == "Makefile"
+	return strings.HasSuffix(rel, ".md") || rel == ".env.example" || rel == "Makefile" || rel == "compose.dev.yaml"
 }
 
 func isCrossCuttingPassiveSlot(slot string) bool {

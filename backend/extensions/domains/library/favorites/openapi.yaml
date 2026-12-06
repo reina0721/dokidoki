@@ -31,6 +31,8 @@ paths:
           description: Favorite folder created
         "401":
           $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
   /api/v1/me/favorites/{favoriteId}:
@@ -83,6 +85,8 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+        "409":
           $ref: "#/components/responses/Error"
     delete:
       tags: [favorites]
@@ -143,6 +147,286 @@ paths:
       responses:
         "200":
           description: Paginated public favorite folders
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/favorites/cover-upload-sessions:
+    post:
+      tags: [favorites]
+      summary: Issue a signed direct-upload session for a favorite folder cover
+      responses:
+        "201":
+          description: Direct upload grant issued
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/favorites/{favoriteId}/items/{targetType}/{targetRef}:
+    put:
+      tags: [favorites]
+      summary: Add or update a polymorphic item in a favorite folder
+      parameters:
+        - name: favoriteId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: targetType
+          in: path
+          required: true
+          schema: { type: string, enum: [video, moment, illustration, article, post, answer, podcast] }
+        - name: targetRef
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Item saved in favorite folder
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [favorites]
+      summary: Remove a polymorphic item from a favorite folder
+      parameters:
+        - name: favoriteId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: targetType
+          in: path
+          required: true
+          schema: { type: string, enum: [video, moment, illustration, article, post, answer, podcast] }
+        - name: targetRef
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Item removed from favorite folder
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/favorites/{favoriteId}/items:
+    get:
+      tags: [favorites]
+      summary: List and search polymorphic items inside a favorite folder
+      parameters:
+        - name: favoriteId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: targetType
+          in: query
+          schema: { type: string, enum: [video, moment, illustration, article, post, answer, podcast] }
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 100 }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [custom, added_desc, added_asc] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Paginated polymorphic favorite items
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/favorites/{favoriteId}/items/reorder:
+    patch:
+      tags: [favorites]
+      summary: Update custom sort weights for items inside a favorite folder
+      parameters:
+        - name: favoriteId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Item sort weights updated
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/favorites/items/batch-transfer:
+    post:
+      tags: [favorites]
+      summary: Atomically move or copy favorite items between folders
+      responses:
+        "200":
+          description: Batch transfer completed
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/favorites/{favoriteId}:
+    get:
+      tags: [favorites]
+      summary: Retrieve a public or collaborative favorite folder detail with items preview
+      parameters:
+        - name: favoriteId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Favorite folder detail and items preview
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/favorites/{favoriteId}/subscribe:
+    put:
+      tags: [favorites]
+      summary: Subscribe to a public or accessible favorite playlist
+      parameters:
+        - name: favoriteId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Subscribed to favorite folder
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [favorites]
+      summary: Unsubscribe from a favorite playlist
+      parameters:
+        - name: favoriteId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "204":
+          description: Unsubscribed from favorite folder
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/favorite-subscriptions:
+    get:
+      tags: [favorites]
+      summary: List favorite folders subscribed by the current user
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Paginated subscribed favorite folders
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/favorites/{favoriteId}/collaborators:
+    get:
+      tags: [favorites]
+      summary: List collaborators for a favorite folder
+      parameters:
+        - name: favoriteId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Folder collaborators
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/favorites/{favoriteId}/collaborators/{uid}:
+    put:
+      tags: [favorites]
+      summary: Add or update a collaborator role on a favorite folder
+      parameters:
+        - name: favoriteId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Collaborator added or updated
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [favorites]
+      summary: Remove a collaborator from a favorite folder
+      parameters:
+        - name: favoriteId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "204":
+          description: Collaborator removed
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/favorites/{favoriteId}/activity-logs:
+    get:
+      tags: [favorites]
+      summary: List immutable collaboration activity logs for a favorite folder
+      parameters:
+        - name: favoriteId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Paginated folder collaboration activity logs
         "403":
           $ref: "#/components/responses/Error"
         "404":

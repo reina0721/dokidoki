@@ -2,12 +2,17 @@ package assets_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/api"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 )
 
 type caller struct{ name string }
@@ -57,5 +62,88 @@ func TestImageBindingsNamespaceOwnerAndPurpose(t *testing.T) {
 		if err != nil || dest != "destination" || !strings.HasPrefix(name, prefix) || name != c.name || name != b.row.Name || !b.issued || b.row.Purpose != tc.purpose || b.row.Owner != tc.owner {
 			t.Fatal("binding diverged", tc.purpose, err)
 		}
+	}
+}
+
+type noopObjects struct{}
+
+func (noopObjects) DriverName() string { return "noop" }
+func (noopObjects) PutObject(context.Context, objectstore.PutInput) (objectstore.ObjectInfo, error) {
+	return objectstore.ObjectInfo{}, errors.New("noop")
+}
+func (noopObjects) GetObject(context.Context, objectstore.GetInput) (objectstore.GetOutput, error) {
+	return objectstore.GetOutput{}, errors.New("noop")
+}
+func (noopObjects) HeadObject(context.Context, string) (objectstore.ObjectInfo, error) {
+	return objectstore.ObjectInfo{}, objectstore.ErrNotFound
+}
+func (noopObjects) DeleteObject(context.Context, string) error { return nil }
+func (noopObjects) ListPrefix(context.Context, string, int, string) (objectstore.ListOutput, error) {
+	return objectstore.ListOutput{}, nil
+}
+func (noopObjects) PresignPut(context.Context, objectstore.PresignInput) (objectstore.PresignGrant, error) {
+	return objectstore.PresignGrant{}, errors.New("noop")
+}
+func (noopObjects) PresignGet(context.Context, objectstore.PresignInput) (objectstore.PresignGrant, error) {
+	return objectstore.PresignGrant{}, errors.New("noop")
+}
+func (noopObjects) InitMultipart(context.Context, string, string) (objectstore.MultipartInit, error) {
+	return objectstore.MultipartInit{}, errors.New("noop")
+}
+func (noopObjects) PresignUploadPart(context.Context, string, string, int32, time.Duration) (objectstore.PresignGrant, error) {
+	return objectstore.PresignGrant{}, errors.New("noop")
+}
+func (noopObjects) CompleteMultipart(context.Context, string, string, []objectstore.CompletedPart) (objectstore.ObjectInfo, error) {
+	return objectstore.ObjectInfo{}, errors.New("noop")
+}
+func (noopObjects) AbortMultipart(context.Context, string, string) error { return nil }
+
+type handlerSink struct{ items []jobs.HandlerSpec }
+
+func (h *handlerSink) AddHandler(s jobs.HandlerSpec) error {
+	h.items = append(h.items, s)
+	return nil
+}
+
+type scheduleSink struct{ items []jobs.ScheduleSpec }
+
+func (s *scheduleSink) AddSchedule(spec jobs.ScheduleSpec) error {
+	s.items = append(s.items, spec)
+	return nil
+}
+
+type schemaSink struct{ items []runtimecfg.SchemaSpec }
+
+func (s *schemaSink) AddSchema(spec runtimecfg.SchemaSpec) error {
+	s.items = append(s.items, spec)
+	return nil
+}
+
+type dummyConn struct{ dbconn.Connection }
+
+func TestRegisterOrphanGCContributesHandlerScheduleAndSchema(t *testing.T) {
+	hs := &handlerSink{}
+	ss := &scheduleSink{}
+	scs := &schemaSink{}
+	if err := assets.RegisterOrphanGC(assets.OrphanGCInputs{
+		Database:  dummyConn{},
+		Objects:   noopObjects{},
+		Sources:   assets.NewSources(),
+		Handlers:  hs,
+		Schedules: ss,
+	}); err != nil {
+		t.Fatalf("RegisterOrphanGC: %v", err)
+	}
+	if err := assets.RegisterOrphanGCSchema(assets.OrphanGCSchemaInputs{Schemas: scs}); err != nil {
+		t.Fatalf("RegisterOrphanGCSchema: %v", err)
+	}
+	if len(hs.items) != 1 || hs.items[0].ID != "assets.orphan-gc" || hs.items[0].Queue != jobs.QueueHeavy {
+		t.Fatalf("unexpected handler: %+v", hs.items)
+	}
+	if len(ss.items) != 1 || ss.items[0].ID != "assets.orphan-gc-schedule" || ss.items[0].CronExpr != "0 3 * * *" {
+		t.Fatalf("unexpected schedule: %+v", ss.items)
+	}
+	if len(scs.items) != 1 || scs.items[0].Namespace != "assets.gc" || len(scs.items[0].Fields) != 5 {
+		t.Fatalf("unexpected schema: %+v", scs.items)
 	}
 }

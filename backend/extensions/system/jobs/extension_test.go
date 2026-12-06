@@ -38,7 +38,7 @@ func TestManifestResolvesGeneralAndMediaProfiles(t *testing.T) {
 	if err := manifestfile.Read("extension.json", &jobsManifest); err != nil {
 		t.Fatalf("read extension.json: %v", err)
 	}
-	if jobsManifest.Format != spi.NamedFormat || jobsManifest.ID != "system.jobs" || len(jobsManifest.Units) != 4 {
+	if jobsManifest.Format != spi.NamedFormat || jobsManifest.ID != "system.jobs" || len(jobsManifest.Units) != 5 {
 		t.Fatalf("unexpected manifest header: format=%d id=%q units=%d", jobsManifest.Format, jobsManifest.ID, len(jobsManifest.Units))
 	}
 
@@ -89,6 +89,51 @@ func TestManifestResolvesGeneralAndMediaProfiles(t *testing.T) {
 	}
 	if _, err := assemble.Resolve(mediaProfile, []spi.Manifest{dbManifest, jobsManifest}); err != nil {
 		t.Fatalf("resolve media profile: %v", err)
+	}
+
+	heavyContrib := spi.Manifest{
+		Format: spi.NamedFormat,
+		ID:     "platform.batch",
+		SPI:    spi.Span{Major: 1},
+		Units: []spi.Declaration{{
+			ID:       "platform.batch.worker",
+			Register: "BindBatch",
+			Contributes: []spi.Contribution{
+				{Slot: "jobs.heavy-handlers", Major: 1, IDs: []string{"batch.export"}, To: "in.Handlers"},
+				{Slot: "jobs.heavy-schedules", Major: 1, IDs: []string{"batch.nightly"}, To: "in.Schedules"},
+			},
+		}},
+	}
+
+	asyncWorkerProfile := spi.Profile{
+		Format: spi.Format,
+		ID:     "asyncworker-check",
+		Selected: []string{
+			"system.database.pool",
+			"system.jobs.setup",
+			"system.jobs.enqueuer",
+			"system.jobs.heavy-worker",
+			"platform.batch.worker",
+		},
+	}
+	if _, err := assemble.Resolve(asyncWorkerProfile, []spi.Manifest{dbManifest, jobsManifest, heavyContrib}); err != nil {
+		t.Fatalf("resolve standalone heavy-worker profile: %v", err)
+	}
+
+	combinedProfile := spi.Profile{
+		Format: spi.Format,
+		ID:     "combined-check",
+		Selected: []string{
+			"system.database.pool",
+			"system.jobs.setup",
+			"system.jobs.enqueuer",
+			"system.jobs.general-worker",
+			"system.jobs.heavy-worker",
+			"platform.batch.worker",
+		},
+	}
+	if _, err := assemble.Resolve(combinedProfile, []spi.Manifest{dbManifest, jobsManifest, heavyContrib}); err != nil {
+		t.Fatalf("resolve combined general + heavy profile: %v", err)
 	}
 }
 
@@ -143,5 +188,26 @@ func TestBindingsRegisterCleanlyWithoutIO(t *testing.T) {
 	}
 	if len(mediaUnits.units) != 1 || mediaUnits.units[0].ID != "system.jobs.media-worker" {
 		t.Fatalf("unexpected media units: %+v", mediaUnits.units)
+	}
+
+	heavySettings, err := jobs.LoadHeavySettings(t.Context(), config.Values{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !heavySettings.Enabled || heavySettings.Concurrency != 2 {
+		t.Fatalf("unexpected default heavy settings: %+v", heavySettings)
+	}
+	heavyUnits := &fakeUnitSink{}
+	if err := jobs.BindHeavyWorker(jobs.HeavyWorkerInputs{
+		Units:      heavyUnits,
+		Settings:   heavySettings,
+		Connection: dummyConn{},
+		Handlers:   jobs.NewHandlers(),
+		Schedules:  jobs.NewSchedules(),
+	}); err != nil {
+		t.Fatalf("BindHeavyWorker: %v", err)
+	}
+	if len(heavyUnits.units) != 1 || heavyUnits.units[0].ID != "system.jobs.heavy-worker" {
+		t.Fatalf("unexpected heavy units: %+v", heavyUnits.units)
 	}
 }

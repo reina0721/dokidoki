@@ -46,7 +46,12 @@
         {
           "name": "audit.sink",
           "version": "1.0.0",
-          "from": "sink"
+          "from": "out.Sink"
+        },
+        {
+          "name": "audit.reader",
+          "version": "1.0.0",
+          "from": "out.Reader"
         }
       ],
       "unitSink": "in.Units",

@@ -1,11 +1,17 @@
 {
   "relationships.invalid_uid": "User ID must be a positive integer.",
   "relationships.invalid_pagination": "Invalid pagination parameters.",
+  "relationships.invalid_query": "Invalid relationship query parameters.",
+  "relationships.invalid_relation_type": "Relation type must be one of normal, special, or whisper.",
   "relationships.cannot_follow_self": "You cannot follow yourself.",
   "relationships.target_not_found": "Target user not found.",
+  "relationships.not_following": "You are not following this user.",
   "relationships.privacy_restricted": "This user's relationship list is private.",
   "relationships.blocked": "Cannot follow a user when a block relationship exists.",
   "relationships.following_limit_exceeded": "You have reached the maximum number of accounts you can follow.",
+  "relationships.special_following_limit_exceeded": "You have reached the maximum number of special follows.",
+  "relationships.whisper_following_limit_exceeded": "You have reached the maximum number of whisper follows.",
+  "relationships.invalid_alias": "Alias must be 1 to 30 characters without control characters.",
   "relationships.rate_limited": "Too many relationship requests. Please try again later.",
   "relationships.service_unavailable": "Relationships service is temporarily unavailable."
 }

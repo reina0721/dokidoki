@@ -55,6 +55,19 @@ func EnsureIndexes(ctx context.Context, db *mongo.Database, indexes Indexes) err
 	}); err != nil {
 		return err
 	}
+	// Compound index serving partition & subPartition filtering on GET /api/v1/videos.
+	if _, err := db.Collection("videos").Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys: bson.D{
+			{Key: "status", Value: 1},
+			{Key: "visibility", Value: 1},
+			{Key: "partition", Value: 1},
+			{Key: "subPartition", Value: 1},
+			{Key: "uploadDate", Value: -1},
+		},
+		Options: options.Index().SetName("videos_status_visibility_partition_sub_upload"),
+	}); err != nil {
+		return err
+	}
 	if readIndexes, ok := indexes.(interface {
 		EnsureReadIndex(context.Context, *mongo.Collection, ...string) error
 	}); ok {

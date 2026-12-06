@@ -1,0 +1,14 @@
+{
+  "interactive.invalid_ref": "影片識別碼不合法。",
+  "interactive.invalid_input": "互動影片請求參數不合法。",
+  "interactive.invalid_graph": "互動影片分支圖無效或缺少可達結局。",
+  "interactive.video_not_found": "找不到對應的影片。",
+  "interactive.not_found": "找不到此影片的互動分支圖。",
+  "interactive.ending_not_found": "找不到對應的互動影片結局代碼。",
+  "interactive.forbidden": "您沒有權限管理此互動影片分支圖。",
+  "interactive.password_required": "此互動影片受密碼保護，請先取得有效的解鎖權杖。",
+  "interactive.followers_only": "此互動影片僅對創作者的粉絲可見。",
+  "interactive.private_video": "此互動影片為私密狀態，無法檢視。",
+  "interactive.rate_limited": "互動影片請求過於頻繁，請稍後再試。",
+  "interactive.service_unavailable": "互動影片服務暫時無法使用。"
+}

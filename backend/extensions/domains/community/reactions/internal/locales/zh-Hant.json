@@ -1,0 +1,18 @@
+{
+  "reactions.invalid_target_type": "不支援的互動目標類型。",
+  "reactions.invalid_target_ref": "無效的互動目標識別碼。",
+  "reactions.invalid_reaction_key": "不支援的表情表態鍵。",
+  "reactions.invalid_coin_amount": "硬幣數量超出允許範圍。",
+  "reactions.invalid_uid": "無效的使用者 UID。",
+  "reactions.invalid_pagination": "無效的分頁參數。",
+  "reactions.invalid_input": "請求輸入參數無效。",
+  "reactions.target_not_found": "找不到目標內容。",
+  "reactions.user_not_found": "找不到目標使用者。",
+  "reactions.cannot_coin_own_work": "無法給自己的作品投幣。",
+  "reactions.coin_limit_reached": "已達到此作品的投幣上限。",
+  "reactions.insufficient_coins": "硬幣餘額不足。",
+  "reactions.blocked": "受封鎖設定限制，無法執行此操作。",
+  "reactions.privacy_restricted": "該使用者的按讚或投幣紀錄受隱私設定保護。",
+  "reactions.rate_limited": "請求過於頻繁，請稍後再試。",
+  "reactions.service_unavailable": "互動表態服務暫時無法使用。"
+}

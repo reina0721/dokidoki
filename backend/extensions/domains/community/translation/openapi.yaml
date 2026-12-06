@@ -1,0 +1,59 @@
+paths:
+  /api/v1/translate/languages:
+    get:
+      operationId: listTranslationLanguages
+      tags: [community, translation]
+      summary: Retrieve translation availability, max text length, and supported BCP-47 target languages
+      responses:
+        "200":
+          description: Public translation capability and supported languages
+  /api/v1/translate:
+    post:
+      operationId: translateCommunityText
+      tags: [community, translation]
+      summary: Translate community UGC text on demand with SHA-256 content-keyed L1/L2 caching and daily quota enforcement
+      responses:
+        "200":
+          description: Translated text and provider/cache metadata
+        "400":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/translate/cache/stats:
+    get:
+      operationId: adminGetTranslationCacheStats
+      tags: [community, translation, admin]
+      summary: Inspect cached translation entry counts and hit statistics (requires admin.translation.manage permission)
+      responses:
+        "200":
+          description: Translation cache statistics
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/translate/cache:
+    delete:
+      operationId: adminPurgeTranslationCache
+      tags: [community, translation, admin]
+      summary: Purge expired or all cached translations and emit a durable audit event (requires admin.translation.manage permission)
+      parameters:
+        - name: scope
+          in: query
+          schema: { type: string, enum: [expired, all], default: expired }
+      responses:
+        "200":
+          description: Translation cache purge summary
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"

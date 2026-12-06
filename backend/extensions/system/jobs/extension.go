@@ -19,6 +19,7 @@ import (
 type Connection = dbconn.Connection
 type GeneralSettings = worker.GeneralSettings
 type MediaSettings = worker.MediaSettings
+type HeavySettings = worker.HeavySettings
 type Handlers = worker.Handlers
 type Schedules = worker.Schedules
 
@@ -31,6 +32,10 @@ func LoadGeneralSettings(ctx context.Context, section configport.Section) (Gener
 
 func LoadMediaSettings(ctx context.Context, section configport.Section) (MediaSettings, error) {
 	return worker.LoadMediaSettings(ctx, section)
+}
+
+func LoadHeavySettings(ctx context.Context, section configport.Section) (HeavySettings, error) {
+	return worker.LoadHeavySettings(ctx, section)
 }
 
 type SetupInputs struct {
@@ -117,6 +122,42 @@ func BindMediaWorker(in MediaWorkerInputs) error {
 		store.New(in.Connection, in.Clock),
 		in.Handlers,
 		nil,
+		in.Clock,
+		in.Logger,
+		in.Observer,
+	)
+	if err != nil {
+		return err
+	}
+	return in.Units.Add(unit)
+}
+
+type HeavyWorkerInputs struct {
+	Units      spi.UnitSink
+	Settings   HeavySettings
+	Connection Connection
+	Clock      clock.Source
+	Logger     *slog.Logger
+	Observer   telemetry.Observer
+	Handlers   *Handlers
+	Schedules  *Schedules
+}
+
+func BindHeavyWorker(in HeavyWorkerInputs) error {
+	if in.Units == nil || in.Connection == nil {
+		return errors.New("system.jobs.heavy-worker requires unit sink and database connection")
+	}
+	unit, err := worker.Unit(
+		worker.Options{
+			UnitID:       "system.jobs.heavy-worker",
+			Queue:        jobsport.QueueHeavy,
+			Enabled:      in.Settings.Enabled,
+			Concurrency:  in.Settings.Concurrency,
+			PollInterval: in.Settings.PollInterval,
+		},
+		store.New(in.Connection, in.Clock),
+		in.Handlers,
+		in.Schedules,
 		in.Clock,
 		in.Logger,
 		in.Observer,

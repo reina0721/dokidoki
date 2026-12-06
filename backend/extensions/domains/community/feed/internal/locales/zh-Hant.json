@@ -1,0 +1,12 @@
+{
+  "feed.cfg_celebrity_follower_threshold": "創作者粉絲數超過該閾值後由寫擴散自動切換為讀擴散拉取。",
+  "feed.cfg_fanout_batch_size": "單批寫擴散寫入收件匣的最大粉絲數量。",
+  "feed.cfg_inbox_retention_days": "寫擴散動態收件匣指標的自動保留天數。",
+  "feed.cfg_max_unread_count": "未讀增量計數上限，超出後標記為已封頂。",
+  "feed.group_not_found": "找不到該動態分組。",
+  "feed.invalid_cursor": "動態流分頁游標不合法。",
+  "feed.invalid_input": "動態流請求參數不合法。",
+  "feed.invalid_kind": "動態流類型不合法，僅支援 all、video、moment、article、post、repost、live 或 answer。",
+  "feed.invalid_pagination": "分頁參數不合法。",
+  "feed.service_unavailable": "動態流服務暫時無法使用。"
+}

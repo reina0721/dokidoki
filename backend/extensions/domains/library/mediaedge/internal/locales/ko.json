@@ -1,0 +1,8 @@
+{
+  "mediaedge.signing_denied": "미디어 업로드 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+  "mediaedge.invalid_request": "미디어 업로드 요청 매개변수가 올바르지 않습니다.",
+  "mediaedge.not_found": "요청하신 업로드 세션 또는 미디어 자산을 찾을 수 없습니다.",
+  "mediaedge.forbidden": "이 업로드 세션에 접근할 권한이 없습니다.",
+  "mediaedge.invalid_token": "업로드 또는 다운로드 토큰이 유효하지 않거나 만료되었습니다.",
+  "mediaedge.unavailable": "미디어 스토리지 서비스를 일시적으로 사용할 수 없습니다."
+}

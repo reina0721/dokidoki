@@ -1,19 +1,22 @@
-# 五进程运行维护与发布审计手册
+# 运行维护与发布
 
-[← 上一篇：本地开发、扩展接入与分层测试指南](development-and-testing.md) · [文档中心](../README.md)
+[← 上一篇：开发与测试](development-and-testing.md) · [文档首页](../README.md)
 
-本手册面向生产部署与值班运维，说明五个可交付进程的运行规程、安全审计与凭据轮换操作、中立指标值班排障、特性模式切换，以及双架构构建与供应链审计流程。完整环境变量列表见[标准运行配置字典](../specs/configuration.md)。
+九个可交付进程的完整环境变量说明见[运行配置字典](../specs/configuration.md)。
 
 ---
 
-## 一、五个可交付进程的职责与运维操作
+## 一、九个可交付进程的职责与运维操作
 
 所有进程入口位于 [`backend/cmd/`](../../cmd/README.md)，收到 `SIGTERM` 或 `SIGINT` 时均会先停止接收新工作、排空在途请求或已领取租约，随后逆序释放底层连接并按实际结果返回退出码。
 
 | 可执行命令（构建产物前缀） | 发行选集 | 最小数据库/上游身份建议 | 典型运行方式与动作控制 |
 |---|---|---|---|
-| `server`（`dokidoki-*`） | `serverfull` | 站点业务读写身份（副本集）+ 各已启用集成的最小作用域凭据 | 常驻在线服务；负载均衡器探测 `GET /healthz`（存活）与 `GET /readyz`（就绪，失主返回 `503`）。 |
-| `data-maintenance` | `datamaintain` | 诊断/报表用只读身份；执行 `apply` 修复时临时切换受控写身份 | 单次批处理退出；通过 `MAINTENANCE_MODE` 选择 `inspect`（索引诊断）、`plan` / `apply` / `verify`（序列与预聚合计数对账，覆盖 `accounts.uid`、`videos.id`、`comments.floor`、`comments.uuidfloor`、`comments.votecounters`、`votes.counters`、`relationships.counters`）或 `retention`（数据保留报告）。 |
+| `server`（`dokidoki-*`） | `serverfull` | 站点业务读写身份（副本集）+ 各已启用集成的最小作用域凭据 | 常驻在线服务；负载均衡器探测 `GET /healthz`（存活）与 `GET /readyz`（就绪，失主返回 `503`）；单机阶段可通过 `REALTIME_LISTEN_PORT` 可选同机开启流式端口。 |
+| `realtime-gateway` | `realtimegateway` | 轻量会话核验只读身份 + 可选 `PUBSUB_*` 背板凭据 | 常驻实时长连接网关；监听 WebSocket/SSE（0 读写超时），停机先发 `Close 1001` 与随机重连抖动再等待连接归零；支持按在线连接数独立水平扩缩容。 |
+| `async-worker` | `asyncworker` | 业务聚合读写身份 + 可选 `OBJECT_STORAGE_*` / `MAIL_DELIVERY_*` / `PUSH_*` 凭据 | 常驻后台重任务守护进程（零 HTTP 监听）；消费 `QueueHeavy` 执行两轮零误判孤儿媒体销毁、榜单衰减、邮件摘要、热搜防刷、报表导出、年度报告、反刷清洗与 BI 留存聚合。 |
+| `media-worker` | `mediaworker` | 媒体作业读写身份 + `OBJECT_STORAGE_*` + 本地 `ffmpeg`/`ffprobe` | 常驻重型媒体处理守护进程（零 HTTP 监听）；独占消费 `media` 队列执行多码率 CMAF 转码、雪碧图、衍生图与 ASR 字幕转写。 |
+| `data-maintenance` | `datamaintain` | 诊断/报表用只读身份；执行 `apply` 修复时临时切换受控写身份 | 单次批处理退出；通过 `MAINTENANCE_MODE` 选择 `inspect`（索引诊断）、`plan` / `apply` / `verify`（序列与预聚合计数对账）或 `retention`（数据保留与资产盘点报告）。 |
 | `video-index-worker` | `videoindexworker` | 视频恢复账本读写身份 + 搜索索引写身份（`VIDEO_SEARCH_WRITE_*`） | 常驻后台守护进程；按租约消费持久意图账本将权威视频投影同步至搜索集群（确保 `VIDEO_INDEX_REPAIR_ATTEMPT_TIMEOUT < VIDEO_INDEX_REPAIR_LEASE`）。 |
 | `video-index-ops` | `videoindexops` | `status` / `manual` 用只读身份；`inventory` / `replay` 用受控写身份 | 单次运维命令退出；设 `VIDEO_INDEX_REPAIR_ACTION=status` 查积压、`manual` 查人工介入分页、`replay` 配合 `VIDEO_INDEX_REPAIR_ID` 重放指定条目。 |
 | `mail-delivery-ops` | `maildeliveryops` | 仅限访问邮件投递记录集合的受限身份（不挂载 SMTP 发信器） | 单次运维命令退出；分页核查状态为 `unknown` 或滞留的投递收据，人工核实后按指定收据 ID、版本与截止时间确认归档。 |
@@ -67,17 +70,17 @@
 | `mail.delivery` / `audit.delivery` / `audit.replay` | 邮件 `send`；审计 `confirmed` / `queued` / `capacity` / `unconfirmed` | 邮件异常配合 `mail-delivery-ops` 核对未决收据；审计出现 `queued` / `capacity` 立即检查审计主库连通性与持久卷空间。 |
 
 ### 隔离灾备与恢复演练
-在对索引、序列或恢复流程做生产变更前，可在隔离副本集环境参考 [`tools/recoverydrill/isolated.example.json`](../../tools/recoverydrill/isolated.example.json) 与 [`tools/recoverydrill/`](../../tools/recoverydrill) 演练套件完成端到端诊断、修复与回切复核。
+在对索引、序列或恢复流程做生产变更前，可在隔离副本集环境参考 [`tools/recoverydrill/isolated.example.json`](../../tools/recoverydrill/isolated.example.json)，通过 `./tools/go drill -policy-file ... -mongod ... -database-tools-dir ... -maintenance-exe ...` 驱动 [`tools/recoverydrill/`](../../tools/recoverydrill) 演练套件完成诊断、修复与回切复核。
 
 ---
 
 ## 五、双架构构建、容器镜像与供应链审计
 
-1. **构建六个进程的跨平台静态二进制与静态更新源**：
-   - 在 `backend/` 下运行 `make release`（或 `.\tools\go.ps1 release`），在 `backend/dist/` 生成本机、`linux/amd64` 与 `linux/arm64`（均以 `CGO_ENABLED=0` 静态编译，内嵌邮件与多语言资源）及 `release-<os>-<arch>.json` 清单；传入 `-version <semver> -channel <name>` 可注入运行期版本戳，配合 `-publish-feed` 与 `DOKIDOKI_RELEASE_SIGNING_KEY` 一键产出对齐 `Update Feed v1` 契约的 `dist/feed/` 静态目录。
-   - 目标机部署前使用 `sha256sum` 或 `Get-FileHash -Algorithm SHA256` 对照清单中的 `Binaries[].SHA256` 校验产物完整性；宿主机托管模式下由 `system-updater` 保留历史 `releases/<ver>/` 代际目录实现秒级排空回退与 `/readyz` 门禁自愈。
+1. **构建九个进程的跨平台静态二进制与静态更新源**：
+   - 在 `backend/` 下运行 `make release`（或 `./tools/go release`），在 `backend/dist/` 生成本机、`linux/amd64` 与 `linux/arm64`（均以 `CGO_ENABLED=0` 静态编译，内嵌邮件与多语言资源）及 `release-<os>-<arch>.json` 清单；传入 `-version <semver> -channel <name>` 可注入运行期版本戳，配合 `-publish-feed` 与 `DOKIDOKI_RELEASE_SIGNING_KEY` 一键产出对齐 `Update Feed v1` 契约的 `dist/feed/` 静态目录。
+   - 目标机部署前使用 `sha256sum` 对照清单中的 `Binaries[].SHA256` 校验产物完整性；宿主机托管模式下由 `system-updater` 保留历史 `releases/<ver>/` 代际目录实现秒级排空回退与 `/readyz` 门禁自愈。
 2. **执行供应链漏洞、SBOM 与许可证核查**：
-   - 运行 `make release-audit`（或 `.\tools\go.ps1 --task release-audit`），校验三模块 `go mod verify`、基于本地官方漏洞库快照扫描符号级调用图（`govulncheck`）、生成 CycloneDX 组件清单并输出 `dist/audit/summary.json`（工具实现说明见 [`tools/localrelease/README.md`](../../tools/localrelease/README.md)）。
+   - 运行 `make release-audit`（或 `./tools/go --task release-audit`），校验三模块 `go mod verify`、基于本地官方漏洞库快照扫描符号级调用图（`govulncheck`）、生成 CycloneDX 组件清单并输出 `dist/audit/summary.json`（工具实现说明见 [`tools/localrelease/README.md`](../../tools/localrelease/README.md)）。
 3. **构建最小化非 root 容器镜像**：
    - 构建上下文固定为 `backend/`（受 [`.dockerignore`](../../.dockerignore) 白名单严格保护）：
      ```sh
@@ -89,4 +92,4 @@
 
 ---
 
-[← 上一篇：本地开发、扩展接入与分层测试指南](development-and-testing.md) · [文档中心](../README.md)
+[← 上一篇：开发与测试](development-and-testing.md) · [文档首页](../README.md)

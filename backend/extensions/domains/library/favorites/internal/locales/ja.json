@@ -1,0 +1,23 @@
+{
+  "favorites.asset_ownership_mismatch": "カバー画像は現在のアカウントの所有物ではありません。",
+  "favorites.folder_full": "お気に入りフォルダの登録上限に達しました。",
+  "favorites.forbidden": "このお気に入りフォルダを操作する権限がありません。",
+  "favorites.invalid_id": "お気に入りフォルダIDは正の整数で指定してください。",
+  "favorites.invalid_input": "お気に入りフォルダのパラメータが無効です。",
+  "favorites.invalid_pagination": "ページネーションまたは並び替えパラメータが無効です。",
+  "favorites.invalid_role": "共同編集者のロールは editor または viewer を指定してください。",
+  "favorites.invalid_target": "未対応のアイテム種別または無効な識別子です。",
+  "favorites.invalid_transfer": "フォルダ間の一括移動またはコピーの指定が無効です。",
+  "favorites.invalid_uid": "ユーザーIDは正の整数で指定してください。",
+  "favorites.invalid_visibility": "公開範囲は public または private を指定してください。",
+  "favorites.item_not_found": "お気に入りアイテムが見つかりません。",
+  "favorites.not_found": "お気に入りフォルダが見つかりません。",
+  "favorites.origin_denied": "このリクエスト元はカバーアップロード署名の発行が許可されていません。",
+  "favorites.privacy_restricted": "このユーザーのお気に入りフォルダは非公開に設定されています。",
+  "favorites.rate_limited": "お気に入りフォルダへのリクエストが多すぎます。しばらくしてから再試行してください。",
+  "favorites.self_operation": "自分のフォルダやアカウントに対してこの操作は実行できません。",
+  "favorites.service_unavailable": "お気に入りフォルダサービスは一時的に利用できません。",
+  "favorites.target_not_found": "対象のユーザーが見つかりません。",
+  "favorites.upload_unavailable": "カバーアップロード署名サービスは一時的に利用できません。",
+  "favorites.video_not_found": "動画が見つかりません。"
+}

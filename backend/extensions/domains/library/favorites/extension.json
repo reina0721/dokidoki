@@ -37,7 +37,21 @@
             "PUT /api/v1/me/favorites/{favoriteId}/videos/{videoRef}",
             "DELETE /api/v1/me/favorites/{favoriteId}/videos/{videoRef}",
             "GET /api/v1/me/favorites/{favoriteId}/videos",
-            "GET /api/v1/users/{uid}/favorites"
+            "GET /api/v1/users/{uid}/favorites",
+            "POST /api/v1/favorites/cover-upload-sessions",
+            "PUT /api/v1/me/favorites/{favoriteId}/items/{targetType}/{targetRef}",
+            "DELETE /api/v1/me/favorites/{favoriteId}/items/{targetType}/{targetRef}",
+            "GET /api/v1/me/favorites/{favoriteId}/items",
+            "PATCH /api/v1/me/favorites/{favoriteId}/items/reorder",
+            "POST /api/v1/me/favorites/items/batch-transfer",
+            "GET /api/v1/favorites/{favoriteId}",
+            "PUT /api/v1/favorites/{favoriteId}/subscribe",
+            "DELETE /api/v1/favorites/{favoriteId}/subscribe",
+            "GET /api/v1/me/favorite-subscriptions",
+            "GET /api/v1/me/favorites/{favoriteId}/collaborators",
+            "PUT /api/v1/me/favorites/{favoriteId}/collaborators/{uid}",
+            "DELETE /api/v1/me/favorites/{favoriteId}/collaborators/{uid}",
+            "GET /api/v1/favorites/{favoriteId}/activity-logs"
           ],
           "to": "in.Routes"
         }
@@ -57,6 +71,13 @@
           "name": "webpolicy.responder",
           "range": "1.0",
           "to": "in.Responder"
+        },
+        {
+          "name": "assets.purpose-upload",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.PurposeUpload"
         },
         {
           "name": "admission.policy",
@@ -131,6 +152,13 @@
           "to": "in.Cards"
         },
         {
+          "name": "space.work-lookup",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Works"
+        },
+        {
           "name": "accounts.directory",
           "range": "1.0",
           "optional": true,
@@ -157,6 +185,27 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Blocking"
+        },
+        {
+          "name": "assets.references",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.References"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
         }
       ],
       "provides": [
@@ -169,6 +218,27 @@
           "name": "favorites.default-video",
           "version": "1.0.0",
           "from": "out.DefaultVideo"
+        }
+      ]
+    },
+    {
+      "id": "domains.favorites.assets",
+      "register": "RegisterAssets",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "assets.uses",
+          "major": 1,
+          "ids": [
+            "favorites"
+          ],
+          "to": "in.Out"
         }
       ]
     },

@@ -21,7 +21,14 @@ const (
 	Guarded     Class = "guarded"
 	Interaction Class = "interaction"
 	Lookup      Class = "lookup"
+	OpenAPI     Class = "openapi"
 )
+
+// DistributedStore is an optional cross-replica rate-limit store ("admission.store@1").
+// Implementations execute atomic sliding-window quota checks across nodes.
+type DistributedStore interface {
+	Allow(ctx context.Context, bucketKey string, limit int, window time.Duration) (allowed bool, retryAfter time.Duration, err error)
+}
 
 // The zero subject represents anonymous work. Values are comparable and hold
 // no supplied credential or original identifier.

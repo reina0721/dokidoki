@@ -13,17 +13,19 @@ type StoreInputs struct {
 	Connection   dbconn.Connection
 	Transactions transaction.Transactor
 	Resolver     store.VideoResolver
+	AuthorFeed   store.AuthorVideos
 	Blocking     store.ContentPolicy
 	Relations    store.BlockRelations
 }
 
 func BindStore(in StoreInputs) (result api.Store, err error) {
 	return &store.DanmakuStore{
-		DB:        in.Connection,
-		Tx:        in.Transactions,
-		Resolver:  in.Resolver,
-		Blocking:  in.Blocking,
-		Relations: in.Relations,
+		DB:         in.Connection,
+		Tx:         in.Transactions,
+		Resolver:   in.Resolver,
+		AuthorFeed: in.AuthorFeed,
+		Blocking:   in.Blocking,
+		Relations:  in.Relations,
 	}, nil
 }
 

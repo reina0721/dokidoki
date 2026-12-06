@@ -3,7 +3,6 @@ package httpapi
 import (
 	"context"
 	"errors"
-	"fmt"
 	"math"
 	"net/http"
 	"slices"
@@ -11,14 +10,13 @@ import (
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feed/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feed/internal/locales"
-)
-
-const (
-	feedKindVideos  = "videos"
-	feedKindMoments = "moments"
-	feedKindAll     = "all"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feed/internal/registry"
 )
 
 type Guard interface {
@@ -89,6 +87,11 @@ type ProfileCards interface {
 	BatchByUIDs(ctx context.Context, uids []int64) (map[int64]ProfileCard, error)
 }
 
+// AliasReader structurally matches relationships.aliases@1.0.0.
+type AliasReader interface {
+	BatchAliases(ctx context.Context, viewerAccountID string, targetAccountIDs []string) (map[string]string, error)
+}
+
 type BlockRuleSet = struct {
 	Viewer      string
 	Authors     []*string
@@ -112,65 +115,54 @@ type unifiedCursor struct {
 	ID string `json:"id"`
 }
 
-type mergedEntry struct {
-	t      int64
-	id     string
-	video  *AuthorFeedItem
-	moment *MomentFeedItem
-}
-
-func videoMergeID(videoID int64) string {
-	if videoID < 0 {
-		videoID = 0
-	}
-	return fmt.Sprintf("v:%020d", videoID)
-}
-
-func momentMergeID(momentID string) string {
-	return "m:" + momentID
-}
-
-func compareMerged(a, b mergedEntry) int {
-	if a.t != b.t {
-		if a.t > b.t {
-			return -1
-		}
-		return 1
-	}
-	if a.id != b.id {
-		if a.id > b.id {
-			return -1
-		}
-		return 1
-	}
-	return 0
-}
-
-func afterUnifiedCursor(t int64, id string, cur unifiedCursor) bool {
-	return t < cur.T || (t == cur.T && id < cur.ID)
-}
-
 type Handlers struct {
-	Following FollowingAuthors
-	Groups    GroupAuthors
-	Videos    AuthorVideos
-	Moments   MomentAuthorFeed
-	Profiles  ProfileCards
-	Blocking  ContentPolicy
-	Guard     Guard
-	Responder transport.Responder
+	Following  FollowingAuthors
+	Groups     GroupAuthors
+	Videos     AuthorVideos
+	Moments    MomentAuthorFeed
+	Sources    *registry.Registry
+	Store      api.Store
+	Profiles   ProfileCards
+	Aliases    AliasReader
+	Blocking   ContentPolicy
+	RuntimeCfg runtimecfg.Reader
+	Clock      clock.Source
+	Guard      Guard
+	Responder  transport.Responder
 }
 
 func (h Handlers) Register(routes transport.Routes) error {
-	rt := transport.Route{
-		ID:             "GET /api/v1/feed",
-		Method:         http.MethodGet,
-		Path:           "/api/v1/feed",
-		OperationOwner: "feed",
-		OperationName:  "GET /api/v1/feed",
-		Handle:         h.Guard.RequireSession(h.getFeed),
+	for _, rt := range []transport.Route{
+		{
+			ID:             "GET /api/v1/feed",
+			Method:         http.MethodGet,
+			Path:           "/api/v1/feed",
+			OperationOwner: "feed",
+			OperationName:  "GET /api/v1/feed",
+			Handle:         h.Guard.RequireSession(h.getFeed),
+		},
+		{
+			ID:             "PUT /api/v1/feed/watermark",
+			Method:         http.MethodPut,
+			Path:           "/api/v1/feed/watermark",
+			OperationOwner: "feed",
+			OperationName:  "PUT /api/v1/feed/watermark",
+			Handle:         h.Guard.RequireSession(h.putWatermark),
+		},
+		{
+			ID:             "GET /api/v1/feed/unread-count",
+			Method:         http.MethodGet,
+			Path:           "/api/v1/feed/unread-count",
+			OperationOwner: "feed",
+			OperationName:  "GET /api/v1/feed/unread-count",
+			Handle:         h.Guard.RequireSession(h.getUnreadCount),
+		},
+	} {
+		if err := routes.AddRoute(rt); err != nil {
+			return err
+		}
 	}
-	return routes.AddRoute(rt)
+	return nil
 }
 
 func (h Handlers) writeErr(w http.ResponseWriter, r *http.Request, status int, code string, details ...transport.FieldError) {
@@ -259,7 +251,7 @@ func (h Handlers) fetchProfiles(ctx context.Context, authorIDs []string) map[str
 	return cards
 }
 
-func toVideoDTO(it AuthorFeedItem, profiles map[string]ProfileCard) FeedVideoData {
+func toVideoDTO(it AuthorFeedItem, profiles map[string]ProfileCard, aliases map[string]string) FeedVideoData {
 	card := FeedVideoData{
 		VideoUUID:    it.VideoUUID,
 		VideoID:      it.VideoID,
@@ -280,10 +272,13 @@ func toVideoDTO(it AuthorFeedItem, profiles map[string]ProfileCard) FeedVideoDat
 			card.UploaderUID = prof.UID
 		}
 	}
+	if alias, ok := aliases[it.AuthorAccountID]; ok && alias != "" {
+		card.UploaderAlias = alias
+	}
 	return card
 }
 
-func toMomentDTO(it MomentFeedItem, profiles map[string]ProfileCard) FeedMomentData {
+func toMomentDTO(it MomentFeedItem, profiles map[string]ProfileCard, aliases map[string]string) FeedMomentData {
 	card := FeedMomentData{
 		MomentID:     it.MomentID,
 		AuthorUID:    it.AuthorUID,
@@ -305,10 +300,13 @@ func toMomentDTO(it MomentFeedItem, profiles map[string]ProfileCard) FeedMomentD
 			card.AuthorUID = prof.UID
 		}
 	}
+	if alias, ok := aliases[it.AuthorAccountID]; ok && alias != "" {
+		card.AuthorAlias = alias
+	}
 	return card
 }
 
-func (h Handlers) hydrate(ctx context.Context, items []AuthorFeedItem) []FeedVideoData {
+func (h Handlers) hydrate(ctx context.Context, viewerAccountID string, items []AuthorFeedItem) []FeedVideoData {
 	seen := make(map[string]struct{}, len(items))
 	authorIDs := make([]string, 0, len(items))
 	for _, it := range items {
@@ -320,14 +318,15 @@ func (h Handlers) hydrate(ctx context.Context, items []AuthorFeedItem) []FeedVid
 		}
 	}
 	profiles := h.fetchProfiles(ctx, authorIDs)
+	aliases := h.fetchAliases(ctx, viewerAccountID, authorIDs)
 	out := make([]FeedVideoData, 0, len(items))
 	for _, it := range items {
-		out = append(out, toVideoDTO(it, profiles))
+		out = append(out, toVideoDTO(it, profiles, aliases))
 	}
 	return out
 }
 
-func (h Handlers) hydrateMoments(ctx context.Context, items []MomentFeedItem) []FeedMomentData {
+func (h Handlers) hydrateMoments(ctx context.Context, viewerAccountID string, items []MomentFeedItem) []FeedMomentData {
 	seen := make(map[string]struct{}, len(items))
 	authorIDs := make([]string, 0, len(items))
 	for _, it := range items {
@@ -339,23 +338,19 @@ func (h Handlers) hydrateMoments(ctx context.Context, items []MomentFeedItem) []
 		}
 	}
 	profiles := h.fetchProfiles(ctx, authorIDs)
+	aliases := h.fetchAliases(ctx, viewerAccountID, authorIDs)
 	out := make([]FeedMomentData, 0, len(items))
 	for _, it := range items {
-		out = append(out, toMomentDTO(it, profiles))
+		out = append(out, toMomentDTO(it, profiles, aliases))
 	}
 	return out
 }
 
-func (h Handlers) hydrateMerged(ctx context.Context, entries []mergedEntry) []UnifiedFeedItem {
+func (h Handlers) hydrateMerged(ctx context.Context, viewerAccountID string, entries []mergedEntry) []UnifiedFeedItem {
 	seen := make(map[string]struct{}, len(entries))
 	authorIDs := make([]string, 0, len(entries))
 	for _, e := range entries {
-		var authorID string
-		if e.video != nil {
-			authorID = e.video.AuthorAccountID
-		} else if e.moment != nil {
-			authorID = e.moment.AuthorAccountID
-		}
+		authorID := entryAuthorAccountID(e)
 		if authorID != "" {
 			if _, ok := seen[authorID]; !ok {
 				seen[authorID] = struct{}{}
@@ -364,24 +359,45 @@ func (h Handlers) hydrateMerged(ctx context.Context, entries []mergedEntry) []Un
 		}
 	}
 	profiles := h.fetchProfiles(ctx, authorIDs)
+	aliases := h.fetchAliases(ctx, viewerAccountID, authorIDs)
 	out := make([]UnifiedFeedItem, 0, len(entries))
 	for _, e := range entries {
-		if e.video != nil {
-			v := toVideoDTO(*e.video, profiles)
+		switch {
+		case e.video != nil:
+			v := toVideoDTO(*e.video, profiles, aliases)
+			if e.item != nil && v.Partition == "" {
+				v.Partition = e.item.Partition
+			}
 			out = append(out, UnifiedFeedItem{
-				ItemType:  "video",
+				ItemType:  api.KindVideo,
 				ID:        e.id,
 				CreatedAt: formatMillis(e.t),
 				Video:     &v,
 			})
-		} else if e.moment != nil {
-			m := toMomentDTO(*e.moment, profiles)
+		case e.moment != nil:
+			m := toMomentDTO(*e.moment, profiles, aliases)
 			out = append(out, UnifiedFeedItem{
-				ItemType:  "moment",
+				ItemType:  api.KindMoment,
 				ID:        e.id,
 				CreatedAt: formatMillis(e.t),
 				Moment:    &m,
 			})
+		case e.item != nil:
+			c := toContentDTO(*e.item, profiles, aliases)
+			item := UnifiedFeedItem{
+				ItemType:  e.kind,
+				ID:        e.id,
+				CreatedAt: formatMillis(e.t),
+				Content:   &c,
+			}
+			if e.kind == api.KindVideo {
+				v := feedItemToVideoDTO(*e.item, profiles, aliases)
+				item.Video = &v
+			} else if e.kind == api.KindMoment {
+				m := feedItemToMomentDTO(*e.item, profiles, aliases)
+				item.Moment = &m
+			}
+			out = append(out, item)
 		}
 	}
 	return out
@@ -420,19 +436,23 @@ func (h Handlers) resolveAuthors(w http.ResponseWriter, r *http.Request, p acces
 func (h Handlers) getFeed(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
 	q := r.URL.Query()
-	kind := strings.ToLower(strings.TrimSpace(q.Get("kind")))
-	if kind == "" {
-		kind = feedKindVideos
-	}
-	switch kind {
-	case feedKindVideos:
+	rawKind := strings.ToLower(strings.TrimSpace(q.Get("kind")))
+	if rawKind == "" {
 		h.getVideosFeed(w, r, p)
-	case feedKindMoments:
-		h.getMomentsFeed(w, r, p)
-	case feedKindAll:
-		h.getUnifiedFeed(w, r, p)
-	default:
+		return
+	}
+	canonical, ok := api.NormalizeKind(rawKind)
+	if !ok {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "feed.invalid_kind")
+		return
+	}
+	switch canonical {
+	case api.KindVideo:
+		h.getVideosFeed(w, r, p)
+	case api.KindMoment:
+		h.getMomentsFeed(w, r, p)
+	default:
+		h.getUnifiedFeed(w, r, p, canonical)
 	}
 }
 
@@ -486,8 +506,67 @@ func (h Handlers) getVideosFeed(w http.ResponseWriter, r *http.Request, p access
 		}
 		return
 	}
+
+	_, hasVideoSrc := h.Sources.Get(api.KindVideo)
 	if h.Videos == nil {
-		h.writeErr(w, r, http.StatusServiceUnavailable, "feed.service_unavailable")
+		if !hasVideoSrc && h.Store == nil {
+			h.writeErr(w, r, http.StatusServiceUnavailable, "feed.service_unavailable")
+			return
+		}
+		// Fallback to passive feed.sources@1 ("video") + feed-inbox when legacy videos.author-feed@1 is absent.
+		limit := cp.Limit
+		if !cursorMode {
+			limit = pg.PageSize
+		}
+		var parsedCur parsedUnifiedCursor
+		if hasCursor {
+			parsedCur = parsedUnifiedCursor{
+				T:                 cur.U,
+				ID:                videoMergeID(cur.V),
+				Prefix:            "v:",
+				RawID:             videoMergeID(cur.V)[2:],
+				VideoID:           cur.V,
+				HasNumericVideoID: true,
+			}
+		}
+		entries, hasMore, err := h.collectMergedStreams(r.Context(), p.AccountID, authors, excludedTags, textMatch, api.KindVideo, parsedCur, hasCursor, limit+1)
+		if err != nil {
+			h.writeErr(w, r, http.StatusServiceUnavailable, "feed.service_unavailable")
+			return
+		}
+		if len(entries) > limit {
+			entries = entries[:limit]
+			hasMore = true
+		}
+		seenAuthors := make(map[string]struct{}, len(entries))
+		authorIDs := make([]string, 0, len(entries))
+		for _, e := range entries {
+			if a := entryAuthorAccountID(e); a != "" {
+				if _, dup := seenAuthors[a]; !dup {
+					seenAuthors[a] = struct{}{}
+					authorIDs = append(authorIDs, a)
+				}
+			}
+		}
+		profiles := h.fetchProfiles(r.Context(), authorIDs)
+		aliases := h.fetchAliases(r.Context(), p.AccountID, authorIDs)
+		out := make([]FeedVideoData, 0, len(entries))
+		for _, e := range entries {
+			if e.item != nil {
+				out = append(out, feedItemToVideoDTO(*e.item, profiles, aliases))
+			}
+		}
+		var nextCursor string
+		if hasMore && len(out) > 0 {
+			last := entries[len(entries)-1]
+			lastVID := out[len(out)-1].VideoID
+			if tok, encErr := transport.EncodeCursor(feedCursor{U: last.t, V: lastVID}); encErr == nil {
+				nextCursor = tok
+			}
+		}
+		h.Responder.OK(w, r, out, &transport.Meta{
+			Page: &transport.PageMeta{PageSize: limit, HasMore: hasMore, NextCursor: nextCursor},
+		})
 		return
 	}
 
@@ -528,7 +607,7 @@ func (h Handlers) getVideosFeed(w http.ResponseWriter, r *http.Request, p access
 				nextCursor = tok
 			}
 		}
-		h.Responder.OK(w, r, h.hydrate(r.Context(), items), &transport.Meta{
+		h.Responder.OK(w, r, h.hydrate(r.Context(), p.AccountID, items), &transport.Meta{
 			Page: &transport.PageMeta{
 				PageSize:   cp.Limit,
 				HasMore:    hasMore,
@@ -559,7 +638,7 @@ func (h Handlers) getVideosFeed(w http.ResponseWriter, r *http.Request, p access
 			}
 		}
 	}
-	h.Responder.OK(w, r, h.hydrate(r.Context(), items), &transport.Meta{
+	h.Responder.OK(w, r, h.hydrate(r.Context(), p.AccountID, items), &transport.Meta{
 		Page: &transport.PageMeta{
 			Page:     pg.Page,
 			PageSize: pg.PageSize,
@@ -577,12 +656,14 @@ func (h Handlers) getMomentsFeed(w http.ResponseWriter, r *http.Request, p acces
 		return
 	}
 	var cur unifiedCursor
+	hasCursor := false
 	if cp.Cursor != "" {
 		if err := transport.DecodeCursor(cp.Cursor, &cur); err != nil || cur.T < 0 || strings.TrimSpace(cur.ID) == "" {
 			h.writeErr(w, r, http.StatusUnprocessableEntity, "feed.invalid_cursor")
 			return
 		}
 		cur.ID = strings.TrimSpace(cur.ID)
+		hasCursor = true
 	}
 
 	authors, ok := h.resolveAuthors(w, r, p, strings.TrimSpace(q.Get("groupId")))
@@ -590,9 +671,60 @@ func (h Handlers) getMomentsFeed(w http.ResponseWriter, r *http.Request, p acces
 		return
 	}
 	authors, _, textMatch := h.resolveBlockPolicy(r.Context(), p.AccountID, authors)
-	if len(authors) == 0 || h.Moments == nil {
+	_, hasMomentSrc := h.Sources.Get(api.KindMoment)
+	if len(authors) == 0 || (h.Moments == nil && !hasMomentSrc && h.Store == nil) {
 		h.Responder.OK(w, r, []FeedMomentData{}, &transport.Meta{
 			Page: &transport.PageMeta{PageSize: cp.Limit, HasMore: false},
+		})
+		return
+	}
+
+	if h.Moments == nil {
+		var parsedCur parsedUnifiedCursor
+		if hasCursor {
+			parsedCur = parsedUnifiedCursor{
+				T:      cur.T,
+				ID:     momentMergeID(cur.ID),
+				Prefix: "m:",
+				RawID:  cur.ID,
+			}
+		}
+		entries, hasMore, err := h.collectMergedStreams(r.Context(), p.AccountID, authors, nil, textMatch, api.KindMoment, parsedCur, hasCursor, cp.Limit+1)
+		if err != nil {
+			h.writeErr(w, r, http.StatusServiceUnavailable, "feed.service_unavailable")
+			return
+		}
+		if len(entries) > cp.Limit {
+			entries = entries[:cp.Limit]
+			hasMore = true
+		}
+		seenAuthors := make(map[string]struct{}, len(entries))
+		authorIDs := make([]string, 0, len(entries))
+		for _, e := range entries {
+			if a := entryAuthorAccountID(e); a != "" {
+				if _, dup := seenAuthors[a]; !dup {
+					seenAuthors[a] = struct{}{}
+					authorIDs = append(authorIDs, a)
+				}
+			}
+		}
+		profiles := h.fetchProfiles(r.Context(), authorIDs)
+		aliases := h.fetchAliases(r.Context(), p.AccountID, authorIDs)
+		out := make([]FeedMomentData, 0, len(entries))
+		for _, e := range entries {
+			if e.item != nil {
+				out = append(out, feedItemToMomentDTO(*e.item, profiles, aliases))
+			}
+		}
+		var nextCursor string
+		if hasMore && len(out) > 0 {
+			last := entries[len(entries)-1]
+			if tok, encErr := transport.EncodeCursor(unifiedCursor{T: last.t, ID: out[len(out)-1].MomentID}); encErr == nil {
+				nextCursor = tok
+			}
+		}
+		h.Responder.OK(w, r, out, &transport.Meta{
+			Page: &transport.PageMeta{PageSize: cp.Limit, HasMore: hasMore, NextCursor: nextCursor},
 		})
 		return
 	}
@@ -632,7 +764,7 @@ func (h Handlers) getMomentsFeed(w http.ResponseWriter, r *http.Request, p acces
 			nextCursor = tok
 		}
 	}
-	h.Responder.OK(w, r, h.hydrateMoments(r.Context(), items), &transport.Meta{
+	h.Responder.OK(w, r, h.hydrateMoments(r.Context(), p.AccountID, items), &transport.Meta{
 		Page: &transport.PageMeta{
 			PageSize:   cp.Limit,
 			HasMore:    hasMore,
@@ -641,7 +773,7 @@ func (h Handlers) getMomentsFeed(w http.ResponseWriter, r *http.Request, p acces
 	})
 }
 
-func (h Handlers) getUnifiedFeed(w http.ResponseWriter, r *http.Request, p access.Principal) {
+func (h Handlers) getUnifiedFeed(w http.ResponseWriter, r *http.Request, p access.Principal, filterKind string) {
 	q := r.URL.Query()
 	cp, errs := transport.ParseCursorPage(q, 20, 100)
 	if len(errs) > 0 {
@@ -649,40 +781,16 @@ func (h Handlers) getUnifiedFeed(w http.ResponseWriter, r *http.Request, p acces
 		return
 	}
 	var (
-		cur            unifiedCursor
-		hasCursor      bool
-		curVideoID     int64
-		curIsVideo     bool
-		curMomentID    string
-		curIsMoment    bool
+		cur       parsedUnifiedCursor
+		hasCursor bool
 	)
 	if cp.Cursor != "" {
-		if err := transport.DecodeCursor(cp.Cursor, &cur); err != nil || cur.T < 0 || strings.TrimSpace(cur.ID) == "" {
+		parsed, ok := parseUnifiedCursor(cp.Cursor)
+		if !ok {
 			h.writeErr(w, r, http.StatusUnprocessableEntity, "feed.invalid_cursor")
 			return
 		}
-		cur.ID = strings.TrimSpace(cur.ID)
-		switch {
-		case strings.HasPrefix(cur.ID, "v:"):
-			vid, parseErr := strconv.ParseInt(strings.TrimPrefix(cur.ID, "v:"), 10, 64)
-			if parseErr != nil || vid < 0 {
-				h.writeErr(w, r, http.StatusUnprocessableEntity, "feed.invalid_cursor")
-				return
-			}
-			curVideoID = vid
-			curIsVideo = true
-		case strings.HasPrefix(cur.ID, "m:"):
-			mid := strings.TrimSpace(strings.TrimPrefix(cur.ID, "m:"))
-			if mid == "" {
-				h.writeErr(w, r, http.StatusUnprocessableEntity, "feed.invalid_cursor")
-				return
-			}
-			curMomentID = mid
-			curIsMoment = true
-		default:
-			h.writeErr(w, r, http.StatusUnprocessableEntity, "feed.invalid_cursor")
-			return
-		}
+		cur = parsed
 		hasCursor = true
 	}
 
@@ -697,150 +805,31 @@ func (h Handlers) getUnifiedFeed(w http.ResponseWriter, r *http.Request, p acces
 		})
 		return
 	}
-	if h.Videos == nil && h.Moments == nil {
-		h.writeErr(w, r, http.StatusServiceUnavailable, "feed.service_unavailable")
+
+	hasAnySource := h.Videos != nil || h.Moments != nil || h.Store != nil || (h.Sources != nil && len(h.Sources.All()) > 0)
+	if !hasAnySource {
+		if filterKind == api.KindAll {
+			h.writeErr(w, r, http.StatusServiceUnavailable, "feed.service_unavailable")
+			return
+		}
+		h.Responder.OK(w, r, []UnifiedFeedItem{}, &transport.Meta{
+			Page: &transport.PageMeta{PageSize: cp.Limit, HasMore: false},
+		})
 		return
 	}
 
 	fetchLimit := cp.Limit + 1
-
-	// 1. Fetch video stream strictly positioned after cursor.
-	var (
-		vEntries []mergedEntry
-		vMore    bool
-	)
-	if h.Videos != nil {
-		var beforeU, beforeV int64
-		if hasCursor {
-			beforeU = cur.T
-			if curIsVideo {
-				beforeV = curVideoID
-			} else {
-				// All videos at cur.T sort before all moments at cur.T; videoId < 0 yields strictly uploadDate < cur.T.
-				beforeV = 0
-			}
-		}
-		vRaw, more, err := h.Videos.CursorByAuthors(r.Context(), authors, excludedTags, beforeU, beforeV, hasCursor, fetchLimit)
-		if err != nil {
-			h.writeErr(w, r, http.StatusServiceUnavailable, "feed.service_unavailable")
-			return
-		}
-		vMore = more
-		var vLast AuthorFeedItem
-		vHasLast := len(vRaw) > 0
-		if vHasLast {
-			vLast = vRaw[len(vRaw)-1]
-		}
-		vKept := filterFeedText(vRaw, textMatch)
-		if textMatch != nil && len(vKept) < fetchLimit && vMore && vHasLast {
-			extra, extraMore, extraErr := h.Videos.CursorByAuthors(r.Context(), authors, excludedTags, vLast.UploadedAt, vLast.VideoID, true, fetchLimit)
-			if extraErr == nil {
-				vMore = extraMore
-				for _, it := range extra {
-					if textMatch(it.Title) || textMatch(it.Description) {
-						continue
-					}
-					vKept = append(vKept, it)
-					if len(vKept) >= fetchLimit {
-						vMore = true
-						break
-					}
-				}
-			}
-		}
-		vEntries = make([]mergedEntry, 0, len(vKept))
-		for i := range vKept {
-			it := vKept[i]
-			mid := videoMergeID(it.VideoID)
-			if hasCursor && !afterUnifiedCursor(it.UploadedAt, mid, cur) {
-				continue
-			}
-			vEntries = append(vEntries, mergedEntry{t: it.UploadedAt, id: mid, video: &it})
-		}
-		slices.SortFunc(vEntries, compareMerged)
+	merged, anyStreamMore, err := h.collectMergedStreams(r.Context(), p.AccountID, authors, excludedTags, textMatch, filterKind, cur, hasCursor, fetchLimit)
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "feed.service_unavailable")
+		return
 	}
 
-	// 2. Fetch moment stream strictly positioned after cursor.
-	var (
-		mEntries []mergedEntry
-		mMore    bool
-	)
-	if h.Moments != nil {
-		var beforeT int64
-		var beforeID string
-		if hasCursor {
-			if curIsMoment {
-				beforeT = cur.T
-				beforeID = curMomentID
-			} else {
-				// All moments at cur.T sort strictly after any video at cur.T; createdAt < cur.T+1 includes cur.T.
-				beforeT = cur.T
-				if beforeT < math.MaxInt64 {
-					beforeT++
-				}
-			}
-		}
-		mRaw, more, err := h.Moments.CursorByAuthors(r.Context(), p.AccountID, authors, beforeT, beforeID, fetchLimit)
-		if err != nil {
-			h.writeErr(w, r, http.StatusServiceUnavailable, "feed.service_unavailable")
-			return
-		}
-		mMore = more
-		var mLast MomentFeedItem
-		mHasLast := len(mRaw) > 0
-		if mHasLast {
-			mLast = mRaw[len(mRaw)-1]
-		}
-		mKept := filterMomentText(mRaw, textMatch)
-		if textMatch != nil && len(mKept) < fetchLimit && mMore && mHasLast {
-			extra, extraMore, extraErr := h.Moments.CursorByAuthors(r.Context(), p.AccountID, authors, mLast.CreatedAt, mLast.MomentID, fetchLimit)
-			if extraErr == nil {
-				mMore = extraMore
-				for _, it := range extra {
-					if textMatch(it.Title) || textMatch(it.Body) {
-						continue
-					}
-					mKept = append(mKept, it)
-					if len(mKept) >= fetchLimit {
-						mMore = true
-						break
-					}
-				}
-			}
-		}
-		mEntries = make([]mergedEntry, 0, len(mKept))
-		for i := range mKept {
-			it := mKept[i]
-			mid := momentMergeID(it.MomentID)
-			if hasCursor && !afterUnifiedCursor(it.CreatedAt, mid, cur) {
-				continue
-			}
-			mEntries = append(mEntries, mergedEntry{t: it.CreatedAt, id: mid, moment: &it})
-		}
-		slices.SortFunc(mEntries, compareMerged)
+	hasMore := len(merged) > cp.Limit || anyStreamMore
+	if len(merged) > cp.Limit {
+		merged = merged[:cp.Limit]
 	}
 
-	// 3. O(limit) 2-way merge sorted by (createdAt DESC, id DESC).
-	merged := make([]mergedEntry, 0, cp.Limit)
-	vi, mi := 0, 0
-	for len(merged) < cp.Limit && (vi < len(vEntries) || mi < len(mEntries)) {
-		switch {
-		case vi >= len(vEntries):
-			merged = append(merged, mEntries[mi])
-			mi++
-		case mi >= len(mEntries):
-			merged = append(merged, vEntries[vi])
-			vi++
-		case compareMerged(vEntries[vi], mEntries[mi]) <= 0:
-			merged = append(merged, vEntries[vi])
-			vi++
-		default:
-			merged = append(merged, mEntries[mi])
-			mi++
-		}
-	}
-
-	hasMore := vi < len(vEntries) || vMore || mi < len(mEntries) || mMore
 	var nextCursor string
 	if hasMore && len(merged) > 0 {
 		last := merged[len(merged)-1]
@@ -849,11 +838,276 @@ func (h Handlers) getUnifiedFeed(w http.ResponseWriter, r *http.Request, p acces
 		}
 	}
 
-	h.Responder.OK(w, r, h.hydrateMerged(r.Context(), merged), &transport.Meta{
+	h.Responder.OK(w, r, h.hydrateMerged(r.Context(), p.AccountID, merged), &transport.Meta{
 		Page: &transport.PageMeta{
 			PageSize:   cp.Limit,
 			HasMore:    hasMore,
 			NextCursor: nextCursor,
 		},
 	})
+}
+
+func (h Handlers) collectMergedStreams(
+	ctx context.Context,
+	viewerAccountID string,
+	authors []string,
+	excludedTags []int64,
+	textMatch func(string) bool,
+	filterKind string,
+	cur parsedUnifiedCursor,
+	hasCursor bool,
+	fetchLimit int,
+) ([]mergedEntry, bool, error) {
+	candidates := make([]mergedEntry, 0, fetchLimit*2)
+	anyMore := false
+
+	// 1. Write-fanout feed-inbox pointers (filtered by recipient, followed/group authors, and kind).
+	if h.Store != nil {
+		nowMs := clock.Now(h.Clock).UnixMilli()
+		inboxKind := filterKind
+		if inboxKind == api.KindAll {
+			inboxKind = ""
+		}
+		inboxRaw, more, err := h.Store.ListInbox(ctx, api.InboxQuery{
+			RecipientAccountID: viewerAccountID,
+			AuthorAccountIDs:   authors,
+			Kind:               inboxKind,
+			BeforeCreatedAt:    cur.T,
+			BeforeMergeID:      cur.ID,
+			HasCursor:          hasCursor,
+			Limit:              fetchLimit,
+			Now:                nowMs,
+		})
+		if err != nil {
+			return nil, false, err
+		}
+		if more {
+			anyMore = true
+		}
+		var inboxLast content.FeedItem
+		hasLast := len(inboxRaw) > 0
+		if hasLast {
+			inboxLast = inboxRaw[len(inboxRaw)-1]
+		}
+		kept := filterFeedItemsText(inboxRaw, textMatch)
+		if textMatch != nil && len(kept) < fetchLimit && more && hasLast {
+			extra, extraMore, extraErr := h.Store.ListInbox(ctx, api.InboxQuery{
+				RecipientAccountID: viewerAccountID,
+				AuthorAccountIDs:   authors,
+				Kind:               inboxKind,
+				BeforeCreatedAt:    inboxLast.CreatedAt,
+				BeforeMergeID:      api.MergeID(inboxLast),
+				HasCursor:          true,
+				Limit:              fetchLimit,
+				Now:                nowMs,
+			})
+			if extraErr == nil {
+				if extraMore {
+					anyMore = true
+				}
+				for _, it := range extra {
+					if feedItemMatchesText(it, textMatch) {
+						continue
+					}
+					kept = append(kept, it)
+					if len(kept) >= fetchLimit {
+						anyMore = true
+						break
+					}
+				}
+			}
+		}
+		for _, it := range kept {
+			entry := entryFromFeedItem(it)
+			if hasCursor && !afterParsedCursor(entry.t, entry.id, cur) {
+				continue
+			}
+			candidates = append(candidates, entry)
+		}
+	}
+
+	// 2. Live read-fanout from passive feed.sources@1 contributors.
+	if h.Sources != nil {
+		var sources []content.FeedSource
+		if filterKind == api.KindAll {
+			sources = h.Sources.All()
+		} else if src, ok := h.Sources.Get(filterKind); ok {
+			sources = []content.FeedSource{src}
+		}
+		for _, src := range sources {
+			if src.ListFeed == nil {
+				continue
+			}
+			beforeT, beforeID, activeCursor := sourceCursorForKind(src.Kind, cur, hasCursor)
+			raw, more, err := src.ListFeed(ctx, content.FeedQuery{
+				AuthorAccountIDs: authors,
+				ViewerAccountID:  viewerAccountID,
+				BeforeCreatedAt:  beforeT,
+				BeforeID:         beforeID,
+				HasCursor:        activeCursor,
+				Limit:            fetchLimit,
+			})
+			if err != nil {
+				return nil, false, err
+			}
+			if more {
+				anyMore = true
+			}
+			var lastItem content.FeedItem
+			hasLast := len(raw) > 0
+			if hasLast {
+				lastItem = raw[len(raw)-1]
+			}
+			kept := filterFeedItemsText(raw, textMatch)
+			if textMatch != nil && len(kept) < fetchLimit && more && hasLast {
+				nextBeforeID := lastItem.ID
+				if src.Kind == api.KindVideo {
+					if vid := api.ExtractInt64(lastItem.Extra, "videoId"); vid > 0 {
+						nextBeforeID = strconv.FormatInt(vid, 10)
+					}
+				}
+				extra, extraMore, extraErr := src.ListFeed(ctx, content.FeedQuery{
+					AuthorAccountIDs: authors,
+					ViewerAccountID:  viewerAccountID,
+					BeforeCreatedAt:  lastItem.CreatedAt,
+					BeforeID:         nextBeforeID,
+					HasCursor:        true,
+					Limit:            fetchLimit,
+				})
+				if extraErr == nil {
+					if extraMore {
+						anyMore = true
+					}
+					for _, it := range extra {
+						if feedItemMatchesText(it, textMatch) {
+							continue
+						}
+						kept = append(kept, it)
+						if len(kept) >= fetchLimit {
+							anyMore = true
+							break
+						}
+					}
+				}
+			}
+			for _, it := range kept {
+				if it.Kind == "" {
+					it.Kind = src.Kind
+				}
+				entry := entryFromFeedItem(it)
+				if hasCursor && !afterParsedCursor(entry.t, entry.id, cur) {
+					continue
+				}
+				candidates = append(candidates, entry)
+			}
+		}
+	}
+
+	// 3. Legacy videos.author-feed@1 stream (preserved for 100% compatibility + tag exclusion pushdown).
+	if h.Videos != nil && (filterKind == api.KindAll || filterKind == api.KindVideo) {
+		var beforeU, beforeV int64
+		if hasCursor {
+			if cur.Prefix == "v:" && cur.HasNumericVideoID {
+				beforeU = cur.T
+				beforeV = cur.VideoID
+			} else if cur.Prefix == "v:" {
+				// Non-numeric video cursor ID: include cur.T and let afterParsedCursor filter exact tie-breaks.
+				beforeU = cur.T
+				if beforeU < math.MaxInt64 {
+					beforeU++
+				}
+				beforeV = 0
+			} else {
+				// All videos at cur.T sort before all non-video items at cur.T; videoId < 0 yields strictly uploadDate < cur.T.
+				beforeU = cur.T
+				beforeV = 0
+			}
+		}
+		vRaw, vMore, err := h.Videos.CursorByAuthors(ctx, authors, excludedTags, beforeU, beforeV, hasCursor, fetchLimit)
+		if err != nil {
+			return nil, false, err
+		}
+		if vMore {
+			anyMore = true
+		}
+		var vLast AuthorFeedItem
+		vHasLast := len(vRaw) > 0
+		if vHasLast {
+			vLast = vRaw[len(vRaw)-1]
+		}
+		vKept := filterFeedText(vRaw, textMatch)
+		if textMatch != nil && len(vKept) < fetchLimit && vMore && vHasLast {
+			extra, extraMore, extraErr := h.Videos.CursorByAuthors(ctx, authors, excludedTags, vLast.UploadedAt, vLast.VideoID, true, fetchLimit)
+			if extraErr == nil {
+				if extraMore {
+					anyMore = true
+				}
+				for _, it := range extra {
+					if textMatch(it.Title) || textMatch(it.Description) {
+						continue
+					}
+					vKept = append(vKept, it)
+					if len(vKept) >= fetchLimit {
+						anyMore = true
+						break
+					}
+				}
+			}
+		}
+		for _, it := range vKept {
+			entry := entryFromVideo(it)
+			if hasCursor && !afterParsedCursor(entry.t, entry.id, cur) {
+				continue
+			}
+			candidates = append(candidates, entry)
+		}
+	}
+
+	// 4. Legacy moments.author-feed@1 stream (preserved for 100% compatibility).
+	if h.Moments != nil && (filterKind == api.KindAll || filterKind == api.KindMoment) {
+		beforeT, beforeID, _ := sourceCursorForKind(api.KindMoment, cur, hasCursor)
+		mRaw, mMore, err := h.Moments.CursorByAuthors(ctx, viewerAccountID, authors, beforeT, beforeID, fetchLimit)
+		if err != nil {
+			return nil, false, err
+		}
+		if mMore {
+			anyMore = true
+		}
+		var mLast MomentFeedItem
+		mHasLast := len(mRaw) > 0
+		if mHasLast {
+			mLast = mRaw[len(mRaw)-1]
+		}
+		mKept := filterMomentText(mRaw, textMatch)
+		if textMatch != nil && len(mKept) < fetchLimit && mMore && mHasLast {
+			extra, extraMore, extraErr := h.Moments.CursorByAuthors(ctx, viewerAccountID, authors, mLast.CreatedAt, mLast.MomentID, fetchLimit)
+			if extraErr == nil {
+				if extraMore {
+					anyMore = true
+				}
+				for _, it := range extra {
+					if textMatch(it.Title) || textMatch(it.Body) {
+						continue
+					}
+					mKept = append(mKept, it)
+					if len(mKept) >= fetchLimit {
+						anyMore = true
+						break
+					}
+				}
+			}
+		}
+		for _, it := range mKept {
+			entry := entryFromMoment(it)
+			if hasCursor && !afterParsedCursor(entry.t, entry.id, cur) {
+				continue
+			}
+			candidates = append(candidates, entry)
+		}
+	}
+
+	merged := mergeAndDeduplicate(candidates)
+	// Preserve deterministic ordering across identical stream snapshots.
+	slices.SortStableFunc(merged, compareMerged)
+	return merged, anyMore, nil
 }

@@ -98,6 +98,46 @@
           "method": "AddComplianceEvaluator",
           "identity": "Identity",
           "to": "in.ComplianceEvaluators"
+        },
+        {
+          "slot": "sessionguard.pat-resolver",
+          "major": 1,
+          "afterContributors": true,
+          "cardinality": "0..1",
+          "factory": "NewPATResolvers",
+          "method": "AddPATResolver",
+          "identity": "Identity",
+          "to": "in.PATResolvers"
+        },
+        {
+          "slot": "sessionguard.capability-guard",
+          "major": 1,
+          "afterContributors": true,
+          "cardinality": "0..1",
+          "factory": "NewCapabilityGuards",
+          "method": "AddCapabilityGuard",
+          "identity": "Identity",
+          "to": "in.CapabilityGuards"
+        },
+        {
+          "slot": "sessionguard.captcha-guard",
+          "major": 1,
+          "afterContributors": true,
+          "cardinality": "0..1",
+          "factory": "NewCaptchaGuards",
+          "method": "AddCaptchaGuard",
+          "identity": "Identity",
+          "to": "in.CaptchaGuards"
+        },
+        {
+          "slot": "sessionguard.level-guard",
+          "major": 1,
+          "afterContributors": true,
+          "cardinality": "0..1",
+          "factory": "NewLevelGuards",
+          "method": "AddLevelGuard",
+          "identity": "Identity",
+          "to": "in.LevelGuards"
         }
       ]
     },

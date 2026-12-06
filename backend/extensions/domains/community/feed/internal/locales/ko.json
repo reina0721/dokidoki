@@ -1,0 +1,12 @@
+{
+  "feed.cfg_celebrity_follower_threshold": "크리에이터의 팔로워 수가 이 임계값을 초과하면 쓰기 팬아웃에서 풀 방식 타임라인으로 전환됩니다.",
+  "feed.cfg_fanout_batch_size": "단일 팬아웃 배치당 수신함에 기록할 최대 팔로워 수입니다.",
+  "feed.cfg_inbox_retention_days": "쓰기 팬아웃 피드 수신함 항목이 자동 만료되기 전까지 보관되는 일수입니다.",
+  "feed.cfg_max_unread_count": "상한 도달로 표시하기 전에 반환할 최대 읽지 않은 항목 수입니다.",
+  "feed.group_not_found": "피드 그룹을 찾을 수 없습니다.",
+  "feed.invalid_cursor": "피드 페이지네이션 커서가 올바르지 않습니다.",
+  "feed.invalid_input": "피드 요청 매개변수가 올바르지 않습니다.",
+  "feed.invalid_kind": "피드 유형이 올바르지 않습니다. all, video, moment, article, post, repost, live 또는 answer 중 하나여야 합니다.",
+  "feed.invalid_pagination": "페이지네이션 매개변수가 올바르지 않습니다.",
+  "feed.service_unavailable": "피드 서비스를 일시적으로 이용할 수 없습니다."
+}

@@ -501,3 +501,56 @@ func TestEnsureScheduleDueAtomicityAndNoPileup(t *testing.T) {
 		t.Fatalf("second schedule trigger = (%q, %v, %v)", jid2, fired, err)
 	}
 }
+
+func TestEnsureScheduleDueCronValidationWithoutDB(t *testing.T) {
+	s := store.New(nil, nil)
+	if _, _, err := s.EnsureScheduleDue(t.Context(), jobs.ScheduleSpec{
+		ID:       "bad-cron",
+		Queue:    jobs.QueueHeavy,
+		Kind:     "rollup",
+		CronExpr: "invalid cron",
+	}, time.Now().UTC()); err == nil {
+		t.Fatal("expected invalid cron expression error")
+	}
+	if _, _, err := s.EnsureScheduleDue(t.Context(), jobs.ScheduleSpec{
+		ID:       "valid-cron-no-db",
+		Queue:    jobs.QueueHeavy,
+		Kind:     "rollup",
+		CronExpr: "*/5 * * * *",
+	}, time.Now().UTC()); !errors.Is(err, jobs.ErrUnavailable) {
+		t.Fatalf("valid cron without db err = %v, want jobs.ErrUnavailable", err)
+	}
+}
+
+func TestEnsureScheduleDueCronPersistence(t *testing.T) {
+	ctx, s := openTestStore(t, 15*time.Second)
+
+	spec := jobs.ScheduleSpec{
+		ID:       "heavy.nightly",
+		Queue:    jobs.QueueHeavy,
+		Kind:     "metrics.rollup",
+		CronExpr: "*/5 * * * *",
+	}
+	t0 := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+
+	jid1, fired, err := s.EnsureScheduleDue(ctx, spec, t0)
+	if err != nil || !fired || jid1 == "" {
+		t.Fatalf("first cron trigger = (%q, %v, %v)", jid1, fired, err)
+	}
+	// Before next 5-minute cron boundary (12:05:00), does not fire.
+	if _, fired, err := s.EnsureScheduleDue(ctx, spec, t0.Add(4*time.Minute+59*time.Second)); err != nil || fired {
+		t.Fatalf("early cron trigger = (%v, %v), want (false, nil)", fired, err)
+	}
+	// Complete first job, then fire at 12:05:00.
+	c1, ok, err := s.Claim(ctx, jobs.QueueHeavy, 5*time.Second, nil)
+	if err != nil || !ok || c1.JobID != jid1 {
+		t.Fatalf("claim heavy cron job 1: (%+v, %v, %v)", c1, ok, err)
+	}
+	if ok, err := s.Complete(ctx, c1.JobID, c1.LeaseToken); err != nil || !ok {
+		t.Fatalf("complete heavy cron job 1: (%v, %v)", ok, err)
+	}
+	jid2, fired, err := s.EnsureScheduleDue(ctx, spec, t0.Add(5*time.Minute))
+	if err != nil || !fired || jid2 == "" || jid2 == jid1 {
+		t.Fatalf("second cron trigger = (%q, %v, %v)", jid2, fired, err)
+	}
+}

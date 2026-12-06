@@ -1,0 +1,22 @@
+{
+  "studio.cfg_batch_max_items": "단일 작품 일괄 수정 요청에서 처리할 수 있는 최대 작품 수입니다.",
+  "studio.cfg_default_experiment_sample_size": "A/B 듀얼 커버 CTR 분할 실험의 기본 목표 표본 크기입니다.",
+  "studio.cfg_export_download_ttl_minutes": "운영 데이터 보고서 서명 다운로드 URL의 만료 시간(분)입니다.",
+  "studio.cfg_fingerprint_max_hamming": "저작권 충돌 경고를 발생시키는 지각 해시 최대 해밍 거리 임계값입니다.",
+  "studio.cfg_max_blocked_words": "계정당 설정할 수 있는 크리에이터 전용 차단 단어의 최대 개수입니다.",
+  "studio.cfg_max_draft_versions": "클라우드 임시저장당 보관되는 불변 자동저장 스냅샷 버전의 최대 개수입니다.",
+  "studio.cfg_max_interaction_batch_items": "단일 상호작용 일괄 관리 요청에서 처리할 수 있는 최대 항목 수입니다.",
+  "studio.conflict": "요청한 스튜디오 작업이 현재 리소스 상태와 충돌합니다.",
+  "studio.forbidden": "이 크리에이터 스튜디오 작업을 수행할 권한이 없습니다.",
+  "studio.invalid_fingerprint": "지각 이미지 해시 또는 오디오 에너지 서명이 유효하지 않습니다.",
+  "studio.invalid_input": "크리에이터 스튜디오 요청 매개변수가 유효하지 않습니다.",
+  "studio.invalid_pagination": "페이지네이션 매개변수가 유효하지 않습니다.",
+  "studio.invalid_range": "분석 기간이 유효하지 않습니다. 7d, 30d 또는 90d를 지정하세요.",
+  "studio.invalid_state": "현재 리소스 상태에서는 해당 전환을 수행할 수 없습니다.",
+  "studio.limit_exceeded": "요청이 크리에이터 스튜디오 설정 한도를 초과했습니다.",
+  "studio.not_found": "요청한 크리에이터 스튜디오 리소스를 찾을 수 없습니다.",
+  "studio.rate_limited": "요청이 너무 많습니다. 잠시 후 다시 시도하세요.",
+  "studio.service_unavailable": "크리에이터 스튜디오 서비스를 일시적으로 사용할 수 없습니다.",
+  "studio.upload_unavailable": "스튜디오 자산 직접 업로드 서비스를 현재 사용할 수 없습니다.",
+  "studio.video_service_unavailable": "동영상 관리 서비스를 현재 사용할 수 없습니다."
+}

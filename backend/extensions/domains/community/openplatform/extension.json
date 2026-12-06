@@ -1,0 +1,324 @@
+{
+  "format": 2,
+  "id": "domains.openplatform",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.openplatform.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "openplatform"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.openplatform.schema",
+      "register": "RegisterSchema",
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "openplatform"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.openplatform.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
+        }
+      ],
+      "provides": [
+        {
+          "name": "openplatform.store",
+          "version": "1.0.0",
+          "from": "out.Store"
+        }
+      ]
+    },
+    {
+      "id": "domains.openplatform.dispatcher",
+      "register": "BindDispatcher",
+      "accepts": [
+        {
+          "slot": "syndication.sources",
+          "major": 1,
+          "factory": "NewSyndicationSources",
+          "method": "AddSyndicationSource",
+          "identity": "SourceKind",
+          "afterContributors": true,
+          "to": "in.SyndicationSources"
+        }
+      ],
+      "requires": [
+        {
+          "name": "openplatform.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "outboundhttp.safe-client",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.SafeHTTP"
+        },
+        {
+          "name": "jobs.enqueuer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Jobs"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
+        },
+        {
+          "name": "telemetry.logger",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Logger"
+        },
+        {
+          "name": "videos.cards",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.VideoCards"
+        },
+        {
+          "name": "profiles.cards",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.ProfileCards"
+        }
+      ],
+      "provides": [
+        {
+          "name": "openplatform.dispatcher",
+          "version": "1.0.0",
+          "from": "out.Dispatcher"
+        }
+      ]
+    },
+    {
+      "id": "domains.openplatform.worker",
+      "register": "RegisterWorker",
+      "requires": [
+        {
+          "name": "openplatform.dispatcher",
+          "range": "1.0",
+          "to": "in.Dispatcher"
+        },
+        {
+          "name": "telemetry.logger",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Logger"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "jobs.handlers",
+          "major": 1,
+          "ids": [
+            "openplatform.webhook-deliver"
+          ],
+          "to": "in.Handlers"
+        }
+      ]
+    },
+    {
+      "id": "domains.openplatform.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "openplatform.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "openplatform.dispatcher",
+          "range": "1.0",
+          "to": "in.Dispatcher"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "GET /api/v1/me/webhooks",
+            "POST /api/v1/me/webhooks",
+            "PATCH /api/v1/me/webhooks/{webhookId}",
+            "DELETE /api/v1/me/webhooks/{webhookId}",
+            "POST /api/v1/me/webhooks/{webhookId}/test",
+            "GET /api/v1/me/webhooks/{webhookId}/deliveries",
+            "GET /api/v1/circles/{circleId}/webhooks",
+            "POST /api/v1/circles/{circleId}/webhooks",
+            "DELETE /api/v1/circles/{circleId}/webhooks/{webhookId}",
+            "GET /api/v1/admin/bots",
+            "POST /api/v1/admin/bots",
+            "PATCH /api/v1/admin/bots/{botId}",
+            "DELETE /api/v1/admin/bots/{botId}",
+            "GET /api/v1/bots",
+            "POST /api/v1/bots/{botId}/commands",
+            "GET /api/v1/feeds/users/{uid}/{format}",
+            "GET /api/v1/feeds/anthologies/{anthologyId}/{format}",
+            "GET /api/v1/feeds/circles/{circleId}/{format}",
+            "GET /api/v1/feeds/tags/{tagId}/{format}",
+            "POST /api/v1/admin/feeds/items"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.openplatform.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "openplatform.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "openplatform"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.openplatform.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "name": "openplatform.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "openplatform"
+          ],
+          "to": "in.Hooks"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,230 @@
+{
+  "format": 2,
+  "id": "domains.playgrounds",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.playgrounds.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "playgrounds"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.playgrounds.schema",
+      "register": "RegisterSchema",
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "playgrounds"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.playgrounds.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
+        }
+      ],
+      "provides": [
+        {
+          "name": "playgrounds.store",
+          "version": "1.0.0",
+          "from": "out.Store"
+        }
+      ]
+    },
+    {
+      "id": "domains.playgrounds.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "playgrounds.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "profiles.cards",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "hotcache.factory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.HotCache"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "GET /api/v1/achievements",
+            "GET /api/v1/users/{uid}/achievements",
+            "POST /api/v1/me/achievements/{achievementId}/claim",
+            "POST /api/v1/admin/achievements",
+            "PATCH /api/v1/admin/achievements/{achievementId}",
+            "DELETE /api/v1/admin/achievements/{achievementId}",
+            "POST /api/v1/admin/users/{uid}/achievements/{achievementId}/grant",
+            "POST /api/v1/raffles",
+            "GET /api/v1/raffles/{raffleId}",
+            "POST /api/v1/raffles/{raffleId}/draw",
+            "GET /api/v1/site/festival-theme",
+            "GET /api/v1/admin/site/festival-themes",
+            "POST /api/v1/admin/site/festival-themes",
+            "PATCH /api/v1/admin/site/festival-themes/{themeId}",
+            "DELETE /api/v1/admin/site/festival-themes/{themeId}",
+            "POST /api/v1/airdrops/claim",
+            "GET /api/v1/admin/airdrops",
+            "POST /api/v1/admin/airdrops",
+            "PATCH /api/v1/admin/airdrops/{airdropId}",
+            "DELETE /api/v1/admin/airdrops/{airdropId}",
+            "POST /api/v1/time-capsules",
+            "GET /api/v1/me/time-capsules",
+            "GET /api/v1/time-capsules/{capsuleId}"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.playgrounds.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "playgrounds.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "playgrounds"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.playgrounds.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "name": "playgrounds.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "playgrounds"
+          ],
+          "to": "in.Hooks"
+        }
+      ]
+    }
+  ]
+}

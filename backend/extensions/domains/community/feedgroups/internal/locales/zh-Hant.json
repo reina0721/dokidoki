@@ -1,0 +1,13 @@
+{
+  "feedgroups.invalid_input": "動態分組參數不合法。",
+  "feedgroups.invalid_uid": "使用者編號必須為正整數。",
+  "feedgroups.invalid_pagination": "分頁參數不合法。",
+  "feedgroups.not_found": "找不到該動態分組。",
+  "feedgroups.invalid_members": "部分成員使用者不存在。",
+  "feedgroups.member_blocked": "存在封鎖關係的使用者無法加入動態分組。",
+  "feedgroups.capacity_exceeded": "動態分組成員數量已達上限。",
+  "feedgroups.cover_upload_unavailable": "動態分組封面上傳暫時無法使用。",
+  "feedgroups.origin_denied": "目前請求來源不允許申請封面上傳。",
+  "feedgroups.rate_limited": "動態分組操作過於頻繁，請稍後再試。",
+  "feedgroups.service_unavailable": "動態分組服務暫時無法使用。"
+}

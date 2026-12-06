@@ -1,0 +1,398 @@
+{
+  "format": 2,
+  "id": "domains.search",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.search.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "search"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.search.schema",
+      "register": "RegisterSchema",
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "search"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.search.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
+        },
+        {
+          "name": "search.index",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.IndexClient"
+        },
+        {
+          "name": "search.embedder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Embedder"
+        },
+        {
+          "name": "jobs.enqueuer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Jobs"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        }
+      ],
+      "provides": [
+        {
+          "name": "search.store",
+          "version": "1.0.0",
+          "from": "out.Store"
+        },
+        {
+          "name": "search.indexer",
+          "version": "1.0.0",
+          "from": "out.Indexer"
+        }
+      ]
+    },
+    {
+      "id": "domains.search.http",
+      "register": "RegisterHTTP",
+      "accepts": [
+        {
+          "slot": "search.sources",
+          "major": 1,
+          "factory": "NewSources",
+          "method": "AddSearchSource",
+          "identity": "Kind",
+          "afterContributors": true,
+          "to": "in.Sources"
+        }
+      ],
+      "requires": [
+        {
+          "name": "search.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "search.indexer",
+          "range": "1.0",
+          "to": "in.Indexer"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "search.index",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.IndexClient"
+        },
+        {
+          "name": "search.embedder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Embedder"
+        },
+        {
+          "name": "videos.resolver",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Videos"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "hotcache.factory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.HotCache"
+        },
+        {
+          "name": "profiles.preferences",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Preferences"
+        },
+        {
+          "name": "jobs.enqueuer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Jobs"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "GET /api/v1/search",
+            "GET /api/v1/search/suggest",
+            "GET /api/v1/search/hot",
+            "POST /api/v1/search/semantic",
+            "POST /api/v1/search/by-image",
+            "GET /api/v1/me/search-history",
+            "POST /api/v1/me/search-history",
+            "DELETE /api/v1/me/search-history",
+            "DELETE /api/v1/me/search-history/{termId}",
+            "POST /api/v1/admin/search/schema/sync",
+            "GET /api/v1/admin/search/synonyms",
+            "PUT /api/v1/admin/search/synonyms",
+            "PUT /api/v1/admin/search/hot-terms",
+            "POST /api/v1/admin/search/documents/upsert",
+            "DELETE /api/v1/admin/search/documents/{kind}/{id}"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.search.worker",
+      "register": "RegisterWorker",
+      "requires": [
+        {
+          "name": "search.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "search.index",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.IndexClient"
+        },
+        {
+          "name": "search.embedder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Embedder"
+        },
+        {
+          "name": "jobs.enqueuer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Jobs"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "telemetry.logger",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Logger"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "jobs.handlers",
+          "major": 1,
+          "ids": [
+            "search.index-document"
+          ],
+          "to": "in.Handlers"
+        }
+      ]
+    },
+    {
+      "id": "domains.search.hot-worker",
+      "register": "RegisterHotWorker",
+      "requires": [
+        {
+          "name": "search.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "telemetry.logger",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Logger"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "jobs.heavy-handlers",
+          "major": 1,
+          "ids": [
+            "search.refresh-hot-board"
+          ],
+          "to": "in.Handlers"
+        },
+        {
+          "slot": "jobs.heavy-schedules",
+          "major": 1,
+          "ids": [
+            "search.refresh-hot-board-schedule"
+          ],
+          "to": "in.Schedules"
+        }
+      ]
+    },
+    {
+      "id": "domains.search.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "search.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "search"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.search.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "name": "search.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "search"
+          ],
+          "to": "in.Hooks"
+        }
+      ]
+    }
+  ]
+}

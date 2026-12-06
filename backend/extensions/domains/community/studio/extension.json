@@ -1,0 +1,396 @@
+{
+  "format": 2,
+  "id": "domains.studio",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.studio.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "studio"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.studio.schema",
+      "register": "RegisterSchema",
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "studio"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.studio.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
+        },
+        {
+          "name": "hotcache.factory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.HotCache"
+        }
+      ],
+      "provides": [
+        {
+          "name": "studio.store",
+          "version": "1.0.0",
+          "from": "out.Store"
+        },
+        {
+          "name": "studio.creator-filter",
+          "version": "1.0.0",
+          "from": "out.CreatorFilter"
+        }
+      ]
+    },
+    {
+      "id": "domains.studio.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "studio.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "videos.resolver",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.VideoResolver"
+        },
+        {
+          "name": "videos.studio",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.VideoStudio"
+        },
+        {
+          "name": "assets.purpose-upload",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.PurposeUpload"
+        },
+        {
+          "name": "storage.objects",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Objects"
+        },
+        {
+          "name": "jobs.enqueuer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Jobs"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "GET /api/v1/studio/drafts",
+            "POST /api/v1/studio/drafts",
+            "GET /api/v1/studio/drafts/{draftId}",
+            "PUT /api/v1/studio/drafts/{draftId}",
+            "DELETE /api/v1/studio/drafts/{draftId}",
+            "GET /api/v1/studio/drafts/{draftId}/versions",
+            "POST /api/v1/studio/drafts/{draftId}/rollback",
+            "GET /api/v1/studio/schedules",
+            "POST /api/v1/studio/schedules",
+            "PATCH /api/v1/studio/schedules/{scheduleId}",
+            "DELETE /api/v1/studio/schedules/{scheduleId}",
+            "POST /api/v1/studio/videos/{videoRef}/source-replacements",
+            "GET /api/v1/studio/videos/{videoRef}/source-replacements",
+            "GET /api/v1/admin/studio/source-replacements",
+            "POST /api/v1/admin/studio/source-replacements/{replacementId}/approve",
+            "POST /api/v1/admin/studio/source-replacements/{replacementId}/reject",
+            "POST /api/v1/studio/works/{kind}/{ref}/cover-experiments",
+            "GET /api/v1/studio/works/{kind}/{ref}/cover-experiments",
+            "DELETE /api/v1/studio/works/{kind}/{ref}/cover-experiments",
+            "POST /api/v1/studio/cover-experiments/{experimentId}/assign",
+            "POST /api/v1/studio/cover-experiments/{experimentId}/click",
+            "POST /api/v1/studio/cover-experiments/{experimentId}/conclude",
+            "GET /api/v1/studio/watermark-template",
+            "PUT /api/v1/studio/watermark-template",
+            "POST /api/v1/studio/watermark-upload-sessions",
+            "POST /api/v1/studio/works/batch",
+            "GET /api/v1/studio/interactions",
+            "POST /api/v1/studio/interactions/batch-moderate",
+            "GET /api/v1/studio/blocked-words",
+            "PUT /api/v1/studio/blocked-words",
+            "GET /api/v1/studio/analytics/overview",
+            "POST /api/v1/studio/analytics/events",
+            "GET /api/v1/studio/analytics/works/{kind}/{ref}/funnel",
+            "POST /api/v1/studio/analytics/works/{kind}/{ref}/telemetry",
+            "GET /api/v1/studio/analytics/audience",
+            "POST /api/v1/studio/analytics/exports",
+            "GET /api/v1/studio/analytics/exports",
+            "GET /api/v1/studio/analytics/exports/{exportId}",
+            "GET /api/v1/studio/works/{kind}/{ref}/copyright",
+            "PUT /api/v1/studio/works/{kind}/{ref}/copyright",
+            "POST /api/v1/studio/fingerprints/check",
+            "GET /api/v1/studio/copyright/alerts",
+            "POST /api/v1/copyright/claims",
+            "GET /api/v1/me/copyright/claims",
+            "GET /api/v1/admin/copyright/claims",
+            "POST /api/v1/admin/copyright/claims/{claimId}/resolve"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.studio.worker",
+      "register": "RegisterWorker",
+      "accepts": [
+        {
+          "slot": "studio.publish-hooks",
+          "major": 1,
+          "factory": "NewPublishHooks",
+          "method": "AddPublishHook",
+          "identity": "Kind",
+          "afterContributors": true,
+          "to": "in.PublishHooks"
+        }
+      ],
+      "requires": [
+        {
+          "name": "studio.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "search.index",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.SearchIndex"
+        },
+        {
+          "name": "search.indexer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.SearchIndexer"
+        },
+        {
+          "name": "feed.fanout",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.FeedFanout"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "jobs.handlers",
+          "major": 1,
+          "ids": [
+            "studio.publish-due"
+          ],
+          "to": "in.Handlers"
+        },
+        {
+          "slot": "jobs.schedules",
+          "major": 1,
+          "ids": [
+            "studio.publish-sweep"
+          ],
+          "to": "in.Schedules"
+        }
+      ]
+    },
+    {
+      "id": "domains.studio.export-worker",
+      "register": "RegisterExportWorker",
+      "requires": [
+        {
+          "name": "studio.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "storage.objects",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Objects"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "jobs.heavy-handlers",
+          "major": 1,
+          "ids": [
+            "studio.export-report"
+          ],
+          "to": "in.Handlers"
+        }
+      ]
+    },
+    {
+      "id": "domains.studio.assets",
+      "register": "RegisterAssets",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "assets.uses",
+          "major": 1,
+          "ids": [
+            "studio"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    },
+    {
+      "id": "domains.studio.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "studio.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "studio"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.studio.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "name": "studio.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "studio"
+          ],
+          "to": "in.Hooks"
+        }
+      ]
+    }
+  ]
+}

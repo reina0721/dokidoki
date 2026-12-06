@@ -12,21 +12,21 @@
 |---:|---|---:|---|
 | 一 | 账号体系、身份认证与账户安全 | 20 | `identity/{accounts,verification,invitations,compliance,dataexport}`、`integrations/{maildelivery,geoip,realname}`、`system/jobs`、`cmd/mail-delivery-ops` |
 | 二 | 个人主页、身份形象与用户偏好设置 | 15 | `identity/{profiles,avatars,badges,decorations}`、`community/space`、`library/assets`、`system/outboundhttp` |
-| 三 | 多元内容载体（视频/图文/专栏/圈子/问答/条目/音频/共创） | 19 | `video/{videos,interactive,collections}`、`community/{moments,articles,feed}` |
+| 三 | 多元内容载体（视频/图文/专栏/圈子/问答/条目/音频/共创） | 24 | `video/{videos,interactive,collections}`、`community/{moments,articles,circles,feed}` |
 | 四 | 媒体上传、转码处理与播放阅读服务端支撑 | 12 | `integrations/{objectstorage,mediaproc,speechasr,videoupload,imageupload}`、`library/{assets,mediaedge,history}`、`video/{videos,transcode,subtitles}`、`cmd/media-worker` |
-| 五 | 内容互动、情感表态与弹幕服务端 | 19 | `video/{comments,votes,danmaku}`、`community/reactions` |
+| 五 | 内容互动、情感表态与弹幕服务端 | 25 | `video/{comments,votes,danmaku}`、`community/reactions`、`site/oembed` |
 | 六 | 直播、语聊派对与实时同屏服务端 | 0 | — |
-| 七 | 个人资料库、收藏夹与消费历史沉淀 | 4 | `library/{favorites,history}` |
-| 八 | 社交关系链、内容屏蔽与即时通讯（IM） | 6 | `community/{relationships,feedgroups,blocking}`、`platform/patterncheck` |
-| 九 | 全渠道消息通知与订阅推送服务端 | 0 | — |
-| 十 | 信息流分发、个性化推荐与榜单服务 | 2 | `community/feed`、`video/videos` |
-| 十一 | 全站综合搜索、多语言标签与话题服务 | 2 | `integrations/videosearch`、`video/tags`、`cmd/video-index-{worker,ops}` |
-| 十二 | 创作者工作台（Creator Studio）与数据洞察服务 | 1 | `video/videos` |
-| 十三 | 社区文化、成长激励与荣誉装扮服务 | 1 | `identity/accounts`、`video/videos`（区间跳跃发号底座） |
+| 七 | 个人资料库、收藏夹与消费历史沉淀 | 11 | `library/{favorites,history,bookmarks,assets}` |
+| 八 | 社交关系链、内容屏蔽与即时通讯（IM） | 9 | `community/{relationships,feedgroups,blocking}`、`platform/patterncheck` |
+| 九 | 全渠道消息通知与订阅推送服务端 | 9 | `community/notifications`、`realtime/gateway`、`platform/realtimehub`、`integrations/{webpush,pubsub,maildelivery}`、`cmd/{realtime-gateway,async-worker}` |
+| 十 | 信息流分发、个性化推荐与榜单服务 | 11 | `community/{feed,discovery}`、`video/videos`、`cmd/async-worker` |
+| 十一 | 全站综合搜索、多语言标签与话题服务 | 9 | `community/{search,topics}`、`integrations/{searchindex,embedding,videosearch}`、`video/tags`、`cmd/video-index-{worker,ops}` |
+| 十二 | 创作者工作台（Creator Studio）与数据洞察服务 | 12 | `community/studio`、`video/videos`、`cmd/async-worker` |
+| 十三 | 社区文化、成长激励与荣誉装扮服务 | 11 | `community/{growth,vanity,playgrounds}`、`identity/accounts`、`video/videos`、`platform/sessionguard` |
 | 十四 | 商业化生态与创作者变现清结算服务 | 0 | — |
-| 十五 | 社区治理、信任安全（Trust & Safety）与风控防刷 | 6 | `video/*`、`identity/*`、`platform/{sessionguard,webpolicy}`、`integrations/releasefeed` |
-| 十六 | 国际化、运营配置、开放平台、管理鉴权与高可用运维底座 | 12 | `expression`、`rbac`、`audit*`、`secrets`、`hotcache`、`jobs`、`systemupdate`、`localrelease` |
-| **合计** | **16 大后端能力域** | **119** | **四象限 64 个扩展叶 + 7 个可执行进程** |
+| 十五 | 社区治理、信任安全（Trust & Safety）与风控防刷 | 16 | `community/{moderation,riskcontrol}`、`platform/{contentfilter,sessionguard,webpolicy}`、`integrations/captcha`、`site/runtimeconfig` |
+| 十六 | 国际化、运营配置、开放平台、管理鉴权与高可用运维底座 | 27 | `site/{runtimeconfig,operations,auditquery,analytics,secrets,systemupdate}`、`identity/{pats,rbac}`、`community/{translation,openplatform,federation}`、`platform/{realtimehub,cachecoord}`、`integrations/{pubsub,cachestore,ratestore,translate}`、`library/assets`、`cmd/{realtime-gateway,async-worker}` |
+| **合计** | **16 大后端能力域** | **211** | **四象限 97 个扩展叶 + 9 个可执行进程** |
 
 ---
 
@@ -69,9 +69,9 @@
 - [x] **个人头像受控直传预签名会话接口与资产原子挂载**（[`identity/avatars`](../../extensions/domains/identity/avatars) `POST /api/v1/avatars/upload-sessions` + [`library/assets`](../../extensions/domains/library/assets)）
 - [x] **个人主页背景头图（Banner）专用直传上传会话签发与裁切焦点元数据存储**（[`identity/profiles`](../../extensions/domains/identity/profiles) `POST /api/v1/me/banner-upload-sessions`、`PATCH /api/v1/me/profile` 校验 `profile-banner` 资产所有权并存储归一化焦点坐标 `focalX`/`focalY`/`zoom`）
 - [x] **个人空间代表作与置顶内容配置接口（支持置顶指定视频、图文动态或专栏文章）**（[`identity/profiles`](../../extensions/domains/identity/profiles) + [`community/space`](../../extensions/domains/community/space) `PUT /api/v1/me/pinned-works`、`GET /api/v1/users/{uid}` 校验作品归属并在读取时实时水合可见性）
-- [x] **单用户空间内跨体裁已发布内容检索与分栏聚合查询接口**（[`community/space`](../../extensions/domains/community/space) `GET /api/v1/users/{uid}/works` 通过 `space.works@1` 聚合视频、图文动态与长文专栏，支持 `?kind=`、`?q=`、`?sort=` 与时间线范围裁剪）
+- [x] **单用户空间内跨体裁已发布内容检索与分栏聚合查询接口**（[`community/space`](../../extensions/domains/community/space) `GET /api/v1/users/{uid}/works` 通过 `space.works@1` 聚合视频、图文动态、长文专栏与圈子帖，支持 `?kind=`、`?q=`、`?sort=` 与时间线范围裁剪）
 - [x] **个人外链名片存储与外部域名/社交主页所有权自动验证（DNS TXT 记录或 `rel="me"` 异步核验绿标）**（[`identity/profiles`](../../extensions/domains/identity/profiles) + [`system/outboundhttp`](../../extensions/system/outboundhttp) `GET/POST/PATCH/DELETE /api/v1/me/external-links*` 与 `/verify`，`rel="me"` 全程经防 SSRF 客户端核验）
-- [x] **用户最近活跃与内容发布时刻的省/国家地区级 IP 属地解析与存储投影**（[`identity/profiles`](../../extensions/domains/identity/profiles) + [`integrations/geoip`](../../extensions/integrations/geoip) 粗粒度国家/省区归属记录并随视频、动态、文章与评论发布快照投影）
+- [x] **用户最近活跃与内容发布时刻的省/国家地区级 IP 属地解析与存储投影**（[`identity/profiles`](../../extensions/domains/identity/profiles) + [`integrations/geoip`](../../extensions/integrations/geoip) 粗粒度国家/省区归属记录并随视频、动态、文章、圈子帖与评论发布快照投影）
 - [x] **个人资料修改待审标记与管理端资料审批、代改及违规清空接口**（[`identity/profiles`](../../extensions/domains/identity/profiles) `/api/v1/admin/users*`）
 
 ### 2.2 身份认证标识与个性化装扮状态
@@ -82,7 +82,7 @@
 
 ### 2.3 隐私权限与偏好云端同步服务
 - [x] **关注列表、粉丝列表、点赞投币记录与公开收藏夹三级可见性隐私策略与拦截**（[`identity/profiles`](../../extensions/domains/identity/profiles) `privacy.{favorites,following,followers,likes,coins}` 执行 `public` / `followers` / `private` 拦截；另有 `history`、`linkedAccounts`、`website` 偏好字段持久化）
-- [x] **细粒度交互与收录隐私策略强制守卫（时间线可见时间范围［三天/半年/全部］、谁可私信我、谁可 `@` 我、默认原图下载/水印授权及禁止搜索引擎/AI 抓取标记输出）**（[`identity/profiles`](../../extensions/domains/identity/profiles) + [`contracts/transport`](../../contracts/transport/robots.go) 经 `profiles.interaction-privacy@1` 供空间/视频/动态/文章/评论执行门控并输出标准 `X-Robots-Tag` 响应头）
+- [x] **细粒度交互与收录隐私策略强制守卫（时间线可见时间范围［三天/半年/全部］、谁可私信我、谁可 `@` 我、默认原图下载/水印授权及禁止搜索引擎/AI 抓取标记输出）**（[`identity/profiles`](../../extensions/domains/identity/profiles) + [`contracts/transport`](../../contracts/transport/robots.go) 经 `profiles.interaction-privacy@1` 供空间/视频/动态/文章/评论/通知执行门控并输出标准 `X-Robots-Tag` 响应头）
 - [x] **跨端个人语言、时区、单位制、主题外观与防打扰偏好持久化接口**（[`identity/profiles`](../../extensions/domains/identity/profiles) `GET/PATCH /api/v1/me/settings` 存储 `locale`、`timezone`、`unitSystem`、`reducedMotion`、`themeType`、`themeColor`、`wallpaper`、`dataSaverMode`、`noSearchRecommendations`、`noRelatedVideos`、`noRecentSearch`、`noViewHistory`、`openInNewWindow` 等）
 
 ---
@@ -106,7 +106,7 @@
 - [x] **图片内坐标锚点标签存储与查询（关联被 `@` 用户、商品/装备卡片或地点说明）**（[`community/moments`](../../extensions/domains/community/moments) 校验 `[0..1]` 归一化锚点坐标与关联对象类型并随详情返回）
 - [x] **动态挂载站内多态附件引用解析（关联视频、长文、音频、投票、问答、圈子或地点 POI 摘要卡片）**（[`community/moments`](../../extensions/domains/community/moments) + [`community/space`](../../extensions/domains/community/space) 经 `content.embed-lookup@1` 批量水合可见性受控的内嵌摘要卡片并支持 POI 元数据）
 - [x] **带评转发 / 快转引用链路存储、原贴转发计数维护与原贴删除后的占位降级处理**（[`community/moments`](../../extensions/domains/community/moments) 原子维护 `repostCount`，原贴删除或不可见时自动降级为墓碑占位卡片）
-- [x] **图文动态可见范围守卫（公开、仅粉丝、仅互关好友、指定分组可见、仅自己可见）**（[`community/moments`](../../extensions/domains/community/moments) + [`community/feed`](../../extensions/domains/community/feed) 五级可见性校验，联动 `relationships.mutual@1`、`feedgroups.membership@1` 与 `GET /api/v1/feed?kind=all|videos|moments` 二路归并）
+- [x] **图文动态可见范围守卫（公开、仅粉丝、仅互关好友、指定分组可见、仅自己可见）**（[`community/moments`](../../extensions/domains/community/moments) + [`community/feed`](../../extensions/domains/community/feed) 五级可见性校验，联动 `relationships.mutual@1`、`feedgroups.membership@1` 与 `GET /api/v1/feed` 多源归并）
 
 ### 3.4 深度长文、专栏与连载文集服务
 - [x] **结构化富文本 AST / Markdown 双格式长文存储、服务端 XSS 净化、字数与预计阅读时长计算及目录大纲（TOC）提取**（[`community/articles`](../../extensions/domains/community/articles) 基于 `goldmark` + `bluemonday` 服务端渲染净化、CJK/拉丁字数与阅读时长估算、TOC 提取与段落确定性哈希 `paragraphs`）
@@ -114,13 +114,20 @@
 - [x] **专栏连载文集（Anthology）创建管理、文章顺序编排、完结标记与文集订阅接口**（[`community/articles`](../../extensions/domains/community/articles) `/api/v1/anthologies*`、`/api/v1/me/anthologies*`、`/api/v1/users/{uid}/anthologies`）
 - [x] **长文历史修订快照存储、版本差异对比（Diff）接口与读者勘误建议提交审核流**（[`community/articles`](../../extensions/domains/community/articles) 不可变 `article-revisions` 快照、基于 `sergi/go-diff` 的 `/revisions/diff` 差异对比及 `/errata` 读者勘误提交、作者采纳/驳回流）
 
+### 3.5 兴趣圈子、板块论坛与贴吧自治服务
+- [x] **兴趣圈子 / 讨论版创建审批、分类目录、圈子资料及入圈准入（自由加入、答题准入、申请审批、邀请私密圈）服务**（[`community/circles`](../../extensions/domains/community/circles) `/api/v1/circles*`、`/api/v1/admin/circles*` 支持四类入圈模式、邀请链接与动态 `runtimecfg` 配置）
+- [x] **圈内子分区（Flairs）管理、发帖结构模板校验与圈内帖子 CRUD 接口**（[`community/circles`](../../extensions/domains/community/circles) `/api/v1/circles/{circleId}/flairs*`、`/api/v1/circles/{circleId}/posts*`，支持按 Flair 模板校验必填结构字段并挂载 `comments.targets@1`、`space.works@1` 与 `feed.sources@1`）
+- [x] **论坛帖双模列表查询索引（按最后回复时间 `lastRepliedAt` 顶帖排序、按发布时间排序、按热度排序）**（[`community/circles`](../../extensions/domains/community/circles) `GET /api/v1/circles/{circleId}/posts?sort=last_replied|newest|hot` 与置顶优先复合索引）
+- [x] **圈子自治版务权限体系（圈主/大小吧主任命、圈内加精/置顶/锁帖禁回/移出圈子/圈内局部禁言封禁及公开版务审计日志接口）**（[`community/circles`](../../extensions/domains/community/circles) `/api/v1/circles/{circleId}/{roles*,bans*,mod-logs}` 与 `/api/v1/circle-posts/{postId}/{pin,essence,lock}` 完整公开版务记录）
+- [x] **圈子每日签到计数、圈内经验头衔晋升与圈内精品资料库聚合接口**（[`community/circles`](../../extensions/domains/community/circles) `POST /api/v1/circles/{circleId}/check-in`、`GET /api/v1/circles/{circleId}/essence` 与 `GET /api/v1/circles/{circleId}/ranks`）
+
 ---
 
 ## 四、媒体上传、转码处理与播放阅读服务端支撑
 
 ### 4.1 媒体上传签发、对象存储与云端转码管线
 - [x] **标准 TUS 1.0.0 视频分片断点续传直传会话签发接口**（[`video/videos`](../../extensions/domains/video/videos) `POST /api/v1/videos/upload-sessions` + [`integrations/videoupload`](../../extensions/integrations/videoupload)）
-- [x] **图片（头像、视频封面、关注分组封面等）受控直传预签名授权与两阶段预约对账账本**（[`library/assets`](../../extensions/domains/library/assets) + [`integrations/imageupload`](../../extensions/integrations/imageupload) 660 秒短期上传令牌与业务事务归属强校验）
+- [x] **图片（头像、视频封面、关注分组封面、收藏夹封面等）受控直传预签名授权与两阶段预约对账账本**（[`library/assets`](../../extensions/domains/library/assets) + [`integrations/imageupload`](../../extensions/integrations/imageupload) 660 秒短期上传令牌与业务事务归属强校验）
 - [x] **S3 / Cloudflare R2 / MinIO 标准分片预签名直传与本地私有化磁盘存储多驱动可插拔适配**（[`integrations/objectstorage`](../../extensions/integrations/objectstorage) + [`library/assets`](../../extensions/domains/library/assets) + [`library/mediaedge`](../../extensions/domains/library/mediaedge) 基于 `aws-sdk-go-v2/service/s3` 与本地 HMAC 签名直传/Range 流式路由 `/api/v1/media/{multipart-uploads*,direct/*,objects/*,assets/*}`）
 - [x] **异步音视频转码 Worker 管线（FFmpeg 多分辨率 360p–4K 60fps、H.264/HEVC/AV1 转码及 HLS `.m3u8` / DASH `.mpd` 自适应清单生成）**（[`integrations/mediaproc`](../../extensions/integrations/mediaproc) + [`video/transcode`](../../extensions/domains/video/transcode) + [`cmd/media-worker`](../../cmd/media-worker) `/api/v1/videos/{videoRef}/transcode*` 与 `/playback` 清单查询）
 - [x] **HDR 色彩元数据保留、EBU R128 响度均衡及独立纯音频流（Audio-only 供后台省流听视频）与多音轨封装**（[`integrations/mediaproc`](../../extensions/integrations/mediaproc) + [`video/transcode`](../../extensions/domains/video/transcode) 自动探测 HDR10/HLG 色彩空间与双通/单通 `loudnorm`，产出 `audioOnlyManifestKey` 与多音轨变体）
@@ -154,14 +161,20 @@
 - [x] **视频幂等点赞 / 点踩接口、预聚合计数与 5 秒热点缓存**（[`video/votes`](../../extensions/domains/video/votes)）
 - [x] **视频评论幂等点赞 / 点踩接口与事务差量计数**（[`video/comments`](../../extensions/domains/video/comments)）
 - [x] **跨体裁通用点赞与多元表情反应（Emoji Reactions 多键预聚合计数与当前访问者已选表情集合返回）**（[`community/reactions`](../../extensions/domains/community/reactions) `GET/PUT/DELETE /api/v1/reactions/{targetType}/{targetRef}*` 多键计数、`hotcache` 汇总缓存与访问者已选集合投影）
-- [x] **作品投币原子事务（校验并扣减用户硬币余额、写入防重投币记录、累加作品硬币计数与创作者经验/收益权重）**（[`community/reactions`](../../extensions/domains/community/reactions) `POST /api/v1/reactions/{targetType}/{targetRef}/coins`、`GET /api/v1/me/coins/wallet`、`POST /api/v1/me/coins/daily-grant`、`POST /api/v1/admin/users/{uid}/coins/grant` 事务余额锁、单稿上限 2 币、防自投与不可变账本）
+- [x] **作品投币原子事务（校验并扣减用户硬币余额、写入防重投币记录、累加作品硬币计数与创作者经验/收益权重）**（[`community/reactions`](../../extensions/domains/community/reactions) + [`community/growth`](../../extensions/domains/community/growth) `POST /api/v1/reactions/{targetType}/{targetRef}/coins`、`GET /api/v1/me/coins/wallet` 桥接统一复式硬币总账 `growth.coins@1`，事务余额锁、单稿上限 2 币、防自投）
 - [x] **「一键三连」组合幂等接口（单次请求协调完成点赞 + 投币 + 加入默认收藏夹）**（[`community/reactions`](../../extensions/domains/community/reactions) + [`library/favorites`](../../extensions/domains/library/favorites) `POST /api/v1/reactions/{targetType}/{targetRef}/triple` 经可选 `favorites.default-video@1` 端口幂等编排点赞、投币与默认收藏夹入夹，重复请求零二次扣币）
 - [x] **个人「我赞过的内容」与「最近投币记录」分页查询接口（遵循用户公开/私密隐私开关）**（[`community/reactions`](../../extensions/domains/community/reactions) + [`identity/profiles`](../../extensions/domains/identity/profiles) `GET /api/v1/me/{likes,coins/history}` 与 `GET /api/v1/users/{uid}/{likes,coins}`，执行 `privacy.{likes,coins}` 三级隐私与双向屏蔽拦截并水合作品摘要）
 
-### 5.3 弹幕服务
-- [x] **视频时间点弹幕发射接口（支持滚动 / 顶部 / 底部模式、十六进制颜色、小中大字号与彩虹弹幕标记）**（[`video/danmaku`](../../extensions/domains/video/danmaku) 1–200 字符）
+### 5.3 弹幕与站外嵌入服务
+- [x] **视频时间点弹幕发射接口（支持滚动 / 顶部 / 底部模式、十六进制颜色、小中大字号与彩虹弹幕标记）**（[`video/danmaku`](../../extensions/domains/video/danmaku) 1–200 字符，支持通过可选 `realtime.publish@1` 广播同屏实时弹幕）
 - [x] **视频弹幕按播放时间窗口（`fromSeconds`–`toSeconds`）有界拉取接口与观看者屏蔽规则实时过滤**（[`video/danmaku`](../../extensions/domains/video/danmaku)）
 - [x] **弹幕发送者撤回、视频作者删除与管理员清理归档接口**（[`video/danmaku`](../../extensions/domains/video/danmaku)）
+- [x] **多 P 视频按独立分集（`partId`）隔离弹幕池存储、索引与查询迁移**（[`video/danmaku`](../../extensions/domains/video/danmaku) `(videoUuid, partId, timeSeconds)` 复合索引、默认主分集 `partId=""` 兼容迁移与 `?partId=` 隔离拉取）
+- [x] **弹幕点赞（「+1」幂等计数）与高赞弹幕权重标记接口**（[`video/danmaku`](../../extensions/domains/video/danmaku) `PUT/DELETE /api/v1/danmaku/{danmakuId}/upvote` 原子维护 `upvotes` 并按动态阈值计算高赞权重标记）
+- [x] **视频人像/字幕防挡蒙版（SVG / WebMask 时间轴关键帧数据）生成存储与分段下发接口**（[`video/danmaku`](../../extensions/domains/video/danmaku) `GET/PUT/DELETE /api/v1/videos/{videoRef}/parts/{partId}/danmaku-masks` 及异步蒙版生成任务，支持 SVG 路径校验、分段拉取与外部推理回写）
+- [x] **高级定位脚本弹幕与字幕君保护弹幕池专用权限校验、独立配额与持久存储**（[`video/danmaku`](../../extensions/domains/video/danmaku) `pool=standard|protected|script` 三池分治、创作者/授权字幕君与角色配额校验及专用参数校验）
+- [x] **按历史自然日查询弹幕快照（历史弹幕回溯）接口与创作者弹幕全文检索管理接口**（[`video/danmaku`](../../extensions/domains/video/danmaku) `GET /api/v1/videos/{videoRef}/danmaku/history/{day}`、`GET /api/v1/videos/{videoRef}/danmaku/history-dates`、`GET /api/v1/creator/videos/{videoRef}/danmaku/search` 及每日快照任务）
+- [x] **全站作品 OpenGraph / Twitter Card 元数据接口与标准 oEmbed JSON 发现协议端点**（[`site/oembed`](../../extensions/domains/site/oembed) `GET /api/v1/oembed`、`GET /api/v1/embed/metadata/{targetType}/{targetRef}` 与 `GET /api/v1/embed/preview/{targetType}/{targetRef}`，消费 `content.embed-lookup@1` 与动态 `runtimecfg` 配置）
 
 ---
 
@@ -173,13 +186,20 @@
 
 ## 七、个人资料库、收藏夹与消费历史沉淀
 
-### 7.1 收藏夹服务
+### 7.1 收藏夹与跨用户播单服务
 - [x] **多收藏夹 CRUD 接口与公开 / 私密可见性控制**（[`library/favorites`](../../extensions/domains/library/favorites) 支持标题、500 字简介、封面字段及按创建/更新时间排序）
 - [x] **视频幂等加入 / 移出收藏夹与跨用户公开收藏夹访问接口**（[`library/favorites`](../../extensions/domains/library/favorites) 联动隐私开关与双向拉黑拦截）
+- [x] **收藏夹条目多态化升级（支持收藏视频、图文动态、插画、长文专栏、圈子帖、问答回答与播客单集）**（[`library/favorites`](../../extensions/domains/library/favorites) `/api/v1/me/favorites/{favoriteId}/items*` 统一多态收藏条目并保持 `/videos*` 100% 向后兼容）
+- [x] **收藏夹自定义封面专用直传会话签发接口**（[`library/favorites`](../../extensions/domains/library/favorites) `POST /api/v1/favorites/cover-upload-sessions` + [`library/assets`](../../extensions/domains/library/assets) `favorite-cover` 目的隔离直传与 `assets.uses@1` 纳管）
+- [x] **收藏夹内条目自定义排序权重调整、夹内关键词搜索及跨收藏夹批量移动/复制原子接口**（[`library/favorites`](../../extensions/domains/library/favorites) `PUT /api/v1/me/favorites/{favoriteId}/items/reorder`、`GET /api/v1/me/favorites/{favoriteId}/items?q=`、`POST /api/v1/me/favorites/{favoriteId}/items/batch-transfer`）
+- [x] **他人公开收藏夹 / 播单订阅收藏接口，以及多人协同收藏夹协作者授权与操作记录服务**（[`library/favorites`](../../extensions/domains/library/favorites) `PUT/DELETE /api/v1/favorites/{favoriteId}/subscribe`、`GET /api/v1/me/subscribed-favorites`、`/api/v1/me/favorites/{favoriteId}/collaborators*` 及 `/activity-log` 协同变更审计流）
 
-### 7.2 历史记录与书签服务
+### 7.2 稍后再看、历史记录与书签服务
 - [x] **观看与浏览历史记录接口、字符串进度锚点（`anchor`）保存及按日分片合并缓冲**（[`library/history`](../../extensions/domains/library/history) 支持 `video`/`photo` 目标类型，播放上报时联动 `noViewHistory` 免记录偏好）
 - [x] **个人历史记录关键词安全搜索、单条删除与一键清空接口**（[`library/history`](../../extensions/domains/library/history)）
+- [x] **「稍后再看 / 待读清单（Watch & Read Later）」独立上限队列 CRUD 与看完自动移出接口**（[`library/bookmarks`](../../extensions/domains/library/bookmarks) `/api/v1/me/watch-later*` 独立上限队列、排序重排及完播自动移出触发器）
+- [x] **跨体裁统一浏览与消费进度历史扩展（覆盖长文阅读百分比、问答、圈子帖、播客秒数与直播观看记录）**（[`library/history`](../../extensions/domains/library/history) `/api/v1/me/consumption-progress*` 支持 `video`/`article`/`qa`/`circle_post`/`podcast`/`live` 进度百分比、秒数与锚点跨端同步）
+- [x] **私人跨作品时间点书签与长文划线笔记存储、标签归类检索及结构化 Markdown 导出接口**（[`library/bookmarks`](../../extensions/domains/library/bookmarks) `/api/v1/me/bookmarks*`、`/api/v1/me/bookmarks/export.md` 支持时间点书签、段落划线笔记、多标签筛选与结构化 Markdown 导出）
 
 ---
 
@@ -189,6 +209,9 @@
 - [x] **幂等关注 / 取消关注（默认上限 2000）、预聚合关注粉丝计数与主客态互关状态接口**（[`community/relationships`](../../extensions/domains/community/relationships)）
 - [x] **关注列表与粉丝列表分页查询接口（执行三级隐私开关与双向拉黑拦截）**（[`community/relationships`](../../extensions/domains/community/relationships)）
 - [x] **自定义关注分组 CRUD、成员增删（上限 500）、分组封面直传与管理端分组审核接口**（[`community/feedgroups`](../../extensions/domains/community/feedgroups)）
+- [x] **特别关注与悄悄关注关系类型扩展（悄悄关注对公开关注列表与被关注通知完全隐身）**（[`community/relationships`](../../extensions/domains/community/relationships) `relationType=normal|special|whisper`、公开列表与计数严密隐身、管理可配上限）
+- [x] **独立互关好友分页列表接口、关注对象私人备注名（Alias 存储并在动态/评论查询时按观看者水合）及主动移除粉丝接口**（[`community/relationships`](../../extensions/domains/community/relationships) `GET /api/v1/me/friends`、`PUT/DELETE /api/v1/me/aliases/{uid}`、`DELETE /api/v1/me/followers/{uid}` 及窄批量端口 `relationships.aliases@1`）
+- [x] **共同关注交集计算接口（「你关注的 N 人也关注了 Ta」）与基于共同关系链的同好推荐召回**（[`community/relationships`](../../extensions/domains/community/relationships) `GET /api/v1/users/{uid}/mutual-following` 与 `GET /api/v1/me/recommendations/peers` 两跳关系链去重召回）
 
 ### 8.2 多维拉黑与全站屏蔽过滤引擎
 - [x] **双向用户拉黑规则与联动双向取关、全站主页/交互阻断**（[`community/blocking`](../../extensions/domains/community/blocking) `user` 规则，单账号上限 500）
@@ -199,39 +222,95 @@
 
 ## 九、全渠道消息通知与订阅推送服务端
 
-> 当前暂无已落地条目，待建项见 [后端待建勾选池 §九](backend-features-unimplemented.md#九全渠道消息通知与订阅推送服务端)。
+### 9.1 站内通知收件箱与聚合引擎
+- [x] **评论回复与 `@` 提及解析投递收件箱（落库前自动校验接收者拉黑、静音与谁可 `@` 我隐私策略）**（[`community/notifications`](../../extensions/domains/community/notifications) 暴露 `notifications.inbox@1` 并在落库前统一执行双向屏蔽、`profiles.interaction-privacy@1` 与免打扰门控）
+- [x] **高频获赞、投币、收藏与转发时间窗口折叠聚合引擎（同一目标合并计数与最近操作者头像列表，防止大 V 消息风暴）**（[`community/notifications`](../../extensions/domains/community/notifications) 滚动时间窗口按 `(recipient, category, targetType, targetRef)` 原子合并计数与最近操作者列表，配套有界异步队列与 `Quiesce` 排空）
+- [x] **新增粉丝通知与系统站务通知（稿件审核结果、勋章发放、安全预警、举报回执、处罚与申诉通知）持久投递服务**（[`community/notifications`](../../extensions/domains/community/notifications) 区分同步强落库系统通知与有界异步社交通知，支持 `system`/`follow`/`reply`/`mention`/`like`/`coin` 多类分类）
+- [x] **分类型未读通知计数器、游标分页收件箱查询、单类已读与全量一键标为已读接口**（[`community/notifications`](../../extensions/domains/community/notifications) `GET /api/v1/me/notifications`、`/unread-count`、`POST /read-all`、`POST /{notificationId}/read` 与原子维护 `user-notification-counters`）
+
+### 9.2 订阅分发与外部多通道推送网关
+- [x] **特别关注创作者发新稿/开播、关注问题新增回答、订阅合集/专栏/番剧更新的异步扇出提醒任务**（[`community/notifications`](../../extensions/domains/community/notifications) `POST /api/v1/me/subscriptions` 与异步分批扇出作业 `notifications.subscription-fanout`）
+- [x] **在线用户实时通知角标与弹窗事件经长连接网关即时下发**（[`community/notifications`](../../extensions/domains/community/notifications) + [`realtime/gateway`](../../extensions/domains/realtime/gateway) + [`platform/realtimehub`](../../extensions/platform/realtimehub) + [`cmd/realtime-gateway`](../../cmd/realtime-gateway) 经 `realtime.publish@1` 向 `user:<accountId>` 频道推送实时角标与事件帧）
+- [x] **浏览器 Web Push（VAPID 订阅管理与加密载荷推送）及移动端 APNs / FCM 推送通道集成**（[`integrations/webpush`](../../extensions/integrations/webpush) + [`community/notifications`](../../extensions/domains/community/notifications) 基于 `webpush-go`、`apns2` 与 `jwt/v5`，提供 `/api/v1/me/push-devices*` 订阅管理与多端加密推送）
+- [x] **离线未读精选通知每日/每周多语言邮件摘要（Email Digest 结合用户语言与时区定时投递）**（[`community/notifications`](../../extensions/domains/community/notifications) `domains.notifications.digest-worker` 经 `cmd/async-worker` / `system/jobs` 按用户本地时区与语种定时汇总并投递邮件摘要）
+- [x] **用户分通知类型 × 分投递通道开关矩阵存储与本地时区夜间免打扰（DND）静默拦截策略**（[`community/notifications`](../../extensions/domains/community/notifications) `GET/PUT /api/v1/me/notification-preferences` 细粒度矩阵开关与按 IANA 时区计算的夜间免打扰拦截）
 
 ---
 
 ## 十、信息流分发、个性化推荐与榜单服务
 
-### 10.1 关注时间线与列表分发服务
+### 10.1 多体裁关注流与频道分区服务
 - [x] **关注创作者与指定关注分组的视频时间倒序信息流接口（兼容游标分页与页码分页，实时执行屏蔽过滤）**（[`community/feed`](../../extensions/domains/community/feed) `GET /api/v1/feed`）
 - [x] **全站已发布视频按最新上传或累计播放量分页列表接口（支持按作者 UID 与多标签交集筛选）**（[`video/videos`](../../extensions/domains/video/videos) `GET /api/v1/videos`）
+- [x] **多体裁混合关注时间线升级（融合关注作者的视频、图文动态、转发、长文专栏、圈子帖、开播状态与回答，支持 `?kind=` 体裁过滤及大 V 读扩散 + 普通作者写扩散混合模型）**（[`community/feed`](../../extensions/domains/community/feed) 接收反转槽 `feed.sources@1` 并支持普通作者写扩散收件箱 + 大 V 读扩散 N 路归并）
+- [x] **关注流上次阅读水位线记录与新动态未读增量计数接口**（[`community/feed`](../../extensions/domains/community/feed) `PUT /api/v1/me/feed/watermark`、`GET /api/v1/me/feed/unread-count`）
+- [x] **全站两级频道分区（Category / Partition）元数据配置与按分区筛选分页接口（补齐当前 `GET /api/v1/videos` 缺失的分区过滤）**（[`community/discovery`](../../extensions/domains/community/discovery) `/api/v1/partitions*`、`/api/v1/admin/partitions*` 与 [`video/videos`](../../extensions/domains/video/videos) `GET /api/v1/videos?partition=&subPartition=&category=`）
+
+### 10.2 推荐系统与多维榜单服务
+- [x] **首页个性化综合推荐流（「为你推荐」多路召回［协同过滤/标签兴趣/热门补足］、特征排序、已读曝光去重与作者打散服务）**（[`community/discovery`](../../extensions/domains/community/discovery) `GET /api/v1/recommendations/for-you` 四路召回、窗口曝光去重与同作者打散）
+- [x] **单作品详情页相似与关联内容推荐召回接口**（[`community/discovery`](../../extensions/domains/community/discovery) `GET /api/v1/recommendations/related/{targetType}/{targetRef}`）
+- [x] **推荐负反馈记录接口（「不感兴趣」「减少该作者」「屏蔽该标签/话题」实时写入用户负向画像并过滤后续召回）**（[`community/discovery`](../../extensions/domains/community/discovery) `POST/GET/DELETE /api/v1/me/recommendations/feedback*`）
+- [x] **时间衰减综合热度分计算任务与多窗口热门排行榜接口（日榜、三日榜、周榜、分区榜、图文热帖榜、专栏榜）**（[`community/discovery`](../../extensions/domains/community/discovery) `GET /api/v1/rankings/{window}` + `domains.discovery.worker` 定时衰减重算）
+- [x] **低粉新人新作冷启动曝光池、人工编辑精选期刊（每周必看）配置接口与小时级飙升榜服务**（[`community/discovery`](../../extensions/domains/community/discovery) `GET /api/v1/discovery/{newbies,surging,weekly-picks*}` 与 `/api/v1/admin/weekly-picks*`）
+- [x] **基于 GeoHash / 城市编码的同城动态与线下活动附近发现流接口**（[`community/discovery`](../../extensions/domains/community/discovery) 基于 `mmcloughlin/geohash` 九宫格邻域查询，提供 `GET /api/v1/discovery/nearby` 与 `PUT /api/v1/me/location`）
 
 ---
 
 ## 十一、全站综合搜索、多语言标签与话题服务
 
-### 11.1 全文检索与索引同步服务
+### 11.1 跨体裁检索与搜索增强服务
 - [x] **基于 Elasticsearch 的视频关键词全文检索接口（标题 `^3`、标签 `^2`、简介加权相关性排序，故障安全 `503`）及持久意向后台索引对账守护进程**（[`integrations/videosearch`](../../extensions/integrations/videosearch) + [`cmd/video-index-worker`](../../cmd/video-index-worker) + [`cmd/video-index-ops`](../../cmd/video-index-ops)）
+- [x] **跨体裁统一搜索索引与多索引联邦查询（覆盖视频、图文动态、长文专栏、问答、圈子帖、用户、公开收藏夹、直播间与条目库）**（[`community/search`](../../extensions/domains/community/search) + [`integrations/searchindex`](../../extensions/integrations/searchindex) `GET /api/v1/search` 接收 `search.sources@1` 覆盖 11 类体裁联邦检索与权限后置过滤）
+- [x] **Elasticsearch 索引 Schema 自动化管理与中日韩分词（ICU / IK）、同义词、拼音前缀补全（Autocomplete）及拼写纠错建议接口**（[`community/search`](../../extensions/domains/community/search) + [`integrations/searchindex`](../../extensions/integrations/searchindex) 基于 `go-pinyin`、`gojianfan` 与 `levenshtein` 提供 `GET /api/v1/search/suggest` 及 `/api/v1/admin/search/synonyms*` 与索引 Schema 自动同步）
+- [x] **搜索多维过滤与排序扩展（支持发布时间区间、时长档位、分区、字幕有无过滤，以及综合/播放/最新/弹幕/收藏排序）**（[`community/search`](../../extensions/domains/community/search) `GET /api/v1/search` 支持多维过滤与五维排序）
+- [x] **结构化高级搜索查询解析器（支持 `from:uid`、精确短语匹配、`-排除词` 及输入数字号/`DK1` 短码直达解析）**（[`community/search`](../../extensions/domains/community/search) 纯函数解析器支持 `from:`、`tag:`、`partition:`、短语引号、`-排除词` 与 `DK1`/数字号直达跳转）
+- [x] **个人云端最近搜索词同步接口与全站实时热搜词统计防刷聚合榜服务**（[`community/search`](../../extensions/domains/community/search) `GET/DELETE /api/v1/me/search/history*`、`GET /api/v1/search/hot` 及 `domains.search.hot-worker` 独立用户去重防刷热搜聚合）
+- [x] **文本 Embedding 向量混合语义检索（搜字幕/长文语义段落）与插画摄影感知哈希/特征向量以图搜图服务**（[`community/search`](../../extensions/domains/community/search) + [`integrations/embedding`](../../extensions/integrations/embedding) 基于 RRF 融合排序与 `corona10/goimagehash` 提供 `POST /api/v1/search/semantic` 与 `POST /api/v1/search/reverse-image`）
 
 ### 11.2 多语言标签与话题服务
 - [x] **多语言 UGC 视频标签创建、多语种主名与别名维护、按请求语言动态协商展示名、检索及管理端删除接口**（[`video/tags`](../../extensions/domains/video/tags) 单标签支持最多 32 种语言译名与别名）
+- [x] **`#话题#` 实体自动创建与管理、话题主持人指派、事件进展时间轴编排及话题热度聚合流接口**（[`community/topics`](../../extensions/domains/community/topics) `/api/v1/topics*`、`/api/v1/admin/topics*` 提供 `topics.ensure@1` 自动落库、主持人指派、事件时间轴与热门聚合流）
 
 ---
 
 ## 十二、创作者工作台（Creator Studio）与数据洞察服务
 
-### 12.1 创作者稿件管理服务
+### 12.1 创作排期与稿件高级管理接口
 - [x] **创作者个人视频稿件状态列表查询接口（返回待审 `pending`、已发布 `published`、已驳回 `rejected` 及驳回原因）**（[`video/videos`](../../extensions/domains/video/videos) `GET /api/v1/me/videos`）
+- [x] **跨体裁云端草稿箱自动保存快照、多版本历史存储与指定版本回滚接口**（[`community/studio`](../../extensions/domains/community/studio) `/api/v1/studio/drafts*` 支持视频/动态/长文/圈子草稿自动快照、版本历史与一键回滚）
+- [x] **定时发布任务持久化调度器（精确到分钟触发状态切换、索引同步与粉丝动态分发）**（[`community/studio`](../../extensions/domains/community/studio) + [`video/videos`](../../extensions/domains/video/videos) `/api/v1/studio/schedules*` 与分钟级持久化发布调度作业）
+- [x] **已发布视频无损换源补档接口（经管理端复审通过后原子替换视频流引用，完整保留原 `videoId`、计数、评论与弹幕）**（[`community/studio`](../../extensions/domains/community/studio) + [`video/videos`](../../extensions/domains/video/videos) `/api/v1/studio/videos/{videoUuid}/source-replacements*` 与 `/api/v1/admin/studio/source-replacements*` 经 `videos.studio@1` 原子换源）
+- [x] **作品 A/B 双封面点击率分流实验统计与创作者默认合成水印模板配置服务**（[`community/studio`](../../extensions/domains/community/studio) `/api/v1/studio/cover-experiments*` 确定性分桶与双封面曝光点击统计、`/api/v1/studio/watermark-template`）
+- [x] **创作者稿件批量操作接口（批量增删标签、调整分区、修改可见性）**（[`community/studio`](../../extensions/domains/community/studio) `POST /api/v1/studio/works/batch-update` 事务/逐条结果明细返回）
+
+### 12.2 互动集中管理与经营数据聚合服务
+- [x] **创作者名下全量作品评论与弹幕跨稿件聚合查询、未读筛选、关键词搜索、批量控评及创作者专属屏蔽词接口**（[`community/studio`](../../extensions/domains/community/studio) `/api/v1/studio/interactions*`、`/api/v1/studio/blocked-words*`）
+- [x] **创作者经营核心指标按日预聚合账本（净增/取关粉丝、曝光量、播放阅读量、赞币藏转互动率与环比计算接口）**（[`community/studio`](../../extensions/domains/community/studio) `GET /api/v1/studio/analytics/overview` 与按日指标聚合账本）
+- [x] **单作品留存漏斗分析服务（曝光点击率 CTR、观众逐秒留存完播率分桶统计与站内外流量来源归因统计接口）**（[`community/studio`](../../extensions/domains/community/studio) `GET /api/v1/studio/analytics/works/{workRef}/funnel` 与来源归因分桶）
+- [x] **创作者受众画像匿名统计聚合（活跃时段分布、设备端占比、新老观众比例与兴趣标签分布接口）**（[`community/studio`](../../extensions/domains/community/studio) `GET /api/v1/studio/analytics/audience` 匿名聚合统计）
+- [x] **创作者经营数据报表异步生成导出任务（CSV / PDF）**（[`community/studio`](../../extensions/domains/community/studio) `POST/GET /api/v1/studio/analytics/exports*` + `domains.studio.export-worker` 基于 `go-pdf/fpdf` 与 RFC 4180 CSV 生成）
+
+### 12.3 版权保护服务
+- [x] **原创声明与 CC 知识共享协议元数据、站内音视频指纹撞车比对预警及版权侵权投诉（DMCA）工单与证据归档服务**（[`community/studio`](../../extensions/domains/community/studio) `/api/v1/studio/copyright/*`、`/api/v1/dmca/claims*`、`/api/v1/admin/dmca/claims*` 结合 `corona10/goimagehash` 关键帧感知哈希与音频特征指纹撞车比对）
 
 ---
 
 ## 十三、社区文化、成长激励与荣誉装扮服务
 
-### 13.2 编号发号与荣誉服务
+### 13.1 等级、答题与任务硬币账本
+- [x] **用户经验值（EXP）事件流水、每日上限控制与社区等级（LV0–LV6）自动晋升及权限门槛守卫**（[`community/growth`](../../extensions/domains/community/growth) + [`platform/sessionguard`](../../extensions/platform/sessionguard) `/api/v1/me/growth*`、`/api/v1/users/{uid}/level`，贡献 `sessionguard.level-guard@1` 实现动态等级门槛校验）
+- [x] **入站转正与分区进阶题库管理、随机抽题组卷、限时防重判分与正式会员晋升接口**（[`community/growth`](../../extensions/domains/community/growth) `/api/v1/quizzes/*`、`/api/v1/admin/quizzes/questions*` 支持限时组卷与单次判分晋升）
+- [x] **每日签到、连续签到统计、补签卡核销与新手/日常任务进度自动结算中心**（[`community/growth`](../../extensions/domains/community/growth) `/api/v1/me/check-in*`、`/api/v1/me/tasks*`、`/api/v1/admin/tasks*` 原子连续签到、补签卡核销与任务奖励结算）
+- [x] **非现金社区虚拟硬币/积分复式账本（每日活跃发放、投币/悬赏/改名扣减、防透支并发安全事务与流水查询接口）**（[`community/growth`](../../extensions/domains/community/growth) 提供 `growth.coins@1` 复式借贷总账、并发防透支与 `/api/v1/me/coins/{ledger,spend}`，与 `community/reactions` 投币钱包统一对账）
+
+### 13.2 靓号、徽章、粉丝团与节庆玩法引擎
 - [x] **用户 `uid` 与视频 `videoId` 的 O(1) 区间跳跃发号器底座及管理员过审指定 `videoId` 接口能力**（[`identity/accounts`](../../extensions/domains/identity/accounts)、[`video/videos`](../../extensions/domains/video/videos)）
+- [x] **靓号金库管理、连号/回文/纪念号段跳跃规则热更新、靓号认领券核销换号与个人虚荣短链（`/@handle`）路由解析服务**（[`community/vanity`](../../extensions/domains/community/vanity) + [`identity/accounts`](../../extensions/domains/identity/accounts) 双单元无环拆分 `allocator-policy` 无锁 `atomic.Pointer` O(1) 跳跃策略热更新 + `SwapUID` 原子换号与 `GET /@{handle}` 短链解析）
+- [x] **成就徽章定义、达成条件核验、全球唯一解锁顺位证书号（`#0001`）原子签发与徽章墙查询接口**（[`community/playgrounds`](../../extensions/domains/community/playgrounds) `/api/v1/achievements*`、`/api/v1/me/achievements*`、`/api/v1/users/{uid}/achievements` 原子单调序列签发全球顺位证书号）
+- [x] **创作者专属粉丝团开通、每日互动亲密度升降级计算与全站评论/直播间勋章铭牌水合服务**（[`community/growth`](../../extensions/domains/community/growth) `/api/v1/me/fanclub*`、`/api/v1/fanclubs/{creatorUid}/*` 暴露 `growth.fan-medals@1` 佩戴铭牌水合）
+- [x] **评论楼层「踩楼抽奖」任务引擎（开奖时间/指定尾号/可验证随机种子抽取、防刷小号过滤与中奖名单固化公示接口）**（[`community/playgrounds`](../../extensions/domains/community/playgrounds) `/api/v1/raffles*` 支持尾号与 SHA-256 可验证随机种子公平开奖、账龄/等级防小号门槛与结果验算公示）
+- [x] **全站节庆主题配置下发、限时口令空投原子抢领（唯一索引防超发）与跨年「时空胶囊」定时解锁服务**（[`community/playgrounds`](../../extensions/domains/community/playgrounds) `/api/v1/festival-theme` 强 ETag + 一键熔断、`/api/v1/airdrops/claim` 唯一索引+原子配额防超发、`/api/v1/time-capsules*` 封存脱敏与到期解锁）
+- [x] **个人年度社区足迹离线聚合统计与年度报告数据快照生成服务**（[`community/growth`](../../extensions/domains/community/growth) `GET /api/v1/me/annual-reports/{year}`、`POST /api/v1/admin/annual-reports/{year}/generate` 与 `domains.growth.annual-worker` 离线快照作业）
 
 ---
 
@@ -243,41 +322,68 @@
 
 ## 十五、社区治理、信任安全（Trust & Safety）与风控防刷
 
-### 15.1 内容审核接口与队列
+### 15.1 自动初审与审单调度服务
 - [x] **视频先审后发管理端审核接口（待审队列、批准发布、附理由驳回、违规下架归档）**（[`video/videos`](../../extensions/domains/video/videos) `/api/v1/admin/videos*`）
 - [x] **用户公开资料与关注分组待审队列及管理端审批/重置接口**（[`identity/profiles`](../../extensions/domains/identity/profiles)、[`community/feedgroups`](../../extensions/domains/community/feedgroups)）
 - [x] **管理员对违规评论、弹幕与标签的强制删除归档接口**（[`video/comments`](../../extensions/domains/video/comments)、[`video/danmaku`](../../extensions/domains/video/danmaku)、[`video/tags`](../../extensions/domains/video/tags)）
+- [x] **全站分级敏感词与变体匹配引擎（支持配置直接拒发、掩码替换、先发后审或静默转人工队列四级策略）**（[`platform/contentfilter`](../../extensions/platform/contentfilter) + [`community/moderation`](../../extensions/domains/community/moderation) 基于 `BobuSumisu/aho-corasick` + `siongui/gojianfan` + Unicode NFKC 归一化，支持词库热更新广播与四级命中处置策略）
+- [x] **审核工单优先级派单队列、审核员领单租约锁（防多人重复审同一单）、批量裁决接口与审核质检抽样接口**（[`community/moderation`](../../extensions/domains/community/moderation) `/api/v1/admin/moderation/{cases*,qa-samples*}` 优先级队列、原子租约防撞单、批量裁决与 QA 抽检）
 
-### 15.2 账号处罚与治理服务
+### 15.2 举报聚合、精细处罚与众包治理服务
 - [x] **账号阶梯封控接口与会话实时拦截（支持定时到期或永久禁言 `muted` 与封禁 `banned`：禁言保留只读与安全自服务并阻断 UGC 写入；封禁吊销全端会话并降级匿名；支持封控列表与解封）**（[`identity/accounts`](../../extensions/domains/identity/accounts) + [`platform/sessionguard`](../../extensions/platform/sessionguard)）
+- [x] **全场景用户举报提交接口（覆盖全量 UGC 与账号；自动固化被举报时刻内容快照、同目标举报合并升级与处置结果自动通知举报人）**（[`community/moderation`](../../extensions/domains/community/moderation) `POST /api/v1/reports`、`GET /api/v1/me/reports` 按目标聚合去重升级、固化内容快照并经 `notifications.inbox@1` 回传处置结果）
+- [x] **细粒度单项能力限制守卫（支持独立限制发弹幕、改资料、发私信或公域推荐池降权，无需一刀切全站禁言）**（[`community/moderation`](../../extensions/domains/community/moderation) + [`platform/sessionguard`](../../extensions/platform/sessionguard) 贡献 `sessionguard.capability-guard@1` 与 `moderation.demotion@1`，提供 `/api/v1/admin/users/{uid}/capability-restrictions*` 与 `/api/v1/me/restrictions`）
+- [x] **用户社区信用分增减流水账本、处罚决定书下发、附证据在线申诉工单复核流及月度治理公示数据汇总接口**（[`community/moderation`](../../extensions/domains/community/moderation) `/api/v1/me/{credit-score*,penalties,appeals*}`、`/api/v1/admin/appeals*` 与 `/api/v1/governance/transparency/{month}`）
+- [x] **众包「风纪委员会」自治评审后端服务（高信用评审员资格准入、争议评论/弹幕匿名脱敏抽样派发、投票共识结算与自动处置）**（[`community/moderation`](../../extensions/domains/community/moderation) `/api/v1/jury/*`、`/api/v1/me/jury/status`、`/api/v1/admin/jury/cases` 高信用准入、匿名盲抽派发与投票共识自动执行）
+- [x] **公共事件多方背景附注（Community Notes 附注提交、跨立场评分共识算法与达标附注自动挂载展示接口）**（[`community/moderation`](../../extensions/domains/community/moderation) `/api/v1/community-notes*` 跨立场桥梁共识评分与自动挂载）
 
-### 15.3 限流、防刷与协议安全防护
-- [x] **分业务等级（8 类准入通道）的进程内 IP + 账号双维度令牌桶限流与在途并发门控**（[`platform/webpolicy`](../../extensions/platform/webpolicy) 超限返回 `429` 与 `Retry-After`）
+### 15.3 风险挑战、反作弊与安全头
+- [x] **分业务等级（9 类准入通道，含开放 API 独立配额）的进程内/分布式 IP + 账号双维度令牌桶限流与在途并发门控**（[`platform/webpolicy`](../../extensions/platform/webpolicy) + [`integrations/ratestore`](../../extensions/integrations/ratestore) 超限返回 `429` 与 `Retry-After`）
 - [x] **Cookie 写请求同源 Origin / CSRF 强制拦截、严格凭证化 CORS 白名单、1 MiB 请求体上限、未知 JSON 字段拒绝与外部源双层防 SSRF 拨号校验**（[`platform/sessionguard`](../../extensions/platform/sessionguard)、[`platform/webpolicy`](../../extensions/platform/webpolicy)、[`integrations/releasefeed`](../../extensions/integrations/releasefeed)）
+- [x] **高风险操作自适应人机验证令牌核验（按风险策略在异常注册、撞库登录、高频发评时强制校验服务端验证码票据）**（[`community/riskcontrol`](../../extensions/domains/community/riskcontrol) + [`integrations/captcha`](../../extensions/integrations/captcha) + [`platform/sessionguard`](../../extensions/platform/sessionguard) 贡献 `sessionguard.captcha-guard@1`，提供 `/api/v1/risk/captcha/{challenge,verify}` 支持 Turnstile / hCaptcha / 内置挑战）
+- [x] **刷量与黑灰产群控异步识别清洗任务（异常播放量、机器买赞刷粉识别拦截与虚假计数回滚）**（[`community/riskcontrol`](../../extensions/domains/community/riskcontrol) `/api/v1/risk/events`、`/api/v1/admin/risk/{incidents*,quarantined*}` 与 `domains.riskcontrol.worker` 异常簇检测、账号隔离及 `risk.rollback-hooks@1` 计数回滚）
+- [x] **API 与静态响应安全头统一注入配置（`Strict-Transport-Security`、`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`）**（[`platform/webpolicy`](../../extensions/platform/webpolicy) + [`site/runtimeconfig`](../../extensions/domains/site/runtimeconfig) 全站 `security-headers` 中间件层与 `webpolicy.security-headers@1` 控制台动态热覆盖）
 
 ---
 
 ## 十六、国际化、运营配置、开放平台、管理鉴权与高可用运维底座
 
-### 16.1 服务端国际化（i18n）与表达底座
-- [x] **无状态 BCP-47 多语言请求协商与去中心化单叶词条/富模板引擎**（[`platform/expression`](../../extensions/platform/expression) + [`contracts/expression`](../../contracts/expression) 含 22 个扩展叶 `en`/`zh-Hans` 双语词条与验证邮件 9 语种双格式模板）
+### 16.1 服务端国际化（i18n）、多语种扩展与机器翻译
+- [x] **无状态 BCP-47 多语言请求协商与去中心化单叶词条/富模板引擎**（[`platform/expression`](../../extensions/platform/expression) + [`contracts/expression`](../../contracts/expression) 含验证邮件 9 语种双格式模板与无状态语言链协商）
 - [x] **减弱动态效果（`reducedMotion`）、公英制单位（`unitSystem`）与 IANA 时区用户偏好存储接口**（[`identity/profiles`](../../extensions/domains/identity/profiles)）
+- [x] **业务叶与平台叶 HTTP 错误/提示词条扩展更多语种语言包（如 `zh-Hant`、`ja`、`ko` 等，维持与 `en.json` 100% 键对齐守卫）**（全仓所有 HTTP 业务叶与 3 个平台叶完备覆盖 `en`/`zh-Hans`/`zh-Hant`/`ja`/`ko` 5 语种，由 [`tests/arch/i18n_guard_test.go`](../../tests/arch/i18n_guard_test.go) 与 [`tests/arch/modern_api_guard_test.go`](../../tests/arch/modern_api_guard_test.go) 强制执行 100% 键与占位符对齐门禁）
+- [x] **社区 UGC 帖子与评论按需机器翻译代理与结果缓存服务**（[`community/translation`](../../extensions/domains/community/translation) + [`integrations/translate`](../../extensions/integrations/translate) `POST /api/v1/translate`、`GET /api/v1/translate/languages`、`GET/DELETE /api/v1/admin/translate/cache*` 支持 SHA-256 内容键 L1+Mongo 缓存与按用户/游客日配额控制）
 
-### 16.3 开放契约与生态底座
+### 16.2 站点运营配置与活动后端服务
+- [x] **首页轮播 Banner、分区运营推荐位与全站弹窗公告定时上下线配置及强缓存（ETag）只读下发接口**（[`site/operations`](../../extensions/domains/site/operations) `GET /api/v1/site/placements` 强 SHA-256 `ETag`/`304` + `hotcache` 及 `/api/v1/admin/site/placements*` 定时排期 CRUD）
+- [x] **主题征稿激励活动后端服务（活动配置、关联标签投稿自动入围统计、人气/评委评分汇总与奖励发放账本）**（[`site/operations`](../../extensions/domains/site/operations) `/api/v1/contests*`、`/api/v1/admin/contests*` 加权评分排名、防重奖励账本与可选 `growth.coins@1` 自动发币）
+- [x] **官方公告、面向用户的更新日志（Changelog）、帮助文档 CRUD 及用户反馈客服工单后端服务**（[`site/operations`](../../extensions/domains/site/operations) `/api/v1/site/{announcements*,changelogs,help-docs*}`、`/api/v1/admin/site/docs*` 及 `/api/v1/{me,admin}/support-tickets*` 含内部备注严格脱敏）
+- [x] **面向外部状态页的子系统健康度历史采样与故障事件通告接口**（[`site/operations`](../../extensions/domains/site/operations) `GET /api/v1/status`、`/api/v1/status/incidents`、`/api/v1/admin/status/*` 与 `domains.operations.worker` 周期探活采样及 24h 可用率计算）
+
+### 16.3 开放平台、Webhook、Bot 与内容协议
 - [x] **全站 HTTP 路由 1:1 自动化静态拼装标准 OpenAPI 3.1.0 规范与契约表面防破坏锁**（[`tools/extcatalog`](../../tools/extcatalog) `openapi` 命令与 [`tools/surfacecheck`](../../tools/surfacecheck)）
+- [x] **个人访问令牌（Personal Access Token 细粒度权限 Scopes、过期时间、最后使用记录）与开放 API 独立配额限流**（[`identity/pats`](../../extensions/domains/identity/pats) + [`platform/sessionguard`](../../extensions/platform/sessionguard) `/api/v1/me/tokens*`、`GET /api/v1/pats/scopes` 贡献 `sessionguard.pat-resolver@1`，SHA-256 哈希落库并强制执行独立 `admission.OpenAPI` 配额限流）
+- [x] **创作者与圈子出站 Webhook 事件订阅投递（HMAC 签名、指数退避重试与投递日志）及官方机器人（Bot 账号与指令网关）**（[`community/openplatform`](../../extensions/domains/community/openplatform) `/api/v1/{me,circles/{circleId}}/webhooks*` HMAC-SHA256 签名 + 防 SSRF 投递与指数退避重试，以及 `/api/v1/{bots*,admin/bots*}` 官方 Bot 指令网关）
+- [x] **创作者作品流、专栏文集、圈子与标签频道标准 RSS / Atom / JSON Feed 订阅源输出端点**（[`community/openplatform`](../../extensions/domains/community/openplatform) 基于 `gorilla/feeds` 提供 `/api/v1/feeds/{users/{uid},anthologies/{anthologyId},circles/{circleId},tags/{tagId}}/{rss|atom|json}` 及被动槽 `syndication.sources@1`）
+- [x] **可选联邦宇宙协议桥接（ActivityPub / AT Protocol Actor 发现与跨实例动态互通）**（[`community/federation`](../../extensions/domains/community/federation) 默认关闭并经 `runtimecfg` 热启停，基于 `go-fed/httpsig` 提供 WebFinger、Actor JSON-LD、Outbox/Inbox 验签投递、实例屏蔽策略与 ATProto `/.well-known/atproto-did` / `resolveHandle`）
 
-### 16.4 管理权限（RBAC）、安全审计与密钥受控访问
+### 16.4 管理权限（RBAC）、安全审计、BI 聚合与特性开关
 - [x] **基于点分逻辑权限码的动态角色权限管理接口（权限与角色 CRUD、用户角色指派、降权即时吊销全端会话）**（[`identity/rbac`](../../extensions/domains/identity/rbac) `/api/v1/admin/rbac*`）
 - [x] **独立审计数据库 + 本地 `bbolt` 预写重试日志（WAL）持久安全审计底座**（[`platform/audit`](../../extensions/platform/audit) + [`system/auditstore`](../../extensions/system/auditstore)）
 - [x] **强制仅限 `Bearer` 令牌且绕过缓存直查主库的白名单逻辑密钥只读查询接口**（[`site/secrets`](../../extensions/domains/site/secrets) + [`integrations/secretreader`](../../extensions/integrations/secretreader)）
+- [x] **审计数据库分页检索、按操作人/动作/目标对象多维过滤与合规归档导出管理端接口**（[`site/auditquery`](../../extensions/domains/site/auditquery) + [`system/auditstore`](../../extensions/system/auditstore) `GET /api/v1/admin/audit-logs` 与 `POST /api/v1/admin/audit-logs/export` 强制 `RequireBearerOnly`、防 CSV 公式注入、输出 `X-Export-SHA256` 并自审计导出动作）
+- [x] **管理端全站运营核心指标（DAU/MAU、留存率、日产消量、审核队列积压 SLA、营收汇总）离线/准实时聚合查询接口**（[`site/analytics`](../../extensions/domains/site/analytics) `/api/v1/admin/bi/{overview,retention,content-flow,moderation-sla,revenue,events,rollup}` 接收 `analytics.collectors@1` 并由 `domains.analytics.worker` 离线聚合 D1/D7/D30 留存与 SLA）
+- [x] **运行时特性开关（Feature Flags 按用户 UID 哈希比例、角色或白名单灰度计算及一键熔断降级配置接口）**（[`site/runtimeconfig`](../../extensions/domains/site/runtimeconfig) `/api/v1/admin/runtime-config*`、`/api/v1/admin/feature-flags*`、`/api/v1/feature-flags/evaluate` 全站动态控制台配置 Schema 注册表与一键熔断开关）
 
-### 16.5 高可用缓存、数据维护、可观测性与平滑自更新底座
+### 16.5 高可用缓存、多副本协同、自动回收与平滑自更新底座
 - [x] **单实例有界内存热点缓存（`otter/v2` + `singleflight` 防击穿 + 代际围栏防脏回填）**（[`system/hotcache`](../../extensions/system/hotcache)）
 - [x] **外部依赖超时控制、最大并发信号量与 `gobreaker` 熔断器门控**（[`system/dependency`](../../extensions/system/dependency) + [`system/outboundhttp`](../../extensions/system/outboundhttp)）
 - [x] **离线数据库索引漂移巡检、发号序列与预聚合计数断点续跑修复、留存统计与跨叶孤儿媒体资产盘点 CLI**（[`cmd/data-maintenance`](../../cmd/data-maintenance) 及备份恢复演练 [`tools/recoverydrill`](../../tools/recoverydrill)）
 - [x] **进程存活（`/healthz`）与写主库就绪探针（`/readyz`）、Prometheus 指标、W3C 分布式追踪（Zipkin v2 导出）及 mTLS 审计租约动态日志调级**（[`site/probes`](../../extensions/domains/site/probes)、[`system/observability`](../../extensions/system/observability)、[`system/telemetry`](../../extensions/system/telemetry)、[`system/http`](../../extensions/system/http)）
 - [x] **基于离线 Ed25519 多签验签的宿主机多代际二进制平滑自更新、`/readyz` 健康门禁自动回退守护进程与管理端升级控制面 API**（[`site/systemupdate`](../../extensions/domains/site/systemupdate) + [`system/releasehost`](../../extensions/system/releasehost) + [`cmd/system-updater`](../../cmd/system-updater) + [`tools/localrelease`](../../tools/localrelease)）
 - [x] **双架构（`linux/amd64`、`linux/arm64`）确定性零 CGO 构建、离线 `govulncheck` 源码与二进制符号漏洞扫描、CycloneDX SBOM 及宽松开源许可证门禁**（[`tools/localrelease`](../../tools/localrelease)）
+- [x] **多副本分布式适配器（跨节点二级缓存 `integrations/cachestore`、跨节点分布式限流 `integrations/ratestore`、跨实例消息背板 `integrations/pubsub` 与异步重任务 Worker）**（[`integrations/cachestore`](../../extensions/integrations/cachestore) + [`platform/cachecoord`](../../extensions/platform/cachecoord)、[`integrations/ratestore`](../../extensions/integrations/ratestore)、[`integrations/pubsub`](../../extensions/integrations/pubsub) + [`platform/realtimehub`](../../extensions/platform/realtimehub) + [`cmd/realtime-gateway`](../../cmd/realtime-gateway)、[`system/jobs`](../../extensions/system/jobs) `heavy-worker` + [`cmd/async-worker`](../../cmd/async-worker)，默认单机零外部中间件开箱即用，配置后零代码切换多副本）
+- [x] **孤儿媒体文件两轮零误判影子盘点后定时自动回收销毁守护任务**（[`library/assets`](../../extensions/domains/library/assets) `domains.assets.orphan-gc` + `domains.assets.orphan-gc-schema` 默认 `dryRun: true` 两轮零误判快照确认后再调用对象存储安全销毁）
 
 ---
 

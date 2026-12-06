@@ -1,12 +1,12 @@
-# 六阶段架构演进史与核心架构决策（ADR）
+# 架构演进与决策记录（ADR）
 
-[← 文档中心](../README.md) · [下一篇：历史包袱清退对照台账 →](legacy-retirement-ledger.md)
+[← 文档首页](../README.md) · [下一篇：历史清退对照台账 →](legacy-retirement-ledger.md)
 
-本页按时间顺序记录 DokiDoki 后端从初始复刻一路演进至当前“微内核三模块 + 四象限单叶自治 + 现代 `/api/v1` 与全量 i18n”的六次关键架构跃迁，以及现行有效的核心架构决策（ADR）。各历史阶段的原始过程底账与批次测试快照通过下方同仓 Git 提交永久链接离线溯源（由 `doccheck` 自动校验 Git 对象存在性）。
+记录 DokiDoki 后端从初始复刻演进至三模块微内核、四象限单叶自治、`/api/v1` 协议、多语种协商及实时多副本扩容的关键架构跃迁与核心决策（ADR）。各历史阶段的原始过程记录与测试快照通过同仓 Git 提交永久链接离线溯源（由 `doccheck` 自动校验对象存在性）。
 
 ---
 
-## 一、六阶段架构演进时间线
+## 一、架构演进时间线
 
 | 阶段 | 核心演进目标 | 解决的根本工程问题与里程碑成果 | 历史档案 Git 永久链接 |
 |---|---|---|---|
@@ -17,6 +17,7 @@
 | **阶段五：数据库与外部集成中立能力边界** | 收回裸数据库句柄泄漏，完成外部集成去厂商命名中立化 | 将 `system/mongo` 重构为不透明连接宿主 `system/database`；将五个集成原位中立化为 `imageupload`、`videoupload`、`videosearch`、`maildelivery`、`secretreader`，收紧单池可见性与架构中立守卫。 | [能力语义重构与终验归档](https://github.com/reina0721/dokidoki/tree/45c76241f0177eda8b4f11188ed013069b571d7b/docs/architecture-upgrade/capability-semantics) |
 | **阶段六：现代 `/api/v1`、去中心化全量 i18n 与单叶自治** | 彻底卸除历史逐字节兼容包袱，面向重做的新 `web`/`console` 与多人并行研发重塑协议 | 清退全部 `PREVIOUS_*` 双读桥、旧厂商监控投影、5 枚旧 Cookie 与 HTTP 200 吞错怪癖；落地 `/api/v1` 统一双轨信封、单 Cookie + Argon2id + 逻辑权限码 RBAC、叶内轻量 `Catalog` + 富模板双轨 i18n、UUIDv7 内外主键解耦与按选集 OpenAPI 3.1 拼装。 | 现行架构与契约见 [`architecture/`](../architecture/overview.md) 与 [`specs/`](../specs/http-and-auth.md) |
 | **阶段七：社区闭环风控与单机高并发底座** | 补齐在线视频社区业务闭环、风控拦截与热点读/写性能底座（零新中间件） | 新增 `system/hotcache` 有界 L1 + Singleflight；打通异步攒批去重播放量、8 类双键限流与真实 `Retry-After`、缓存化 `regexp2` 屏蔽与无环取关、阶梯禁言/封禁拦截与 `RequireBearerOnly` 直读主库；重构赞踩/关注预聚合非负计数、无锁评论抢楼、Feed 游标分页与 `datamaintain` 离线对账。 | 决策归档见 [ADR：阶段一社区闭环与单机高并发底座](adr/2026-12-06-phase1-closed-loop-and-hot-concurrency.md) |
+| **阶段八：异步作业、多体裁载体、实时多副本扩容与开放生态** | 补全媒体/重任务/实时三类独立守护进程、动态控制台配置、社区治理增长与开放平台 | 扩展至四象限 97 叶、10 份选集与 9 个进程（新增 `cmd/media-worker`、`cmd/realtime-gateway`、`cmd/async-worker`）；落盘 `site/runtimeconfig` 动态配置与 Feature Flags、多副本无代码切换适配（`pubsub`/`cachestore`/`ratestore`）、全仓强制 5 语种门禁及 211 项后端能力（716 条 OpenAPI 3.1 1:1 路由）。 | 决策归档见 [ADR：异步任务与多体裁底座](adr/2026-12-06-media-worker-jobs-and-polymorphic-community-foundations.md) · [ADR：实时扩容、社区治理与开放平台](adr/2026-12-07-realtime-scaling-growth-governance-and-openplatform.md) |
 
 ---
 
@@ -51,6 +52,12 @@
 
 ### ADR-08：契约驱动的通用自我更新、多代际切换与就绪门禁自动回退
 - 完整架构决策、备选方案与权衡边界见独立归档：[2026-12-06-generic-self-update-and-health-rollback.md](adr/2026-12-06-generic-self-update-and-health-rollback.md)。
+
+### ADR-09：异步任务队列、独立媒体处理进程与多体裁社区内容/互动底座
+- 完整架构决策、备选方案与权衡边界见独立归档：[2026-12-06-media-worker-jobs-and-polymorphic-community-foundations.md](adr/2026-12-06-media-worker-jobs-and-polymorphic-community-foundations.md)。
+
+### ADR-10：动态控制台配置、独立实时网关与多副本扩容、全栈社区互动治理与开放平台底座
+- 完整架构决策、备选方案与权衡边界见独立归档：[2026-12-07-realtime-scaling-growth-governance-and-openplatform.md](adr/2026-12-07-realtime-scaling-growth-governance-and-openplatform.md)。
 
 ---
 

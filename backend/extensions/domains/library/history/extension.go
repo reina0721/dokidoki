@@ -3,6 +3,7 @@ package history
 import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/api"
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/http"
@@ -11,6 +12,8 @@ import (
 type Writer = api.Writer
 type Reader = api.Reader
 type ProgressStore = api.ProgressStore
+type WatchLaterStore = api.WatchLaterStore
+type ConsumptionStore = api.ConsumptionStore
 type PreferencesReader = httpapi.PreferencesReader
 type VideoResolver = httpapi.VideoResolver
 type Guard = httpapi.Guard
@@ -21,6 +24,9 @@ type RouteInputs struct {
 	Writer      Writer
 	Reader      Reader
 	Progress    ProgressStore
+	WatchLater  WatchLaterStore
+	Consumption ConsumptionStore
+	RuntimeCfg  runtimecfg.Reader
 	Preferences PreferencesReader
 	Videos      VideoResolver
 	Guard       Guard
@@ -35,6 +41,9 @@ func RegisterHTTP(in RouteInputs) error {
 		Writer:      in.Writer,
 		Reader:      in.Reader,
 		Progress:    in.Progress,
+		WatchLater:  in.WatchLater,
+		Consumption: in.Consumption,
+		RuntimeCfg:  in.RuntimeCfg,
 		Preferences: in.Preferences,
 		Videos:      in.Videos,
 		Guard:       in.Guard,

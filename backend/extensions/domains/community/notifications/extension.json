@@ -1,0 +1,393 @@
+{
+  "format": 2,
+  "id": "domains.notifications",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.notifications.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "notifications"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.notifications.schema",
+      "register": "RegisterSchema",
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "notifications"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.notifications.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
+        }
+      ],
+      "provides": [
+        {
+          "name": "notifications.store",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.notifications.engine",
+      "register": "BindEngine",
+      "unitSink": "in.Units",
+      "requires": [
+        {
+          "name": "notifications.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Blocking"
+        },
+        {
+          "name": "profiles.interaction-privacy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Privacy"
+        },
+        {
+          "name": "profiles.preferences",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Preferences"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Following"
+        },
+        {
+          "name": "relationships.mutual",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Mutual"
+        },
+        {
+          "name": "relationships.special-followers",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.SpecialFollowers"
+        },
+        {
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "realtime.publish",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Realtime"
+        },
+        {
+          "name": "push.sender",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Push"
+        },
+        {
+          "name": "mail.delivery",
+          "range": "2.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Mailer"
+        },
+        {
+          "name": "jobs.enqueuer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Jobs"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "telemetry.logger",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Logger"
+        }
+      ],
+      "provides": [
+        {
+          "name": "notifications.inbox",
+          "version": "1.0.0",
+          "from": "result.Inbox"
+        },
+        {
+          "name": "notifications.dispatcher",
+          "version": "1.0.0",
+          "from": "result.Dispatcher"
+        }
+      ]
+    },
+    {
+      "id": "domains.notifications.worker",
+      "register": "RegisterWorker",
+      "requires": [
+        {
+          "name": "notifications.dispatcher",
+          "range": "1.0",
+          "to": "in.Dispatcher"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "jobs.handlers",
+          "major": 1,
+          "ids": [
+            "notifications.fanout"
+          ],
+          "to": "in.Handlers"
+        }
+      ]
+    },
+    {
+      "id": "domains.notifications.digest-worker",
+      "register": "RegisterDigestWorker",
+      "requires": [
+        {
+          "name": "notifications.dispatcher",
+          "range": "1.0",
+          "to": "in.Dispatcher"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "jobs.heavy-handlers",
+          "major": 1,
+          "ids": [
+            "notifications.email-digest"
+          ],
+          "to": "in.Handlers"
+        },
+        {
+          "slot": "jobs.heavy-schedules",
+          "major": 1,
+          "ids": [
+            "notifications.email-digest-schedule"
+          ],
+          "to": "in.Schedules"
+        }
+      ]
+    },
+    {
+      "id": "domains.notifications.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "notifications.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "notifications.dispatcher",
+          "range": "1.0",
+          "to": "in.Dispatcher"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "profiles.cards",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "profiles.preferences",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Preferences"
+        },
+        {
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "push.sender",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Push"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "GET /api/v1/me/notifications",
+            "GET /api/v1/me/notifications/unread-count",
+            "POST /api/v1/me/notifications/{notificationId}/read",
+            "POST /api/v1/me/notifications/read-all",
+            "DELETE /api/v1/me/notifications/{notificationId}",
+            "GET /api/v1/me/notification-settings",
+            "PUT /api/v1/me/notification-settings",
+            "POST /api/v1/me/notifications/digest/preview",
+            "GET /api/v1/push/vapid-public-key",
+            "GET /api/v1/me/push-subscriptions/web",
+            "POST /api/v1/me/push-subscriptions/web",
+            "DELETE /api/v1/me/push-subscriptions/web",
+            "GET /api/v1/me/push-subscriptions/device",
+            "POST /api/v1/me/push-subscriptions/device",
+            "DELETE /api/v1/me/push-subscriptions/device",
+            "POST /api/v1/admin/notifications/system"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.notifications.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "notifications.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "notifications"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.notifications.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "name": "notifications.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "notifications"
+          ],
+          "to": "in.Hooks"
+        }
+      ]
+    }
+  ]
+}

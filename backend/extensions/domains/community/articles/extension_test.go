@@ -67,6 +67,22 @@ func (c *captureCleanups) AddCleanupHook(h content.CleanupHook) error {
 	return nil
 }
 
+type captureFeedSources struct{ sources []content.FeedSource }
+
+func (c *captureFeedSources) AddFeedSource(s content.FeedSource) error {
+	c.sources = append(c.sources, s)
+	return nil
+}
+
+type stubArticleFeedStore struct {
+	api.Store
+	rows []api.Article
+}
+
+func (s stubArticleFeedStore) ListFeedArticles(context.Context, api.FeedListQuery) ([]api.Article, bool, error) {
+	return s.rows, false, nil
+}
+
 type captureRoutes map[string]transport.Route
 
 func (c captureRoutes) AddRoute(r transport.Route) error { c[r.ID] = r; return nil }
@@ -335,5 +351,22 @@ func TestManifestRoutesAndOpenAPIParity(t *testing.T) {
 		if !openAPIRoutes[id] {
 			t.Errorf("registered route %q missing from openapi.yaml", id)
 		}
+	}
+
+	var feedSink captureFeedSources
+	if err := articles.RegisterFeedSource(articles.FeedSourceInputs{
+		Store: stubArticleFeedStore{rows: []api.Article{{
+			ArticleID: "art-feed-1", AuthorAccountID: "author-1", AuthorUID: 100, Title: "Deep Dive", Summary: "Intro", Tags: []string{"go"}, CreatedAt: 7000,
+		}}},
+		Sources: &feedSink,
+	}); err != nil {
+		t.Fatalf("RegisterFeedSource: %v", err)
+	}
+	if len(feedSink.sources) != 1 || feedSink.sources[0].Kind != "article" {
+		t.Fatalf("unexpected article feed sources: %+v", feedSink.sources)
+	}
+	items, hasMore, err := feedSink.sources[0].ListFeed(context.Background(), content.FeedQuery{AuthorAccountIDs: []string{"author-1"}, Limit: 10})
+	if err != nil || hasMore || len(items) != 1 || items[0].Kind != "article" || items[0].ID != "art-feed-1" {
+		t.Fatalf("unexpected article feed items: %+v hasMore=%v err=%v", items, hasMore, err)
 	}
 }

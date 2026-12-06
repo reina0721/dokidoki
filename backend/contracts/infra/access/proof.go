@@ -2,7 +2,10 @@
 // contracts shared across authentication and authorization boundaries.
 package access
 
-import "context"
+import (
+	"context"
+	"strings"
+)
 
 // AuthMethod identifies how the current principal authenticated.
 type AuthMethod string
@@ -10,6 +13,7 @@ type AuthMethod string
 const (
 	AuthCookie AuthMethod = "cookie"
 	AuthBearer AuthMethod = "bearer"
+	AuthPAT    AuthMethod = "pat"
 )
 
 const (
@@ -36,6 +40,29 @@ type Principal struct {
 	AgeVerified    bool
 	IsMinor        bool
 	YouthMode      bool
+	ScopeList      string // space-delimited scopes for Personal Access Tokens (keeps Principal comparable)
+	TokenID        string // PAT identifier when AuthMethod == AuthPAT
+}
+
+// Scopes returns the parsed scope list for a PAT principal.
+func (p Principal) Scopes() []string {
+	if p.ScopeList == "" {
+		return nil
+	}
+	return strings.Fields(p.ScopeList)
+}
+
+// HasScope reports whether the principal holds scope (Cookie/Bearer session principals hold all user scopes).
+func (p Principal) HasScope(scope string) bool {
+	if scope == "" || p.AuthMethod != AuthPAT {
+		return true
+	}
+	for _, s := range strings.Fields(p.ScopeList) {
+		if s == scope || s == "*" {
+			return true
+		}
+	}
+	return false
 }
 
 // IsDeactivating reports whether the account is currently frozen in its cooling-off period.
@@ -94,3 +121,24 @@ type PermissionCheck func(ctx context.Context, principal Principal, permission s
 // DirectPermissionCheck evaluates RBAC permissions directly against primary storage,
 // bypassing any read-through permission cache (used by RequireBearerOnly high-sensitivity routes).
 type DirectPermissionCheck func(ctx context.Context, principal Principal, permission string) (bool, error)
+
+// PATResolver verifies a personal access token (e.g. "dk_pat_...") and returns a scoped Principal.
+type PATResolver func(ctx context.Context, rawToken string) (Principal, bool, error)
+
+// CapabilityDecision describes a fine-grained single-capability restriction outcome
+// (for example restricting "danmaku", "profile_edit", "dm", "comment", or "recommend_demote").
+type CapabilityDecision struct {
+	Allowed   bool
+	Reason    string
+	ExpiresAt *int64
+}
+
+// CapabilityGuard checks whether an account has an active restriction on a single capability.
+type CapabilityGuard func(ctx context.Context, accountID, capability string) (CapabilityDecision, error)
+
+// CaptchaGuard verifies whether a high-risk action requires a human-verification token
+// and validates the supplied challenge token when required.
+type CaptchaGuard func(ctx context.Context, action, remotePeer, accountID, token string) (allowed bool, required bool, err error)
+
+// LevelGuard evaluates whether an account meets the minimum community level threshold for an action.
+type LevelGuard func(ctx context.Context, accountID, action string) (allowed bool, requiredLevel int, currentLevel int, err error)

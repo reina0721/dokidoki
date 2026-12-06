@@ -2,6 +2,8 @@ package ingress
 
 import (
 	"context"
+	"encoding/hex"
+	"math"
 	"net/netip"
 	"sync"
 	"time"
@@ -18,12 +20,13 @@ const (
 )
 
 type Policy struct {
-	cfg      Settings
-	scope    admission.SourceScope
-	budgets  map[admission.Class]*bucketSet
-	needPeer bool
-	observer telemetry.Observer
-	now      func() time.Time
+	cfg         Settings
+	scope       admission.SourceScope
+	budgets     map[admission.Class]*bucketSet
+	needPeer    bool
+	observer    telemetry.Observer
+	now         func() time.Time
+	distributed admission.DistributedStore
 }
 
 // An absent peer shares the same fallback bucket. Subject and peer keys
@@ -56,15 +59,26 @@ type bucketSet struct {
 }
 
 func New(cfg Settings, observer telemetry.Observer) *Policy {
-	return NewWithClock(cfg, observer, nil)
+	return NewWithOptions(cfg, observer, nil, nil)
 }
 
 func NewWithClock(cfg Settings, observer telemetry.Observer, source clock.Source) *Policy {
+	return NewWithOptions(cfg, observer, source, nil)
+}
+
+func NewWithOptions(cfg Settings, observer telemetry.Observer, source clock.Source, distributed admission.DistributedStore) *Policy {
 	now := time.Now
 	if source != nil {
 		now = source.Now
 	}
-	p := &Policy{cfg: cfg, scope: admission.NewSourceScope(), observer: observer, now: now, budgets: make(map[admission.Class]*bucketSet)}
+	p := &Policy{
+		cfg:         cfg,
+		scope:       admission.NewSourceScope(),
+		observer:    observer,
+		now:         now,
+		distributed: distributed,
+		budgets:     make(map[admission.Class]*bucketSet),
+	}
 	for class, b := range cfg.budgets {
 		peerRate, peerBurst := b.effectivePeerQuota()
 		accountRate, accountBurst := b.effectiveAccountQuota()
@@ -161,6 +175,54 @@ func (p *Policy) Begin(ctx context.Context, c admission.Class, subject admission
 	return d.Release, d.Allowed
 }
 
+func windowForQuota(ratePerSec float64, burst int) (int, time.Duration) {
+	if ratePerSec <= 0 || burst <= 0 {
+		return 0, 0
+	}
+	windowSec := float64(burst) / ratePerSec
+	win := time.Duration(math.Ceil(windowSec * float64(time.Second)))
+	if win < time.Millisecond {
+		win = time.Millisecond
+	}
+	return burst, win
+}
+
+func (p *Policy) checkDistributed(ctx context.Context, c admission.Class, s *bucketSet, subject admission.Subject) (used bool, allowed bool, retryAfter time.Duration) {
+	if p.distributed == nil {
+		return false, true, 0
+	}
+	if digest, verified := subject.Key(); verified && s.accountRate > 0 {
+		limit, window := windowForQuota(s.accountRate, s.accountBurst)
+		key := "admission:" + string(c) + ":acct:" + hex.EncodeToString(digest[:])
+		ok, retry, err := p.distributed.Allow(ctx, key, limit, window)
+		if err != nil {
+			return false, true, 0
+		}
+		if !ok {
+			return true, false, retry
+		}
+		used = true
+	}
+	if s.peerRate > 0 {
+		limit, window := windowForQuota(s.peerRate, s.peerBurst)
+		peer := p.source(ctx).Peer
+		peerKey := "unknown"
+		if peer.IsValid() {
+			peerKey = peer.String()
+		}
+		key := "admission:" + string(c) + ":peer:" + peerKey
+		ok, retry, err := p.distributed.Allow(ctx, key, limit, window)
+		if err != nil {
+			return false, true, 0
+		}
+		if !ok {
+			return true, false, retry
+		}
+		used = true
+	}
+	return used, true, 0
+}
+
 func (p *Policy) BeginDecision(ctx context.Context, c admission.Class, subject admission.Subject) admission.Decision {
 	if !known(c) {
 		return admission.Decision{Allowed: true, Release: noop}
@@ -174,12 +236,27 @@ func (p *Policy) BeginDecision(ctx context.Context, c admission.Class, subject a
 		p.observe(ctx, "admission.rate", c, "canceled")
 		return admission.Decision{Allowed: s.cfg.Mode != "enforce", RetryAfter: time.Second, Release: noop}
 	}
+
+	var (
+		usedDist  bool
+		distAllow bool
+		distRetry time.Duration
+	)
+	if p.distributed != nil && (s.peerRate > 0 || s.accountRate > 0) {
+		usedDist, distAllow, distRetry = p.checkDistributed(ctx, c, s, subject)
+	}
+
 	s.Lock()
 	reason := "allowed"
 	var retryAfter time.Duration
 	if s.cfg.MaxInFlight > 0 && s.active >= s.cfg.MaxInFlight {
 		reason = "concurrency"
 		retryAfter = time.Second
+	} else if usedDist {
+		if !distAllow {
+			reason = "rate"
+			retryAfter = distRetry
+		}
 	} else if s.peerRate > 0 || s.accountRate > 0 {
 		now := p.now()
 		var peerRes, actorRes *rate.Reservation

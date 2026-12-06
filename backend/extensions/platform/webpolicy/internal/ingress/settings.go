@@ -83,6 +83,7 @@ func Load(ctx context.Context, section config.Section) (Settings, error) {
 		{admission.Guarded, "ADMISSION_GUARDED_POLICY"},
 		{admission.Interaction, "ADMISSION_INTERACTION_POLICY"},
 		{admission.Lookup, "ADMISSION_LOOKUP_POLICY"},
+		{admission.OpenAPI, "ADMISSION_OPENAPI_POLICY"},
 	} {
 		key := input.key
 		raw, _ := section.Lookup(key)
@@ -152,7 +153,7 @@ func Load(ctx context.Context, section config.Section) (Settings, error) {
 func known(c admission.Class) bool {
 	switch c {
 	case admission.Login, admission.Register, admission.Mail, admission.Signing,
-		admission.Credentials, admission.Guarded, admission.Interaction, admission.Lookup:
+		admission.Credentials, admission.Guarded, admission.Interaction, admission.Lookup, admission.OpenAPI:
 		return true
 	}
 	return false

@@ -1,0 +1,19 @@
+{
+  "badges.application_not_found": "公式認証申請が見つかりません。",
+  "badges.application_not_pending": "この公式認証申請は既に審査済みです。",
+  "badges.invalid_application_id": "認証申請IDが無効です。",
+  "badges.invalid_category": "認証カテゴリは64文字以内で指定してください。",
+  "badges.invalid_evidence": "証明資料の説明または添付ファイル一覧が無効です。",
+  "badges.invalid_expires_at": "認証の有効期限は将来の有効な日時を指定してください。",
+  "badges.invalid_pagination": "ページネーションパラメータが無効です。",
+  "badges.invalid_review_note": "審査メモは1000文字以内で指定してください。",
+  "badges.invalid_status": "ステータスフィルターは pending、approved、または rejected を指定してください。",
+  "badges.invalid_tier": "認証種別は creator_yellow、organization_blue、または domain_expert を指定してください。",
+  "badges.invalid_title": "認証タイトルは1〜100文字で指定してください。",
+  "badges.invalid_uid": "ユーザーUIDは正の整数で指定してください。",
+  "badges.pending_application_exists": "審査待ちの公式認証申請が既に存在します。",
+  "badges.rate_limited": "認証関連のリクエストが多すぎます。しばらくしてから再試行してください。",
+  "badges.service_unavailable": "公式認証サービスは一時的に利用できません。",
+  "badges.user_not_found": "対象のユーザーが見つかりません。",
+  "badges.verification_not_found": "このユーザーは有効な公式認証バッジを保有していません。"
+}

@@ -121,6 +121,57 @@
           "to": "in.Commands"
         }
       ]
+    },
+    {
+      "id": "system.http.stream",
+      "register": "BindStream",
+      "load": "LoadStream",
+      "config": [
+        "REALTIME_LISTEN_HOST",
+        "REALTIME_LISTEN_PORT",
+        "REALTIME_TLS_MODE",
+        "REALTIME_SSL_CERT",
+        "REALTIME_SSL_KEY",
+        "REALTIME_DRAIN_GRACE_SECONDS"
+      ],
+      "requires": [
+        {
+          "name": "telemetry.logger",
+          "range": "1.0",
+          "to": "in.Logger"
+        },
+        {
+          "name": "telemetry.observe",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Observer"
+        }
+      ],
+      "accepts": [
+        {
+          "slot": "transport.stream.routes",
+          "major": 1,
+          "factory": "NewStreamRoutes",
+          "method": "AddStreamRoute",
+          "ownedMethod": "AddOwnedStreamRoute",
+          "identity": "StreamRouteID",
+          "afterContributors": true,
+          "to": "in.Routes"
+        },
+        {
+          "slot": "realtime.drain",
+          "major": 1,
+          "factory": "NewDrainHooks",
+          "method": "AddDrainHook",
+          "identity": "DrainHookID",
+          "afterContributors": true,
+          "to": "in.DrainHooks"
+        }
+      ],
+      "unitSink": "in.Units",
+      "settings": "in.Settings",
+      "loadMode": "section"
     }
   ]
 }

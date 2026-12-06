@@ -1,0 +1,14 @@
+{
+  "transcode.video": "アダプティブ動画ストリーム、サムネイル、プレビュースプライトをトランスコードしています。",
+  "transcode.invalid_ref": "動画参照が無効です。",
+  "transcode.invalid_part": "動画パートIDが無効です。",
+  "transcode.invalid_input": "トランスコードのリクエストパラメータが無効です。",
+  "transcode.invalid_pagination": "ページネーションパラメータが無効です。",
+  "transcode.video_not_found": "動画が見つかりません。",
+  "transcode.video_access_denied": "この動画へのアクセスは制限されています。",
+  "transcode.forbidden": "この動画のトランスコードを管理する権限がありません。",
+  "transcode.renditions_not_found": "この動画パートの再生マニフェストはまだ利用できません。",
+  "transcode.sprites_not_found": "この動画パートのプレビュースプライトはまだ利用できません。",
+  "transcode.rate_limited": "トランスコードのリクエストが多すぎます。しばらくしてから再試行してください。",
+  "transcode.service_unavailable": "動画トランスコードサービスは一時的に利用できません。"
+}

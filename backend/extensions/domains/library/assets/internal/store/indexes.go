@@ -28,7 +28,16 @@ func EnsureIndex(indexes Indexes) func(context.Context, *mongo.Database) error {
 		if err := indexes.EnsureIndexes(ctx, db.Collection(multipartSessionsCol), true, []string{"uploadId"}); err != nil {
 			return err
 		}
-		return indexes.EnsureIndexes(ctx, db.Collection(multipartSessionsCol), false, []string{"owner", "status"}, []string{"expiresAt"})
+		if err := indexes.EnsureIndexes(ctx, db.Collection(multipartSessionsCol), false, []string{"owner", "status"}, []string{"expiresAt"}); err != nil {
+			return err
+		}
+		if err := indexes.EnsureIndexes(ctx, db.Collection(orphanCandidatesCol), true, []string{"objectKey"}); err != nil {
+			return err
+		}
+		if err := indexes.EnsureIndexes(ctx, db.Collection(orphanCandidatesCol), false, []string{"round", "firstSeenAt"}); err != nil {
+			return err
+		}
+		return indexes.EnsureIndexes(ctx, db.Collection(orphanGCLedgerCol), false, []string{"objectKey", "recordedAt"}, []string{"recordedAt"})
 	}
 }
 

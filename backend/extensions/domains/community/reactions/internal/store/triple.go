@@ -37,6 +37,7 @@ func (s *ReactionStore) Triple(ctx context.Context, in api.TripleInput) (api.Tri
 		coinsAdded      int64
 		totalCoinsGiven int64
 		balance         int64
+		ledgerEntryID   string
 	)
 	err = s.withTxRetry(ctx, func(txCtx context.Context) error {
 		likeAdded = false
@@ -44,6 +45,7 @@ func (s *ReactionStore) Triple(ctx context.Context, in api.TripleInput) (api.Tri
 		coinsAdded = 0
 		totalCoinsGiven = 0
 		balance = 0
+		ledgerEntryID = ""
 
 		reactionsCol, colErr := s.colPrimary(colReactions)
 		if colErr != nil {
@@ -180,6 +182,7 @@ func (s *ReactionStore) Triple(ctx context.Context, in api.TripleInput) (api.Tri
 			if idErr != nil {
 				return idErr
 			}
+			ledgerEntryID = entryID
 			if _, ledErr := ledgerCol.InsertOne(txCtx, coinLedgerDoc{
 				EntryID:               entryID,
 				AccountID:             in.ActorAccountID,
@@ -206,6 +209,15 @@ func (s *ReactionStore) Triple(ctx context.Context, in api.TripleInput) (api.Tri
 	})
 	if err != nil {
 		return api.TripleResult{}, err
+	}
+	if coinsAdded > 0 && ledgerEntryID != "" {
+		if mirrorErr := s.mirrorCoinDebit(
+			ctx, in.ActorAccountID, target.OwnerAccountID, coinsAdded,
+			"tip", target.Type, target.ID,
+			"reactions:tip:"+ledgerEntryID, now,
+		); mirrorErr != nil {
+			return api.TripleResult{}, mirrorErr
+		}
 	}
 
 	if likeAdded || coinsAdded > 0 {

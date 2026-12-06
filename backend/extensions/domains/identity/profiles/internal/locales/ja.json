@@ -1,0 +1,19 @@
+{
+  "profiles.invalid_input": "送信されたプロフィールまたは設定値が無効です。",
+  "profiles.invalid_uid": "ユーザーIDが無効です。",
+  "profiles.invalid_pagination": "ページネーションパラメータが無効です。",
+  "profiles.invalid_username": "ユーザー名の形式または長さが無効です。",
+  "profiles.username_taken": "このユーザー名は既に使用されています。",
+  "profiles.invalid_locale": "ロケールは有効な正規 BCP-47 タグで指定してください。",
+  "profiles.invalid_timezone": "タイムゾーンは有効な IANA タイムゾーン識別子で指定してください。",
+  "profiles.invalid_unit_system": "単位系は metric または imperial を指定してください。",
+  "profiles.not_found": "指定されたユーザープロフィールが見つかりません。",
+  "profiles.blocked": "ブロック設定のため、このプロフィールは閲覧できません。",
+  "profiles.origin_denied": "このリクエスト元はアップロード署名の許可対象外です。",
+  "profiles.banner_upload_unavailable": "バナー画像のアップロード署名は一時的に利用できません。",
+  "profiles.work_not_found": "指定された作品の一部が見つからないか、アクセスできません。",
+  "profiles.work_not_owned": "固定表示できるのはご自身が作成した作品のみです。",
+  "profiles.external_link_not_found": "指定された外部リンクが見つかりません。",
+  "profiles.rate_limited": "プロフィールへのリクエストが多すぎます。しばらくしてから再試行してください。",
+  "profiles.service_unavailable": "プロフィールサービスは一時的に利用できません。しばらくしてから再試行してください。"
+}

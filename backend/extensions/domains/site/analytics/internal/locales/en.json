@@ -1,0 +1,9 @@
+{
+  "analytics.disabled": "Site analytics aggregation is currently disabled by runtime configuration.",
+  "analytics.invalid_date_range": "Invalid date range. Use YYYY-MM-DD dates with from <= to.",
+  "analytics.invalid_events": "Event batch must contain between 1 and {maxBatch} valid operational events.",
+  "analytics.invalid_rollup_request": "Invalid BI rollup request parameters.",
+  "analytics.range_too_large": "Requested analytics date range exceeds the maximum allowed {maxDays} days.",
+  "analytics.rate_limited": "Too many analytics requests. Please try again later.",
+  "analytics.service_unavailable": "Site analytics service is temporarily unavailable."
+}

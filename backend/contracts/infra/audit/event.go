@@ -105,6 +105,29 @@ type Sink interface {
 	Store(context.Context, Fact) error
 }
 
+// QueryFilter specifies multi-dimensional filter criteria for querying durable audit records.
+type QueryFilter struct {
+	Action   string
+	Actor    string
+	Object   string
+	Outcome  string
+	From     *time.Time
+	To       *time.Time
+	Page     int
+	PageSize int
+}
+
+// QueryPage holds a paginated result slice of immutable audit facts.
+type QueryPage struct {
+	Items []Fact
+	Total int64
+}
+
+// Reader provides paginated read and compliance export access to durable audit facts ("audit.reader@1").
+type Reader interface {
+	Query(ctx context.Context, filter QueryFilter) (QueryPage, error)
+}
+
 func (f Fact) Valid() bool {
 	return HexID(f.ID) && HexID(f.CorrelationID) && validAction(f.Action) &&
 		validOutcome(Outcome(f.Outcome)) && validRef(f.Actor) && validRef(f.Object) && !f.OccurredAt.IsZero()

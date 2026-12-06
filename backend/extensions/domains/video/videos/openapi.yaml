@@ -2,7 +2,38 @@ paths:
   /api/v1/videos:
     get:
       tags: [videos]
-      summary: List or search published public videos
+      summary: List or search published public videos with optional partition, subPartition, category, tag, and author filters
+      parameters:
+        - name: partition
+          in: query
+          schema: { type: string, maxLength: 64 }
+        - name: subPartition
+          in: query
+          schema: { type: string, maxLength: 64 }
+        - name: category
+          in: query
+          schema: { type: string, maxLength: 64 }
+        - name: authorUid
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: tagIds
+          in: query
+          schema: { type: string }
+        - name: query
+          in: query
+          schema: { type: string, maxLength: 100 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+        - name: sortBy
+          in: query
+          schema: { type: string, enum: [uploadedAt, watchedCount, relevance] }
+        - name: sortOrder
+          in: query
+          schema: { type: string, enum: [asc, desc] }
       responses:
         "200":
           description: Paginated published public videos

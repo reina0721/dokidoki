@@ -9,8 +9,126 @@
   },
   "units": [
     {
+      "id": "domains.feed.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "feed"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.feed.schema",
+      "register": "RegisterSchema",
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "feed"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.feed.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "jobs.enqueuer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Jobs"
+        }
+      ],
+      "provides": [
+        {
+          "name": "feed.store",
+          "version": "1.0.0",
+          "from": "out.Store"
+        },
+        {
+          "name": "feed.fanout",
+          "version": "1.0.0",
+          "from": "out.Fanout"
+        }
+      ]
+    },
+    {
+      "id": "domains.feed.worker",
+      "register": "RegisterWorker",
+      "requires": [
+        {
+          "name": "feed.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "jobs.handlers",
+          "major": 1,
+          "ids": [
+            "feed.fanout-write"
+          ],
+          "to": "in.Handlers"
+        }
+      ]
+    },
+    {
       "id": "domains.feed.http",
       "register": "RegisterHTTP",
+      "accepts": [
+        {
+          "slot": "feed.sources",
+          "major": 1,
+          "factory": "NewSources",
+          "method": "AddFeedSource",
+          "identity": "Kind",
+          "afterContributors": true,
+          "to": "in.Sources"
+        }
+      ],
       "requires": [
         {
           "name": "feedgroups.authors",
@@ -27,6 +145,8 @@
         {
           "name": "videos.author-feed",
           "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
           "to": "in.Videos"
         },
         {
@@ -37,6 +157,13 @@
           "to": "in.Moments"
         },
         {
+          "name": "feed.store",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Store"
+        },
+        {
           "name": "profiles.cards",
           "range": "1.0",
           "optional": true,
@@ -44,11 +171,32 @@
           "to": "in.Profiles"
         },
         {
+          "name": "relationships.aliases",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Aliases"
+        },
+        {
           "name": "blocking.content-policy",
           "range": "1.0",
           "optional": true,
           "fallback": "empty",
           "to": "in.Blocking"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
         },
         {
           "name": "sessionguard.decisions",
@@ -66,7 +214,9 @@
           "slot": "transport.http.routes",
           "major": 1,
           "ids": [
-            "GET /api/v1/feed"
+            "GET /api/v1/feed",
+            "PUT /api/v1/feed/watermark",
+            "GET /api/v1/feed/unread-count"
           ],
           "to": "in.Routes"
         }

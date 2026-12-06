@@ -1,0 +1,20 @@
+{
+  "notifications.cfg_async_buffer_size": "Capacity of the bounded in-memory buffer for non-critical social notifications.",
+  "notifications.cfg_digest_max_items": "Maximum number of unread notifications included in a single email digest.",
+  "notifications.cfg_fanout_chunk_size": "Number of subscribers processed per chunk during asynchronous subscription fanout.",
+  "notifications.cfg_fold_recent_actors": "Maximum number of recent actor profiles retained on a folded interaction notification.",
+  "notifications.cfg_fold_window_seconds": "Rolling time window in seconds for folding repeated likes, coins, favorites, and reposts.",
+  "notifications.fanout": "Asynchronous subscription fanout notification delivery.",
+  "notifications.invalid_category": "Unsupported notification category. Use reply, mention, interaction, follow, subscription, or system.",
+  "notifications.invalid_cursor": "Pagination cursor is malformed or expired.",
+  "notifications.invalid_input": "Request contains invalid or out-of-range fields.",
+  "notifications.invalid_pagination": "Pagination parameters are invalid.",
+  "notifications.invalid_platform": "Unsupported mobile push platform. Use ios or android.",
+  "notifications.invalid_subscription": "Push subscription endpoint or encryption keys are invalid.",
+  "notifications.invalid_timezone": "Timezone must be a valid IANA timezone identifier.",
+  "notifications.not_found": "Notification not found.",
+  "notifications.rate_limited": "Too many requests. Please try again shortly.",
+  "notifications.service_unavailable": "Notification service is temporarily unavailable.",
+  "notifications.subscription_not_found": "Push subscription or device token not found.",
+  "notifications.system_inapp_required": "In-app delivery for critical system notifications cannot be disabled."
+}

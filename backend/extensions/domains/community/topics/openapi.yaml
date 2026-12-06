@@ -1,0 +1,308 @@
+paths:
+  /api/v1/topics/cover-upload-sessions:
+    post:
+      operationId: createTopicCoverUploadSession
+      tags: [community, topics]
+      summary: Issue a direct upload session for a topic cover image (purpose topic-cover)
+      responses:
+        "201":
+          description: Direct upload grant issued
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/topics/trending:
+    get:
+      operationId: listTrendingTopics
+      tags: [community, topics]
+      summary: List trending active topics ranked by time-decay hotScore (L1 hotcache backed)
+      parameters:
+        - name: category
+          in: query
+          schema: { type: string, maxLength: 40 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Ranked trending topics
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/topics:
+    post:
+      operationId: createOrEnsureTopic
+      tags: [community, topics]
+      summary: Explicitly create or idempotently ensure a #Topic# entity normalized via NFKC
+      responses:
+        "200":
+          description: Existing topic returned idempotently
+        "201":
+          description: New topic created
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    get:
+      operationId: listTopics
+      tags: [community, topics]
+      summary: Browse and search active #Topic# entities with pagination
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 100 }
+        - name: category
+          in: query
+          schema: { type: string, maxLength: 40 }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [hot, works, latest], default: hot }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated active topics
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/topics/{topicRef}:
+    get:
+      operationId: getTopic
+      tags: [community, topics]
+      summary: Retrieve topic profile, assigned hosts, and curated pinned works by topicId or normalizedName
+      parameters:
+        - name: topicRef
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Topic profile detail
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: updateTopic
+      tags: [community, topics]
+      summary: Edit topic summary, cover, category, pinned works, or locked status (assigned host or admin)
+      parameters:
+        - name: topicRef
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Topic profile updated
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/topics/{topicRef}/timeline:
+    get:
+      operationId: listTopicTimeline
+      tags: [community, topics]
+      summary: List chronological or reverse-chronological event progress milestones for a topic
+      parameters:
+        - name: topicRef
+          in: path
+          required: true
+          schema: { type: string }
+        - name: order
+          in: query
+          schema: { type: string, enum: [desc, asc], default: desc }
+        - name: stageTag
+          in: query
+          schema: { type: string, maxLength: 32 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        "200":
+          description: Paginated topic timeline milestones
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createTopicTimelineEvent
+      tags: [community, topics]
+      summary: Append a curated event milestone to a topic timeline (topic host or admin)
+      parameters:
+        - name: topicRef
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201":
+          description: Timeline milestone created
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/topics/{topicRef}/timeline/{eventId}:
+    patch:
+      operationId: updateTopicTimelineEvent
+      tags: [community, topics]
+      summary: Update a curated topic timeline milestone (topic host or admin)
+      parameters:
+        - name: topicRef
+          in: path
+          required: true
+          schema: { type: string }
+        - name: eventId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Timeline milestone updated
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteTopicTimelineEvent
+      tags: [community, topics]
+      summary: Delete a topic timeline milestone (topic host or admin)
+      parameters:
+        - name: topicRef
+          in: path
+          required: true
+          schema: { type: string }
+        - name: eventId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Timeline milestone deleted
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/topics/{topicRef}/works:
+    post:
+      operationId: attachTopicWork
+      tags: [community, topics]
+      summary: Attach a published work to a topic and recalculate time-decayed topic hotScore
+      parameters:
+        - name: topicRef
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Existing topic work link updated and hotScore recalculated
+        "201":
+          description: Work attached to topic and hotScore recalculated
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    get:
+      operationId: listTopicWorks
+      tags: [community, topics]
+      summary: List topic-aggregated works sorted by hot or latest with work hydration and viewer block filtering
+      parameters:
+        - name: topicRef
+          in: path
+          required: true
+          schema: { type: string }
+        - name: kind
+          in: query
+          schema: { type: string, enum: [video, moment, article, circle_post, question, audio] }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [hot, latest], default: hot }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated topic work feed
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/topics/{topicRef}/hosts/{uid}:
+    put:
+      operationId: adminAssignTopicHost
+      tags: [community, topics, admin]
+      summary: Assign a user as topic host (requires admin.topics.manage permission)
+      parameters:
+        - name: topicRef
+          in: path
+          required: true
+          schema: { type: string }
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: Topic host assigned
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminRevokeTopicHost
+      tags: [community, topics, admin]
+      summary: Revoke a user's topic host assignment (requires admin.topics.manage permission)
+      parameters:
+        - name: topicRef
+          in: path
+          required: true
+          schema: { type: string }
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: Topic host revoked
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"

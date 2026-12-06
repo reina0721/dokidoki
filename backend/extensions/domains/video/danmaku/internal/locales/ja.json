@@ -1,0 +1,22 @@
+{
+  "danmaku.blocked": "この動画には弾幕を投稿できません。",
+  "danmaku.content_rejected": "弾幕のテキストはコンテンツフィルタにより拒否されました。",
+  "danmaku.forbidden": "この弾幕操作を実行する権限がありません。",
+  "danmaku.invalid_batch": "一括操作には有効なアクションと1〜100件の弾幕IDが必要です。",
+  "danmaku.invalid_date": "スナップショットの日付が無効です。YYYY-MM-DD 形式で指定してください。",
+  "danmaku.invalid_input": "弾幕パラメータが無効です。",
+  "danmaku.invalid_mask": "弾幕マスクデータが無効か、安全でないSVGコンテンツを含んでいます。",
+  "danmaku.invalid_pagination": "ページネーションパラメータが無効です。",
+  "danmaku.invalid_part": "動画パートIDが無効です。",
+  "danmaku.invalid_range": "弾幕の時間範囲または件数上限が無効です。",
+  "danmaku.invalid_ref": "動画参照が無効です。",
+  "danmaku.invalid_script": "高度なスクリプト弾幕のパラメータが無効です。",
+  "danmaku.jobs_unavailable": "バックグラウンドのマスク生成キューは現在利用できません。",
+  "danmaku.mask_job_exists": "この動画パートのマスク生成ジョブは既に実行中です。",
+  "danmaku.not_found": "弾幕が見つかりません。",
+  "danmaku.pool_forbidden": "この弾幕プールに投稿する権限がありません。",
+  "danmaku.quota_exceeded": "この弾幕プールの投稿上限に達しました。",
+  "danmaku.rate_limited": "弾幕リクエストが多すぎます。しばらくしてから再試行してください。",
+  "danmaku.service_unavailable": "弾幕サービスは現在利用できません。",
+  "danmaku.video_not_found": "動画が見つかりません。"
+}

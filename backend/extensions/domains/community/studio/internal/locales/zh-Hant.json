@@ -1,0 +1,22 @@
+{
+  "studio.cfg_batch_max_items": "單次稿件批次操作允許處理的最大作品數量。",
+  "studio.cfg_default_experiment_sample_size": "作品 A/B 雙封面點擊率分流實驗的預設目標樣本量。",
+  "studio.cfg_export_download_ttl_minutes": "經營數據匯出報表簽章下載連結的有效期（分鐘）。",
+  "studio.cfg_fingerprint_max_hamming": "觸發站內版權指紋撞車預警的最大感知雜湊漢明距離閾值。",
+  "studio.cfg_max_blocked_words": "單一創作者帳號允許設定的最大專屬屏蔽詞數量。",
+  "studio.cfg_max_draft_versions": "單一雲端草稿保留的不可變歷史快照版本上限。",
+  "studio.cfg_max_interaction_batch_items": "單次互動收件匣批次控評允許處理的最大項目數。",
+  "studio.conflict": "請求的創作中心操作與目前資源狀態衝突。",
+  "studio.forbidden": "您無權執行此創作中心操作。",
+  "studio.invalid_fingerprint": "感知影像雜湊或音訊能量簽章格式無效。",
+  "studio.invalid_input": "創作中心請求參數無效。",
+  "studio.invalid_pagination": "分頁參數無效。",
+  "studio.invalid_range": "數據時間範圍無效，僅支援 7d、30d 或 90d。",
+  "studio.invalid_state": "目前資源狀態不允許執行該狀態轉換操作。",
+  "studio.limit_exceeded": "請求數量超出創作中心設定上限。",
+  "studio.not_found": "找不到對應的創作中心資源。",
+  "studio.rate_limited": "創作中心請求過於頻繁，請稍後再試。",
+  "studio.service_unavailable": "創作中心服務暫時無法使用。",
+  "studio.upload_unavailable": "創作中心素材直傳服務目前無法使用。",
+  "studio.video_service_unavailable": "影片管理服務目前無法使用。"
+}

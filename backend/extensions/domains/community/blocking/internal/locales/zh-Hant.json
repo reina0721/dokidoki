@@ -1,0 +1,14 @@
+{
+  "blocking.invalid_kind": "封鎖規則類型不合法。",
+  "blocking.invalid_input": "封鎖規則參數不合法。",
+  "blocking.invalid_regex": "正規表示式語法不合法。",
+  "blocking.unsafe_regex": "正規表示式過於複雜，無法安全執行。",
+  "blocking.invalid_pagination": "分頁參數不合法。",
+  "blocking.cannot_block_self": "無法封鎖或隱藏自己。",
+  "blocking.target_not_found": "找不到目標使用者。",
+  "blocking.already_exists": "該封鎖規則已存在。",
+  "blocking.quota_exceeded": "此類型的封鎖規則數量已達上限。",
+  "blocking.not_found": "找不到該封鎖規則。",
+  "blocking.rate_limited": "封鎖操作過於頻繁，請稍後再試。",
+  "blocking.service_unavailable": "封鎖服務暫時無法使用。"
+}

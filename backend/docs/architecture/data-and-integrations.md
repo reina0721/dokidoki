@@ -2,7 +2,7 @@
 
 [← 上一篇：单叶自治与具名扩展协议](extension-autonomy.md) · [文档中心](../README.md)
 
-系统对持久化数据库、安全审计账本与十一类外部上游服务实行严格的**所有权封装与故障隔离**：公共契约层不泄露底层驱动类型或云厂商私有词汇，业务域不直接读取他叶集合，出站外部调用全部受独立预算、并发与熔断器管控。
+系统对持久化数据库、安全审计账本与十九类外部上游服务实行严格的**所有权封装与故障隔离**：公共契约层不泄露底层驱动类型或云厂商私有词汇，业务域不直接读取他叶集合，出站外部调用全部受独立预算、并发与熔断器管控。
 
 ---
 
@@ -34,9 +34,9 @@
 
 ---
 
-## 三、十一大中立外部集成与出站故障隔离
+## 三、十九大中立外部集成与出站故障隔离
 
-十一个外部集成叶位于 [`extensions/integrations/`](../../extensions/integrations)，按需借用 [`system/outboundhttp`](../../extensions/system/outboundhttp/extension.go) 的受控连接池，并经 [`system/dependency`](../../extensions/system/dependency/extension.go) 施加通道级超时预算、最大并发数（`maxInFlight`）与连续失败半开熔断器（`failures` + `openFor`）：
+十九个外部集成叶位于 [`extensions/integrations/`](../../extensions/integrations)，按需借用 [`system/outboundhttp`](../../extensions/system/outboundhttp/extension.go) 的受控连接池，并经 [`system/dependency`](../../extensions/system/dependency/extension.go) 施加通道级超时预算、最大并发数（`maxInFlight`）与连续失败半开熔断器（`failures` + `openFor`）：
 
 | 集成扩展叶 | 提供的中立能力端口 | 职责与安全边界 |
 |---|---|---|
@@ -51,6 +51,14 @@
 | [`integrations/maildelivery`](../../extensions/integrations/maildelivery/extension.json) | `mail.delivery@1` | 强制 STARTTLS 投递多段（`multipart/alternative` 纯文本 + HTML）邮件，精确区分投递前拒绝、已确认接收与结果未知三态供上层账本补偿。 |
 | [`integrations/secretreader`](../../extensions/integrations/secretreader/extension.json) | `secrets.read@1` | 将逻辑资源名按 `SECRET_RESOURCE_BINDINGS` 显式白名单映射至物理密钥并只读拉取，绝不向上层泄露云厂商原始 SDK 错误或范围外资源。 |
 | [`integrations/releasefeed`](../../extensions/integrations/releasefeed/extension.json) | `releasefeed.client@1` | 按动态或默认入口拉取 `Update Feed v1` 静态通道与平台清单，在连接拨号层实时阻断非公网 SSRF 地址，强制校验离线 Ed25519 多签与流式归档 SHA-256，私有源 Bearer 严格锁死当前 Origin。 |
+| [`integrations/pubsub`](../../extensions/integrations/pubsub/extension.json) | `realtime.broker@1` | 跨实例实时消息背板适配，默认单机纯内存直通，配置后支持 Redis Pub/Sub 与 NATS Core 零代码跨副本转发。 |
+| [`integrations/cachestore`](../../extensions/integrations/cachestore/extension.json) | `cache.remote@1` | 可选远端二级缓存（Redis）适配，交由 `platform/cachecoord` 与本地 `hotcache` 协同构建 L1+L2 缓存与跨节点失效。 |
+| [`integrations/ratestore`](../../extensions/integrations/ratestore/extension.json) | `admission.store@1` | 可选跨副本原子滑动窗口限流（Redis Lua）适配，由 `platform/webpolicy` 在多副本场景下统一扣减 9 类准入配额。 |
+| [`integrations/webpush`](../../extensions/integrations/webpush/extension.json) | `push.sender@1` | 浏览器 Web Push（VAPID）与移动端 APNs / FCM 加密推送适配，全链路受 `dependency.gates@1` 熔断保护。 |
+| [`integrations/translate`](../../extensions/integrations/translate/extension.json) | `translate.provider@1` | 按需机器翻译上游适配（防 SSRF `outboundhttp.safe-client@1` + 通道熔断），未配置时优雅降级。 |
+| [`integrations/captcha`](../../extensions/integrations/captcha/extension.json) | `captcha.provider@1` | 自适应人机验证（Cloudflare Turnstile / hCaptcha / 内置挑战）适配，受 `dependency.gates@1` 管控。 |
+| [`integrations/embedding`](../../extensions/integrations/embedding/extension.json) | `search.embedder@1` | 文本语义向量嵌入适配（支持远端 OpenAI 兼容端点与本地确定性向量回退）。 |
+| [`integrations/searchindex`](../../extensions/integrations/searchindex/extension.json) | `search.index@1` | 跨体裁联邦检索索引 Schema 同步、同义词管理、CJK/拼音补全与向量混合检索适配。 |
 
 ---
 

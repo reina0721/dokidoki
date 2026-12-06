@@ -1,0 +1,11 @@
+{
+  "bookmarks.forbidden": "You do not have permission to access this bookmark.",
+  "bookmarks.invalid_id": "Invalid bookmark identifier.",
+  "bookmarks.invalid_input": "Invalid bookmark or note parameters.",
+  "bookmarks.invalid_pagination": "Invalid pagination parameters.",
+  "bookmarks.invalid_target": "Unsupported bookmark target type or invalid identifier.",
+  "bookmarks.not_found": "Bookmark not found.",
+  "bookmarks.rate_limited": "Too many bookmark requests. Please try again later.",
+  "bookmarks.service_unavailable": "Bookmarks service is temporarily unavailable.",
+  "bookmarks.too_many_tags": "A bookmark may have at most 10 tags."
+}

@@ -1,0 +1,11 @@
+{
+  "history.consumption_not_found": "このコンテンツの視聴・閲覧進捗が見つかりません。",
+  "history.invalid_input": "履歴の更新パラメータが無効です。",
+  "history.invalid_pagination": "ページネーションパラメータが無効です。",
+  "history.invalid_target": "履歴の対象種別または識別子が無効です。",
+  "history.progress_not_found": "この動画の再生進捗が見つかりません。",
+  "history.rate_limited": "履歴へのリクエストが多すぎます。しばらくしてから再試行してください。",
+  "history.service_unavailable": "閲覧履歴サービスは一時的に利用できません。",
+  "history.video_not_found": "動画が見つかりません。",
+  "history.watch_later_full": "あとで見るリストが最大件数に達しました。"
+}

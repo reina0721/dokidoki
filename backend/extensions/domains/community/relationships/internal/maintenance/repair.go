@@ -35,11 +35,19 @@ func Repair(conn dbconn.Connection) (port.Repair, error) {
 			now := time.Now().UnixMilli()
 
 			reconcile := func(accountID string) error {
-				following, err := edges.CountDocuments(ctx, bson.M{"followerUuid": accountID})
+				following, err := edges.CountDocuments(ctx, bson.M{
+					"followerUuid":  accountID,
+					"relationType":  bson.M{"$ne": "whisper"},
+					"followingType": bson.M{"$ne": "whisper"},
+				})
 				if err != nil {
 					return err
 				}
-				followers, err := edges.CountDocuments(ctx, bson.M{"followingUuid": accountID})
+				followers, err := edges.CountDocuments(ctx, bson.M{
+					"followingUuid": accountID,
+					"relationType":  bson.M{"$ne": "whisper"},
+					"followingType": bson.M{"$ne": "whisper"},
+				})
 				if err != nil {
 					return err
 				}

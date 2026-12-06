@@ -1,0 +1,9 @@
+{
+  "analytics.disabled": "站点数据分析聚合当前已通过运行时配置禁用。",
+  "analytics.invalid_date_range": "日期范围无效，请使用 YYYY-MM-DD 格式且满足 from <= to。",
+  "analytics.invalid_events": "事件批次必须包含 1 到 {maxBatch} 条有效的运营事件。",
+  "analytics.invalid_rollup_request": "BI 汇总计算请求参数无效。",
+  "analytics.range_too_large": "请求的数据分析日期范围超过了允许的最大 {maxDays} 天限制。",
+  "analytics.rate_limited": "数据分析请求过于频繁，请稍后再试。",
+  "analytics.service_unavailable": "站点数据分析服务暂不可用。"
+}

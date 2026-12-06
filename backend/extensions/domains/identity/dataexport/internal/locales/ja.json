@@ -1,0 +1,12 @@
+{
+  "dataexport.package": "個人データアーカイブをパッケージ化しています。",
+  "dataexport.invalid_id": "データエクスポートIDが無効です。",
+  "dataexport.invalid_pagination": "ページネーションパラメータが無効です。",
+  "dataexport.cooldown_active": "個人データのエクスポートが既に進行中か、直近で申請されています。しばらく待ってから再申請してください。",
+  "dataexport.rate_limited": "データエクスポートのリクエストが多すぎます。しばらくしてから再試行してください。",
+  "dataexport.not_found": "指定された個人データエクスポートが見つかりません。",
+  "dataexport.not_ready": "個人データエクスポートのアーカイブを準備中です。しばらくしてから再試行してください。",
+  "dataexport.failed": "個人データエクスポートのアーカイブ生成に失敗しました。新しくエクスポートを申請してください。",
+  "dataexport.expired": "個人データエクスポートのアーカイブは有効期限切れのためダウンロードできません。",
+  "dataexport.service_unavailable": "個人データエクスポートサービスは一時的に利用できません。しばらくしてから再試行してください。"
+}

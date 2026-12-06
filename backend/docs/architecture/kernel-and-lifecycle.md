@@ -1,6 +1,6 @@
 # 微内核原语与生命周期
 
-[← 上一篇：模块、四象限与发行全景](overview.md) · [文档中心](../README.md) · [下一篇：单叶自治与具名扩展协议 →](extension-autonomy.md)
+[← 上一篇：模块与发行架构](overview.md) · [文档首页](../README.md) · [下一篇：单叶自治与具名扩展协议 →](extension-autonomy.md)
 
 [`backend/kernel/`](../../kernel/go.mod) 是整个后端的执行底座，除 Go 标准库外无任何外部依赖。它只理解五种抽象：**节点与有向边（`graph`）、强类型短寿命绑定槽（`bind`）、宿主状态机与资源账本（`host`）、不可变操作标识（`operation`）以及实例级有界事件总线（`bus`）**。
 
@@ -53,7 +53,7 @@ stateDiagram-v2
     RollingBack --> Stopped: 逆序回收已取得的部分资源
 ```
 
-### 1. 资源账本（`ResourceScope.Defer`）铁律
+### 1. 资源账本（`ResourceScope.Defer`）
 - **先登记后执行下一步**：单元在 `Init` 或 `Start` 中每取得一项底层资源（如打开数据库连接池、绑定监听套接字），必须立即调用 `ResourceScope.Defer(name, closer)` 移交关闭责任（[`resources.go`](../../kernel/host/resources.go)），然后再执行下一步可能失败的操作（如 `Ping` 主库或运行索引准备）。
 - **两阶段逆序释放**：关停或中途回滚时，宿主严格遵循 **“先让所有已启动入口执行 `Quiesce` 停止接新活并排空 → 再逆拓扑顺序执行各节点 `Start` 阶段登记的释放函数 → 最后逆拓扑顺序执行各节点 `Init` 阶段登记的释放函数（同一节点同阶段内按 LIFO 逆序）”**。这保证了业务消费者协程完全退出之前，其依赖的数据库连接池与出站 HTTP 池始终处于可用状态。
 
@@ -73,4 +73,4 @@ stateDiagram-v2
 
 ---
 
-[← 上一篇：模块、四象限与发行全景](overview.md) · [文档中心](../README.md) · [下一篇：单叶自治与具名扩展协议 →](extension-autonomy.md)
+[← 上一篇：模块与发行架构](overview.md) · [文档首页](../README.md) · [下一篇：单叶自治与具名扩展协议 →](extension-autonomy.md)

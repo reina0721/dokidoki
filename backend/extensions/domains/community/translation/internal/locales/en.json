@@ -1,0 +1,18 @@
+{
+  "translation.cfg_cache_ttl_seconds": "Cache lifetime in seconds for stored machine translation results.",
+  "translation.cfg_daily_guest_quota": "Maximum daily translation requests permitted per guest IP address.",
+  "translation.cfg_daily_user_quota": "Maximum daily translation requests permitted per signed-in user.",
+  "translation.cfg_enabled": "Enable or disable on-demand community text translation.",
+  "translation.cfg_max_text_length": "Maximum character length allowed per translation request.",
+  "translation.cfg_supported_languages": "Comma-separated BCP-47 list of permitted target translation languages.",
+  "translation.disabled": "Translation service is currently disabled.",
+  "translation.invalid_input": "Request contains invalid or out-of-range fields.",
+  "translation.invalid_language": "Language code must be a valid BCP-47 language tag.",
+  "translation.invalid_text": "Translation text must be non-empty valid UTF-8.",
+  "translation.provider_unavailable": "Machine translation provider is temporarily unavailable.",
+  "translation.quota_exceeded": "Daily translation quota ({limit}) has been reached. Please try again tomorrow.",
+  "translation.rate_limited": "Too many translation requests. Please try again shortly.",
+  "translation.service_unavailable": "Translation service is temporarily unavailable.",
+  "translation.text_too_long": "Text exceeds the maximum allowed length of {max} characters.",
+  "translation.unsupported_language": "The requested target language is not supported."
+}

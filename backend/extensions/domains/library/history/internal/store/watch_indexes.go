@@ -33,13 +33,41 @@ func EnsureLookup(indexes Indexes) func(context.Context, *mongo.Database) error 
 		if db == nil {
 			return nil
 		}
-		_, err := db.Collection(collectionPlaybackProgress).Indexes().CreateMany(ctx, []mongo.IndexModel{
+		if _, err := db.Collection(collectionPlaybackProgress).Indexes().CreateMany(ctx, []mongo.IndexModel{
 			{
 				Keys:    bson.D{{Key: "accountId", Value: 1}, {Key: "videoUuid", Value: 1}},
 				Options: options.Index().SetUnique(true),
 			},
 			{
 				Keys: bson.D{{Key: "accountId", Value: 1}, {Key: "updatedAt", Value: -1}},
+			},
+		}); err != nil {
+			return err
+		}
+		if _, err := db.Collection(collectionWatchLater).Indexes().CreateMany(ctx, []mongo.IndexModel{
+			{
+				Keys:    bson.D{{Key: "accountId", Value: 1}, {Key: "targetType", Value: 1}, {Key: "targetId", Value: 1}},
+				Options: options.Index().SetUnique(true),
+			},
+			{
+				Keys: bson.D{{Key: "accountId", Value: 1}, {Key: "position", Value: 1}},
+			},
+			{
+				Keys: bson.D{{Key: "accountId", Value: 1}, {Key: "addedAt", Value: -1}},
+			},
+		}); err != nil {
+			return err
+		}
+		_, err := db.Collection(collectionConsumptionProgress).Indexes().CreateMany(ctx, []mongo.IndexModel{
+			{
+				Keys:    bson.D{{Key: "accountId", Value: 1}, {Key: "targetType", Value: 1}, {Key: "targetId", Value: 1}},
+				Options: options.Index().SetUnique(true),
+			},
+			{
+				Keys: bson.D{{Key: "accountId", Value: 1}, {Key: "updatedAt", Value: -1}},
+			},
+			{
+				Keys: bson.D{{Key: "accountId", Value: 1}, {Key: "targetType", Value: 1}, {Key: "updatedAt", Value: -1}},
 			},
 		})
 		return err

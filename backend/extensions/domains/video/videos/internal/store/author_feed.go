@@ -3,8 +3,12 @@ package store
 import (
 	"context"
 	"errors"
+	"strconv"
+	"strings"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/shortcode"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -176,4 +180,103 @@ func (r AuthorFeedReader) CursorByAuthors(ctx context.Context, authorAccountIDs 
 		docs = docs[:limit]
 	}
 	return mapAuthorFeedDocs(docs), hasMore, nil
+}
+
+// ListFeedVideos serves passive feed.sources@1 (Kind: "video") with deterministic
+// (uploadDate DESC, videoId DESC, videoUuid DESC) cursor pagination.
+func (s *VideoStore) ListFeedVideos(ctx context.Context, q content.FeedQuery, now int64) ([]content.FeedItem, bool, error) {
+	if len(q.AuthorAccountIDs) == 0 {
+		return []content.FeedItem{}, false, nil
+	}
+	db, err := s.database()
+	if err != nil {
+		return nil, false, err
+	}
+	limit := q.Limit
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	if now <= 0 {
+		now = s.nowMillis()
+	}
+	col := db.Collection("videos", options.Collection().SetReadPreference(readpref.SecondaryPreferred()))
+	filter := authorFeedFilter(q.AuthorAccountIDs, nil, now)
+	if q.HasCursor {
+		clauses := filter["$and"].(bson.A)
+		beforeID := strings.TrimSpace(q.BeforeID)
+		if beforeID != "" {
+			if vid, parseErr := strconv.ParseInt(beforeID, 10, 64); parseErr == nil && vid >= 0 {
+				clauses = append(clauses, bson.M{"$or": bson.A{
+					bson.M{"uploadDate": bson.M{"$lt": q.BeforeCreatedAt}},
+					bson.M{"uploadDate": q.BeforeCreatedAt, "videoId": bson.M{"$lt": vid}},
+				}})
+			} else {
+				clauses = append(clauses, bson.M{"$or": bson.A{
+					bson.M{"uploadDate": bson.M{"$lt": q.BeforeCreatedAt}},
+					bson.M{"uploadDate": q.BeforeCreatedAt, "videoUuid": bson.M{"$lt": beforeID}},
+				}})
+			}
+		} else {
+			clauses = append(clauses, bson.M{"uploadDate": bson.M{"$lt": q.BeforeCreatedAt}})
+		}
+		filter["$and"] = clauses
+	}
+	cur, err := col.Find(ctx, filter, options.Find().
+		SetSort(bson.D{{Key: "uploadDate", Value: -1}, {Key: "videoId", Value: -1}, {Key: "videoUuid", Value: -1}}).
+		SetLimit(int64(limit)+1))
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() {
+		// Cursor close errors on read completion do not invalidate decoded video feed rows.
+		_ = cur.Close(ctx)
+	}()
+	var docs []videoDoc
+	if err := cur.All(ctx, &docs); err != nil {
+		return nil, false, err
+	}
+	hasMore := len(docs) > limit
+	if hasMore {
+		docs = docs[:limit]
+	}
+	out := make([]content.FeedItem, 0, len(docs))
+	for _, d := range docs {
+		id := d.VideoUUID
+		if id == "" {
+			id = strconv.FormatInt(d.VideoID, 10)
+		}
+		var sc string
+		if d.VideoID > 0 {
+			sc, _ = shortcode.Encode(d.VideoID)
+		}
+		partition := d.Partition
+		if partition == "" {
+			partition = d.Category
+		}
+		out = append(out, content.FeedItem{
+			Kind:            "video",
+			ID:              id,
+			ShortCode:       sc,
+			Title:           d.Title,
+			Summary:         d.Description,
+			CoverURL:        d.Cover,
+			AuthorAccountID: d.AuthorAccountID,
+			AuthorUID:       d.AuthorUID,
+			Partition:       partition,
+			CreatedAt:       d.UploadedAt,
+			Extra: map[string]any{
+				"videoUuid":    d.VideoUUID,
+				"videoId":      d.VideoID,
+				"duration":     d.Duration,
+				"watchedCount": d.WatchedCount,
+				"editedAt":     d.UpdatedAt,
+				"category":     d.Category,
+				"subPartition": d.SubPartition,
+			},
+		})
+	}
+	return out, hasMore, nil
 }

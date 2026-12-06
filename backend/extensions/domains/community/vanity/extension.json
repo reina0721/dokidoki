@@ -1,0 +1,256 @@
+{
+  "format": 2,
+  "id": "domains.vanity",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.vanity.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "vanity"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.vanity.schema",
+      "register": "RegisterSchema",
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "vanity"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.vanity.allocator-policy",
+      "register": "BindAllocatorPolicy",
+      "unitSink": "in.Units",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "provides": [
+        {
+          "name": "vanity.id-policy",
+          "version": "1.0.0",
+          "from": "out.IDPolicy"
+        },
+        {
+          "name": "vanity.policy-reloader",
+          "version": "1.0.0",
+          "from": "out.Reloader"
+        }
+      ]
+    },
+    {
+      "id": "domains.vanity.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
+        }
+      ],
+      "provides": [
+        {
+          "name": "vanity.store",
+          "version": "1.0.0",
+          "from": "out.Store"
+        }
+      ]
+    },
+    {
+      "id": "domains.vanity.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "vanity.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "vanity.policy-reloader",
+          "range": "1.0",
+          "to": "in.Reloader"
+        },
+        {
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "accounts.vanity-uid",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.VanityUID"
+        },
+        {
+          "name": "profiles.cards",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "hotcache.factory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.HotCache"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "GET /api/v1/handles/{handle}",
+            "GET /@{handle}",
+            "GET /api/v1/me/handle",
+            "PUT /api/v1/me/handle",
+            "DELETE /api/v1/me/handle",
+            "GET /api/v1/me/vanity/vouchers",
+            "POST /api/v1/me/vanity/vouchers/redeem",
+            "GET /api/v1/admin/vanity/vault",
+            "POST /api/v1/admin/vanity/vault",
+            "DELETE /api/v1/admin/vanity/vault/{entryId}",
+            "GET /api/v1/admin/vanity/skip-rules",
+            "PUT /api/v1/admin/vanity/skip-rules",
+            "POST /api/v1/admin/vanity/vouchers"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.vanity.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "vanity.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "vanity"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.vanity.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "name": "vanity.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "vanity"
+          ],
+          "to": "in.Hooks"
+        }
+      ]
+    }
+  ]
+}

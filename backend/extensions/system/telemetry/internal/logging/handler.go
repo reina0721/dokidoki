@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"sync"
 	"sync/atomic"
 
 	"github.com/reina0721/dokidoki/backend/kernel/operation"
@@ -16,9 +17,12 @@ type operations map[label]struct{}
 // Output owns an instance's policy and level. Writes go directly to its
 // borrowed writer. There is no logging goroutine, queue or writer to close.
 type Output struct {
-	sink   slog.Handler
-	level  slog.LevelVar
-	labels atomic.Pointer[operations]
+	sink    slog.Handler
+	level   slog.LevelVar
+	labels  atomic.Pointer[operations]
+	regMu   sync.Mutex
+	pending operations
+	owners  map[string]struct{}
 }
 
 func New(w io.Writer, level slog.Level) *Output {
@@ -42,11 +46,24 @@ func (o *Output) SetLevel(level slog.Level) error {
 	}
 }
 
-// FreezeOperations closes registration even in profiles without an HTTP unit.
+// FreezeOperations seals operation registration into an immutable read-only
+// table even in profiles without an HTTP unit.
 func (o *Output) FreezeOperations() {
-	if o.labels.Load() == nil {
-		o.labels.CompareAndSwap(nil, new(operations))
+	if o.labels.Load() != nil {
+		return
 	}
+	o.regMu.Lock()
+	defer o.regMu.Unlock()
+	if o.labels.Load() != nil {
+		return
+	}
+	frozen := o.pending
+	if frozen == nil {
+		frozen = make(operations)
+	}
+	o.labels.Store(&frozen)
+	o.pending = nil
+	o.owners = nil
 }
 
 type handler struct {
@@ -58,18 +75,37 @@ type handler struct {
 // RegisterOperations takes a single immutable copy while the route owner is
 // binding the profile. Callers cannot grant a label by supplying record attrs.
 func (h handler) RegisterOperations(in []operation.Info) error {
+	return h.RegisterOperationsForOwner("default", in)
+}
+
+// RegisterOperationsForOwner permits distinct transport listener owners
+// (for example system.http.accept and system.http.stream) to each register
+// their static routes at most once during binding before FreezeOperations seals
+// the allowlist at host initialization.
+func (h handler) RegisterOperationsForOwner(owner string, in []operation.Info) error {
+	if owner == "" || h.output.labels.Load() != nil {
+		return errors.New("log operation labels already sealed")
+	}
+	h.output.regMu.Lock()
+	defer h.output.regMu.Unlock()
 	if h.output.labels.Load() != nil {
 		return errors.New("log operation labels already sealed")
 	}
-	allowed := make(operations, len(in))
-	for _, info := range in {
-		if validLabel(info.Owner, 128) && validLabel(info.Name, 256) {
-			allowed[label{info.Owner, info.Name}] = struct{}{}
-		}
+	if h.output.owners == nil {
+		h.output.owners = make(map[string]struct{})
 	}
-	if !h.output.labels.CompareAndSwap(nil, &allowed) {
+	if _, exists := h.output.owners[owner]; exists {
 		return errors.New("log operation labels already sealed")
 	}
+	if h.output.pending == nil {
+		h.output.pending = make(operations, len(in))
+	}
+	for _, info := range in {
+		if validLabel(info.Owner, 128) && validLabel(info.Name, 256) {
+			h.output.pending[label{info.Owner, info.Name}] = struct{}{}
+		}
+	}
+	h.output.owners[owner] = struct{}{}
 	return nil
 }
 

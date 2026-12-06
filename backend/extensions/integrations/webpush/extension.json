@@ -1,0 +1,64 @@
+{
+  "format": 2,
+  "id": "integrations.webpush",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "integrations.webpush.sender",
+      "register": "Bind",
+      "load": "Load",
+      "loadMode": "section",
+      "settings": "in.Settings",
+      "config": [
+        "PUSH_VAPID_PUBLIC_KEY",
+        "PUSH_VAPID_PRIVATE_KEY",
+        "PUSH_VAPID_SUBJECT",
+        "PUSH_APNS_KEY_ID",
+        "PUSH_APNS_TEAM_ID",
+        "PUSH_APNS_BUNDLE_ID",
+        "PUSH_APNS_AUTH_KEY_PEM",
+        "PUSH_APNS_PRODUCTION",
+        "PUSH_FCM_PROJECT_ID",
+        "PUSH_FCM_CLIENT_EMAIL",
+        "PUSH_FCM_PRIVATE_KEY_PEM",
+        "PUSH_FCM_TOKEN_URL",
+        "PUSH_FCM_API_BASE"
+      ],
+      "requires": [
+        {
+          "name": "outboundhttp.client",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Client"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Clock"
+        },
+        {
+          "name": "dependency.gates",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Gates"
+        }
+      ],
+      "provides": [
+        {
+          "name": "push.sender",
+          "version": "1.0.0",
+          "from": "sender"
+        }
+      ]
+    }
+  ]
+}

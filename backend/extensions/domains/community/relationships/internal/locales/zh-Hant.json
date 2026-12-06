@@ -1,0 +1,17 @@
+{
+  "relationships.invalid_uid": "使用者編號必須為正整數。",
+  "relationships.invalid_pagination": "分頁參數不合法。",
+  "relationships.invalid_query": "追蹤關係查詢參數不合法。",
+  "relationships.invalid_relation_type": "追蹤類型僅支援 normal、special 或 whisper。",
+  "relationships.cannot_follow_self": "無法追蹤自己。",
+  "relationships.target_not_found": "目標使用者不存在。",
+  "relationships.not_following": "你尚未追蹤此使用者。",
+  "relationships.privacy_restricted": "該使用者已設定追蹤/粉絲名單隱私保護。",
+  "relationships.blocked": "雙方存在封鎖關係，無法追蹤。",
+  "relationships.following_limit_exceeded": "你的追蹤人數已達上限。",
+  "relationships.special_following_limit_exceeded": "你的特別追蹤人數已達上限。",
+  "relationships.whisper_following_limit_exceeded": "你的悄悄追蹤人數已達上限。",
+  "relationships.invalid_alias": "備註名稱長度須為 1 至 30 個字元且不可包含控制字元。",
+  "relationships.rate_limited": "操作過於頻繁，請稍後再試。",
+  "relationships.service_unavailable": "追蹤關係服務暫時無法使用。"
+}

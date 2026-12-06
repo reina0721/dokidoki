@@ -1,0 +1,18 @@
+{
+  "subtitles.asr": "正在透過自動語音辨識產生字幕軌道。",
+  "subtitles.invalid_ref": "影片識別碼不合法。",
+  "subtitles.invalid_part": "影片分 P 識別碼不合法。",
+  "subtitles.invalid_input": "字幕請求參數不合法。",
+  "subtitles.invalid_pagination": "分頁參數不合法。",
+  "subtitles.invalid_subtitle": "字幕內容為空、格式損壞或非有效的 UTF-8 文字。",
+  "subtitles.payload_too_large": "字幕內容超過 5 MiB 上限。",
+  "subtitles.video_not_found": "找不到該影片。",
+  "subtitles.video_access_denied": "此影片的存取權限受限。",
+  "subtitles.not_found": "找不到對應的字幕軌道。",
+  "subtitles.submission_not_found": "找不到對應的字幕投稿。",
+  "subtitles.submission_not_pending": "此字幕投稿已完成審核，無法重複操作。",
+  "subtitles.forbidden": "您沒有權限管理此影片的字幕。",
+  "subtitles.blocked": "您無法為此創作者的影片提交字幕。",
+  "subtitles.rate_limited": "字幕請求過於頻繁，請稍後再試。",
+  "subtitles.service_unavailable": "字幕服務暫時無法使用。"
+}

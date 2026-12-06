@@ -232,3 +232,63 @@ func RegisterCleanup(in CleanupInputs) error {
 		},
 	})
 }
+
+type FeedSourceInputs struct {
+	Store   api.Store
+	Clock   clock.Source
+	Sources content.FeedSink
+}
+
+// RegisterFeedSource contributes feed.sources@1 (Kind: "video") backed by videos.store@1.
+func RegisterFeedSource(in FeedSourceInputs) error {
+	if in.Store == nil || in.Sources == nil {
+		return errors.New("videos feed source registration requires store and sink")
+	}
+	return in.Sources.AddFeedSource(content.FeedSource{
+		Kind: "video",
+		ListFeed: func(ctx context.Context, q content.FeedQuery) ([]content.FeedItem, bool, error) {
+			return in.Store.ListFeedVideos(ctx, q, clock.Now(in.Clock).UnixMilli())
+		},
+	})
+}
+
+type SearchSourceInputs struct {
+	Store   api.Store
+	Clock   clock.Source
+	Sources content.SearchSink
+}
+
+// RegisterSearchSource contributes search.sources@1 (Kind: "video") for federated fallback search.
+func RegisterSearchSource(in SearchSourceInputs) error {
+	if in.Store == nil || in.Sources == nil {
+		return errors.New("videos search source registration requires store and sink")
+	}
+	return in.Sources.AddSearchSource(content.SearchSource{
+		Kind: "video",
+		SearchLocal: func(ctx context.Context, q content.SearchFallbackQuery) ([]content.SearchItem, error) {
+			return in.Store.SearchLocalVideos(ctx, q, clock.Now(in.Clock).UnixMilli())
+		},
+	})
+}
+
+type PublishHookInputs struct {
+	Store api.Store
+	Clock clock.Source
+	Hooks content.PublishHookSink
+}
+
+// RegisterPublishHook contributes studio.publish-hooks@1 (Kind: "video") for scheduled studio publishing.
+func RegisterPublishHook(in PublishHookInputs) error {
+	if in.Store == nil || in.Hooks == nil {
+		return errors.New("videos publish hook registration requires store and sink")
+	}
+	return in.Hooks.AddPublishHook(content.PublishHook{
+		Kind: "video",
+		Publish: func(ctx context.Context, authorAccountID, targetID string, payload []byte, now int64) (string, error) {
+			if now <= 0 {
+				now = clock.Now(in.Clock).UnixMilli()
+			}
+			return in.Store.PublishFromStudio(ctx, authorAccountID, targetID, payload, now)
+		},
+	})
+}

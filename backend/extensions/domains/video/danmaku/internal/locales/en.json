@@ -1,11 +1,22 @@
 {
-  "danmaku.invalid_ref": "Invalid video reference.",
-  "danmaku.invalid_input": "Invalid danmaku parameters.",
-  "danmaku.invalid_range": "Invalid danmaku time range or limit.",
-  "danmaku.video_not_found": "Video not found.",
   "danmaku.blocked": "You cannot send danmaku on this video.",
+  "danmaku.content_rejected": "Danmaku text was rejected by content moderation rules.",
+  "danmaku.forbidden": "You do not have permission to perform this danmaku action.",
+  "danmaku.invalid_batch": "Batch danmaku action requires a valid action and between 1 and 100 IDs.",
+  "danmaku.invalid_date": "Invalid snapshot date; expected YYYY-MM-DD.",
+  "danmaku.invalid_input": "Invalid danmaku parameters.",
+  "danmaku.invalid_mask": "Danmaku mask payload is invalid or contains unsafe SVG content.",
+  "danmaku.invalid_pagination": "Invalid pagination parameters.",
+  "danmaku.invalid_part": "Invalid video part identifier.",
+  "danmaku.invalid_range": "Invalid danmaku time range or limit.",
+  "danmaku.invalid_ref": "Invalid video reference.",
+  "danmaku.invalid_script": "Invalid positioned script danmaku parameters.",
+  "danmaku.jobs_unavailable": "Background mask generation queue is temporarily unavailable.",
+  "danmaku.mask_job_exists": "A mask generation job is already in progress for this video part.",
   "danmaku.not_found": "Danmaku not found.",
-  "danmaku.forbidden": "You do not have permission to delete this danmaku.",
+  "danmaku.pool_forbidden": "You do not have permission to post in this danmaku pool.",
+  "danmaku.quota_exceeded": "Danmaku pool quota has been reached.",
   "danmaku.rate_limited": "Too many danmaku requests. Please try again later.",
-  "danmaku.service_unavailable": "Danmaku service is temporarily unavailable."
+  "danmaku.service_unavailable": "Danmaku service is temporarily unavailable.",
+  "danmaku.video_not_found": "Video not found."
 }

@@ -70,7 +70,7 @@ backend/extensions/domains/<group>/<leaf>/
 
 ---
 
-## 三、“多人零冲突 & 删叶净退”四环自动化守卫矩阵
+## 三、隔离与可删性静态守卫
 
 单叶自治不靠口头约定，而由 [`backend/tests/arch/`](../../tests/arch) 下的静态 AST 扫描与隔离冷构建门禁全链路闭环守护：
 

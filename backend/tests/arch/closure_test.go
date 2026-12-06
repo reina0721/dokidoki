@@ -113,6 +113,8 @@ func TestFinalProductBuildClosures(t *testing.T) {
 				{"maildeliveryops", "./cmd/mail-delivery-ops"},
 				{"systemupdater", "./cmd/system-updater"},
 				{"mediaworker", "./cmd/media-worker"},
+				{"realtimegateway", "./cmd/realtime-gateway"},
+				{"asyncworker", "./cmd/async-worker"},
 			} {
 				profile, entry := release.profile, release.entry
 				cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}", entry)

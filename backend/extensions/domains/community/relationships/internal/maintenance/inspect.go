@@ -23,6 +23,10 @@ func inspection(reader inspector) port.Inspection {
 			{ID: "relationships.edge", Collection: "followings", Keys: bson.D{{Key: "followerUuid", Value: 0}, {Key: "followingUuid", Value: 0}}, Unique: true},
 			{ID: "relationships.following", Collection: "followings", Keys: bson.D{{Key: "followerUuid", Value: 0}, {Key: "followingCreateTime", Value: 0}, {Key: "_id", Value: 0}}},
 			{ID: "relationships.followers", Collection: "followings", Keys: bson.D{{Key: "followingUuid", Value: 0}, {Key: "followingCreateTime", Value: 0}, {Key: "_id", Value: 0}}},
+			{ID: "relationships.special_followers", Collection: "followings", Keys: bson.D{{Key: "followingUuid", Value: 0}, {Key: "relationType", Value: 0}, {Key: "followerUuid", Value: 0}}},
+			{ID: "relationships.following_by_type", Collection: "followings", Keys: bson.D{{Key: "followerUuid", Value: 0}, {Key: "relationType", Value: 0}, {Key: "followingCreateTime", Value: 0}, {Key: "_id", Value: 0}}},
+			{ID: "relationships.aliases.pair", Collection: "relationship-aliases", Keys: bson.D{{Key: "ownerAccountId", Value: 0}, {Key: "targetAccountId", Value: 0}}, Unique: true},
+			{ID: "relationships.aliases.owner", Collection: "relationship-aliases", Keys: bson.D{{Key: "ownerAccountId", Value: 0}, {Key: "updatedAt", Value: 0}, {Key: "_id", Value: 0}}},
 		})
 	}}
 }

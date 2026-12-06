@@ -169,6 +169,8 @@ type videoDoc struct {
 	Description                   string            `bson:"description,omitempty"`
 	Cover                         string            `bson:"image,omitempty"`
 	Category                      string            `bson:"videoCategory,omitempty"`
+	Partition                     string            `bson:"partition,omitempty"`
+	SubPartition                  string            `bson:"subPartition,omitempty"`
 	Copyright                     string            `bson:"copyright,omitempty"`
 	OriginalAuthor                string            `bson:"originalAuthor,omitempty"`
 	OriginalLink                  string            `bson:"originalLink,omitempty"`
@@ -332,6 +334,10 @@ func toAPIVideo(d videoDoc) api.Video {
 	if len(accUIDs) == 0 && d.AuthorUID > 0 {
 		accUIDs = []int64{d.AuthorUID}
 	}
+	partition := d.Partition
+	if partition == "" {
+		partition = d.Category
+	}
 	return api.Video{
 		VideoUUID:                     d.VideoUUID,
 		VideoID:                       d.VideoID,
@@ -357,6 +363,8 @@ func toAPIVideo(d videoDoc) api.Video {
 		Description:                   d.Description,
 		Cover:                         d.Cover,
 		Category:                      d.Category,
+		Partition:                     partition,
+		SubPartition:                  d.SubPartition,
 		Copyright:                     d.Copyright,
 		OriginalAuthor:                d.OriginalAuthor,
 		OriginalLink:                  d.OriginalLink,
@@ -532,6 +540,10 @@ func (s *VideoStore) CreateDraft(ctx context.Context, in api.CreateDraftInput) (
 	if in.AuthorUID > 0 {
 		accUIDs = []int64{in.AuthorUID}
 	}
+	partition := strings.TrimSpace(in.Partition)
+	if partition == "" {
+		partition = strings.TrimSpace(in.Category)
+	}
 	doc := videoDoc{
 		VideoUUID:                     vidUUID,
 		PendingReview:                 pendingReview,
@@ -554,6 +566,8 @@ func (s *VideoStore) CreateDraft(ctx context.Context, in api.CreateDraftInput) (
 		Description:                   in.Description,
 		Cover:                         in.Cover,
 		Category:                      in.Category,
+		Partition:                     partition,
+		SubPartition:                  strings.TrimSpace(in.SubPartition),
 		Copyright:                     in.Copyright,
 		OriginalAuthor:                in.OriginalAuthor,
 		OriginalLink:                  in.OriginalLink,
@@ -626,6 +640,23 @@ func (s *VideoStore) UpdateVideo(ctx context.Context, in api.UpdateVideoInput) (
 		}
 		if in.Category != nil {
 			set["videoCategory"] = *in.Category
+			if in.Partition == nil && cur.Partition == "" {
+				set["partition"] = *in.Category
+			}
+		}
+		if in.Partition != nil {
+			p := strings.TrimSpace(*in.Partition)
+			if p == "" {
+				if in.Category != nil {
+					p = strings.TrimSpace(*in.Category)
+				} else {
+					p = cur.Category
+				}
+			}
+			set["partition"] = p
+		}
+		if in.SubPartition != nil {
+			set["subPartition"] = strings.TrimSpace(*in.SubPartition)
 		}
 		if in.Copyright != nil {
 			set["copyright"] = *in.Copyright
@@ -1169,6 +1200,22 @@ func (s *VideoStore) ListPublished(ctx context.Context, q api.ListQuery) ([]api.
 	}
 	if q.Format != "" {
 		clauses = append(clauses, bson.M{"format": q.Format})
+	}
+	if p := strings.TrimSpace(q.Partition); p != "" {
+		clauses = append(clauses, bson.M{"$or": bson.A{
+			bson.M{"partition": p},
+			bson.M{"partition": bson.M{"$exists": false}, "videoCategory": p},
+			bson.M{"partition": "", "videoCategory": p},
+		}})
+	}
+	if sp := strings.TrimSpace(q.SubPartition); sp != "" {
+		clauses = append(clauses, bson.M{"subPartition": sp})
+	}
+	if cat := strings.TrimSpace(q.Category); cat != "" {
+		clauses = append(clauses, bson.M{"$or": bson.A{
+			bson.M{"videoCategory": cat},
+			bson.M{"partition": cat},
+		}})
 	}
 	if q.YouthOnly {
 		clauses = append(clauses, bson.M{"youthPoolApproved": true})

@@ -1,0 +1,4 @@
+{
+  "avatars.signing_denied": "由於頻率或來源限制，頭像上傳簽章請求已被拒絕。",
+  "avatars.signing_failed": "建立頭像上傳工作階段失敗，請稍後再試。"
+}

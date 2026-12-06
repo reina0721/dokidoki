@@ -1,0 +1,12 @@
+{
+  "feed.cfg_celebrity_follower_threshold": "クリエイターのフォロワー数がこの閾値を超えると、ライトファンアウトからプル型配信に切り替わります。",
+  "feed.cfg_fanout_batch_size": "1回のファンアウトバッチで受信箱に書き込む最大フォロワー数です。",
+  "feed.cfg_inbox_retention_days": "ライトファンアウト受信箱エントリが自動期限切れになるまでの保持日数です。",
+  "feed.cfg_max_unread_count": "上限到達フラグを付ける前に返す未読件数の最大値です。",
+  "feed.group_not_found": "フィードグループが見つかりません。",
+  "feed.invalid_cursor": "フィードのページネーションカーソルが無効です。",
+  "feed.invalid_input": "フィードのリクエストパラメータが無効です。",
+  "feed.invalid_kind": "フィード種別が無効です。all、video、moment、article、post、repost、live、または answer を指定してください。",
+  "feed.invalid_pagination": "ページネーションパラメータが無効です。",
+  "feed.service_unavailable": "フィードサービスは現在利用できません。"
+}

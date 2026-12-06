@@ -86,6 +86,13 @@
           "to": "in.Favorites"
         },
         {
+          "name": "growth.coins",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Coins"
+        },
+        {
           "name": "hotcache.factory",
           "range": "1.0",
           "optional": true,

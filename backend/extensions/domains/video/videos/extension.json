@@ -123,6 +123,11 @@
           "name": "videos.access",
           "version": "1.0.0",
           "from": "out.Access"
+        },
+        {
+          "name": "videos.studio",
+          "version": "1.0.0",
+          "from": "out.Studio"
         }
       ]
     },
@@ -941,6 +946,34 @@
       ]
     },
     {
+      "id": "domains.videos.feed-source",
+      "register": "RegisterFeedSource",
+      "requires": [
+        {
+          "name": "videos.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "feed.sources",
+          "major": 1,
+          "ids": [
+            "video"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
       "id": "domains.videos.asset-uses",
       "register": "RegisterAssetUses",
       "requires": [
@@ -958,6 +991,62 @@
           "ids": [
             "videos"
           ]
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.search-source",
+      "register": "RegisterSearchSource",
+      "requires": [
+        {
+          "name": "videos.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "search.sources",
+          "major": 1,
+          "ids": [
+            "video"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.videos.publish-hook",
+      "register": "RegisterPublishHook",
+      "requires": [
+        {
+          "name": "videos.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "studio.publish-hooks",
+          "major": 1,
+          "ids": [
+            "video"
+          ],
+          "to": "in.Hooks"
         }
       ]
     }

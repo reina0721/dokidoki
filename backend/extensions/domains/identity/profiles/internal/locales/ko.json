@@ -1,0 +1,19 @@
+{
+  "profiles.invalid_input": "제출된 프로필 또는 환경설정 값이 올바르지 않습니다.",
+  "profiles.invalid_uid": "사용자 ID가 올바르지 않습니다.",
+  "profiles.invalid_pagination": "페이지네이션 매개변수가 올바르지 않습니다.",
+  "profiles.invalid_username": "사용자 이름 형식 또는 길이가 올바르지 않습니다.",
+  "profiles.username_taken": "이미 사용 중인 사용자 이름입니다.",
+  "profiles.invalid_locale": "언어 태그는 유효한 표준 BCP-47 형식이어야 합니다.",
+  "profiles.invalid_timezone": "시간대는 유효한 IANA 시간대 식별자여야 합니다.",
+  "profiles.invalid_unit_system": "단위 체계는 metric 또는 imperial이어야 합니다.",
+  "profiles.not_found": "요청하신 사용자 프로필을 찾을 수 없습니다.",
+  "profiles.blocked": "차단 설정으로 인해 이 프로필을 볼 수 없습니다.",
+  "profiles.origin_denied": "업로드 서명 요청 출처가 허용되지 않았습니다.",
+  "profiles.banner_upload_unavailable": "배너 업로드 서명 서비스를 일시적으로 사용할 수 없습니다.",
+  "profiles.work_not_found": "선택한 작품 중 하나 이상을 찾을 수 없거나 접근할 수 없습니다.",
+  "profiles.work_not_owned": "본인이 소유한 작품만 고정할 수 있습니다.",
+  "profiles.external_link_not_found": "지정된 외부 링크를 찾을 수 없습니다.",
+  "profiles.rate_limited": "프로필 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+  "profiles.service_unavailable": "프로필 서비스를 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도해 주세요."
+}

@@ -1,7 +1,12 @@
 {
-  "feed.invalid_pagination": "Invalid pagination parameters.",
-  "feed.invalid_cursor": "Invalid feed pagination cursor.",
-  "feed.invalid_kind": "Invalid feed kind; expected videos, moments, or all.",
+  "feed.cfg_celebrity_follower_threshold": "Follower count threshold above which creators switch from write-fanout to pull-mode timeline delivery.",
+  "feed.cfg_fanout_batch_size": "Maximum number of follower inbox pointers written per fanout batch.",
+  "feed.cfg_inbox_retention_days": "Number of days write-fanout feed inbox entries are retained before automatic expiration.",
+  "feed.cfg_max_unread_count": "Maximum unread delta count returned before marking the counter as capped.",
   "feed.group_not_found": "Feed group not found.",
+  "feed.invalid_cursor": "Invalid feed pagination cursor.",
+  "feed.invalid_input": "Invalid feed request parameters.",
+  "feed.invalid_kind": "Invalid feed kind; expected all, video, moment, article, post, repost, live, or answer.",
+  "feed.invalid_pagination": "Invalid pagination parameters.",
   "feed.service_unavailable": "Feed service is temporarily unavailable."
 }

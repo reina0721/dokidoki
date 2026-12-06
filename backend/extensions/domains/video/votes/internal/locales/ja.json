@@ -1,0 +1,8 @@
+{
+  "votes.invalid_ref": "動画参照が無効です。",
+  "votes.invalid_direction": "投票方向は up または down を指定してください。",
+  "votes.video_not_found": "動画が見つかりません。",
+  "votes.blocked": "この動画には投票できません。",
+  "votes.rate_limited": "投票リクエストが多すぎます。しばらくしてから再試行してください。",
+  "votes.service_unavailable": "投票サービスは一時的に利用できません。"
+}

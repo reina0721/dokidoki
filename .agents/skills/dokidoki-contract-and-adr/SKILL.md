@@ -12,15 +12,15 @@ description: Use when changing HTTP routes, OpenAPI specs, configuration keys, o
 凡修改了 `extension.json`（路由、配置键、`database.setup`）、`openapi.yaml` 或含 `bson` 标签的持久化结构体：
 
 1. 在 `backend/` 下运行表面检查（详情见 [surfacecheck README](../../../backend/tools/surfacecheck/README.md)）：
-   ```powershell
-   .\tools\go.ps1 --task surface-check
+   ```sh
+   make surface-check
    ```
 2. **兼容增量变更**（新增可选字段、新路由、新扩展）：
-   - 运行 `.\tools\go.ps1 -Fast run ./tools/surfacecheck record` 更新 `backend/docs/specs/surface-lock.json`，并在同一提交入库。
+   - 运行 `./tools/go --fast run ./tools/surfacecheck record` 更新 `backend/docs/specs/surface-lock.json`，并在同一提交入库。
 3. **破坏性删改或重命名**（删改已发布路由、删改环境变量、删改或重命名已有 BSON 字段）：
    - 评估**双向读写与回切安全**（新进程读旧库文档、回切到旧二进制后读新写入文档是否安全）；
    - **必须在引入破坏性变更的同一次提交中**新建 `backend/docs/changelog/upgrades/v<版本>-<主题>.md`（≤500 词，依次含 `## 变更`、`## 迁移`、`## 回切与双向兼容`）；
-   - 执行 `.\tools\go.ps1 -Fast run ./tools/surfacecheck record -upgrade-guide docs/changelog/upgrades/v<版本>-<主题>.md` 完成确认。
+   - 执行 `./tools/go --fast run ./tools/surfacecheck record -upgrade-guide docs/changelog/upgrades/v<版本>-<主题>.md` 完成确认。
 
 ## 2. 一事一文件：防并发冲突的提案与 ADR 流转
 
@@ -39,4 +39,4 @@ description: Use when changing HTTP routes, OpenAPI specs, configuration keys, o
 
 ## 3. 文档门禁验收
 
-提交前运行 `.\tools\go.ps1 --task doccheck`，确保落位、骨架、字数预算与所有相对链接/行号锚点 `issues: 0`。
+提交前运行 `make doccheck`，确保落位、骨架、字数预算与所有相对链接/行号锚点 `issues: 0`。

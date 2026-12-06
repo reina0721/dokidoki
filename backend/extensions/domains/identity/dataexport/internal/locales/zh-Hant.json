@@ -1,0 +1,12 @@
+{
+  "dataexport.package": "正在打包個人資料歸檔。",
+  "dataexport.invalid_id": "資料匯出編號無效。",
+  "dataexport.invalid_pagination": "分頁參數無效。",
+  "dataexport.cooldown_active": "您目前已有進行中或近期申請的個人資料匯出請求，請稍後再試。",
+  "dataexport.rate_limited": "資料匯出請求過於頻繁，請稍後再試。",
+  "dataexport.not_found": "找不到對應的個人資料匯出紀錄。",
+  "dataexport.not_ready": "個人資料匯出封存檔仍在產生中，請稍後再試。",
+  "dataexport.failed": "個人資料匯出封存檔產生失敗，請重新發起匯出申請。",
+  "dataexport.expired": "個人資料匯出封存檔已過期並清理，無法繼續下載。",
+  "dataexport.service_unavailable": "個人資料匯出服務暫時無法使用，請稍後再試。"
+}

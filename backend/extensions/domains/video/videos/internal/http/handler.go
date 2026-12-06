@@ -364,6 +364,27 @@ func (h Handlers) listVideos(w http.ResponseWriter, r *http.Request, viewer *acc
 			}
 		}
 	}
+	if part := strings.TrimSpace(r.URL.Query().Get("partition")); part != "" {
+		if utf8.RuneCountInString(part) > 64 {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "videos.invalid_input")
+			return
+		}
+		q.Partition = part
+	}
+	if subPart := strings.TrimSpace(r.URL.Query().Get("subPartition")); subPart != "" {
+		if utf8.RuneCountInString(subPart) > 64 {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "videos.invalid_input")
+			return
+		}
+		q.SubPartition = subPart
+	}
+	if cat := strings.TrimSpace(r.URL.Query().Get("category")); cat != "" {
+		if utf8.RuneCountInString(cat) > 64 {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "videos.invalid_input")
+			return
+		}
+		q.Category = cat
+	}
 	if rawTags := strings.TrimSpace(r.URL.Query().Get("tagIds")); rawTags != "" {
 		for _, part := range strings.Split(rawTags, ",") {
 			id, err := strconv.ParseInt(strings.TrimSpace(part), 10, 64)
@@ -835,6 +856,16 @@ func (h Handlers) createDraft(w http.ResponseWriter, r *http.Request, p access.P
 	}
 	defer release()
 
+	category := strings.TrimSpace(in.Category)
+	partition := strings.TrimSpace(in.Partition)
+	subPartition := strings.TrimSpace(in.SubPartition)
+	if utf8.RuneCountInString(category) > 64 || utf8.RuneCountInString(partition) > 64 || utf8.RuneCountInString(subPartition) > 64 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "videos.invalid_input")
+		return
+	}
+	if partition == "" {
+		partition = category
+	}
 	saved, err := h.Store.CreateDraft(r.Context(), api.CreateDraftInput{
 		AuthorAccountID:    p.AccountID,
 		AuthorUID:          p.UID,
@@ -853,7 +884,9 @@ func (h Handlers) createDraft(w http.ResponseWriter, r *http.Request, p access.P
 		Title:              title,
 		Description:        desc,
 		Cover:              strings.TrimSpace(in.Cover),
-		Category:           strings.TrimSpace(in.Category),
+		Category:           category,
+		Partition:          partition,
+		SubPartition:       subPartition,
 		Copyright:          strings.TrimSpace(in.Copyright),
 		OriginalAuthor:     strings.TrimSpace(in.OriginalAuthor),
 		OriginalLink:       strings.TrimSpace(in.OriginalLink),
@@ -933,6 +966,28 @@ func (h Handlers) updateVideo(w http.ResponseWriter, r *http.Request, p access.P
 			}
 		}
 		patch.Category = &v
+	}
+	if in.Partition.Set {
+		v := ""
+		if !in.Partition.Null {
+			v = strings.TrimSpace(in.Partition.Value)
+			if utf8.RuneCountInString(v) > 64 {
+				h.writeErr(w, r, http.StatusUnprocessableEntity, "videos.invalid_input")
+				return
+			}
+		}
+		patch.Partition = &v
+	}
+	if in.SubPartition.Set {
+		v := ""
+		if !in.SubPartition.Null {
+			v = strings.TrimSpace(in.SubPartition.Value)
+			if utf8.RuneCountInString(v) > 64 {
+				h.writeErr(w, r, http.StatusUnprocessableEntity, "videos.invalid_input")
+				return
+			}
+		}
+		patch.SubPartition = &v
 	}
 	if in.Copyright.Set {
 		v := ""

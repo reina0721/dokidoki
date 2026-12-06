@@ -1,0 +1,296 @@
+{
+  "format": 2,
+  "id": "domains.discovery",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.discovery.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "discovery"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.discovery.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
+        }
+      ],
+      "provides": [
+        {
+          "name": "discovery.store",
+          "version": "1.0.0",
+          "from": "out.Store"
+        },
+        {
+          "name": "discovery.partitions",
+          "version": "1.0.0",
+          "from": "out.Partitions"
+        },
+        {
+          "name": "discovery.catalog",
+          "version": "1.0.0",
+          "from": "out.Catalog"
+        }
+      ]
+    },
+    {
+      "id": "domains.discovery.schema",
+      "register": "RegisterSchema",
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "discovery"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.discovery.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "discovery.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "hotcache.factory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.HotCache"
+        },
+        {
+          "name": "blocking.content-policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.ContentPolicy"
+        },
+        {
+          "name": "profiles.preferences",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Preferences"
+        },
+        {
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "profiles.cards",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "GET /api/v1/partitions",
+            "GET /api/v1/partitions/{slug}",
+            "POST /api/v1/admin/partitions",
+            "PATCH /api/v1/admin/partitions/{slug}",
+            "DELETE /api/v1/admin/partitions/{slug}",
+            "GET /api/v1/discovery/for-you",
+            "POST /api/v1/discovery/signals",
+            "POST /api/v1/admin/discovery/items/upsert",
+            "GET /api/v1/discovery/related/{kind}/{ref}",
+            "POST /api/v1/discovery/feedback",
+            "GET /api/v1/me/discovery-feedback",
+            "DELETE /api/v1/me/discovery-feedback/{feedbackId}",
+            "GET /api/v1/rankings",
+            "GET /api/v1/rankings/surging",
+            "GET /api/v1/discovery/newbies",
+            "GET /api/v1/discovery/weekly-picks",
+            "GET /api/v1/discovery/weekly-picks/{issueNumber}",
+            "POST /api/v1/admin/discovery/weekly-picks",
+            "PATCH /api/v1/admin/discovery/weekly-picks/{issueNumber}",
+            "DELETE /api/v1/admin/discovery/weekly-picks/{issueNumber}",
+            "POST /api/v1/discovery/nearby/check-in",
+            "GET /api/v1/discovery/nearby"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.discovery.worker",
+      "register": "RegisterWorker",
+      "requires": [
+        {
+          "name": "discovery.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "telemetry.logger",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Logger"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "jobs.heavy-handlers",
+          "major": 1,
+          "ids": [
+            "discovery.compute-rankings"
+          ],
+          "to": "in.Handlers"
+        },
+        {
+          "slot": "jobs.heavy-schedules",
+          "major": 1,
+          "ids": [
+            "discovery.compute-rankings-schedule"
+          ],
+          "to": "in.Schedules"
+        }
+      ]
+    },
+    {
+      "id": "domains.discovery.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "discovery.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "discovery"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.discovery.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "name": "discovery.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "discovery"
+          ],
+          "to": "in.Hooks"
+        }
+      ]
+    }
+  ]
+}

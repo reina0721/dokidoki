@@ -11,9 +11,9 @@ description: Use at the start of any multi-file coding, architecture refactoring
 
 在 `backend/` 下检查当前检出状态与跨工作树共享任务板（`$GIT_COMMON_DIR/agent-tasks/board.json`）：
 
-```powershell
+```sh
 git status --short --branch
-.\tools\go.ps1 -Fast run ./tools/taskcoord list
+./tools/go --fast run ./tools/taskcoord list
 ```
 
 - 若主检出目录已有其他会话留下的未提交改动，**严禁**直接在主检出上混改或回退他人文件；一律通过 `taskcoord worktree create` 开辟独立工作树。
@@ -22,11 +22,11 @@ git status --short --branch
 
 根据本次任务意图（`refactor`、`extension` 或只读勘察 `survey`）与预计触碰的路径前缀，执行冲突预检：
 
-```powershell
-.\tools\go.ps1 -Fast run ./tools/taskcoord check `
-  -id <kebab-task-id> `
-  -mode <refactor|extension|survey> `
-  -write <repo-relative-paths> `
+```sh
+./tools/go --fast run ./tools/taskcoord check \
+  -id <kebab-task-id> \
+  -mode <refactor|extension|survey> \
+  -write <repo-relative-paths> \
   -frozen <optional-frozen-paths>
 ```
 
@@ -41,12 +41,12 @@ git status --short --branch
 
 ## 3. 原子创建隔离 Worktree 并登记写域
 
-```powershell
-.\tools\go.ps1 -Fast run ./tools/taskcoord worktree create `
-  -id <kebab-task-id> `
-  -from <verified-base-ref> `
-  -mode <refactor|extension|survey> `
-  -write <repo-relative-paths> `
+```sh
+./tools/go --fast run ./tools/taskcoord worktree create \
+  -id <kebab-task-id> \
+  -from <verified-base-ref> \
+  -mode <refactor|extension|survey> \
+  -write <repo-relative-paths> \
   -frozen <optional-frozen-paths>
 ```
 
@@ -56,7 +56,7 @@ git status --short --branch
 3. 将主检出或母版的 `AGENTS.md` 以**普通文件**（非符号链接）复制到新工作树根目录；
 4. 在 `$GIT_COMMON_DIR/agent-tasks/board.json` 写入初始 `revision: 1` 记录。
 
-进入新工作树的 `backend/` 后，运行 `.\tools\go.ps1 --task prepare` 生成工作树私有的 `.cache/go.work`。
+进入新工作树的 `backend/` 后，运行 `make prepare` 生成工作树私有的 `.cache/go.work`。
 
 ## 4. 变更范围扩大时的动态复检与收尾
 

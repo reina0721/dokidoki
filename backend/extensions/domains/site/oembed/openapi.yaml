@@ -1,0 +1,73 @@
+paths:
+  /api/v1/embed/metadata:
+    get:
+      tags: [oembed]
+      summary: Resolve OpenGraph and Twitter Card metadata by URL or kind and reference
+      parameters:
+        - name: url
+          in: query
+          schema: { type: string }
+        - name: kind
+          in: query
+          schema: { type: string }
+        - name: ref
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Structured OpenGraph, Twitter Card, canonical URL, and oEmbed discovery link
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/embed/{kind}/{ref}:
+    get:
+      tags: [oembed]
+      summary: Resolve OpenGraph and Twitter Card metadata by path kind and reference
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema: { type: string }
+        - name: ref
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Structured OpenGraph, Twitter Card, canonical URL, and oEmbed discovery link
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/oembed:
+    get:
+      tags: [oembed]
+      summary: Standard oEmbed 1.0 JSON discovery endpoint with clamped iframe HTML
+      parameters:
+        - name: url
+          in: query
+          required: true
+          schema: { type: string }
+        - name: format
+          in: query
+          schema: { type: string, enum: [json], default: json }
+        - name: maxwidth
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 16384 }
+        - name: maxheight
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 16384 }
+      responses:
+        "200":
+          description: Standard oEmbed 1.0 JSON payload
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "501":
+          $ref: "#/components/responses/Error"

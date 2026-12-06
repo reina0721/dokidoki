@@ -1,0 +1,14 @@
+{
+  "transcode.video": "正在轉碼自適應影片串流、候選封面與預覽雪碧圖。",
+  "transcode.invalid_ref": "影片識別碼不合法。",
+  "transcode.invalid_part": "影片分 P 識別碼不合法。",
+  "transcode.invalid_input": "轉碼請求參數不合法。",
+  "transcode.invalid_pagination": "分頁參數不合法。",
+  "transcode.video_not_found": "找不到該影片。",
+  "transcode.video_access_denied": "此影片的存取權限受限。",
+  "transcode.forbidden": "您沒有權限管理此影片的轉碼作業。",
+  "transcode.renditions_not_found": "此影片分 P 的播放清單尚未就緒。",
+  "transcode.sprites_not_found": "此影片分 P 的進度條預覽雪碧圖尚未就緒。",
+  "transcode.rate_limited": "轉碼請求過於頻繁，請稍後再試。",
+  "transcode.service_unavailable": "影片轉碼服務暫時無法使用。"
+}

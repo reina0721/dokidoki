@@ -68,6 +68,16 @@
           "name": "relationships.mutual",
           "version": "1.0.0",
           "from": "result.Mutual"
+        },
+        {
+          "name": "relationships.special-followers",
+          "version": "1.0.0",
+          "from": "result.SpecialFollowers"
+        },
+        {
+          "name": "relationships.aliases",
+          "version": "1.0.0",
+          "from": "result.Aliases"
         }
       ]
     },
@@ -131,6 +141,27 @@
           "to": "in.Blocking"
         },
         {
+          "name": "blocking.content-policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.ContentPolicy"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "hotcache.factory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.HotCache"
+        },
+        {
           "name": "time.clock",
           "range": "1.0",
           "optional": true,
@@ -148,6 +179,20 @@
           "name": "relationships.batch-follow",
           "version": "1.0.0",
           "from": "out.BatchFollow"
+        }
+      ]
+    },
+    {
+      "id": "domains.relationships.schema",
+      "register": "RegisterSchema",
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "relationships"
+          ],
+          "to": "in.Schemas"
         }
       ]
     },
@@ -213,9 +258,17 @@
           "ids": [
             "PUT /api/v1/me/following/{uid}",
             "DELETE /api/v1/me/following/{uid}",
+            "PATCH /api/v1/me/following/{uid}/type",
+            "PUT /api/v1/me/following/{uid}/alias",
+            "DELETE /api/v1/me/following/{uid}/alias",
+            "GET /api/v1/me/aliases",
+            "GET /api/v1/me/friends",
+            "DELETE /api/v1/me/followers/{uid}",
             "GET /api/v1/users/{uid}/relationship-stats",
             "GET /api/v1/users/{uid}/following",
-            "GET /api/v1/users/{uid}/followers"
+            "GET /api/v1/users/{uid}/followers",
+            "GET /api/v1/users/{uid}/mutual-follows",
+            "GET /api/v1/recommendations/people"
           ],
           "to": "in.Routes"
         }

@@ -61,8 +61,8 @@ func TestDecentralizedLeafLocalesParityAndBidirectionalUsage(t *testing.T) {
 		relOwner = filepath.ToSlash(relOwner)
 		ns := leafLocaleNamespace(relOwner)
 
-		// Both mandatory baseline locales (en + zh-Hans) must exist in every catalog.
-		for _, required := range []string{"en.json", "zh-Hans.json"} {
+		// All 5 mandatory locales (en, zh-Hans, zh-Hant, ja, ko) must exist in every catalog.
+		for _, required := range []string{"en.json", "zh-Hans.json", "zh-Hant.json", "ja.json", "ko.json"} {
 			if _, statErr := os.Stat(filepath.Join(dir, required)); statErr != nil {
 				t.Errorf("%s: missing mandatory locale file %s", relOwner, required)
 			}

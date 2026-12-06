@@ -18,13 +18,13 @@ description: Use when a task spans many independent extension leaves or packages
    - 在每个子 Agent 的委派提示词中明确写入三条硬禁令：
      - **严禁**修改分配目录之外的任何文件；
      - **严禁**运行 `extcatalog generate`、全局格式化脚本或修改 `backend/go.mod`、`profile.json`、`catalog_gen.go`（防止并发进程无冲突检测地互相覆盖）；
-     - 仅运行本分片的 `-Fast test` 单测并汇报修改文件清单与测试输出。
+     - 仅运行本分片的 `--fast test` 单测并汇报修改文件清单与测试输出。
    - 一次性并发启动所有独立子 Agent 后立即结束当前轮次等待唤醒，不要轮询或休眠。
 3. **主控独立验真与统一生成（Phase 2 — Trust but Verify）**：
    - **子 Agent 的自报“已完成”仅代表意图，不代表代码树真相**。主控收到全部结果后，必须亲自执行：
      - `git status --short` 与 `git diff --stat` 核查无越界编辑；
-     - 统一运行一次 `.\tools\go.ps1 run ./tools/extcatalog generate -profile serverfull`；
-     - 运行 `.\tools\go.ps1 --task arch-static` 与 `.\tools\go.ps1 --task gate-auto`。
+     - 统一运行一次 `./tools/go run ./tools/extcatalog generate -profile serverfull`；
+     - 运行 `make arch-static` 与 `make gate-auto`。
 
 ## 模式 B：全新上下文 `Ralph` 迭代循环（适合 8+ 批次的超长演进）
 

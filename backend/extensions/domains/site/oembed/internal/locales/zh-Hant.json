@@ -1,0 +1,10 @@
+{
+  "oembed.invalid_dimensions": "嵌入參數 maxwidth 與 maxheight 必須為正整數。",
+  "oembed.invalid_input": "嵌入目標類型或參考識別碼不合法。",
+  "oembed.invalid_url": "嵌入目標連結不合法或不受支援。",
+  "oembed.not_found": "找不到可嵌入的公開內容。",
+  "oembed.origin_not_allowed": "目標連結來源不在允許的嵌入網域清單中。",
+  "oembed.rate_limited": "嵌入中繼資料請求過於頻繁，請稍後再試。",
+  "oembed.service_unavailable": "嵌入中繼資料服務暫不可用。",
+  "oembed.unsupported_format": "僅支援 JSON 格式的 oEmbed 回應。"
+}

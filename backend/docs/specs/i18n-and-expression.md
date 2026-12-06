@@ -1,6 +1,6 @@
 # 去中心化全量 i18n 与表达规范
 
-[← 上一篇：现代 HTTP 协议与认证权限规范](http-and-auth.md) · [文档中心](../README.md) · [下一篇：五大业务域 20 叶全景目录 →](domain-catalog.md)
+[← 上一篇：现代 HTTP 协议与认证权限规范](http-and-auth.md) · [文档中心](../README.md) · [下一篇：六大业务域 56 叶全景目录 →](domain-catalog.md)
 
 后端多语言与文本表达遵循四条基本公理：**① 源码注释、内部日志与内部 `error` 绝不直泄给用户；② 业务用例核心 100% 语言无关；③ 一切面向人的出口均经过规范化多语言投影；④ 严禁建立集中式全局大词典，所有词条与模板均随所属扩展叶自治内聚。**
 
@@ -50,7 +50,8 @@ flowchart TB
 
 ### 1. 轨道 1：叶内轻量消息目录（[`contracts/expression/catalog.go`](../../contracts/expression/catalog.go)）
 - **零额外清单单元**：每个 HTTP 业务叶（以及 `webpolicy`、`sessionguard`、`validation` 三个平台叶）直接在本叶 `internal/locales/` 下嵌入 JSON 词条并通过 `expression.LazyCatalog("<namespace>", files)` 声明（注册期零 I/O，满足薄入口守卫）。
-- **基线语种与渐进扩展**：每个 `internal/locales/` 强制包含 `en.json` 与 `zh-Hans.json`，并可按叶独立增量添加 `zh-Hant.json`、`ja.json` 等更多语种，无需改动任何其他目录。
+- **强制 5 语种基线与渐进扩展**：每个 `internal/locales/` 强制包含 `en.json`、`zh-Hans.json`、`zh-Hant.json`、`ja.json` 与 `ko.json` 五套语言包（由 [`tests/arch/i18n_guard_test.go`](../../tests/arch/i18n_guard_test.go) 与 [`tests/arch/modern_api_guard_test.go`](../../tests/arch/modern_api_guard_test.go) 强制执行 100% 键与占位符对齐门禁），并可按叶继续增量扩展更多语种。
+- **社区 UGC 按需机器翻译代理**：面向用户生成的动态、评论等正文内容，由 [`community/translation`](../../extensions/domains/community/translation/extension.json) + [`integrations/translate`](../../extensions/integrations/translate/extension.json) 提供 `POST /api/v1/translate` 按需代理与 SHA-256 内容键缓存，与静态系统词条严格分离。
 - **词条格式（命名占位符与轻量复数）**：
   ```json
   {
@@ -82,4 +83,4 @@ flowchart TB
 
 ---
 
-[← 上一篇：现代 HTTP 协议与认证权限规范](http-and-auth.md) · [文档中心](../README.md) · [下一篇：五大业务域 20 叶全景目录 →](domain-catalog.md)
+[← 上一篇：现代 HTTP 协议与认证权限规范](http-and-auth.md) · [文档中心](../README.md) · [下一篇：六大业务域 56 叶全景目录 →](domain-catalog.md)

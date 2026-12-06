@@ -1,0 +1,20 @@
+{
+  "notifications.cfg_async_buffer_size": "重要でないソーシャル通知用メモリバッファの容量上限。",
+  "notifications.cfg_digest_max_items": "1通のオフラインメールダイジェストに含める未読通知の最大件数。",
+  "notifications.cfg_fanout_chunk_size": "非同期購読ファンアウトで1チャンクあたりに処理する購読者数。",
+  "notifications.cfg_fold_recent_actors": "集約されたリアクション通知に保持する最近のユーザー数の上限。",
+  "notifications.cfg_fold_window_seconds": "いいね・コイン・お気に入り・リポスト通知を集約する時間枠（秒）。",
+  "notifications.fanout": "非同期購読ファンアウト通知配信ジョブ。",
+  "notifications.invalid_category": "未対応の通知カテゴリです。reply、mention、interaction、follow、subscription、system のいずれかを指定してください。",
+  "notifications.invalid_cursor": "ページネーションカーソルが不正または期限切れです。",
+  "notifications.invalid_input": "リクエストに無効または範囲外のフィールドが含まれています。",
+  "notifications.invalid_pagination": "ページネーションパラメータが無効です。",
+  "notifications.invalid_platform": "未対応のモバイルプッシュプラットフォームです。ios または android を指定してください。",
+  "notifications.invalid_subscription": "プッシュ購読のエンドポイントまたは暗号鍵が無効です。",
+  "notifications.invalid_timezone": "タイムゾーンは有効な IANA タイムゾーン識別子である必要があります。",
+  "notifications.not_found": "通知が見つかりません。",
+  "notifications.rate_limited": "リクエストが多すぎます。しばらくしてから再度お試しください。",
+  "notifications.service_unavailable": "通知サービスは現在利用できません。",
+  "notifications.subscription_not_found": "プッシュ購読またはデバイストークンが見つかりません。",
+  "notifications.system_inapp_required": "重要なシステム通知のアプリ内配信は無効にできません。"
+}

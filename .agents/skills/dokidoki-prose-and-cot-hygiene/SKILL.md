@@ -27,4 +27,4 @@ description: Use when writing, editing, reviewing, or cleaning comments, Go docs
 
 ## 3. 删繁不减义（Preserve Complete Propositions）
 
-精简文档或满足 [budgets.json](../../../backend/tools/doccheck/budgets.json) 字数预算时，动笔前先列出原段落包含的全部技术命题（主体、动作、触发条件、时序、否定性保证、失败后果與资源归属），确保压缩字数后**零契约事实丢失**。完成后运行 `.\tools\go.ps1 --task doccheck` 校验。
+精简文档或满足 [budgets.json](../../../backend/tools/doccheck/budgets.json) 字数预算时，动笔前先列出原段落包含的全部技术命题（主体、动作、触发条件、时序、否定性保证、失败后果與资源归属），确保压缩字数后**零契约事实丢失**。完成后运行 `make doccheck` 校验。

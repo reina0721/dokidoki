@@ -1,0 +1,19 @@
+{
+  "badges.application_not_found": "找不到對應的官方認證申請。",
+  "badges.application_not_pending": "該官方認證申請已完成審核，無法重複操作。",
+  "badges.invalid_application_id": "認證申請編號格式無效。",
+  "badges.invalid_category": "認證領域分類長度不能超過 64 個字元。",
+  "badges.invalid_evidence": "認證證明材料說明或附件清單無效。",
+  "badges.invalid_expires_at": "認證有效期必須是有效的未來時間。",
+  "badges.invalid_pagination": "分頁參數無效。",
+  "badges.invalid_review_note": "審核備註長度不能超過 1000 個字元。",
+  "badges.invalid_status": "狀態篩選僅支援 pending、approved 或 rejected。",
+  "badges.invalid_tier": "認證類型僅支援 creator_yellow、organization_blue 或 domain_expert。",
+  "badges.invalid_title": "認證頭銜長度必須在 1 至 100 個字元之間。",
+  "badges.invalid_uid": "使用者 UID 必須為正整數。",
+  "badges.pending_application_exists": "您已有一筆待審核的官方認證申請，請耐心等待結果。",
+  "badges.rate_limited": "認證請求過於頻繁，請稍後再試。",
+  "badges.service_unavailable": "官方認證服務暫時無法使用。",
+  "badges.user_not_found": "找不到目標使用者。",
+  "badges.verification_not_found": "該使用者目前未持有有效的官方認證徽章。"
+}

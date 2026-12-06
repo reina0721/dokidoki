@@ -1,0 +1,11 @@
+{
+  "bookmarks.forbidden": "无权操作此书签或笔记。",
+  "bookmarks.invalid_id": "书签编号不合法。",
+  "bookmarks.invalid_input": "书签或笔记参数不合法。",
+  "bookmarks.invalid_pagination": "分页参数不合法。",
+  "bookmarks.invalid_target": "不支持的书签目标类型或无效标识。",
+  "bookmarks.not_found": "未找到该书签。",
+  "bookmarks.rate_limited": "书签请求过于频繁，请稍后再试。",
+  "bookmarks.service_unavailable": "书签与笔记服务暂不可用。",
+  "bookmarks.too_many_tags": "单条书签最多允许设置 10 个标签。"
+}

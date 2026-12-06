@@ -1,0 +1,22 @@
+{
+  "studio.cfg_batch_max_items": "1回の作品一括更新リクエストで処理できる最大作品数です。",
+  "studio.cfg_default_experiment_sample_size": "A/BデュアルカバーCTRテストのデフォルト目標サンプル数です。",
+  "studio.cfg_export_download_ttl_minutes": "アナリティクスレポートの署名付きダウンロードURLの有効期限（分）です。",
+  "studio.cfg_fingerprint_max_hamming": "著作権一致アラートを発生させる知覚ハッシュの最大ハミング距離です。",
+  "studio.cfg_max_blocked_words": "1アカウントあたり設定可能なクリエイター専用NGワードの最大数です。",
+  "studio.cfg_max_draft_versions": "クラウド下書き1件あたり保持する不変スナップショット履歴の最大数です。",
+  "studio.cfg_max_interaction_batch_items": "1回のインタラクション一括管理リクエストで処理できる最大件数です。",
+  "studio.conflict": "リクエストされた操作は現在のリソース状態と競合しています。",
+  "studio.forbidden": "このクリエイタースタジオ操作を実行する権限がありません。",
+  "studio.invalid_fingerprint": "知覚画像ハッシュまたは音声エネルギー署名の形式が無効です。",
+  "studio.invalid_input": "クリエイタースタジオのリクエストパラメータが無効です。",
+  "studio.invalid_pagination": "ページネーションパラメータが無効です。",
+  "studio.invalid_range": "分析期間が無効です。7d、30d、または90dを指定してください。",
+  "studio.invalid_state": "現在のリソース状態からはこの操作を実行できません。",
+  "studio.limit_exceeded": "リクエストがクリエイタースタジオの上限を超えています。",
+  "studio.not_found": "指定されたクリエイタースタジオのリソースが見つかりません。",
+  "studio.rate_limited": "リクエストが多すぎます。しばらくしてから再試行してください。",
+  "studio.service_unavailable": "クリエイタースタジオサービスは現在利用できません。",
+  "studio.upload_unavailable": "スタジオ素材のダイレクトアップロードサービスは現在利用できません。",
+  "studio.video_service_unavailable": "動画管理サービスは現在利用できません。"
+}

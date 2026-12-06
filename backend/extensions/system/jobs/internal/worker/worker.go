@@ -15,6 +15,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/extensions/system/jobs/internal/queue"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
+	"github.com/robfig/cron/v3"
 )
 
 const (
@@ -52,12 +53,17 @@ type Options struct {
 	ScheduleTick  time.Duration
 }
 
+type compiledSchedule struct {
+	spec jobs.ScheduleSpec
+	cron cron.Schedule
+}
+
 type pool struct {
 	cfg        Options
 	store      QueueStore
 	handlers   map[string]jobs.HandlerSpec
 	kindLeases map[string]time.Duration
-	schedules  []jobs.ScheduleSpec
+	schedules  []compiledSchedule
 	clock      clock.Source
 	waiter     clock.Waiter
 	logger     *slog.Logger
@@ -124,12 +130,27 @@ func Unit(
 		kindLeases[kind] = lease
 	}
 	sealedSchedules := schedules.Seal()
+	compiledSchedules := make([]compiledSchedule, 0, len(sealedSchedules))
+	for _, s := range sealedSchedules {
+		if s.Queue == "" {
+			s.Queue = opts.Queue
+		}
+		var parsed cron.Schedule
+		if s.CronExpr != "" {
+			var err error
+			parsed, err = cron.ParseStandard(s.CronExpr)
+			if err != nil {
+				return host.Unit{}, fmt.Errorf("invalid cron schedule %q: %w", s.ID, err)
+			}
+		}
+		compiledSchedules = append(compiledSchedules, compiledSchedule{spec: s, cron: parsed})
+	}
 
-	if opts.ScheduleTick <= 0 && len(sealedSchedules) > 0 {
+	if opts.ScheduleTick <= 0 && len(compiledSchedules) > 0 {
 		tick := opts.PollInterval
-		for _, s := range sealedSchedules {
-			if s.Interval < tick {
-				tick = s.Interval
+		for _, entry := range compiledSchedules {
+			if entry.cron == nil && entry.spec.Interval > 0 && entry.spec.Interval < tick {
+				tick = entry.spec.Interval
 			}
 		}
 		if tick < time.Millisecond {
@@ -148,7 +169,7 @@ func Unit(
 		store:      store,
 		handlers:   sealedHandlers,
 		kindLeases: kindLeases,
-		schedules:  sealedSchedules,
+		schedules:  compiledSchedules,
 		clock:      clk,
 		waiter:     waiter,
 		logger:     logger,
@@ -300,28 +321,41 @@ func (p *pool) workerLoop(ctx context.Context) {
 }
 
 func (p *pool) scheduleLoop(ctx context.Context) {
+	nextCron := make([]time.Time, len(p.schedules))
+	startNow := clock.Now(p.clock).UTC()
+	for i, entry := range p.schedules {
+		if entry.cron != nil {
+			nextCron[i] = entry.cron.Next(startNow)
+		}
+	}
 	for ctx.Err() == nil {
 		now := clock.Now(p.clock).UTC()
-		for _, spec := range p.schedules {
+		for i, entry := range p.schedules {
 			if ctx.Err() != nil {
 				return
 			}
+			if entry.cron != nil && now.Before(nextCron[i]) {
+				continue
+			}
 			callCtx, cancel := context.WithTimeout(ctx, p.cfg.ClaimTimeout)
-			jobID, triggered, err := p.store.EnsureScheduleDue(callCtx, spec, now)
+			jobID, triggered, err := p.store.EnsureScheduleDue(callCtx, entry.spec, now)
 			cancel()
 			if err != nil {
 				if ctx.Err() != nil {
 					return
 				}
-				p.logWarn("schedule trigger failed", "scheduleId", spec.ID, "kind", spec.Kind, "error", err)
+				p.logWarn("schedule trigger failed", "scheduleId", entry.spec.ID, "kind", entry.spec.Kind, "error", err)
 				continue
 			}
+			if entry.cron != nil {
+				nextCron[i] = entry.cron.Next(now)
+			}
 			if triggered {
-				p.logDebug("scheduled job enqueued", "scheduleId", spec.ID, "jobId", jobID, "kind", spec.Kind)
+				p.logDebug("scheduled job enqueued", "scheduleId", entry.spec.ID, "jobId", jobID, "kind", entry.spec.Kind)
 				if p.observer != nil {
 					p.observer.Record(context.Background(), telemetry.Sample{
 						Signal:    "jobs",
-						Operation: "schedule." + spec.ID,
+						Operation: "schedule." + entry.spec.ID,
 						Outcome:   "triggered",
 					})
 				}

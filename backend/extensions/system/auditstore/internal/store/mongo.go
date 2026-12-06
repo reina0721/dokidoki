@@ -59,6 +59,9 @@ func setup(ctx context.Context, business *mongo.Database, cfg Settings, source c
 	if err != nil {
 		return nil, errors.New("audit retention index unavailable")
 	}
+	if _, err := coll.Indexes().CreateMany(ctx, readIndexes()); err != nil {
+		return nil, errors.New("audit read indexes unavailable")
+	}
 	return &primary{facts: coll, days: cfg.Days, clock: source}, nil
 }
 func (p *primary) existing(ctx context.Context, doc document) error {

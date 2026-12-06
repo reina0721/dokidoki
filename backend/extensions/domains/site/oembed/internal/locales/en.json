@@ -1,0 +1,10 @@
+{
+  "oembed.invalid_dimensions": "Embed maxwidth and maxheight must be positive integers.",
+  "oembed.invalid_input": "Invalid embed target kind or reference.",
+  "oembed.invalid_url": "Invalid or unsupported embed target URL.",
+  "oembed.not_found": "Requested embeddable resource was not found.",
+  "oembed.origin_not_allowed": "Target URL origin is not allowed for embed discovery.",
+  "oembed.rate_limited": "Too many embed requests. Please try again later.",
+  "oembed.service_unavailable": "Embed metadata service is temporarily unavailable.",
+  "oembed.unsupported_format": "Only JSON oEmbed format is supported."
+}

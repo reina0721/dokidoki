@@ -1,0 +1,18 @@
+{
+  "reactions.invalid_target_type": "지원되지 않는 반응 대상 유형입니다.",
+  "reactions.invalid_target_ref": "반응 대상 식별자가 올바르지 않습니다.",
+  "reactions.invalid_reaction_key": "지원되지 않는 반응 키입니다.",
+  "reactions.invalid_coin_amount": "코인 수량이 허용 범위를 벗어났습니다.",
+  "reactions.invalid_uid": "사용자 UID가 올바르지 않습니다.",
+  "reactions.invalid_pagination": "페이지네이션 매개변수가 올바르지 않습니다.",
+  "reactions.invalid_input": "요청 입력값이 올바르지 않습니다.",
+  "reactions.target_not_found": "대상 콘텐츠를 찾을 수 없습니다.",
+  "reactions.user_not_found": "사용자를 찾을 수 없습니다.",
+  "reactions.cannot_coin_own_work": "자신의 작품에는 코인을 후원할 수 없습니다.",
+  "reactions.coin_limit_reached": "이 작품의 최대 코인 후원 한도에 도달했습니다.",
+  "reactions.insufficient_coins": "코인 잔액이 부족합니다.",
+  "reactions.blocked": "차단 설정으로 인해 이 작업을 수행할 수 없습니다.",
+  "reactions.privacy_restricted": "이 사용자의 좋아요 또는 코인 내역은 비공개로 설정되어 있습니다.",
+  "reactions.rate_limited": "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+  "reactions.service_unavailable": "반응 서비스를 일시적으로 사용할 수 없습니다."
+}

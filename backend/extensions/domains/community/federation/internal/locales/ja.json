@@ -1,0 +1,21 @@
+{
+  "federation.actor_not_opted_in": "連合アクティビティを投稿する前に、アカウント設定で連合を有効にしてください。",
+  "federation.atproto_disabled": "AT Protocol の ID 解決は現在無効です。",
+  "federation.cfg_allowed_domains": "連合を許可するリモートドメインのカンマ区切りリスト（空の場合はブロック以外を許可）。",
+  "federation.cfg_atproto_enabled": "AT Protocol の DID およびハンドル解決エンドポイントを有効にします。",
+  "federation.cfg_blocked_domains": "連合を拒否するリモートドメインのカンマ区切りブロックリスト。",
+  "federation.cfg_enabled": "オプションの ActivityPub / Fediverse ブリッジを有効にします（既定は無効）。",
+  "federation.cfg_instance_domain": "ActivityPub Actor URI と WebFinger に使用する正規パブリックドメイン。",
+  "federation.cfg_max_inbox_body_bytes": "受信 ActivityPub Inbox リクエスト本体の最大サイズ（バイト）。",
+  "federation.cfg_require_http_signature": "すべての受信 ActivityPub Inbox リクエストに RSA-SHA256 HTTP 署名を必須にします。",
+  "federation.disabled": "このインスタンスでは連合機能が無効になっています。",
+  "federation.domain_blocked": "リモートドメインは連合ポリシーによりブロックされています。",
+  "federation.handle_taken": "その連合ハンドルは既に別のアカウントで使用されています。",
+  "federation.invalid_input": "連合リクエストの内容またはパラメータが無効です。",
+  "federation.invalid_signature": "受信 ActivityPub HTTP 署名の検証に失敗しました。",
+  "federation.not_found": "指定された連合アクターまたはドメインポリシーが見つかりません。",
+  "federation.payload_too_large": "受信 ActivityPub ペイロードが許可サイズを超えています。",
+  "federation.rate_limited": "連合リクエストが多すぎます。しばらくしてから再試行してください。",
+  "federation.unavailable": "連合サービスは一時的に利用できません。",
+  "federation.unsupported_activity": "送信された ActivityPub アクティビティタイプはサポートされていません。"
+}

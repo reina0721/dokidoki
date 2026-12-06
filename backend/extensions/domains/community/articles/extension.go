@@ -151,3 +151,12 @@ type CleanupInputs struct {
 func RegisterCleanup(in CleanupInputs) error {
 	return in.Hooks.AddCleanupHook(contributions.NewCleanupHook(in.Store))
 }
+
+type FeedSourceInputs struct {
+	Store   api.Store
+	Sources content.FeedSink
+}
+
+func RegisterFeedSource(in FeedSourceInputs) error {
+	return in.Sources.AddFeedSource(contributions.NewFeedSource(in.Store))
+}

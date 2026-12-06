@@ -1,0 +1,21 @@
+{
+  "federation.actor_not_opted_in": "请先在账号设置中开启联邦互通，再发布联邦动态。",
+  "federation.atproto_disabled": "AT Protocol 身份解析功能当前未启用。",
+  "federation.cfg_allowed_domains": "允许互通的远端实例域名白名单（逗号分隔；留空表示除拉黑域名外全部允许）。",
+  "federation.cfg_atproto_enabled": "是否启用 AT Protocol DID 与句柄解析接口。",
+  "federation.cfg_blocked_domains": "已断开联邦互通的远端实例域名黑名单（逗号分隔）。",
+  "federation.cfg_enabled": "是否启用可选的 ActivityPub 联邦宇宙桥接功能（默认关闭）。",
+  "federation.cfg_instance_domain": "用于生成 ActivityPub Actor URI 与 WebFinger 的站点规范公网域名。",
+  "federation.cfg_max_inbox_body_bytes": "入站 ActivityPub Inbox 请求体的最大字节数限制。",
+  "federation.cfg_require_http_signature": "是否强制校验所有入站 ActivityPub Inbox 请求的 RSA-SHA256 HTTP 签名。",
+  "federation.disabled": "当前站点未开启联邦互通功能。",
+  "federation.domain_blocked": "远端实例域名已被本站点联邦策略拦截。",
+  "federation.handle_taken": "该联邦句柄已被其他账号占用。",
+  "federation.invalid_input": "联邦请求参数或负载无效。",
+  "federation.invalid_signature": "入站 ActivityPub HTTP 签名校验失败。",
+  "federation.not_found": "未找到请求的联邦账号或域名策略。",
+  "federation.payload_too_large": "入站 ActivityPub 请求体超出大小上限。",
+  "federation.rate_limited": "联邦请求过于频繁，请稍后再试。",
+  "federation.unavailable": "联邦服务暂时不可用。",
+  "federation.unsupported_activity": "不支持该 ActivityPub 活动类型。"
+}

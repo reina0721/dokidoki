@@ -1,0 +1,23 @@
+{
+  "favorites.asset_ownership_mismatch": "封面圖片不屬於目前帳號。",
+  "favorites.folder_full": "收藏夾已達到最大收藏項目上限。",
+  "favorites.forbidden": "無權操作此收藏夾。",
+  "favorites.invalid_id": "收藏夾編號必須為正整數。",
+  "favorites.invalid_input": "收藏夾參數不合法。",
+  "favorites.invalid_pagination": "分頁或排序參數不合法。",
+  "favorites.invalid_role": "協作者角色必須為 editor 或 viewer。",
+  "favorites.invalid_target": "不支援的收藏項目類型或無效識別碼。",
+  "favorites.invalid_transfer": "跨收藏夾批次移動或複製參數不合法。",
+  "favorites.invalid_uid": "使用者編號必須為正整數。",
+  "favorites.invalid_visibility": "可見性必須為 public 或 private。",
+  "favorites.item_not_found": "找不到該收藏項目。",
+  "favorites.not_found": "找不到該收藏夾。",
+  "favorites.origin_denied": "目前請求來源無權簽發封面上傳憑證。",
+  "favorites.privacy_restricted": "該使用者已設定收藏夾隱私保護。",
+  "favorites.rate_limited": "操作過於頻繁，請稍後再試。",
+  "favorites.self_operation": "無法對自己的收藏夾或帳號執行此操作。",
+  "favorites.service_unavailable": "收藏夾服務暫時無法使用。",
+  "favorites.target_not_found": "目標使用者不存在。",
+  "favorites.upload_unavailable": "封面上傳簽發服務暫時無法使用。",
+  "favorites.video_not_found": "找不到該影片。"
+}

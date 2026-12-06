@@ -1,0 +1,19 @@
+{
+  "badges.application_not_found": "공식 인증 신청을 찾을 수 없습니다.",
+  "badges.application_not_pending": "이미 검토가 완료된 공식 인증 신청입니다.",
+  "badges.invalid_application_id": "인증 신청 ID가 올바르지 않습니다.",
+  "badges.invalid_category": "인증 카테고리는 최대 64자까지 입력할 수 있습니다.",
+  "badges.invalid_evidence": "인증 증빙 설명 또는 첨부 파일 목록이 올바르지 않습니다.",
+  "badges.invalid_expires_at": "인증 만료 시각은 유효한 미래 시점이어야 합니다.",
+  "badges.invalid_pagination": "페이지네이션 매개변수가 올바르지 않습니다.",
+  "badges.invalid_review_note": "검토 메모는 최대 1000자까지 입력할 수 있습니다.",
+  "badges.invalid_status": "상태 필터는 pending, approved 또는 rejected여야 합니다.",
+  "badges.invalid_tier": "인증 등급은 creator_yellow, organization_blue 또는 domain_expert여야 합니다.",
+  "badges.invalid_title": "인증 칭호는 1~100자여야 합니다.",
+  "badges.invalid_uid": "사용자 UID는 양의 정수여야 합니다.",
+  "badges.pending_application_exists": "이미 검토 대기 중인 공식 인증 신청이 있습니다.",
+  "badges.rate_limited": "인증 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+  "badges.service_unavailable": "공식 인증 서비스를 일시적으로 사용할 수 없습니다.",
+  "badges.user_not_found": "대상 사용자를 찾을 수 없습니다.",
+  "badges.verification_not_found": "해당 사용자는 현재 유효한 공식 인증 배지를 보유하고 있지 않습니다."
+}

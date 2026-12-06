@@ -75,6 +75,72 @@ type captureCleanupSink struct{ hook content.CleanupHook }
 
 func (c *captureCleanupSink) AddCleanupHook(h content.CleanupHook) error { c.hook = h; return nil }
 
+type stubCoinsLedger struct{}
+
+func (stubCoinsLedger) Credit(_ context.Context, _ struct {
+	AccountID      string
+	Counterparty   string
+	Amount         int64
+	Reason         string
+	RefKind        string
+	RefID          string
+	IdempotencyKey string
+	Now            int64
+}) (struct {
+	EntryID      string
+	TxID         string
+	BalanceAfter int64
+	Idempotent   bool
+}, error) {
+	return struct {
+		EntryID      string
+		TxID         string
+		BalanceAfter int64
+		Idempotent   bool
+	}{}, nil
+}
+
+func (stubCoinsLedger) Debit(_ context.Context, _ struct {
+	AccountID      string
+	Counterparty   string
+	Amount         int64
+	Reason         string
+	RefKind        string
+	RefID          string
+	IdempotencyKey string
+	Now            int64
+}) (struct {
+	EntryID      string
+	TxID         string
+	BalanceAfter int64
+	Idempotent   bool
+}, error) {
+	return struct {
+		EntryID      string
+		TxID         string
+		BalanceAfter int64
+		Idempotent   bool
+	}{}, nil
+}
+
+func (stubCoinsLedger) GetBalance(_ context.Context, _ string) (struct {
+	AccountID     string
+	Balance       int64
+	TotalCredited int64
+	TotalDebited  int64
+	Version       int64
+	UpdatedAt     int64
+}, error) {
+	return struct {
+		AccountID     string
+		Balance       int64
+		TotalCredited int64
+		TotalDebited  int64
+		Version       int64
+		UpdatedAt     int64
+	}{}, nil
+}
+
 func TestPassiveContributionsAndStoreBinding(t *testing.T) {
 	setupSink := &captureSetupSink{}
 	if err := RegisterSetup(SetupInputs{Setups: setupSink}); err != nil {
@@ -87,6 +153,12 @@ func TestPassiveContributionsAndStoreBinding(t *testing.T) {
 	out, err := BindStore(StoreInputs{})
 	if err != nil || out.Store == nil {
 		t.Fatalf("BindStore failed: out=%+v err=%v", out, err)
+	}
+
+	// Verify optional growth.coins@1 can be wired into BindStore.
+	outWithCoins, err := BindStore(StoreInputs{Coins: stubCoinsLedger{}})
+	if err != nil || outWithCoins.Store == nil {
+		t.Fatalf("BindStore with optional Coins failed: out=%+v err=%v", outWithCoins, err)
 	}
 
 	st := &stubStore{exported: []byte(`{"reactions":[]}`)}

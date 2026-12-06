@@ -1,0 +1,17 @@
+{
+  "relationships.invalid_uid": "ユーザーIDは正の整数である必要があります。",
+  "relationships.invalid_pagination": "ページネーションパラメータが無効です。",
+  "relationships.invalid_query": "フォロー関係のクエリパラメータが無効です。",
+  "relationships.invalid_relation_type": "フォロー種別は normal、special、または whisper を指定してください。",
+  "relationships.cannot_follow_self": "自分自身をフォローすることはできません。",
+  "relationships.target_not_found": "対象のユーザーが見つかりません。",
+  "relationships.not_following": "このユーザーをフォローしていません。",
+  "relationships.privacy_restricted": "このユーザーのフォロー・フォロワー一覧は非公開に設定されています。",
+  "relationships.blocked": "ブロック関係があるためフォローできません。",
+  "relationships.following_limit_exceeded": "フォロー人数の上限に達しています。",
+  "relationships.special_following_limit_exceeded": "特別フォロー人数の上限に達しています。",
+  "relationships.whisper_following_limit_exceeded": "こっそりフォロー人数の上限に達しています。",
+  "relationships.invalid_alias": "メモ名は制御文字を除き1〜30文字で入力してください。",
+  "relationships.rate_limited": "操作が頻繁すぎます。しばらくしてからもう一度お試しください。",
+  "relationships.service_unavailable": "フォロー関係サービスは現在利用できません。"
+}

@@ -1,0 +1,251 @@
+paths:
+  /api/v1/search:
+    get:
+      operationId: federatedSearch
+      tags: [community, search]
+      summary: Cross-genre federated search with structured query operators, direct ID/DK1 jump, multi-dimensional filters, sorting, and automatic local fallback
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 300 }
+        - name: type
+          in: query
+          schema: { type: string, default: all }
+        - name: publishedFrom
+          in: query
+          schema: { type: string }
+        - name: publishedTo
+          in: query
+          schema: { type: string }
+        - name: durationBucket
+          in: query
+          schema: { type: string, enum: [under_10m, 10m_30m, 30m_60m, over_60m] }
+        - name: minDuration
+          in: query
+          schema: { type: number, minimum: 0 }
+        - name: maxDuration
+          in: query
+          schema: { type: number, minimum: 0 }
+        - name: partition
+          in: query
+          schema: { type: string }
+        - name: subPartition
+          in: query
+          schema: { type: string }
+        - name: hasSubtitles
+          in: query
+          schema: { type: boolean }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [relevance, views, latest, danmaku, favorites], default: relevance }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated cross-genre search hits with parsed operators and optional directMatch
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/search/suggest:
+    get:
+      operationId: searchSuggest
+      tags: [community, search]
+      summary: CJK, T2S variant, and pinyin prefix autocomplete suggestions with Levenshtein didYouMean spell correction
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 300 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 10 }
+      responses:
+        "200":
+          description: Ranked autocomplete suggestions and optional spell-check correction
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/search/hot:
+    get:
+      operationId: getHotSearchBoard
+      tags: [community, search]
+      summary: Fetch cached real-time anti-spam hot search board with pinned promotion and blocked exclusion
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Ranked real-time hot search terms
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/search/semantic:
+    post:
+      operationId: semanticVectorSearch
+      tags: [community, search]
+      summary: Hybrid lexical and dense semantic embedding vector search fused with Reciprocal Rank Fusion
+      responses:
+        "200":
+          description: Ranked semantic and lexical fused hits with snippets
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/search/by-image:
+    post:
+      operationId: reverseImageSearch
+      tags: [community, search]
+      summary: Perceptual-hash (pHash/dHash) and optional feature-vector reverse image search via JSON or multipart upload
+      responses:
+        "200":
+          description: Ranked visually similar indexed works with Hamming distances
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/search-history:
+    get:
+      operationId: listMySearchHistory
+      tags: [community, search]
+      summary: List current user's cloud-synced recent search history respecting noRecentSearch preference
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+      responses:
+        "200":
+          description: Deduplicated recent search history list
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: recordMySearchHistory
+      tags: [community, search]
+      summary: Record or refresh one search query in current user's cloud search history respecting noRecentSearch
+      responses:
+        "200":
+          description: Opted out of recent search history recording
+        "201":
+          description: Search history entry recorded or refreshed
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: clearMySearchHistory
+      tags: [community, search]
+      summary: Clear all cloud recent search history entries for current user
+      responses:
+        "204":
+          description: Search history cleared
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/search-history/{termId}:
+    delete:
+      operationId: deleteMySearchHistoryItem
+      tags: [community, search]
+      summary: Delete one cloud recent search history entry by termId
+      parameters:
+        - name: termId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Search history entry deleted
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/search/schema/sync:
+    post:
+      operationId: adminSyncSearchSchema
+      tags: [community, search, admin]
+      summary: Synchronize external search index schema and active synonym rules (admin.search.manage)
+      responses:
+        "200":
+          description: External search index schema synchronized
+        "403":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/search/synonyms:
+    get:
+      operationId: adminListSearchSynonyms
+      tags: [community, search, admin]
+      summary: List configured search synonym groups (admin.search.manage)
+      responses:
+        "200":
+          description: Configured search synonym groups
+        "403":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: adminUpdateSearchSynonyms
+      tags: [community, search, admin]
+      summary: Replace configured search synonym groups (admin.search.manage)
+      responses:
+        "200":
+          description: Search synonym groups updated
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/search/hot-terms:
+    put:
+      operationId: adminUpdateHotSearchTerms
+      tags: [community, search, admin]
+      summary: Pin, block, boost, or remove curated hot search board terms (admin.search.manage)
+      responses:
+        "200":
+          description: Curated hot search board updated
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/search/documents/upsert:
+    post:
+      operationId: adminUpsertSearchDocument
+      tags: [community, search, admin]
+      summary: Upsert and enrich a cross-genre search document synchronously or via async job queue (admin.search.manage)
+      responses:
+        "200":
+          description: Search document indexed or queued
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/search/documents/{kind}/{id}:
+    delete:
+      operationId: adminDeleteSearchDocument
+      tags: [community, search, admin]
+      summary: Delete an indexed cross-genre search document by kind and id (admin.search.manage)
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema: { type: string, enum: [video, moment, article, qa, post, user, favorite, live, entry, topic, subtitle] }
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Search document deleted
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"

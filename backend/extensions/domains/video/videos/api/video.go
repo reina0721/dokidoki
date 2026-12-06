@@ -108,6 +108,31 @@ type Cards interface {
 	BatchByRefs(ctx context.Context, refs []string) (map[string]VideoCard, error)
 }
 
+// StudioPartSource is the unnamed struct alias exposed via videos.studio@1
+// so community/studio performs lossless stream replacement without importing videos/api.
+type StudioPartSource = struct {
+	PartID   int
+	Title    string
+	Link     string
+	Duration float64
+}
+
+// StudioBatchPatch is the unnamed struct alias exposed via videos.studio@1
+// so community/studio performs atomic batch manuscript updates without importing videos/api.
+type StudioBatchPatch = struct {
+	AddTags      []int64
+	RemoveTags   []int64
+	Partition    *string
+	SubPartition *string
+	Visibility   *string
+}
+
+// StudioPort is the narrow write port exposed via videos.studio@1.0.0.
+type StudioPort interface {
+	ReplaceStreamSource(ctx context.Context, videoUUID string, parts []StudioPartSource, now int64) (videoID int64, err error)
+	BatchUpdate(ctx context.Context, authorAccountID string, videoUUIDs []string, patch StudioBatchPatch, now int64) (updatedCount int, err error)
+}
+
 type Chapter struct {
 	Title        string
 	StartSeconds float64
@@ -174,6 +199,8 @@ type Video struct {
 	Description                   string
 	Cover                         string
 	Category                      string
+	Partition                     string
+	SubPartition                  string
 	Copyright                     string
 	OriginalAuthor                string
 	OriginalLink                  string
@@ -206,6 +233,8 @@ type CreateDraftInput struct {
 	Description        string
 	Cover              string
 	Category           string
+	Partition          string
+	SubPartition       string
 	Copyright          string
 	OriginalAuthor     string
 	OriginalLink       string
@@ -231,6 +260,8 @@ type UpdateVideoInput struct {
 	Description       *string
 	Cover             *string
 	Category          *string
+	Partition         *string
+	SubPartition      *string
 	Copyright         *string
 	OriginalAuthor    *string
 	OriginalLink      *string
@@ -260,6 +291,9 @@ type ListQuery struct {
 	CandidateIDs   []int64
 	BlockedAuthors []string
 	BlockedTags    []int64
+	Partition      string
+	SubPartition   string
+	Category       string
 	Format         string
 	YouthOnly      bool
 	MinUploadedAt  int64
@@ -353,6 +387,9 @@ type Store interface {
 	CountWorksForSpace(ctx context.Context, q content.SpaceQuery, isFollower bool, now int64) (int64, error)
 	ResolveWorksForSpace(ctx context.Context, viewerAccountID string, ids []string, isFollowing func(context.Context, string) (bool, error), now int64) (map[string]content.WorkSummary, error)
 	BatchResolveEmbeds(ctx context.Context, viewerAccountID string, ids []string, isFollowing func(context.Context, string) (bool, error), now int64) (map[string]content.EmbedCard, error)
+	ListFeedVideos(ctx context.Context, q content.FeedQuery, now int64) ([]content.FeedItem, bool, error)
+	SearchLocalVideos(ctx context.Context, q content.SearchFallbackQuery, now int64) ([]content.SearchItem, error)
+	PublishFromStudio(ctx context.Context, authorAccountID, targetID string, payload []byte, now int64) (string, error)
 	ExportAccountVideos(ctx context.Context, accountID string) ([]byte, error)
 	CleanupAccountVideos(ctx context.Context, accountID string, now int64) error
 }

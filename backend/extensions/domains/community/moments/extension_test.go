@@ -97,6 +97,16 @@ type captureSetupSink struct{ prep dbconn.Preparation }
 
 func (c *captureSetupSink) AddSetup(p dbconn.Preparation) error { c.prep = p; return nil }
 
+type captureFeedSink struct{ src content.FeedSource }
+
+func (c *captureFeedSink) AddFeedSource(s content.FeedSource) error { c.src = s; return nil }
+
+type stubAuthorFeed struct{ rows []api.MomentFeedItem }
+
+func (s stubAuthorFeed) CursorByAuthors(context.Context, string, []string, int64, string, int) ([]api.MomentFeedItem, bool, error) {
+	return s.rows, false, nil
+}
+
 func TestHooksAndPassiveContributions(t *testing.T) {
 	st := &stubStore{
 		byID: map[string]api.Moment{
@@ -188,6 +198,24 @@ func TestHooksAndPassiveContributions(t *testing.T) {
 	assetSink := &captureAssetSink{}
 	if err := RegisterAssetUses(AssetUseInputs{Out: assetSink}); err != nil || assetSink.src.ID != "moments" {
 		t.Fatalf("unexpected asset uses registration: %+v err=%v", assetSink.src, err)
+	}
+
+	// 6. feed.sources@1 ("moment") adapts moments.author-feed@1 cleanly
+	feedSink := &captureFeedSink{}
+	if err := RegisterFeedSource(FeedSourceInputs{
+		AuthorFeed: stubAuthorFeed{rows: []api.MomentFeedItem{{
+			MomentID: "m-feed-1", AuthorAccountID: "author-1", AuthorUID: 100, Kind: "note", Title: "Note", Body: "Hello", CreatedAt: 5000,
+		}}},
+		Sources: feedSink,
+	}); err != nil {
+		t.Fatalf("RegisterFeedSource: %v", err)
+	}
+	if feedSink.src.Kind != "moment" {
+		t.Fatalf("expected feed source kind=moment, got %q", feedSink.src.Kind)
+	}
+	feedItems, hasMore, err := feedSink.src.ListFeed(t.Context(), content.FeedQuery{AuthorAccountIDs: []string{"author-1"}, Limit: 10})
+	if err != nil || hasMore || len(feedItems) != 1 || feedItems[0].ID != "m-feed-1" || feedItems[0].Kind != "moment" {
+		t.Fatalf("unexpected moments feed items: %+v hasMore=%v err=%v", feedItems, hasMore, err)
 	}
 }
 

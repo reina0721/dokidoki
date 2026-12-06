@@ -1,0 +1,10 @@
+{
+  "tags.invalid_input": "タグのパラメータが無効です。",
+  "tags.invalid_locale": "タグのロケールは有効な BCP-47 言語タグで指定してください。",
+  "tags.invalid_id": "タグIDは正の整数で指定してください。",
+  "tags.invalid_pagination": "ページネーションパラメータが無効です。",
+  "tags.duplicate_name": "同じ主名称のタグが既に存在します。",
+  "tags.not_found": "タグが見つかりません。",
+  "tags.rate_limited": "タグ操作のリクエストが多すぎます。しばらくしてから再試行してください。",
+  "tags.service_unavailable": "タグサービスは一時的に利用できません。"
+}

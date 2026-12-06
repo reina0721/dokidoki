@@ -1,0 +1,28 @@
+{
+  "format": 2,
+  "id": "platform.contentfilter",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "platform.contentfilter.engine",
+      "register": "BindEngine",
+      "provides": [
+        {
+          "from": "result.Checker",
+          "name": "contentfilter.checker",
+          "version": "1.0.0"
+        },
+        {
+          "from": "result.Reloader",
+          "name": "contentfilter.reloader",
+          "version": "1.0.0"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "danmaku.blocked": "無法在此影片發送彈幕。",
+  "danmaku.content_rejected": "彈幕內容未通過敏感詞或安全策略檢測。",
+  "danmaku.forbidden": "無權執行此彈幕操作。",
+  "danmaku.invalid_batch": "批次彈幕操作需要合法的操作類型及 1 至 100 條彈幕識別碼。",
+  "danmaku.invalid_date": "歷史快照日期格式不合法，應為 YYYY-MM-DD。",
+  "danmaku.invalid_input": "彈幕參數不合法。",
+  "danmaku.invalid_mask": "彈幕防擋遮罩資料不合法或包含不安全的 SVG 內容。",
+  "danmaku.invalid_pagination": "分頁參數不合法。",
+  "danmaku.invalid_part": "影片分 P 識別碼不合法。",
+  "danmaku.invalid_range": "彈幕時間區間或數量限制不合法。",
+  "danmaku.invalid_ref": "影片識別碼不合法。",
+  "danmaku.invalid_script": "進階定位腳本彈幕參數不合法。",
+  "danmaku.jobs_unavailable": "背景遮罩產生佇列暫不可用。",
+  "danmaku.mask_job_exists": "該影片分 P 的遮罩產生任務已在佇列中。",
+  "danmaku.not_found": "找不到該彈幕。",
+  "danmaku.pool_forbidden": "無權向該彈幕池發送彈幕。",
+  "danmaku.quota_exceeded": "已達到該彈幕池的數量配額上限。",
+  "danmaku.rate_limited": "彈幕操作過於頻繁，請稍後再試。",
+  "danmaku.service_unavailable": "彈幕服務暫不可用。",
+  "danmaku.video_not_found": "找不到該影片。"
+}

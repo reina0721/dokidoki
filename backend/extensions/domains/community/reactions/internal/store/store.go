@@ -83,6 +83,43 @@ type DefaultVideoFavoriter interface {
 	AddVideoToDefault(ctx context.Context, ownerAccountID string, ownerUID int64, videoRef string, now int64) (favoriteID int64, added bool, err error)
 }
 
+// CoinTransferInput structurally matches growth.coins@1.0.0 without cross-leaf imports.
+type CoinTransferInput = struct {
+	AccountID      string
+	Counterparty   string
+	Amount         int64
+	Reason         string
+	RefKind        string
+	RefID          string
+	IdempotencyKey string
+	Now            int64
+}
+
+// CoinTransferResult structurally matches growth.coins@1.0.0 without cross-leaf imports.
+type CoinTransferResult = struct {
+	EntryID      string
+	TxID         string
+	BalanceAfter int64
+	Idempotent   bool
+}
+
+// CoinBalance structurally matches growth.coins@1.0.0 without cross-leaf imports.
+type CoinBalance = struct {
+	AccountID     string
+	Balance       int64
+	TotalCredited int64
+	TotalDebited  int64
+	Version       int64
+	UpdatedAt     int64
+}
+
+// CoinLedger structurally matches growth.coins@1.0.0.
+type CoinLedger interface {
+	Credit(ctx context.Context, in CoinTransferInput) (CoinTransferResult, error)
+	Debit(ctx context.Context, in CoinTransferInput) (CoinTransferResult, error)
+	GetBalance(ctx context.Context, accountID string) (CoinBalance, error)
+}
+
 // Dependencies collects all optional sibling and platform capabilities for ReactionStore.
 type Dependencies struct {
 	Videos    VideoResolver
@@ -92,6 +129,7 @@ type Dependencies struct {
 	Following FollowingReader
 	Blocking  BlockRelations
 	Favorites DefaultVideoFavoriter
+	Coins     CoinLedger
 	HotCache  hotcache.Factory
 	Clock     clock.Source
 }
@@ -107,6 +145,7 @@ type ReactionStore struct {
 	Following    FollowingReader
 	Blocking     BlockRelations
 	Favorites    DefaultVideoFavoriter
+	Coins        CoinLedger
 	Clock        clock.Source
 	summaryCache hotcache.Namespace
 }
@@ -135,6 +174,7 @@ func New(conn dbconn.Connection, tx transaction.Transactor, deps Dependencies) (
 		Following:    deps.Following,
 		Blocking:     deps.Blocking,
 		Favorites:    deps.Favorites,
+		Coins:        deps.Coins,
 		Clock:        deps.Clock,
 		summaryCache: ns,
 	}, nil

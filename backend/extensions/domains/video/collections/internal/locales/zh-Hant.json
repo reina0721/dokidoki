@@ -1,0 +1,12 @@
+{
+  "collections.invalid_id": "影片合輯識別碼不合法。",
+  "collections.invalid_input": "影片合輯參數不合法。",
+  "collections.invalid_pagination": "分頁參數不合法。",
+  "collections.not_found": "找不到該影片合輯。",
+  "collections.forbidden": "您沒有權限存取或修改此影片合輯。",
+  "collections.video_not_found": "部分引用的影片不存在或無法存取。",
+  "collections.upload_unavailable": "合輯封面上傳服務暫時無法使用。",
+  "collections.origin_denied": "目前請求來源不被允許申請上傳簽章。",
+  "collections.rate_limited": "合輯操作過於頻繁，請稍後再試。",
+  "collections.service_unavailable": "影片合輯服務暫時無法使用。"
+}

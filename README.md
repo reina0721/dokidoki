@@ -1,22 +1,103 @@
+<div align="center">
+
 # DokiDoki
 
-面向现代视频与互动社区的全栈工程仓库。仓库按独立子工程划分职责边界，配套客户端与管理控制台基于统一现代 `/api/v1` 与去中心化多语言契约构建。
+支持自适应流媒体、弹幕互动、图文圈子与实时房间的视频社区系统。
 
-## 子工程目录
+`Go 1.27` · `Linux` · `Zero-CGO` · `OpenAPI 3.1` · `zh-Hans / zh-Hant / en / ja / ko`
 
-| 子工程 | 目录 | 状态与职责说明 |
-|---|---|---|
-| **后端服务与任务矩阵** | [`backend/`](backend/README.md) | 基于三 Go 模块微内核（`kernel` / `contracts` / `backend`）、四象限自治扩展与五个可交付进程构建的后端服务。 |
-| **持续集成门禁** | [`.github/workflows/`](.github/workflows/backend.yml) | 执行三模块验证、竞态检测、文档完整性与落位守卫（`doccheck`）及双架构供应链审计。 |
+[功能](#功能) · [架构](#架构) · [快速开始](#快速开始) · [仓库结构](#仓库结构) · [文档](#文档)
 
-> `web/`（新一代社区前端）与 `console/`（新一代管理控制台）将在顶层并列演进，直接消费后端各业务扩展自持的 OpenAPI 3.1 契约。
+</div>
 
-## 后端快速入口
+---
 
-- **5 分钟启动与常用命令**：[`backend/README.md`](backend/README.md)
-- **后端文档中心（总索引与治理规范）**：[`backend/docs/README.md`](backend/docs/README.md)
-  - **实操指南**：[研发与分层测试](backend/docs/guides/development-and-testing.md) · [五进程运维与发布审计](backend/docs/guides/operations-and-release.md)
-  - **契约说明**：[现代 HTTP 与认证权限](backend/docs/specs/http-and-auth.md) · [去中心化 i18n 与表达](backend/docs/specs/i18n-and-expression.md) · [20 业务域目录](backend/docs/specs/domain-catalog.md) · [运行配置字典](backend/docs/specs/configuration.md)
-  - **系统架构**：[模块与四象限全景](backend/docs/architecture/overview.md) · [微内核与生命周期](backend/docs/architecture/kernel-and-lifecycle.md) · [单叶自治与绑定协议](backend/docs/architecture/extension-autonomy.md) · [数据与外部集成边界](backend/docs/architecture/data-and-integrations.md)
-  - **演进计划**：[现代 API 收官看板](backend/docs/plans/active-modernization.md) · [高可玩性编号与社区玩法蓝图](backend/docs/plans/playful-ids-and-community.md)
-  - **架构变更**：[六阶段架构演进史与 ADR](backend/docs/changelog/architecture-evolution.md) · [历史包袱清退对照台账](backend/docs/changelog/legacy-retirement-ledger.md)
+## 功能
+
+| 领域 | 能力范围 |
+|---|---|
+| **视频与弹幕** | CMAF 多码率自适应转码、雪碧图与多档封面、SVG 蒙版防挡弹幕、分支剧情互动视频、多轨与语音转写字幕、视频合集与播放历史合并同步 |
+| **动态、专栏与圈子** | 图文动态、Markdown 专栏文章、兴趣圈子（Circles）、话题聚合、推拉混合关注流、热度榜单与跨体裁全文/向量检索 |
+| **实时房间与通知** | 独立 WebSocket / SSE 实时房间网关、分片在线状态与弹幕广播、站内分类通知箱、邮件摘要与 WebPush / APNs / FCM 推送 |
+| **账号、靓号与激励** | 邮箱/UID/用户名登录、魔法链接与 TOTP 双因素认证、靓号金库原子换号、数字装扮与认证徽章、社区触发器规则工坊、经验等级与复式硬币账本 |
+| **内容治理与风控** | 风纪陪审团众包裁决、分级敏感词热更新、自适应人机验证、双键与滑动窗口限流、阶梯禁言封禁、异常行为识别与计数回滚 |
+| **多语言与开放接口** | 简/繁/英/日/韩五语种词条与按需翻译、控制台动态配置与特性开关、个人访问令牌（PAT）、出站 Webhook、Bot、RSS 与 ActivityPub / AT 协议桥接 |
+
+---
+
+## 架构
+
+```mermaid
+flowchart TB
+    subgraph Clients["接入端"]
+        Web["web · 社区前端"]
+        Console["console · 管理控制台"]
+        Open["开放接口 · PAT / Webhook / RSS / 联邦"]
+    end
+
+    subgraph Online["在线服务进程"]
+        Server["server<br/>统一 /api/v1 接口与鉴权管线"]
+        Gateway["realtime-gateway<br/>WebSocket / SSE 长连接房间网关"]
+    end
+
+    subgraph Workers["异步与运维进程"]
+        Media["media-worker<br/>音视频转码 · 雪碧图 · 语音字幕"]
+        Async["async-worker<br/>榜单计算 · 反刷清洗 · 留存与资产回收"]
+        Ops["system-updater / data-maintenance / *-ops<br/>代际回退守护 · 索引与投递巡检"]
+    end
+
+    subgraph Core["微内核与自治扩展底座"]
+        Kernel["kernel（纯标准库拓扑与生命周期） + contracts（共享窄契约）"]
+        Leaves["四象限 97 个独立扩展模块（system · platform · domains · integrations）"]
+    end
+
+    Clients --> Server
+    Clients --> Gateway
+    Server --> Core
+    Gateway --> Core
+    Media --> Core
+    Async --> Core
+    Ops --> Core
+    Leaves --> Kernel
+```
+
+- **模块物理隔离**：各业务扩展独立持有路由、词条、数据仓储与 `openapi.yaml` 片段，互不直接导入；移除任意业务目录并重新生成选集后，其余系统可直接编译运行。
+- **在线与重算力分离**：媒体转码、搜索索引对账与离线聚合计算均拆分为独立进程，不占用在线 API 请求延迟与内存预算。
+- **单机起步与多副本扩展**：默认单机内存态直接运行，无需额外部署缓存或消息中间件；多实例部署时可按配置接入 Redis 与 NATS 同步缓存失效、限流与实时广播。
+- **纯静态构建与自愈发布**：全量 9 个服务与运维进程均以 `CGO_ENABLED=0` 静态编译，支持 Ed25519 签名更新源与就绪探针失败自动回退。
+
+---
+
+## 快速开始
+
+环境要求：Linux（或 macOS / WSL2）、Go 1.27.4+、Docker（用于启动本地 MongoDB 8.0 副本集）。
+
+```sh
+cd backend
+cp .env.example .env
+make dev-db-up
+make run
+```
+
+服务启动后默认监听 `https://127.0.0.1:30000`（开发环境自动签发本机临时 TLS 证书）。也可直接使用支持 Dev Container 的编辑器打开仓库根目录（[`.devcontainer/`](.devcontainer/devcontainer.json)），自动配齐工具链与测试副本集。
+
+---
+
+## 仓库结构
+
+| 路径 | 说明 |
+|---|---|
+| [`backend/`](backend/README.md) | Go 微内核、共享契约、四象限扩展模块、9 个可交付进程与统一构建工具 |
+| `web/` | 社区主站前端（规划中，对接后端生成的 OpenAPI 3.1 契约，待建清单见 [`web-features-unimplemented.md`](backend/docs/plans/web-features-unimplemented.md)） |
+| `console/` | 运营与治理控制台（规划中，待建清单见 [`console-features-unimplemented.md`](backend/docs/plans/console-features-unimplemented.md)） |
+| [`.devcontainer/`](.devcontainer/devcontainer.json) | 容器化 Linux 开发环境配置 |
+| [`.github/workflows/`](.github/workflows/backend.yml) | 持续集成验证、竞态检测、文档检查与多架构供应链审计 |
+
+---
+
+## 文档
+
+- **日常开发与运维**：[开发与测试](backend/docs/guides/development-and-testing.md) · [运行维护与发布](backend/docs/guides/operations-and-release.md)
+- **接口、多语言与配置**：[HTTP 协议与认证权限](backend/docs/specs/http-and-auth.md) · [多语言与表达](backend/docs/specs/i18n-and-expression.md) · [业务域目录](backend/docs/specs/domain-catalog.md) · [运行配置字典](backend/docs/specs/configuration.md)
+- **底层架构**：[模块与发行架构](backend/docs/architecture/overview.md) · [微内核与生命周期](backend/docs/architecture/kernel-and-lifecycle.md) · [单叶自治与绑定协议](backend/docs/architecture/extension-autonomy.md) · [数据存储与外部集成](backend/docs/architecture/data-and-integrations.md)
+- **功能进度与演进记录**：[后端已实现清单](backend/docs/plans/backend-features-implemented.md) · [后端待建清单](backend/docs/plans/backend-features-unimplemented.md) · [架构演进与决策记录](backend/docs/changelog/architecture-evolution.md) · [文档总索引](backend/docs/README.md)

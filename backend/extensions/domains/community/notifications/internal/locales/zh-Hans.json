@@ -1,0 +1,20 @@
+{
+  "notifications.cfg_async_buffer_size": "非关键社交通知有界内存缓冲区的容量上限。",
+  "notifications.cfg_digest_max_items": "单封离线邮件摘要中最多包含的未读通知条数。",
+  "notifications.cfg_fanout_chunk_size": "异步订阅扇出任务每批处理的订阅者数量。",
+  "notifications.cfg_fold_recent_actors": "折叠后的互动通知最多保留的最近互动用户数量。",
+  "notifications.cfg_fold_window_seconds": "点赞、投币、收藏和转发通知的滚动折叠时间窗口（秒）。",
+  "notifications.fanout": "异步订阅扇出通知分发任务。",
+  "notifications.invalid_category": "不支持的通知分类，请使用 reply、mention、interaction、follow、subscription 或 system。",
+  "notifications.invalid_cursor": "分页游标格式无效或已过期。",
+  "notifications.invalid_input": "请求包含无效或超出范围的字段。",
+  "notifications.invalid_pagination": "分页参数无效。",
+  "notifications.invalid_platform": "不支持的移动端推送平台，请使用 ios 或 android。",
+  "notifications.invalid_subscription": "推送订阅地址或加密密钥无效。",
+  "notifications.invalid_timezone": "时区必须是有效的 IANA 时区标识符。",
+  "notifications.not_found": "通知不存在。",
+  "notifications.rate_limited": "请求过于频繁，请稍后再试。",
+  "notifications.service_unavailable": "通知服务暂时不可用。",
+  "notifications.subscription_not_found": "未找到对应的推送订阅或设备令牌。",
+  "notifications.system_inapp_required": "关键系统通知的站内送达不可关闭。"
+}

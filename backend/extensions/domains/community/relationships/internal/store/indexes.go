@@ -17,9 +17,20 @@ func EnsureIndex(indexes Indexes) func(context.Context, *mongo.Database) error {
 		if err := indexes.EnsureIndexes(ctx, col, true, []string{"followerUuid", "followingUuid"}); err != nil {
 			return err
 		}
-		return indexes.EnsureIndexes(ctx, col, false,
+		if err := indexes.EnsureIndexes(ctx, col, false,
 			[]string{"followerUuid", "followingCreateTime", "_id"},
 			[]string{"followingUuid", "followingCreateTime", "_id"},
+			[]string{"followingUuid", "relationType", "followerUuid"},
+			[]string{"followerUuid", "relationType", "followingCreateTime", "_id"},
+		); err != nil {
+			return err
+		}
+		aliases := db.Collection("relationship-aliases")
+		if err := indexes.EnsureIndexes(ctx, aliases, true, []string{"ownerAccountId", "targetAccountId"}); err != nil {
+			return err
+		}
+		return indexes.EnsureIndexes(ctx, aliases, false,
+			[]string{"ownerAccountId", "updatedAt", "_id"},
 		)
 	}
 }

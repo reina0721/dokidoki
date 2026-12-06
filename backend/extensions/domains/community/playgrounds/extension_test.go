@@ -1,0 +1,164 @@
+package playgrounds_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/reina0721/dokidoki/backend/contracts/expression"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/playgrounds"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"go.yaml.in/yaml/v3"
+)
+
+type captureSetups struct{ items []dbconn.Preparation }
+
+func (c *captureSetups) AddSetup(p dbconn.Preparation) error { c.items = append(c.items, p); return nil }
+
+type captureSchemas struct{ items []runtimecfg.SchemaSpec }
+
+func (c *captureSchemas) AddSchema(s runtimecfg.SchemaSpec) error {
+	c.items = append(c.items, s)
+	return nil
+}
+
+type captureRoutes struct{ ids []string }
+
+func (c *captureRoutes) AddRoute(r transport.Route) error { c.ids = append(c.ids, r.ID); return nil }
+
+type captureExports struct{ items []content.ExportSource }
+
+func (c *captureExports) AddExportSource(s content.ExportSource) error {
+	c.items = append(c.items, s)
+	return nil
+}
+
+type captureCleanup struct{ items []content.CleanupHook }
+
+func (c *captureCleanup) AddCleanupHook(h content.CleanupHook) error {
+	c.items = append(c.items, h)
+	return nil
+}
+
+type noopGuard struct{}
+
+func (noopGuard) Optional(func(http.ResponseWriter, *http.Request, *access.Principal)) http.HandlerFunc {
+	return func(http.ResponseWriter, *http.Request) {}
+}
+func (noopGuard) RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(http.ResponseWriter, *http.Request) {}
+}
+func (noopGuard) RequireActiveSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(http.ResponseWriter, *http.Request) {}
+}
+func (noopGuard) RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(http.ResponseWriter, *http.Request) {}
+}
+
+func TestPlaygroundsExtensionRegistrationAndManifestParity(t *testing.T) {
+	setups := &captureSetups{}
+	if err := playgrounds.RegisterSetup(playgrounds.SetupInputs{Setups: setups}); err != nil || len(setups.items) != 1 || setups.items[0].ID != "playgrounds" {
+		t.Fatalf("RegisterSetup: %+v err=%v", setups.items, err)
+	}
+
+	schemas := &captureSchemas{}
+	if err := playgrounds.RegisterSchema(playgrounds.SchemaInputs{Schemas: schemas}); err != nil || len(schemas.items) != 1 || schemas.items[0].Namespace != "playgrounds" {
+		t.Fatalf("RegisterSchema: %+v err=%v", schemas.items, err)
+	}
+
+	stOut, err := playgrounds.BindStore(playgrounds.StoreInputs{})
+	if err != nil || stOut.Store == nil {
+		t.Fatalf("BindStore: %+v err=%v", stOut, err)
+	}
+
+	routes := &captureRoutes{}
+	if err := playgrounds.RegisterHTTP(playgrounds.RouteInputs{
+		Routes: routes,
+		Store:  stOut.Store,
+		Guard:  noopGuard{},
+	}); err != nil {
+		t.Fatalf("RegisterHTTP: %v", err)
+	}
+
+	exports := &captureExports{}
+	if err := playgrounds.RegisterExport(playgrounds.ExportInputs{Store: stOut.Store, Sources: exports}); err != nil || len(exports.items) != 1 || exports.items[0].ID != "playgrounds" {
+		t.Fatalf("RegisterExport: %+v err=%v", exports.items, err)
+	}
+
+	cleanups := &captureCleanup{}
+	if err := playgrounds.RegisterCleanup(playgrounds.CleanupInputs{Store: stOut.Store, Hooks: cleanups}); err != nil || len(cleanups.items) != 1 || cleanups.items[0].ID != "playgrounds" {
+		t.Fatalf("RegisterCleanup: %+v err=%v", cleanups.items, err)
+	}
+
+	rawManifest, err := os.ReadFile("extension.json")
+	if err != nil {
+		t.Fatalf("read extension.json: %v", err)
+	}
+	var manifest struct {
+		Units []struct {
+			Contributes []struct {
+				Slot string   `json:"slot"`
+				IDs  []string `json:"ids"`
+			} `json:"contributes"`
+		} `json:"units"`
+	}
+	if err := json.Unmarshal(rawManifest, &manifest); err != nil {
+		t.Fatalf("parse extension.json: %v", err)
+	}
+	var declaredRoutes []string
+	for _, u := range manifest.Units {
+		for _, c := range u.Contributes {
+			if c.Slot == "transport.http.routes" {
+				declaredRoutes = append(declaredRoutes, c.IDs...)
+			}
+		}
+	}
+	slices.Sort(routes.ids)
+	slices.Sort(declaredRoutes)
+	if !slices.Equal(routes.ids, declaredRoutes) {
+		t.Fatalf("route mismatch between RegisterHTTP (%v) and extension.json (%v)", routes.ids, declaredRoutes)
+	}
+
+	rawOpenAPI, err := os.ReadFile("openapi.yaml")
+	if err != nil {
+		t.Fatalf("read openapi.yaml: %v", err)
+	}
+	var doc struct {
+		Paths map[string]map[string]any `yaml:"paths"`
+	}
+	if err := yaml.Unmarshal(rawOpenAPI, &doc); err != nil {
+		t.Fatalf("parse openapi.yaml: %v", err)
+	}
+	var openAPIRoutes []string
+	for p, methods := range doc.Paths {
+		for m := range methods {
+			openAPIRoutes = append(openAPIRoutes, strings.ToUpper(m)+" "+p)
+		}
+	}
+	slices.Sort(openAPIRoutes)
+	if !slices.Equal(declaredRoutes, openAPIRoutes) {
+		t.Fatalf("route mismatch between extension.json (%v) and openapi.yaml (%v)", declaredRoutes, openAPIRoutes)
+	}
+
+	localeDir := filepath.Join("internal", "locales")
+	for _, file := range []string{"en.json", "zh-Hans.json", "zh-Hant.json", "ja.json", "ko.json"} {
+		if _, err := os.Stat(filepath.Join(localeDir, file)); err != nil {
+			t.Fatalf("missing locale file %s: %v", file, err)
+		}
+	}
+	keys, err := expression.ValidateCatalog("playgrounds", os.DirFS(localeDir))
+	if err != nil {
+		t.Fatalf("ValidateCatalog(playgrounds): %v", err)
+	}
+	if len(keys) == 0 {
+		t.Fatal("expected non-empty playgrounds locale catalog")
+	}
+}

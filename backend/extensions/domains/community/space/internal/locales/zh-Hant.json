@@ -1,0 +1,13 @@
+{
+  "space.invalid_cursor": "分頁游標無效。",
+  "space.invalid_pagination": "分頁參數無效。",
+  "space.invalid_query": "搜尋關鍵字長度不能超過 100 個字元。",
+  "space.invalid_sort": "排序方式僅支援 latest 或 popular。",
+  "space.invalid_tab": "分頁篩選僅支援 all、video、moment 或 article。",
+  "space.invalid_uid": "使用者 UID 必須為正整數。",
+  "space.rate_limited": "請求過於頻繁，請稍後再試。",
+  "space.service_unavailable": "使用者空間服務暫時無法使用。",
+  "space.user_blocked": "由於封鎖設定，暫時無法檢視該使用者的作品。",
+  "space.user_not_found": "找不到目標使用者。",
+  "space.youth_restricted": "目前受青少年模式策略限制，暫時無法存取。"
+}

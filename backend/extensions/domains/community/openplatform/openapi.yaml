@@ -1,0 +1,358 @@
+paths:
+  /api/v1/me/webhooks:
+    get:
+      operationId: listMyWebhooks
+      tags: [community, openplatform]
+      summary: List creator webhooks owned by the authenticated user without signing secrets
+      responses:
+        "200":
+          description: Creator webhook list
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createMyWebhook
+      tags: [community, openplatform]
+      summary: Create a creator HTTPS webhook and return its HMAC signing secret once
+      responses:
+        "201":
+          description: Webhook created with one-time signing secret
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/webhooks/{webhookId}:
+    patch:
+      operationId: patchMyWebhook
+      tags: [community, openplatform]
+      summary: Update a creator webhook target URL, events, or enabled flag
+      parameters:
+        - name: webhookId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Webhook updated
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteMyWebhook
+      tags: [community, openplatform]
+      summary: Delete a creator webhook and its delivery logs
+      parameters:
+        - name: webhookId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Webhook deleted
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/webhooks/{webhookId}/test:
+    post:
+      operationId: testMyWebhook
+      tags: [community, openplatform]
+      summary: Enqueue or dispatch a signed ping test event to a creator webhook
+      parameters:
+        - name: webhookId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201":
+          description: Test ping delivery queued or dispatched
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/webhooks/{webhookId}/deliveries:
+    get:
+      operationId: listMyWebhookDeliveries
+      tags: [community, openplatform]
+      summary: List recent outbound delivery logs and retry schedules for a creator webhook
+      parameters:
+        - name: webhookId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Webhook delivery logs
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/circles/{circleId}/webhooks:
+    get:
+      operationId: listCircleWebhooks
+      tags: [community, openplatform]
+      summary: List circle webhooks managed by the authenticated user
+      parameters:
+        - name: circleId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Circle webhook list
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createCircleWebhook
+      tags: [community, openplatform]
+      summary: Create an HTTPS webhook for a circle
+      parameters:
+        - name: circleId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201":
+          description: Circle webhook created
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/circles/{circleId}/webhooks/{webhookId}:
+    delete:
+      operationId: deleteCircleWebhook
+      tags: [community, openplatform]
+      summary: Delete a circle webhook
+      parameters:
+        - name: circleId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: webhookId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Circle webhook deleted
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/bots:
+    get:
+      operationId: adminListBots
+      tags: [admin, openplatform]
+      summary: List all official bots including inactive entries
+      responses:
+        "200":
+          description: Official bot list
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: adminCreateBot
+      tags: [admin, openplatform]
+      summary: Register a new official bot and its allowed slash commands
+      responses:
+        "201":
+          description: Official bot created
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/bots/{botId}:
+    patch:
+      operationId: adminPatchBot
+      tags: [admin, openplatform]
+      summary: Update an official bot definition
+      parameters:
+        - name: botId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Official bot updated
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminDeleteBot
+      tags: [admin, openplatform]
+      summary: Delete an official bot
+      parameters:
+        - name: botId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Official bot deleted
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/bots:
+    get:
+      operationId: listPublicBots
+      tags: [community, openplatform]
+      summary: List active official bots and their documented slash commands
+      responses:
+        "200":
+          description: Active official bot directory
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/bots/{botId}/commands:
+    post:
+      operationId: invokeBotCommand
+      tags: [community, openplatform]
+      summary: Invoke a registered slash command on an active official bot
+      parameters:
+        - name: botId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201":
+          description: Slash command executed
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/feeds/users/{uid}/{format}:
+    get:
+      operationId: getUserSyndicationFeed
+      tags: [community, openplatform]
+      summary: Render a creator's public RSS 2.0, Atom 1.0, or JSON Feed 1.1
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: string }
+        - name: format
+          in: path
+          required: true
+          schema: { type: string, enum: [rss, atom, json] }
+      responses:
+        "200":
+          description: Rendered syndication feed
+        "304":
+          description: Not Modified
+        "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/feeds/anthologies/{anthologyId}/{format}:
+    get:
+      operationId: getAnthologySyndicationFeed
+      tags: [community, openplatform]
+      summary: Render an anthology's public RSS 2.0, Atom 1.0, or JSON Feed 1.1
+      parameters:
+        - name: anthologyId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: format
+          in: path
+          required: true
+          schema: { type: string, enum: [rss, atom, json] }
+      responses:
+        "200":
+          description: Rendered syndication feed
+        "304":
+          description: Not Modified
+        "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/feeds/circles/{circleId}/{format}:
+    get:
+      operationId: getCircleSyndicationFeed
+      tags: [community, openplatform]
+      summary: Render a circle's public RSS 2.0, Atom 1.0, or JSON Feed 1.1
+      parameters:
+        - name: circleId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: format
+          in: path
+          required: true
+          schema: { type: string, enum: [rss, atom, json] }
+      responses:
+        "200":
+          description: Rendered syndication feed
+        "304":
+          description: Not Modified
+        "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/feeds/tags/{tagId}/{format}:
+    get:
+      operationId: getTagSyndicationFeed
+      tags: [community, openplatform]
+      summary: Render a tag's public RSS 2.0, Atom 1.0, or JSON Feed 1.1
+      parameters:
+        - name: tagId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: format
+          in: path
+          required: true
+          schema: { type: string, enum: [rss, atom, json] }
+      responses:
+        "200":
+          description: Rendered syndication feed
+        "304":
+          description: Not Modified
+        "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/feeds/items:
+    post:
+      operationId: adminUpsertFeedItem
+      tags: [admin, openplatform]
+      summary: Seed or update a syndication item in a user, anthology, circle, or tag feed
+      responses:
+        "201":
+          description: Syndication item saved
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"

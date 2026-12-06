@@ -1,0 +1,10 @@
+{
+  "oembed.invalid_dimensions": "임베드 maxwidth와 maxheight는 양의 정수여야 합니다.",
+  "oembed.invalid_input": "임베드 대상 유형 또는 참조가 올바르지 않습니다.",
+  "oembed.invalid_url": "임베드 대상 URL이 올바르지 않거나 지원되지 않습니다.",
+  "oembed.not_found": "임베드 가능한 공개 리소스를 찾을 수 없습니다.",
+  "oembed.origin_not_allowed": "대상 URL의 출처는 임베드 탐색에서 허용되지 않습니다.",
+  "oembed.rate_limited": "임베드 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+  "oembed.service_unavailable": "임베드 메타데이터 서비스를 일시적으로 사용할 수 없습니다.",
+  "oembed.unsupported_format": "JSON 형식의 oEmbed 응답만 지원됩니다."
+}

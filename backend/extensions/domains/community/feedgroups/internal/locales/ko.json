@@ -1,0 +1,13 @@
+{
+  "feedgroups.invalid_input": "피드 그룹 매개변수가 올바르지 않습니다.",
+  "feedgroups.invalid_uid": "사용자 ID는 양의 정수여야 합니다.",
+  "feedgroups.invalid_pagination": "페이지네이션 매개변수가 올바르지 않습니다.",
+  "feedgroups.not_found": "피드 그룹을 찾을 수 없습니다.",
+  "feedgroups.invalid_members": "일부 구성원 사용자를 찾을 수 없습니다.",
+  "feedgroups.member_blocked": "차단 관계가 있는 사용자는 피드 그룹에 추가할 수 없습니다.",
+  "feedgroups.capacity_exceeded": "피드 그룹의 최대 구성원 수에 도달했습니다.",
+  "feedgroups.cover_upload_unavailable": "피드 그룹 커버 업로드 서비스를 일시적으로 사용할 수 없습니다.",
+  "feedgroups.origin_denied": "커버 업로드 요청 출처가 허용되지 않았습니다.",
+  "feedgroups.rate_limited": "피드 그룹 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+  "feedgroups.service_unavailable": "피드 그룹 서비스를 일시적으로 사용할 수 없습니다."
+}

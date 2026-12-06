@@ -1,0 +1,11 @@
+{
+  "history.consumption_not_found": "해당 콘텐츠의 소비 진행 기록을 찾을 수 없습니다.",
+  "history.invalid_input": "기록 업데이트 매개변수가 올바르지 않습니다.",
+  "history.invalid_pagination": "페이지네이션 매개변수가 올바르지 않습니다.",
+  "history.invalid_target": "기록 대상 유형 또는 식별자가 올바르지 않습니다.",
+  "history.progress_not_found": "해당 동영상의 재생 진행 기록을 찾을 수 없습니다.",
+  "history.rate_limited": "기록 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+  "history.service_unavailable": "시청 기록 서비스를 일시적으로 사용할 수 없습니다.",
+  "history.video_not_found": "동영상을 찾을 수 없습니다.",
+  "history.watch_later_full": "나중에 볼 목록이 최대 항목 수에 도달했습니다."
+}

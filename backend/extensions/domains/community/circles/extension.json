@@ -1,0 +1,403 @@
+{
+  "format": 2,
+  "id": "domains.circles",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.circles.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "circles"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.circles.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
+        },
+        {
+          "name": "assets.references",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.References"
+        }
+      ],
+      "provides": [
+        {
+          "name": "circles.store",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.circles.schema",
+      "register": "RegisterSchema",
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "circles"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.circles.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "circles.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "contentfilter.checker",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.ContentFilter"
+        },
+        {
+          "name": "patterncheck.classifier",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Patterns"
+        },
+        {
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "profiles.cards",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "assets.purpose-upload",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.PurposeUpload"
+        },
+        {
+          "name": "webpolicy.client-peer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.PeerExtractor"
+        },
+        {
+          "name": "geoip.lookup",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.GeoIP"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "POST /api/v1/circles/media-upload-sessions",
+            "POST /api/v1/circles",
+            "GET /api/v1/circles",
+            "GET /api/v1/me/circles",
+            "GET /api/v1/circles/{circleId}",
+            "PATCH /api/v1/circles/{circleId}",
+            "POST /api/v1/circles/{circleId}/join",
+            "DELETE /api/v1/circles/{circleId}/join",
+            "GET /api/v1/circles/{circleId}/join-requests",
+            "POST /api/v1/circles/{circleId}/join-requests/{requestId}/approve",
+            "POST /api/v1/circles/{circleId}/join-requests/{requestId}/reject",
+            "POST /api/v1/circles/{circleId}/invites",
+            "GET /api/v1/circles/{circleId}/flairs",
+            "POST /api/v1/circles/{circleId}/flairs",
+            "PATCH /api/v1/circles/{circleId}/flairs/{flairId}",
+            "DELETE /api/v1/circles/{circleId}/flairs/{flairId}",
+            "POST /api/v1/circles/{circleId}/posts",
+            "GET /api/v1/circles/{circleId}/posts",
+            "GET /api/v1/circle-posts/{postId}",
+            "PATCH /api/v1/circle-posts/{postId}",
+            "DELETE /api/v1/circle-posts/{postId}",
+            "POST /api/v1/circle-posts/{postId}/bump",
+            "PUT /api/v1/circles/{circleId}/members/{uid}/role",
+            "PUT /api/v1/circle-posts/{postId}/pin",
+            "DELETE /api/v1/circle-posts/{postId}/pin",
+            "PUT /api/v1/circle-posts/{postId}/essence",
+            "DELETE /api/v1/circle-posts/{postId}/essence",
+            "PUT /api/v1/circle-posts/{postId}/lock",
+            "DELETE /api/v1/circle-posts/{postId}/lock",
+            "POST /api/v1/circle-posts/{postId}/remove",
+            "POST /api/v1/circles/{circleId}/bans",
+            "DELETE /api/v1/circles/{circleId}/bans/{uid}",
+            "GET /api/v1/circles/{circleId}/bans",
+            "GET /api/v1/circles/{circleId}/mod-logs",
+            "POST /api/v1/circles/{circleId}/check-in",
+            "GET /api/v1/circles/{circleId}/ranks",
+            "PUT /api/v1/circles/{circleId}/ranks",
+            "GET /api/v1/circles/{circleId}/essence",
+            "GET /api/v1/admin/circles/pending",
+            "POST /api/v1/admin/circles/{circleId}/approve",
+            "POST /api/v1/admin/circles/{circleId}/reject"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.circles.space",
+      "register": "RegisterSpace",
+      "requires": [
+        {
+          "name": "circles.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "space.works",
+          "major": 1,
+          "ids": [
+            "circle_post"
+          ],
+          "to": "in.Space"
+        },
+        {
+          "slot": "content.embed-resolvers",
+          "major": 1,
+          "ids": [
+            "circle",
+            "circle_post"
+          ],
+          "to": "in.Embeds"
+        }
+      ]
+    },
+    {
+      "id": "domains.circles.comment-target",
+      "register": "RegisterCommentTarget",
+      "requires": [
+        {
+          "name": "circles.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Blocking"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "comments.targets",
+          "major": 1,
+          "ids": [
+            "circle_post"
+          ],
+          "to": "in.Targets"
+        }
+      ]
+    },
+    {
+      "id": "domains.circles.embed-metadata",
+      "register": "RegisterEmbedMetadata",
+      "requires": [
+        {
+          "name": "circles.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "embed.metadata",
+          "major": 1,
+          "ids": [
+            "circle",
+            "circle_post"
+          ],
+          "to": "in.Metadata"
+        }
+      ]
+    },
+    {
+      "id": "domains.circles.assets",
+      "register": "RegisterAssets",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "assets.uses",
+          "major": 1,
+          "ids": [
+            "circles"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    },
+    {
+      "id": "domains.circles.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "circles.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "circles"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.circles.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "name": "circles.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "circles"
+          ],
+          "to": "in.Hooks"
+        }
+      ]
+    },
+    {
+      "id": "domains.circles.feed-source",
+      "register": "RegisterFeedSource",
+      "requires": [
+        {
+          "name": "circles.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "feed.sources",
+          "major": 1,
+          "ids": [
+            "post"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    }
+  ]
+}

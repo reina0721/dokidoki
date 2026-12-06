@@ -1,0 +1,22 @@
+{
+  "danmaku.blocked": "이 동영상에는 탄막을 보낼 수 없습니다.",
+  "danmaku.content_rejected": "탄막 내용이 콘텐츠 필터 정책에 의해 거부되었습니다.",
+  "danmaku.forbidden": "이 탄막 작업을 수행할 권한이 없습니다.",
+  "danmaku.invalid_batch": "일괄 작업에는 유효한 작업 유형과 1~100개의 탄막 ID가 필요합니다.",
+  "danmaku.invalid_date": "스냅샷 날짜 형식이 올바르지 않습니다. YYYY-MM-DD 형식이어야 합니다.",
+  "danmaku.invalid_input": "탄막 매개변수가 올바르지 않습니다.",
+  "danmaku.invalid_mask": "탄막 마스크 데이터가 올바르지 않거나 안전하지 않은 SVG 콘텐츠를 포함하고 있습니다.",
+  "danmaku.invalid_pagination": "페이지네이션 매개변수가 올바르지 않습니다.",
+  "danmaku.invalid_part": "동영상 파트 식별자가 올바르지 않습니다.",
+  "danmaku.invalid_range": "탄막 시간 범위 또는 개수 제한이 올바르지 않습니다.",
+  "danmaku.invalid_ref": "동영상 참조가 올바르지 않습니다.",
+  "danmaku.invalid_script": "고급 스크립트 탄막 매개변수가 올바르지 않습니다.",
+  "danmaku.jobs_unavailable": "백그라운드 마스크 생성 대기열을 일시적으로 사용할 수 없습니다.",
+  "danmaku.mask_job_exists": "이 동영상 파트에 대한 마스크 생성 작업이 이미 진행 중입니다.",
+  "danmaku.not_found": "탄막을 찾을 수 없습니다.",
+  "danmaku.pool_forbidden": "이 탄막 풀에 게시할 권한이 없습니다.",
+  "danmaku.quota_exceeded": "이 탄막 풀의 할당량 한도에 도달했습니다.",
+  "danmaku.rate_limited": "탄막 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+  "danmaku.service_unavailable": "탄막 서비스를 일시적으로 사용할 수 없습니다.",
+  "danmaku.video_not_found": "동영상을 찾을 수 없습니다."
+}

@@ -26,6 +26,12 @@ func inspection(reader inspector) port.Inspection {
 			{ID: "favorites.updated", Collection: "favorites", Keys: bson.D{{Key: "ownerAccountId", Value: 0}, {Key: "updatedAt", Value: 0}, {Key: "favoritesId", Value: 0}}},
 			{ID: "favorites.item.unique", Collection: "favorite-items", Keys: bson.D{{Key: "favoriteId", Value: 0}, {Key: "videoUuid", Value: 0}}, Unique: true},
 			{ID: "favorites.item.list", Collection: "favorite-items", Keys: bson.D{{Key: "favoriteId", Value: 0}, {Key: "addedAt", Value: 0}, {Key: "videoUuid", Value: 0}}},
+			{ID: "favorites.item.weight", Collection: "favorite-items", Keys: bson.D{{Key: "favoriteId", Value: 0}, {Key: "sortWeight", Value: 0}, {Key: "addedAt", Value: 0}}},
+			{ID: "favorites.sub.unique", Collection: "favorite-subscriptions", Keys: bson.D{{Key: "favoriteId", Value: 0}, {Key: "subscriberAccountId", Value: 0}}, Unique: true},
+			{ID: "favorites.sub.list", Collection: "favorite-subscriptions", Keys: bson.D{{Key: "subscriberAccountId", Value: 1}, {Key: "createdAt", Value: -1}}},
+			{ID: "favorites.collab.unique", Collection: "favorite-collaborators", Keys: bson.D{{Key: "favoriteId", Value: 0}, {Key: "collaboratorAccountId", Value: 0}}, Unique: true},
+			{ID: "favorites.collab.member", Collection: "favorite-collaborators", Keys: bson.D{{Key: "collaboratorAccountId", Value: 1}, {Key: "createdAt", Value: -1}}},
+			{ID: "favorites.collab.logs", Collection: "favorite-collab-logs", Keys: bson.D{{Key: "favoriteId", Value: 1}, {Key: "createdAt", Value: -1}}},
 		})
 	}}
 }

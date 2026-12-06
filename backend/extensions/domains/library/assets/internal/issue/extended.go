@@ -24,9 +24,11 @@ const JobKindProcessImage = "assets.process_image"
 
 func validPurpose(purpose string) bool {
 	switch purpose {
-	case "avatar", "profile-banner", "video-cover", "group-cover",
+	case "avatar", "profile-banner", "video-cover", "group-cover", "favorite-cover",
+		"circle-icon", "circle-banner", "circle-image", "topic-cover", "banner-image", "watermark-image",
 		"moment-image", "moment-live-video", "article-cover", "article-image",
-		"comment-image", "collection-cover", "subtitle-file", "video-stream", "data-export":
+		"comment-image", "collection-cover", "subtitle-file", "video-stream",
+		"data-export", "studio-report", "appeal-evidence", "copyright-evidence":
 		return true
 	default:
 		return false
@@ -35,7 +37,8 @@ func validPurpose(purpose string) bool {
 
 func isImagePurpose(purpose string) bool {
 	switch purpose {
-	case "avatar", "profile-banner", "video-cover", "group-cover",
+	case "avatar", "profile-banner", "video-cover", "group-cover", "favorite-cover",
+		"circle-icon", "circle-banner", "circle-image", "topic-cover", "banner-image", "watermark-image",
 		"moment-image", "article-cover", "article-image", "comment-image", "collection-cover":
 		return true
 	default:

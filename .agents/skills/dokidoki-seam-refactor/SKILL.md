@@ -22,7 +22,7 @@ description: Use when refactoring dokidoki architecture (kernel, contracts, asse
 凡是引入新的模块边界、淘汰旧调用方式或收紧生命周期约束：
 
 1. 先在 `backend/tests/arch/` 编写或收紧静态 AST / 闭包守卫测试；
-2. **执行负向对照**：在未迁移的存量代码（或临时构造的违规样本）上实跑 `.\tools\go.ps1 --task arch-static`，亲眼确认新守卫报出预期违规位置与修复提示；
+2. **执行负向对照**：在未迁移的存量代码（或临时构造的违规样本）上实跑 `make arch-static`，亲眼确认新守卫报出预期违规位置与修复提示；
 3. 严禁提交从未在违规输入上失败过的“常绿假守卫”。若历史存量分批清退，使用精确的 `testdata/*_baseline.json` 锁死存量上限（只许递减、严禁新增）。
 
 ## 3. 搬运与改语义严格分刀（Migrations Preserve Behavior）

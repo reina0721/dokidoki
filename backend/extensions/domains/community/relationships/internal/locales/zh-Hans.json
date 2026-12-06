@@ -1,11 +1,17 @@
 {
   "relationships.invalid_uid": "用户编号必须为正整数。",
   "relationships.invalid_pagination": "分页参数不合法。",
+  "relationships.invalid_query": "关注关系查询参数不合法。",
+  "relationships.invalid_relation_type": "关注类型仅支持 normal、special 或 whisper。",
   "relationships.cannot_follow_self": "不能关注自己。",
   "relationships.target_not_found": "目标用户不存在。",
+  "relationships.not_following": "你尚未关注该用户。",
   "relationships.privacy_restricted": "该用户已设置关注/粉丝列表隐私保护。",
   "relationships.blocked": "双方存在拉黑关系，无法关注。",
   "relationships.following_limit_exceeded": "你的关注人数已达上限。",
+  "relationships.special_following_limit_exceeded": "你的特别关注人数已达上限。",
+  "relationships.whisper_following_limit_exceeded": "你的悄悄关注人数已达上限。",
+  "relationships.invalid_alias": "备注名长度须为 1 至 30 个字符且不能包含控制字符。",
   "relationships.rate_limited": "操作过于频繁，请稍后再试。",
   "relationships.service_unavailable": "关注关系服务暂不可用。"
 }

@@ -1,0 +1,8 @@
+{
+  "votes.invalid_ref": "影片識別碼不合法。",
+  "votes.invalid_direction": "投票方向必須為 up 或 down。",
+  "votes.video_not_found": "找不到該影片。",
+  "votes.blocked": "無法對此影片進行投票。",
+  "votes.rate_limited": "投票操作過於頻繁，請稍後再試。",
+  "votes.service_unavailable": "投票服務暫時無法使用。"
+}

@@ -45,7 +45,14 @@ func Bind(in Inputs) error {
 		return err
 	}
 	if in.Logger != nil {
-		if registry, ok := in.Logger.Handler().(interface{ RegisterOperations([]operation.Info) error }); ok {
+		switch registry := in.Logger.Handler().(type) {
+		case interface {
+			RegisterOperationsForOwner(string, []operation.Info) error
+		}:
+			if err := registry.RegisterOperationsForOwner("system.http.accept", in.Routes.Operations()); err != nil {
+				return err
+			}
+		case interface{ RegisterOperations([]operation.Info) error }:
 			if err := registry.RegisterOperations(in.Routes.Operations()); err != nil {
 				return err
 			}

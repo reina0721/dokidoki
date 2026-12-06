@@ -1,0 +1,13 @@
+{
+  "feedgroups.invalid_input": "フィードグループのパラメータが無効です。",
+  "feedgroups.invalid_uid": "ユーザーIDは正の整数で指定してください。",
+  "feedgroups.invalid_pagination": "ページネーションパラメータが無効です。",
+  "feedgroups.not_found": "フィードグループが見つかりません。",
+  "feedgroups.invalid_members": "指定されたメンバーの一部が見つかりません。",
+  "feedgroups.member_blocked": "ブロック関係にあるユーザーはフィードグループに追加できません。",
+  "feedgroups.capacity_exceeded": "フィードグループのメンバー数が上限に達しています。",
+  "feedgroups.cover_upload_unavailable": "フィードグループのカバーアップロードは一時的に利用できません。",
+  "feedgroups.origin_denied": "このリクエスト元はカバーアップロードの許可対象外です。",
+  "feedgroups.rate_limited": "フィードグループへのリクエストが多すぎます。しばらくしてから再試行してください。",
+  "feedgroups.service_unavailable": "フィードグループサービスは一時的に利用できません。"
+}

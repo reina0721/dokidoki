@@ -125,3 +125,149 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/v1/me/watch-later:
+    get:
+      tags: [history]
+      summary: List current user's watch-later and read-later bounded queue
+      parameters:
+        - name: targetType
+          in: query
+          schema: { type: string, enum: [video, article, qa, post, podcast, live, moment, illustration, answer] }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [position, addedAt] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Paginated watch-later queue items
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [history]
+      summary: Clear all items from current user's watch-later queue
+      responses:
+        "204":
+          description: Watch-later queue cleared
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/watch-later/{targetType}/{targetId}:
+    put:
+      tags: [history]
+      summary: Idempotently enqueue an item into the bounded watch-later queue
+      parameters:
+        - name: targetType
+          in: path
+          required: true
+          schema: { type: string, enum: [video, article, qa, post, podcast, live, moment, illustration, answer] }
+        - name: targetId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Item added or updated in watch-later queue
+        "401":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [history]
+      summary: Remove a single item from current user's watch-later queue
+      parameters:
+        - name: targetType
+          in: path
+          required: true
+          schema: { type: string, enum: [video, article, qa, post, podcast, live, moment, illustration, answer] }
+        - name: targetId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Item removed from watch-later queue
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/watch-later/reorder:
+    patch:
+      tags: [history]
+      summary: Reorder positions inside current user's watch-later queue
+      responses:
+        "200":
+          description: Watch-later queue positions updated
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/consumption-progress/{targetType}/{targetId}:
+    put:
+      tags: [history]
+      summary: Monotonically upsert cross-genre consumption progress
+      parameters:
+        - name: targetType
+          in: path
+          required: true
+          schema: { type: string, enum: [video, article, qa, post, podcast, live, moment] }
+        - name: targetId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Consumption progress acknowledged
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    get:
+      tags: [history]
+      summary: Retrieve cross-genre consumption progress for a specific target
+      parameters:
+        - name: targetType
+          in: path
+          required: true
+          schema: { type: string, enum: [video, article, qa, post, podcast, live, moment] }
+        - name: targetId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Consumption progress record
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/consumption-progress:
+    get:
+      tags: [history]
+      summary: List current user's unified cross-genre consumption progress
+      parameters:
+        - name: targetType
+          in: query
+          schema: { type: string, enum: [video, article, qa, post, podcast, live, moment] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Paginated consumption progress records
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"

@@ -1,0 +1,12 @@
+{
+  "collections.invalid_id": "動画コレクションIDが無効です。",
+  "collections.invalid_input": "動画コレクションのパラメータが無効です。",
+  "collections.invalid_pagination": "ページネーションパラメータが無効です。",
+  "collections.not_found": "動画コレクションが見つかりません。",
+  "collections.forbidden": "この動画コレクションにアクセスまたは変更する権限がありません。",
+  "collections.video_not_found": "参照された動画の一部が見つからないか、アクセスできません。",
+  "collections.upload_unavailable": "コレクションカバーのアップロードサービスは一時的に利用できません。",
+  "collections.origin_denied": "このリクエスト元はアップロード署名の許可対象外です。",
+  "collections.rate_limited": "コレクション操作のリクエストが多すぎます。しばらくしてから再試行してください。",
+  "collections.service_unavailable": "動画コレクションサービスは一時的に利用できません。"
+}

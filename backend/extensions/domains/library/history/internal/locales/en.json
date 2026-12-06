@@ -1,9 +1,11 @@
 {
-  "history.invalid_target": "Invalid history target type or identifier.",
+  "history.consumption_not_found": "Consumption progress not found for this item.",
   "history.invalid_input": "Invalid history update parameters.",
   "history.invalid_pagination": "Invalid pagination parameters.",
-  "history.video_not_found": "Video not found.",
+  "history.invalid_target": "Invalid history target type or identifier.",
   "history.progress_not_found": "Playback progress not found for this video.",
   "history.rate_limited": "Too many history requests. Please try again later.",
-  "history.service_unavailable": "Browsing history service is temporarily unavailable."
+  "history.service_unavailable": "Browsing history service is temporarily unavailable.",
+  "history.video_not_found": "Video not found.",
+  "history.watch_later_full": "Watch-later queue has reached its maximum item limit."
 }

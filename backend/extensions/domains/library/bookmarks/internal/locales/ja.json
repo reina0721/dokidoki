@@ -1,0 +1,11 @@
+{
+  "bookmarks.forbidden": "このブックマークにアクセスする権限がありません。",
+  "bookmarks.invalid_id": "ブックマークIDが無効です。",
+  "bookmarks.invalid_input": "ブックマークまたはメモのパラメータが無効です。",
+  "bookmarks.invalid_pagination": "ページネーションパラメータが無効です。",
+  "bookmarks.invalid_target": "未対応のブックマーク対象種別または無効な識別子です。",
+  "bookmarks.not_found": "ブックマークが見つかりません。",
+  "bookmarks.rate_limited": "ブックマークへのリクエストが多すぎます。しばらくしてから再試行してください。",
+  "bookmarks.service_unavailable": "ブックマークサービスは一時的に利用できません。",
+  "bookmarks.too_many_tags": "1件のブックマークに設定できるタグは最大10個までです。"
+}

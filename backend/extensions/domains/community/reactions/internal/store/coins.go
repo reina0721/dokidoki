@@ -14,6 +14,52 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
+func (s *ReactionStore) mirrorCoinCredit(
+	ctx context.Context,
+	accountID, counterparty string,
+	amount int64,
+	reason, refKind, refID, idempotencyKey string,
+	now int64,
+) error {
+	if s.Coins == nil || amount <= 0 {
+		return nil
+	}
+	_, err := s.Coins.Credit(ctx, CoinTransferInput{
+		AccountID:      accountID,
+		Counterparty:   counterparty,
+		Amount:         amount,
+		Reason:         reason,
+		RefKind:        refKind,
+		RefID:          refID,
+		IdempotencyKey: idempotencyKey,
+		Now:            now,
+	})
+	return err
+}
+
+func (s *ReactionStore) mirrorCoinDebit(
+	ctx context.Context,
+	accountID, counterparty string,
+	amount int64,
+	reason, refKind, refID, idempotencyKey string,
+	now int64,
+) error {
+	if s.Coins == nil || amount <= 0 {
+		return nil
+	}
+	_, err := s.Coins.Debit(ctx, CoinTransferInput{
+		AccountID:      accountID,
+		Counterparty:   counterparty,
+		Amount:         amount,
+		Reason:         reason,
+		RefKind:        refKind,
+		RefID:          refID,
+		IdempotencyKey: idempotencyKey,
+		Now:            now,
+	})
+	return err
+}
+
 func (s *ReactionStore) readWalletBalance(ctx context.Context, walletsCol *mongo.Collection, accountID string) (int64, error) {
 	var row struct {
 		Balance int64 `bson:"balance"`
@@ -173,6 +219,15 @@ func (s *ReactionStore) ClaimDailyGrant(ctx context.Context, accountID string, u
 	if err != nil {
 		return api.DailyGrantResult{}, err
 	}
+	if out.Granted {
+		if mirrorErr := s.mirrorCoinCredit(
+			ctx, accountID, "", out.Amount,
+			"daily_active", "daily_grant", grantDate,
+			"reactions:daily_grant:"+accountID+":"+grantDate, now,
+		); mirrorErr != nil {
+			return api.DailyGrantResult{}, mirrorErr
+		}
+	}
 	return out, nil
 }
 
@@ -265,6 +320,13 @@ func (s *ReactionStore) AdminGrantCoins(ctx context.Context, in api.AdminGrantIn
 	})
 	if err != nil {
 		return api.AdminGrantResult{}, err
+	}
+	if mirrorErr := s.mirrorCoinCredit(
+		ctx, out.AccountID, in.AdminAccountID, out.Amount,
+		"admin_grant", "admin_grant", out.LedgerEntryID,
+		"reactions:admin_grant:"+out.LedgerEntryID, now,
+	); mirrorErr != nil {
+		return api.AdminGrantResult{}, mirrorErr
 	}
 	return out, nil
 }
@@ -504,6 +566,13 @@ func (s *ReactionStore) TipCoins(ctx context.Context, in api.TipCoinsInput) (api
 	})
 	if err != nil {
 		return api.TipCoinsResult{}, err
+	}
+	if mirrorErr := s.mirrorCoinDebit(
+		ctx, in.ActorAccountID, target.OwnerAccountID, in.Amount,
+		"tip", target.Type, target.ID,
+		"reactions:tip:"+ledgerEntryID, now,
+	); mirrorErr != nil {
+		return api.TipCoinsResult{}, mirrorErr
 	}
 
 	s.invalidateSummary(target.Type, target.ID)

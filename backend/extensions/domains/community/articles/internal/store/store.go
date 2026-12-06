@@ -666,6 +666,73 @@ func (s *ArticleStore) CountSpaceArticles(ctx context.Context, q api.SpaceListQu
 	return db.Collection(articlesCollection).CountDocuments(ctx, buildSpaceFilter(q))
 }
 
+// ListFeedArticles lists published public and followers-only articles authored by q.AuthorAccountIDs
+// for passive feed.sources@1 wiring with deterministic (createdAt DESC, articleId DESC) cursor pagination.
+func (s *ArticleStore) ListFeedArticles(ctx context.Context, q api.FeedListQuery) ([]api.Article, bool, error) {
+	if len(q.AuthorAccountIDs) == 0 {
+		return []api.Article{}, false, nil
+	}
+	db, err := s.database()
+	if err != nil {
+		return nil, false, err
+	}
+	limit := q.Limit
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	filter := bson.M{
+		"authorAccountId": bson.M{"$in": q.AuthorAccountIDs},
+		"status":          api.StatusPublished,
+		"visibility":      bson.M{"$in": bson.A{api.VisibilityPublic, api.VisibilityFollowersOnly}},
+	}
+	if q.HasCursor {
+		beforeID := strings.TrimSpace(q.BeforeID)
+		if beforeID != "" {
+			filter["$or"] = bson.A{
+				bson.M{"createdAt": bson.M{"$lt": q.BeforeCreatedAt}},
+				bson.M{"createdAt": q.BeforeCreatedAt, "articleId": bson.M{"$lt": beforeID}},
+			}
+		} else {
+			filter["createdAt"] = bson.M{"$lt": q.BeforeCreatedAt}
+		}
+	}
+	cursor, err := db.Collection(articlesCollection).Find(
+		ctx,
+		filter,
+		options.Find().
+			SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "articleId", Value: -1}}).
+			SetLimit(int64(limit+1)),
+	)
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() {
+		// Cursor close errors on read completion do not invalidate decoded feed articles.
+		_ = cursor.Close(ctx)
+	}()
+	rows := make([]api.Article, 0, limit+1)
+	for cursor.Next(ctx) {
+		var doc articleDoc
+		if err := cursor.Decode(&doc); err != nil {
+			return nil, false, err
+		}
+		art := fromArticleDoc(doc)
+		normalizeArticleSlices(&art)
+		rows = append(rows, art)
+	}
+	if err := cursor.Err(); err != nil {
+		return nil, false, err
+	}
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+	return rows, hasMore, nil
+}
+
 // ListPendingArticles lists articles awaiting admin moderation.
 func (s *ArticleStore) ListPendingArticles(ctx context.Context, page, pageSize int) ([]api.Article, int64, error) {
 	db, err := s.database()

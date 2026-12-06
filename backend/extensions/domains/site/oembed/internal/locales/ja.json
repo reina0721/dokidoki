@@ -1,0 +1,10 @@
+{
+  "oembed.invalid_dimensions": "maxwidth と maxheight は正の整数で指定してください。",
+  "oembed.invalid_input": "埋め込み対象の種類または参照が無効です。",
+  "oembed.invalid_url": "埋め込み対象のURLが無効または未対応です。",
+  "oembed.not_found": "埋め込み可能な公開リソースが見つかりません。",
+  "oembed.origin_not_allowed": "対象URLのオリジンは埋め込みディスカバリで許可されていません。",
+  "oembed.rate_limited": "埋め込みリクエストが多すぎます。しばらくしてから再試行してください。",
+  "oembed.service_unavailable": "埋め込みメタデータサービスは現在利用できません。",
+  "oembed.unsupported_format": "oEmbed は JSON 形式のみサポートしています。"
+}

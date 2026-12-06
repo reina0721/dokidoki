@@ -422,6 +422,27 @@
           "to": "in.Hooks"
         }
       ]
+    },
+    {
+      "id": "domains.moments.feed-source",
+      "register": "RegisterFeedSource",
+      "requires": [
+        {
+          "name": "moments.author-feed",
+          "range": "1.0",
+          "to": "in.AuthorFeed"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "feed.sources",
+          "major": 1,
+          "ids": [
+            "moment"
+          ],
+          "to": "in.Sources"
+        }
+      ]
     }
   ]
 }

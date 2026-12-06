@@ -1,0 +1,11 @@
+{
+  "history.consumption_not_found": "找不到該內容的閱讀或播放進度紀錄。",
+  "history.invalid_input": "歷史紀錄更新參數不合法。",
+  "history.invalid_pagination": "分頁參數不合法。",
+  "history.invalid_target": "歷史紀錄目標類型或編號不合法。",
+  "history.progress_not_found": "找不到該影片的播放進度紀錄。",
+  "history.rate_limited": "操作過於頻繁，請稍後再試。",
+  "history.service_unavailable": "瀏覽歷史服務暫時無法使用。",
+  "history.video_not_found": "影片不存在。",
+  "history.watch_later_full": "稍後再看佇列已達到最大容量上限。"
+}

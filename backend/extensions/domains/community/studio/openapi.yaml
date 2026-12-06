@@ -1,0 +1,775 @@
+paths:
+  /api/v1/studio/drafts:
+    get:
+      operationId: listStudioDrafts
+      tags: [community, studio]
+      summary: List cross-genre cloud drafts owned by the current creator
+      parameters:
+        - name: kind
+          in: query
+          schema: { type: string, enum: [all, video, moment, article, post, podcast] }
+        - name: status
+          in: query
+          schema: { type: string, enum: [all, draft, scheduled, published] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated creator drafts
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createStudioDraft
+      tags: [community, studio]
+      summary: Create a cross-genre cloud draft with initial immutable version snapshot #1
+      responses:
+        "201":
+          description: Draft created
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/studio/drafts/{draftId}:
+    get:
+      operationId: getStudioDraft
+      tags: [community, studio]
+      summary: Fetch one owned studio draft
+      parameters:
+        - name: draftId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Draft detail
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: updateStudioDraft
+      tags: [community, studio]
+      summary: Save updated draft contents and append an immutable snapshot (pruning beyond maxDraftVersions)
+      parameters:
+        - name: draftId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Draft saved
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteStudioDraft
+      tags: [community, studio]
+      summary: Delete an owned draft and its version snapshots
+      parameters:
+        - name: draftId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Draft deleted
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/studio/drafts/{draftId}/versions:
+    get:
+      operationId: listStudioDraftVersions
+      tags: [community, studio]
+      summary: List immutable auto-save version snapshots for an owned draft
+      parameters:
+        - name: draftId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated version snapshots
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/studio/drafts/{draftId}/rollback:
+    post:
+      operationId: rollbackStudioDraft
+      tags: [community, studio]
+      summary: Roll back an owned draft to a specified historical snapshot as a new head version
+      parameters:
+        - name: draftId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Draft rolled back
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/studio/schedules:
+    get:
+      operationId: listStudioSchedules
+      tags: [community, studio]
+      summary: List minute-precision scheduled publishing jobs owned by the creator
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [all, pending, running, published, canceled, failed] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated schedules
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createStudioSchedule
+      tags: [community, studio]
+      summary: Create a minute-precision persistent scheduled publishing entry
+      responses:
+        "201":
+          description: Schedule created
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/studio/schedules/{scheduleId}:
+    patch:
+      operationId: updateStudioSchedule
+      tags: [community, studio]
+      summary: Update a pending schedule timestamp or payload
+      parameters:
+        - name: scheduleId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Schedule updated
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteStudioSchedule
+      tags: [community, studio]
+      summary: Cancel a scheduled publishing entry
+      parameters:
+        - name: scheduleId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Schedule canceled
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/studio/videos/{videoRef}/source-replacements:
+    post:
+      operationId: createVideoSourceReplacement
+      tags: [community, studio]
+      summary: Submit a lossless video stream source replacement request for moderator review
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201":
+          description: Source replacement submitted
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    get:
+      operationId: listVideoSourceReplacements
+      tags: [community, studio]
+      summary: List source replacement requests for an owned video
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated source replacement requests
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/studio/source-replacements:
+    get:
+      operationId: adminListSourceReplacements
+      tags: [admin, studio]
+      summary: List lossless video source replacement requests for moderation review
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [all, pending, approved, rejected] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated admin source replacement queue
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/studio/source-replacements/{replacementId}/approve:
+    post:
+      operationId: adminApproveSourceReplacement
+      tags: [admin, studio]
+      summary: Approve a source replacement and atomically swap video stream parts preserving videoId, counts, comments, and danmaku
+      parameters:
+        - name: replacementId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Source replacement approved and applied
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/studio/source-replacements/{replacementId}/reject:
+    post:
+      operationId: adminRejectSourceReplacement
+      tags: [admin, studio]
+      summary: Reject a video source replacement request
+      parameters:
+        - name: replacementId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Source replacement rejected
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/studio/works/{kind}/{ref}/cover-experiments:
+    post:
+      operationId: createCoverExperiment
+      tags: [community, studio]
+      summary: Create an A/B dual-cover CTR split test on a creator work
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema: { type: string, enum: [video, moment, article, post, podcast] }
+        - name: ref
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201":
+          description: Cover experiment created
+        "422":
+          $ref: "#/components/responses/Error"
+    get:
+      operationId: listCoverExperiments
+      tags: [community, studio]
+      summary: List A/B cover experiments for a creator work
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema: { type: string, enum: [video, moment, article, post, podcast] }
+        - name: ref
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: List of cover experiments
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteCoverExperiments
+      tags: [community, studio]
+      summary: Delete A/B cover experiments for a creator work
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema: { type: string, enum: [video, moment, article, post, podcast] }
+        - name: ref
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Cover experiments deleted
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/studio/cover-experiments/{experimentId}/assign:
+    post:
+      operationId: assignCoverExperimentVariant
+      tags: [community, studio]
+      summary: Deterministically assign viewer bucket A or B via FNV-1a and increment exposure
+      parameters:
+        - name: experimentId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Assigned cover variant
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/studio/cover-experiments/{experimentId}/click:
+    post:
+      operationId: recordCoverExperimentClick
+      tags: [community, studio]
+      summary: Increment click counter for an assigned A/B cover variant
+      parameters:
+        - name: experimentId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Updated cover experiment stats
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/studio/cover-experiments/{experimentId}/conclude:
+    post:
+      operationId: concludeCoverExperiment
+      tags: [community, studio]
+      summary: Conclude an A/B cover experiment, computing CTR A vs B and selecting the statistically leading winner
+      parameters:
+        - name: experimentId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Concluded cover experiment with statistical summary
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/studio/watermark-template:
+    get:
+      operationId: getWatermarkTemplate
+      tags: [community, studio]
+      summary: Fetch the creator's default composite watermark template
+      responses:
+        "200":
+          description: Watermark template settings
+        "401":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: updateWatermarkTemplate
+      tags: [community, studio]
+      summary: Update the creator's default composite watermark template
+      responses:
+        "200":
+          description: Saved watermark template
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/studio/watermark-upload-sessions:
+    post:
+      operationId: createWatermarkUploadSession
+      tags: [community, studio]
+      summary: Issue a direct upload grant for a watermark-image asset
+      responses:
+        "201":
+          description: Direct upload grant issued
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/studio/works/batch:
+    post:
+      operationId: batchUpdateStudioWorks
+      tags: [community, studio]
+      summary: Atomically update tags, partition, subPartition, and visibility across multiple owned videos
+      responses:
+        "200":
+          description: Batch update summary
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/studio/interactions:
+    get:
+      operationId: listStudioInteractions
+      tags: [community, studio]
+      summary: Query centralized cross-work comment and danmaku inbox with filters and keyword search
+      parameters:
+        - name: kind
+          in: query
+          schema: { type: string, enum: [all, comment, danmaku] }
+        - name: unreadOnly
+          in: query
+          schema: { type: boolean }
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: workRef
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated cross-work interaction items
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/studio/interactions/batch-moderate:
+    post:
+      operationId: batchModerateStudioInteractions
+      tags: [community, studio]
+      summary: Batch moderate interaction inbox items (mark_read, delete, pin, approve)
+      responses:
+        "200":
+          description: Batch moderation count
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/studio/blocked-words:
+    get:
+      operationId: getStudioBlockedWords
+      tags: [community, studio]
+      summary: Fetch the creator's personal blocked-words list
+      responses:
+        "200":
+          description: Blocked words list
+        "401":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: updateStudioBlockedWords
+      tags: [community, studio]
+      summary: Replace the creator's personal blocked-words list (bounded by maxBlockedWords)
+      responses:
+        "200":
+          description: Saved blocked words list
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/studio/analytics/overview:
+    get:
+      operationId: getStudioAnalyticsOverview
+      tags: [community, studio]
+      summary: Return daily pre-aggregated KPI time-series and period-over-period delta comparison
+      parameters:
+        - name: range
+          in: query
+          schema: { type: string, enum: [7d, 30d, 90d], default: 7d }
+      responses:
+        "200":
+          description: Creator KPI ledger overview with deltaPercent
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/studio/analytics/events:
+    post:
+      operationId: ingestStudioAnalyticsEvents
+      tags: [community, studio]
+      summary: Atomically ingest daily creator KPI increments, work funnel updates, and anonymous audience buckets
+      responses:
+        "204":
+          description: Analytics event ingested
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/studio/analytics/works/{kind}/{ref}/funnel:
+    get:
+      operationId: getWorkRetentionFunnel
+      tags: [community, studio]
+      summary: Fetch single-work CTR, 0..100% completion retention curve, and traffic source attribution
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema: { type: string, enum: [video, moment, article, post, podcast] }
+        - name: ref
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Work retention funnel summary
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/studio/analytics/works/{kind}/{ref}/telemetry:
+    post:
+      operationId: recordWorkRetentionTelemetry
+      tags: [community, studio]
+      summary: Record work exposure, click, retention bucket, and traffic source telemetry
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema: { type: string, enum: [video, moment, article, post, podcast] }
+        - name: ref
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Updated work retention funnel summary
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/studio/analytics/audience:
+    get:
+      operationId: getStudioAudienceDemographics
+      tags: [community, studio]
+      summary: Return strictly anonymous aggregated audience active hours, devices, newVsReturning ratio, and top interest tags
+      parameters:
+        - name: range
+          in: query
+          schema: { type: string, enum: [7d, 30d, 90d], default: 30d }
+      responses:
+        "200":
+          description: Anonymous audience demographics
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/studio/analytics/exports:
+    post:
+      operationId: createStudioReportExport
+      tags: [community, studio]
+      summary: Enqueue an asynchronous CSV or PDF creator analytics business report export job
+      responses:
+        "201":
+          description: Export task created
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    get:
+      operationId: listStudioReportExports
+      tags: [community, studio]
+      summary: List creator business report export tasks
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated report export records
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/studio/analytics/exports/{exportId}:
+    get:
+      operationId: getStudioReportExport
+      tags: [community, studio]
+      summary: Fetch report export status and signed download URL when completed
+      parameters:
+        - name: exportId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Report export detail with signed download URL
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/studio/works/{kind}/{ref}/copyright:
+    get:
+      operationId: getWorkCopyrightDeclaration
+      tags: [community, studio]
+      summary: Read originality declaration and CC license metadata for a work
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema: { type: string, enum: [video, moment, article, post, podcast] }
+        - name: ref
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Work copyright declaration
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: updateWorkCopyrightDeclaration
+      tags: [community, studio]
+      summary: Create or update originality declaration and CC license metadata for a work
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema: { type: string, enum: [video, moment, article, post, podcast] }
+        - name: ref
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Saved copyright declaration
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/studio/fingerprints/check:
+    post:
+      operationId: checkStudioFingerprint
+      tags: [community, studio]
+      summary: Register perceptual keyframe hashes and audio signature and flag collisions below fingerprintMaxHamming
+      responses:
+        "200":
+          description: Fingerprint check result with any collision alerts
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/studio/copyright/alerts:
+    get:
+      operationId: listStudioCollisionAlerts
+      tags: [community, studio]
+      summary: List fingerprint collision alerts for the current creator
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated collision alerts
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/copyright/claims:
+    post:
+      operationId: createDMCAClaim
+      tags: [community, studio]
+      summary: Submit a DMCA copyright takedown complaint with immutable evidence snapshot and attachment keys
+      responses:
+        "201":
+          description: DMCA claim submitted
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/copyright/claims:
+    get:
+      operationId: listMyDMCAClaims
+      tags: [community, studio]
+      summary: List DMCA copyright takedown claims filed by the current user
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated user DMCA claims
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/copyright/claims:
+    get:
+      operationId: adminListDMCAClaims
+      tags: [admin, studio]
+      summary: List DMCA copyright takedown claims for moderator adjudication
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [all, open, upheld, rejected, counter_noticed] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated admin DMCA claim queue
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/copyright/claims/{claimId}/resolve:
+    post:
+      operationId: adminResolveDMCAClaim
+      tags: [admin, studio]
+      summary: Resolve an open DMCA copyright claim with immutable audit trail
+      parameters:
+        - name: claimId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: DMCA claim resolved
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"

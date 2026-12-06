@@ -1,0 +1,306 @@
+{
+  "format": 2,
+  "id": "domains.riskcontrol",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.riskcontrol.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "riskcontrol"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.riskcontrol.schema",
+      "register": "RegisterSchema",
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "riskcontrol"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.riskcontrol.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
+        }
+      ],
+      "provides": [
+        {
+          "name": "riskcontrol.store",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.riskcontrol.antifraud",
+      "register": "BindAntiFraud",
+      "accepts": [
+        {
+          "slot": "risk.rollback-hooks",
+          "major": 1,
+          "factory": "NewRollbackHooks",
+          "method": "AddCounterRollbackHook",
+          "identity": "Kind",
+          "afterContributors": true,
+          "to": "in.RollbackHooks"
+        }
+      ],
+      "requires": [
+        {
+          "name": "riskcontrol.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "telemetry.logger",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Logger"
+        }
+      ],
+      "provides": [
+        {
+          "name": "riskcontrol.antifraud",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.riskcontrol.captcha-guard",
+      "register": "RegisterCaptchaGuard",
+      "requires": [
+        {
+          "name": "riskcontrol.store",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Store"
+        },
+        {
+          "name": "captcha.provider",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Captcha"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "hotcache.factory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.HotCache"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
+        }
+      ],
+      "provides": [
+        {
+          "name": "riskcontrol.captcha-engine",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "sessionguard.captcha-guard",
+          "major": 1,
+          "ids": [
+            "captcha-guard"
+          ],
+          "to": "in.CaptchaGuards"
+        }
+      ]
+    },
+    {
+      "id": "domains.riskcontrol.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "riskcontrol.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "riskcontrol.captcha-engine",
+          "range": "1.0",
+          "to": "in.CaptchaEngine"
+        },
+        {
+          "name": "riskcontrol.antifraud",
+          "range": "1.0",
+          "to": "in.AntiFraud"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "POST /api/v1/risk/captcha/challenge",
+            "POST /api/v1/risk/captcha/verify",
+            "POST /api/v1/risk/events",
+            "GET /api/v1/admin/risk/incidents",
+            "POST /api/v1/admin/risk/incidents/{incidentId}/rollback",
+            "POST /api/v1/admin/risk/incidents/{incidentId}/dismiss",
+            "GET /api/v1/admin/risk/quarantined",
+            "DELETE /api/v1/admin/risk/quarantined/{actorKey}"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.riskcontrol.worker",
+      "register": "RegisterWorker",
+      "requires": [
+        {
+          "name": "riskcontrol.antifraud",
+          "range": "1.0",
+          "to": "in.AntiFraud"
+        },
+        {
+          "name": "telemetry.logger",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Logger"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "jobs.heavy-handlers",
+          "major": 1,
+          "ids": [
+            "riskcontrol.antifraud-sweep"
+          ],
+          "to": "in.Handlers"
+        },
+        {
+          "slot": "jobs.heavy-schedules",
+          "major": 1,
+          "ids": [
+            "riskcontrol.antifraud-schedule"
+          ],
+          "to": "in.Schedules"
+        }
+      ]
+    }
+  ]
+}

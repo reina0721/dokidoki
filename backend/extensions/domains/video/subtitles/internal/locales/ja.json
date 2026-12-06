@@ -1,0 +1,18 @@
+{
+  "subtitles.asr": "自動音声認識により字幕トラックを生成しています。",
+  "subtitles.invalid_ref": "動画参照が無効です。",
+  "subtitles.invalid_part": "動画パートIDが無効です。",
+  "subtitles.invalid_input": "字幕のリクエストパラメータが無効です。",
+  "subtitles.invalid_pagination": "ページネーションパラメータが無効です。",
+  "subtitles.invalid_subtitle": "字幕データが空、形式不正、または有効な UTF-8 テキストではありません。",
+  "subtitles.payload_too_large": "字幕データが上限の 5 MiB を超えています。",
+  "subtitles.video_not_found": "動画が見つかりません。",
+  "subtitles.video_access_denied": "この動画へのアクセスは制限されています。",
+  "subtitles.not_found": "字幕トラックが見つかりません。",
+  "subtitles.submission_not_found": "字幕の投稿が見つかりません。",
+  "subtitles.submission_not_pending": "この字幕投稿は既に審査済みです。",
+  "subtitles.forbidden": "この動画の字幕を管理する権限がありません。",
+  "subtitles.blocked": "この投稿者の動画には字幕を投稿できません。",
+  "subtitles.rate_limited": "字幕関連のリクエストが多すぎます。しばらくしてから再試行してください。",
+  "subtitles.service_unavailable": "字幕サービスは一時的に利用できません。"
+}

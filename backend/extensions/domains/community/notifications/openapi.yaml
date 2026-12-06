@@ -1,0 +1,331 @@
+paths:
+  /api/v1/me/notifications:
+    get:
+      operationId: listMyNotifications
+      tags: [community, notifications]
+      summary: List cursor-paginated notifications for the authenticated user with category, unread filters, and hydrated recent actor cards
+      parameters:
+        - name: category
+          in: query
+          schema:
+            type: string
+            enum: [reply, mention, interaction, follow, subscription, system]
+        - name: unreadOnly
+          in: query
+          schema: { type: boolean, default: false }
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Cursor-paginated inbox notifications
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/notifications/unread-count:
+    get:
+      operationId: getMyNotificationUnreadCount
+      tags: [community, notifications]
+      summary: Get atomic total and per-category unread notification counts
+      responses:
+        "200":
+          description: Total and per-category unread counts
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/notifications/{notificationId}/read:
+    post:
+      operationId: markMyNotificationRead
+      tags: [community, notifications]
+      summary: Mark a single notification as read and atomically decrement unread counters
+      parameters:
+        - name: notificationId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Notification marked read with updated unread counts
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/notifications/read-all:
+    post:
+      operationId: markAllMyNotificationsRead
+      tags: [community, notifications]
+      summary: Mark all notifications (or a single category) as read
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                category:
+                  type: string
+                  enum: [reply, mention, interaction, follow, subscription, system]
+      responses:
+        "200":
+          description: Count of marked notifications and reconciled unread counters
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/notifications/{notificationId}:
+    delete:
+      operationId: deleteMyNotification
+      tags: [community, notifications]
+      summary: Delete a single notification owned by the authenticated user
+      parameters:
+        - name: notificationId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Notification deleted
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/notification-settings:
+    get:
+      operationId: getMyNotificationSettings
+      tags: [community, notifications]
+      summary: Get the authenticated user's Type x Channel preference matrix, digest schedule, and DND quiet hours
+      responses:
+        "200":
+          description: Notification preference matrix and DND configuration
+        "401":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: updateMyNotificationSettings
+      tags: [community, notifications]
+      summary: Update the authenticated user's Type x Channel matrix, digest schedule, and local-timezone DND quiet hours
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                matrix:
+                  type: object
+                  additionalProperties:
+                    type: object
+                    properties:
+                      inApp: { type: boolean }
+                      realtime: { type: boolean }
+                      webPush: { type: boolean }
+                      mobilePush: { type: boolean }
+                      emailDigest: { type: boolean }
+                digestFrequency:
+                  type: string
+                  enum: [off, daily, weekly]
+                digestLocalHour:
+                  type: integer
+                  minimum: 0
+                  maximum: 23
+                dndEnabled:
+                  type: boolean
+                dndStartHour:
+                  type: integer
+                  minimum: 0
+                  maximum: 23
+                dndEndHour:
+                  type: integer
+                  minimum: 0
+                  maximum: 23
+      responses:
+        "200":
+          description: Updated notification preferences
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/notifications/digest/preview:
+    post:
+      operationId: previewMyNotificationDigest
+      tags: [community, notifications]
+      summary: Preview localized offline unread email digest HTML and plain-text output without mutating digest state
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                locale: { type: string }
+                timezone: { type: string }
+                includeAllUnread: { type: boolean }
+                limit: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Rendered localized digest preview
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/push/vapid-public-key:
+    get:
+      operationId: getPushVAPIDPublicKey
+      tags: [community, notifications]
+      summary: Retrieve Web Push VAPID public key and configured push transport status
+      responses:
+        "200":
+          description: VAPID public key and enabled push channel flags
+  /api/v1/me/push-subscriptions/web:
+    get:
+      operationId: listMyWebPushSubscriptions
+      tags: [community, notifications]
+      summary: List registered browser Web Push subscriptions for the authenticated user
+      responses:
+        "200":
+          description: List of Web Push subscriptions
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: registerMyWebPushSubscription
+      tags: [community, notifications]
+      summary: Register or update a browser Web Push subscription endpoint and keys
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint]
+              properties:
+                endpoint: { type: string, format: uri }
+                p256dh: { type: string }
+                auth: { type: string }
+                keys:
+                  type: object
+                  properties:
+                    p256dh: { type: string }
+                    auth: { type: string }
+                userAgent: { type: string }
+      responses:
+        "201":
+          description: Web Push subscription stored
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteMyWebPushSubscription
+      tags: [community, notifications]
+      summary: Unregister a browser Web Push subscription by subscriptionId or endpoint
+      parameters:
+        - name: subscriptionId
+          in: query
+          schema: { type: string }
+        - name: endpoint
+          in: query
+          schema: { type: string }
+      responses:
+        "204":
+          description: Web Push subscription removed
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/push-subscriptions/device:
+    get:
+      operationId: listMyDevicePushTokens
+      tags: [community, notifications]
+      summary: List registered mobile iOS (APNs) and Android (FCM) push tokens for the authenticated user
+      responses:
+        "200":
+          description: List of mobile device push tokens
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: registerMyDevicePushToken
+      tags: [community, notifications]
+      summary: Register or update an iOS or Android mobile push device token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [platform, token]
+              properties:
+                platform:
+                  type: string
+                  enum: [ios, android]
+                token: { type: string }
+                deviceName: { type: string }
+      responses:
+        "201":
+          description: Device push token stored
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteMyDevicePushToken
+      tags: [community, notifications]
+      summary: Unregister a mobile push device token by deviceId or token
+      parameters:
+        - name: deviceId
+          in: query
+          schema: { type: string }
+        - name: token
+          in: query
+          schema: { type: string }
+      responses:
+        "204":
+          description: Device push token removed
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/notifications/system:
+    post:
+      operationId: adminSendSystemNotification
+      tags: [community, notifications, admin]
+      summary: Send a durable critical system notice to targeted accounts or broadcast to known accounts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                eventType:
+                  type: string
+                  enum: [review_result, badge_grant, security_alert, report_receipt, penalty, appeal_result, system_notice]
+                title: { type: string, maxLength: 200 }
+                summary: { type: string, maxLength: 1000 }
+                linkPath: { type: string, maxLength: 512 }
+                targetKind: { type: string }
+                targetId: { type: string }
+                recipientAccountIds:
+                  type: array
+                  items: { type: string }
+                recipientUids:
+                  type: array
+                  items: { type: integer, format: int64 }
+                broadcast: { type: boolean }
+      responses:
+        "201":
+          description: System notice delivered
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"

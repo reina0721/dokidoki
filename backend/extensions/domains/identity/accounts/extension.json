@@ -99,6 +99,13 @@
           "range": "1.0",
           "optional": true,
           "fallback": "empty"
+        },
+        {
+          "to": "in.IDPolicy",
+          "name": "vanity.id-policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
         }
       ],
       "provides": [
@@ -140,6 +147,11 @@
         {
           "from": "result.InvitationIssuer",
           "name": "accounts.issuer",
+          "version": "1.0.0"
+        },
+        {
+          "from": "result.VanityUID",
+          "name": "accounts.vanity-uid",
           "version": "1.0.0"
         }
       ]

@@ -1,0 +1,161 @@
+paths:
+  /api/v1/risk/captcha/challenge:
+    post:
+      operationId: issueCaptchaChallenge
+      tags: [community, riskcontrol]
+      summary: Evaluate adaptive risk score for an action and issue human-verification challenge nonce and expiry parameters
+      responses:
+        "200":
+          description: Adaptive risk evaluation and challenge parameters
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/risk/captcha/verify:
+    post:
+      operationId: verifyCaptchaToken
+      tags: [community, riskcontrol]
+      summary: Verify a client-submitted human-verification token and issue a short-lived single-use pass ticket
+      responses:
+        "200":
+          description: Human verification succeeded with short-lived pass ticket
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/risk/events:
+    post:
+      operationId: ingestRiskTelemetryEvents
+      tags: [community, riskcontrol]
+      summary: Ingest single or batched view, like, follow, login, register, or comment risk telemetry signals
+      responses:
+        "201":
+          description: Risk telemetry events persisted and fed into velocity tracking
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/risk/incidents:
+    get:
+      operationId: adminListRiskIncidents
+      tags: [community, riskcontrol, admin]
+      summary: List detected, rolled-back, or dismissed anti-fraud incidents with pagination (admin.risk.read)
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [detected, rolled_back, dismissed] }
+        - name: kind
+          in: query
+          schema: { type: string, enum: [fake_views, fake_likes, fake_follows] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated list of anti-fraud incidents
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/risk/incidents/{incidentId}/rollback:
+    post:
+      operationId: adminRollbackRiskIncident
+      tags: [community, riskcontrol, admin]
+      summary: Idempotently execute the matching counter rollback hook for an anti-fraud incident (admin.risk.manage)
+      parameters:
+        - name: incidentId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Counter rollback applied or replayed idempotently
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/risk/incidents/{incidentId}/dismiss:
+    post:
+      operationId: adminDismissRiskIncident
+      tags: [community, riskcontrol, admin]
+      summary: Dismiss a detected anti-fraud incident as a false positive (admin.risk.manage)
+      parameters:
+        - name: incidentId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Anti-fraud incident dismissed
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/risk/quarantined:
+    get:
+      operationId: adminListQuarantinedActors
+      tags: [community, riskcontrol, admin]
+      summary: List quarantined bot accounts, peers, or subnet prefixes with pagination (admin.risk.manage)
+      parameters:
+        - name: actorKind
+          in: query
+          schema: { type: string, enum: [account, peer, prefix] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Paginated list of quarantined actors
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/risk/quarantined/{actorKey}:
+    delete:
+      operationId: adminReleaseQuarantinedActor
+      tags: [community, riskcontrol, admin]
+      summary: Release a quarantined actor by actorKey (admin.risk.manage)
+      parameters:
+        - name: actorKey
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Quarantined actor released
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"

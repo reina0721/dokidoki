@@ -1,0 +1,18 @@
+{
+  "decorations.grant_not_found": "해당 사용자는 지정된 꾸미기 아이템을 보유하고 있지 않습니다.",
+  "decorations.invalid_asset_key": "꾸미기 자산 키가 올바르지 않습니다.",
+  "decorations.invalid_color_hex": "색상 16진수 값은 #RGB, #RRGGBB 또는 #RRGGBBAA 형식이어야 합니다.",
+  "decorations.invalid_description": "꾸미기 설명은 최대 500자까지 입력할 수 있습니다.",
+  "decorations.invalid_expires_at": "꾸미기 만료 시각은 유효한 미래 시점이어야 합니다.",
+  "decorations.invalid_item_id": "꾸미기 아이템 ID는 1~64자의 영문, 숫자, 밑줄 또는 하이픈으로 구성되어야 합니다.",
+  "decorations.invalid_name": "꾸미기 이름은 1~100자여야 합니다.",
+  "decorations.invalid_slot": "꾸미기 슬롯은 avatar_frame, space_bg, comment_bubble, nickname_color, fan_badge 또는 sticker여야 합니다.",
+  "decorations.invalid_uid": "사용자 UID는 양의 정수여야 합니다.",
+  "decorations.item_expired": "만료된 꾸미기 아이템은 장착할 수 없습니다.",
+  "decorations.item_not_found": "꾸미기 아이템을 찾을 수 없거나 비활성 상태입니다.",
+  "decorations.not_owned": "요청하신 꾸미기 아이템을 보유하고 있지 않습니다.",
+  "decorations.rate_limited": "꾸미기 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+  "decorations.service_unavailable": "꾸미기 서비스를 일시적으로 사용할 수 없습니다.",
+  "decorations.slot_mismatch": "해당 꾸미기 아이템은 이 슬롯에 장착할 수 없습니다.",
+  "decorations.user_not_found": "대상 사용자를 찾을 수 없습니다."
+}

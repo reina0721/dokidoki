@@ -137,6 +137,14 @@ func importViolation(file, dep string, standard map[string]bool) string {
 		if !standard[dep] && local != "extensions/catalog/mediaworker" {
 			return "select backend/extensions/catalog/mediaworker in backend/cmd/media-worker"
 		}
+	case under(file, "cmd/realtime-gateway") && !strings.HasSuffix(file, "_test.go"):
+		if !standard[dep] && local != "extensions/catalog/realtimegateway" {
+			return "select backend/extensions/catalog/realtimegateway in backend/cmd/realtime-gateway"
+		}
+	case under(file, "cmd/async-worker") && !strings.HasSuffix(file, "_test.go"):
+		if !standard[dep] && local != "extensions/catalog/asyncworker" {
+			return "select backend/extensions/catalog/asyncworker in backend/cmd/async-worker"
+		}
 	case under(file, "extensions/assemble"):
 		if !standard[dep] && !under(local, "contracts") && !under(local, "kernel") && !under(local, "extensions/assemble") {
 			return "keep backend/extensions/assemble independent of product leaves; bind the provider under backend/extensions/catalog/<profile>"

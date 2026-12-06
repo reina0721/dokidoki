@@ -1,7 +1,9 @@
 package history
 
 import (
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/store"
@@ -14,20 +16,31 @@ type ProfileCards = store.ProfileCards
 type VideoCards = store.VideoCards
 
 type WatchInputs struct {
-	Observer telemetry.Observer
-	Units    spi.UnitSink
-	Mode     WatchMode
-	Database dbconn.Connection
+	Observer     telemetry.Observer
+	Units        spi.UnitSink
+	Mode         WatchMode
+	Database     dbconn.Connection
+	Transactions transaction.Transactor
+	RuntimeCfg   runtimecfg.Reader
 }
 
 type Writers struct {
-	Watch  api.Recorder
-	Merges Writer
+	Watch       api.Recorder
+	Merges      Writer
+	WatchLater  WatchLaterStore
+	Consumption ConsumptionStore
 }
 
 func BindWatch(in WatchInputs) (result Writers, err error) {
 	w := store.NewWriter(in.Database)
-	result = Writers{Watch: w, Merges: w}
+	wl := store.NewWatchLaterRepo(in.Database, in.Transactions, in.RuntimeCfg)
+	cons := store.NewConsumptionRepo(in.Database)
+	result = Writers{
+		Watch:       w,
+		Merges:      w,
+		WatchLater:  wl,
+		Consumption: cons,
+	}
 	const id = "domains.history.watch"
 	unit := host.Unit{ID: id}
 	if in.Mode != "sync" {

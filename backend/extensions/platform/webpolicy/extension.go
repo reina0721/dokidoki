@@ -2,6 +2,7 @@ package webpolicy
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -16,9 +17,28 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/locale"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/recover"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/responder"
+	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/security"
 )
 
 type Settings = cors.Settings
+type SecurityHeaderValues = security.HeaderValues
+type SecurityHeaderProvider = security.Provider
+
+type SecurityHeaderProviders struct {
+	provider SecurityHeaderProvider
+}
+
+func NewSecurityHeaderProviders() *SecurityHeaderProviders { return &SecurityHeaderProviders{} }
+func (*SecurityHeaderProviders) Identity(SecurityHeaderProvider) string {
+	return "security-headers"
+}
+func (s *SecurityHeaderProviders) AddSecurityHeaderProvider(p SecurityHeaderProvider) error {
+	if p == nil || s.provider != nil {
+		return errors.New("missing or duplicate security header provider")
+	}
+	s.provider = p
+	return nil
+}
 
 func Load(ctx context.Context, s config.Section) (Settings, error) { return cors.Load(ctx, s) }
 func Register(cfg Settings, out transport.Layers, log *slog.Logger) error {
@@ -26,12 +46,13 @@ func Register(cfg Settings, out transport.Layers, log *slog.Logger) error {
 }
 
 type LayerInputs struct {
-	Settings      Settings
-	Layers        transport.Layers
-	ErrorHandlers transport.FallbackErrorHandlers
-	Logger        *slog.Logger
-	Observer      telemetry.Observer
-	RequestSource api.RequestSource
+	Settings        Settings
+	Layers          transport.Layers
+	ErrorHandlers   transport.FallbackErrorHandlers
+	SecurityHeaders *SecurityHeaderProviders
+	Logger          *slog.Logger
+	Observer        telemetry.Observer
+	RequestSource   api.RequestSource
 }
 
 func BindAdmission(in LayerInputs) error {
@@ -44,9 +65,20 @@ func BindAdmission(in LayerInputs) error {
 			}))
 		}
 	}
+	var headerProvider SecurityHeaderProvider
+	if in.SecurityHeaders != nil {
+		headerProvider = in.SecurityHeaders.provider
+	}
+	secCfg := security.Config{
+		HSTSHeader:        in.Settings.SecurityHSTSHeader,
+		FrameOptions:      in.Settings.SecurityFrameOptions,
+		ReferrerPolicy:    in.Settings.SecurityReferrerPolicy,
+		PermissionsPolicy: in.Settings.SecurityPermissions,
+	}
 	for _, l := range []transport.Layer{
 		{ID: "access-log", Order: 10, Wrap: access.Observe(in.Logger, in.Observer)},
 		{ID: "recovery", Order: 20, Wrap: recover.Recover(in.Logger)},
+		{ID: "security-headers", Order: 25, Wrap: security.Middleware(secCfg, headerProvider)},
 		{ID: "cors", Order: 30, Wrap: cors.CORS(in.Settings)},
 		{ID: "locale", Order: 35, Wrap: localeWrap},
 		{ID: "head", Order: 40, Wrap: middleware.GetHead},

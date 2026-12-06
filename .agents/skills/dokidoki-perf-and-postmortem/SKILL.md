@@ -28,4 +28,4 @@ description: Use when profiling or optimizing Go latency, throughput, allocation
 
 1. **追问防线盲区**：为什么单测、契约测试与 `tests/arch` 全部放行了它？（例如：单测用了手写假构造绕过了真实 `extcatalog` 装配；或测试忽略了超时信号与退出码正交关系）。
 2. **补齐带负向对照的自动化守卫**：在 `backend/tests/arch/` 或 `tests/compat/` 新增能机械拦截同类模式的守卫测试，并在未修复代码上验证变红。
-3. **归档极简复盘**：在 `backend/docs/changelog/postmortem/NNNN-<topic>.md` 写入 30 秒可读的执行摘要、根因与逃逸路径、以及本次落地的永久守卫链接，运行 `.\tools\go.ps1 --task doccheck` 验收。
+3. **归档极简复盘**：在 `backend/docs/changelog/postmortem/NNNN-<topic>.md` 写入 30 秒可读的执行摘要、根因与逃逸路径、以及本次落地的永久守卫链接，运行 `make doccheck` 验收。

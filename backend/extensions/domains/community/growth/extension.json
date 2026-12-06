@@ -1,0 +1,311 @@
+{
+  "format": 2,
+  "id": "domains.growth",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.growth.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "database.setup",
+          "major": 1,
+          "ids": [
+            "growth"
+          ],
+          "to": "in.Setups"
+        }
+      ]
+    },
+    {
+      "id": "domains.growth.schema",
+      "register": "RegisterSchema",
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "growth"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.growth.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "hotcache.factory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.HotCache"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "provides": [
+        {
+          "name": "growth.store",
+          "version": "1.0.0",
+          "from": "out.Store"
+        },
+        {
+          "name": "growth.exp",
+          "version": "1.0.0",
+          "from": "out.Exp"
+        },
+        {
+          "name": "growth.coins",
+          "version": "1.0.0",
+          "from": "out.Coins"
+        },
+        {
+          "name": "growth.fan-medals",
+          "version": "1.0.0",
+          "from": "out.FanMedals"
+        }
+      ]
+    },
+    {
+      "id": "domains.growth.level-guard",
+      "register": "RegisterLevelGuard",
+      "requires": [
+        {
+          "name": "growth.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "sessionguard.level-guard",
+          "major": 1,
+          "ids": [
+            "level-guard"
+          ],
+          "to": "in.LevelGuards"
+        }
+      ]
+    },
+    {
+      "id": "domains.growth.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "growth.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "jobs.enqueuer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Jobs"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "GET /api/v1/me/growth",
+            "GET /api/v1/me/growth/exp-ledger",
+            "GET /api/v1/users/{uid}/level",
+            "POST /api/v1/admin/users/{uid}/exp/adjust",
+            "POST /api/v1/quizzes/sessions",
+            "POST /api/v1/quizzes/sessions/{sessionId}/submit",
+            "GET /api/v1/me/quizzes/history",
+            "GET /api/v1/admin/quizzes/questions",
+            "POST /api/v1/admin/quizzes/questions",
+            "PATCH /api/v1/admin/quizzes/questions/{questionId}",
+            "DELETE /api/v1/admin/quizzes/questions/{questionId}",
+            "POST /api/v1/me/check-in",
+            "POST /api/v1/me/check-in/retroactive",
+            "GET /api/v1/me/check-in/calendar",
+            "GET /api/v1/me/tasks",
+            "POST /api/v1/me/tasks/{taskId}/claim",
+            "POST /api/v1/me/tasks/progress",
+            "GET /api/v1/admin/tasks",
+            "POST /api/v1/admin/tasks",
+            "PATCH /api/v1/admin/tasks/{taskId}",
+            "DELETE /api/v1/admin/tasks/{taskId}",
+            "GET /api/v1/me/coins/ledger",
+            "POST /api/v1/me/coins/spend",
+            "POST /api/v1/me/fanclub",
+            "PATCH /api/v1/me/fanclub",
+            "GET /api/v1/users/{uid}/fanclub",
+            "POST /api/v1/fanclubs/{creatorUid}/join",
+            "DELETE /api/v1/fanclubs/{creatorUid}/join",
+            "POST /api/v1/fanclubs/{creatorUid}/intimacy",
+            "GET /api/v1/me/fanclubs",
+            "PUT /api/v1/me/fanclubs/{creatorUid}/equip",
+            "GET /api/v1/me/annual-reports/{year}",
+            "POST /api/v1/admin/annual-reports/{year}/generate"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.growth.annual-worker",
+      "register": "RegisterAnnualWorker",
+      "requires": [
+        {
+          "name": "growth.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "jobs.heavy-handlers",
+          "major": 1,
+          "ids": [
+            "growth.generate-annual-report"
+          ],
+          "to": "in.Handlers"
+        }
+      ]
+    },
+    {
+      "id": "domains.growth.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "growth.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "growth"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.growth.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "name": "growth.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "growth"
+          ],
+          "to": "in.Hooks"
+        }
+      ]
+    }
+  ]
+}

@@ -2,13 +2,13 @@ paths:
   /api/v1/feed:
     get:
       tags: [feed]
-      summary: Get personalized feed of videos, moments, or a unified merged stream from followed creators or a feed group
+      summary: Get personalized hybrid push/pull following timeline across videos, moments, articles, circle posts, or a unified N-way merged stream
       parameters:
         - name: kind
           in: query
           schema:
             type: string
-            enum: [videos, moments, all]
+            enum: [all, video, videos, moment, moments, article, articles, post, posts, repost, live, answer]
             default: videos
         - name: groupId
           in: query
@@ -27,7 +27,59 @@ paths:
           schema: { type: integer, minimum: 1, maximum: 100 }
       responses:
         "200":
-          description: Paginated feed items (videos by default, moments, or unified 2-way cursor-merged stream)
+          description: Paginated feed items (flat videos/moments for legacy kinds or unified N-way cursor-merged stream)
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/feed/watermark:
+    put:
+      tags: [feed]
+      summary: Update the authenticated viewer's reading watermark for a feed kind
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                kind:
+                  type: string
+                  enum: [all, video, videos, moment, moments, article, articles, post, posts, repost, live, answer]
+                  default: all
+                lastReadAt:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                lastItemId:
+                  type: string
+                  maxLength: 128
+      responses:
+        "200":
+          description: Updated reading watermark
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/feed/unread-count:
+    get:
+      tags: [feed]
+      summary: Count new unread timeline items published after the viewer's reading watermark
+      parameters:
+        - name: kind
+          in: query
+          schema:
+            type: string
+            enum: [all, video, videos, moment, moments, article, articles, post, posts, repost, live, answer]
+            default: all
+        - name: groupId
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Unread delta count with capped flag and watermark timestamp
         "401":
           $ref: "#/components/responses/Error"
         "404":

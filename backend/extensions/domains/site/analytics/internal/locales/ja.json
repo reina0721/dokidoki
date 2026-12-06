@@ -1,0 +1,9 @@
+{
+  "analytics.disabled": "サイト分析の集計は現在ランタイム設定により無効化されています。",
+  "analytics.invalid_date_range": "日付範囲が無効です。from <= to となる YYYY-MM-DD 形式で指定してください。",
+  "analytics.invalid_events": "イベントバッチには 1 件以上 {maxBatch} 件以下の有効な運用イベントを含めてください。",
+  "analytics.invalid_rollup_request": "BI 集計リクエストのパラメータが無効です。",
+  "analytics.range_too_large": "指定された分析の日付範囲が上限の {maxDays} 日を超えています。",
+  "analytics.rate_limited": "分析リクエストが多すぎます。しばらくしてから再試行してください。",
+  "analytics.service_unavailable": "サイト分析サービスは現在利用できません。"
+}

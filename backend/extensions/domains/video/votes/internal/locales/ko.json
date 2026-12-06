@@ -1,0 +1,8 @@
+{
+  "votes.invalid_ref": "동영상 참조가 올바르지 않습니다.",
+  "votes.invalid_direction": "투표 방향은 up 또는 down이어야 합니다.",
+  "votes.video_not_found": "동영상을 찾을 수 없습니다.",
+  "votes.blocked": "이 동영상에는 투표할 수 없습니다.",
+  "votes.rate_limited": "투표 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+  "votes.service_unavailable": "투표 서비스를 일시적으로 사용할 수 없습니다."
+}

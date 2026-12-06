@@ -27,7 +27,12 @@ type Inputs struct {
 	Clock      clock.Source
 }
 
-func BindClock(in Inputs) (sink audit.Sink, err error) {
+type SinkOutputs struct {
+	Sink   audit.Sink
+	Reader audit.Reader
+}
+
+func BindClock(in Inputs) (out SinkOutputs, err error) {
 	storage := store.NewWithClock(in.Settings, in.Logger, in.Observer, in.Clock)
 	unit := host.Unit{ID: "system.auditstore.sink"}
 	if in.Settings.Database != "" {
@@ -52,7 +57,7 @@ func BindClock(in Inputs) (sink audit.Sink, err error) {
 		}
 	}
 	if err := in.Units.Add(unit); err != nil {
-		return nil, err
+		return SinkOutputs{}, err
 	}
-	return storage, nil
+	return SinkOutputs{Sink: storage, Reader: storage}, nil
 }

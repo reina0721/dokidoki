@@ -14,6 +14,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"github.com/reina0721/dokidoki/backend/extensions/system/jobs/internal/queue"
+	"github.com/robfig/cron/v3"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -61,6 +62,7 @@ type scheduleDocument struct {
 	Queue      string     `bson:"queue"`
 	Kind       string     `bson:"kind"`
 	IntervalMs int64      `bson:"intervalMs"`
+	CronExpr   string     `bson:"cronExpr,omitempty"`
 	LastRunAt  *time.Time `bson:"lastRunAt,omitempty"`
 	NextRunAt  time.Time  `bson:"nextRunAt"`
 	LastJobID  string     `bson:"lastJobId,omitempty"`
@@ -589,7 +591,18 @@ func (s *Store) ReleaseLease(ctx context.Context, jobID, leaseToken string) (boo
 func (s *Store) EnsureScheduleDue(ctx context.Context, spec jobs.ScheduleSpec, now time.Time) (string, bool, error) {
 	id := strings.TrimSpace(spec.ID)
 	kind := strings.TrimSpace(spec.Kind)
-	if id == "" || kind == "" || spec.Interval < time.Millisecond {
+	cronExpr := strings.TrimSpace(spec.CronExpr)
+	if id == "" || kind == "" {
+		return "", false, errInvalidSchedule
+	}
+	var cronSched cron.Schedule
+	if cronExpr != "" {
+		parsed, err := cron.ParseStandard(cronExpr)
+		if err != nil {
+			return "", false, errInvalidSchedule
+		}
+		cronSched = parsed
+	} else if spec.Interval < time.Millisecond {
 		return "", false, errInvalidSchedule
 	}
 	targetQueue := strings.TrimSpace(spec.Queue)
@@ -600,7 +613,14 @@ func (s *Store) EnsureScheduleDue(ctx context.Context, spec jobs.ScheduleSpec, n
 		now = clock.Now(s.clock)
 	}
 	now = now.UTC()
-	nextRunAt := now.Add(spec.Interval)
+	var nextRunAt time.Time
+	var intervalMs int64
+	if cronSched != nil {
+		nextRunAt = cronSched.Next(now)
+	} else {
+		intervalMs = spec.Interval.Milliseconds()
+		nextRunAt = now.Add(spec.Interval)
+	}
 
 	db, err := s.database()
 	if err != nil {
@@ -618,7 +638,8 @@ func (s *Store) EnsureScheduleDue(ctx context.Context, spec jobs.ScheduleSpec, n
 		"$set": bson.M{
 			"queue":      targetQueue,
 			"kind":       kind,
-			"intervalMs": spec.Interval.Milliseconds(),
+			"intervalMs": intervalMs,
+			"cronExpr":   cronExpr,
 			"lastRunAt":  now,
 			"nextRunAt":  nextRunAt,
 			"updatedAt":  now,
@@ -636,7 +657,8 @@ func (s *Store) EnsureScheduleDue(ctx context.Context, spec jobs.ScheduleSpec, n
 			ScheduleID: id,
 			Queue:      targetQueue,
 			Kind:       kind,
-			IntervalMs: spec.Interval.Milliseconds(),
+			IntervalMs: intervalMs,
+			CronExpr:   cronExpr,
 			LastRunAt:  &now,
 			NextRunAt:  nextRunAt,
 			UpdatedAt:  now,

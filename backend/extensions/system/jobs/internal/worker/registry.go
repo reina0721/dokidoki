@@ -2,6 +2,7 @@ package worker
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
+	"github.com/robfig/cron/v3"
 )
 
 type queueKindKey struct {
@@ -114,11 +116,16 @@ func (s *Schedules) AddSchedule(spec jobs.ScheduleSpec) error {
 	}
 	id := strings.TrimSpace(spec.ID)
 	q := strings.TrimSpace(spec.Queue)
-	if q == "" {
-		q = jobs.QueueGeneral
-	}
 	kind := strings.TrimSpace(spec.Kind)
-	if id == "" || kind == "" || spec.Interval < time.Millisecond {
+	cronExpr := strings.TrimSpace(spec.CronExpr)
+	if id == "" || kind == "" {
+		return errors.New("invalid job schedule specification")
+	}
+	if cronExpr != "" {
+		if _, err := cron.ParseStandard(cronExpr); err != nil {
+			return fmt.Errorf("invalid cron schedule %q: %w", cronExpr, err)
+		}
+	} else if spec.Interval < time.Millisecond {
 		return errors.New("invalid job schedule specification")
 	}
 
@@ -136,6 +143,7 @@ func (s *Schedules) AddSchedule(spec jobs.ScheduleSpec) error {
 	spec.ID = id
 	spec.Queue = q
 	spec.Kind = kind
+	spec.CronExpr = cronExpr
 	spec.Payload = slices.Clone(spec.Payload)
 	s.byID[id] = spec
 	return nil

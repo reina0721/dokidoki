@@ -10,7 +10,7 @@ description: Use when syncing, rebasing, resolving generated-file conflicts, res
 ## 1. 启用 `rerere` 的级联变基与租约保护
 
 1. 确认当前工作树干净且已开启冲突记忆复用：
-   ```powershell
+   ```sh
    git config rerere.enabled true
    git status --short --branch
    ```
@@ -18,7 +18,7 @@ description: Use when syncing, rebasing, resolving generated-file conflicts, res
    - 先更新底层分支，验证通过后再将子分支 `git rebase <updated-parent-branch>`；
    - Git 自动套用 `rerere` 记录的解决方案后仍停留在未暂存态，**必须逐处核查语义在当前基线下依然成立后再 `git add`**。
 3. 任何改写历史的远端推送必须携带精确租约保护：
-   ```powershell
+   ```sh
    git push --force-with-lease=<branch>:<observed-remote-oid>
    ```
    远端引用若在此期间被他人推进，立即中止并重新核查，**严禁使用裸 `--force`**。
@@ -32,11 +32,11 @@ description: Use when syncing, rebasing, resolving generated-file conflicts, res
 标准解法：
 1. 先正确合并声明真源（各叶 `extension.json`、`openapi.yaml`、`profile.json` 与 Go 源码）；
 2. 直接采用基线版本覆盖生成文件以消除冲突标记，随后在 `backend/` 下运行生成器重算：
-   ```powershell
-   .\tools\go.ps1 run ./tools/extcatalog generate -profile serverfull
-   .\tools\go.ps1 -Fast run ./tools/surfacecheck record
+   ```sh
+   ./tools/go run ./tools/extcatalog generate -profile serverfull
+   ./tools/go --fast run ./tools/surfacecheck record
    ```
-3. 运行 `.\tools\go.ps1 --task check` 与 [dokidoki-scoped-gates](../dokidoki-scoped-gates/SKILL.md) 确认生成结果与源码 100% 一致。
+3. 运行 `make check` 与 [dokidoki-scoped-gates](../dokidoki-scoped-gates/SKILL.md) 确认生成结果与源码 100% 一致。
 
 ## 3. 堆叠链上的评审意见返修原则
 

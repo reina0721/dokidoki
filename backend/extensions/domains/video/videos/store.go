@@ -31,6 +31,7 @@ type StoreOutputs struct {
 	Resolver api.Resolver
 	Cards    api.Cards
 	Access   api.VideoAccessReader
+	Studio   api.StudioPort
 }
 
 func BindStore(in StoreInputs) (out StoreOutputs, err error) {
@@ -47,7 +48,7 @@ func BindStore(in StoreInputs) (out StoreOutputs, err error) {
 	if err := s.InitCache(in.HotCache); err != nil {
 		return StoreOutputs{}, err
 	}
-	return StoreOutputs{Store: s, Resolver: s, Cards: s, Access: s}, nil
+	return StoreOutputs{Store: s, Resolver: s, Cards: s, Access: s, Studio: s}, nil
 }
 
 type HeatmapStoreInputs struct {

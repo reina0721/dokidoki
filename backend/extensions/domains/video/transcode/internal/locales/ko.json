@@ -1,0 +1,14 @@
+{
+  "transcode.video": "적응형 동영상 스트림, 커버 후보 및 미리보기 스프라이트를 트랜스코딩하고 있습니다.",
+  "transcode.invalid_ref": "동영상 참조가 올바르지 않습니다.",
+  "transcode.invalid_part": "동영상 파트 식별자가 올바르지 않습니다.",
+  "transcode.invalid_input": "트랜스코딩 요청 매개변수가 올바르지 않습니다.",
+  "transcode.invalid_pagination": "페이지네이션 매개변수가 올바르지 않습니다.",
+  "transcode.video_not_found": "동영상을 찾을 수 없습니다.",
+  "transcode.video_access_denied": "이 동영상에 대한 접근이 제한되어 있습니다.",
+  "transcode.forbidden": "이 동영상의 트랜스코딩을 관리할 권한이 없습니다.",
+  "transcode.renditions_not_found": "이 동영상 파트의 재생 매니페스트가 아직 준비되지 않았습니다.",
+  "transcode.sprites_not_found": "이 동영상 파트의 미리보기 스프라이트가 아직 준비되지 않았습니다.",
+  "transcode.rate_limited": "트랜스코딩 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+  "transcode.service_unavailable": "동영상 트랜스코딩 서비스를 일시적으로 사용할 수 없습니다."
+}

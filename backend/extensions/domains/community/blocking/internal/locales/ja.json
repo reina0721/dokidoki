@@ -1,0 +1,14 @@
+{
+  "blocking.invalid_kind": "ブロックルールの種別が無効です。",
+  "blocking.invalid_input": "ブロックルールのパラメータが無効です。",
+  "blocking.invalid_regex": "正規表現の構文が無効です。",
+  "blocking.unsafe_regex": "正規表現が複雑すぎるため安全に実行できません。",
+  "blocking.invalid_pagination": "ページネーションパラメータが無効です。",
+  "blocking.cannot_block_self": "自分自身をブロックまたは非表示にすることはできません。",
+  "blocking.target_not_found": "対象のユーザーが見つかりません。",
+  "blocking.already_exists": "このブロックルールは既に登録されています。",
+  "blocking.quota_exceeded": "このカテゴリのブロックルール数が上限に達しています。",
+  "blocking.not_found": "ブロックルールが見つかりません。",
+  "blocking.rate_limited": "ブロック操作のリクエストが多すぎます。しばらくしてから再試行してください。",
+  "blocking.service_unavailable": "ブロックサービスは一時的に利用できません。"
+}

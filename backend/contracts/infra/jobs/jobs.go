@@ -10,6 +10,7 @@ import (
 const (
 	QueueGeneral = "general"
 	QueueMedia   = "media"
+	QueueHeavy   = "heavy"
 )
 
 var (
@@ -88,6 +89,7 @@ type ScheduleSpec struct {
 	Queue    string
 	Kind     string
 	Interval time.Duration
+	CronExpr string // optional standard 5-field cron expression; overrides Interval when set
 	Payload  []byte
 }
 

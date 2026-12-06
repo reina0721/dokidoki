@@ -1,0 +1,19 @@
+{
+  "profiles.invalid_input": "提交的使用者資料或偏好設定無效。",
+  "profiles.invalid_uid": "使用者編號無效。",
+  "profiles.invalid_pagination": "分頁參數無效。",
+  "profiles.invalid_username": "使用者名稱格式或長度不符合要求。",
+  "profiles.username_taken": "此使用者名稱已被使用。",
+  "profiles.invalid_locale": "語言標籤必須為規範的 BCP-47 格式。",
+  "profiles.invalid_timezone": "時區必須為有效的 IANA 時區識別碼。",
+  "profiles.invalid_unit_system": "度量單位必須為 metric 或 imperial。",
+  "profiles.not_found": "找不到對應的使用者資料。",
+  "profiles.blocked": "依據封鎖設定，無法檢視此使用者資料。",
+  "profiles.origin_denied": "目前請求來源不被允許簽發上傳憑證。",
+  "profiles.banner_upload_unavailable": "主頁橫幅圖片上傳服務暫時無法使用。",
+  "profiles.work_not_found": "找不到指定的置頂作品或目前無法存取。",
+  "profiles.work_not_owned": "僅支援置頂您本人創作的作品。",
+  "profiles.external_link_not_found": "找不到指定的外連連結。",
+  "profiles.rate_limited": "個人資料操作過於頻繁，請稍後再試。",
+  "profiles.service_unavailable": "使用者資料服務暫時無法使用，請稍後再試。"
+}

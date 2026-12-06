@@ -346,6 +346,86 @@
           "to": "in.Handlers"
         }
       ]
+    },
+    {
+      "id": "domains.assets.orphan-gc",
+      "register": "RegisterOrphanGC",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Database"
+        },
+        {
+          "name": "storage.objects",
+          "range": "1.0",
+          "to": "in.Objects"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "telemetry.logger",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Logger"
+        }
+      ],
+      "accepts": [
+        {
+          "slot": "assets.uses",
+          "major": 1,
+          "factory": "NewSources",
+          "method": "AddSource",
+          "identity": "Identity",
+          "afterContributors": true,
+          "to": "in.Sources"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "jobs.heavy-handlers",
+          "major": 1,
+          "ids": [
+            "assets.orphan-gc"
+          ],
+          "to": "in.Handlers"
+        },
+        {
+          "slot": "jobs.heavy-schedules",
+          "major": 1,
+          "ids": [
+            "assets.orphan-gc-schedule"
+          ],
+          "to": "in.Schedules"
+        }
+      ]
+    },
+    {
+      "id": "domains.assets.orphan-gc-schema",
+      "register": "RegisterOrphanGCSchema",
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "assets.gc"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
     }
   ]
 }

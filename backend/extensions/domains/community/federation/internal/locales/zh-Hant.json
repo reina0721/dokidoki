@@ -1,0 +1,21 @@
+{
+  "federation.actor_not_opted_in": "請先在帳號設定中開啟聯邦互通，再發佈聯邦動態。",
+  "federation.atproto_disabled": "AT Protocol 身分解析功能目前未啟用。",
+  "federation.cfg_allowed_domains": "允許互通的遠端實例網域白名單（逗號分隔；留空表示除封鎖網域外全部允許）。",
+  "federation.cfg_atproto_enabled": "是否啟用 AT Protocol DID 與代號解析端點。",
+  "federation.cfg_blocked_domains": "已斷開聯邦互通的遠端實例網域黑名單（逗號分隔）。",
+  "federation.cfg_enabled": "是否啟用可選的 ActivityPub 聯邦宇宙橋接功能（預設關閉）。",
+  "federation.cfg_instance_domain": "用於產生 ActivityPub Actor URI 與 WebFinger 的站點標準公網網域。",
+  "federation.cfg_max_inbox_body_bytes": "入站 ActivityPub Inbox 請求本體的最大位元組數限制。",
+  "federation.cfg_require_http_signature": "是否強制驗證所有入站 ActivityPub Inbox 請求的 RSA-SHA256 HTTP 簽章。",
+  "federation.disabled": "目前站點未開啟聯邦互通功能。",
+  "federation.domain_blocked": "遠端實例網域已被本站點聯邦策略封鎖。",
+  "federation.handle_taken": "此聯邦代號已被其他帳號使用。",
+  "federation.invalid_input": "聯邦請求參數或內容無效。",
+  "federation.invalid_signature": "入站 ActivityPub HTTP 簽章驗證失敗。",
+  "federation.not_found": "找不到請求的聯邦帳號或網域策略。",
+  "federation.payload_too_large": "入站 ActivityPub 請求本體超出大小上限。",
+  "federation.rate_limited": "聯邦請求過於頻繁，請稍後再試。",
+  "federation.unavailable": "聯邦服務暫時無法使用。",
+  "federation.unsupported_activity": "不支援此 ActivityPub 活動類型。"
+}

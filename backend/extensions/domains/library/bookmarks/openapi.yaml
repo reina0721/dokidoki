@@ -1,0 +1,111 @@
+paths:
+  /api/v1/me/bookmarks:
+    get:
+      tags: [bookmarks]
+      summary: List and filter current user's private bookmarks and notes
+      parameters:
+        - name: targetType
+          in: query
+          schema: { type: string, enum: [video, podcast, article, qa, post, moment, illustration, answer] }
+        - name: targetId
+          in: query
+          schema: { type: string }
+        - name: tag
+          in: query
+          schema: { type: string, maxLength: 32 }
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 100 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Paginated private bookmarks and notes
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [bookmarks]
+      summary: Create a timestamp bookmark or article highlight note
+      responses:
+        "201":
+          description: Bookmark created
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/bookmarks/{bookmarkId}:
+    patch:
+      tags: [bookmarks]
+      summary: Update a private bookmark or note
+      parameters:
+        - name: bookmarkId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Bookmark updated
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [bookmarks]
+      summary: Delete a private bookmark or note
+      parameters:
+        - name: bookmarkId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Bookmark deleted
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/bookmarks/tags:
+    get:
+      tags: [bookmarks]
+      summary: List aggregated bookmark tag counts for current user
+      responses:
+        "200":
+          description: Aggregated bookmark tag counts
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/bookmarks/export:
+    get:
+      tags: [bookmarks]
+      summary: Export personal bookmarks and notes as structured Markdown
+      parameters:
+        - name: tag
+          in: query
+          schema: { type: string, maxLength: 32 }
+        - name: targetType
+          in: query
+          schema: { type: string, enum: [video, podcast, article, qa, post, moment, illustration, answer] }
+      responses:
+        "200":
+          description: Structured Markdown export
+          content:
+            text/markdown:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"

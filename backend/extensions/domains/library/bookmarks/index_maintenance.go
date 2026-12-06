@@ -1,0 +1,16 @@
+package bookmarks
+
+import (
+	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
+	storage "github.com/reina0721/dokidoki/backend/extensions/domains/library/bookmarks/internal/maintenance"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+)
+
+type InspectionInputs struct {
+	Connection dbconn.Connection
+	Out        port.InspectionSink
+}
+
+func RegisterIndexInspections(in InspectionInputs) error {
+	return in.Out.AddInspection(storage.Inspection(in.Connection))
+}

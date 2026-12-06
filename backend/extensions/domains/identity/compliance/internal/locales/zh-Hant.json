@@ -1,0 +1,12 @@
+{
+  "compliance.invalid_input": "提交的合規或青少年模式參數無效。",
+  "compliance.invalid_document": "提交的身分證明文件格式無效。",
+  "compliance.already_verified": "目前帳號已完成實名認證，無需重複提交。",
+  "compliance.document_already_used": "此證件資訊已關聯至其他帳號。",
+  "compliance.verification_rejected": "實名認證未通過，請核對姓名與證件資訊後重試。",
+  "compliance.provider_unavailable": "實名認證服務暫時無法使用，請稍後再試。",
+  "compliance.invalid_pin": "監護人密碼不正確。",
+  "compliance.youth_mode_not_enabled": "目前帳號尚未開啟青少年模式。",
+  "compliance.rate_limited": "合規驗證嘗試過於頻繁，請稍後再試。",
+  "compliance.service_unavailable": "合規服務暫時無法使用，請稍後再試。"
+}

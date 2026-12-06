@@ -24,6 +24,7 @@ type PrivacyReader = store.PrivacyReader
 type FollowingReader = store.FollowingReader
 type BlockRelations = store.BlockRelations
 type DefaultVideoFavoriter = store.DefaultVideoFavoriter
+type CoinLedger = store.CoinLedger
 
 type SetupInputs struct {
 	Setups dbconn.Preparations
@@ -43,6 +44,7 @@ type StoreInputs struct {
 	Following    FollowingReader
 	Blocking     BlockRelations
 	Favorites    DefaultVideoFavoriter
+	Coins        CoinLedger
 	HotCache     hotcache.Factory
 	Clock        clock.Source
 }
@@ -60,6 +62,7 @@ func BindStore(in StoreInputs) (out StoreOutputs, err error) {
 		Following: in.Following,
 		Blocking:  in.Blocking,
 		Favorites: in.Favorites,
+		Coins:     in.Coins,
 		HotCache:  in.HotCache,
 		Clock:     in.Clock,
 	})

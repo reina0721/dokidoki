@@ -26,6 +26,7 @@ func inspection(reader inspector) port.Inspection {
 			{ID: "videos.popular", Collection: "videos", Keys: bson.D{{Key: "pendingReview", Value: 0}, {Key: "watchedCount", Value: 0}, {Key: "videoId", Value: 0}}},
 			{ID: "videos.author-feed", Collection: "videos", Keys: bson.D{{Key: "uploaderUUID", Value: 0}, {Key: "pendingReview", Value: 0}, {Key: "uploadDate", Value: 0}, {Key: "videoId", Value: 0}}},
 			{ID: "videos.tags", Collection: "videos", Keys: bson.D{{Key: "pendingReview", Value: 0}, {Key: "tagIds", Value: 0}, {Key: "uploadDate", Value: 0}}},
+			{ID: "videos.partition", Collection: "videos", Keys: bson.D{{Key: "status", Value: 0}, {Key: "visibility", Value: 0}, {Key: "partition", Value: 0}, {Key: "subPartition", Value: 0}, {Key: "uploadDate", Value: 0}}},
 		})
 	}}
 }

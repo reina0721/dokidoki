@@ -1,0 +1,18 @@
+{
+  "translation.cfg_cache_ttl_seconds": "已缓存机器翻译结果的过期生存时间（秒）。",
+  "translation.cfg_daily_guest_quota": "单个游客 IP 每日允许发起的翻译请求上限。",
+  "translation.cfg_daily_user_quota": "单个已登录用户每日允许发起的翻译请求上限。",
+  "translation.cfg_enabled": "启用或关闭社区按需文本翻译功能。",
+  "translation.cfg_max_text_length": "单次翻译请求允许的最大文本字符长度。",
+  "translation.cfg_supported_languages": "以逗号分隔的允许目标翻译语言 BCP-47 列表。",
+  "translation.disabled": "翻译功能当前已关闭。",
+  "translation.invalid_input": "请求包含无效或超出范围的字段。",
+  "translation.invalid_language": "语言代码必须为有效的 BCP-47 语言标签。",
+  "translation.invalid_text": "待翻译文本不能为空，且必须为有效的 UTF-8 内容。",
+  "translation.provider_unavailable": "机器翻译服务提供商暂时不可用。",
+  "translation.quota_exceeded": "今日翻译配额（{limit} 次）已用完，请明日再试。",
+  "translation.rate_limited": "翻译请求过于频繁，请稍后再试。",
+  "translation.service_unavailable": "翻译服务暂时不可用。",
+  "translation.text_too_long": "待翻译文本超出允许的最大长度（{max} 个字符）。",
+  "translation.unsupported_language": "不支持所请求的目标翻译语言。"
+}

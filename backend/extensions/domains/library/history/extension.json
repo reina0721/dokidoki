@@ -35,6 +35,16 @@
           "name": "history.merge",
           "version": "1.0.0",
           "from": "result.Merges"
+        },
+        {
+          "name": "history.watch-later",
+          "version": "1.0.0",
+          "from": "result.WatchLater"
+        },
+        {
+          "name": "history.consumption",
+          "version": "1.0.0",
+          "from": "result.Consumption"
         }
       ],
       "requires": [
@@ -42,6 +52,20 @@
           "name": "database.connection",
           "range": "1.0",
           "to": "in.Database"
+        },
+        {
+          "name": "transaction.within",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Transactions"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
         },
         {
           "name": "telemetry.observe",
@@ -138,7 +162,15 @@
             "GET /api/v1/me/history",
             "PUT /api/v1/me/playback-progress/{videoRef}",
             "GET /api/v1/me/playback-progress/{videoRef}",
-            "GET /api/v1/me/playback-progress"
+            "GET /api/v1/me/playback-progress",
+            "GET /api/v1/me/watch-later",
+            "PUT /api/v1/me/watch-later/{targetType}/{targetId}",
+            "DELETE /api/v1/me/watch-later/{targetType}/{targetId}",
+            "DELETE /api/v1/me/watch-later",
+            "PATCH /api/v1/me/watch-later/reorder",
+            "PUT /api/v1/me/consumption-progress/{targetType}/{targetId}",
+            "GET /api/v1/me/consumption-progress/{targetType}/{targetId}",
+            "GET /api/v1/me/consumption-progress"
           ],
           "to": "in.Routes"
         }
@@ -160,6 +192,27 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Progress"
+        },
+        {
+          "name": "history.watch-later",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.WatchLater"
+        },
+        {
+          "name": "history.consumption",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Consumption"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
         },
         {
           "name": "profiles.preferences",

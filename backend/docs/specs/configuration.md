@@ -1,6 +1,6 @@
 # 标准运行配置字典
 
-[← 上一篇：五大业务域 34 叶全景目录](domain-catalog.md) · [文档中心](../README.md)
+[← 上一篇：六大业务域 56 叶全景目录](domain-catalog.md) · [文档中心](../README.md)
 
 所有运行配置均由消费该配置的扩展叶在自身 `extension.json` 中显式声明，由 [`system/config`](../../extensions/system/config/extension.go) 在图预检通过后按选集切片提供只读视图。进程环境变量优先于工作目录中的 `.env`，本地开发模板见 [`backend/.env.example`](../../.env.example)。
 
@@ -10,14 +10,14 @@
 
 不同可执行进程只读取自身选集实际包含单元的配置键。在仓库根或 `backend/` 下可随时静态导出任一发行的精确配置声明（输出纯 JSON，可纳入发布变更对比）：
 
-```powershell
-# 在 backend/ 下查看完整在线服务 serverfull 的全部配置键、所属单元与读取函数
-.\tools\go.ps1 run ./tools/extcatalog config -profile serverfull
+```sh
+# 在 backend/ 下查看在线服务 serverfull 的全部配置键、所属单元与读取函数
+./tools/go run ./tools/extcatalog config -profile serverfull
 
 # 查看离线维护、媒体转码工作器或视频索引守护进程的配置键
-.\tools\go.ps1 run ./tools/extcatalog config -profile datamaintain
-.\tools\go.ps1 run ./tools/extcatalog config -profile mediaworker
-.\tools\go.ps1 run ./tools/extcatalog config -profile videoindexworker
+./tools/go run ./tools/extcatalog config -profile datamaintain
+./tools/go run ./tools/extcatalog config -profile mediaworker
+./tools/go run ./tools/extcatalog config -profile videoindexworker
 ```
 
 ---
@@ -51,7 +51,8 @@
 | 配置键 | 默认值 | 用途与边界说明 |
 |---|---|---|
 | `ADMISSION_DEFAULT_MODE` | `observe` | 未在单个策略 JSON 中显式指定 `mode` 时的默认准入模式（`observe` 仅观察上报 `would_*` 指标，`enforce` 触发 `429` + 真实 `Retry-After`）。 |
-| `ADMISSION_LOGIN_POLICY`、`ADMISSION_REGISTER_POLICY`、`ADMISSION_MAIL_POLICY`、`ADMISSION_SIGNING_POLICY`、`ADMISSION_CREDENTIALS_POLICY`、`ADMISSION_GUARDED_POLICY`、`ADMISSION_INTERACTION_POLICY`、`ADMISSION_LOOKUP_POLICY` | 空（沿用默认策略） | 8 类独立准入 JSON 策略：`{ "mode": "observe\|enforce", "ratePerSecond", "burst", "peerRatePerSecond", "peerBurst", "accountRatePerSecond", "accountBurst", "maxInFlight", "maxKeys", "idleTTL" }`。支持 IP 与账号配额独立配置，防止 NAT/校园网误伤。 |
+| `ADMISSION_LOGIN_POLICY`、`ADMISSION_REGISTER_POLICY`、`ADMISSION_MAIL_POLICY`、`ADMISSION_SIGNING_POLICY`、`ADMISSION_CREDENTIALS_POLICY`、`ADMISSION_GUARDED_POLICY`、`ADMISSION_INTERACTION_POLICY`、`ADMISSION_LOOKUP_POLICY`、`ADMISSION_OPENAPI_POLICY` | 空（沿用默认策略） | 9 类独立准入 JSON 策略（含开放 API 个人访问令牌独立限流类 `OpenAPI`）：`{ "mode": "observe\|enforce", "ratePerSecond", "burst", "peerRatePerSecond", "peerBurst", "accountRatePerSecond", "accountBurst", "maxInFlight", "maxKeys", "idleTTL" }`。配置 `integrations/ratestore` 后自动切为跨副本分布式滑动窗口。 |
+| `SECURITY_HSTS_HEADER`、`SECURITY_FRAME_OPTIONS`、`SECURITY_REFERRER_POLICY`、`SECURITY_PERMISSIONS_POLICY` | `DENY` 等安全基线 | 全站 HTTP 安全响应头启动基线（支持在控制台通过 `site/runtimeconfig` 命名空间 `security-headers` 动态热覆盖）。 |
 | `ADMISSION_TRUSTED_PROXIES`、`ADMISSION_ALLOWED_ORIGINS`、`ADMISSION_ENFORCE_ORIGIN` | 空 | 可信反向代理 Socket CIDR 列表、允许的浏览器 Origin 列表，以及按类别启用强制来源检查的逗号列表（`login,register,mail,signing,credentials,guarded,interaction,lookup`）。 |
 | `ACCOUNTS_PASSWORD_MEMORY_KIB`、`ACCOUNTS_PASSWORD_TIME`、`ACCOUNTS_PASSWORD_THREADS` | `65536`、`3`、`2` | Argon2id 密码哈希内存成本（KiB）、迭代轮数与并行线程度。 |
 | `ACCOUNTS_PASSWORD_MAX_IN_FLIGHT` | 无上限 | 单实例并发 Argon2id 计算上限，防止突发登录耗尽容器内存或 CPU。 |
@@ -70,7 +71,7 @@
 | `TELEMETRY_TRACE_ENDPOINT`、`TELEMETRY_TRACE_SAMPLE_RATIO` | 空、`0.1` | Zipkin v2 追踪接收端点 URL 与本地根采样比例。 |
 | `TELEMETRY_TRUSTED_PEERS`、`TELEMETRY_TRACE_ORIGINS` | 空 | 允许承接上游 `traceparent` 的可信对端 CIDR 与允许透传追踪头的出站目标 Origin 白名单。 |
 
-### 5. 十一路外部集成与通道熔断策略（`integrations/*` · `system/dependency`）
+### 5. 十九路外部集成与通道熔断策略（`integrations/*` · `system/dependency`）
 
 | 配置键 | 所属集成 | 用途与边界说明 |
 |---|---|---|
@@ -86,15 +87,26 @@
 | `MAIL_DELIVERY_HOST`、`MAIL_DELIVERY_PORT`、`MAIL_DELIVERY_USER`、`MAIL_DELIVERY_PASSWORD`、`MAIL_FROM_ADDRESS` | `maildelivery` | STARTTLS 邮件服务器连接参数与信封发件地址（`MAIL_FROM_ADDRESS` 可独立于登录账号）。 |
 | `SECRET_LOCATION`、`SECRET_ACCESS_ID`、`SECRET_ACCESS_KEY`、`SECRET_RESOURCE_BINDINGS` | `secretreader` | 外部密钥管理服务区域/端点、访问凭据，以及逻辑资源到物理密钥的显式 JSON 白名单（如 `{"console.staging-backend":"physical-id"}`，未绑定资源一律拒绝）。 |
 | `UPDATE_DEFAULT_FEED_URL`、`UPDATE_TRUSTED_PUBLIC_KEYS`、`UPDATE_ALLOWED_PRIVATE_CIDRS`、`UPDATE_ALLOW_INSECURE_HTTP`、`UPDATE_MAX_BUNDLE_BYTES` | `releasefeed` | 可选默认更新源根 URL、逗号分隔的受信任 Ed25519 发布公钥（`<keyId>:<base64>`，只读固化禁经 HTTP 修改）、可选内网镜像放行 CIDR、开发纯 HTTP 开关与单归档包字节上限（默认 512 MiB）。 |
-| `IMAGE_SIGNING_DEPENDENCY_POLICY`、`VIDEO_UPLOAD_DEPENDENCY_POLICY`、`OBJECT_STORAGE_DEPENDENCY_POLICY`、`REALNAME_PROVIDER_DEPENDENCY_POLICY`、`ASR_DEPENDENCY_POLICY`、`VIDEO_INDEX_DEPENDENCY_POLICY`、`EMAIL_DELIVERY_DEPENDENCY_POLICY`、`SECRET_READ_DEPENDENCY_POLICY`、`UPDATE_FEED_DEPENDENCY_POLICY` | `system/dependency` | 各出站通道独立的预算与熔断 JSON：`{ "timeout", "maxInFlight", "failures", "openFor" }`（启用半开熔断须同时指定 `failures` 与 `openFor`）。 |
+| `PUBSUB_DRIVER`、`PUBSUB_ADDR`、`PUBSUB_PASSWORD`、`PUBSUB_DB`、`PUBSUB_CHANNEL_PREFIX` | `pubsub` | 跨实例实时消息背板驱动（默认 `memory` 单机直通；支持 `redis` 与 `nats` 零代码多副本互通）。 |
+| `CACHESTORE_ADDR`、`CACHESTORE_PASSWORD`、`CACHESTORE_DB`、`CACHESTORE_KEY_PREFIX` | `cachestore` | 可选跨副本远端 L2 缓存（Redis）；留空时仅使用进程内 L1 `hotcache`。 |
+| `RATESTORE_ADDR`、`RATESTORE_PASSWORD`、`RATESTORE_DB`、`RATESTORE_KEY_PREFIX` | `ratestore` | 可选跨副本分布式滑动窗口限流（Redis Lua）；留空时使用单机令牌桶。 |
+| `PUSH_VAPID_*`、`PUSH_APNS_*`、`PUSH_FCM_*` | `webpush` | 浏览器 Web Push（VAPID）与移动端 APNs / FCM 推送凭据；各通道独立按需启用。 |
+| `TRANSLATE_DRIVER`、`TRANSLATE_ENDPOINT`、`TRANSLATE_API_KEY`、`TRANSLATE_MODEL`、`TRANSLATE_TIMEOUT_SECONDS` | `translate` | 社区 UGC 按需机器翻译上游网关配置（默认 `disabled` 优雅降级）。 |
+| `CAPTCHA_DRIVER`、`CAPTCHA_SECRET`、`CAPTCHA_VERIFY_URL` | `captcha` | 自适应人机验证驱动（`disabled` / `builtin` / `turnstile` / `hcaptcha`）。 |
+| `EMBEDDING_ENDPOINT`、`EMBEDDING_API_KEY`、`EMBEDDING_MODEL`、`EMBEDDING_DIMENSIONS` | `embedding` | 语义检索文本向量嵌入端点与维度配置（留空自动回退本地确定性向量）。 |
+| `SEARCH_INDEX_ENDPOINTS`、`SEARCH_INDEX_NAME`、`SEARCH_INDEX_USERNAME`、`SEARCH_INDEX_PASSWORD`、`SEARCH_INDEX_ANALYZER` | `searchindex` | 跨体裁联邦检索集群连接参数与分词分析器配置。 |
+| `*_DEPENDENCY_POLICY` | `system/dependency` | 各出站通道独立的预算与熔断 JSON：`{ "timeout", "maxInFlight", "failures", "openFor" }`（启用半开熔断须同时指定 `failures` 与 `openFor`）。 |
 
-### 6. 热读缓存、异步队列、合规与后台运维进程参数
+### 6. 流式网关、三队列异步任务、控制台动态配置与运维参数
 
 | 配置键 | 默认值 / 消费进程 | 用途与边界说明 |
 |---|---|---|
+| `REALTIME_LISTEN_HOST`、`REALTIME_LISTEN_PORT`、`REALTIME_TLS_MODE`、`REALTIME_SSL_CERT`、`REALTIME_SSL_KEY`、`REALTIME_DRAIN_GRACE_SECONDS` | `127.0.0.1`、`30001`、`proxy`、`15`（`realtime-gateway` / `server`） | 流式长连接监听地址、TLS 模式与反向 `Quiesce` 宽限排空秒数（`server` 下留空端口则保持静默）。 |
 | `HOTCACHE_ENABLED` | `true`（`server`） | `system/hotcache` 实例内有界 L1 缓存与单飞合并总开关；设为 `false` 可一键降级直读主源以便排障或回切。 |
 | `JOBS_GENERAL_WORKER_ENABLED`、`JOBS_GENERAL_CONCURRENCY`、`JOBS_GENERAL_POLL_INTERVAL` | `true`、`4`、`2s`（`server`） | 在线服务内置轻量异步队列工作器开关、并发数与轮询间隔。 |
 | `JOBS_MEDIA_CONCURRENCY`、`JOBS_MEDIA_POLL_INTERVAL` | `2`、`2s`（`media-worker`） | 独立媒体转码工作器的并发槽位与队列轮询间隔。 |
+| `JOBS_HEAVY_ENABLED`、`JOBS_HEAVY_CONCURRENCY`、`JOBS_HEAVY_POLL_INTERVAL` | `true`、`2`、`5s`（`async-worker` / `server`） | 重型定时聚合队列（孤儿回收、榜单、热搜、邮件摘要、报表、年度报告、反刷、BI）并发槽位与轮询间隔。 |
+| **动态控制台配置面（`site/runtimeconfig`）** | MongoDB 持久 + 跨节点热生效 | 通过 `/api/v1/admin/runtime-config*` 与 `/api/v1/admin/feature-flags*` 热调优全站 25+ 业务与安全命名空间（`security-headers`、`assets.gc`、`circles`、`danmaku`、`oembed`、`library`、`relationships`、`notifications`、`feed`、`discovery`、`search`、`topics`、`studio`、`growth`、`vanity`、`playgrounds`、`moderation`、`riskcontrol`、`translation`、`operations`、`pats`、`openplatform`、`federation`、`auditquery`、`analytics`），无需重启服务。 |
 | `COMPLIANCE_HASH_PEPPER` | 空（`server`） | 实名证件号加盐摘要密钥（HMAC-SHA256），未配置时仅允许非生产默认测试盐值。 |
 | `VIDEOS_VIEW_DEDUP_WINDOW` | `6h`（`server`） | `domains.videos.views` 登录与匿名视频播放量内存去重窗口（Go `time.Duration` 格式）；设 `0` 仅依赖默认有界窗口策略。 |
 | `RELATIONSHIPS_MAX_FOLLOWING` | `2000`（`server`） | 单账号最大关注数上限，保护关注动态流纯读扩散查询预算。 |
@@ -108,4 +120,4 @@
 
 ---
 
-[← 上一篇：五大业务域 34 叶全景目录](domain-catalog.md) · [文档中心](../README.md)
+[← 上一篇：六大业务域 56 叶全景目录](domain-catalog.md) · [文档中心](../README.md)

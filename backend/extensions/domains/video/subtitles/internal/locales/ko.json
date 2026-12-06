@@ -1,0 +1,18 @@
+{
+  "subtitles.asr": "자동 음성 인식으로 자막 트랙을 생성하고 있습니다.",
+  "subtitles.invalid_ref": "동영상 참조가 올바르지 않습니다.",
+  "subtitles.invalid_part": "동영상 파트 식별자가 올바르지 않습니다.",
+  "subtitles.invalid_input": "자막 요청 매개변수가 올바르지 않습니다.",
+  "subtitles.invalid_pagination": "페이지네이션 매개변수가 올바르지 않습니다.",
+  "subtitles.invalid_subtitle": "자막 내용이 비어 있거나 형식이 손상되었거나 유효한 UTF-8 텍스트가 아닙니다.",
+  "subtitles.payload_too_large": "자막 내용이 5 MiB 제한을 초과했습니다.",
+  "subtitles.video_not_found": "동영상을 찾을 수 없습니다.",
+  "subtitles.video_access_denied": "이 동영상에 대한 접근이 제한되어 있습니다.",
+  "subtitles.not_found": "자막 트랙을 찾을 수 없습니다.",
+  "subtitles.submission_not_found": "자막 제출 내역을 찾을 수 없습니다.",
+  "subtitles.submission_not_pending": "이미 검토가 완료된 자막 제출입니다.",
+  "subtitles.forbidden": "이 동영상의 자막을 관리할 권한이 없습니다.",
+  "subtitles.blocked": "이 크리에이터의 동영상에는 자막을 제출할 수 없습니다.",
+  "subtitles.rate_limited": "자막 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+  "subtitles.service_unavailable": "자막 서비스를 일시적으로 사용할 수 없습니다."
+}

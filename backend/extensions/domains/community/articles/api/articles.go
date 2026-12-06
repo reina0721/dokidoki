@@ -271,6 +271,14 @@ type SpaceListQuery struct {
 	CursorID            string
 }
 
+type FeedListQuery struct {
+	AuthorAccountIDs []string
+	BeforeCreatedAt  int64
+	BeforeID         string
+	HasCursor        bool
+	Limit            int
+}
+
 type CreateAnthologyInput struct {
 	OwnerAccountID string
 	OwnerUID       int64
@@ -359,6 +367,7 @@ type Store interface {
 
 	ListSpaceArticles(ctx context.Context, q SpaceListQuery) ([]Article, bool, error)
 	CountSpaceArticles(ctx context.Context, q SpaceListQuery) (int64, error)
+	ListFeedArticles(ctx context.Context, q FeedListQuery) ([]Article, bool, error)
 
 	ListPendingArticles(ctx context.Context, page, pageSize int) ([]Article, int64, error)
 	ApproveArticle(ctx context.Context, articleID string, youthPoolApproved *bool, editorID string, now int64) (Article, error)

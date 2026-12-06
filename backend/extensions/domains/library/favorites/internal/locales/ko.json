@@ -1,0 +1,23 @@
+{
+  "favorites.asset_ownership_mismatch": "커버 이미지가 현재 계정 소유가 아닙니다.",
+  "favorites.folder_full": "즐겨찾기 폴더의 최대 항목 수에 도달했습니다.",
+  "favorites.forbidden": "이 즐겨찾기 폴더를 수정할 권한이 없습니다.",
+  "favorites.invalid_id": "즐겨찾기 폴더 ID는 양의 정수여야 합니다.",
+  "favorites.invalid_input": "즐겨찾기 폴더 매개변수가 올바르지 않습니다.",
+  "favorites.invalid_pagination": "페이지네이션 또는 정렬 매개변수가 올바르지 않습니다.",
+  "favorites.invalid_role": "협업자 역할은 editor 또는 viewer여야 합니다.",
+  "favorites.invalid_target": "지원되지 않는 즐겨찾기 항목 유형이거나 잘못된 식별자입니다.",
+  "favorites.invalid_transfer": "폴더 간 일괄 이동 또는 복사 요청이 올바르지 않습니다.",
+  "favorites.invalid_uid": "사용자 ID는 양의 정수여야 합니다.",
+  "favorites.invalid_visibility": "공개 범위는 public 또는 private여야 합니다.",
+  "favorites.item_not_found": "즐겨찾기 항목을 찾을 수 없습니다.",
+  "favorites.not_found": "즐겨찾기 폴더를 찾을 수 없습니다.",
+  "favorites.origin_denied": "현재 요청 출처는 커버 업로드 서명 발급 권한이 없습니다.",
+  "favorites.privacy_restricted": "이 사용자의 즐겨찾기 폴더는 비공개로 설정되어 있습니다.",
+  "favorites.rate_limited": "즐겨찾기 폴더 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+  "favorites.self_operation": "자신의 폴더나 계정에는 이 작업을 수행할 수 없습니다.",
+  "favorites.service_unavailable": "즐겨찾기 폴더 서비스를 일시적으로 사용할 수 없습니다.",
+  "favorites.target_not_found": "대상 사용자를 찾을 수 없습니다.",
+  "favorites.upload_unavailable": "커버 업로드 서명 서비스를 일시적으로 사용할 수 없습니다.",
+  "favorites.video_not_found": "동영상을 찾을 수 없습니다."
+}

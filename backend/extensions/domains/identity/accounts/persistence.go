@@ -16,6 +16,7 @@ type StoreInputs struct {
 	Transactions transaction.Transactor
 	Cache        hotcache.Factory
 	Clock        clock.Source
+	IDPolicy     interface{ NextEligible(int64) int64 }
 }
 
 type StoreOutputs struct {
@@ -27,12 +28,16 @@ type StoreOutputs struct {
 	Roles            api.Roles
 	SessionLock      api.SessionLock
 	InvitationIssuer api.InvitationIssuer
+	VanityUID        api.VanityUID
 }
 
 func BindStore(in StoreInputs) (result StoreOutputs, err error) {
 	s, err := store.NewWithCache(in.Database, in.Transactions, in.Cache, in.Clock)
 	if err != nil {
 		return StoreOutputs{}, err
+	}
+	if in.IDPolicy != nil {
+		s.WithJumpPolicy(in.IDPolicy)
 	}
 	return StoreOutputs{
 		Credentials:      s,
@@ -43,5 +48,6 @@ func BindStore(in StoreInputs) (result StoreOutputs, err error) {
 		Roles:            s,
 		SessionLock:      s,
 		InvitationIssuer: s,
+		VanityUID:        s,
 	}, nil
 }

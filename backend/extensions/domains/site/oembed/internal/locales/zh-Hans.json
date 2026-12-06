@@ -1,0 +1,10 @@
+{
+  "oembed.invalid_dimensions": "嵌入参数 maxwidth 与 maxheight 必须为正整数。",
+  "oembed.invalid_input": "嵌入目标类型或引用标识不合法。",
+  "oembed.invalid_url": "嵌入目标链接不合法或不受支持。",
+  "oembed.not_found": "未找到可嵌入的公开内容。",
+  "oembed.origin_not_allowed": "目标链接来源不在允许的嵌入域名列表中。",
+  "oembed.rate_limited": "嵌入元数据请求过于频繁，请稍后再试。",
+  "oembed.service_unavailable": "嵌入元数据服务暂不可用。",
+  "oembed.unsupported_format": "仅支持 JSON 格式的 oEmbed 响应。"
+}

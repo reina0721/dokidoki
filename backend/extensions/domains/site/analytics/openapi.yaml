@@ -1,0 +1,744 @@
+paths:
+  /api/v1/admin/bi/overview:
+    get:
+      operationId: getAdminBIOverview
+      summary: Read site-wide DAU, MAU, DAU/MAU stickiness, new users, time-series, and period deltas
+      tags: [admin, analytics]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: from
+          in: query
+          description: Inclusive start date in UTC YYYY-MM-DD format.
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          description: Inclusive end date in UTC YYYY-MM-DD format.
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Site-wide BI overview metrics and daily series
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BIOverviewPayload'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/bi/retention:
+    get:
+      operationId: getAdminBIRetention
+      summary: Read D1/D7/D30 cohort retention matrix and cohort-size-weighted averages
+      tags: [admin, analytics]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: from
+          in: query
+          description: Inclusive cohort start date in UTC YYYY-MM-DD format.
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          description: Inclusive cohort end date in UTC YYYY-MM-DD format.
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: D1/D7/D30 cohort retention matrix
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BIRetentionPayload'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/bi/content-flow:
+    get:
+      operationId: getAdminBIContentFlow
+      summary: Read daily content creation vs consumption volume and active creator breakdown
+      tags: [admin, analytics]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Content creation and consumption flow metrics
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BIContentFlowPayload'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/bi/moderation-sla:
+    get:
+      operationId: getAdminBIModerationSLA
+      summary: Read moderation queue backlog, resolved volume, average SLA latency, and SLA breach rate
+      tags: [admin, analytics]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Moderation queue backlog and SLA metrics
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BIModerationSLAPayload'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/bi/revenue:
+    get:
+      operationId: getAdminBIRevenue
+      summary: Read gross revenue cents, virtual coin issuance/spend, net delta, and coin velocity
+      tags: [admin, analytics]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Site-wide revenue and virtual economy summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BIRevenuePayload'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/bi/events:
+    post:
+      operationId: ingestAdminBIEvents
+      summary: Ingest a batch of operational BI telemetry events (automatically hashing actor identifiers)
+      tags: [admin, analytics]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BIIngestEventsRequest'
+      responses:
+        "201":
+          description: Batch of operational BI events accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [accepted]
+                    properties:
+                      accepted:
+                        type: integer
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/bi/rollup:
+    post:
+      operationId: triggerAdminBIRollup
+      summary: Trigger synchronous single-day or date-range BI rollup and cohort recomputation (self-audited)
+      tags: [admin, analytics]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BITriggerRollupRequest'
+      responses:
+        "200":
+          description: Completed rollup summary with computed daily and cohort snapshots
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BITriggerRollupPayload'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    BIDateRange:
+      type: object
+      required: [from, to, days]
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        days:
+          type: integer
+    BIPeriodDelta:
+      type: object
+      required: [current, previous, change, changeRate]
+      properties:
+        current:
+          type: integer
+          format: int64
+        previous:
+          type: integer
+          format: int64
+        change:
+          type: integer
+          format: int64
+        changeRate:
+          type: number
+    BIOverviewPoint:
+      type: object
+      required: [dayKey, dau, mau, stickiness, newUsers, activeCreators]
+      properties:
+        dayKey:
+          type: string
+          format: date
+        dau:
+          type: integer
+          format: int64
+        mau:
+          type: integer
+          format: int64
+        stickiness:
+          type: number
+        newUsers:
+          type: integer
+          format: int64
+        activeCreators:
+          type: integer
+          format: int64
+    BIOverviewPayload:
+      type: object
+      required: [range, latest, totals, deltas, series]
+      properties:
+        range:
+          $ref: '#/components/schemas/BIDateRange'
+        latest:
+          $ref: '#/components/schemas/BIOverviewPoint'
+        totals:
+          type: object
+          required: [newUsers, interactions, contentCreated, contentConsumed]
+          properties:
+            newUsers:
+              type: integer
+              format: int64
+            interactions:
+              type: integer
+              format: int64
+            contentCreated:
+              type: integer
+              format: int64
+            contentConsumed:
+              type: integer
+              format: int64
+        deltas:
+          type: object
+          required: [dau, mau, newUsers, interactions]
+          properties:
+            dau:
+              $ref: '#/components/schemas/BIPeriodDelta'
+            mau:
+              $ref: '#/components/schemas/BIPeriodDelta'
+            newUsers:
+              $ref: '#/components/schemas/BIPeriodDelta'
+            interactions:
+              $ref: '#/components/schemas/BIPeriodDelta'
+        series:
+          type: array
+          items:
+            $ref: '#/components/schemas/BIOverviewPoint'
+    BICohortRow:
+      type: object
+      required: [cohortDay, cohortSize, d1Retained, d7Retained, d30Retained, d1Rate, d7Rate, d30Rate]
+      properties:
+        cohortDay:
+          type: string
+          format: date
+        cohortSize:
+          type: integer
+          format: int64
+        d1Retained:
+          type: integer
+          format: int64
+        d7Retained:
+          type: integer
+          format: int64
+        d30Retained:
+          type: integer
+          format: int64
+        d1Rate:
+          type: number
+        d7Rate:
+          type: number
+        d30Rate:
+          type: number
+        computedAt:
+          type: string
+          format: date-time
+    BIRetentionPayload:
+      type: object
+      required: [range, weightedAverage, cohorts]
+      properties:
+        range:
+          $ref: '#/components/schemas/BIDateRange'
+        weightedAverage:
+          type: object
+          required: [totalCohortSize, d1Rate, d7Rate, d30Rate]
+          properties:
+            totalCohortSize:
+              type: integer
+              format: int64
+            d1Rate:
+              type: number
+            d7Rate:
+              type: number
+            d30Rate:
+              type: number
+        cohorts:
+          type: array
+          items:
+            $ref: '#/components/schemas/BICohortRow'
+    BIContentFlowPoint:
+      type: object
+      required: [dayKey, activeCreators, createdTotal, createdByGenre, consumedViews, consumedPlays, consumedReads, consumedTotal, interactions]
+      properties:
+        dayKey:
+          type: string
+          format: date
+        activeCreators:
+          type: integer
+          format: int64
+        createdTotal:
+          type: integer
+          format: int64
+        createdByGenre:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+        consumedViews:
+          type: integer
+          format: int64
+        consumedPlays:
+          type: integer
+          format: int64
+        consumedReads:
+          type: integer
+          format: int64
+        consumedTotal:
+          type: integer
+          format: int64
+        interactions:
+          type: integer
+          format: int64
+    BIContentFlowPayload:
+      type: object
+      required: [range, totals, series]
+      properties:
+        range:
+          $ref: '#/components/schemas/BIDateRange'
+        totals:
+          type: object
+          required: [createdTotal, createdByGenre, consumedViews, consumedPlays, consumedReads, consumedTotal, interactions, avgDailyActiveCreators]
+          properties:
+            createdTotal:
+              type: integer
+              format: int64
+            createdByGenre:
+              type: object
+              additionalProperties:
+                type: integer
+                format: int64
+            consumedViews:
+              type: integer
+              format: int64
+            consumedPlays:
+              type: integer
+              format: int64
+            consumedReads:
+              type: integer
+              format: int64
+            consumedTotal:
+              type: integer
+              format: int64
+            interactions:
+              type: integer
+              format: int64
+            avgDailyActiveCreators:
+              type: number
+        series:
+          type: array
+          items:
+            $ref: '#/components/schemas/BIContentFlowPoint'
+    BIModerationSLAPoint:
+      type: object
+      required: [dayKey, backlog, resolved, avgSlaSeconds, breachedSla, breachRate]
+      properties:
+        dayKey:
+          type: string
+          format: date
+        backlog:
+          type: integer
+          format: int64
+        resolved:
+          type: integer
+          format: int64
+        avgSlaSeconds:
+          type: number
+        breachedSla:
+          type: integer
+          format: int64
+        breachRate:
+          type: number
+    BIModerationSLAPayload:
+      type: object
+      required: [range, slaTargetSeconds, summary, series]
+      properties:
+        range:
+          $ref: '#/components/schemas/BIDateRange'
+        slaTargetSeconds:
+          type: integer
+        summary:
+          type: object
+          required: [latestBacklog, totalResolved, avgSlaSeconds, totalBreached, breachRate]
+          properties:
+            latestBacklog:
+              type: integer
+              format: int64
+            totalResolved:
+              type: integer
+              format: int64
+            avgSlaSeconds:
+              type: number
+            totalBreached:
+              type: integer
+              format: int64
+            breachRate:
+              type: number
+        series:
+          type: array
+          items:
+            $ref: '#/components/schemas/BIModerationSLAPoint'
+    BIRevenuePoint:
+      type: object
+      required: [dayKey, grossCents, coinIssued, coinSpent, netCoinDelta, coinVelocity]
+      properties:
+        dayKey:
+          type: string
+          format: date
+        grossCents:
+          type: integer
+          format: int64
+        coinIssued:
+          type: integer
+          format: int64
+        coinSpent:
+          type: integer
+          format: int64
+        netCoinDelta:
+          type: integer
+          format: int64
+        coinVelocity:
+          type: number
+    BIRevenuePayload:
+      type: object
+      required: [range, summary, series]
+      properties:
+        range:
+          $ref: '#/components/schemas/BIDateRange'
+        summary:
+          type: object
+          required: [grossCents, coinIssued, coinSpent, netCoinDelta, coinVelocity]
+          properties:
+            grossCents:
+              type: integer
+              format: int64
+            coinIssued:
+              type: integer
+              format: int64
+            coinSpent:
+              type: integer
+              format: int64
+            netCoinDelta:
+              type: integer
+              format: int64
+            coinVelocity:
+              type: number
+        series:
+          type: array
+          items:
+            $ref: '#/components/schemas/BIRevenuePoint'
+    BIIngestEventItem:
+      type: object
+      required: [category, metric]
+      properties:
+        category:
+          type: string
+          enum: [activity, content_created, content_consumed, interaction, moderation, revenue]
+        metric:
+          type: string
+        dimension:
+          type: string
+        actorId:
+          type: string
+        actorHash:
+          type: string
+        isNewUser:
+          type: boolean
+        isCreator:
+          type: boolean
+        value:
+          type: integer
+          format: int64
+          minimum: 0
+        durationSeconds:
+          type: integer
+          format: int64
+          minimum: 0
+        occurredAt:
+          type: string
+          format: date-time
+    BIIngestEventsRequest:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/BIIngestEventItem'
+    BITriggerRollupRequest:
+      type: object
+      properties:
+        dayKey:
+          type: string
+          format: date
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+    BIDailySnapshotRecord:
+      type: object
+      required: [dayKey, dau, mau, stickiness, newUsers, activeCreators, contentCreated, contentCreatedTotal, contentConsumedViews, contentConsumedPlays, contentConsumedReads, contentConsumedTotal, interactions, moderationBacklog, moderationResolved, moderationAvgSlaSeconds, moderationBreachedSla, revenueGrossCents, coinIssued, coinSpent]
+      properties:
+        dayKey:
+          type: string
+          format: date
+        dau:
+          type: integer
+          format: int64
+        mau:
+          type: integer
+          format: int64
+        stickiness:
+          type: number
+        newUsers:
+          type: integer
+          format: int64
+        activeCreators:
+          type: integer
+          format: int64
+        contentCreated:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+        contentCreatedTotal:
+          type: integer
+          format: int64
+        contentConsumedViews:
+          type: integer
+          format: int64
+        contentConsumedPlays:
+          type: integer
+          format: int64
+        contentConsumedReads:
+          type: integer
+          format: int64
+        contentConsumedTotal:
+          type: integer
+          format: int64
+        interactions:
+          type: integer
+          format: int64
+        moderationBacklog:
+          type: integer
+          format: int64
+        moderationResolved:
+          type: integer
+          format: int64
+        moderationAvgSlaSeconds:
+          type: number
+        moderationBreachedSla:
+          type: integer
+          format: int64
+        revenueGrossCents:
+          type: integer
+          format: int64
+        coinIssued:
+          type: integer
+          format: int64
+        coinSpent:
+          type: integer
+          format: int64
+        computedAt:
+          type: string
+          format: date-time
+    BITriggerRollupPayload:
+      type: object
+      required: [from, to, daysComputed, cohortsUpdated, daily, cohorts]
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        daysComputed:
+          type: integer
+        cohortsUpdated:
+          type: integer
+        daily:
+          type: array
+          items:
+            $ref: '#/components/schemas/BIDailySnapshotRecord'
+        cohorts:
+          type: array
+          items:
+            $ref: '#/components/schemas/BICohortRow'

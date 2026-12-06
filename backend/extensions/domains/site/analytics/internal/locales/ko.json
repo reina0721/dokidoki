@@ -1,0 +1,9 @@
+{
+  "analytics.disabled": "사이트 분석 집계가 현재 런타임 설정에 의해 비활성화되어 있습니다.",
+  "analytics.invalid_date_range": "날짜 범위가 올바르지 않습니다. from <= to 조건의 YYYY-MM-DD 형식을 사용하세요.",
+  "analytics.invalid_events": "이벤트 배치에는 1개 이상 {maxBatch}개 이하의 유효한 운영 이벤트가 포함되어야 합니다.",
+  "analytics.invalid_rollup_request": "BI 집계 요청 파라미터가 올바르지 않습니다.",
+  "analytics.range_too_large": "요청한 분석 날짜 범위가 최대 허용 기간인 {maxDays}일을 초과합니다.",
+  "analytics.rate_limited": "분석 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+  "analytics.service_unavailable": "사이트 분석 서비스를 일시적으로 사용할 수 없습니다."
+}

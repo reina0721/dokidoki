@@ -1,0 +1,12 @@
+{
+  "compliance.invalid_input": "送信されたコンプライアンスまたは青少年モードのパラメータが無効です。",
+  "compliance.invalid_document": "送信された本人確認書類の形式が無効です。",
+  "compliance.already_verified": "このアカウントは既に実名認証を完了しています。",
+  "compliance.document_already_used": "この本人確認書類は既に別のアカウントに関連付けられています。",
+  "compliance.verification_rejected": "送信された情報では実名認証を承認できませんでした。内容をご確認のうえ再試行してください。",
+  "compliance.provider_unavailable": "実名認証サービスは一時的に利用できません。しばらくしてから再試行してください。",
+  "compliance.invalid_pin": "保護者の暗証番号が正しくありません。",
+  "compliance.youth_mode_not_enabled": "このアカウントでは現在青少年モードが有効になっていません。",
+  "compliance.rate_limited": "認証の試行回数が多すぎます。しばらくしてから再試行してください。",
+  "compliance.service_unavailable": "コンプライアンスサービスは一時的に利用できません。しばらくしてから再試行してください。"
+}

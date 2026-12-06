@@ -1,0 +1,21 @@
+{
+  "federation.actor_not_opted_in": "Enable federation on your account before publishing federated activities.",
+  "federation.atproto_disabled": "AT Protocol identity resolution is currently disabled.",
+  "federation.cfg_allowed_domains": "Comma-separated allowlist of remote domains permitted to federate (empty allows all non-blocked domains).",
+  "federation.cfg_atproto_enabled": "Enable AT Protocol DID and handle resolution endpoints.",
+  "federation.cfg_blocked_domains": "Comma-separated blocklist of defederated remote instance domains.",
+  "federation.cfg_enabled": "Enable the optional ActivityPub and Fediverse bridge (disabled by default).",
+  "federation.cfg_instance_domain": "Canonical public instance hostname used for ActivityPub actor URIs and WebFinger.",
+  "federation.cfg_max_inbox_body_bytes": "Maximum allowed HTTP request body size in bytes for inbound ActivityPub inbox deliveries.",
+  "federation.cfg_require_http_signature": "Require valid RSA-SHA256 HTTP Signatures on all inbound ActivityPub inbox requests.",
+  "federation.disabled": "Federation is disabled on this instance.",
+  "federation.domain_blocked": "Remote instance domain is blocked by federation policy.",
+  "federation.handle_taken": "That federation actor handle is already claimed by another account.",
+  "federation.invalid_input": "Invalid federation request payload or parameters.",
+  "federation.invalid_signature": "Inbound ActivityPub HTTP Signature verification failed.",
+  "federation.not_found": "Requested federation actor or policy was not found.",
+  "federation.payload_too_large": "Inbound ActivityPub inbox payload exceeds the configured size limit.",
+  "federation.rate_limited": "Too many federation requests. Please try again later.",
+  "federation.unavailable": "Federation service is temporarily unavailable.",
+  "federation.unsupported_activity": "The submitted ActivityPub activity type is not supported."
+}
