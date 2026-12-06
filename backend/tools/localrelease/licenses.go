@@ -16,6 +16,39 @@ import (
 const licenseModule = "github.com/go-enry/go-license-detector/v4"
 const licenseVersion = "v4.3.1"
 
+var allowedProductionLicenses = map[string]bool{
+	"MIT":           true,
+	"MIT-0":         true,
+	"Apache-2.0":    true,
+	"BSD-2-Clause":  true,
+	"BSD-3-Clause":  true,
+	"ISC":           true,
+	"0BSD":          true,
+	"Unlicense":     true,
+	"CC0-1.0":       true,
+	"BlueOak-1.0.0": true,
+}
+
+func validateLicenses(rows []licenseEvidence) error {
+	var violations []string
+	for _, row := range rows {
+		if row.Review || len(row.Identified) == 0 {
+			violations = append(violations, fmt.Sprintf("%s@%s: unrecognized or missing license (review required)", row.Module, row.Version))
+			continue
+		}
+		for _, lic := range row.Identified {
+			if !allowedProductionLicenses[lic] {
+				violations = append(violations, fmt.Sprintf("%s@%s: disallowed license %q (not in permissive SPDX allowlist)", row.Module, row.Version, lic))
+			}
+		}
+	}
+	if len(violations) > 0 {
+		slices.Sort(violations)
+		return fmt.Errorf("production license policy check failed (%d violations):\n  %s", len(violations), strings.Join(violations, "\n  "))
+	}
+	return nil
+}
+
 type licenseFile struct{ Name, SHA256 string }
 type licenseMatch struct {
 	File, License string
@@ -179,5 +212,8 @@ func licenses(dir string, manifests []manifest) error {
 		rows[i].Identified = slices.Compact(rows[i].Identified)
 		rows[i].Review = d.Error != "" || len(rows[i].Identified) == 0
 	}
-	return writeJSON(filepath.Join(dir, "licenses.json"), rows)
+	if err := writeJSON(filepath.Join(dir, "licenses.json"), rows); err != nil {
+		return err
+	}
+	return validateLicenses(rows)
 }

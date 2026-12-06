@@ -1,6 +1,7 @@
 package arch_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -84,9 +85,16 @@ func retiredDependency(name string) bool {
 		under(name, product+"/extensions/internal/deployment")
 }
 
+func domainHandRolledWheel(dep string) bool {
+	return dep == "container/list" || dep == "container/ring" || under(dep, "golang.org/x/sync/singleflight")
+}
+
 // Returns an actionable destination to include in the diagnostic.
 func importViolation(file, dep string, standard map[string]bool) string {
 	local := strings.TrimPrefix(dep, product+"/")
+	if under(file, "extensions/domains") && domainHandRolledWheel(dep) {
+		return "reuse bounded TTL/coalescing capabilities from contracts/infra/hotcache instead of hand-rolling eviction lists or singleflight in domain leaves"
+	}
 	if pkg := path.Dir(file); !strings.HasSuffix(file, "_test.go") && (leaf(pkg) != "" || under(pkg, "contracts") || under(pkg, "kernel") || under(pkg, "extensions/internal/dbconn")) && vendorSDK(dep) && !ownsSDK(pkg, dep) {
 		return "keep " + dep + " in its private storage or provider implementation and inject a narrow operation"
 	}
@@ -251,9 +259,28 @@ func auditSource(file string, data []byte, standard map[string]bool) ([]string, 
 	return diagnostics, nil
 }
 
+func loadDomainWheelBaseline(t *testing.T, root string) map[string]bool {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(root, "tests/arch/testdata/domain_wheel_baseline.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var entries []string
+	if err := json.Unmarshal(raw, &entries); err != nil {
+		t.Fatal(err)
+	}
+	out := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		out[e] = true
+	}
+	return out
+}
+
 func TestSourceBoundaries(t *testing.T) {
 	root := projectRoot(t)
 	standard := standardPackages(t, root)
+	wheelBaseline := loadDomainWheelBaseline(t, root)
+	seenWheelBaseline := map[string]bool{}
 	err := filepath.WalkDir(root, func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -293,12 +320,28 @@ func TestSourceBoundaries(t *testing.T) {
 			return err
 		}
 		for _, problem := range problems {
-			t.Error(problem)
+			matchedBaseline := false
+			for _, dep := range []string{"container/list", "container/ring", "golang.org/x/sync/singleflight"} {
+				key := rel + ":" + dep
+				if wheelBaseline[key] && strings.Contains(problem, ": "+dep+": ") {
+					seenWheelBaseline[key] = true
+					matchedBaseline = true
+					break
+				}
+			}
+			if !matchedBaseline {
+				t.Error(problem)
+			}
 		}
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	for key := range wheelBaseline {
+		if !seenWheelBaseline[key] {
+			t.Errorf("stale domain_wheel_baseline.json entry %q: violation was retired; remove it from tests/arch/testdata/domain_wheel_baseline.json", key)
+		}
 	}
 }
 

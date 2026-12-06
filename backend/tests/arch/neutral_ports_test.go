@@ -33,7 +33,27 @@ func (s portIssues) add(owner, file, symbol, rule, detail string) {
 }
 
 func vendorSDK(p string) bool {
-	for _, prefix := range []string{"net/smtp", "modernc.org/sqlite", "github.com/mattn/go-sqlite3", "go.mongodb.org/mongo-driver", "database/sql", "github.com/jackc/pgx", "github.com/go-sql-driver/mysql", "github.com/aws/aws-sdk-go", "github.com/aws/aws-sdk-go-v2", "github.com/cloudflare/cloudflare-go", "github.com/elastic/elastic-transport-go", "github.com/elastic/go-elasticsearch", "github.com/wneessen/go-mail"} {
+	if p == "database/sql" {
+		return true
+	}
+	for _, prefix := range []string{
+		"net/smtp",
+		"modernc.org/sqlite",
+		"github.com/mattn/go-sqlite3",
+		"go.mongodb.org/mongo-driver",
+		"github.com/jackc/pgx",
+		"github.com/go-sql-driver/mysql",
+		"github.com/aws/aws-sdk-go",
+		"github.com/aws/aws-sdk-go-v2",
+		"github.com/cloudflare/cloudflare-go",
+		"github.com/elastic/elastic-transport-go",
+		"github.com/elastic/go-elasticsearch",
+		"github.com/wneessen/go-mail",
+		"github.com/redis/go-redis",
+		"github.com/gomodule/redigo",
+		"github.com/rueian/rueidis",
+		"github.com/nats-io",
+	} {
 		if under(p, prefix) {
 			return true
 		}
@@ -138,11 +158,11 @@ func supplier(name string) string {
 			}
 		}
 		for _, word := range boundaryWords.FindAllString(chunk, -1) {
-			if strings.EqualFold(word, "aws") || strings.EqualFold(word, "elastic") {
+			if strings.EqualFold(word, "aws") || strings.EqualFold(word, "elastic") || strings.EqualFold(word, "redis") || strings.EqualFold(word, "nats") {
 				return strings.ToLower(word)
 			}
 		}
-		if lower == "aws" || lower == "elastic" {
+		if lower == "aws" || lower == "elastic" || lower == "redis" || lower == "nats" {
 			return lower
 		}
 	}
@@ -206,7 +226,11 @@ func storageImplementation(pkg string) bool {
 func nativeAdapter(pkg string) bool {
 	local := strings.TrimPrefix(pkg, product+"/")
 	owner := leaf(local)
-	return storageImplementation(pkg) || strings.HasPrefix(owner, "extensions/integrations/") && under(strings.TrimPrefix(local, owner+"/"), "internal")
+	sub := strings.TrimPrefix(local, owner+"/")
+	return storageImplementation(pkg) ||
+		(strings.HasPrefix(owner, "extensions/integrations/") ||
+			strings.HasPrefix(owner, "extensions/system/") ||
+			strings.HasPrefix(owner, "extensions/platform/")) && under(sub, "internal")
 }
 
 func neutralScope(pkg string) (string, bool) {
@@ -265,7 +289,7 @@ func portDeclaration(issues portIssues, owner, pkg, file, symbol string, typ typ
 		}
 	}
 	if !native {
-		if branded := supplier(symbol); branded != "" && !(pkg == product+"/extensions/system/observability/internal/tracing" && (symbol == "toZipkin" || symbol == "fromZipkin")) {
+		if branded := supplier(symbol); branded != "" {
 			issues.add(owner, file, symbol, "vendor public symbol", branded)
 		}
 	}

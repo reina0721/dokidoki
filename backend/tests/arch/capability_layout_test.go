@@ -31,6 +31,8 @@ func ownsSDK(pkg, dep string) bool {
 		return private && (owner == "extensions/integrations/imageupload" || owner == "extensions/integrations/videoupload")
 	case under(dep, "github.com/elastic/elastic-transport-go"), under(dep, "github.com/elastic/go-elasticsearch"):
 		return private && owner == "extensions/integrations/videosearch"
+	case under(dep, "github.com/redis/go-redis"), under(dep, "github.com/gomodule/redigo"), under(dep, "github.com/rueian/rueidis"), under(dep, "github.com/nats-io"):
+		return private && strings.HasPrefix(owner, "extensions/integrations/")
 	}
 	return storageImplementation(product + "/" + pkg)
 }
@@ -179,11 +181,20 @@ func TestCapabilityBoundaryExamples(t *testing.T) {
 		ok       bool
 	}{
 		{"extensions/domains/video/comments/internal/httpapi", "database/sql", false},
+		{"extensions/domains/video/comments/internal/httpapi", "database/sql/driver", true},
 		{"extensions/domains/video/comments/internal/store", "go.mongodb.org/mongo-driver/v2/bson", true},
 		{"extensions/integrations/maildelivery/internal/client", "go.mongodb.org/mongo-driver/v2/bson", false},
 		{"extensions/domains/video/comments/internal/store", "net/smtp", false},
 		{"extensions/integrations/maildelivery/internal/client", "net/smtp", true},
 		{"contracts/infra/mail", "net/smtp", false},
+		{"extensions/domains/video/comments/internal/store", "github.com/redis/go-redis/v9", false},
+		{"extensions/platform/webpolicy/internal/ingress", "github.com/redis/go-redis/v9", false},
+		{"extensions/integrations/cachebus/internal/client", "github.com/redis/go-redis/v9", true},
+		{"extensions/integrations/realtimebus/internal/client", "github.com/nats-io/nats.go", true},
+		{"extensions/domains/video/videos/internal/viewcount", "container/list", false},
+		{"extensions/domains/video/videos/internal/store", "container/ring", false},
+		{"extensions/domains/video/videos/internal/store", "golang.org/x/sync/singleflight", false},
+		{"extensions/system/hotcache/internal/store", "golang.org/x/sync/singleflight", true},
 	} {
 		if got := importViolation(tc.pkg+"/example.go", tc.dep, map[string]bool{tc.dep: true}); (got == "") != tc.ok {
 			t.Errorf("%s imports %s: %q", tc.pkg, tc.dep, got)
@@ -223,28 +234,93 @@ func TestCapabilityBoundaryExamples(t *testing.T) {
 
 // The binding package may import its own store. A business use case or a
 // contract that imports a facade around the driver still acquires a native
-// dependency in its production closure.
+// dependency in its production closure. Pure non-SDK third-party utility
+// packages that only implement database/sql(.Scanner)/driver(.Valuer) do not
+// taint pure closures when no repository package imports database/sql.
+func closureVendorLeak(uImportPath string, importsByPkg map[string][]string, deps []string) string {
+	for _, dep := range deps {
+		if dep == "database/sql" {
+			if slices.Contains(importsByPkg[uImportPath], "database/sql") {
+				return dep
+			}
+			for _, p := range deps {
+				if under(p, product) && slices.Contains(importsByPkg[p], "database/sql") {
+					return dep
+				}
+			}
+			continue
+		}
+		if vendorSDK(dep) {
+			return dep
+		}
+	}
+	return ""
+}
+
+func TestClosureVendorLeakDistinguishesRepoSQLFacadeFromThirdPartyValuer(t *testing.T) {
+	// Third-party pure utility implementing sql.Scanner/driver.Valuer does not false-positive.
+	thirdPartyImports := map[string][]string{
+		product + "/extensions/platform/sample/internal": {"example.com/pureuuid"},
+		"example.com/pureuuid":                           {"database/sql", "database/sql/driver"},
+	}
+	if got := closureVendorLeak(
+		product+"/extensions/platform/sample/internal",
+		thirdPartyImports,
+		[]string{"example.com/pureuuid", "database/sql", "database/sql/driver"},
+	); got != "" {
+		t.Fatalf("unexpected false positive on third-party sql.Scanner utility: %q", got)
+	}
+
+	// Repository facade wrapping database/sql is still caught in transitive closure.
+	facadeImports := map[string][]string{
+		product + "/extensions/domains/video/comments/internal/usecase":   {product + "/extensions/domains/video/comments/internal/sqlfacade"},
+		product + "/extensions/domains/video/comments/internal/sqlfacade": {"database/sql"},
+	}
+	if got := closureVendorLeak(
+		product+"/extensions/domains/video/comments/internal/usecase",
+		facadeImports,
+		[]string{product + "/extensions/domains/video/comments/internal/sqlfacade", "database/sql"},
+	); got != "database/sql" {
+		t.Fatalf("expected database/sql leak via repo facade, got %q", got)
+	}
+}
+
 func TestPureCapabilityClosures(t *testing.T) {
 	root := projectRoot(t)
 	type unit struct {
 		ImportPath string
+		Imports    []string
 		Deps       []string
 	}
 	inspect := func(path string, tests bool, args ...string) {
 		t.Helper()
-		flags := []string{"list", "-mod=readonly", "-json=ImportPath,Deps"}
+		flags := []string{"list", "-mod=readonly", "-deps", "-json=ImportPath,Imports,Deps"}
 		if tests {
 			flags = append(flags, "-test")
 		}
 		data := goOutput(t, root, append(flags, args...)...)
 		rows := json.NewDecoder(bytes.NewReader(data))
-		checked := 0
+		var units []unit
+		importsByPkg := map[string][]string{}
 		for rows.More() {
 			var u unit
 			if err := rows.Decode(&u); err != nil {
 				t.Fatal(err)
 			}
-			local := strings.TrimPrefix(strings.Split(u.ImportPath, " [")[0], product+"/")
+			cleanPath := strings.Split(u.ImportPath, " [")[0]
+			importsByPkg[u.ImportPath] = u.Imports
+			if _, exists := importsByPkg[cleanPath]; !exists {
+				importsByPkg[cleanPath] = u.Imports
+			}
+			units = append(units, u)
+		}
+		checked := 0
+		for _, u := range units {
+			cleanPath := strings.Split(u.ImportPath, " [")[0]
+			if !under(cleanPath, product) {
+				continue
+			}
+			local := strings.TrimPrefix(cleanPath, product+"/")
 			if path == "extensions" {
 				owner := leaf(local)
 				if owner == "" {
@@ -252,7 +328,7 @@ func TestPureCapabilityClosures(t *testing.T) {
 				}
 				sub := strings.TrimPrefix(local, owner+"/")
 				if strings.HasPrefix(owner, "extensions/domains/") {
-					if local == owner || storageImplementation(u.ImportPath) || !under(sub, "api") && !under(sub, "internal") {
+					if local == owner || storageImplementation(cleanPath) || !under(sub, "api") && !under(sub, "internal") {
 						continue
 					}
 				} else if !strings.HasPrefix(owner, "extensions/platform/") {
@@ -260,11 +336,8 @@ func TestPureCapabilityClosures(t *testing.T) {
 				}
 			}
 			checked++
-			for _, dep := range u.Deps {
-				if vendorSDK(dep) {
-					t.Errorf("%s links %s", u.ImportPath, dep)
-					break
-				}
+			if leaked := closureVendorLeak(u.ImportPath, importsByPkg, u.Deps); leaked != "" {
+				t.Errorf("%s links %s", u.ImportPath, leaked)
 			}
 		}
 		if checked == 0 {

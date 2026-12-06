@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -116,5 +117,64 @@ func TestLicenseInputsAreNamedDocuments(t *testing.T) {
 		if legalFile(name) {
 			t.Fatalf("unexpected license input %q", name)
 		}
+	}
+}
+
+func TestValidateLicensesEnforcesPermissiveAllowlist(t *testing.T) {
+	permissive := []licenseEvidence{
+		{Module: "std", Version: "go1.27.4", Identified: []string{"BSD-3-Clause"}},
+		{Module: "github.com/maypok86/otter/v2", Version: "v2.4.0", Identified: []string{"Apache-2.0"}},
+		{Module: "example.test/dual-permissive", Version: "v1.0.0", Identified: []string{"Apache-2.0", "MIT"}},
+		{Module: "example.test/all-allowlisted", Version: "v1.0.0", Identified: []string{
+			"0BSD", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "BlueOak-1.0.0", "CC0-1.0", "ISC", "MIT", "MIT-0", "Unlicense",
+		}},
+	}
+	if err := validateLicenses(permissive); err != nil {
+		t.Fatalf("expected permissive licenses to pass, got: %v", err)
+	}
+
+	rejected := []struct {
+		name string
+		row  licenseEvidence
+		want string
+	}{
+		{
+			name: "weak copyleft MPL-2.0",
+			row:  licenseEvidence{Module: "github.com/hashicorp/golang-lru/v2", Version: "v2.0.7", Identified: []string{"MPL-2.0"}},
+			want: `disallowed license "MPL-2.0"`,
+		},
+		{
+			name: "strong copyleft GPL-3.0",
+			row:  licenseEvidence{Module: "example.test/gpl", Version: "v1.0.0", Identified: []string{"GPL-3.0"}},
+			want: `disallowed license "GPL-3.0"`,
+		},
+		{
+			name: "network copyleft AGPL-3.0",
+			row:  licenseEvidence{Module: "example.test/agpl", Version: "v1.0.0", Identified: []string{"AGPL-3.0-only"}},
+			want: `disallowed license "AGPL-3.0-only"`,
+		},
+		{
+			name: "source-available SSPL",
+			row:  licenseEvidence{Module: "example.test/sspl", Version: "v1.0.0", Identified: []string{"SSPL-1.0"}},
+			want: `disallowed license "SSPL-1.0"`,
+		},
+		{
+			name: "unrecognized review-required license",
+			row:  licenseEvidence{Module: "example.test/custom", Version: "v0.1.0", Review: true},
+			want: "review required",
+		},
+		{
+			name: "empty identified slice",
+			row:  licenseEvidence{Module: "example.test/empty", Version: "v0.1.0"},
+			want: "review required",
+		},
+	}
+	for _, tc := range rejected {
+		t.Run(tc.name, func(t *testing.T) {
+			err := validateLicenses([]licenseEvidence{tc.row})
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("expected rejection containing %q, got: %v", tc.want, err)
+			}
+		})
 	}
 }
