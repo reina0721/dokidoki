@@ -62,7 +62,6 @@ func NewWithCache(db Database, tx transaction.Transactor, cache hotcache.Factory
 		ns, err := cache.Namespace(hotcache.Spec{
 			Name:       "accounts-session",
 			MaxEntries: 8192,
-			MaxBytes:   8 << 20,
 			DefaultTTL: 15 * time.Second,
 		})
 		if err != nil {

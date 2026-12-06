@@ -26,7 +26,6 @@ func NewRoles(db Database, accounts AccountDirectory, factory hotcache.Factory) 
 		ns, err := factory.Namespace(hotcache.Spec{
 			Name:       "rbac-permissions",
 			MaxEntries: 4096,
-			MaxBytes:   4 << 20,
 			DefaultTTL: rbacPermCacheTTL,
 		})
 		if err != nil {
@@ -56,13 +55,8 @@ func (p *Roles) LookupPermission(ctx context.Context, principal access.Principal
 	if p.Cache == nil {
 		return p.LookupPermissionDirect(ctx, principal, permission)
 	}
-	perms, err := hotcache.Load(ctx, p.Cache, principal.AccountID, func(loadCtx context.Context) (map[string]struct{}, int64, time.Duration, error) {
-		set, err := p.loadAccountPermissions(loadCtx, principal.AccountID)
-		if err != nil {
-			return nil, 0, -1, err
-		}
-		size := int64(64 + len(set)*48)
-		return set, size, rbacPermCacheTTL, nil
+	perms, err := hotcache.GetOrLoad(ctx, p.Cache, principal.AccountID, func(loadCtx context.Context) (map[string]struct{}, error) {
+		return p.loadAccountPermissions(loadCtx, principal.AccountID)
 	})
 	if err != nil {
 		return false, err

@@ -1,21 +1,22 @@
 package store
 
 import (
-	"container/list"
 	"context"
 	"errors"
 	"fmt"
-	"hash/fnv"
+	"math"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/maypok86/otter/v2"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/kernel/operation"
+	"golang.org/x/sync/singleflight"
 )
 
 type Settings struct {
@@ -79,8 +80,50 @@ func NewFactory(cfg Settings, clk clock.Source, obs telemetry.Observer) *Factory
 	}
 }
 
+type otterClock struct {
+	now func() time.Time
+}
+
+func (c otterClock) NowNano() int64 {
+	return c.now().UnixNano()
+}
+
+func (c otterClock) Tick(time.Duration) <-chan time.Time {
+	return nil
+}
+
+type cachedItem struct {
+	value any
+	bytes int64
+	ttl   time.Duration
+}
+
+type flightResult struct {
+	val    any
+	leader *byte
+	hit    bool
+}
+
+type namespace struct {
+	factory       *Factory
+	name          string
+	maxEntries    int
+	weighted      bool
+	maxEntryBytes int64
+	defaultTTL    time.Duration
+	loadTimeout   time.Duration
+
+	cache *otter.Cache[string, cachedItem]
+	sf    singleflight.Group
+
+	genMu    sync.Mutex
+	purgeGen uint64
+	inFlight map[string]int
+	keyGen   map[string]uint64
+}
+
 func (f *Factory) Namespace(spec hotcache.Spec) (hotcache.Namespace, error) {
-	if !dependency.ValidName(spec.Name) || spec.MaxEntries <= 0 || spec.MaxBytes <= 0 {
+	if !dependency.ValidName(spec.Name) || spec.MaxEntries <= 0 || spec.MaxBytes < 0 || spec.MaxEntryBytes < 0 {
 		return nil, hotcache.ErrInvalidSpec
 	}
 	if f.registrar != nil {
@@ -88,9 +131,9 @@ func (f *Factory) Namespace(spec hotcache.Spec) (hotcache.Namespace, error) {
 			return nil, fmt.Errorf("hotcache: register metric %q: %w", spec.Name, err)
 		}
 	}
-	shards := normalizeShards(spec.Shards)
+	weighted := spec.MaxBytes > 0
 	maxEntryBytes := spec.MaxEntryBytes
-	if maxEntryBytes <= 0 {
+	if weighted && maxEntryBytes <= 0 {
 		maxEntryBytes = spec.MaxBytes / 4
 		if maxEntryBytes < 1 {
 			maxEntryBytes = 1
@@ -100,35 +143,62 @@ func (f *Factory) Namespace(spec hotcache.Spec) (hotcache.Namespace, error) {
 	if loadTimeout <= 0 {
 		loadTimeout = 5 * time.Second
 	}
-	perEntries := (spec.MaxEntries + shards - 1) / shards
-	if perEntries < 1 {
-		perEntries = 1
-	}
-	perBytes := (spec.MaxBytes + int64(shards) - 1) / int64(shards)
-	if perBytes < 1 {
-		perBytes = 1
-	}
+
 	ns := &namespace{
 		factory:       f,
 		name:          spec.Name,
-		defaultTTL:    spec.DefaultTTL,
+		maxEntries:    spec.MaxEntries,
+		weighted:      weighted,
 		maxEntryBytes: maxEntryBytes,
+		defaultTTL:    spec.DefaultTTL,
 		loadTimeout:   loadTimeout,
-		mask:          uint64(shards - 1),
-		shards:        make([]*shard, shards),
+		inFlight:      make(map[string]int),
+		keyGen:        make(map[string]uint64),
 	}
-	for i := 0; i < shards; i++ {
-		ns.shards[i] = &shard{
-			maxEntries: perEntries,
-			maxBytes:   perBytes,
-			entries:    make(map[string]*list.Element),
-			lru:        list.New(),
-			flights:    make(map[string]*flight),
+
+	opts := &otter.Options[string, cachedItem]{
+		Clock: otterClock{now: f.now},
+		ExpiryCalculator: otter.ExpiryWritingFunc(func(e otter.Entry[string, cachedItem]) time.Duration {
+			if e.Value.ttl > 0 {
+				return e.Value.ttl
+			}
+			if ns.defaultTTL > 0 {
+				return ns.defaultTTL
+			}
+			return time.Nanosecond
+		}),
+		Executor: f.execute,
+	}
+	if weighted {
+		opts.MaximumWeight = uint64(spec.MaxBytes)
+		opts.Weigher = func(_ string, it cachedItem) uint32 {
+			if it.bytes <= 1 {
+				return 1
+			}
+			if it.bytes > math.MaxUint32 {
+				return math.MaxUint32
+			}
+			return uint32(it.bytes)
 		}
+		opts.OnAtomicDeletion = func(e otter.DeletionEvent[string, cachedItem]) {
+			if e.WasEvicted() {
+				ns.recordEvicted(context.Background(), e.Value.bytes)
+			}
+		}
+	} else {
+		opts.MaximumSize = spec.MaxEntries
 	}
+
+	c, err := otter.New(opts)
+	if err != nil {
+		return nil, fmt.Errorf("hotcache: build cache %q: %w", spec.Name, err)
+	}
+	ns.cache = c
+
 	f.mu.Lock()
 	if f.closed {
 		f.mu.Unlock()
+		c.StopAllGoroutines()
 		return ns, nil
 	}
 	f.namespaces = append(f.namespaces, ns)
@@ -136,8 +206,26 @@ func (f *Factory) Namespace(spec hotcache.Spec) (hotcache.Namespace, error) {
 	return ns, nil
 }
 
-// Close cancels in-flight detached singleflight loads, waits for them to exit,
-// and releases all cached entries across namespaces. Idempotent.
+func (f *Factory) execute(fn func()) {
+	if !f.tryAcquire() {
+		return
+	}
+	defer f.wg.Done()
+	fn()
+}
+
+func (f *Factory) tryAcquire() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.closed {
+		return false
+	}
+	f.wg.Add(1)
+	return true
+}
+
+// Close cancels in-flight detached singleflight loads, waits for all tracked
+// loaders and maintenance tasks to reach quiescence, and clears all namespaces.
 func (f *Factory) Close(ctx context.Context) error {
 	f.mu.Lock()
 	f.closed = true
@@ -146,6 +234,10 @@ func (f *Factory) Close(ctx context.Context) error {
 	f.mu.Unlock()
 
 	cancel()
+	for _, ns := range namespaces {
+		ns.cache.StopAllGoroutines()
+	}
+
 	done := make(chan struct{})
 	go func() {
 		f.wg.Wait()
@@ -162,70 +254,6 @@ func (f *Factory) Close(ctx context.Context) error {
 	return nil
 }
 
-func (f *Factory) acquireLeader() bool {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.closed {
-		return false
-	}
-	f.wg.Add(1)
-	return true
-}
-
-func normalizeShards(n int) int {
-	if n <= 0 {
-		return 32
-	}
-	if n > 256 {
-		return 256
-	}
-	p := 1
-	for p < n {
-		p <<= 1
-	}
-	return p
-}
-
-type item struct {
-	key       string
-	value     any
-	bytes     int64
-	expiresAt time.Time
-}
-
-type flight struct {
-	done       chan struct{}
-	val        any
-	err        error
-	superseded bool
-}
-
-type shard struct {
-	mu         sync.Mutex
-	maxEntries int
-	maxBytes   int64
-	usedBytes  int64
-	entries    map[string]*list.Element
-	lru        *list.List
-	flights    map[string]*flight
-}
-
-type namespace struct {
-	factory       *Factory
-	name          string
-	defaultTTL    time.Duration
-	maxEntryBytes int64
-	loadTimeout   time.Duration
-	mask          uint64
-	shards        []*shard
-}
-
-func (n *namespace) shardFor(key string) *shard {
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(key)) // fnv64a.Write never returns an error
-	return n.shards[h.Sum64()&n.mask]
-}
-
 func (n *namespace) record(ctx context.Context, outcome string, d time.Duration) {
 	if n.factory.observer != nil {
 		n.factory.observer.Record(ctx, telemetry.Sample{
@@ -238,35 +266,72 @@ func (n *namespace) record(ctx context.Context, outcome string, d time.Duration)
 }
 
 func (n *namespace) recordEvicted(ctx context.Context, bytes int64) {
-	if bytes > 0 && n.factory.counter != nil {
+	if n.weighted && bytes > 0 && n.factory.counter != nil {
 		n.factory.counter.Add(ctx, bytes, telemetry.Attr{Name: "read_cache_evicted_bytes", Value: n.name})
 	}
 }
 
+func (n *namespace) normalizeWeight(raw int64) (int64, bool) {
+	if n.maxEntryBytes > 0 {
+		size := raw
+		if size < 1 {
+			size = 1
+		}
+		if size > n.maxEntryBytes {
+			return 0, false
+		}
+		if n.weighted {
+			return size, true
+		}
+		return 0, true
+	}
+	if !n.weighted {
+		return 0, true
+	}
+	if raw < 1 {
+		return 1, true
+	}
+	return raw, true
+}
+
+// enforceEntryCapWhenWeighted trims coldest entries if a byte-weighted namespace
+// exceeds Spec.MaxEntries while total byte weight is still within Spec.MaxBytes.
+func (n *namespace) enforceEntryCapWhenWeighted(ctx context.Context) {
+	if !n.weighted {
+		return
+	}
+	excess := n.cache.EstimatedSize() - n.maxEntries
+	if excess <= 0 {
+		return
+	}
+	type victim struct {
+		key   string
+		bytes int64
+	}
+	victims := make([]victim, 0, excess)
+	for e := range n.cache.Coldest() {
+		victims = append(victims, victim{key: e.Key, bytes: e.Value.bytes})
+		if len(victims) >= excess {
+			break
+		}
+	}
+	for _, v := range victims {
+		if _, removed := n.cache.Invalidate(v.key); removed {
+			n.recordEvicted(ctx, v.bytes)
+		}
+	}
+}
+
 func (n *namespace) Get(ctx context.Context, key string) (any, bool) {
-	if !n.factory.enabled || n.defaultTTL <= 0 {
+	if !n.factory.enabled {
 		return nil, false
 	}
-	now := n.factory.now()
-	sh := n.shardFor(key)
-	sh.mu.Lock()
-	el, ok := sh.entries[key]
+	it, ok := n.cache.GetIfPresent(key)
 	if !ok {
-		sh.mu.Unlock()
 		return nil, false
 	}
-	it := el.Value.(*item)
-	if !now.Before(it.expiresAt) {
-		evicted := sh.removeLocked(el)
-		sh.mu.Unlock()
-		n.recordEvicted(ctx, evicted)
-		return nil, false
-	}
-	sh.lru.MoveToBack(el)
-	val := it.value
-	sh.mu.Unlock()
 	n.record(ctx, "hit", 0)
-	return val, true
+	return it.value, true
 }
 
 func (n *namespace) Set(ctx context.Context, key string, entry hotcache.Entry) {
@@ -280,45 +345,36 @@ func (n *namespace) Set(ctx context.Context, key string, entry hotcache.Entry) {
 	if ttl <= 0 {
 		return
 	}
-	size := entry.Bytes
-	if size < 1 {
-		size = 1
-	}
-	if size > n.maxEntryBytes {
+	size, fits := n.normalizeWeight(entry.Bytes)
+	if !fits {
 		n.record(ctx, "oversize", 0)
 		return
 	}
-	now := n.factory.now()
-	sh := n.shardFor(key)
-	sh.mu.Lock()
-	evicted := sh.putLocked(key, entry.Value, size, now.Add(ttl))
-	sh.mu.Unlock()
-	n.recordEvicted(ctx, evicted)
+	n.genMu.Lock()
+	if n.inFlight[key] > 0 {
+		n.keyGen[key]++
+	}
+	n.cache.Set(key, cachedItem{value: entry.Value, bytes: size, ttl: ttl})
+	n.genMu.Unlock()
+	n.enforceEntryCapWhenWeighted(ctx)
 }
 
 func (n *namespace) Delete(key string) {
-	sh := n.shardFor(key)
-	sh.mu.Lock()
-	if el, ok := sh.entries[key]; ok {
-		sh.removeLocked(el)
+	n.genMu.Lock()
+	if n.inFlight[key] > 0 {
+		n.keyGen[key]++
 	}
-	if fl := sh.flights[key]; fl != nil {
-		fl.superseded = true
-	}
-	sh.mu.Unlock()
+	n.cache.Invalidate(key)
+	n.genMu.Unlock()
+	n.sf.Forget(key)
 }
 
 func (n *namespace) Purge() {
-	for _, sh := range n.shards {
-		sh.mu.Lock()
-		sh.entries = make(map[string]*list.Element)
-		sh.lru.Init()
-		sh.usedBytes = 0
-		for _, fl := range sh.flights {
-			fl.superseded = true
-		}
-		sh.mu.Unlock()
-	}
+	n.genMu.Lock()
+	n.purgeGen++
+	clear(n.keyGen)
+	n.cache.InvalidateAll()
+	n.genMu.Unlock()
 }
 
 func (n *namespace) GetOrLoad(ctx context.Context, key string, load func(context.Context) (hotcache.Entry, error)) (any, error) {
@@ -333,41 +389,17 @@ func (n *namespace) GetOrLoad(ctx context.Context, key string, load func(context
 		return entry.Value, nil
 	}
 
-	sh := n.shardFor(key)
-	sh.mu.Lock()
-	var expiredBytes int64
-	if el, ok := sh.entries[key]; ok {
-		it := el.Value.(*item)
-		if start.Before(it.expiresAt) {
-			sh.lru.MoveToBack(el)
-			val := it.value
-			sh.mu.Unlock()
-			n.record(ctx, "hit", n.factory.now().Sub(start))
-			return val, nil
-		}
-		expiredBytes = sh.removeLocked(el)
+	if it, ok := n.cache.GetIfPresent(key); ok {
+		n.record(ctx, "hit", n.factory.now().Sub(start))
+		return it.value, nil
 	}
-	if existing := sh.flights[key]; existing != nil {
-		sh.mu.Unlock()
-		n.recordEvicted(ctx, expiredBytes)
-		select {
-		case <-existing.done:
-			if existing.err != nil {
-				n.record(ctx, "error", n.factory.now().Sub(start))
-			} else {
-				n.record(ctx, "join", n.factory.now().Sub(start))
-			}
-			return existing.val, existing.err
-		case <-ctx.Done():
-			n.record(ctx, "wait_canceled", n.factory.now().Sub(start))
-			return nil, ctx.Err()
-		}
+	if err := ctx.Err(); err != nil {
+		n.record(ctx, "wait_canceled", n.factory.now().Sub(start))
+		return nil, err
 	}
 
 	// If the factory is already closing, run directly against caller ctx without spawning.
-	if !n.factory.acquireLeader() {
-		sh.mu.Unlock()
-		n.recordEvicted(ctx, expiredBytes)
+	if !n.factory.tryAcquire() {
 		entry, err := load(ctx)
 		if err != nil {
 			n.record(ctx, "error", n.factory.now().Sub(start))
@@ -376,43 +408,52 @@ func (n *namespace) GetOrLoad(ctx context.Context, key string, load func(context
 		n.record(ctx, "bypass", n.factory.now().Sub(start))
 		return entry.Value, nil
 	}
-
-	fl := &flight{done: make(chan struct{})}
-	sh.flights[key] = fl
-	sh.mu.Unlock()
-	n.recordEvicted(ctx, expiredBytes)
+	defer n.factory.wg.Done()
 
 	loadBase := n.factory.rootCtx
 	if info, ok := operation.From(ctx); ok {
 		loadBase = operation.With(loadBase, info)
 	}
-	go func() {
+	leaderToken := new(byte)
+
+	ch := n.sf.DoChan(key, func() (res any, err error) {
+		if !n.factory.tryAcquire() {
+			return flightResult{leader: leaderToken}, context.Canceled
+		}
 		defer n.factory.wg.Done()
+
+		if it, ok := n.cache.GetIfPresent(key); ok {
+			return flightResult{val: it.value, leader: leaderToken, hit: true}, nil
+		}
+
+		n.genMu.Lock()
+		n.inFlight[key]++
+		startPurge := n.purgeGen
+		startKeyGen := n.keyGen[key]
+		n.genMu.Unlock()
+
 		loadCtx, cancel := context.WithTimeout(loadBase, n.loadTimeout)
 		defer cancel()
 
-		var (
-			entry hotcache.Entry
-			err   error
-		)
+		var entry hotcache.Entry
 		defer func() {
 			if r := recover(); r != nil {
 				err = errors.New("hotcache: loader panic")
 			}
 			doneAt := n.factory.now()
-			var evicted int64
 			var outcome string
+			var trimWeighted bool
 
-			sh.mu.Lock()
-			if sh.flights[key] == fl {
-				delete(sh.flights, key)
+			n.genMu.Lock()
+			superseded := n.purgeGen != startPurge || n.keyGen[key] != startKeyGen
+			n.inFlight[key]--
+			if n.inFlight[key] == 0 {
+				delete(n.keyGen, key)
 			}
-			fl.val = entry.Value
-			fl.err = err
 			switch {
 			case err != nil:
 				outcome = "error"
-			case fl.superseded:
+			case superseded:
 				outcome = "superseded"
 			default:
 				ttl := entry.TTL
@@ -421,67 +462,45 @@ func (n *namespace) GetOrLoad(ctx context.Context, key string, load func(context
 				}
 				if ttl <= 0 {
 					outcome = "bypass"
+				} else if size, fits := n.normalizeWeight(entry.Bytes); !fits {
+					outcome = "oversize"
 				} else {
-					size := entry.Bytes
-					if size < 1 {
-						size = 1
-					}
-					if size > n.maxEntryBytes {
-						outcome = "oversize"
-					} else {
-						evicted = sh.putLocked(key, entry.Value, size, doneAt.Add(ttl))
-						outcome = "load"
-					}
+					n.cache.Set(key, cachedItem{value: entry.Value, bytes: size, ttl: ttl})
+					trimWeighted = n.weighted
+					outcome = "load"
 				}
 			}
-			close(fl.done)
-			sh.mu.Unlock()
+			n.genMu.Unlock()
 
-			n.recordEvicted(loadCtx, evicted)
+			if trimWeighted {
+				n.enforceEntryCapWhenWeighted(loadCtx)
+			}
 			n.record(loadCtx, outcome, doneAt.Sub(start))
+			res = flightResult{val: entry.Value, leader: leaderToken}
 		}()
 
 		entry, err = load(loadCtx)
-	}()
+		return flightResult{val: entry.Value, leader: leaderToken}, err
+	})
 
 	select {
-	case <-fl.done:
-		return fl.val, fl.err
+	case out := <-ch:
+		fr, _ := out.Val.(flightResult)
+		isLeader := fr.leader == leaderToken
+		if out.Err != nil {
+			if !isLeader {
+				n.record(ctx, "error", n.factory.now().Sub(start))
+			}
+			return nil, out.Err
+		}
+		if fr.hit {
+			n.record(ctx, "hit", n.factory.now().Sub(start))
+		} else if !isLeader {
+			n.record(ctx, "join", n.factory.now().Sub(start))
+		}
+		return fr.val, nil
 	case <-ctx.Done():
 		n.record(ctx, "wait_canceled", n.factory.now().Sub(start))
 		return nil, ctx.Err()
 	}
-}
-
-func (s *shard) removeLocked(el *list.Element) int64 {
-	it := el.Value.(*item)
-	delete(s.entries, it.key)
-	s.lru.Remove(el)
-	s.usedBytes -= it.bytes
-	if s.usedBytes < 0 {
-		s.usedBytes = 0
-	}
-	return it.bytes
-}
-
-func (s *shard) putLocked(key string, val any, size int64, expiresAt time.Time) int64 {
-	var evicted int64
-	if el, ok := s.entries[key]; ok {
-		it := el.Value.(*item)
-		s.usedBytes -= it.bytes
-		it.value = val
-		it.bytes = size
-		it.expiresAt = expiresAt
-		s.usedBytes += size
-		s.lru.MoveToBack(el)
-	} else {
-		it := &item{key: key, value: val, bytes: size, expiresAt: expiresAt}
-		s.entries[key] = s.lru.PushBack(it)
-		s.usedBytes += size
-	}
-	for (len(s.entries) > s.maxEntries || s.usedBytes > s.maxBytes) && s.lru.Len() > 0 {
-		front := s.lru.Front()
-		evicted += s.removeLocked(front)
-	}
-	return evicted
 }

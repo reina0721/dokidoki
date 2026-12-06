@@ -25,7 +25,6 @@ const (
 	detailCacheName       = "videos-detail"
 	detailCacheTTL        = 30 * time.Second
 	detailCacheMaxEntries = 8192
-	detailCacheMaxBytes   = 16 << 20
 )
 
 type Database = dbconn.Connection
@@ -77,7 +76,6 @@ func (s *VideoStore) InitCache(factory hotcache.Factory) error {
 	ns, err := factory.Namespace(hotcache.Spec{
 		Name:       detailCacheName,
 		MaxEntries: detailCacheMaxEntries,
-		MaxBytes:   detailCacheMaxBytes,
 		DefaultTTL: detailCacheTTL,
 	})
 	if err != nil {
@@ -97,14 +95,6 @@ func (s *VideoStore) invalidateCache(videoUUID string, videoID int64) {
 	if videoID > 0 {
 		s.detailCache.Delete("id:" + strconv.FormatInt(videoID, 10))
 	}
-}
-
-func estimateVideoBytes(v api.Video) int64 {
-	size := int64(512 + len(v.Title) + len(v.Description) + len(v.Cover) + len(v.TagIDs)*8 + len(v.Parts)*128)
-	if size < 512 {
-		return 512
-	}
-	return size
 }
 
 type videoPartDoc struct {
@@ -671,12 +661,8 @@ func (s *VideoStore) GetByRef(ctx context.Context, ref string, includePending bo
 		return toAPIVideo(doc), nil
 	}
 	if !includePending && s.detailCache != nil && cacheKey != "" {
-		return hotcache.Load(ctx, s.detailCache, cacheKey, func(loadCtx context.Context) (api.Video, int64, time.Duration, error) {
-			v, err := load(loadCtx, readpref.SecondaryPreferred())
-			if err != nil {
-				return api.Video{}, 0, 0, err
-			}
-			return v, estimateVideoBytes(v), 0, nil
+		return hotcache.GetOrLoad(ctx, s.detailCache, cacheKey, func(loadCtx context.Context) (api.Video, error) {
+			return load(loadCtx, readpref.SecondaryPreferred())
 		})
 	}
 	rp := readpref.SecondaryPreferred()

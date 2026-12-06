@@ -29,7 +29,6 @@ func NewSenderFacts(db Source, factory hotcache.Factory) (*SenderFacts, error) {
 		ns, err := factory.Namespace(hotcache.Spec{
 			Name:       "profiles-card",
 			MaxEntries: 16384,
-			MaxBytes:   16 << 20,
 			DefaultTTL: profileCardCacheTTL,
 		})
 		if err != nil {
@@ -52,16 +51,11 @@ func (p *SenderFacts) InvalidateCard(accountID string, uid int64) {
 	}
 }
 
-func cardByteSize(c api.ProfileCard) int64 {
-	return int64(96 + len(c.AccountID) + len(c.Username) + len(c.Nickname) + len(c.Avatar) + len(c.Signature) + len(c.Gender))
-}
-
 func (p *SenderFacts) storeCard(ctx context.Context, card api.ProfileCard) {
 	if p == nil || p.Cache == nil {
 		return
 	}
-	sz := cardByteSize(card)
-	entry := hotcache.Entry{Value: card, Bytes: sz, TTL: profileCardCacheTTL}
+	entry := hotcache.Entry{Value: card, TTL: profileCardCacheTTL}
 	if card.AccountID != "" {
 		p.Cache.Set(ctx, "id:"+card.AccountID, entry)
 	}

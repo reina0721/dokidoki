@@ -79,22 +79,22 @@ func (s *Store) ResolveSession(ctx context.Context, rawToken string) (access.Pri
 	}
 	tokenHash := credentials.HashSessionToken(rawToken)
 	now := s.nowMillis()
-	snap, err := hotcache.Load(ctx, s.sessionCache, tokenHash, func(loadCtx context.Context) (cachedSession, int64, time.Duration, error) {
+	snap, err := hotcache.GetOrLoadWithTTL(ctx, s.sessionCache, tokenHash, func(loadCtx context.Context) (cachedSession, time.Duration, error) {
 		p, exp, found, err := s.loadSessionPrimary(loadCtx, tokenHash, s.nowMillis())
 		if err != nil {
-			return cachedSession{}, 0, -1, err
+			return cachedSession{}, -1, err
 		}
 		if !found {
-			return cachedSession{found: false}, 0, -1, nil
+			return cachedSession{found: false}, -1, nil
 		}
 		ttl := sessionCacheTTL
 		if rem := time.Duration(exp-s.nowMillis()) * time.Millisecond; rem < ttl {
 			ttl = rem
 		}
 		if ttl <= 0 {
-			return cachedSession{found: false}, 0, -1, nil
+			return cachedSession{found: false}, -1, nil
 		}
-		return cachedSession{found: true, principal: p, expiresAt: exp}, 256, ttl, nil
+		return cachedSession{found: true, principal: p, expiresAt: exp}, ttl, nil
 	})
 	if err != nil {
 		return access.Principal{}, false, err

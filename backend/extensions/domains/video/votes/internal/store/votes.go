@@ -18,7 +18,6 @@ const (
 	summaryCacheName       = "votes-summary"
 	summaryCacheTTL        = 5 * time.Second
 	summaryCacheMaxEntries = 8192
-	summaryCacheMaxBytes   = 4 << 20
 	maxVoteUpsertRetries   = 4
 )
 
@@ -58,7 +57,6 @@ func NewVoteStore(conn dbconn.Connection, resolver VideoResolver, relations Bloc
 		ns, err = factory.Namespace(hotcache.Spec{
 			Name:       summaryCacheName,
 			MaxEntries: summaryCacheMaxEntries,
-			MaxBytes:   summaryCacheMaxBytes,
 			DefaultTTL: summaryCacheTTL,
 		})
 		if err != nil {
@@ -163,12 +161,8 @@ func (s *VoteStore) loadCounts(ctx context.Context, videoUUID string, primary bo
 func (s *VoteStore) Summary(ctx context.Context, videoUUID, viewerAccountID string) (upvotes, downvotes int64, viewerVote string, err error) {
 	var counts VoteCounts
 	if s.summaryCache != nil && videoUUID != "" {
-		counts, err = hotcache.Load(ctx, s.summaryCache, videoUUID, func(loadCtx context.Context) (VoteCounts, int64, time.Duration, error) {
-			c, loadErr := s.loadCounts(loadCtx, videoUUID, false)
-			if loadErr != nil {
-				return VoteCounts{}, 0, 0, loadErr
-			}
-			return c, 64, 0, nil
+		counts, err = hotcache.GetOrLoad(ctx, s.summaryCache, videoUUID, func(loadCtx context.Context) (VoteCounts, error) {
+			return s.loadCounts(loadCtx, videoUUID, false)
 		})
 	} else {
 		counts, err = s.loadCounts(ctx, videoUUID, false)

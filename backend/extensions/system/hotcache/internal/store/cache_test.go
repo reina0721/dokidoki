@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/extensions/system/hotcache/internal/store"
+	"github.com/reina0721/dokidoki/backend/kernel/operation"
 )
 
 type fakeClock struct {
@@ -52,9 +54,9 @@ func (o *fakeObserver) Record(_ context.Context, s telemetry.Sample) {
 	o.outcomes[s.Outcome]++
 	o.mu.Unlock()
 }
-func (o *fakeObserver) Active(context.Context, string, int64)           {}
+func (o *fakeObserver) Active(context.Context, string, int64)                     {}
 func (o *fakeObserver) Extract(ctx context.Context, _, _ string) context.Context { return ctx }
-func (o *fakeObserver) Inject(context.Context, string) string           { return "" }
+func (o *fakeObserver) Inject(context.Context, string) string                    { return "" }
 func (o *fakeObserver) RegisterReadCache(name string) error {
 	o.mu.Lock()
 	o.registered[name] = true
@@ -78,9 +80,7 @@ func TestSingleflightCoalescesAndSurvivesLeaderCancel(t *testing.T) {
 	ns, err := f.Namespace(hotcache.Spec{
 		Name:       "videos-detail",
 		MaxEntries: 64,
-		MaxBytes:   4096,
 		DefaultTTL: 30 * time.Second,
-		Shards:     4,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -92,32 +92,39 @@ func TestSingleflightCoalescesAndSurvivesLeaderCancel(t *testing.T) {
 	started := make(chan struct{})
 	release := make(chan struct{})
 	var loads atomic.Int32
-	loader := func(ctx context.Context) (hotcache.Entry, error) {
+	var gotOpOwner atomic.Value
+	loader := func(ctx context.Context) (string, error) {
+		if info, ok := operation.From(ctx); ok {
+			gotOpOwner.Store(info.Owner)
+		}
 		if loads.Add(1) == 1 {
 			close(started)
 		}
 		<-release
-		return hotcache.Entry{Value: "v1", Bytes: 16}, nil
+		return "v1", nil
 	}
 
-	leaderCtx, cancelLeader := context.WithCancel(context.Background())
+	leaderCtx, cancelLeader := context.WithCancel(operation.With(context.Background(), operation.Info{
+		Owner: "videos",
+		Name:  "GET /api/v1/videos/{videoRef}",
+	}))
 	var wg sync.WaitGroup
 	var leaderErr error
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		_, leaderErr = ns.GetOrLoad(leaderCtx, "k1", loader)
+		_, leaderErr = hotcache.GetOrLoad(leaderCtx, ns, "k1", loader)
 	}()
 	<-started
 
 	const followers = 20
-	results := make([]any, followers)
+	results := make([]string, followers)
 	errs := make([]error, followers)
 	for i := 0; i < followers; i++ {
 		wg.Add(1)
 		go func(idx int) {
 			defer wg.Done()
-			results[idx], errs[idx] = ns.GetOrLoad(context.Background(), "k1", loader)
+			results[idx], errs[idx] = hotcache.GetOrLoad(context.Background(), ns, "k1", loader)
 		}(i)
 	}
 	// Cancel leader while load is in flight; shared load must still succeed for followers.
@@ -131,30 +138,33 @@ func TestSingleflightCoalescesAndSurvivesLeaderCancel(t *testing.T) {
 	if got := loads.Load(); got != 1 {
 		t.Fatalf("loads = %d, want 1", got)
 	}
+	if gotOpOwner.Load() != "videos" {
+		t.Fatalf("operation.Info owner = %v, want \"videos\"", gotOpOwner.Load())
+	}
 	for i := 0; i < followers; i++ {
 		if errs[i] != nil || results[i] != "v1" {
-			t.Fatalf("follower %d got (%v, %v), want (\"v1\", nil)", i, results[i], errs[i])
+			t.Fatalf("follower %d got (%q, %v), want (\"v1\", nil)", i, results[i], errs[i])
 		}
 	}
 	// Subsequent read hits L1 cache directly.
-	val, err := ns.GetOrLoad(context.Background(), "k1", func(context.Context) (hotcache.Entry, error) {
+	val, err := hotcache.GetOrLoad(context.Background(), ns, "k1", func(context.Context) (string, error) {
 		t.Fatal("unexpected cache miss")
-		return hotcache.Entry{}, nil
+		return "", nil
 	})
 	if err != nil || val != "v1" {
-		t.Fatalf("cached read got (%v, %v)", val, err)
+		t.Fatalf("cached read got (%q, %v)", val, err)
 	}
 	// Advance past TTL -> cache expires and reloads.
 	clk.Advance(31 * time.Second)
-	val, err = ns.GetOrLoad(context.Background(), "k1", func(context.Context) (hotcache.Entry, error) {
-		return hotcache.Entry{Value: "v2", Bytes: 16}, nil
+	val, err = hotcache.GetOrLoad(context.Background(), ns, "k1", func(context.Context) (string, error) {
+		return "v2", nil
 	})
 	if err != nil || val != "v2" {
-		t.Fatalf("post-expiry read got (%v, %v), want (\"v2\", nil)", val, err)
+		t.Fatalf("post-expiry read got (%q, %v), want (\"v2\", nil)", val, err)
 	}
 }
 
-func TestDeleteSupersedesInFlightLoad(t *testing.T) {
+func TestDeleteAndPurgeSupersedeInFlightLoad(t *testing.T) {
 	clk := &fakeClock{now: time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)}
 	obs := newFakeObserver()
 	f := store.NewFactory(store.Settings{Enabled: true}, clk, obs)
@@ -163,38 +173,84 @@ func TestDeleteSupersedesInFlightLoad(t *testing.T) {
 	ns, err := f.Namespace(hotcache.Spec{
 		Name:       "accounts-session",
 		MaxEntries: 16,
-		MaxBytes:   1024,
 		DefaultTTL: 15 * time.Second,
-		Shards:     1,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	started := make(chan struct{})
-	release := make(chan struct{})
-	done := make(chan struct{})
+	// 1. Delete(key) supersedes an in-flight load for that key.
+	started1 := make(chan struct{})
+	release1 := make(chan struct{})
+	done1 := make(chan struct{})
 	go func() {
-		defer close(done)
-		_, _ = ns.GetOrLoad(context.Background(), "tok", func(context.Context) (hotcache.Entry, error) {
-			close(started)
-			<-release
-			return hotcache.Entry{Value: "stale", Bytes: 16}, nil
+		defer close(done1)
+		_, _ = hotcache.GetOrLoad(context.Background(), ns, "tok-1", func(context.Context) (string, error) {
+			close(started1)
+			<-release1
+			return "stale-1", nil
 		})
 	}()
-	<-started
-	ns.Delete("tok")
-	close(release)
-	<-done
+	<-started1
+	ns.Delete("tok-1")
+	close(release1)
+	<-done1
 
-	if _, ok := ns.Get(context.Background(), "tok"); ok {
-		t.Fatal("stale superseded entry must NOT be populated in cache")
+	if _, ok := ns.Get(context.Background(), "tok-1"); ok {
+		t.Fatal("stale Delete-superseded entry must NOT be populated in cache")
 	}
+
+	// 2. Purge() supersedes an in-flight load across the namespace.
+	started2 := make(chan struct{})
+	release2 := make(chan struct{})
+	done2 := make(chan struct{})
+	go func() {
+		defer close(done2)
+		_, _ = hotcache.GetOrLoad(context.Background(), ns, "tok-2", func(context.Context) (string, error) {
+			close(started2)
+			<-release2
+			return "stale-2", nil
+		})
+	}()
+	<-started2
+	ns.Purge()
+	close(release2)
+	<-done2
+
+	if _, ok := ns.Get(context.Background(), "tok-2"); ok {
+		t.Fatal("stale Purge-superseded entry must NOT be populated in cache")
+	}
+
 	obs.mu.Lock()
 	superseded := obs.outcomes["superseded"]
 	obs.mu.Unlock()
-	if superseded != 1 {
-		t.Fatalf("superseded count = %d, want 1", superseded)
+	if superseded != 2 {
+		t.Fatalf("superseded count = %d, want 2", superseded)
+	}
+}
+
+func TestPureEntryCountModeSkipsFakeEvictedBytes(t *testing.T) {
+	clk := &fakeClock{now: time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)}
+	obs := newFakeObserver()
+	f := store.NewFactory(store.Settings{Enabled: true}, clk, obs)
+	t.Cleanup(func() { _ = f.Close(context.Background()) })
+
+	ns, err := f.Namespace(hotcache.Spec{
+		Name:       "votes-summary",
+		MaxEntries: 4,
+		DefaultTTL: time.Minute,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 32; i++ {
+		ns.Set(context.Background(), fmt.Sprintf("k-%d", i), hotcache.Entry{Value: i})
+	}
+	obs.mu.Lock()
+	evictedBytes := obs.evicted
+	obs.mu.Unlock()
+	if evictedBytes != 0 {
+		t.Fatalf("pure MaxEntries mode emitted %d fake evicted_bytes, want 0", evictedBytes)
 	}
 }
 
@@ -210,7 +266,6 @@ func TestByteAndEntryEvictionAndOversizeBypass(t *testing.T) {
 		MaxBytes:      100,
 		MaxEntryBytes: 60,
 		DefaultTTL:    time.Minute,
-		Shards:        1,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -229,12 +284,18 @@ func TestByteAndEntryEvictionAndOversizeBypass(t *testing.T) {
 
 	ns.Set(context.Background(), "a", hotcache.Entry{Value: 1, Bytes: 50})
 	ns.Set(context.Background(), "b", hotcache.Entry{Value: 2, Bytes: 50})
-	ns.Set(context.Background(), "c", hotcache.Entry{Value: 3, Bytes: 50}) // evicts "a"
-	if _, ok := ns.Get(context.Background(), "a"); ok {
-		t.Fatal("expected oldest entry 'a' to be evicted")
-	}
+	ns.Set(context.Background(), "c", hotcache.Entry{Value: 3, Bytes: 50}) // exceeds MaxBytes=100 & MaxEntries=2
 	if _, ok := ns.Get(context.Background(), "c"); !ok {
 		t.Fatal("expected newest entry 'c' to remain")
+	}
+	present := 0
+	for _, k := range []string{"a", "b", "c"} {
+		if _, ok := ns.Get(context.Background(), k); ok {
+			present++
+		}
+	}
+	if present > 2 {
+		t.Fatalf("present entries = %d, want <= 2", present)
 	}
 	obs.mu.Lock()
 	evicted := obs.evicted
@@ -242,4 +303,115 @@ func TestByteAndEntryEvictionAndOversizeBypass(t *testing.T) {
 	if evicted < 50 {
 		t.Fatalf("evicted bytes = %d, want >= 50", evicted)
 	}
+}
+
+func TestQuiesceCloseCancelsInFlightLoadsAndDrainsCleanly(t *testing.T) {
+	clk := &fakeClock{now: time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)}
+	f := store.NewFactory(store.Settings{Enabled: true}, clk, newFakeObserver())
+
+	ns, err := f.Namespace(hotcache.Spec{
+		Name:       "blocking-policy",
+		MaxEntries: 32,
+		DefaultTTL: time.Minute,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ns.Set(context.Background(), "warm", hotcache.Entry{Value: "cached"})
+
+	started := make(chan struct{})
+	loaderExited := make(chan struct{})
+	go func() {
+		defer close(loaderExited)
+		_, _ = hotcache.GetOrLoad(context.Background(), ns, "inflight", func(loadCtx context.Context) (string, error) {
+			close(started)
+			<-loadCtx.Done()
+			return "", loadCtx.Err()
+		})
+	}()
+	<-started
+
+	closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := f.Close(closeCtx); err != nil {
+		t.Fatalf("Factory.Close failed: %v", err)
+	}
+	<-loaderExited
+
+	if _, ok := ns.Get(context.Background(), "warm"); ok {
+		t.Fatal("expected Close to purge cached entries")
+	}
+}
+
+func TestWTinyLFUScanResistanceRetainsHotWorkingSet(t *testing.T) {
+	clk := &fakeClock{now: time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)}
+	f := store.NewFactory(store.Settings{Enabled: true}, clk, nil)
+	t.Cleanup(func() { _ = f.Close(context.Background()) })
+
+	ns, err := f.Namespace(hotcache.Spec{
+		Name:       "scan-guard",
+		MaxEntries: 200,
+		DefaultTTL: 10 * time.Minute,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const hotCount = 100
+	ctx := context.Background()
+	for i := 0; i < hotCount; i++ {
+		key := fmt.Sprintf("hot-%d", i)
+		ns.Set(ctx, key, hotcache.Entry{Value: i})
+	}
+	// Establish high access frequency on the hot working set.
+	for round := 0; round < 32; round++ {
+		for i := 0; i < hotCount; i++ {
+			_, _ = ns.Get(ctx, fmt.Sprintf("hot-%d", i))
+		}
+	}
+
+	// Simulate a sequential crawler/maintenance scan over 10,000 one-off cold keys
+	// (50x total cache capacity), which would wipe 100% of a classical LRU cache.
+	for i := 0; i < 10_000; i++ {
+		ns.Set(ctx, fmt.Sprintf("cold-scan-%d", i), hotcache.Entry{Value: i})
+	}
+
+	retained := 0
+	for i := 0; i < hotCount; i++ {
+		if _, ok := ns.Get(ctx, fmt.Sprintf("hot-%d", i)); ok {
+			retained++
+		}
+	}
+	if retained <= 95 {
+		t.Fatalf("W-TinyLFU retained %d/%d hot keys (%.1f%%), want > 95%%", retained, hotCount, float64(retained))
+	}
+}
+
+func BenchmarkGetOrLoadHit(b *testing.B) {
+	clk := &fakeClock{now: time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)}
+	f := store.NewFactory(store.Settings{Enabled: true}, clk, nil)
+	b.Cleanup(func() { _ = f.Close(context.Background()) })
+
+	ns, err := f.Namespace(hotcache.Spec{
+		Name:       "bench-hit",
+		MaxEntries: 1024,
+		DefaultTTL: time.Minute,
+	})
+	if err != nil {
+		b.Fatal(err)
+	}
+	ctx := context.Background()
+	ns.Set(ctx, "hot-key", hotcache.Entry{Value: "payload"})
+
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			v, err := hotcache.GetOrLoad(ctx, ns, "hot-key", func(context.Context) (string, error) {
+				return "payload", nil
+			})
+			if err != nil || v != "payload" {
+				b.Fatalf("unexpected result: (%q, %v)", v, err)
+			}
+		}
+	})
 }
