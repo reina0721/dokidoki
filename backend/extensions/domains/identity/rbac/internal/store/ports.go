@@ -45,10 +45,16 @@ type Indexes interface {
 	EnsureUniqueFields(context.Context, *mongo.Collection, ...string) error
 }
 
+type CacheInvalidator interface {
+	InvalidateAccount(accountID string)
+	InvalidateAll()
+}
+
 type RBAC struct {
 	Observer telemetry.Observer
 	DB       Database
 	Tx       transaction.Transactor
 	Grants   RoleWriter
 	Accounts AccountDirectory
+	Cache    CacheInvalidator
 }

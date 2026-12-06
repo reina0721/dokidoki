@@ -22,6 +22,8 @@ func inspection(reader inspector) port.Inspection {
 		return reader.InspectMongo(ctx, []dbconn.IndexPlan{
 			{ID: "danmaku.id", Collection: "danmakus", Keys: bson.D{{Key: "danmakuId", Value: 0}}, Unique: true},
 			{ID: "danmaku.timeline", Collection: "danmakus", Keys: bson.D{{Key: "videoUuid", Value: 0}, {Key: "timeSeconds", Value: 0}, {Key: "createdAt", Value: 0}}},
+			{ID: "danmaku.removed.id", Collection: "removed-danmakus", Keys: bson.D{{Key: "danmakuId", Value: 0}}, Unique: true},
+			{ID: "danmaku.removed.video", Collection: "removed-danmakus", Keys: bson.D{{Key: "videoUuid", Value: 0}, {Key: "removedAt", Value: 0}}},
 		})
 	}}
 }

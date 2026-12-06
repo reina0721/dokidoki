@@ -43,14 +43,32 @@ type Following interface {
 	IsFollowing(ctx context.Context, actorUUID, targetUUID string) (bool, error)
 }
 
+type RestrictedAccount = struct {
+	AccountID         string
+	UID               int64
+	Email             string
+	Roles             []string
+	RestrictionState  string
+	MutedUntil        *int64
+	BannedUntil       *int64
+	RestrictionReason string
+	RestrictedAt      *int64
+}
+
+type AccountRestrictions interface {
+	ListRestricted(ctx context.Context, state string, page, pageSize int, now int64) ([]RestrictedAccount, int64, error)
+}
+
 type Profiles struct {
-	References AssetReferences
-	Tx         transaction.Transactor
-	Clock      clock.Source
-	Database   Source
-	Accounts   AccountDirectory
-	Blocking   Blocking
-	Following  Following
+	References   AssetReferences
+	Tx           transaction.Transactor
+	Clock        clock.Source
+	Database     Source
+	Accounts     AccountDirectory
+	Restrictions AccountRestrictions
+	Blocking     Blocking
+	Following    Following
+	Cards        CardInvalidator
 }
 
 type profileDoc struct {

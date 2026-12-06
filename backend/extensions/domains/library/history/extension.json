@@ -107,6 +107,8 @@
           "major": 1,
           "ids": [
             "PUT /api/v1/me/history/{targetType}/{targetId}",
+            "DELETE /api/v1/me/history/{targetType}/{targetId}",
+            "DELETE /api/v1/me/history",
             "GET /api/v1/me/history"
           ],
           "to": "in.Routes"

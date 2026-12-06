@@ -4,6 +4,8 @@
   "relationships.cannot_follow_self": "You cannot follow yourself.",
   "relationships.target_not_found": "Target user not found.",
   "relationships.privacy_restricted": "This user's relationship list is private.",
+  "relationships.blocked": "Cannot follow a user when a block relationship exists.",
+  "relationships.following_limit_exceeded": "You have reached the maximum number of accounts you can follow.",
   "relationships.rate_limited": "Too many relationship requests. Please try again later.",
   "relationships.service_unavailable": "Relationships service is temporarily unavailable."
 }

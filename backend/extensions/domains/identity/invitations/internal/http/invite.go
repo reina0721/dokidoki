@@ -2,10 +2,12 @@ package http
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/issue"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/locales"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/query"
@@ -13,11 +15,13 @@ import (
 
 type Guard interface {
 	RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+	RequireActiveSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 	RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 }
 
 type Issues interface {
 	CreateInvitation(context.Context, int64) issue.Result
+	DisableInvitation(context.Context, string, string) error
 }
 
 type Queries interface {
@@ -27,7 +31,7 @@ type Queries interface {
 }
 
 func Register(routes transport.Routes, issues Issues, queries Queries, guard Guard, resp transport.Responder) error {
-	create := guard.RequireSession(func(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	create := guard.RequireActiveSession(func(w http.ResponseWriter, r *http.Request, p access.Principal) {
 		w.Header().Set("Cache-Control", "no-store")
 		res := issues.CreateInvitation(r.Context(), p.UID)
 		switch res.State {
@@ -39,6 +43,8 @@ func Register(routes transport.Routes, issues Issues, queries Queries, guard Gua
 			})
 		case issue.OriginDenied:
 			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusForbidden, "invitations.origin_denied", nil)
+		case issue.RateLimited:
+			transport.WriteRetryAfterError(resp, w, r, locales.Catalog(), http.StatusTooManyRequests, res.RetryAfterSeconds, "invitations.rate_limited", nil)
 		case issue.NewAccountCooling:
 			transport.WriteRetryAfterError(resp, w, r, locales.Catalog(), http.StatusTooManyRequests, issue.CooldownRetryAfterSeconds, "invitations.new_account_cooldown", nil)
 		case issue.Cooling:
@@ -129,11 +135,31 @@ func Register(routes transport.Routes, issues Issues, queries Queries, guard Gua
 		}
 	})
 
+	adminDisable := guard.RequirePermission("admin.invitations.write", func(w http.ResponseWriter, r *http.Request, p access.Principal) {
+		w.Header().Set("Cache-Control", "no-store")
+		code := r.PathValue("code")
+		if !api.ValidCode(code) {
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusUnprocessableEntity, "invitations.invalid_code", nil)
+			return
+		}
+		err := issues.DisableInvitation(r.Context(), p.AccountID, code)
+		if errors.Is(err, api.ErrNotFound) {
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusNotFound, "invitations.not_found", nil)
+			return
+		}
+		if err != nil {
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusServiceUnavailable, "invitations.service_unavailable", nil)
+			return
+		}
+		resp.NoContent(w, r)
+	})
+
 	for _, rt := range []transport.Route{
 		{Method: http.MethodPost, Path: "/api/v1/me/invitations", Handle: create},
 		{Method: http.MethodGet, Path: "/api/v1/me/invitations", Handle: list},
 		{Method: http.MethodGet, Path: "/api/v1/invitations/{code}/availability", Handle: http.HandlerFunc(availability)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/invitations/{code}", Permission: "admin.invitations.read", Handle: adminInspect},
+		{Method: http.MethodDelete, Path: "/api/v1/admin/invitations/{code}", Permission: "admin.invitations.write", Handle: adminDisable},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "invitations"

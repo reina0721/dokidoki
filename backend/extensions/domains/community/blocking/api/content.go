@@ -31,6 +31,17 @@ type RuleSet = struct {
 
 type ContentPolicy interface {
 	ForAccount(context.Context, string) (RuleSet, error)
+	TextFilter(context.Context, string) (func(string) bool, error)
+}
+
+type CachedPolicy struct {
+	Rules     RuleSet
+	MatchText func(string) bool
+}
+
+type PolicyCache interface {
+	Load(ctx context.Context, accountID string, load func(context.Context) (CachedPolicy, error)) (CachedPolicy, error)
+	Invalidate(accountID string)
 }
 
 // Relations describes the current viewer's effective relationship with a target.

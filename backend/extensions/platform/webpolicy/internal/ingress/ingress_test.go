@@ -249,3 +249,69 @@ func BenchmarkIngressObservedOrigin(b *testing.B) {
 		p.AllowOrigin(p.Context(r), admission.Credentials)
 	}
 }
+
+func TestGuardedCredentialsInteractionLookupAndSeparatePeerAccountQuotas(t *testing.T) {
+	wall := &rateClock{at: time.Unix(1000, 0)}
+	cfg, err := Load(t.Context(), section{
+		"ADMISSION_DEFAULT_MODE":       "enforce",
+		"ADMISSION_GUARDED_POLICY":     `{"peerRatePerSecond":10,"peerBurst":10,"accountRatePerSecond":0.2,"accountBurst":1}`,
+		"ADMISSION_CREDENTIALS_POLICY": `{"ratePerSecond":0.5,"burst":1}`,
+		"ADMISSION_INTERACTION_POLICY": `{"peerRatePerSecond":50,"peerBurst":50,"accountRatePerSecond":1,"accountBurst":2}`,
+		"ADMISSION_LOOKUP_POLICY":      `{"peerRatePerSecond":0.5,"peerBurst":1}`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	obs := &observations{}
+	p := NewWithClock(cfg, obs, wall)
+
+	// Shared NAT IP (192.0.2.99): User A hits account quota (1 burst, 5s refill),
+	// receives real Retry-After=5, AND does not burn NAT peer tokens for User B!
+	req := httptest.NewRequest("POST", "/api/v1/videos/1/comments", nil)
+	req.RemoteAddr = "192.0.2.99:5000"
+	ctx := p.Context(req)
+	userA := admission.VerifiedUUID("acct-a")
+	userB := admission.VerifiedUUID("acct-b")
+
+	rel, ok, retry := admission.BeginWithRetry(ctx, p, admission.Guarded, userA)
+	rel()
+	if !ok || retry != 0 {
+		t.Fatalf("first guarded call failed: ok=%t retry=%d", ok, retry)
+	}
+	rel, ok, retry = admission.BeginWithRetry(ctx, p, admission.Guarded, userA)
+	rel()
+	if ok || retry != 5 {
+		t.Fatalf("expected userA guarded rejection with retry=5s, got ok=%t retry=%d", ok, retry)
+	}
+	// User B on the SAME NAT IP must succeed immediately!
+	rel, ok, retry = admission.BeginWithRetry(ctx, p, admission.Guarded, userB)
+	rel()
+	if !ok || retry != 0 {
+		t.Fatalf("expected userB on same NAT IP to pass, got ok=%t retry=%d", ok, retry)
+	}
+
+	// Credentials, Interaction, Lookup all enforce (no silent pass-through).
+	for _, tc := range []struct {
+		class admission.Class
+		sub   admission.Subject
+		burst int
+		want  int
+	}{
+		{admission.Credentials, userA, 1, 2},
+		{admission.Interaction, userA, 2, 1},
+		{admission.Lookup, admission.Subject{}, 1, 2},
+	} {
+		for i := 0; i < tc.burst; i++ {
+			r, allowed, _ := admission.BeginWithRetry(ctx, p, tc.class, tc.sub)
+			r()
+			if !allowed {
+				t.Fatalf("class %s burst #%d unexpectedly rejected", tc.class, i)
+			}
+		}
+		r, allowed, wait := admission.BeginWithRetry(ctx, p, tc.class, tc.sub)
+		r()
+		if allowed || wait != tc.want {
+			t.Fatalf("class %s expected reject with retry=%ds, got allowed=%t retry=%ds", tc.class, tc.want, allowed, wait)
+		}
+	}
+}

@@ -8,4 +8,5 @@ import (
 
 type Permission interface {
 	AllowedPermission(context.Context, access.Principal, string) (bool, error)
+	AllowedPermissionDirect(context.Context, access.Principal, string) (bool, error)
 }

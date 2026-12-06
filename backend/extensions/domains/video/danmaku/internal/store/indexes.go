@@ -17,7 +17,14 @@ func EnsureIndex(indexes Indexes) func(context.Context, *mongo.Database) error {
 		if err := indexes.EnsureIndexes(ctx, col, true, []string{"danmakuId"}); err != nil {
 			return err
 		}
-		return indexes.EnsureIndexes(ctx, col, false, []string{"videoUuid", "timeSeconds", "createdAt"})
+		if err := indexes.EnsureIndexes(ctx, col, false, []string{"videoUuid", "timeSeconds", "createdAt"}); err != nil {
+			return err
+		}
+		removed := db.Collection("removed-danmakus")
+		if err := indexes.EnsureIndexes(ctx, removed, true, []string{"danmakuId"}); err != nil {
+			return err
+		}
+		return indexes.EnsureIndexes(ctx, removed, false, []string{"videoUuid", "removedAt"})
 	}
 }
 

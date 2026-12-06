@@ -27,6 +27,9 @@ func (g fakeGuard) Optional(next func(http.ResponseWriter, *http.Request, *acces
 func (g fakeGuard) RequireSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.p) }
 }
+func (g fakeGuard) RequireActiveSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.p) }
+}
 func (g fakeGuard) RequirePermission(_ string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.p) }
 }
@@ -75,6 +78,9 @@ func (f *fakeHistory) RecordWatch(context.Context, string, int64, int64, time.Ti
 func (f *fakeHistory) RecordHistory(context.Context, string, int64, int64, time.Time) error {
 	return nil
 }
+func (f *fakeHistory) RecordHistoryWithTitle(context.Context, string, int64, int64, string, time.Time) error {
+	return nil
+}
 
 type fakeVideoStore struct {
 	draft api.Video
@@ -83,6 +89,20 @@ type fakeVideoStore struct {
 func (f *fakeVideoStore) CreateDraft(_ context.Context, in api.CreateDraftInput) (api.Video, error) {
 	f.draft = api.Video{VideoUUID: "01950000-0000-7000-8000-000000000100", Status: api.StatusPending, Title: in.Title, Duration: in.Duration, Parts: in.Parts, AuthorAccountID: in.AuthorAccountID, AuthorUID: in.AuthorUID}
 	return f.draft, nil
+}
+func (f *fakeVideoStore) UpdateVideo(_ context.Context, in api.UpdateVideoInput) (api.Video, error) {
+	if in.Title != nil {
+		f.draft.Title = *in.Title
+	}
+	return f.draft, nil
+}
+func (f *fakeVideoStore) RejectDraft(_ context.Context, in api.RejectInput) (api.Video, error) {
+	f.draft.Status = api.StatusRejected
+	f.draft.RejectReason = in.Reason
+	return f.draft, nil
+}
+func (f *fakeVideoStore) ListByAuthor(context.Context, string, string, int, int) ([]api.Video, int64, error) {
+	return []api.Video{f.draft}, 1, nil
 }
 func (f *fakeVideoStore) ApproveDraft(_ context.Context, in api.ApproveInput) (api.Video, error) {
 	vidID := int64(42)
@@ -134,8 +154,8 @@ func TestVideosD4DraftPublishPureReadAndTUS(t *testing.T) {
 	if err := h.Register(routes); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes) != 10 {
-		t.Fatalf("expected 10 videos routes, got %d", len(routes))
+	if len(routes) != 13 {
+		t.Fatalf("expected 13 videos routes, got %d", len(routes))
 	}
 
 	// 1. Draft creation binds ONLY videoUuid (videoId omitted!)

@@ -13,16 +13,31 @@ type UniqueIndexes interface {
 }
 
 func Ensure(ctx context.Context, db *mongo.Database, indexes UniqueIndexes) error {
-	if err := indexes.EnsureUniqueFields(ctx, db.Collection("user-auths"), "UUID", "uid", "email", "emailLowerCase"); err != nil {
+	auths := db.Collection("user-auths")
+	if err := indexes.EnsureUniqueFields(ctx, auths, "UUID", "uid", "email", "emailLowerCase"); err != nil {
+		return err
+	}
+	if _, err := auths.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "restrictionState", Value: 1}, {Key: "restrictedAt", Value: -1}, {Key: "uid", Value: 1}},
+		Options: options.Index().SetName("account_restriction_state"),
+	}); err != nil {
 		return err
 	}
 	sess := db.Collection("user_sessions")
 	if err := indexes.EnsureUniqueFields(ctx, sess, "sessionId", "tokenHash"); err != nil {
 		return err
 	}
-	_, err := sess.Indexes().CreateOne(ctx, mongo.IndexModel{
-		Keys:    bson.D{{Key: "accountId", Value: 1}, {Key: "revokedAt", Value: 1}},
-		Options: options.Index().SetName("account_active_sessions"),
-	})
-	return err
+	if _, err := sess.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "accountId", Value: 1}, {Key: "revokedAt", Value: 1}},
+			Options: options.Index().SetName("account_active_sessions"),
+		},
+		{
+			Keys:    bson.D{{Key: "expiresAtDate", Value: 1}},
+			Options: options.Index().SetName("session_expires_ttl").SetExpireAfterSeconds(0),
+		},
+	}); err != nil {
+		return err
+	}
+	return nil
 }

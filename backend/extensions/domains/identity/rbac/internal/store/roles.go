@@ -32,6 +32,9 @@ func (r *RBAC) CreateRole(ctx context.Context, rec api.RoleRecord) (api.RoleReco
 	if mongo.IsDuplicateKeyError(err) {
 		return api.RoleRecord{}, api.ErrDuplicate
 	}
+	if err == nil && r.Cache != nil {
+		r.Cache.InvalidateAll()
+	}
 	rec.Permissions = perms
 	return rec, err
 }
@@ -43,6 +46,9 @@ func (r *RBAC) DeleteRole(ctx context.Context, roleID string) error {
 	}
 	if res.DeletedCount == 0 {
 		return api.ErrAbsent
+	}
+	if r.Cache != nil {
+		r.Cache.InvalidateAll()
 	}
 	return nil
 }
@@ -68,5 +74,8 @@ func (r *RBAC) SetRolePermissions(ctx context.Context, roleID, actorID string, c
 		}
 		return err
 	})
+	if err == nil && r.Cache != nil {
+		r.Cache.InvalidateAll()
+	}
 	return toRoleRecord(updated), err
 }

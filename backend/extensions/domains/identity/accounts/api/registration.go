@@ -36,14 +36,15 @@ const (
 )
 
 type RegistrationResult struct {
-	State       RegistrationState
-	Disposition fault.Kind `json:"-"`
-	Cause       error      `json:"-"`
-	AccountID   string
-	UID         *int64
-	SessionID   string
-	Token       string `json:"-"`
-	ExpiresAt   int64
+	State             RegistrationState
+	Disposition       fault.Kind `json:"-"`
+	Cause             error      `json:"-"`
+	RetryAfterSeconds int        `json:"-"`
+	AccountID         string
+	UID               *int64
+	SessionID         string
+	Token             string `json:"-"`
+	ExpiresAt         int64
 }
 
 type Registration interface {

@@ -3,8 +3,12 @@
   "favorites.invalid_visibility": "Visibility must be public or private.",
   "favorites.invalid_pagination": "Invalid pagination or sort parameters.",
   "favorites.invalid_id": "Favorite folder ID must be a positive integer.",
+  "favorites.invalid_uid": "User ID must be a positive integer.",
   "favorites.not_found": "Favorite folder not found.",
+  "favorites.video_not_found": "Video not found.",
+  "favorites.target_not_found": "Target user not found.",
   "favorites.forbidden": "You do not have permission to modify this favorite folder.",
+  "favorites.privacy_restricted": "This user's favorite folders are private.",
   "favorites.rate_limited": "Too many favorite folder requests. Please try again later.",
   "favorites.service_unavailable": "Favorite folder service is temporarily unavailable."
 }

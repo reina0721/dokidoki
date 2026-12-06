@@ -47,7 +47,7 @@ func (e endpoints) register() stdhttp.HandlerFunc {
 		case api.RegistrationOriginDenied:
 			e.writeError(w, r, stdhttp.StatusForbidden, "accounts.origin_denied", nil)
 		case api.RegistrationBusy:
-			e.writeError(w, r, stdhttp.StatusTooManyRequests, "accounts.rate_limited", nil)
+			e.writeRateLimited(w, r, res.RetryAfterSeconds)
 		case api.InvitationUnavailable:
 			e.writeError(w, r, stdhttp.StatusUnprocessableEntity, "accounts.invitation_unavailable", nil)
 		case api.RegistrationEmailTaken:

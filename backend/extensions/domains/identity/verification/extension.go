@@ -159,5 +159,5 @@ func BindHTTPSources(in HTTPInputs) error {
 	send := *in.Sender.sender
 	send.Random = in.Random
 	send.Admission = in.Admission
-	return factorhttp.Add(in.Routes, in.Guard, in.Responder, in.Proofs, &deviceActions, &send)
+	return factorhttp.Add(in.Routes, in.Guard, in.Responder, in.Proofs, &deviceActions, &send, in.Admission)
 }

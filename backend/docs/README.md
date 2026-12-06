@@ -13,7 +13,7 @@
 
 | 文档 | 核心内容 |
 |---|---|
-| [模块、四象限与发行全景](architecture/overview.md) | 三个本地 Go 模块单向依赖关系、四象限 41 个扩展叶职责划分、6 份静态发行 `profile` 与 5 个进程映射。 |
+| [模块、四象限与发行全景](architecture/overview.md) | 三个本地 Go 模块单向依赖关系、四象限 42 个扩展叶职责划分、6 份静态发行 `profile` 与 5 个进程映射。 |
 | [微内核原语与生命周期](architecture/kernel-and-lifecycle.md) | `graph` 确定性拓扑与环证据、`bind` 强类型短寿命槽与封存、`host` 状态机与 `Defer` 逆序资源回收、三类上下文边界与优雅排空。 |
 | [单叶自治与具名扩展协议](architecture/extension-autonomy.md) | Manifest Format 2（`to`/`from` 具名绑定）、能力与集合贡献槽、单叶标准内部解剖、单元拆分克制红线与“删叶 100% 净退”四环守卫。 |
 | [数据存储、安全审计与外部集成](architecture/data-and-integrations.md) | `system/database` 不透明连接与准备序、跨叶零直读他叶集合原则、持久审计与补投、五路外部集成预算/熔断隔离、资产双账本、有界 L1 热读与索引恢复。 |
@@ -43,6 +43,10 @@
 |---|---|
 | [现代 API 与全量 i18n 收官及全栈联调计划](plans/active-modernization.md) | 汇总 Batch 0–7 代码落盘基线，明确一次性 L3 终验签收清单、新 `web`/`console` 契约对接清单及全景预留准入红线。 |
 | [高可玩性编号体系与社区玩法蓝图](plans/playful-ids-and-community.md) | Phase 2 热插拔社区玩法设计：编号矩阵、Trigger × Rule × Effect 引擎、造物主控制台与用户探索玩法、`vanity` / `playgrounds` / `atmosphere` 三叶边界及 6 项防环/性能硬约束。 |
+| [多人在线互动社区演进总览路线图](plans/community-evolution-roadmap.md) | 三阶段演进总图（阶段一已收官核销）：单机 vs 集群量化分界、`taskcoord` 并行边界、L1/L2/L3 门禁纪律与后续阶段归档路径。 |
+| [提案 3：单叶自治社区互动与众包治理积木](plans/2026-12-06-community-interaction-and-governance.md) | 阶段二（Batch C1–C4）：评论两层楼中楼升级，以及完全独立可物理净退的 `moments`（图文动态）、`notifications`（通知与 `@` 提醒）、`moderation`（举报与审核处置）三枚新叶。 |
+| [提案 4：独立实时长连接网关与多副本扩容蓝图](plans/2026-12-06-realtime-gateway-and-scaling.md) | 阶段三（Batch D1–D4）：`cmd/realtime-gateway` 与 `system.http.stream` 长短连接分流、`platform/realtimehub` 动态分片房间中心，以及单机零依赖向多副本背板平滑扩容契约。 |
+| [提案 5：「外简内熟」自研轮子收敛与成熟内核换血计划](plans/2026-12-06-mature-foundations-and-wheel-convergence.md) | 全仓自研代码去留总账与选型铁律（Batch W1–W4）：`hotcache` 换装 `otter/v2 + singleflight` 免手算字节、收敛 `viewcount`/`ingress` 手搓链表、`extcatalog` 换标准 YAML AST 解析及 `tests/arch` 守卫校准。 |
 
 ### 5. 架构变更（`changelog/` · History & ADRs）
 按时间线沉淀**历次架构跃迁背景、已拍板核心决策（ADR）与历史清退对照表**。
@@ -50,6 +54,7 @@
 | 文档 | 核心内容 |
 |---|---|
 | [六阶段架构演进史与核心 ADR](changelog/architecture-evolution.md) | 从原 TS 契约蒸馏、微内核拆解、底座加固、社区演进、中立端口到现代 API/i18n 的完整演进脉络、D1–D5 决策依据及 Git 历史提交永久链接。 |
+| [ADR：阶段一社区业务闭环与单机高并发底座](changelog/adr/2026-12-06-phase1-closed-loop-and-hot-concurrency.md) | `system/hotcache` 有界 L1 缓存与单飞、异步攒批播放量、双键限流、缓存化 `regexp2` 屏蔽、阶梯封控与高敏直查主库、无锁抢楼与预聚合计数决策记录。 |
 | [历史包袱清退对照台账](changelog/legacy-retirement-ledger.md) | 原 TS / KIRAKIRA 旧环境变量、旧监控指标、5 枚旧 Cookie、111 条旧路由及历史怪癖的清退处置对照表。 |
 
 ---

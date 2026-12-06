@@ -2,6 +2,7 @@ package danmaku
 
 import (
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/api"
 	storage "github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/internal/maintenance"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/internal/store"
@@ -9,15 +10,17 @@ import (
 )
 
 type StoreInputs struct {
-	Connection dbconn.Connection
-	Resolver   store.VideoResolver
-	Blocking   store.ContentPolicy
-	Relations  store.BlockRelations
+	Connection   dbconn.Connection
+	Transactions transaction.Transactor
+	Resolver     store.VideoResolver
+	Blocking     store.ContentPolicy
+	Relations    store.BlockRelations
 }
 
 func BindStore(in StoreInputs) (result api.Store, err error) {
 	return &store.DanmakuStore{
 		DB:        in.Connection,
+		Tx:        in.Transactions,
 		Resolver:  in.Resolver,
 		Blocking:  in.Blocking,
 		Relations: in.Relations,

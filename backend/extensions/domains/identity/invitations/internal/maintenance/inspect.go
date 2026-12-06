@@ -20,6 +20,7 @@ func inspection(reader inspector) port.Inspection {
 	return port.Inspection{ID: "invitations", Version: 1, Inspect: func(ctx context.Context) ([]port.Finding, error) {
 		return reader.InspectMongo(ctx, []dbconn.IndexPlan{
 			{ID: "invitations.code", Collection: "user-invitation-codes", Keys: bson.D{{Key: "invitationCode", Value: 0}}, Unique: true},
+			{ID: "invitations.creator-generated", Collection: "user-invitation-codes", Keys: bson.D{{Key: "creatorUid", Value: 1}, {Key: "generationDateTime", Value: -1}}},
 		})
 	}}
 }

@@ -24,6 +24,7 @@ func inspection(reader inspector) port.Inspection {
 			{ID: "blocking.created", Collection: "blocklists", Keys: bson.D{{Key: "createDateTime", Value: -1}}},
 			{ID: "blocking.rule", Collection: "blocklists", Keys: bson.D{{Key: "operatorUUID", Value: 0}, {Key: "type", Value: 0}, {Key: "value", Value: 0}}, Unique: true},
 			{ID: "blocking.list", Collection: "blocklists", Keys: bson.D{{Key: "operatorUUID", Value: 0}, {Key: "type", Value: 0}, {Key: "createDateTime", Value: -1}}},
+			{ID: "blocking.incoming", Collection: "blocklists", Keys: bson.D{{Key: "operatorUid", Value: 0}, {Key: "value", Value: 0}, {Key: "type", Value: 0}}},
 		})
 	}}
 }

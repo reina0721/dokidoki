@@ -22,6 +22,9 @@ func EnsureCommentIndexes(indexes Indexes) func(context.Context, *mongo.Database
 		if err := indexes.EnsureIndexes(ctx, db.Collection("removed-video-comments"), true, []string{"commentId"}); err != nil {
 			return err
 		}
-		return indexes.EnsureIndexes(ctx, db.Collection("video-comment-votes"), true, []string{"commentId", "accountId"})
+		if err := indexes.EnsureIndexes(ctx, db.Collection("video-comment-votes"), true, []string{"commentId", "accountId"}); err != nil {
+			return err
+		}
+		return indexes.EnsureIndexes(ctx, db.Collection("video-comment-votes"), false, []string{"commentId", "direction"})
 	}
 }

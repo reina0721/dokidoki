@@ -22,6 +22,7 @@ const (
 	InvalidEmailChange
 	EmailSessionUnavailable
 	EmailOriginDenied
+	EmailRateLimited
 	EmailUnchanged
 	OldEmailMismatch
 	EmailPasswordMismatch
@@ -33,6 +34,7 @@ const (
 	InvalidPasswordChange
 	PasswordSessionUnavailable
 	PasswordOriginDenied
+	PasswordRateLimited
 	PasswordHashBusy
 	PasswordProofFailed
 	OldPasswordMismatch
@@ -42,6 +44,7 @@ const (
 	PasswordChanged
 	InvalidRecovery
 	RecoveryOriginDenied
+	RecoveryRateLimited
 	RecoveryHashBusy
 	RecoveryProofFailed
 	RecoveryWriteFailed
@@ -49,9 +52,10 @@ const (
 )
 
 type Change struct {
-	Code        ChangeCode
-	Cause       error `json:"-"`
-	Disposition fault.Kind
+	Code              ChangeCode
+	Cause             error `json:"-"`
+	Disposition       fault.Kind
+	RetryAfterSeconds int `json:"-"`
 }
 
 func (r Change) Committed() bool {

@@ -37,6 +37,13 @@
           "to": "in.Profiles"
         },
         {
+          "name": "blocking.content-policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Blocking"
+        },
+        {
           "name": "sessionguard.decisions",
           "range": "1.0",
           "to": "in.Guard"

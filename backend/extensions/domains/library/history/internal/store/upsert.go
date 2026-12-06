@@ -87,3 +87,27 @@ func (w Writer) Upsert(ctx context.Context, in api.UpsertInput) (api.Entry, erro
 	}
 	return toAPIEntry(doc), nil
 }
+
+func (w Writer) DeleteEntry(ctx context.Context, accountID, targetType, targetID string) error {
+	db, err := database(w.conn)
+	if err != nil {
+		return err
+	}
+	_, err = db.Collection("browsing-histories").DeleteOne(ctx, bson.M{
+		"accountId":  accountID,
+		"targetType": targetType,
+		"targetId":   targetID,
+	})
+	return err
+}
+
+func (w Writer) ClearAll(ctx context.Context, accountID string) error {
+	db, err := database(w.conn)
+	if err != nil {
+		return err
+	}
+	_, err = db.Collection("browsing-histories").DeleteMany(ctx, bson.M{
+		"accountId": accountID,
+	})
+	return err
+}

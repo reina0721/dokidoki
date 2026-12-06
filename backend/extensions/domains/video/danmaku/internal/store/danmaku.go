@@ -5,11 +5,13 @@ import (
 	"errors"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/api"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 type ResolvedVideo = struct {
@@ -35,6 +37,7 @@ type RuleSet = struct {
 
 type ContentPolicy interface {
 	ForAccount(context.Context, string) (RuleSet, error)
+	TextFilter(context.Context, string) (func(string) bool, error)
 }
 
 type BlockRelations interface {
@@ -43,6 +46,7 @@ type BlockRelations interface {
 
 type DanmakuStore struct {
 	DB        dbconn.Connection
+	Tx        transaction.Transactor
 	Resolver  VideoResolver
 	Blocking  ContentPolicy
 	Relations BlockRelations
@@ -63,6 +67,23 @@ type danmakuDoc struct {
 	CreatedAt     int64   `bson:"createdAt"`
 }
 
+type removedDanmakuDoc struct {
+	DanmakuID     string  `bson:"danmakuId"`
+	VideoUUID     string  `bson:"videoUuid"`
+	VideoID       int64   `bson:"videoId"`
+	AccountID     string  `bson:"accountId"`
+	UID           int64   `bson:"uid"`
+	TimeSeconds   float64 `bson:"timeSeconds"`
+	Text          string  `bson:"text"`
+	Color         string  `bson:"color"`
+	Mode          string  `bson:"mode"`
+	FontSize      string  `bson:"fontSize"`
+	EnableRainbow bool    `bson:"enableRainbow,omitempty"`
+	CreatedAt     int64   `bson:"createdAt"`
+	RemovedAt     int64   `bson:"removedAt"`
+	RemovedBy     string  `bson:"removedBy"`
+}
+
 func toAPIItem(d danmakuDoc) api.Item {
 	return api.Item{
 		DanmakuID:     d.DanmakuID,
@@ -79,12 +100,35 @@ func toAPIItem(d danmakuDoc) api.Item {
 	}
 }
 
-func (s *DanmakuStore) col() (*mongo.Collection, error) {
+func (s *DanmakuStore) database() (*mongo.Database, error) {
 	db := dbconn.Database(s.DB)
 	if db == nil {
 		return nil, errors.New("danmaku database unavailable")
 	}
+	return db, nil
+}
+
+func (s *DanmakuStore) col() (*mongo.Collection, error) {
+	db, err := s.database()
+	if err != nil {
+		return nil, err
+	}
 	return db.Collection("danmakus"), nil
+}
+
+func (s *DanmakuStore) readCol() (*mongo.Collection, error) {
+	db, err := s.database()
+	if err != nil {
+		return nil, err
+	}
+	return db.Collection("danmakus", options.Collection().SetReadPreference(readpref.SecondaryPreferred())), nil
+}
+
+func (s *DanmakuStore) withTx(ctx context.Context, fn func(context.Context) error) error {
+	if s.Tx != nil {
+		return s.Tx.Within(ctx, fn)
+	}
+	return fn(ctx)
 }
 
 func (s *DanmakuStore) resolveVideo(ctx context.Context, ref string) (ResolvedVideo, error) {
@@ -143,12 +187,69 @@ func (s *DanmakuStore) Emit(ctx context.Context, in api.EmitInput) (api.Item, er
 	return toAPIItem(doc), nil
 }
 
+func (s *DanmakuStore) Delete(ctx context.Context, danmakuID, actorAccountID string, isAdmin bool, now int64) error {
+	db, err := s.database()
+	if err != nil {
+		return err
+	}
+	col := db.Collection("danmakus")
+	var doc danmakuDoc
+	err = col.FindOne(ctx, bson.M{"danmakuId": danmakuID}).Decode(&doc)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return api.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if !isAdmin && doc.AccountID != actorAccountID {
+		allowed := false
+		if s.Resolver != nil && doc.VideoUUID != "" {
+			if v, found, rErr := s.Resolver.Resolve(ctx, doc.VideoUUID); rErr == nil && found && v.AuthorAccountID == actorAccountID {
+				allowed = true
+			}
+		}
+		if !allowed {
+			return api.ErrForbidden
+		}
+	}
+	archived := removedDanmakuDoc{
+		DanmakuID:     doc.DanmakuID,
+		VideoUUID:     doc.VideoUUID,
+		VideoID:       doc.VideoID,
+		AccountID:     doc.AccountID,
+		UID:           doc.UID,
+		TimeSeconds:   doc.TimeSeconds,
+		Text:          doc.Text,
+		Color:         doc.Color,
+		Mode:          doc.Mode,
+		FontSize:      doc.FontSize,
+		EnableRainbow: doc.EnableRainbow,
+		CreatedAt:     doc.CreatedAt,
+		RemovedAt:     now,
+		RemovedBy:     actorAccountID,
+	}
+	return s.withTx(ctx, func(tx context.Context) error {
+		res, err := col.DeleteOne(tx, bson.M{"danmakuId": danmakuID})
+		if err != nil {
+			return err
+		}
+		if res.DeletedCount == 0 {
+			return api.ErrNotFound
+		}
+		_, err = db.Collection("removed-danmakus").InsertOne(tx, archived)
+		if mongo.IsDuplicateKeyError(err) {
+			return nil
+		}
+		return err
+	})
+}
+
 func (s *DanmakuStore) List(ctx context.Context, q api.RangeQuery) ([]api.Item, error) {
 	v, err := s.resolveVideo(ctx, q.VideoRef)
 	if err != nil {
 		return nil, err
 	}
-	col, err := s.col()
+	col, err := s.readCol()
 	if err != nil {
 		return nil, err
 	}
@@ -163,6 +264,7 @@ func (s *DanmakuStore) List(ctx context.Context, q api.RangeQuery) ([]api.Item, 
 		}
 		filter["timeSeconds"] = rng
 	}
+	var textMatch func(string) bool
 	if q.ViewerAccountID != "" && s.Blocking != nil {
 		if rules, e := s.Blocking.ForAccount(ctx, q.ViewerAccountID); e == nil {
 			var blocked []string
@@ -175,25 +277,49 @@ func (s *DanmakuStore) List(ctx context.Context, q api.RangeQuery) ([]api.Item, 
 				filter["accountId"] = bson.M{"$nin": blocked}
 			}
 		}
+		textMatch, _ = s.Blocking.TextFilter(ctx, q.ViewerAccountID)
 	}
 	limit := int64(q.Limit)
 	if limit <= 0 || limit > 2000 {
 		limit = 500
 	}
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "timeSeconds", Value: 1}, {Key: "createdAt", Value: 1}}).
-		SetLimit(limit))
-	if err != nil {
-		return nil, err
+	sortSpec := bson.D{{Key: "timeSeconds", Value: 1}, {Key: "createdAt", Value: 1}}
+	fetch := func(skip int64) ([]danmakuDoc, error) {
+		cur, err := col.Find(ctx, filter, options.Find().SetSort(sortSpec).SetSkip(skip).SetLimit(limit))
+		if err != nil {
+			return nil, err
+		}
+		defer cur.Close(ctx)
+		var docs []danmakuDoc
+		if err := cur.All(ctx, &docs); err != nil {
+			return nil, err
+		}
+		return docs, nil
 	}
-	defer cur.Close(ctx)
-	var docs []danmakuDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	docs, err := fetch(0)
+	if err != nil {
 		return nil, err
 	}
 	out := make([]api.Item, 0, len(docs))
 	for _, d := range docs {
+		if textMatch != nil && textMatch(d.Text) {
+			continue
+		}
 		out = append(out, toAPIItem(d))
+	}
+	// Backfill at most 1 extra page when post-query text filtering removes items.
+	if textMatch != nil && len(out) < int(limit) && int64(len(docs)) == limit {
+		if extra, extraErr := fetch(limit); extraErr == nil {
+			for _, d := range extra {
+				if textMatch(d.Text) {
+					continue
+				}
+				out = append(out, toAPIItem(d))
+				if len(out) >= int(limit) {
+					break
+				}
+			}
+		}
 	}
 	return out, nil
 }

@@ -67,8 +67,32 @@
       ]
     },
     {
+      "id": "domains.relationships.unfollow",
+      "register": "BindUnfollow",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "db"
+        }
+      ],
+      "provides": [
+        {
+          "name": "relationships.unfollow",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
       "id": "domains.relationships.store",
       "register": "BindStore",
+      "settings": "in.Settings",
+      "loadMode": "section",
+      "load": "LoadStoreSettings",
+      "config": [
+        "RELATIONSHIPS_MAX_FOLLOWING"
+      ],
       "requires": [
         {
           "name": "database.connection",
@@ -93,6 +117,13 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Privacy"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Blocking"
         }
       ],
       "provides": [
@@ -100,6 +131,27 @@
           "name": "relationships.store",
           "version": "1.0.0",
           "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.relationships.repair",
+      "register": "RegisterRepair",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Connection"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "maintenance.repair",
+          "major": 1,
+          "ids": [
+            "relationships.counters"
+          ],
+          "to": "in.Out"
         }
       ]
     },

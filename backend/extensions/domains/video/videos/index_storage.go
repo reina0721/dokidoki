@@ -20,6 +20,7 @@ type RestoreInputs struct {
 	Connection   dbconn.Connection
 	Transactions transaction.Transactor
 	Index        persistence.SearchWriter
+	Tags         persistence.TagTerms
 }
 
 func BindRestorer(in RestoreInputs) (out IndexRestorer, err error) {
@@ -27,6 +28,7 @@ func BindRestorer(in RestoreInputs) (out IndexRestorer, err error) {
 		DB:    in.Connection,
 		Tx:    in.Transactions,
 		Index: in.Index,
+		Tags:  in.Tags,
 	}
 	return indexrepair.Restore{Next: st}, nil
 }

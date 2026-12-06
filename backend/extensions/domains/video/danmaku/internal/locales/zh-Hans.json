@@ -4,5 +4,8 @@
   "danmaku.invalid_range": "弹幕时间区间或数量限制不合法。",
   "danmaku.video_not_found": "未找到该视频。",
   "danmaku.blocked": "无法在此视频发送弹幕。",
+  "danmaku.not_found": "未找到该弹幕。",
+  "danmaku.forbidden": "无权删除此弹幕。",
+  "danmaku.rate_limited": "弹幕操作过于频繁，请稍后再试。",
   "danmaku.service_unavailable": "弹幕服务暂不可用。"
 }

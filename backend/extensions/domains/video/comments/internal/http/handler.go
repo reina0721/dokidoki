@@ -18,6 +18,7 @@ import (
 type Guard interface {
 	Optional(func(http.ResponseWriter, *http.Request, *access.Principal)) http.HandlerFunc
 	RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+	RequireActiveSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 	RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 }
 
@@ -33,10 +34,10 @@ type Handlers struct {
 func (h Handlers) Register(routes transport.Routes) error {
 	for _, rt := range []transport.Route{
 		{Method: http.MethodGet, Path: "/api/v1/videos/{videoRef}/comments", Handle: h.Guard.Optional(h.list)},
-		{Method: http.MethodPost, Path: "/api/v1/videos/{videoRef}/comments", Handle: h.Guard.RequireSession(h.create)},
+		{Method: http.MethodPost, Path: "/api/v1/videos/{videoRef}/comments", Handle: h.Guard.RequireActiveSession(h.create)},
 		{Method: http.MethodDelete, Path: "/api/v1/comments/{commentId}", Handle: h.Guard.RequireSession(h.deleteOwned)},
 		{Method: http.MethodDelete, Path: "/api/v1/admin/comments/{commentId}", Permission: "admin.comments.moderate", Handle: h.Guard.RequirePermission("admin.comments.moderate", h.adminDelete)},
-		{Method: http.MethodPut, Path: "/api/v1/comments/{commentId}/vote", Handle: h.Guard.RequireSession(h.vote)},
+		{Method: http.MethodPut, Path: "/api/v1/comments/{commentId}/vote", Handle: h.Guard.RequireActiveSession(h.vote)},
 		{Method: http.MethodDelete, Path: "/api/v1/comments/{commentId}/vote", Handle: h.Guard.RequireSession(h.removeVote)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
@@ -110,9 +111,10 @@ func (h Handlers) create(w http.ResponseWriter, r *http.Request, p access.Princi
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "comments.invalid_input")
 		return
 	}
-	release, allowed := admission.Begin(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
 	if !allowed {
-		h.writeErr(w, r, http.StatusTooManyRequests, "comments.rate_limited")
+		w.Header().Set("Cache-Control", "no-store")
+		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "comments.rate_limited", nil)
 		return
 	}
 	defer release()
@@ -142,6 +144,13 @@ func (h Handlers) deleteOwned(w http.ResponseWriter, r *http.Request, p access.P
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "comments.invalid_ref")
 		return
 	}
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		w.Header().Set("Cache-Control", "no-store")
+		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "comments.rate_limited", nil)
+		return
+	}
+	defer release()
 	err := h.Store.Delete(r.Context(), commentID, p.AccountID, false, clock.Now(h.Clock).UnixMilli())
 	switch {
 	case err == nil:
@@ -196,12 +205,21 @@ func (h Handlers) vote(w http.ResponseWriter, r *http.Request, p access.Principa
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "comments.invalid_direction")
 		return
 	}
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Interaction, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		w.Header().Set("Cache-Control", "no-store")
+		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "comments.rate_limited", nil)
+		return
+	}
+	defer release()
 	res, err := h.Store.Vote(r.Context(), commentID, p.AccountID, dir, clock.Now(h.Clock).UnixMilli())
 	switch {
 	case err == nil:
 		h.Responder.OK(w, r, CommentVoteData{CommentID: res.CommentID, Upvotes: res.Upvotes, Downvotes: res.Downvotes, ViewerVote: res.ViewerVote})
 	case errors.Is(err, api.ErrNotFound):
 		h.writeErr(w, r, http.StatusNotFound, "comments.not_found")
+	case errors.Is(err, api.ErrBlocked):
+		h.writeErr(w, r, http.StatusForbidden, "comments.blocked")
 	default:
 		h.writeErr(w, r, http.StatusServiceUnavailable, "comments.service_unavailable")
 	}
@@ -214,6 +232,13 @@ func (h Handlers) removeVote(w http.ResponseWriter, r *http.Request, p access.Pr
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "comments.invalid_ref")
 		return
 	}
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Interaction, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		w.Header().Set("Cache-Control", "no-store")
+		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "comments.rate_limited", nil)
+		return
+	}
+	defer release()
 	err := h.Store.RemoveVote(r.Context(), commentID, p.AccountID)
 	switch {
 	case err == nil:

@@ -2,5 +2,7 @@
   "votes.invalid_ref": "视频标识不合法。",
   "votes.invalid_direction": "投票方向必须为 up 或 down。",
   "votes.video_not_found": "未找到该视频。",
+  "votes.blocked": "无法为此视频投票。",
+  "votes.rate_limited": "投票操作过于频繁，请稍后再试。",
   "votes.service_unavailable": "投票服务暂不可用。"
 }

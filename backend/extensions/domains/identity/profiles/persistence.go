@@ -1,6 +1,7 @@
 package profiles
 
 import (
+	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
@@ -8,6 +9,7 @@ import (
 
 type Connection = dbconn.Connection
 type AccountDirectory = store.AccountDirectory
+type AccountRestrictions = store.AccountRestrictions
 type Blocking = store.Blocking
 type Following = store.Following
 
@@ -21,6 +23,7 @@ func RegisterNames(database Connection) (result api.Names, err error) {
 
 type ReadInputs struct {
 	Database Connection
+	Cache    hotcache.Factory
 }
 
 func RegisterRelationshipPrivacy(database Connection) (result api.RelationshipPrivacy, err error) {

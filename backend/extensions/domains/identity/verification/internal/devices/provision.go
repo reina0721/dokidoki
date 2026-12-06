@@ -39,6 +39,14 @@ func (s *Actions) CreateFactor(ctx context.Context, in action.Input, isTOTP bool
 		outcome = fault.Rejected
 		return resp
 	}
+	release, allowed, retryAfter := admission.BeginWithRetry(ctx, s.Admission, admission.Credentials, admission.VerifiedUUID(a.UUID))
+	if !allowed {
+		resp.Code = action.CreateRateLimited
+		resp.RetryAfterSeconds = retryAfter
+		outcome = fault.Rejected
+		return resp
+	}
+	defer release()
 	if a.Type == "email" || a.Type == "totp" {
 		outcome = fault.Rejected
 		resp.ExistingType = a.Type
@@ -120,6 +128,14 @@ func (s *Actions) ConfirmTOTP(ctx context.Context, in action.Input) (resp action
 		outcome = fault.Rejected
 		return resp
 	}
+	release, allowed, retryAfter := admission.BeginWithRetry(ctx, s.Admission, admission.Credentials, admission.VerifiedUUID(a.UUID))
+	if !allowed {
+		resp.Code = action.ConfirmRateLimited
+		resp.RetryAfterSeconds = retryAfter
+		outcome = fault.Rejected
+		return resp
+	}
+	defer release()
 	resp.Code = action.ConfirmInvalid
 	if in.OTPAuth == "" || a.Type == "email" || a.Type == "totp" {
 		outcome = fault.Rejected

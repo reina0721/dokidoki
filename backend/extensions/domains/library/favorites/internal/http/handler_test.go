@@ -19,7 +19,13 @@ func (f fakeRoutes) AddRoute(r transport.Route) error { f[r.ID] = r.Handle; retu
 
 type fakeGuard struct{ p access.Principal }
 
+func (g fakeGuard) Optional(next func(http.ResponseWriter, *http.Request, *access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next(w, r, &g.p) }
+}
 func (g fakeGuard) RequireSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.p) }
+}
+func (g fakeGuard) RequireActiveSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.p) }
 }
 
@@ -74,6 +80,16 @@ func (f *fakeRepo) Create(_ context.Context, in api.CreateFolderInput) (api.Fold
 func (f *fakeRepo) ListByOwner(context.Context, api.ListQuery) ([]api.Folder, int64, error) {
 	return f.folders, int64(len(f.folders)), f.err
 }
+func (f *fakeRepo) ListPublicByUID(context.Context, api.PublicListQuery) ([]api.Folder, int64, error) {
+	return f.folders, int64(len(f.folders)), f.err
+}
+func (f *fakeRepo) AddVideo(_ context.Context, _ string, favoriteID int64, videoRef string, now int64) (api.FavoriteVideo, error) {
+	return api.FavoriteVideo{FavoriteID: favoriteID, VideoUUID: videoRef, VideoID: 42, Title: "Demo", AddedAt: now}, nil
+}
+func (f *fakeRepo) RemoveVideo(context.Context, string, int64, string, int64) error { return nil }
+func (f *fakeRepo) ListVideos(_ context.Context, _ string, favoriteID int64, _, _ int) ([]api.FavoriteVideo, int64, error) {
+	return []api.FavoriteVideo{{FavoriteID: favoriteID, VideoUUID: "v-1", VideoID: 42, Title: "Demo"}}, 1, nil
+}
 func (f *fakeRepo) Update(_ context.Context, in api.UpdateFolderInput) (api.Folder, error) {
 	if in.FavoriteID == 99 {
 		return api.Folder{}, api.ErrForbidden
@@ -109,8 +125,8 @@ func TestFavoritesModernRESTAndI18n(t *testing.T) {
 	if err := h.Register(routes); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes) != 4 {
-		t.Fatalf("expected 4 favorites routes, got %d", len(routes))
+	if len(routes) != 8 {
+		t.Fatalf("expected 8 favorites routes, got %d", len(routes))
 	}
 
 	// 1. Create folder -> 201 Created with strong enum visibility

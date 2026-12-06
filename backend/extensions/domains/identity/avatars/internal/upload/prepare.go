@@ -20,10 +20,11 @@ const (
 )
 
 type Result struct {
-	Decision  Decision
-	Cause     error
-	UploadURL string
-	AssetKey  string
+	Decision          Decision
+	Cause             error
+	RetryAfterSeconds int
+	UploadURL         string
+	AssetKey          string
 }
 
 // CreateSession checks signing admission for the verified principal and creates one direct upload session.
@@ -32,9 +33,12 @@ func CreateSession(ctx context.Context, principal access.Principal, images Signe
 	if principal.AccountID == "" && principal.UID > 0 {
 		subject = admission.VerifiedUID(principal.UID)
 	}
-	release, ok := admission.BeginSigning(ctx, policy, subject)
-	if !ok {
-		return Result{Decision: SigningDenied}
+	release, originOK, allowed, retryAfter := admission.BeginSigningWithRetry(ctx, policy, subject)
+	if !originOK || !allowed {
+		if retryAfter < 1 {
+			retryAfter = 1
+		}
+		return Result{Decision: SigningDenied, RetryAfterSeconds: retryAfter}
 	}
 	defer release()
 	url, key, err := images.AvatarUpload(ctx, principal.UID)

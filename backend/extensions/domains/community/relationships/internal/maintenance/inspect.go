@@ -21,8 +21,8 @@ func inspection(reader inspector) port.Inspection {
 	return port.Inspection{ID: "relationships", Version: 1, Inspect: func(ctx context.Context) ([]port.Finding, error) {
 		return reader.InspectMongo(ctx, []dbconn.IndexPlan{
 			{ID: "relationships.edge", Collection: "followings", Keys: bson.D{{Key: "followerUuid", Value: 0}, {Key: "followingUuid", Value: 0}}, Unique: true},
-			{ID: "relationships.following", Collection: "followings", Keys: bson.D{{Key: "followerUuid", Value: 0}, {Key: "followingCreateTime", Value: 0}}},
-			{ID: "relationships.followers", Collection: "followings", Keys: bson.D{{Key: "followingUuid", Value: 0}, {Key: "followingCreateTime", Value: 0}}},
+			{ID: "relationships.following", Collection: "followings", Keys: bson.D{{Key: "followerUuid", Value: 0}, {Key: "followingCreateTime", Value: 0}, {Key: "_id", Value: 0}}},
+			{ID: "relationships.followers", Collection: "followings", Keys: bson.D{{Key: "followingUuid", Value: 0}, {Key: "followingCreateTime", Value: 0}, {Key: "_id", Value: 0}}},
 		})
 	}}
 }

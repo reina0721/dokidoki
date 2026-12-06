@@ -8,6 +8,8 @@
   "videos.already_published": "该视频已发布，无需重复审核。",
   "videos.video_id_taken": "指定的视频编号已被占用。",
   "videos.upload_unavailable": "媒体上传服务暂不可用。",
+  "videos.origin_denied": "当前来源不允许申请上传签名。",
+  "videos.search_unavailable": "视频搜索服务暂不可用。",
   "videos.rate_limited": "请求过于频繁，请稍后再试。",
   "videos.service_unavailable": "视频服务暂不可用。"
 }

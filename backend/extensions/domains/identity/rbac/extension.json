@@ -35,6 +35,13 @@
           "to": "in.Accounts",
           "name": "accounts.directory",
           "range": "1.0"
+        },
+        {
+          "to": "in.Cache",
+          "name": "hotcache.factory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
         }
       ],
       "provides": [
@@ -90,6 +97,13 @@
         {
           "to": "in.Observer",
           "name": "telemetry.observe",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Cache",
+          "name": "rbac.effective-paths",
           "range": "1.0",
           "optional": true,
           "fallback": "empty"
@@ -195,6 +209,14 @@
             "permission-check"
           ],
           "to": "in.PermissionChecks"
+        },
+        {
+          "slot": "sessionguard.direct-permission-check",
+          "major": 1,
+          "ids": [
+            "direct-permission-check"
+          ],
+          "to": "in.DirectPermissionChecks"
         }
       ]
     }

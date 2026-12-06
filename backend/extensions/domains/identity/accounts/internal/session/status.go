@@ -4,13 +4,20 @@ import (
 	"context"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/identifier"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/security"
 )
 
 func (s *Accounts) EmailExists(ctx context.Context, email string) security.SessionResult {
+	release, allowed, retryAfter := admission.BeginWithRetry(ctx, s.Admission, admission.Lookup, admission.Subject{})
+	if !allowed {
+		return security.SessionResult{State: security.EmailLookupRateLimited, RetryAfterSeconds: retryAfter}
+	}
+	defer release()
 	if !identifier.Email.MatchString(email) {
 		return security.SessionResult{State: security.InvalidEmail}
 	}
@@ -42,4 +49,91 @@ func (s *Accounts) Logout(ctx context.Context, principal access.Principal) secur
 		event.Outcome = audit.Succeeded
 	}
 	return security.SessionResult{State: security.LoggedOut}
+}
+
+func (s *Accounts) ListSessions(ctx context.Context, accountID string) ([]api.SessionInfo, error) {
+	return s.Store.ListActiveSessions(ctx, accountID, clock.Now(s.Clock).UnixMilli())
+}
+
+func (s *Accounts) RevokeOwnedSession(ctx context.Context, principal access.Principal, targetSessionID string) (bool, error) {
+	event := audit.Event{
+		Action:  audit.Define("accounts.session.revoke"),
+		Actor:   audit.UUID(principal.AccountID),
+		Object:  audit.Ref("session", targetSessionID),
+		Outcome: audit.Unconfirmed,
+	}
+	defer func() { audit.Emit(ctx, s.Audit, event) }()
+	ok, err := s.Store.RevokeOwnedSession(ctx, principal.AccountID, targetSessionID, clock.Now(s.Clock).UnixMilli())
+	if err != nil {
+		event.Outcome = audit.WriteFailure(err)
+		return false, err
+	}
+	if !ok {
+		event.Outcome = audit.Unchanged
+		return false, nil
+	}
+	event.Outcome = audit.Succeeded
+	return true, nil
+}
+
+func (s *Accounts) LogoutAll(ctx context.Context, principal access.Principal, keepCurrent bool) error {
+	event := audit.Event{
+		Action:  audit.Define("accounts.logout_all"),
+		Actor:   audit.UUID(principal.AccountID),
+		Object:  audit.Ref("account", principal.AccountID),
+		Outcome: audit.Unconfirmed,
+	}
+	defer func() { audit.Emit(ctx, s.Audit, event) }()
+	except := ""
+	if keepCurrent {
+		except = principal.SessionID
+	}
+	if err := s.Store.RevokeAllSessions(ctx, principal.AccountID, except, clock.Now(s.Clock).UnixMilli()); err != nil {
+		event.Outcome = audit.WriteFailure(err)
+		return err
+	}
+	event.Outcome = audit.Succeeded
+	return nil
+}
+
+func (s *Accounts) SetRestriction(ctx context.Context, actor access.Principal, uid int64, state string, until *int64, reason string) (api.RestrictedAccount, error) {
+	event := audit.Event{
+		Action:  audit.Define("accounts.admin.restrict"),
+		Actor:   audit.UUID(actor.AccountID),
+		Object:  audit.UID(uid),
+		Outcome: audit.Unconfirmed,
+	}
+	defer func() { audit.Emit(ctx, s.Audit, event) }()
+	res, err := s.Store.SetRestriction(ctx, uid, state, until, reason, actor.AccountID, clock.Now(s.Clock).UnixMilli())
+	if err != nil {
+		if api.IsMissing(err) {
+			event.Outcome = audit.Denied
+		} else {
+			event.Outcome = audit.WriteFailure(err)
+		}
+		return api.RestrictedAccount{}, err
+	}
+	event.Outcome = audit.Succeeded
+	return res, nil
+}
+
+func (s *Accounts) ClearRestriction(ctx context.Context, actor access.Principal, uid int64) (api.RestrictedAccount, error) {
+	event := audit.Event{
+		Action:  audit.Define("accounts.admin.unrestrict"),
+		Actor:   audit.UUID(actor.AccountID),
+		Object:  audit.UID(uid),
+		Outcome: audit.Unconfirmed,
+	}
+	defer func() { audit.Emit(ctx, s.Audit, event) }()
+	res, err := s.Store.ClearRestriction(ctx, uid, actor.AccountID, clock.Now(s.Clock).UnixMilli())
+	if err != nil {
+		if api.IsMissing(err) {
+			event.Outcome = audit.Denied
+		} else {
+			event.Outcome = audit.WriteFailure(err)
+		}
+		return api.RestrictedAccount{}, err
+	}
+	event.Outcome = audit.Succeeded
+	return res, nil
 }

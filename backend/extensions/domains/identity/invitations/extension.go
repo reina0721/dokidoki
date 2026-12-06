@@ -2,6 +2,7 @@ package invitations
 
 import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
@@ -18,6 +19,7 @@ type HTTPInputs struct {
 	Repository api.Repository
 	Decisions  Guard
 	Responder  transport.Responder
+	Audit      audit.Recorder
 	Admission  admission.Policy
 	Clock      clock.Source
 	Random     entropy.Generator
@@ -26,7 +28,7 @@ type HTTPInputs struct {
 func BindSources(in HTTPInputs) error {
 	return endpoint.Register(
 		in.Routes,
-		&issue.Accounts{Clock: in.Clock, Random: in.Random, Store: in.Repository, Admission: in.Admission},
+		&issue.Accounts{Clock: in.Clock, Random: in.Random, Store: in.Repository, Admission: in.Admission, Audit: in.Audit},
 		&query.Accounts{Store: in.Repository},
 		in.Decisions,
 		in.Responder,

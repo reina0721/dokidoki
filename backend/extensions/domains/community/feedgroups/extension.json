@@ -119,6 +119,7 @@
             "POST /api/v1/me/feed-groups/{groupId}/members",
             "DELETE /api/v1/me/feed-groups/{groupId}/members/{uid}",
             "POST /api/v1/feed-groups/cover-upload-sessions",
+            "GET /api/v1/admin/feed-groups/pending",
             "POST /api/v1/admin/feed-groups/{groupId}/approve",
             "DELETE /api/v1/admin/feed-groups/{groupId}"
           ],
@@ -129,6 +130,12 @@
     {
       "id": "domains.feedgroups.repository",
       "register": "BindRepository",
+      "settings": "in.Settings",
+      "loadMode": "section",
+      "load": "LoadRepositorySettings",
+      "config": [
+        "FEEDGROUPS_MAX_MEMBERS"
+      ],
       "requires": [
         {
           "name": "database.connection",
@@ -149,6 +156,13 @@
           "name": "assets.references",
           "range": "1.0",
           "to": "in.References"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Blocking"
         }
       ],
       "provides": [

@@ -36,3 +36,10 @@ type PasswordResetRequest struct {
 	NewPassword      string `json:"newPassword"`
 	VerificationCode string `json:"verificationCode"`
 }
+
+type SetRestrictionRequest struct {
+	State           string  `json:"state"`
+	Until           *string `json:"until,omitempty"`
+	DurationSeconds *int64  `json:"durationSeconds,omitempty"`
+	Reason          string  `json:"reason,omitempty"`
+}

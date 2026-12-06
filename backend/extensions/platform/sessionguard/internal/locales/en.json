@@ -3,5 +3,9 @@
   "auth.bearer_required": "This endpoint requires Bearer token authentication; browser cookies are not accepted.",
   "auth.forbidden": "You do not have permission to perform this action.",
   "auth.origin_forbidden": "This request origin is not permitted for cookie-authenticated mutations.",
-  "auth.unavailable": "Authentication service is temporarily unavailable."
+  "auth.unavailable": "Authentication service is temporarily unavailable.",
+  "auth.account_banned": "This account has been suspended.",
+  "auth.account_banned_until": "This account is suspended until {until}.",
+  "auth.account_muted": "This account is currently muted and cannot perform this action.",
+  "auth.account_muted_until": "This account is muted until {until} and cannot perform this action."
 }

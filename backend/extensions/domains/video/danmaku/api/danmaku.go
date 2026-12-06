@@ -18,6 +18,8 @@ const (
 var (
 	ErrVideoNotFound = errors.New("video not found")
 	ErrBlocked       = errors.New("danmaku blocked by video author")
+	ErrNotFound      = errors.New("danmaku not found")
+	ErrForbidden     = errors.New("danmaku action forbidden")
 )
 
 type Item struct {
@@ -58,4 +60,5 @@ type RangeQuery struct {
 type Store interface {
 	Emit(ctx context.Context, in EmitInput) (Item, error)
 	List(ctx context.Context, q RangeQuery) ([]Item, error)
+	Delete(ctx context.Context, danmakuID, actorAccountID string, isAdmin bool, now int64) error
 }

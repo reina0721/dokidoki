@@ -22,6 +22,7 @@ const (
 	UnknownFactor FactorCode = iota
 	CreateSession
 	CreateOriginDenied
+	CreateRateLimited
 	AlreadyEnabled
 	DeviceLookupFailed
 	StoredDeviceEnabled
@@ -32,6 +33,7 @@ const (
 	Created
 	ConfirmSession
 	ConfirmOriginDenied
+	ConfirmRateLimited
 	ConfirmInvalid
 	ConfirmProofFailed
 	RecoveryGenerationFailed
@@ -39,6 +41,7 @@ const (
 	Confirmed
 	DisableInvalid
 	DisableOriginDenied
+	DisableRateLimited
 	DisableSession
 	FactorMismatch
 	PasswordMismatch
@@ -56,11 +59,12 @@ type MethodData struct {
 }
 
 type Factor struct {
-	Code         FactorCode
-	Disposition  fault.Kind
-	Cause        error
-	ExistingType string
-	Data         *MethodData
+	Code              FactorCode
+	Disposition       fault.Kind
+	Cause             error
+	RetryAfterSeconds int
+	ExistingType      string
+	Data              *MethodData
 }
 
 func (r Factor) Applied() bool {
@@ -94,6 +98,7 @@ type Delivery struct {
 	Code                           SendCode
 	Disposition                    fault.Kind
 	Cause                          error
+	RetryAfterSeconds              int
 	Cooling, MaxSends, MaxAttempts bool
 	CooldownSeconds                int
 	TTLSeconds                     int

@@ -63,3 +63,18 @@ func (s *Store) MyInvitations(ctx context.Context, uid int64, page, pageSize int
 	}
 	return api.InvitationPage{Items: items, Total: total}, nil
 }
+
+func (s *Store) DisableInvitation(ctx context.Context, code string, now int64) error {
+	res, err := dbconn.Database(s.Database).Collection(invitations, options.Collection().SetReadPreference(readpref.Primary())).UpdateOne(
+		ctx,
+		bson.M{"invitationCode": code},
+		bson.M{"$set": bson.M{"disabled": true, "editDateTime": now}},
+	)
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
+		return api.ErrNotFound
+	}
+	return nil
+}

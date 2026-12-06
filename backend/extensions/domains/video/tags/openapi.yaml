@@ -43,3 +43,36 @@ paths:
           description: Tag details
         "404":
           $ref: "#/components/responses/Error"
+    patch:
+      tags: [tags]
+      summary: Update localized names or aliases of a video tag
+      parameters:
+        - name: tagId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Tag updated
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/tags/{tagId}:
+    delete:
+      tags: [tags]
+      summary: Delete a video tag (admin)
+      parameters:
+        - name: tagId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "204":
+          description: Tag deleted
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"

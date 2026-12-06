@@ -14,6 +14,7 @@ var (
 	ErrNotFound error = notFoundError{}
 	ErrMembers        = errors.New("feed group member resolution failed")
 	ErrCapacity       = errors.New("feed group member capacity exceeded")
+	ErrBlocked        = errors.New("feed group member is blocked")
 )
 
 type Group struct {
@@ -58,4 +59,5 @@ type Repository interface {
 	RemoveMember(ctx context.Context, ownerAccountID, groupID string, uid int64, now int64) error
 	AdminApprove(ctx context.Context, groupID string, now int64) error
 	AdminDelete(ctx context.Context, groupID string) error
+	ListPending(ctx context.Context, page, pageSize int) ([]Group, int64, error)
 }

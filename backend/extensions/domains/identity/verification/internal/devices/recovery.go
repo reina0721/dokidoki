@@ -83,6 +83,12 @@ func (s *Actions) DeleteFactor(ctx context.Context, in action.Input, isTOTP bool
 		outcome = fault.Rejected
 		return fail(action.DisableOriginDenied)
 	}
+	release, allowed, retryAfter := admission.BeginWithRetry(ctx, s.Admission, admission.Credentials, admission.VerifiedUUID(a.UUID))
+	if !allowed {
+		outcome = fault.Rejected
+		return action.Factor{Code: action.DisableRateLimited, RetryAfterSeconds: retryAfter}
+	}
+	defer release()
 	expected := "email"
 	if isTOTP {
 		expected = "totp"

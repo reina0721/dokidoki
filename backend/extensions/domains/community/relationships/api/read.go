@@ -6,10 +6,16 @@ import (
 )
 
 var (
-	ErrTargetNotFound    = errors.New("target user not found")
-	ErrCannotFollowSelf  = errors.New("cannot follow self")
-	ErrPrivacyRestricted = errors.New("relationship list is private")
+	ErrTargetNotFound         = errors.New("target user not found")
+	ErrCannotFollowSelf       = errors.New("cannot follow self")
+	ErrPrivacyRestricted      = errors.New("relationship list is private")
+	ErrBlocked                = errors.New("cannot follow blocked user")
+	ErrFollowingLimitExceeded = errors.New("following limit exceeded")
 )
+
+type MutualUnfollower interface {
+	RemoveMutual(ctx context.Context, aAccountID, bAccountID string) error
+}
 
 type Following interface {
 	IsFollowing(context.Context, string, string) (bool, error)

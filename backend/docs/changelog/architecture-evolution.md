@@ -16,6 +16,7 @@
 | **阶段四：具名清单 v2、媒体双账本与热读演进** | 消除位置参数错接风险，建立大文件零控制面流量的资产生命周期 | 升级全仓生产扩展至 Manifest Format 2（`to` / `from` 具名绑定）；落地 `library/assets` 预留/引用双账本、视频详情单飞与有界 L1 缓存，以及观看历史分片合并确认机制。 | [社区与媒体演进及批次证据归档](https://github.com/reina0721/dokidoki/tree/e82dc0a549695549b03bd27789f343b90a937462/docs/architecture-upgrade/community-evolution) |
 | **阶段五：数据库与外部集成中立能力边界** | 收回裸数据库句柄泄漏，完成外部集成去厂商命名中立化 | 将 `system/mongo` 重构为不透明连接宿主 `system/database`；将五个集成原位中立化为 `imageupload`、`videoupload`、`videosearch`、`maildelivery`、`secretreader`，收紧单池可见性与架构中立守卫。 | [能力语义重构与终验归档](https://github.com/reina0721/dokidoki/tree/45c76241f0177eda8b4f11188ed013069b571d7b/docs/architecture-upgrade/capability-semantics) |
 | **阶段六：现代 `/api/v1`、去中心化全量 i18n 与单叶自治** | 彻底卸除历史逐字节兼容包袱，面向重做的新 `web`/`console` 与多人并行研发重塑协议 | 清退全部 `PREVIOUS_*` 双读桥、旧厂商监控投影、5 枚旧 Cookie 与 HTTP 200 吞错怪癖；落地 `/api/v1` 统一双轨信封、单 Cookie + Argon2id + 逻辑权限码 RBAC、叶内轻量 `Catalog` + 富模板双轨 i18n、UUIDv7 内外主键解耦与按选集 OpenAPI 3.1 拼装。 | 现行架构与契约见 [`architecture/`](../architecture/overview.md) 与 [`specs/`](../specs/http-and-auth.md) |
+| **阶段七：社区闭环风控与单机高并发底座** | 补齐在线视频社区业务闭环、风控拦截与热点读/写性能底座（零新中间件） | 新增 `system/hotcache` 有界 L1 + Singleflight；打通异步攒批去重播放量、8 类双键限流与真实 `Retry-After`、缓存化 `regexp2` 屏蔽与无环取关、阶梯禁言/封禁拦截与 `RequireBearerOnly` 直读主库；重构赞踩/关注预聚合非负计数、无锁评论抢楼、Feed 游标分页与 `datamaintain` 离线对账。 | 决策归档见 [ADR：阶段一社区闭环与单机高并发底座](adr/2026-12-06-phase1-closed-loop-and-hot-concurrency.md) |
 
 ---
 
@@ -44,6 +45,9 @@
 ### ADR-06（D5）：极简成功信封与强制双轨错误信封
 - **背景**：旧版无论成功或业务报错一律返回 HTTP 200 `{success: bool, message: string}`，客户端被迫靠脆弱文本或混合布尔字段判断结果。
 - **决策**：彻底采用标准 HTTP 状态码；成功响应统一为极简 `{"data": ..., "meta"?: ...}`（默认不写冗余成功提示，按需使用 `meta.notice`）；错误响应 100% 强制返回双轨 `{"error": {"code", "message", "params"?, "details"?, "requestId"}}`。
+
+### ADR-07：阶段一社区业务闭环与单机高并发底座
+- 完整架构决策、备选方案与权衡边界见独立归档：[2026-12-06-phase1-closed-loop-and-hot-concurrency.md](adr/2026-12-06-phase1-closed-loop-and-hot-concurrency.md)。
 
 ---
 

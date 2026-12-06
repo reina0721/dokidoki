@@ -26,6 +26,22 @@ paths:
       responses:
         "204":
           description: Session revoked
+  /api/v1/auth/logout-all:
+    post:
+      operationId: logoutAllSessions
+      summary: Revoke all active device sessions for the authenticated user
+      tags: [identity, auth]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: keepCurrent
+          in: query
+          schema:
+            type: boolean
+      responses:
+        "204":
+          description: Active sessions revoked
   /api/v1/auth/session:
     get:
       operationId: getCurrentSession
@@ -34,6 +50,69 @@ paths:
       responses:
         "200":
           description: Session state
+  /api/v1/me/sessions:
+    get:
+      operationId: listMySessions
+      summary: List active device sessions for the authenticated user
+      tags: [identity, accounts]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Active sessions list
+  /api/v1/me/sessions/{sessionId}:
+    delete:
+      operationId: revokeMySession
+      summary: Revoke one active device session owned by the authenticated user
+      tags: [identity, accounts]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Session revoked
+  /api/v1/admin/users/{uid}/restriction:
+    put:
+      operationId: setUserRestriction
+      summary: Apply a timed or permanent mute or ban restriction to a user account
+      tags: [identity, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Account restriction updated
+    delete:
+      operationId: clearUserRestriction
+      summary: Lift an active mute or ban restriction from a user account
+      tags: [identity, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Account restriction cleared
   /api/v1/accounts/availability:
     get:
       operationId: checkEmailAvailability

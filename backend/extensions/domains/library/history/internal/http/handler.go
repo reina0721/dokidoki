@@ -34,6 +34,8 @@ type Handlers struct {
 func (h Handlers) Register(routes transport.Routes) error {
 	for _, rt := range []transport.Route{
 		{Method: http.MethodPut, Path: "/api/v1/me/history/{targetType}/{targetId}", Handle: h.Guard.RequireSession(h.upsert)},
+		{Method: http.MethodDelete, Path: "/api/v1/me/history/{targetType}/{targetId}", Handle: h.Guard.RequireSession(h.deleteEntry)},
+		{Method: http.MethodDelete, Path: "/api/v1/me/history", Handle: h.Guard.RequireSession(h.clearAll)},
 		{Method: http.MethodGet, Path: "/api/v1/me/history", Handle: h.Guard.RequireSession(h.list)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
@@ -96,9 +98,10 @@ func (h Handlers) upsert(w http.ResponseWriter, r *http.Request, p access.Princi
 		}
 		req.Title = &v
 	}
-	release, ok := admission.Begin(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
-	if !ok {
-		h.writeErr(w, r, http.StatusTooManyRequests, "history.rate_limited")
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Interaction, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		w.Header().Set("Cache-Control", "no-store")
+		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "history.rate_limited", nil)
 		return
 	}
 	defer release()
@@ -108,6 +111,44 @@ func (h Handlers) upsert(w http.ResponseWriter, r *http.Request, p access.Princi
 		return
 	}
 	h.Responder.OK(w, r, toEntryData(saved))
+}
+
+func (h Handlers) deleteEntry(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	targetType := strings.TrimSpace(r.PathValue("targetType"))
+	targetID := strings.TrimSpace(r.PathValue("targetId"))
+	if !validTargetType(targetType) || targetID == "" || utf8.RuneCountInString(targetID) > 128 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "history.invalid_target")
+		return
+	}
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Interaction, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		w.Header().Set("Cache-Control", "no-store")
+		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "history.rate_limited", nil)
+		return
+	}
+	defer release()
+	if err := h.Writer.DeleteEntry(r.Context(), p.AccountID, targetType, targetID); err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "history.service_unavailable")
+		return
+	}
+	h.Responder.NoContent(w, r)
+}
+
+func (h Handlers) clearAll(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		w.Header().Set("Cache-Control", "no-store")
+		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "history.rate_limited", nil)
+		return
+	}
+	defer release()
+	if err := h.Writer.ClearAll(r.Context(), p.AccountID); err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "history.service_unavailable")
+		return
+	}
+	h.Responder.NoContent(w, r)
 }
 
 func (h Handlers) list(w http.ResponseWriter, r *http.Request, p access.Principal) {

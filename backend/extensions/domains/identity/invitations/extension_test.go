@@ -25,12 +25,29 @@ func TestInvitationContributesOnlyItsUniqueKeyInLegacyGroup(t *testing.T) {
 	}
 	coll := db.Collection("user-invitation-codes")
 	rows, err := coll.Indexes().ListSpecifications(ctx)
-	if err != nil || len(rows) != 2 {
+	if err != nil || len(rows) != 3 {
 		t.Fatal(rows, err)
 	}
+	seen := make(map[string]bool, len(rows))
 	for _, row := range rows {
-		if row.Name != "_id_" && (row.Name != "invitationCode_1" || row.Unique == nil || !*row.Unique) {
+		seen[row.Name] = true
+		switch row.Name {
+		case "_id_":
+		case "invitationCode_1":
+			if row.Unique == nil || !*row.Unique {
+				t.Fatal(row)
+			}
+		case "invitations_creator_generated":
+			if row.Unique != nil && *row.Unique {
+				t.Fatal(row)
+			}
+		default:
 			t.Fatal(row)
+		}
+	}
+	for _, want := range []string{"_id_", "invitationCode_1", "invitations_creator_generated"} {
+		if !seen[want] {
+			t.Fatalf("missing index %s", want)
 		}
 	}
 }

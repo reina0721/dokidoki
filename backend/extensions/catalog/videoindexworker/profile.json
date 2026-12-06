@@ -2,6 +2,7 @@
   "format": 1,
   "id": "videoindexworker",
   "selected": [
+    "domains.tags.repository",
     "domains.videos.index-intents",
     "domains.videos.index-inventory",
     "domains.videos.index-restorer",

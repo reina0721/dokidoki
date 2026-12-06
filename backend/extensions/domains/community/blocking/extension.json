@@ -96,6 +96,26 @@
       ]
     },
     {
+      "id": "domains.blocking.cache",
+      "register": "BindCache",
+      "requires": [
+        {
+          "name": "hotcache.factory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.HotCache"
+        }
+      ],
+      "provides": [
+        {
+          "name": "blocking.cache",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
       "id": "domains.blocking.store",
       "register": "BindStore",
       "requires": [
@@ -129,6 +149,20 @@
           "to": "in.Tags"
         },
         {
+          "name": "relationships.unfollow",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Unfollow"
+        },
+        {
+          "name": "blocking.cache",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Cache"
+        },
+        {
           "name": "telemetry.observe",
           "range": "1.0",
           "optional": true,
@@ -152,6 +186,13 @@
           "name": "database.connection",
           "range": "1.0",
           "to": "in.Connection"
+        },
+        {
+          "name": "blocking.cache",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Cache"
         },
         {
           "name": "telemetry.observe",

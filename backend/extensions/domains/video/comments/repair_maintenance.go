@@ -13,9 +13,18 @@ type RepairInputs struct {
 }
 
 func RegisterRepair(in RepairInputs) error {
-	action, err := storage.Repair(in.Connection)
-	if err != nil {
-		return err
+	for _, fn := range []func(dbconn.Connection) (port.Repair, error){
+		storage.Repair,
+		storage.RepairUUIDFloor,
+		storage.RepairVoteCounters,
+	} {
+		action, err := fn(in.Connection)
+		if err != nil {
+			return err
+		}
+		if err := in.Out.AddRepair(action); err != nil {
+			return err
+		}
 	}
-	return in.Out.AddRepair(action)
+	return nil
 }

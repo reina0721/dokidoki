@@ -4,5 +4,8 @@
   "danmaku.invalid_range": "Invalid danmaku time range or limit.",
   "danmaku.video_not_found": "Video not found.",
   "danmaku.blocked": "You cannot send danmaku on this video.",
+  "danmaku.not_found": "Danmaku not found.",
+  "danmaku.forbidden": "You do not have permission to delete this danmaku.",
+  "danmaku.rate_limited": "Too many danmaku requests. Please try again later.",
   "danmaku.service_unavailable": "Danmaku service is temporarily unavailable."
 }

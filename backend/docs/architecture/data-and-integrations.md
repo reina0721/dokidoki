@@ -18,7 +18,7 @@
 - **核心红线**：每个 MongoDB 业务集合有且仅有一个所有者扩展叶（由 [`tests/arch/ownership_test.go`](../../tests/arch/ownership_test.go) 静态核验），**严禁业务叶跨过边界直接查询或 `$lookup` 其他叶的集合**（尤其是严禁任何外部叶直读 `accounts` 的安全凭据集合）。
 - **标准协作模式（先本叶裁剪，再窄端口批量水合）**：
   1. 列表查询先在本叶自有集合内完成过滤、确定性排序与分页裁剪（单页上限 `<= 100` 条逻辑主键 `accountId` / `videoUuid`）；
-  2. 再通过目标域公开的窄只读批量端口（如 `accounts.directory@1`、`profiles.cards@1`、`videos.author-feed@1`、`blocking.visibility@1`）做单次有界批量补全；
+  2. 再通过目标域公开的窄只读批量端口（如 `accounts.directory@1`、`profiles.cards@1`、`videos.author-feed@1`、`blocking.content-policy@1`）做单次有界批量补全；
   3. 仅对确需单次数据库服务端只读聚合的特殊场景，必须在 `internal/projection` 下实现并通过 [`tests/arch/projection_ownership_test.go`](../../tests/arch/projection_ownership_test.go) 的只读静态证明。
 
 ---
@@ -54,13 +54,21 @@
    - 签发头像、视频封面、动态分组封面或视频流上传前，资产域先持久化 `reserved` 记录与稳定 `assetId`/对象名，再调用上游签发并推进至 `issued`（网络超时记为 `issuing-unknown` 留待核查）。
    - 业务提交引用时，`Attach` 严格核验预留记录归属当前 `accountId` 且用途匹配，阻断跨用户冒用。
    - 离线盘点采用反转贡献槽 `assets.uses@1`：`profiles`、`feedgroups`、`videos` 各自贡献引用扫描器，由 `datamaintain` 汇总未决签发与引用计数，新增或移除任意资产消费域均无需修改 `library/assets`。
-2. **视频详情有界 L1 热读缓存与单飞合并（`domains/video/videos`）**：
-   - [`videos/store.go`](../../extensions/domains/video/videos/store.go) 与 [`videos/internal/store/videos.go`](../../extensions/domains/video/videos/internal/store/videos.go) 针对公开视频基础投影提供单键回源合并（Singleflight）与有界缓存机制（通过 `read.cache` 中立指标上报命中、合并与逐出）。
-   - 缓存仅存储 **100% 语言无关、无会话态** 的不可变快照；命中后仍按每次请求实时叠加调用者会话、双向屏蔽过滤、关注与个人赞踩视图，确保权限与屏蔽零过期窗口。
-3. **跨重启持久搜索索引恢复（`videos.index-intents@1`）**：
-   - 视频过审发布、编辑或下架删除在同一 MongoDB 事务内写入带代际（Generation）的持久索引意图账本（[`indexrepair/ledger.go`](../../extensions/domains/video/videos/internal/store/indexrepair/ledger.go)）；在线同步写 ES 若遇超时或进程重启，由独立守护进程 `video-index-worker` 按租约领取未决意图对账重放，旧代际迟到写入会被代际锁安全拒收，超限异常转入 `manual` 由 `video-index-ops` 人工核验重放。
-4. **观看历史分片合并缓冲（`domains/library/history`）**：
+2. **实例内有界 L1 热读缓存与单飞合并（`system/hotcache`）**：
+   - [`system/hotcache`](../../extensions/system/hotcache/extension.json) 提供 `hotcache.factory@1`（通过 `HOTCACHE_ENABLED` 启停），为消费叶分配命名空间隔离的有界 LRU 缓存与单键并发回源合并（Singleflight），通过 `read.cache` 指标上报命中、合并、回源与逐出，并在宿主停机时随 `Quiesce`/`Defer` 自动回收。
+   - 当前承载 6 个会话无关或按主体隔离的热读命名空间：`accounts-session`、`rbac-permissions`、`profiles-card`、`blocking-policy`、`videos-detail`（30s TTL，作者草稿预览绕过缓存）与 `votes-summary`（5s TTL，仅缓存聚合计数）。
+   - 缓存绝不保存跨用户混合的个人态；命中后按每次请求实时叠加调用者双向屏蔽、关注状态与个人赞踩视图。写入路径（如视频审核/编辑/驳回/删除、角色变更、禁言/封禁、改密/登出、资料更新、屏蔽规则增删）均立即触发对应键失效；极高敏 `RequireBearerOnly` 接口显式走绕缓存的直读主库端口。
+3. **异步攒批播放量计数（`domains/video/videos`）**：
+   - 独立单元 `domains.videos.views`（[`videos/internal/viewcount/buffer.go`](../../extensions/domains/video/videos/internal/viewcount/buffer.go) 与 [`videos/internal/store/views.go`](../../extensions/domains/video/videos/internal/store/views.go)）仅响应 `POST /api/v1/videos/{videoRef}/views`，登录与匿名观看均在有界内存窗口（`VIDEOS_VIEW_DEDUP_WINDOW`，默认 `6h`）内去重后入队，由后台定时攒批执行 MongoDB `BulkWrite` 递增播放量，停机 `Quiesce` 阶段完整排空。
+4. **预聚合非负计数与无锁评论抢楼（`relationships` · `votes` · `comments`）**：
+   - 关注/粉丝数（`relationship-counters`）、视频赞踩数（`video-vote-counters`）与评论赞踩数（`video-comments.{upvotes,downvotes}`）全部采用写时原子差量维护（并发 upsert `E11000` 重试与 `$max(0, field + delta)` 聚合管道防负值），读路径零全表 `CountDocuments`，并由 `datamaintain` 的 `relationships.counters`、`votes.counters`、`comments.votecounters` 提供全量核对回填。
+   - 视频评论楼层号通过单文档 `sequence-values` 原子 `$inc` 在事务外预分配后再写评论，避免热门视频并发抢楼下的多文档事务写锁冲突（允许极小概率写失败产生空楼层号，由 `comments.uuidfloor` 对账修复）。
+5. **跨重启持久搜索索引恢复（`videos.index-intents@1`）**：
+   - 视频过审发布、编辑或下架删除在同一 MongoDB 事务内写入带代际（Generation）的持久索引意图账本（[`indexrepair/ledger.go`](../../extensions/domains/video/videos/internal/store/indexrepair/ledger.go)）；在线同步写 ES 若遇超时或进程重启，由独立守护进程 `video-index-worker`（装载 `domains.tags.repository` 水合标签多语词条）按租约领取未决意图对账重放，旧代际迟到写入会被代际锁安全拒收，超限异常转入 `manual` 由 `video-index-ops` 人工核验重放。
+6. **观看历史分片合并缓冲（`domains/library/history`）**：
    - 默认 `HISTORY_WATCH_MODE=coalesce` 将同一主体、同一目标在自然日内的并发高频观看进度上报合并并在持久化确认（`storage.confirm`）后返回，大幅削减热点视频下的重复写放大；关停时完整排空缓冲，亦可一键切回 `sync` 逐次直写。
+7. **编译期无环屏蔽过滤（`domains/community/blocking` + `domains.relationships.unfollow`）**：
+   - `domains.blocking.cache` 缓存每个账号的屏蔽集合及预编译 `regexp2`（ECMAScript 语法，单次 5ms 超时）匹配器，供视频、评论、弹幕与动态流复用，后置文本过滤单页最多回补 1 页；拉黑用户时通过 `community/relationships` 拆出的薄写单元 `domains.relationships.unfollow`（`relationships.unfollow@1`）完成双向取关，保持依赖图严格无环。
 
 ---
 

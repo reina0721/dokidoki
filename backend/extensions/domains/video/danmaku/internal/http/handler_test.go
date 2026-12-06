@@ -25,6 +25,12 @@ func (g fakeGuard) Optional(next func(http.ResponseWriter, *http.Request, *acces
 func (g fakeGuard) RequireSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.p) }
 }
+func (g fakeGuard) RequireActiveSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.p) }
+}
+func (g fakeGuard) RequirePermission(_ string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.p) }
+}
 
 type stubResponder struct{}
 
@@ -65,6 +71,7 @@ func (fakeDanmakuStore) Emit(_ context.Context, in api.EmitInput) (api.Item, err
 func (fakeDanmakuStore) List(context.Context, api.RangeQuery) ([]api.Item, error) {
 	return []api.Item{{DanmakuID: "d-1", TimeSeconds: 12.5, Text: "2333", Color: "#FFFFFF", Mode: "scroll", FontSize: "medium"}}, nil
 }
+func (fakeDanmakuStore) Delete(context.Context, string, string, bool, int64) error { return nil }
 
 func TestDanmakuBoundedRangeTextCapAndI18n(t *testing.T) {
 	routes := fakeRoutes{}

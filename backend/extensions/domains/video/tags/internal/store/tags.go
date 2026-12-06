@@ -166,6 +166,56 @@ func (s *Tags) Create(ctx context.Context, in api.CreateInput) (api.Tag, error) 
 	return toAPITag(saved, nil), nil
 }
 
+func (s *Tags) Update(ctx context.Context, in api.UpdateInput) (api.Tag, error) {
+	db, err := s.database()
+	if err != nil {
+		return api.Tag{}, err
+	}
+	set := bson.M{"updatedAt": in.Now}
+	if in.DefaultLocale != nil {
+		set["defaultLocale"] = *in.DefaultLocale
+	}
+	if len(in.Names) > 0 {
+		docs := make([]localizedNameDoc, 0, len(in.Names))
+		for _, n := range in.Names {
+			docs = append(docs, localizedNameDoc{Locale: n.Locale, PrimaryName: n.PrimaryName, Aliases: n.Aliases})
+		}
+		set["names"] = docs
+	}
+	var updated tagDoc
+	err = db.Collection("video-tags").FindOneAndUpdate(
+		ctx,
+		bson.M{"tagId": in.TagID},
+		bson.M{"$set": set},
+		options.FindOneAndUpdate().SetReturnDocument(options.After),
+	).Decode(&updated)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return api.Tag{}, api.ErrNotFound
+	}
+	if mongo.IsDuplicateKeyError(err) {
+		return api.Tag{}, api.ErrDuplicate
+	}
+	if err != nil {
+		return api.Tag{}, err
+	}
+	return toAPITag(updated, nil), nil
+}
+
+func (s *Tags) Delete(ctx context.Context, tagID int64) error {
+	db, err := s.database()
+	if err != nil {
+		return err
+	}
+	res, err := db.Collection("video-tags").DeleteOne(ctx, bson.M{"tagId": tagID})
+	if err != nil {
+		return err
+	}
+	if res.DeletedCount == 0 {
+		return api.ErrNotFound
+	}
+	return nil
+}
+
 func (s *Tags) Search(ctx context.Context, q api.SearchQuery) (items []api.Tag, total int64, err error) {
 	if s.Observer != nil {
 		start := time.Now()
@@ -260,6 +310,48 @@ func (s *Tags) BatchByIDs(ctx context.Context, tagIDs []int64) (map[int64]api.Ta
 			DefaultLocale: t.DefaultLocale,
 			DisplayName:   t.DisplayName,
 		}
+	}
+	return out, nil
+}
+
+func (s *Tags) BatchTermsByIDs(ctx context.Context, tagIDs []int64) (map[int64][]string, error) {
+	if len(tagIDs) == 0 {
+		return map[int64][]string{}, nil
+	}
+	db, err := s.database()
+	if err != nil {
+		return nil, err
+	}
+	cur, err := db.Collection("video-tags").Find(ctx, bson.M{"tagId": bson.M{"$in": tagIDs}}, options.Find().SetProjection(bson.M{"_id": 0, "tagId": 1, "names": 1}))
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+	var docs []tagDoc
+	if err := cur.All(ctx, &docs); err != nil {
+		return nil, err
+	}
+	out := make(map[int64][]string, len(docs))
+	for _, d := range docs {
+		seen := make(map[string]struct{})
+		terms := make([]string, 0, len(d.Names)*2)
+		for _, n := range d.Names {
+			if p := strings.TrimSpace(n.PrimaryName); p != "" {
+				if _, dup := seen[p]; !dup {
+					seen[p] = struct{}{}
+					terms = append(terms, p)
+				}
+			}
+			for _, a := range n.Aliases {
+				if al := strings.TrimSpace(a); al != "" {
+					if _, dup := seen[al]; !dup {
+						seen[al] = struct{}{}
+						terms = append(terms, al)
+					}
+				}
+			}
+		}
+		out[d.TagID] = terms
 	}
 	return out, nil
 }

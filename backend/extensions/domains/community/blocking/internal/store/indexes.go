@@ -15,7 +15,7 @@ func EnsureBlockIndexes(ctx context.Context, db *mongo.Database, indexes Indexes
 	if err := indexes.EnsureIndexes(ctx, coll, true, []string{"ruleId"}, []string{"operatorUUID", "type", "value"}); err != nil {
 		return err
 	}
-	if err := indexes.EnsureIndexes(ctx, coll, false, []string{"createDateTime"}); err != nil {
+	if err := indexes.EnsureIndexes(ctx, coll, false, []string{"createDateTime"}, []string{"operatorUid", "value", "type"}); err != nil {
 		return err
 	}
 	if read, ok := indexes.(interface {

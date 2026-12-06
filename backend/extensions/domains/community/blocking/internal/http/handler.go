@@ -152,9 +152,10 @@ func (h Handlers) create(w http.ResponseWriter, r *http.Request, p access.Princi
 		}
 		req.Value = expr
 	}
-	release, ok := admission.Begin(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
-	if !ok {
-		h.writeErr(w, r, http.StatusTooManyRequests, "blocking.rate_limited")
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		w.Header().Set("Cache-Control", "no-store")
+		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "blocking.rate_limited", nil)
 		return
 	}
 	defer release()
@@ -182,6 +183,13 @@ func (h Handlers) delete(w http.ResponseWriter, r *http.Request, p access.Princi
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "blocking.invalid_input")
 		return
 	}
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		w.Header().Set("Cache-Control", "no-store")
+		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "blocking.rate_limited", nil)
+		return
+	}
+	defer release()
 	err := h.Store.Delete(r.Context(), p.AccountID, ruleID)
 	switch {
 	case err == nil:

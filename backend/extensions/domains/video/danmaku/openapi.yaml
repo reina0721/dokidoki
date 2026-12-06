@@ -31,3 +31,35 @@ paths:
       responses:
         "201":
           description: Danmaku created
+  /api/v1/danmaku/{danmakuId}:
+    delete:
+      tags: [danmaku]
+      summary: Withdraw own danmaku or delete danmaku on own video
+      parameters:
+        - name: danmakuId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Danmaku deleted
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/admin/danmaku/{danmakuId}:
+    delete:
+      tags: [danmaku]
+      summary: Delete a danmaku (admin)
+      parameters:
+        - name: danmakuId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Danmaku deleted
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"

@@ -24,18 +24,21 @@ const (
 	EmailCodeRequired
 	EmailCodeMalformed
 	EmailProofFailed
+	AccountBanned
 	SessionCreateFailed
 )
 
 type Result struct {
-	Decision     Decision
-	Cause        error `json:"-"`
-	Email        string
-	PasswordHint *string `json:"-"`
-	Factor       string
-	UID          *int64
-	AccountID    string
-	SessionID    string
-	Token        string `json:"-"`
-	ExpiresAt    int64
+	Decision          Decision
+	Cause             error `json:"-"`
+	RetryAfterSeconds int   `json:"-"`
+	BannedUntil       *int64
+	Email             string
+	PasswordHint      *string `json:"-"`
+	Factor            string
+	UID               *int64
+	AccountID         string
+	SessionID         string
+	Token             string `json:"-"`
+	ExpiresAt         int64
 }

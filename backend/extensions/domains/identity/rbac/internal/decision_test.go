@@ -17,6 +17,11 @@ func (f *fakeLookup) LookupPermission(context.Context, access.Principal, string)
 	return f.allow, nil
 }
 
+func (f *fakeLookup) LookupPermissionDirect(context.Context, access.Principal, string) (bool, error) {
+	f.called = true
+	return f.allow, nil
+}
+
 func TestDecisionShortCircuitsEmptyInputsAndChecksLogicalPermission(t *testing.T) {
 	l := &fakeLookup{allow: true}
 	d := Decision{Roles: l}

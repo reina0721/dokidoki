@@ -55,6 +55,11 @@ func (s *Accounts) ChangeEmail(ctx context.Context, accountID string, in securit
 	if !admission.AllowOrigin(ctx, s.Admission, admission.Credentials) {
 		return security.Change{Code: security.EmailOriginDenied, Disposition: fault.Rejected}
 	}
+	release, allowed, retryAfter := admission.BeginWithRetry(ctx, s.Admission, admission.Credentials, admission.VerifiedUUID(accountID))
+	if !allowed {
+		return security.Change{Code: security.EmailRateLimited, Disposition: fault.Rejected, RetryAfterSeconds: retryAfter}
+	}
+	defer release()
 	if strings.EqualFold(in.Old, in.New) {
 		return security.Change{Code: security.EmailUnchanged, Disposition: fault.Rejected}
 	}
@@ -107,6 +112,11 @@ func (s *Accounts) ChangePassword(ctx context.Context, accountID, currentSession
 	if !admission.AllowOrigin(ctx, s.Admission, admission.Credentials) {
 		return security.Change{Code: security.PasswordOriginDenied, Disposition: fault.Rejected}
 	}
+	release, allowed, retryAfter := admission.BeginWithRetry(ctx, s.Admission, admission.Credentials, admission.VerifiedUUID(accountID))
+	if !allowed {
+		return security.Change{Code: security.PasswordRateLimited, Disposition: fault.Rejected, RetryAfterSeconds: retryAfter}
+	}
+	defer release()
 	passwords, releaseHash, err := s.Passwords.ReserveHash(ctx)
 	if err != nil {
 		return security.Change{Code: security.PasswordHashBusy, Cause: err}
@@ -154,6 +164,11 @@ func (s *Accounts) RecoverPassword(ctx context.Context, in security.PasswordReco
 	if !admission.AllowOrigin(ctx, s.Admission, admission.Credentials) {
 		return security.Change{Code: security.RecoveryOriginDenied, Disposition: fault.Rejected}
 	}
+	release, allowed, retryAfter := admission.BeginWithRetry(ctx, s.Admission, admission.Credentials, admission.Subject{})
+	if !allowed {
+		return security.Change{Code: security.RecoveryRateLimited, Disposition: fault.Rejected, RetryAfterSeconds: retryAfter}
+	}
+	defer release()
 	account, lookup := s.Store.ByEmail(ctx, in.Email)
 	passwords, releaseHash, err := s.Passwords.ReserveHash(ctx)
 	if err != nil {

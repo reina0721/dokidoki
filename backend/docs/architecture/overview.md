@@ -25,7 +25,7 @@ flowchart LR
 
 ---
 
-## 二、四象限扩展矩阵（41 个自治叶）
+## 二、四象限扩展矩阵（42 个自治叶）
 
 所有扩展叶位于 `backend/extensions/` 下，按职责划分为四个正交象限。**任何两个扩展叶之间严禁手写 `import`（包括禁止导入他叶的 `api/` 包）**，跨叶协作一律通过本叶声明窄接口并由 `extensions/catalog/<profile>/catalog_gen.go` 在静态生成层完成编译期类型赋值校验。
 
@@ -34,11 +34,12 @@ backend/extensions/
 ├── catalog/             # 6 个独立发行包，各含 profile.json（选集声明）与 catalog_gen.go（生成绑定）
 ├── assemble/            # 将选集声明翻译为 kernel 执行计划，执行图预检与错误归属诊断
 ├── internal/dbconn/     # 产品内不透明数据库连接句柄、索引准备与维护诊断辅助
-├── system/              # 【象限 1：系统宿主层 · 10 叶】进程配置、连接池、监听、连接与遥测底座
+├── system/              # 【象限 1：系统宿主层 · 11 叶】进程配置、连接池、监听、缓存与遥测底座
 │   ├── config/          #   环境变量与 .env 读取、按扩展声明切片隔离只读配置段
 │   ├── primitives/      #   可控业务时钟、可取消等待与密码学安全随机源
 │   ├── telemetry/       #   结构化安全日志输出与操作上下文关联
 │   ├── observability/   #   实例级中立 Prometheus 指标注册表与 W3C/Zipkin 追踪导出
+│   ├── hotcache/        #   实例内有界 L1 缓存与 Singleflight 并发回源合并工厂
 │   ├── outboundhttp/    #   共享出站 HTTP 连接池与传输超时边界
 │   ├── dependency/      #   所选外部集成通道的调用超时预算、并发上限与半开熔断器
 │   ├── http/            #   HTTP/TLS 监听器、路由树挂载、方法协商与可选动态日志调级监听
@@ -76,9 +77,9 @@ backend/extensions/
 
 | 发行选集（`extensions/catalog/`） | 选中单元数 | 对应进程入口（`cmd/`） | 部署角色与最小闭包特征 |
 |---|---:|---|---|
-| [`serverfull`](../../extensions/catalog/serverfull/profile.json) | 107 | [`cmd/server`](../../cmd/server/main.go) | 完整在线 API 服务：装配 HTTP 监听、平台守卫、全部 20 个业务叶、数据库池、审计与五路外部集成。 |
-| [`datamaintain`](../../extensions/catalog/datamaintain/profile.json) | 31 | [`cmd/data-maintenance`](../../cmd/data-maintenance/main.go) | 一次性离线维护工具：仅装载数据库池与各域贡献的索引诊断、受控序列修复、保留期与资产盘点动作，**零 HTTP 监听代码进入二进制**。 |
-| [`videoindexworker`](../../extensions/catalog/videoindexworker/profile.json) | 10 | [`cmd/video-index-worker`](../../cmd/video-index-worker/main.go) | 后台视频索引对账守护进程：仅装载数据库池、`videosearch` 写端口与视频域持久索引意图恢复器，收到信号优雅排空。 |
+| [`serverfull`](../../extensions/catalog/serverfull/profile.json) | 111 | [`cmd/server`](../../cmd/server/main.go) | 完整在线 API 服务：装配 HTTP 监听、平台守卫、L1 热读缓存、全部 20 个业务叶、数据库池、审计与五路外部集成。 |
+| [`datamaintain`](../../extensions/catalog/datamaintain/profile.json) | 33 | [`cmd/data-maintenance`](../../cmd/data-maintenance/main.go) | 一次性离线维护工具：仅装载数据库池与各域贡献的索引诊断、受控序列与预聚合计数对账、保留期与资产盘点动作，**零 HTTP 监听代码进入二进制**。 |
+| [`videoindexworker`](../../extensions/catalog/videoindexworker/profile.json) | 11 | [`cmd/video-index-worker`](../../cmd/video-index-worker/main.go) | 后台视频索引对账守护进程：仅装载数据库池、标签词典、`videosearch` 写端口与视频域持久索引意图恢复器，收到信号优雅排空。 |
 | [`videoindexops`](../../extensions/catalog/videoindexops/profile.json) | 5 | [`cmd/video-index-ops`](../../cmd/video-index-ops/main.go) | 视频索引单次运维命令：查询积压状态、登记库存或人工触发重放后立即退出。 |
 | [`maildeliveryops`](../../extensions/catalog/maildeliveryops/profile.json) | 5 | [`cmd/mail-delivery-ops`](../../cmd/mail-delivery-ops/main.go) | 邮件投递账本核查命令：分页核对未决投递收据并按版本人工确认，**不链接 SMTP 发送器与 HTTP 服务**。 |
 | [`minimal`](../../extensions/catalog/minimal/profile.json) | 0 | *（无独立进程，用于测试与门禁）* | 空选集基准：证明移除全部业务域、HTTP 与数据库后，微内核与装配骨架依然零依赖自足编译与启停。 |

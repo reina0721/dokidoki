@@ -34,18 +34,34 @@ func TestBlockPreparationUsesCompatibilityOrderAndReadIndexes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wanted := map[string]bool{"createDateTime_1": false, "operatorUUID_1_type_1_value_1": false, "operatorUUID_1_type_1_createDateTime_1": false}
+	uniqueWanted := map[string]bool{"ruleId_1": false, "operatorUUID_1_type_1_value_1": false}
+	nonUniqueWanted := map[string]bool{
+		"createDateTime_1":                      false,
+		"operatorUUID_1_type_1_createDateTime_1": false,
+		"operatorUid_1_value_1_type_1":          false,
+	}
 	for _, index := range indexes {
-		if _, ok := wanted[index.Name]; ok {
+		if _, ok := uniqueWanted[index.Name]; ok {
+			if index.Unique == nil || !*index.Unique {
+				t.Fatalf("expected unique index %s", index.Name)
+			}
+			uniqueWanted[index.Name] = true
+		}
+		if _, ok := nonUniqueWanted[index.Name]; ok {
 			if index.Unique != nil && *index.Unique {
 				t.Fatalf("unexpected unique index %s", index.Name)
 			}
-			wanted[index.Name] = true
+			nonUniqueWanted[index.Name] = true
 		}
 	}
-	for name, found := range wanted {
+	for name, found := range uniqueWanted {
 		if !found {
-			t.Errorf("missing %s", name)
+			t.Errorf("missing unique index %s", name)
+		}
+	}
+	for name, found := range nonUniqueWanted {
+		if !found {
+			t.Errorf("missing index %s", name)
 		}
 	}
 	sink.err = errors.New("closed receiver")

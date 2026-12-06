@@ -2,5 +2,7 @@
   "votes.invalid_ref": "Invalid video reference.",
   "votes.invalid_direction": "Vote direction must be up or down.",
   "votes.video_not_found": "Video not found.",
+  "votes.blocked": "You cannot vote on this video.",
+  "votes.rate_limited": "Too many vote requests. Please try again later.",
   "votes.service_unavailable": "Voting service is temporarily unavailable."
 }

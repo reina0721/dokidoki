@@ -73,6 +73,12 @@ type fakeVideos struct{}
 func (fakeVideos) PageByAuthors(context.Context, []string, int, int) ([]AuthorFeedItem, int64, error) {
 	return []AuthorFeedItem{{VideoUUID: "v-1", VideoID: 42, Title: "Hello", AuthorAccountID: "author-1", AuthorUID: 7}}, 1, nil
 }
+func (fakeVideos) PageByAuthorsFiltered(context.Context, []string, []int64, int, int) ([]AuthorFeedItem, int64, error) {
+	return []AuthorFeedItem{{VideoUUID: "v-1", VideoID: 42, Title: "Hello", AuthorAccountID: "author-1", AuthorUID: 7}}, 1, nil
+}
+func (fakeVideos) CursorByAuthors(context.Context, []string, []int64, int64, int64, bool, int) ([]AuthorFeedItem, bool, error) {
+	return []AuthorFeedItem{{VideoUUID: "v-1", VideoID: 42, Title: "Hello", UploadedAt: 1000, AuthorAccountID: "author-1", AuthorUID: 7}}, true, nil
+}
 
 type fakeProfiles struct{}
 

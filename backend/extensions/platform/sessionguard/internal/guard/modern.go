@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/sessionguard/internal/cookie"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/sessionguard/internal/locales"
@@ -19,23 +21,56 @@ var (
 	permissionDecision = audit.Define("guard.permission")
 )
 
+type Options struct {
+	Resolver       access.SessionResolver
+	DirectResolver access.DirectSessionResolver
+	PermCheck      access.PermissionCheck
+	DirectPerm     access.DirectPermissionCheck
+	Recorder       audit.Recorder
+	Policy         admission.Policy
+	Responder      transport.Responder
+	Clock          clock.Source
+}
+
 type Auth struct {
-	resolver  access.SessionResolver
-	permCheck access.PermissionCheck
-	recorder  audit.Recorder
-	policy    admission.Policy
-	responder transport.Responder
+	resolver       access.SessionResolver
+	directResolver access.DirectSessionResolver
+	permCheck      access.PermissionCheck
+	directPerm     access.DirectPermissionCheck
+	recorder       audit.Recorder
+	policy         admission.Policy
+	responder      transport.Responder
+	clock          clock.Source
 }
 
 // NewModernAuth builds an Auth guard using SessionResolver + PermissionCheck + Responder.
 func NewModernAuth(resolver access.SessionResolver, permCheck access.PermissionCheck, recorder audit.Recorder, policy admission.Policy, responder transport.Responder) *Auth {
+	return NewModernAuthWithOptions(Options{
+		Resolver:  resolver,
+		PermCheck: permCheck,
+		Recorder:  recorder,
+		Policy:    policy,
+		Responder: responder,
+	})
+}
+
+// NewModernAuthWithOptions builds an Auth guard with optional bypass-cache direct primary
+// resolvers (for RequireBearerOnly) and a controllable clock source.
+func NewModernAuthWithOptions(opts Options) *Auth {
 	return &Auth{
-		resolver:  resolver,
-		permCheck: permCheck,
-		recorder:  recorder,
-		policy:    policy,
-		responder: responder,
+		resolver:       opts.Resolver,
+		directResolver: opts.DirectResolver,
+		permCheck:      opts.PermCheck,
+		directPerm:     opts.DirectPerm,
+		recorder:       opts.Recorder,
+		policy:         opts.Policy,
+		responder:      opts.Responder,
+		clock:          opts.Clock,
 	}
+}
+
+func (a *Auth) nowMillis() int64 {
+	return clock.Now(a.clock).UnixMilli()
 }
 
 // Denied credentials establish no actor. Only the router may identify the object.
@@ -51,6 +86,7 @@ func (a *Auth) recordRejection(ctx context.Context, action audit.Action, outcome
 }
 
 // Optional resolves the caller if Bearer or session cookie is present, passing nil when anonymous.
+// Banned credentials degrade to guest read-only access on Optional public endpoints.
 func (a *Auth) Optional(next func(http.ResponseWriter, *http.Request, *access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		raw, method, ok := extractAnyCredential(r)
@@ -60,10 +96,10 @@ func (a *Auth) Optional(next func(http.ResponseWriter, *http.Request, *access.Pr
 		}
 		principal, valid, err := a.resolver(r.Context(), raw)
 		if err != nil {
-			a.writeModernError(w, r, http.StatusServiceUnavailable, "auth.unavailable")
+			a.writeModernError(w, r, http.StatusServiceUnavailable, "auth.unavailable", nil)
 			return
 		}
-		if !valid {
+		if !valid || principal.IsBanned(a.nowMillis()) {
 			next(w, r, nil)
 			return
 		}
@@ -72,7 +108,9 @@ func (a *Auth) Optional(next func(http.ResponseWriter, *http.Request, *access.Pr
 	}
 }
 
-// RequireSession enforces Stages 1 (Authenticate) and 2 (Cookie-mutation CSRF/Origin check).
+// RequireSession enforces Stages 1 (Authenticate + not banned) and 2 (Cookie-mutation CSRF/Origin check).
+// Muted accounts are permitted here so they can browse, log out, manage sessions, change passwords,
+// or delete their own history/content.
 func (a *Auth) RequireSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		principal, ok := a.authenticateAny(w, r)
@@ -86,7 +124,27 @@ func (a *Auth) RequireSession(next func(http.ResponseWriter, *http.Request, acce
 	}
 }
 
-// RequirePermission enforces Stages 1 (Authenticate), 2 (Cookie-mutation Origin), and 3 (RBAC permission code).
+// RequireActiveSession enforces Stages 1 (Authenticate + not banned + not muted) and 2 (Cookie-mutation Origin).
+// Use on community UGC write endpoints (videos, comments, danmaku, votes, follows, tags, profiles, uploads, etc.).
+func (a *Auth) RequireActiveSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		principal, ok := a.authenticateAny(w, r)
+		if !ok {
+			return
+		}
+		if !a.checkCookieOrigin(w, r, principal) {
+			return
+		}
+		if principal.IsMuted(a.nowMillis()) {
+			a.recordRejection(r.Context(), sessionDecision, audit.Denied)
+			a.writeRestrictionError(w, r, "auth.account_muted", "auth.account_muted_until", principal.MutedUntil)
+			return
+		}
+		next(w, r, principal)
+	}
+}
+
+// RequirePermission enforces Stages 1 (Authenticate + not banned), 2 (Cookie-mutation Origin), and 3 (RBAC permission code).
 func (a *Auth) RequirePermission(permission string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		principal, ok := a.authenticateAny(w, r)
@@ -96,14 +154,15 @@ func (a *Auth) RequirePermission(permission string, next func(http.ResponseWrite
 		if !a.checkCookieOrigin(w, r, principal) {
 			return
 		}
-		if !a.authorizePermission(w, r, principal, permission) {
+		if !a.authorizePermission(w, r, principal, permission, false) {
 			return
 		}
 		next(w, r, principal)
 	}
 }
 
-// RequireBearerOnly enforces non-cookie Authorization: Bearer authentication + RBAC permission (Decision D1).
+// RequireBearerOnly enforces non-cookie Authorization: Bearer authentication + RBAC permission.
+// Explicitly routes through bypass-cache primary resolvers when wired.
 // Cookie-only requests are explicitly rejected with 401 auth.bearer_required.
 func (a *Auth) RequireBearerOnly(permission string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -111,30 +170,44 @@ func (a *Auth) RequireBearerOnly(permission string, next func(http.ResponseWrite
 		if !hasBearer {
 			a.recordRejection(r.Context(), sessionDecision, audit.Denied)
 			if cookie.ReadSession(r) != "" {
-				a.writeModernError(w, r, http.StatusUnauthorized, "auth.bearer_required")
+				a.writeModernError(w, r, http.StatusUnauthorized, "auth.bearer_required", nil)
 				return
 			}
-			a.writeModernError(w, r, http.StatusUnauthorized, "auth.unauthenticated")
+			a.writeModernError(w, r, http.StatusUnauthorized, "auth.unauthenticated", nil)
 			return
 		}
-		if a.resolver == nil {
+		var (
+			principal access.Principal
+			valid     bool
+			err       error
+		)
+		switch {
+		case a.directResolver != nil:
+			principal, valid, err = a.directResolver(r.Context(), token)
+		case a.resolver != nil:
+			principal, valid, err = a.resolver(r.Context(), token)
+		default:
 			a.recordRejection(r.Context(), sessionDecision, audit.Failed)
-			a.writeModernError(w, r, http.StatusServiceUnavailable, "auth.unavailable")
+			a.writeModernError(w, r, http.StatusServiceUnavailable, "auth.unavailable", nil)
 			return
 		}
-		principal, valid, err := a.resolver(r.Context(), token)
 		if err != nil {
 			a.recordRejection(r.Context(), sessionDecision, audit.Failed)
-			a.writeModernError(w, r, http.StatusServiceUnavailable, "auth.unavailable")
+			a.writeModernError(w, r, http.StatusServiceUnavailable, "auth.unavailable", nil)
 			return
 		}
 		if !valid {
 			a.recordRejection(r.Context(), sessionDecision, audit.Denied)
-			a.writeModernError(w, r, http.StatusUnauthorized, "auth.unauthenticated")
+			a.writeModernError(w, r, http.StatusUnauthorized, "auth.unauthenticated", nil)
+			return
+		}
+		if principal.IsBanned(a.nowMillis()) {
+			a.recordRejection(r.Context(), sessionDecision, audit.Denied)
+			a.writeRestrictionError(w, r, "auth.account_banned", "auth.account_banned_until", principal.BannedUntil)
 			return
 		}
 		principal.AuthMethod = access.AuthBearer
-		if permission != "" && !a.authorizePermission(w, r, principal, permission) {
+		if permission != "" && !a.authorizePermission(w, r, principal, permission, true) {
 			return
 		}
 		next(w, r, principal)
@@ -145,27 +218,41 @@ func (a *Auth) authenticateAny(w http.ResponseWriter, r *http.Request) (access.P
 	raw, method, ok := extractAnyCredential(r)
 	if !ok {
 		a.recordRejection(r.Context(), sessionDecision, audit.Denied)
-		a.writeModernError(w, r, http.StatusUnauthorized, "auth.unauthenticated")
+		a.writeModernError(w, r, http.StatusUnauthorized, "auth.unauthenticated", nil)
 		return access.Principal{}, false
 	}
 	if a.resolver == nil {
 		a.recordRejection(r.Context(), sessionDecision, audit.Failed)
-		a.writeModernError(w, r, http.StatusServiceUnavailable, "auth.unavailable")
+		a.writeModernError(w, r, http.StatusServiceUnavailable, "auth.unavailable", nil)
 		return access.Principal{}, false
 	}
 	principal, valid, err := a.resolver(r.Context(), raw)
 	if err != nil {
 		a.recordRejection(r.Context(), sessionDecision, audit.Failed)
-		a.writeModernError(w, r, http.StatusServiceUnavailable, "auth.unavailable")
+		a.writeModernError(w, r, http.StatusServiceUnavailable, "auth.unavailable", nil)
 		return access.Principal{}, false
 	}
 	if !valid {
 		a.recordRejection(r.Context(), sessionDecision, audit.Denied)
-		a.writeModernError(w, r, http.StatusUnauthorized, "auth.unauthenticated")
+		a.writeModernError(w, r, http.StatusUnauthorized, "auth.unauthenticated", nil)
+		return access.Principal{}, false
+	}
+	if principal.IsBanned(a.nowMillis()) {
+		a.recordRejection(r.Context(), sessionDecision, audit.Denied)
+		a.writeRestrictionError(w, r, "auth.account_banned", "auth.account_banned_until", principal.BannedUntil)
 		return access.Principal{}, false
 	}
 	principal.AuthMethod = method
 	return principal, true
+}
+
+func (a *Auth) writeRestrictionError(w http.ResponseWriter, r *http.Request, permanentCode, timedCode string, until *int64) {
+	if until != nil && *until > 0 {
+		ts := time.UnixMilli(*until).UTC().Format(time.RFC3339)
+		a.writeModernError(w, r, http.StatusForbidden, timedCode, map[string]any{"until": ts})
+		return
+	}
+	a.writeModernError(w, r, http.StatusForbidden, permanentCode, nil)
 }
 
 func (a *Auth) checkCookieOrigin(w http.ResponseWriter, r *http.Request, principal access.Principal) bool {
@@ -182,30 +269,38 @@ func (a *Auth) checkCookieOrigin(w http.ResponseWriter, r *http.Request, princip
 	}
 	if !admission.AllowOrigin(r.Context(), a.policy, admission.Guarded) {
 		a.recordRejection(r.Context(), sessionDecision, audit.Denied)
-		a.writeModernError(w, r, http.StatusForbidden, "auth.origin_forbidden")
+		a.writeModernError(w, r, http.StatusForbidden, "auth.origin_forbidden", nil)
 		return false
 	}
 	return true
 }
 
-func (a *Auth) authorizePermission(w http.ResponseWriter, r *http.Request, principal access.Principal, permission string) bool {
+func (a *Auth) authorizePermission(w http.ResponseWriter, r *http.Request, principal access.Principal, permission string, direct bool) bool {
 	if permission == "" {
 		return true
 	}
-	if a.permCheck == nil {
+	var (
+		allowed bool
+		err     error
+	)
+	switch {
+	case direct && a.directPerm != nil:
+		allowed, err = a.directPerm(r.Context(), principal, permission)
+	case a.permCheck != nil:
+		allowed, err = a.permCheck(r.Context(), principal, permission)
+	default:
 		a.recordRejection(r.Context(), permissionDecision, audit.Failed)
-		a.writeModernError(w, r, http.StatusServiceUnavailable, "auth.unavailable")
+		a.writeModernError(w, r, http.StatusServiceUnavailable, "auth.unavailable", nil)
 		return false
 	}
-	allowed, err := a.permCheck(r.Context(), principal, permission)
 	if err != nil {
 		a.recordRejection(r.Context(), permissionDecision, audit.Failed)
-		a.writeModernError(w, r, http.StatusServiceUnavailable, "auth.unavailable")
+		a.writeModernError(w, r, http.StatusServiceUnavailable, "auth.unavailable", nil)
 		return false
 	}
 	if !allowed {
 		a.recordRejection(r.Context(), permissionDecision, audit.Denied)
-		a.writeModernError(w, r, http.StatusForbidden, "auth.forbidden")
+		a.writeModernError(w, r, http.StatusForbidden, "auth.forbidden", nil)
 		return false
 	}
 	return true
@@ -222,12 +317,12 @@ func extractAnyCredential(r *http.Request) (string, access.AuthMethod, bool) {
 }
 
 // writeModernError emits a localized JSON ErrorEnvelope and NEVER strips CORS headers.
-func (a *Auth) writeModernError(w http.ResponseWriter, r *http.Request, status int, code string) {
+func (a *Auth) writeModernError(w http.ResponseWriter, r *http.Request, status int, code string, params map[string]any) {
 	if a.responder != nil {
-		transport.WriteError(a.responder, w, r, locales.Catalog(), status, code, nil)
+		transport.WriteError(a.responder, w, r, locales.Catalog(), status, code, params)
 		return
 	}
-	loc, msg := locales.Catalog().Render(transport.AcceptedLocales(r.Context()), code, nil)
+	loc, msg := locales.Catalog().Render(transport.AcceptedLocales(r.Context()), code, params)
 	h := w.Header()
 	h.Set("Content-Type", "application/json; charset=utf-8")
 	h.Set("Cache-Control", "no-store")
@@ -249,6 +344,7 @@ func (a *Auth) writeModernError(w http.ResponseWriter, r *http.Request, status i
 		Error: transport.ErrorBody{
 			Code:      code,
 			Message:   msg,
+			Params:    params,
 			RequestID: reqID,
 		},
 	})

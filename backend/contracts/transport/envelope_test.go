@@ -70,4 +70,23 @@ func TestParseOffsetAndCursorPages(t *testing.T) {
 	if len(cerrs) != 1 || cerrs[0].Field != "limit" {
 		t.Fatalf("expected limit error, got %v", cerrs)
 	}
+	_, errs = transport.ParseOffsetPage(url.Values{"page": {"501"}, "pageSize": {"20"}}, 20, 100, nil, "", "")
+	if len(errs) != 1 || errs[0].Field != "page" {
+		t.Fatalf("expected offset cap error for page=501 size=20, got %v", errs)
+	}
+	type sampleCursor struct {
+		T  int64 `json:"t"`
+		ID int64 `json:"id"`
+	}
+	tok, err := transport.EncodeCursor(sampleCursor{T: 1700000000000, ID: 42})
+	if err != nil || tok == "" {
+		t.Fatalf("EncodeCursor failed: %v", err)
+	}
+	var decoded sampleCursor
+	if err := transport.DecodeCursor(tok, &decoded); err != nil || decoded.T != 1700000000000 || decoded.ID != 42 {
+		t.Fatalf("DecodeCursor failed: %+v (%v)", decoded, err)
+	}
+	if err := transport.DecodeCursor("!!!invalid!!!", &decoded); err == nil {
+		t.Fatal("expected invalid cursor error")
+	}
 }

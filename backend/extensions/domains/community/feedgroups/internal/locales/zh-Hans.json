@@ -4,8 +4,10 @@
   "feedgroups.invalid_pagination": "分页参数不合法。",
   "feedgroups.not_found": "未找到该动态分组。",
   "feedgroups.invalid_members": "部分成员用户不存在。",
+  "feedgroups.member_blocked": "存在拉黑关系的用户无法加入动态分组。",
   "feedgroups.capacity_exceeded": "动态分组成员数量已达上限。",
   "feedgroups.cover_upload_unavailable": "动态分组封面上传暂不可用。",
+  "feedgroups.origin_denied": "当前来源不允许申请封面上传。",
   "feedgroups.rate_limited": "操作过于频繁，请稍后再试。",
   "feedgroups.service_unavailable": "动态分组服务暂不可用。"
 }

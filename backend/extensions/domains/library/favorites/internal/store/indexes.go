@@ -16,13 +16,27 @@ func EnsureIndex(indexes Indexes) func(context.Context, *mongo.Database) error {
 		if err := indexes.EnsureUniqueFields(ctx, folders, "favoritesId"); err != nil {
 			return err
 		}
+		if comp, ok := indexes.(interface {
+			EnsureIndexes(context.Context, *mongo.Collection, bool, ...[]string) error
+		}); ok {
+			items := db.Collection("favorite-items")
+			if err := comp.EnsureIndexes(ctx, items, true, []string{"favoriteId", "videoUuid"}); err != nil {
+				return err
+			}
+			if err := comp.EnsureIndexes(ctx, items, false, []string{"favoriteId", "addedAt", "videoUuid"}); err != nil {
+				return err
+			}
+		}
 		if readIndexes, ok := indexes.(interface {
 			EnsureReadIndex(context.Context, *mongo.Collection, ...string) error
 		}); ok {
 			if err := readIndexes.EnsureReadIndex(ctx, folders, "creator"); err != nil {
 				return err
 			}
-			return readIndexes.EnsureReadIndex(ctx, folders, "ownerAccountId", "createdAt")
+			if err := readIndexes.EnsureReadIndex(ctx, folders, "ownerAccountId", "createdAt"); err != nil {
+				return err
+			}
+			return readIndexes.EnsureReadIndex(ctx, folders, "ownerAccountId", "updatedAt", "favoritesId")
 		}
 		return nil
 	}

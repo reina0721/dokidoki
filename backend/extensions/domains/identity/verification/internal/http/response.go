@@ -93,6 +93,12 @@ func writeFactorResult(resp transport.Responder, w http.ResponseWriter, r *http.
 		writeError(resp, w, r, http.StatusUnprocessableEntity, "verification.invalid_input")
 	case action.CreateOriginDenied, action.ConfirmOriginDenied, action.DisableOriginDenied:
 		writeError(resp, w, r, http.StatusForbidden, "verification.origin_denied")
+	case action.CreateRateLimited, action.ConfirmRateLimited, action.DisableRateLimited:
+		retry := res.RetryAfterSeconds
+		if retry < 1 {
+			retry = 1
+		}
+		transport.WriteRetryAfterError(resp, w, r, locales.Catalog(), http.StatusTooManyRequests, retry, "verification.rate_limited", nil)
 	case action.CreateSession, action.ConfirmSession, action.DisableSession:
 		writeError(resp, w, r, http.StatusNotFound, "verification.account_not_found")
 	case action.AlreadyEnabled, action.StoredDeviceEnabled:
@@ -130,7 +136,11 @@ func writeSendResult(resp transport.Responder, w http.ResponseWriter, r *http.Re
 	case action.MailAccountIncomplete:
 		writeError(resp, w, r, http.StatusUnprocessableEntity, "verification.email_missing")
 	case action.SendBusy:
-		writeError(resp, w, r, http.StatusTooManyRequests, "verification.rate_limited")
+		retry := res.RetryAfterSeconds
+		if retry < 1 {
+			retry = 1
+		}
+		transport.WriteRetryAfterError(resp, w, r, locales.Catalog(), http.StatusTooManyRequests, retry, "verification.rate_limited", nil)
 	case action.Cooldown:
 		retry := res.CooldownSeconds
 		if retry <= 0 {

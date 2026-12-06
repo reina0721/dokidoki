@@ -18,8 +18,8 @@ func EnsureIndex(indexes Indexes) func(context.Context, *mongo.Database) error {
 			return err
 		}
 		return indexes.EnsureIndexes(ctx, col, false,
-			[]string{"followerUuid", "followingCreateTime"},
-			[]string{"followingUuid", "followingCreateTime"},
+			[]string{"followerUuid", "followingCreateTime", "_id"},
+			[]string{"followingUuid", "followingCreateTime", "_id"},
 		)
 	}
 }

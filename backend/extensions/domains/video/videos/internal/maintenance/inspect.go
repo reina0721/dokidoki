@@ -21,7 +21,11 @@ func inspection(reader inspector) port.Inspection {
 		return reader.InspectMongo(ctx, []dbconn.IndexPlan{
 			{ID: "videos.active-id", Collection: "videos", Keys: bson.D{{Key: "videoId", Value: 0}}, Unique: true},
 			{ID: "videos.archive-id", Collection: "removed-videos", Keys: bson.D{{Key: "videoId", Value: 0}}, Unique: true},
-			{ID: "videos.pending", Collection: "videos", Keys: bson.D{{Key: "pendingReview", Value: 0}}, Fields: []string{"editDateTime"}},
+			{ID: "videos.pending", Collection: "videos", Keys: bson.D{{Key: "pendingReview", Value: 0}, {Key: "editDateTime", Value: 0}, {Key: "videoUuid", Value: 0}}},
+			{ID: "videos.latest", Collection: "videos", Keys: bson.D{{Key: "pendingReview", Value: 0}, {Key: "uploadDate", Value: 0}, {Key: "videoId", Value: 0}}},
+			{ID: "videos.popular", Collection: "videos", Keys: bson.D{{Key: "pendingReview", Value: 0}, {Key: "watchedCount", Value: 0}, {Key: "videoId", Value: 0}}},
+			{ID: "videos.author-feed", Collection: "videos", Keys: bson.D{{Key: "uploaderUUID", Value: 0}, {Key: "pendingReview", Value: 0}, {Key: "uploadDate", Value: 0}, {Key: "videoId", Value: 0}}},
+			{ID: "videos.tags", Collection: "videos", Keys: bson.D{{Key: "pendingReview", Value: 0}, {Key: "tagIds", Value: 0}, {Key: "uploadDate", Value: 0}}},
 		})
 	}}
 }

@@ -22,6 +22,9 @@ type fakeGuard struct{ p access.Principal }
 func (g fakeGuard) RequireSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.p) }
 }
+func (g fakeGuard) RequireActiveSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.p) }
+}
 func (g fakeGuard) RequirePermission(_ string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.p) }
 }
@@ -97,6 +100,9 @@ func (fakeRepo) AdminDelete(_ context.Context, id string) error {
 	}
 	return nil
 }
+func (fakeRepo) ListPending(context.Context, int, int) ([]api.Group, int64, error) {
+	return []api.Group{{GroupID: "g1", Name: "Pending", PendingReview: true}}, 1, nil
+}
 
 type fakeCovers struct{}
 
@@ -115,8 +121,8 @@ func TestFeedGroupsModernRESTAndAdminFixes(t *testing.T) {
 	if err := h.Register(routes); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes) != 9 {
-		t.Fatalf("expected 9 feedgroups routes, got %d", len(routes))
+	if len(routes) != 10 {
+		t.Fatalf("expected 10 feedgroups routes, got %d", len(routes))
 	}
 
 	// 1. Cover upload session -> 201 Created UploadGrant (fixes 204 bug!)

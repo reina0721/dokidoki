@@ -12,6 +12,7 @@ import (
 type Guard interface {
 	Optional(func(stdhttp.ResponseWriter, *stdhttp.Request, *access.Principal)) stdhttp.HandlerFunc
 	RequireSession(func(stdhttp.ResponseWriter, *stdhttp.Request, access.Principal)) stdhttp.HandlerFunc
+	RequirePermission(string, func(stdhttp.ResponseWriter, *stdhttp.Request, access.Principal)) stdhttp.HandlerFunc
 }
 
 type CookiePolicy interface {
@@ -35,6 +36,25 @@ type SessionStatusData struct {
 	AuthMethod    string `json:"authMethod,omitempty"`
 }
 
+type ActiveSessionData struct {
+	SessionID  string `json:"sessionId"`
+	UserAgent  string `json:"userAgent,omitempty"`
+	CreatedAt  string `json:"createdAt"`
+	LastSeenAt string `json:"lastSeenAt"`
+	ExpiresAt  string `json:"expiresAt"`
+	Current    bool   `json:"current"`
+}
+
+type RestrictionData struct {
+	AccountID         string  `json:"accountId"`
+	UID               int64   `json:"uid"`
+	RestrictionState  string  `json:"restrictionState"`
+	MutedUntil        *string `json:"mutedUntil,omitempty"`
+	BannedUntil       *string `json:"bannedUntil,omitempty"`
+	RestrictionReason string  `json:"restrictionReason,omitempty"`
+	RestrictedAt      *string `json:"restrictedAt,omitempty"`
+}
+
 type AvailabilityData struct {
 	Email     string `json:"email"`
 	Available bool   `json:"available"`
@@ -56,7 +76,23 @@ func formatRFC3339Millis(ms int64) string {
 	return time.UnixMilli(ms).UTC().Format(time.RFC3339)
 }
 
+func formatOptionalMillis(ms *int64) *string {
+	if ms == nil || *ms <= 0 {
+		return nil
+	}
+	s := formatRFC3339Millis(*ms)
+	return &s
+}
+
 func (e endpoints) writeError(w stdhttp.ResponseWriter, r *stdhttp.Request, status int, code string, params map[string]any) {
 	w.Header().Set("Cache-Control", "no-store")
 	transport.WriteError(e.responder, w, r, locales.Catalog(), status, code, params)
+}
+
+func (e endpoints) writeRateLimited(w stdhttp.ResponseWriter, r *stdhttp.Request, retryAfterSeconds int) {
+	if retryAfterSeconds < 1 {
+		retryAfterSeconds = 1
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	transport.WriteRetryAfterError(e.responder, w, r, locales.Catalog(), stdhttp.StatusTooManyRequests, retryAfterSeconds, "accounts.rate_limited", nil)
 }

@@ -51,10 +51,18 @@ func EnsureIndexes(ctx context.Context, db *mongo.Database, indexes Indexes) err
 	if readIndexes, ok := indexes.(interface {
 		EnsureReadIndex(context.Context, *mongo.Collection, ...string) error
 	}); ok {
-		if err := readIndexes.EnsureReadIndex(ctx, db.Collection("videos"), "pendingReview", "uploadDate"); err != nil {
-			return err
+		videosCol := db.Collection("videos")
+		for _, fields := range [][]string{
+			{"pendingReview", "uploadDate", "videoId"},
+			{"uploaderUUID", "pendingReview", "uploadDate", "videoId"},
+			{"pendingReview", "watchedCount", "videoId"},
+			{"pendingReview", "editDateTime", "videoUuid"},
+			{"pendingReview", "tagIds", "uploadDate"},
+		} {
+			if err := readIndexes.EnsureReadIndex(ctx, videosCol, fields...); err != nil {
+				return err
+			}
 		}
-		return readIndexes.EnsureReadIndex(ctx, db.Collection("videos"), "uploaderUUID", "pendingReview", "uploadDate")
 	}
 	return nil
 }

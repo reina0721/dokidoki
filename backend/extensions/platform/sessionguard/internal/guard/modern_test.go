@@ -121,3 +121,87 @@ func TestCookieMutationOriginEnforcementAndBearerExemption(t *testing.T) {
 		t.Fatalf("expected Bearer POST to succeed with 204, got %d", w2.Code)
 	}
 }
+
+func TestMutedAndBannedRestrictionsAndBearerOnlyDirectBypass(t *testing.T) {
+	future := int64(2000000000000)
+	var cachedCalls, directCalls, directPermCalls int
+	cachedResolver := access.SessionResolver(func(_ context.Context, tok string) (access.Principal, bool, error) {
+		cachedCalls++
+		switch tok {
+		case "muted":
+			return access.Principal{AccountID: "acct-m", UID: 10, SessionID: "sm", MutedUntil: &future}, true, nil
+		case "banned":
+			return access.Principal{AccountID: "acct-b", UID: 11, SessionID: "sb", BannedUntil: &future}, true, nil
+		case "admin":
+			return access.Principal{AccountID: "acct-a", UID: 1, SessionID: "sa"}, true, nil
+		}
+		return access.Principal{}, false, nil
+	})
+	directResolver := access.DirectSessionResolver(func(_ context.Context, tok string) (access.Principal, bool, error) {
+		directCalls++
+		if tok == "admin" {
+			return access.Principal{AccountID: "acct-a", UID: 1, SessionID: "sa"}, true, nil
+		}
+		return access.Principal{}, false, nil
+	})
+	cachedPerm := access.PermissionCheck(func(_ context.Context, _ access.Principal, _ string) (bool, error) {
+		return true, nil
+	})
+	directPerm := access.DirectPermissionCheck(func(_ context.Context, p access.Principal, perm string) (bool, error) {
+		directPermCalls++
+		return p.UID == 1 && perm == "admin.secrets.read", nil
+	})
+	auth := NewModernAuthWithOptions(Options{
+		Resolver:       cachedResolver,
+		DirectResolver: directResolver,
+		PermCheck:      cachedPerm,
+		DirectPerm:     directPerm,
+	})
+
+	// 1. Muted user: RequireSession succeeds (logout/browse/password), RequireActiveSession fails 403 auth.account_muted_until.
+	reqMuted := httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", nil)
+	reqMuted.Header.Set("Authorization", "Bearer muted")
+	w := httptest.NewRecorder()
+	auth.RequireSession(func(w http.ResponseWriter, _ *http.Request, _ access.Principal) { w.WriteHeader(http.StatusNoContent) }).ServeHTTP(w, reqMuted)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("muted RequireSession = %d, want 204", w.Code)
+	}
+
+	w2 := httptest.NewRecorder()
+	auth.RequireActiveSession(func(w http.ResponseWriter, _ *http.Request, _ access.Principal) { w.WriteHeader(http.StatusCreated) }).ServeHTTP(w2, reqMuted)
+	var env transport.ErrorEnvelope
+	if w2.Code != http.StatusForbidden || json.Unmarshal(w2.Body.Bytes(), &env) != nil || env.Error.Code != "auth.account_muted_until" {
+		t.Fatalf("muted RequireActiveSession = %d %+v", w2.Code, env)
+	}
+
+	// 2. Banned user: RequireSession fails 403 auth.account_banned_until; Optional degrades to guest (nil principal).
+	reqBanned := httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
+	reqBanned.Header.Set("Authorization", "Bearer banned")
+	w3 := httptest.NewRecorder()
+	auth.RequireSession(func(w http.ResponseWriter, _ *http.Request, _ access.Principal) { w.WriteHeader(http.StatusOK) }).ServeHTTP(w3, reqBanned)
+	if w3.Code != http.StatusForbidden || json.Unmarshal(w3.Body.Bytes(), &env) != nil || env.Error.Code != "auth.account_banned_until" {
+		t.Fatalf("banned RequireSession = %d %+v", w3.Code, env)
+	}
+
+	var optPrincipal *access.Principal
+	w4 := httptest.NewRecorder()
+	auth.Optional(func(w http.ResponseWriter, _ *http.Request, p *access.Principal) {
+		optPrincipal = p
+		w.WriteHeader(http.StatusOK)
+	}).ServeHTTP(w4, reqBanned)
+	if w4.Code != http.StatusOK || optPrincipal != nil {
+		t.Fatalf("banned Optional should degrade to guest nil principal, got code=%d p=%+v", w4.Code, optPrincipal)
+	}
+
+	// 3. RequireBearerOnly MUST call directResolver + directPerm (never cachedResolver).
+	beforeCached := cachedCalls
+	reqAdmin := httptest.NewRequest(http.MethodGet, "/api/v1/admin/secrets/db", nil)
+	reqAdmin.Header.Set("Authorization", "Bearer admin")
+	w5 := httptest.NewRecorder()
+	auth.RequireBearerOnly("admin.secrets.read", func(w http.ResponseWriter, _ *http.Request, _ access.Principal) {
+		w.WriteHeader(http.StatusOK)
+	}).ServeHTTP(w5, reqAdmin)
+	if w5.Code != http.StatusOK || cachedCalls != beforeCached || directCalls != 1 || directPermCalls != 1 {
+		t.Fatalf("RequireBearerOnly direct bypass failed: code=%d cachedDelta=%d direct=%d directPerm=%d", w5.Code, cachedCalls-beforeCached, directCalls, directPermCalls)
+	}
+}

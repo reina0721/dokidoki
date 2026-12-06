@@ -16,6 +16,11 @@ type Counter interface {
 	Add(context.Context, int64, ...Attr)
 }
 
+// ReadCacheRegistrar binds one bounded read-model cache name for cache telemetry.
+type ReadCacheRegistrar interface {
+	RegisterReadCache(name string) error
+}
+
 // ErrRoutineProbe lets the trace adapter omit successful periodic health checks.
 var ErrRoutineProbe = errors.New("routine probe completed")
 

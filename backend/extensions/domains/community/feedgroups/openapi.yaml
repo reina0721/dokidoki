@@ -74,6 +74,22 @@ paths:
       responses:
         "201":
           description: Direct upload grant
+  /api/v1/admin/feed-groups/pending:
+    get:
+      tags: [feedgroups]
+      summary: List feed groups pending review (admin)
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Paginated pending feed groups
+        "403":
+          $ref: "#/components/responses/Error"
   /api/v1/admin/feed-groups/{groupId}/approve:
     post:
       tags: [feedgroups]

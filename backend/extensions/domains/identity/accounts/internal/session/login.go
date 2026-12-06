@@ -26,9 +26,9 @@ func (s *Accounts) Login(ctx context.Context, in signin.Input) signin.Result {
 	if !admission.AllowOrigin(ctx, s.Admission, admission.Login) {
 		return signin.Result{Decision: signin.OriginDenied}
 	}
-	release, allowed := admission.Begin(ctx, s.Admission, admission.Login, admission.Subject{})
+	release, allowed, retryAfter := admission.BeginWithRetry(ctx, s.Admission, admission.Login, admission.Subject{})
 	if !allowed {
-		return signin.Result{Decision: signin.CapacityDenied}
+		return signin.Result{Decision: signin.CapacityDenied, RetryAfterSeconds: retryAfter}
 	}
 	defer release()
 	record, err := s.Store.ByEmail(ctx, in.Email)
@@ -48,6 +48,10 @@ func (s *Accounts) Login(ctx context.Context, in signin.Input) signin.Result {
 		}
 		reply.Decision, reply.Cause = signin.PasswordCheckFailed, err
 		return reply
+	}
+	now := clock.Now(s.Clock).UnixMilli()
+	if record.IsBanned(now) {
+		return signin.Result{Decision: signin.AccountBanned, BannedUntil: record.BannedUntil, Email: in.Email}
 	}
 	factor := "none"
 	switch record.Factor {
@@ -75,7 +79,6 @@ func (s *Accounts) Login(ctx context.Context, in signin.Input) signin.Result {
 	if err != nil {
 		return signin.Result{Decision: signin.SessionCreateFailed, Cause: err}
 	}
-	now := clock.Now(s.Clock).UnixMilli()
 	expiresAt := now + DefaultSessionTTL.Milliseconds()
 	sessionID, err := s.Store.CreateSession(ctx, record.UUID, *record.UID, rawToken, in.UserAgent, now, expiresAt)
 	if err != nil {

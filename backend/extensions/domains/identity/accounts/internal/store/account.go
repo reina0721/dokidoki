@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/identifier"
@@ -16,32 +19,58 @@ import (
 )
 
 type document struct {
-	UUID            string   `bson:"UUID" json:"-"`
-	UID             *int64   `bson:"uid" json:"-"`
-	Email           string   `bson:"email" json:"-"`
-	EmailLower      string   `bson:"emailLowerCase" json:"-"`
-	Password        string   `bson:"passwordHashHash" json:"-"`
-	PasswordHint    *string  `bson:"passwordHint,omitempty" json:"-"`
-	Token           string   `bson:"token" json:"-"`
-	Hint            string   `bson:"userDataBootstrapHint" json:"-"`
-	Roles           []string `bson:"roles" json:"-"`
-	Factor          string   `bson:"authenticatorType" json:"-"`
-	Created         int64    `bson:"userCreateDateTime" json:"-"`
-	PasswordUpdated int64    `bson:"passwordUpdateDateTime" json:"-"`
-	Edited          int64    `bson:"editDateTime" json:"-"`
-	Version         int      `bson:"__v" json:"-"`
+	UUID              string   `bson:"UUID" json:"-"`
+	UID               *int64   `bson:"uid" json:"-"`
+	Email             string   `bson:"email" json:"-"`
+	EmailLower        string   `bson:"emailLowerCase" json:"-"`
+	Password          string   `bson:"passwordHashHash" json:"-"`
+	PasswordHint      *string  `bson:"passwordHint,omitempty" json:"-"`
+	Token             string   `bson:"token" json:"-"`
+	Hint              string   `bson:"userDataBootstrapHint" json:"-"`
+	Roles             []string `bson:"roles" json:"-"`
+	Factor            string   `bson:"authenticatorType" json:"-"`
+	Created           int64    `bson:"userCreateDateTime" json:"-"`
+	PasswordUpdated   int64    `bson:"passwordUpdateDateTime" json:"-"`
+	Edited            int64    `bson:"editDateTime" json:"-"`
+	Version           int      `bson:"__v" json:"-"`
+	RestrictionState  string   `bson:"restrictionState,omitempty" json:"-"`
+	MutedUntil        *int64   `bson:"mutedUntil,omitempty" json:"-"`
+	BannedUntil       *int64   `bson:"bannedUntil,omitempty" json:"-"`
+	RestrictionReason string   `bson:"restrictionReason,omitempty" json:"-"`
+	RestrictedAt      *int64   `bson:"restrictedAt,omitempty" json:"-"`
+	RestrictedBy      string   `bson:"restrictedBy,omitempty" json:"-"`
 }
 
 type Database = dbconn.Connection
 
 type Store struct {
-	db         Database
-	tx         transaction.Transactor
-	jumpPolicy identifier.IDJumpPolicy
+	db           Database
+	tx           transaction.Transactor
+	jumpPolicy   identifier.IDJumpPolicy
+	sessionCache hotcache.Namespace
+	clock        clock.Source
 }
 
 func New(db Database, tx transaction.Transactor) *Store {
 	return &Store{db: db, tx: tx, jumpPolicy: identifier.NewJumpTable()}
+}
+
+func NewWithCache(db Database, tx transaction.Transactor, cache hotcache.Factory, clk clock.Source) (*Store, error) {
+	s := New(db, tx)
+	s.clock = clk
+	if cache != nil {
+		ns, err := cache.Namespace(hotcache.Spec{
+			Name:       "accounts-session",
+			MaxEntries: 8192,
+			MaxBytes:   8 << 20,
+			DefaultTTL: 15 * time.Second,
+		})
+		if err != nil {
+			return nil, err
+		}
+		s.sessionCache = ns
+	}
+	return s, nil
 }
 
 func (s *Store) WithJumpPolicy(policy identifier.IDJumpPolicy) *Store {
@@ -50,6 +79,11 @@ func (s *Store) WithJumpPolicy(policy identifier.IDJumpPolicy) *Store {
 	}
 	return s
 }
+
+func (s *Store) nowMillis() int64 {
+	return clock.Now(s.clock).UnixMilli()
+}
+
 func (s *Store) accounts() *mongo.Collection {
 	return dbconn.Database(s.db).Collection("user-auths", options.Collection().SetReadPreference(readpref.Primary()))
 }
@@ -118,6 +152,7 @@ func (s *Store) AssignSpecificUID(ctx context.Context, accountID string, desired
 	}
 	return nil
 }
+
 func (s *Store) InsertAccount(ctx context.Context, a api.Credentials) error {
 	if err := s.requireTransaction(ctx); err != nil {
 		return err

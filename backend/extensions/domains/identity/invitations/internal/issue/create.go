@@ -7,6 +7,7 @@ import (
 
 	"github.com/matoous/go-nanoid/v2"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/api"
@@ -19,6 +20,7 @@ type Accounts struct {
 	Random    entropy.Generator
 	Store     api.Repository
 	Admission admission.Policy
+	Audit     audit.Recorder
 }
 
 type State uint8
@@ -26,6 +28,7 @@ type State uint8
 const (
 	InvalidIssuer State = iota
 	OriginDenied
+	RateLimited
 	NewAccountCooling
 	Cooling
 	RandomUnavailable
@@ -35,15 +38,21 @@ const (
 )
 
 type Result struct {
-	State      State
-	Cause      error
-	Invitation api.Invitation
+	State             State
+	Cause             error
+	RetryAfterSeconds int
+	Invitation        api.Invitation
 }
 
 func (s *Accounts) CreateInvitation(ctx context.Context, uid int64) Result {
 	if uid <= 0 || uid > 1<<53-1 {
 		return Result{State: InvalidIssuer}
 	}
+	release, ok, retryAfter := admission.BeginWithRetry(ctx, s.Admission, admission.Guarded, admission.VerifiedUID(uid))
+	if !ok {
+		return Result{State: RateLimited, RetryAfterSeconds: retryAfter}
+	}
+	defer release()
 	var allowed func() bool
 	if s.Admission != nil {
 		allowed = sync.OnceValue(func() bool { return admission.AllowOrigin(ctx, s.Admission, admission.Guarded) })
@@ -76,6 +85,31 @@ func (s *Accounts) CreateInvitation(ctx context.Context, uid int64) Result {
 		}
 	}
 	return Result{State: CollisionsExhausted}
+}
+
+func (s *Accounts) DisableInvitation(ctx context.Context, actorAccountID, code string) error {
+	event := audit.Event{
+		Action:  audit.Define("invitations.admin.disable"),
+		Actor:   audit.UUID(actorAccountID),
+		Object:  audit.Ref("invitation", code),
+		Outcome: audit.Unconfirmed,
+	}
+	defer func() { audit.Emit(ctx, s.Audit, event) }()
+	if !api.ValidCode(code) {
+		event.Outcome = audit.Denied
+		return api.ErrNotFound
+	}
+	err := s.Store.DisableInvitation(ctx, code, clock.Now(s.Clock).UnixMilli())
+	if err != nil {
+		if errors.Is(err, api.ErrNotFound) {
+			event.Outcome = audit.Denied
+		} else {
+			event.Outcome = audit.WriteFailure(err)
+		}
+		return err
+	}
+	event.Outcome = audit.Succeeded
+	return nil
 }
 
 func invitationCode(random entropy.Generator) (string, error) {

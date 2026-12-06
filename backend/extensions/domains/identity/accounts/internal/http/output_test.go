@@ -43,6 +43,10 @@ func (g fakeGuard) RequireSession(next func(stdhttp.ResponseWriter, *stdhttp.Req
 	}
 }
 
+func (g fakeGuard) RequirePermission(_ string, next func(stdhttp.ResponseWriter, *stdhttp.Request, access.Principal)) stdhttp.HandlerFunc {
+	return g.RequireSession(next)
+}
+
 type fakeCookies struct {
 	setToken string
 	cleared  bool
@@ -71,6 +75,9 @@ func (stubResponder) NoContent(w stdhttp.ResponseWriter, _ *stdhttp.Request) {
 func (stubResponder) Error(w stdhttp.ResponseWriter, _ *stdhttp.Request, spec transport.ErrorSpec) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Content-Language", spec.Locale)
+	if spec.RetryAfter > 0 {
+		w.Header().Set("Retry-After", "5")
+	}
 	w.WriteHeader(spec.Status)
 	_ = json.NewEncoder(w).Encode(transport.ErrorEnvelope{Error: transport.ErrorBody{Code: spec.Code, Message: spec.Message, Params: spec.Params}})
 }
@@ -111,6 +118,19 @@ func (f fakeActions) ChangePassword(context.Context, string, string, security.Pa
 func (f fakeActions) RecoverPassword(context.Context, security.PasswordRecovery) security.Change {
 	return f.changeResult
 }
+func (f fakeActions) ListSessions(context.Context, string) ([]api.SessionInfo, error) {
+	return []api.SessionInfo{{SessionID: "sess-1", UserAgent: "test", CreatedAt: 1000, LastSeenAt: 2000, ExpiresAt: 999999}}, nil
+}
+func (f fakeActions) RevokeOwnedSession(context.Context, access.Principal, string) (bool, error) {
+	return true, nil
+}
+func (f fakeActions) LogoutAll(context.Context, access.Principal, bool) error { return nil }
+func (f fakeActions) SetRestriction(_ context.Context, _ access.Principal, uid int64, state string, until *int64, reason string) (api.RestrictedAccount, error) {
+	return api.RestrictedAccount{AccountID: "acct-1", UID: uid, RestrictionState: state, MutedUntil: until, RestrictionReason: reason}, nil
+}
+func (f fakeActions) ClearRestriction(_ context.Context, _ access.Principal, uid int64) (api.RestrictedAccount, error) {
+	return api.RestrictedAccount{AccountID: "acct-1", UID: uid, RestrictionState: "active"}, nil
+}
 
 func TestAccountsModernHTTPEnvelopesAndI18n(t *testing.T) {
 	uid := int64(42)
@@ -136,8 +156,8 @@ func TestAccountsModernHTTPEnvelopesAndI18n(t *testing.T) {
 	if err := Register(routes, Actions{RegistrationAction: acts, Sessions: acts, Changes: acts}, fakeGuard{principal: &p}, cookies, stubResponder{}); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes) != 8 {
-		t.Fatalf("expected 8 modern accounts routes, got %d", len(routes))
+	if len(routes) != 13 {
+		t.Fatalf("expected 13 modern accounts routes, got %d", len(routes))
 	}
 
 	// 1. Register -> 201 Created, single cookie set, minimal data envelope (no raw token leak)

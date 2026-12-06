@@ -22,6 +22,12 @@ type fakeGuard struct{ p access.Principal }
 func (g fakeGuard) RequireSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.p) }
 }
+func (g fakeGuard) RequireActiveSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.p) }
+}
+func (g fakeGuard) RequirePermission(_ string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.p) }
+}
 
 type stubResponder struct{}
 
@@ -63,6 +69,10 @@ type fakeTagRepo struct{}
 func (fakeTagRepo) Create(_ context.Context, in api.CreateInput) (api.Tag, error) {
 	return api.Tag{TagID: 1, DefaultLocale: in.DefaultLocale, Names: in.Names, DisplayName: in.Names[0].PrimaryName, DisplayLocale: in.Names[0].Locale}, nil
 }
+func (fakeTagRepo) Update(_ context.Context, in api.UpdateInput) (api.Tag, error) {
+	return api.Tag{TagID: in.TagID, DefaultLocale: "en", Names: in.Names, DisplayName: "Anime", DisplayLocale: "en"}, nil
+}
+func (fakeTagRepo) Delete(context.Context, int64) error { return nil }
 func (fakeTagRepo) Search(_ context.Context, q api.SearchQuery) ([]api.Tag, int64, error) {
 	name, loc := "Anime", "en"
 	if len(q.AcceptedLocales) > 0 && q.AcceptedLocales[0] == "zh-Hans" {

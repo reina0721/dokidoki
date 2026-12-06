@@ -65,3 +65,19 @@ paths:
       responses:
         "200":
           description: Assignee summary
+    delete:
+      operationId: adminDisableInvitation
+      summary: Disable an invitation code so it can no longer be claimed
+      tags: [identity, invitations, admin]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Invitation code disabled

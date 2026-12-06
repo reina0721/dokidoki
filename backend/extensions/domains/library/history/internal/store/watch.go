@@ -110,12 +110,20 @@ func unknownWatch(err error) bool {
 }
 
 func (w Writer) RecordHistory(ctx context.Context, accountID string, uid, videoID int64, now time.Time) error {
-	_, err := w.Upsert(ctx, api.UpsertInput{
+	return w.RecordHistoryWithTitle(ctx, accountID, uid, videoID, "", now)
+}
+
+func (w Writer) RecordHistoryWithTitle(ctx context.Context, accountID string, uid, videoID int64, title string, now time.Time) error {
+	in := api.UpsertInput{
 		AccountID:  accountID,
 		UID:        uid,
 		TargetType: api.TargetVideo,
 		TargetID:   strconv.FormatInt(videoID, 10),
 		Now:        now.UnixMilli(),
-	})
+	}
+	if title != "" {
+		in.Title = &title
+	}
+	_, err := w.Upsert(ctx, in)
 	return err
 }

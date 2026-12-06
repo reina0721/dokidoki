@@ -41,13 +41,17 @@ func (r *RBAC) SetUserRoles(ctx context.Context, uid int64, roles []string, now 
 	if !found {
 		return api.ErrAbsent
 	}
-	return r.Tx.Within(ctx, func(tx context.Context) error {
+	err = r.Tx.Within(ctx, func(tx context.Context) error {
 		if err := lockRBACReferences(tx, dbconn.Database(r.DB).Collection(rbacRoles), "roleName", roles); err != nil {
 			return err
 		}
 		err := r.Grants.SetRoles(tx, summary.AccountID, roles, now)
 		return accountError(err)
 	})
+	if err == nil && r.Cache != nil {
+		r.Cache.InvalidateAccount(summary.AccountID)
+	}
+	return err
 }
 
 func (r *RBAC) GetUserRoles(ctx context.Context, uid int64) (api.UserRolesRecord, error) {

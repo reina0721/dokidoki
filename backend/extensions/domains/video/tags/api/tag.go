@@ -36,10 +36,18 @@ type TagCard = struct {
 
 type Cards interface {
 	BatchByIDs(ctx context.Context, tagIDs []int64) (map[int64]TagCard, error)
+	BatchTermsByIDs(ctx context.Context, tagIDs []int64) (map[int64][]string, error)
 }
 
 type CreateInput struct {
 	DefaultLocale string
+	Names         []LocalizedName
+	Now           int64
+}
+
+type UpdateInput struct {
+	TagID         int64
+	DefaultLocale *string
 	Names         []LocalizedName
 	Now           int64
 }
@@ -54,6 +62,8 @@ type SearchQuery struct {
 
 type Repository interface {
 	Create(ctx context.Context, in CreateInput) (Tag, error)
+	Update(ctx context.Context, in UpdateInput) (Tag, error)
+	Delete(ctx context.Context, tagID int64) error
 	Search(ctx context.Context, q SearchQuery) ([]Tag, int64, error)
 	GetByID(ctx context.Context, tagID int64, acceptedLocales []string) (Tag, error)
 }

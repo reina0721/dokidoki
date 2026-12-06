@@ -22,6 +22,10 @@ func (noopGuard) RequireSession(next func(http.ResponseWriter, *http.Request, ac
 	return func(w http.ResponseWriter, r *http.Request) { next(w, r, access.Principal{}) }
 }
 
+func (noopGuard) RequireActiveSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next(w, r, access.Principal{}) }
+}
+
 type noopSigner struct{}
 
 func (noopSigner) AvatarUpload(context.Context, int64) (string, string, error) { return "", "", nil }

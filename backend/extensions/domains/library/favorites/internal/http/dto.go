@@ -39,6 +39,32 @@ func formatMillis(ms int64) string {
 	return time.UnixMilli(ms).UTC().Format(time.RFC3339)
 }
 
+type FavoriteVideoData struct {
+	FavoriteID      int64   `json:"favoriteId"`
+	VideoUUID       string  `json:"videoUuid"`
+	VideoID         int64   `json:"videoId"`
+	Title           string  `json:"title,omitempty"`
+	Cover           string  `json:"cover,omitempty"`
+	Duration        float64 `json:"duration,omitempty"`
+	AuthorAccountID string  `json:"authorAccountId,omitempty"`
+	AuthorUID       int64   `json:"authorUid,omitempty"`
+	AddedAt         string  `json:"addedAt,omitempty"`
+}
+
+func toFavoriteVideoData(v api.FavoriteVideo) FavoriteVideoData {
+	return FavoriteVideoData{
+		FavoriteID:      v.FavoriteID,
+		VideoUUID:       v.VideoUUID,
+		VideoID:         v.VideoID,
+		Title:           v.Title,
+		Cover:           v.Cover,
+		Duration:        v.Duration,
+		AuthorAccountID: v.AuthorAccountID,
+		AuthorUID:       v.AuthorUID,
+		AddedAt:         formatMillis(v.AddedAt),
+	}
+}
+
 func toFolderData(f api.Folder) FolderData {
 	return FolderData{
 		FavoriteID:  f.FavoriteID,

@@ -19,7 +19,34 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+    delete:
+      tags: [history]
+      summary: Delete a single browsing history entry
+      parameters:
+        - name: targetType
+          in: path
+          required: true
+          schema: { type: string, enum: [video, photo] }
+        - name: targetId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Browsing history entry deleted
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/v1/me/history:
+    delete:
+      tags: [history]
+      summary: Clear all browsing history for current user
+      responses:
+        "204":
+          description: Browsing history cleared
+        "401":
+          $ref: "#/components/responses/Error"
     get:
       tags: [history]
       summary: List current user's browsing history

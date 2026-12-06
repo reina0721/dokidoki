@@ -4,8 +4,10 @@
   "feedgroups.invalid_pagination": "Invalid pagination parameters.",
   "feedgroups.not_found": "Feed group not found.",
   "feedgroups.invalid_members": "One or more member user IDs could not be found.",
+  "feedgroups.member_blocked": "Cannot add a user to a feed group when a block relationship exists.",
   "feedgroups.capacity_exceeded": "Feed group has reached its maximum member capacity.",
   "feedgroups.cover_upload_unavailable": "Feed group cover upload is temporarily unavailable.",
+  "feedgroups.origin_denied": "Request origin is not permitted for cover upload.",
   "feedgroups.rate_limited": "Too many feed group requests. Please try again later.",
   "feedgroups.service_unavailable": "Feed group service is temporarily unavailable."
 }

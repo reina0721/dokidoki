@@ -31,7 +31,7 @@ func (r *RBAC) CreatePermission(ctx context.Context, rec api.PermissionRecord) (
 }
 
 func (r *RBAC) DeletePermission(ctx context.Context, permissionID string) error {
-	return r.Tx.Within(ctx, func(tx context.Context) error {
+	err := r.Tx.Within(ctx, func(tx context.Context) error {
 		var doc permissionDoc
 		err := dbconn.Database(r.DB).Collection(rbacPaths).FindOneAndDelete(tx, bson.M{"apiPathUuid": permissionID}).Decode(&doc)
 		if errors.Is(err, mongo.ErrNoDocuments) {
@@ -49,4 +49,8 @@ func (r *RBAC) DeletePermission(ctx context.Context, permissionID string) error 
 		}
 		return api.ErrRBACAssigned // Roll back the deletion.
 	})
+	if err == nil && r.Cache != nil {
+		r.Cache.InvalidateAll()
+	}
+	return err
 }

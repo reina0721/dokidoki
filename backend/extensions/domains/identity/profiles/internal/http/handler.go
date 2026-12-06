@@ -11,6 +11,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/expression"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
@@ -37,6 +38,7 @@ type AccountDirectory interface {
 type Guard interface {
 	Optional(func(http.ResponseWriter, *http.Request, *access.Principal)) http.HandlerFunc
 	RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+	RequireActiveSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 	RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 }
 
@@ -47,13 +49,14 @@ type Handlers struct {
 	Guard     Guard
 	Responder transport.Responder
 	Audit     audit.Recorder
+	Admission admission.Policy
 	Clock     clock.Source
 }
 
 func (h Handlers) Register(routes transport.Routes) error {
 	for _, rt := range []transport.Route{
 		{Method: http.MethodGet, Path: "/api/v1/me", Handle: h.Guard.RequireSession(h.getMe)},
-		{Method: http.MethodPatch, Path: "/api/v1/me/profile", Handle: h.Guard.RequireSession(h.patchMyProfile)},
+		{Method: http.MethodPatch, Path: "/api/v1/me/profile", Handle: h.Guard.RequireActiveSession(h.patchMyProfile)},
 		{Method: http.MethodGet, Path: "/api/v1/me/settings", Handle: h.Guard.RequireSession(h.getMySettings)},
 		{Method: http.MethodPatch, Path: "/api/v1/me/settings", Handle: h.Guard.RequireSession(h.patchMySettings)},
 		{Method: http.MethodGet, Path: "/api/v1/users/{uid}", Handle: h.Guard.Optional(h.getPublicProfile)},
@@ -79,6 +82,11 @@ func (h Handlers) writeErr(w http.ResponseWriter, r *http.Request, status int, c
 	transport.WriteError(h.Responder, w, r, locales.Catalog(), status, code, nil, details...)
 }
 
+func (h Handlers) writeRateLimited(w http.ResponseWriter, r *http.Request, retryAfter int) {
+	w.Header().Set("Cache-Control", "no-store")
+	transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "profiles.rate_limited", nil)
+}
+
 func (h Handlers) getMe(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
 	prof, settings, err := h.Store.GetMe(r.Context(), p.AccountID)
@@ -95,6 +103,12 @@ func (h Handlers) getMe(w http.ResponseWriter, r *http.Request, p access.Princip
 
 func (h Handlers) patchMyProfile(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		h.writeRateLimited(w, r, retryAfter)
+		return
+	}
+	defer release()
 	var in UpdateProfileRequest
 	if !h.Responder.Decode(w, r, &in) {
 		return
@@ -128,6 +142,12 @@ func (h Handlers) getMySettings(w http.ResponseWriter, r *http.Request, p access
 
 func (h Handlers) patchMySettings(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		h.writeRateLimited(w, r, retryAfter)
+		return
+	}
+	defer release()
 	var in UpdateSettingsRequest
 	if !h.Responder.Decode(w, r, &in) {
 		return
@@ -169,6 +189,16 @@ func (h Handlers) getPublicProfile(w http.ResponseWriter, r *http.Request, viewe
 }
 
 func (h Handlers) checkUsername(w http.ResponseWriter, r *http.Request, viewer *access.Principal) {
+	var sub admission.Subject
+	if viewer != nil {
+		sub = admission.VerifiedUUID(viewer.AccountID)
+	}
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Lookup, sub)
+	if !allowed {
+		h.writeRateLimited(w, r, retryAfter)
+		return
+	}
+	defer release()
 	raw := r.URL.Query().Get("username")
 	name := profile.NormalizeUsername(raw)
 	if !profile.ValidUsername(name) {

@@ -72,6 +72,8 @@ func (f *fakeHistory) Upsert(_ context.Context, in api.UpsertInput) (api.Entry, 
 	f.entries = []api.Entry{e}
 	return e, nil
 }
+func (f *fakeHistory) DeleteEntry(context.Context, string, string, string) error { return nil }
+func (f *fakeHistory) ClearAll(context.Context, string) error                    { return nil }
 func (f *fakeHistory) List(_ context.Context, _ api.ListQuery) ([]api.Entry, int64, error) {
 	return f.entries, int64(len(f.entries)), nil
 }
@@ -88,8 +90,8 @@ func TestHistoryModernUpsertAnchorPreservationAndI18n(t *testing.T) {
 	if err := h.Register(routes); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes) != 2 {
-		t.Fatalf("expected 2 history routes, got %d", len(routes))
+	if len(routes) != 4 {
+		t.Fatalf("expected 4 history routes, got %d", len(routes))
 	}
 
 	// 1. Omitted anchor leaves UpsertInput.Anchor == nil (never clobbers existing anchor!)

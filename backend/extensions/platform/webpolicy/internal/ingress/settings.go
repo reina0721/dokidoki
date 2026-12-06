@@ -17,13 +17,31 @@ import (
 )
 
 type Budget struct {
-	Mode          string  `json:"mode"`
-	RatePerSecond float64 `json:"ratePerSecond"`
-	Burst         int     `json:"burst"`
-	MaxInFlight   int     `json:"maxInFlight"`
-	MaxKeys       int     `json:"maxKeys"`
-	IdleTTL       string  `json:"idleTTL"`
-	idle          time.Duration
+	Mode                 string  `json:"mode"`
+	RatePerSecond        float64 `json:"ratePerSecond"`
+	Burst                int     `json:"burst"`
+	PeerRatePerSecond    float64 `json:"peerRatePerSecond"`
+	PeerBurst            int     `json:"peerBurst"`
+	AccountRatePerSecond float64 `json:"accountRatePerSecond"`
+	AccountBurst         int     `json:"accountBurst"`
+	MaxInFlight          int     `json:"maxInFlight"`
+	MaxKeys              int     `json:"maxKeys"`
+	IdleTTL              string  `json:"idleTTL"`
+	idle                 time.Duration
+}
+
+func (b Budget) effectivePeerQuota() (float64, int) {
+	if b.PeerRatePerSecond > 0 {
+		return b.PeerRatePerSecond, b.PeerBurst
+	}
+	return b.RatePerSecond, b.Burst
+}
+
+func (b Budget) effectiveAccountQuota() (float64, int) {
+	if b.AccountRatePerSecond > 0 {
+		return b.AccountRatePerSecond, b.AccountBurst
+	}
+	return b.RatePerSecond, b.Burst
 }
 
 type Settings struct {
@@ -33,24 +51,45 @@ type Settings struct {
 	enforce map[admission.Class]bool
 }
 
+func validRatePair(ratePerSec float64, burst int) bool {
+	if math.IsNaN(ratePerSec) || math.IsInf(ratePerSec, 0) || ratePerSec < 0 || burst < 0 {
+		return false
+	}
+	return (ratePerSec > 0) == (burst > 0)
+}
+
 func Load(ctx context.Context, section config.Section) (Settings, error) {
 	s := Settings{budgets: make(map[admission.Class]Budget), origins: make(map[string]bool), enforce: make(map[admission.Class]bool)}
 	if err := ctx.Err(); err != nil {
 		return s, err
 	}
+	defaultMode := "observe"
+	if rawMode, _ := section.Lookup("ADMISSION_DEFAULT_MODE"); strings.TrimSpace(rawMode) != "" {
+		m := strings.ToLower(strings.TrimSpace(rawMode))
+		if m != "observe" && m != "enforce" {
+			return s, &config.FieldError{Field: "ADMISSION_DEFAULT_MODE"}
+		}
+		defaultMode = m
+	}
 	for _, input := range [...]struct {
 		class admission.Class
 		key   string
 	}{
-		{admission.Login, "ADMISSION_LOGIN_POLICY"}, {admission.Register, "ADMISSION_REGISTER_POLICY"},
-		{admission.Mail, "ADMISSION_MAIL_POLICY"}, {admission.Signing, "ADMISSION_SIGNING_POLICY"},
+		{admission.Login, "ADMISSION_LOGIN_POLICY"},
+		{admission.Register, "ADMISSION_REGISTER_POLICY"},
+		{admission.Mail, "ADMISSION_MAIL_POLICY"},
+		{admission.Signing, "ADMISSION_SIGNING_POLICY"},
+		{admission.Credentials, "ADMISSION_CREDENTIALS_POLICY"},
+		{admission.Guarded, "ADMISSION_GUARDED_POLICY"},
+		{admission.Interaction, "ADMISSION_INTERACTION_POLICY"},
+		{admission.Lookup, "ADMISSION_LOOKUP_POLICY"},
 	} {
 		key := input.key
 		raw, _ := section.Lookup(key)
 		if raw == "" {
 			continue
 		}
-		p := Budget{Mode: "observe", MaxKeys: 1024, IdleTTL: "10m"}
+		p := Budget{Mode: defaultMode, MaxKeys: 1024, IdleTTL: "10m"}
 		dec := json.NewDecoder(strings.NewReader(raw))
 		dec.DisallowUnknownFields()
 		if !strings.HasPrefix(strings.TrimSpace(raw), "{") || dec.Decode(&p) != nil || !errors.Is(dec.Decode(new(any)), io.EOF) {
@@ -58,7 +97,10 @@ func Load(ctx context.Context, section config.Section) (Settings, error) {
 		}
 		ttl, err := time.ParseDuration(p.IdleTTL)
 		if err != nil || ttl <= 0 || p.MaxKeys <= 0 || p.MaxKeys > 65536 || (p.Mode != "observe" && p.Mode != "enforce") ||
-			math.IsNaN(p.RatePerSecond) || math.IsInf(p.RatePerSecond, 0) || p.RatePerSecond < 0 || p.Burst < 0 || (p.RatePerSecond > 0) != (p.Burst > 0) || p.MaxInFlight < 0 {
+			!validRatePair(p.RatePerSecond, p.Burst) ||
+			!validRatePair(p.PeerRatePerSecond, p.PeerBurst) ||
+			!validRatePair(p.AccountRatePerSecond, p.AccountBurst) ||
+			p.MaxInFlight < 0 {
 			return s, &config.FieldError{Field: key}
 		}
 		p.idle = ttl
@@ -109,7 +151,8 @@ func Load(ctx context.Context, section config.Section) (Settings, error) {
 
 func known(c admission.Class) bool {
 	switch c {
-	case admission.Login, admission.Register, admission.Mail, admission.Signing, admission.Credentials, admission.Guarded:
+	case admission.Login, admission.Register, admission.Mail, admission.Signing,
+		admission.Credentials, admission.Guarded, admission.Interaction, admission.Lookup:
 		return true
 	}
 	return false

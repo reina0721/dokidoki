@@ -19,6 +19,9 @@ type stubGuard struct{ principal access.Principal }
 func (g stubGuard) RequireSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.principal) }
 }
+func (g stubGuard) RequireActiveSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.principal) }
+}
 
 type stubSigner struct {
 	url, key string

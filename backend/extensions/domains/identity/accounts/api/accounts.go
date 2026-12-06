@@ -28,6 +28,15 @@ type InvitationIssuer interface {
 	LockIssuer(context.Context, int64, string) (uuid string, created int64, restore func() error, err error)
 }
 
+// SessionInfo describes one active multi-device session row.
+type SessionInfo struct {
+	SessionID  string
+	UserAgent  string
+	CreatedAt  int64
+	LastSeenAt int64
+	ExpiresAt  int64
+}
+
 // Credentials carries the values on which the credential compare-and-swap depends.
 // The account store owns the persisted representation.
 type Credentials struct {
@@ -40,6 +49,32 @@ type Credentials struct {
 	Factor                           string   `json:"-"`
 	Created, PasswordUpdated, Edited int64    `json:"-"`
 	Version                          int      `json:"-"`
+	RestrictionState                 string   `json:"-"`
+	MutedUntil                       *int64   `json:"-"`
+	BannedUntil                      *int64   `json:"-"`
+	RestrictionReason                string   `json:"-"`
+	RestrictedAt                     *int64   `json:"-"`
+	RestrictedBy                     string   `json:"-"`
+}
+
+func (c Credentials) IsBanned(nowMillis int64) bool {
+	if c.RestrictionState != "banned" && c.BannedUntil == nil {
+		return false
+	}
+	if c.BannedUntil == nil {
+		return c.RestrictionState == "banned"
+	}
+	return *c.BannedUntil <= 0 || *c.BannedUntil > nowMillis
+}
+
+func (c Credentials) IsMuted(nowMillis int64) bool {
+	if c.RestrictionState != "muted" && c.MutedUntil == nil {
+		return false
+	}
+	if c.MutedUntil == nil {
+		return c.RestrictionState == "muted"
+	}
+	return *c.MutedUntil <= 0 || *c.MutedUntil > nowMillis
 }
 
 type CredentialStore interface {
@@ -52,9 +87,14 @@ type CredentialStore interface {
 	InsertAccount(context.Context, Credentials) error
 	CreateSession(ctx context.Context, accountID string, uid int64, rawToken, userAgent string, now, expiresAt int64) (string, error)
 	ResolveSession(ctx context.Context, rawToken string) (access.Principal, bool, error)
+	ResolveSessionDirect(ctx context.Context, rawToken string) (access.Principal, bool, error)
+	ListActiveSessions(ctx context.Context, accountID string, now int64) ([]SessionInfo, error)
 	RevokeSession(ctx context.Context, sessionID string, now int64) error
+	RevokeOwnedSession(ctx context.Context, accountID, sessionID string, now int64) (bool, error)
 	RevokeAllSessions(ctx context.Context, accountID, exceptSessionID string, now int64) error
 	Logout(context.Context, string, string, string, string, int64) error
 	SetEmail(context.Context, Credentials, string, int64) error
 	SetPassword(context.Context, Credentials, string, string, string, int64) error
+	SetRestriction(ctx context.Context, uid int64, state string, until *int64, reason, actorID string, now int64) (RestrictedAccount, error)
+	ClearRestriction(ctx context.Context, uid int64, actorID string, now int64) (RestrictedAccount, error)
 }

@@ -9,10 +9,20 @@ import (
 type PathProofInputs struct {
 	Source interface {
 		AllowedPermission(context.Context, access.Principal, string) (bool, error)
+		AllowedPermissionDirect(context.Context, access.Principal, string) (bool, error)
 	}
-	PermissionChecks interface{ AddPermissionCheck(access.PermissionCheck) error }
+	PermissionChecks       interface{ AddPermissionCheck(access.PermissionCheck) error }
+	DirectPermissionChecks interface{ AddDirectPermissionCheck(access.DirectPermissionCheck) error }
 }
 
 func ContributePath(in PathProofInputs) error {
-	return in.PermissionChecks.AddPermissionCheck(in.Source.AllowedPermission)
+	if err := in.PermissionChecks.AddPermissionCheck(in.Source.AllowedPermission); err != nil {
+		return err
+	}
+	if in.DirectPermissionChecks != nil {
+		if err := in.DirectPermissionChecks.AddDirectPermissionCheck(in.Source.AllowedPermissionDirect); err != nil {
+			return err
+		}
+	}
+	return nil
 }

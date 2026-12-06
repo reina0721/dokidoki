@@ -16,7 +16,9 @@ import (
 )
 
 type Guard interface {
+	Optional(func(http.ResponseWriter, *http.Request, *access.Principal)) http.HandlerFunc
 	RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+	RequireActiveSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 }
 
 type ListGuard interface {
@@ -35,9 +37,13 @@ type Handlers struct {
 func (h Handlers) Register(routes transport.Routes) error {
 	for _, rt := range []transport.Route{
 		{Method: http.MethodGet, Path: "/api/v1/me/favorites", Handle: h.Guard.RequireSession(h.list)},
-		{Method: http.MethodPost, Path: "/api/v1/me/favorites", Handle: h.Guard.RequireSession(h.create)},
-		{Method: http.MethodPatch, Path: "/api/v1/me/favorites/{favoriteId}", Handle: h.Guard.RequireSession(h.update)},
+		{Method: http.MethodPost, Path: "/api/v1/me/favorites", Handle: h.Guard.RequireActiveSession(h.create)},
+		{Method: http.MethodPatch, Path: "/api/v1/me/favorites/{favoriteId}", Handle: h.Guard.RequireActiveSession(h.update)},
 		{Method: http.MethodDelete, Path: "/api/v1/me/favorites/{favoriteId}", Handle: h.Guard.RequireSession(h.delete)},
+		{Method: http.MethodPut, Path: "/api/v1/me/favorites/{favoriteId}/videos/{videoRef}", Handle: h.Guard.RequireActiveSession(h.addVideo)},
+		{Method: http.MethodDelete, Path: "/api/v1/me/favorites/{favoriteId}/videos/{videoRef}", Handle: h.Guard.RequireSession(h.removeVideo)},
+		{Method: http.MethodGet, Path: "/api/v1/me/favorites/{favoriteId}/videos", Handle: h.Guard.RequireSession(h.listVideos)},
+		{Method: http.MethodGet, Path: "/api/v1/users/{uid}/favorites", Handle: h.Guard.Optional(h.listUserFavorites)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "favorites"
@@ -92,6 +98,54 @@ func (h Handlers) list(w http.ResponseWriter, r *http.Request, p access.Principa
 	run()
 }
 
+func (h Handlers) listUserFavorites(w http.ResponseWriter, r *http.Request, viewer *access.Principal) {
+	run := func() {
+		uid, err := strconv.ParseInt(r.PathValue("uid"), 10, 64)
+		if err != nil || uid <= 0 {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "favorites.invalid_uid")
+			return
+		}
+		pg, errs := transport.ParseOffsetPage(r.URL.Query(), 20, 100, []string{"createdAt", "updatedAt", "favoriteId"}, "createdAt", "desc")
+		if len(errs) > 0 {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "favorites.invalid_pagination", errs...)
+			return
+		}
+		var viewerID string
+		if viewer != nil {
+			viewerID = viewer.AccountID
+		}
+		rows, total, err := h.Store.ListPublicByUID(r.Context(), api.PublicListQuery{
+			TargetUID:       uid,
+			ViewerAccountID: viewerID,
+			Page:            pg.Page,
+			PageSize:        pg.PageSize,
+			SortBy:          pg.SortBy,
+			SortOrder:       pg.SortOrder,
+		})
+		switch {
+		case err == nil:
+			out := make([]FolderData, 0, len(rows))
+			for _, row := range rows {
+				out = append(out, toFolderData(row))
+			}
+			h.Responder.OK(w, r, out, &transport.Meta{Page: &transport.PageMeta{
+				Page: pg.Page, PageSize: pg.PageSize, Total: total, HasMore: int64(pg.Page*pg.PageSize) < total,
+			}})
+		case errors.Is(err, api.ErrTargetNotFound):
+			h.writeErr(w, r, http.StatusNotFound, "favorites.target_not_found")
+		case errors.Is(err, api.ErrPrivacyRestricted):
+			h.writeErr(w, r, http.StatusForbidden, "favorites.privacy_restricted")
+		default:
+			h.writeErr(w, r, http.StatusServiceUnavailable, "favorites.service_unavailable")
+		}
+	}
+	if h.Lists != nil {
+		h.Lists.RunBounded(w, r, h.Responder, run)
+		return
+	}
+	run()
+}
+
 func (h Handlers) create(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
 	var in CreateFolderRequest
@@ -113,9 +167,10 @@ func (h Handlers) create(w http.ResponseWriter, r *http.Request, p access.Princi
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "favorites.invalid_visibility")
 		return
 	}
-	release, ok := admission.Begin(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
-	if !ok {
-		h.writeErr(w, r, http.StatusTooManyRequests, "favorites.rate_limited")
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		w.Header().Set("Cache-Control", "no-store")
+		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "favorites.rate_limited", nil)
 		return
 	}
 	defer release()
@@ -197,6 +252,13 @@ func (h Handlers) update(w http.ResponseWriter, r *http.Request, p access.Princi
 		}
 		patch.Visibility = &v
 	}
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		w.Header().Set("Cache-Control", "no-store")
+		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "favorites.rate_limited", nil)
+		return
+	}
+	defer release()
 	saved, err := h.Store.Update(r.Context(), patch)
 	switch {
 	case err == nil:
@@ -217,6 +279,13 @@ func (h Handlers) delete(w http.ResponseWriter, r *http.Request, p access.Princi
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "favorites.invalid_id")
 		return
 	}
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		w.Header().Set("Cache-Control", "no-store")
+		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "favorites.rate_limited", nil)
+		return
+	}
+	defer release()
 	err = h.Store.Delete(r.Context(), p.AccountID, favID)
 	switch {
 	case err == nil:
@@ -228,4 +297,110 @@ func (h Handlers) delete(w http.ResponseWriter, r *http.Request, p access.Princi
 	default:
 		h.writeErr(w, r, http.StatusServiceUnavailable, "favorites.service_unavailable")
 	}
+}
+
+func (h Handlers) addVideo(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	favID, err := strconv.ParseInt(r.PathValue("favoriteId"), 10, 64)
+	if err != nil || favID <= 0 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "favorites.invalid_id")
+		return
+	}
+	videoRef := strings.TrimSpace(r.PathValue("videoRef"))
+	if videoRef == "" {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "favorites.invalid_input")
+		return
+	}
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Interaction, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		w.Header().Set("Cache-Control", "no-store")
+		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "favorites.rate_limited", nil)
+		return
+	}
+	defer release()
+	item, err := h.Store.AddVideo(r.Context(), p.AccountID, favID, videoRef, clock.Now(h.Clock).UnixMilli())
+	switch {
+	case err == nil:
+		h.Responder.OK(w, r, toFavoriteVideoData(item))
+	case errors.Is(err, api.ErrNotFound):
+		h.writeErr(w, r, http.StatusNotFound, "favorites.not_found")
+	case errors.Is(err, api.ErrVideoNotFound):
+		h.writeErr(w, r, http.StatusNotFound, "favorites.video_not_found")
+	case errors.Is(err, api.ErrForbidden):
+		h.writeErr(w, r, http.StatusForbidden, "favorites.forbidden")
+	default:
+		h.writeErr(w, r, http.StatusServiceUnavailable, "favorites.service_unavailable")
+	}
+}
+
+func (h Handlers) removeVideo(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	favID, err := strconv.ParseInt(r.PathValue("favoriteId"), 10, 64)
+	if err != nil || favID <= 0 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "favorites.invalid_id")
+		return
+	}
+	videoRef := strings.TrimSpace(r.PathValue("videoRef"))
+	if videoRef == "" {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "favorites.invalid_input")
+		return
+	}
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Interaction, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		w.Header().Set("Cache-Control", "no-store")
+		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "favorites.rate_limited", nil)
+		return
+	}
+	defer release()
+	err = h.Store.RemoveVideo(r.Context(), p.AccountID, favID, videoRef, clock.Now(h.Clock).UnixMilli())
+	switch {
+	case err == nil:
+		h.Responder.NoContent(w, r)
+	case errors.Is(err, api.ErrNotFound):
+		h.writeErr(w, r, http.StatusNotFound, "favorites.not_found")
+	case errors.Is(err, api.ErrForbidden):
+		h.writeErr(w, r, http.StatusForbidden, "favorites.forbidden")
+	default:
+		h.writeErr(w, r, http.StatusServiceUnavailable, "favorites.service_unavailable")
+	}
+}
+
+func (h Handlers) listVideos(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	run := func() {
+		w.Header().Set("Cache-Control", "no-store")
+		favID, err := strconv.ParseInt(r.PathValue("favoriteId"), 10, 64)
+		if err != nil || favID <= 0 {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "favorites.invalid_id")
+			return
+		}
+		pg, errs := transport.ParseOffsetPage(r.URL.Query(), 20, 100, nil, "", "")
+		if len(errs) > 0 {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "favorites.invalid_pagination", errs...)
+			return
+		}
+		rows, total, err := h.Store.ListVideos(r.Context(), p.AccountID, favID, pg.Page, pg.PageSize)
+		switch {
+		case err == nil:
+			out := make([]FavoriteVideoData, 0, len(rows))
+			for _, row := range rows {
+				out = append(out, toFavoriteVideoData(row))
+			}
+			h.Responder.OK(w, r, out, &transport.Meta{Page: &transport.PageMeta{
+				Page: pg.Page, PageSize: pg.PageSize, Total: total, HasMore: int64(pg.Page*pg.PageSize) < total,
+			}})
+		case errors.Is(err, api.ErrNotFound):
+			h.writeErr(w, r, http.StatusNotFound, "favorites.not_found")
+		case errors.Is(err, api.ErrForbidden):
+			h.writeErr(w, r, http.StatusForbidden, "favorites.forbidden")
+		case errors.Is(err, api.ErrPrivacyRestricted):
+			h.writeErr(w, r, http.StatusForbidden, "favorites.privacy_restricted")
+		default:
+			h.writeErr(w, r, http.StatusServiceUnavailable, "favorites.service_unavailable")
+		}
+	}
+	if h.Lists != nil {
+		h.Lists.RunBounded(w, r, h.Responder, run)
+		return
+	}
+	run()
 }

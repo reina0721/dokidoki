@@ -24,9 +24,11 @@ func inspection(reader inspector) port.Inspection {
 			{ID: "accounts.uid", Collection: "user-auths", Keys: bson.D{{Key: "uid", Value: 0}}, Unique: true},
 			{ID: "accounts.email", Collection: "user-auths", Keys: bson.D{{Key: "email", Value: 0}}, Unique: true},
 			{ID: "accounts.email-lower", Collection: "user-auths", Keys: bson.D{{Key: "emailLowerCase", Value: 0}}, Unique: true},
+			{ID: "accounts.restriction-state", Collection: "user-auths", Keys: bson.D{{Key: "restrictionState", Value: 1}, {Key: "restrictedAt", Value: -1}, {Key: "uid", Value: 1}}},
 			{ID: "accounts.sessions.id", Collection: "user_sessions", Keys: bson.D{{Key: "sessionId", Value: 0}}, Unique: true},
 			{ID: "accounts.sessions.token-hash", Collection: "user_sessions", Keys: bson.D{{Key: "tokenHash", Value: 0}}, Unique: true},
 			{ID: "accounts.sessions.account-active", Collection: "user_sessions", Keys: bson.D{{Key: "accountId", Value: 1}, {Key: "revokedAt", Value: 1}}},
+			{ID: "accounts.sessions.expires-ttl", Collection: "user_sessions", Keys: bson.D{{Key: "expiresAtDate", Value: 1}}},
 		})
 	}}
 }

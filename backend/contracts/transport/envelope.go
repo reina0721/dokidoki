@@ -2,7 +2,9 @@ package transport
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"slices"
@@ -172,6 +174,9 @@ func (p OffsetPage) SortDirection() int {
 	return -1
 }
 
+// DefaultMaxOffsetWindow bounds page * pageSize to prevent unbounded deep-skip scans.
+const DefaultMaxOffsetWindow = 10000
+
 // ParseOffsetPage strictly validates page, pageSize, sortBy, and sortOrder query parameters.
 // Validation issues are returned as structured FieldErrors (using validation.* codes).
 func ParseOffsetPage(q url.Values, defaultSize, maxSize int, allowedSort []string, defaultSort, defaultOrder string) (OffsetPage, []FieldError) {
@@ -191,11 +196,15 @@ func ParseOffsetPage(q url.Values, defaultSize, maxSize int, allowedSort []strin
 		SortOrder: defaultOrder,
 	}
 	var errs []FieldError
+	pageInvalid := false
+	sizeInvalid := false
 	if raw := strings.TrimSpace(q.Get("page")); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil {
+			pageInvalid = true
 			errs = append(errs, FieldError{Field: "page", Code: "validation.invalid_integer", Message: "page must be an integer"})
 		} else if n < 1 {
+			pageInvalid = true
 			errs = append(errs, FieldError{Field: "page", Code: "validation.out_of_range", Params: map[string]any{"min": 1}, Message: "page must be at least 1"})
 		} else {
 			p.Page = n
@@ -204,11 +213,27 @@ func ParseOffsetPage(q url.Values, defaultSize, maxSize int, allowedSort []strin
 	if raw := strings.TrimSpace(q.Get("pageSize")); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil {
+			sizeInvalid = true
 			errs = append(errs, FieldError{Field: "pageSize", Code: "validation.invalid_integer", Message: "pageSize must be an integer"})
 		} else if n < 1 || n > maxSize {
+			sizeInvalid = true
 			errs = append(errs, FieldError{Field: "pageSize", Code: "validation.out_of_range", Params: map[string]any{"min": 1, "max": maxSize}, Message: "pageSize is out of range"})
 		} else {
 			p.PageSize = n
+		}
+	}
+	if !pageInvalid && !sizeInvalid && p.PageSize > 0 {
+		maxPage := DefaultMaxOffsetWindow / p.PageSize
+		if maxPage < 1 {
+			maxPage = 1
+		}
+		if p.Page > maxPage {
+			errs = append(errs, FieldError{
+				Field:   "page",
+				Code:    "validation.out_of_range",
+				Params:  map[string]any{"min": 1, "max": maxPage},
+				Message: "page exceeds maximum offset window",
+			})
 		}
 	}
 	if raw := strings.TrimSpace(q.Get("sortBy")); raw != "" {
@@ -227,6 +252,38 @@ func ParseOffsetPage(q url.Values, defaultSize, maxSize int, allowedSort []strin
 		}
 	}
 	return p, errs
+}
+
+// ErrInvalidCursor indicates a malformed opaque cursor token.
+var ErrInvalidCursor = errors.New("transport: invalid cursor")
+
+// EncodeCursor serializes a compact pagination cursor as unpadded base64url JSON.
+func EncodeCursor(v any) (string, error) {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(raw), nil
+}
+
+// DecodeCursor decodes an opaque base64url JSON cursor strictly into dst.
+func DecodeCursor(token string, dst any) error {
+	if token == "" || len(token) > 512 {
+		return ErrInvalidCursor
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(token)
+	if err != nil || len(raw) == 0 {
+		return ErrInvalidCursor
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		return ErrInvalidCursor
+	}
+	if dec.More() {
+		return ErrInvalidCursor
+	}
+	return nil
 }
 
 // CursorPage holds validated cursor pagination parameters.

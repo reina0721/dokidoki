@@ -133,6 +133,13 @@
           "fallback": "empty"
         },
         {
+          "to": "in.Admission",
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
           "to": "in.Clock",
           "name": "time.clock",
           "range": "1.0",
@@ -184,6 +191,13 @@
           "to": "in.Accounts"
         },
         {
+          "name": "accounts.restrictions",
+          "range": "1.0",
+          "to": "in.Restrictions",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
           "name": "blocking.relations",
           "range": "1.0",
           "to": "in.Blocking"
@@ -192,6 +206,13 @@
           "name": "relationships.following",
           "range": "1.0",
           "to": "in.Following"
+        },
+        {
+          "name": "profiles.card-invalidation",
+          "range": "1.0",
+          "to": "in.Cards",
+          "optional": true,
+          "fallback": "empty"
         },
         {
           "name": "time.clock",
@@ -233,6 +254,11 @@
           "name": "profiles.preferences",
           "version": "1.0.0",
           "from": "out.Preferences"
+        },
+        {
+          "name": "profiles.card-invalidation",
+          "version": "1.0.0",
+          "from": "out.CardInvalidator"
         }
       ],
       "requires": [
@@ -240,6 +266,13 @@
           "name": "database.connection",
           "range": "1.0",
           "to": "in.Database"
+        },
+        {
+          "name": "hotcache.factory",
+          "range": "1.0",
+          "to": "in.Cache",
+          "optional": true,
+          "fallback": "empty"
         }
       ]
     },

@@ -33,7 +33,11 @@
             "GET /api/v1/me/favorites",
             "POST /api/v1/me/favorites",
             "PATCH /api/v1/me/favorites/{favoriteId}",
-            "DELETE /api/v1/me/favorites/{favoriteId}"
+            "DELETE /api/v1/me/favorites/{favoriteId}",
+            "PUT /api/v1/me/favorites/{favoriteId}/videos/{videoRef}",
+            "DELETE /api/v1/me/favorites/{favoriteId}/videos/{videoRef}",
+            "GET /api/v1/me/favorites/{favoriteId}/videos",
+            "GET /api/v1/users/{uid}/favorites"
           ],
           "to": "in.Routes"
         }
@@ -111,6 +115,48 @@
           "name": "transaction.within",
           "range": "1.0",
           "to": "in.Transactions"
+        },
+        {
+          "name": "videos.resolver",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Videos"
+        },
+        {
+          "name": "videos.cards",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Cards"
+        },
+        {
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "profiles.relationship-privacy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Privacy"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Following"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Blocking"
         }
       ],
       "provides": [

@@ -20,6 +20,7 @@ import (
 
 type Guard interface {
 	RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+	RequireActiveSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 	RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 }
 
@@ -40,12 +41,13 @@ type Handlers struct {
 func (h Handlers) Register(routes transport.Routes) error {
 	for _, rt := range []transport.Route{
 		{Method: http.MethodGet, Path: "/api/v1/me/feed-groups", Handle: h.Guard.RequireSession(h.list)},
-		{Method: http.MethodPost, Path: "/api/v1/me/feed-groups", Handle: h.Guard.RequireSession(h.create)},
-		{Method: http.MethodPatch, Path: "/api/v1/me/feed-groups/{groupId}", Handle: h.Guard.RequireSession(h.update)},
+		{Method: http.MethodPost, Path: "/api/v1/me/feed-groups", Handle: h.Guard.RequireActiveSession(h.create)},
+		{Method: http.MethodPatch, Path: "/api/v1/me/feed-groups/{groupId}", Handle: h.Guard.RequireActiveSession(h.update)},
 		{Method: http.MethodDelete, Path: "/api/v1/me/feed-groups/{groupId}", Handle: h.Guard.RequireSession(h.deleteOwned)},
-		{Method: http.MethodPost, Path: "/api/v1/me/feed-groups/{groupId}/members", Handle: h.Guard.RequireSession(h.addMembers)},
+		{Method: http.MethodPost, Path: "/api/v1/me/feed-groups/{groupId}/members", Handle: h.Guard.RequireActiveSession(h.addMembers)},
 		{Method: http.MethodDelete, Path: "/api/v1/me/feed-groups/{groupId}/members/{uid}", Handle: h.Guard.RequireSession(h.removeMember)},
-		{Method: http.MethodPost, Path: "/api/v1/feed-groups/cover-upload-sessions", Handle: h.Guard.RequireSession(h.coverUpload)},
+		{Method: http.MethodPost, Path: "/api/v1/feed-groups/cover-upload-sessions", Handle: h.Guard.RequireActiveSession(h.coverUpload)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/feed-groups/pending", Permission: "admin.feed_groups.write", Handle: h.Guard.RequirePermission("admin.feed_groups.write", h.adminListPending)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/feed-groups/{groupId}/approve", Permission: "admin.feed_groups.write", Handle: h.Guard.RequirePermission("admin.feed_groups.write", h.adminApprove)},
 		{Method: http.MethodDelete, Path: "/api/v1/admin/feed-groups/{groupId}", Permission: "admin.feed_groups.write", Handle: h.Guard.RequirePermission("admin.feed_groups.write", h.adminDelete)},
 	} {
@@ -107,9 +109,10 @@ func (h Handlers) create(w http.ResponseWriter, r *http.Request, p access.Princi
 			return
 		}
 	}
-	release, allowed := admission.Begin(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
 	if !allowed {
-		h.writeErr(w, r, http.StatusTooManyRequests, "feedgroups.rate_limited")
+		w.Header().Set("Cache-Control", "no-store")
+		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "feedgroups.rate_limited", nil)
 		return
 	}
 	defer release()
@@ -125,6 +128,8 @@ func (h Handlers) create(w http.ResponseWriter, r *http.Request, p access.Princi
 		h.Responder.Created(w, r, toGroupData(saved))
 	case errors.Is(err, api.ErrMembers):
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "feedgroups.invalid_members")
+	case errors.Is(err, api.ErrBlocked):
+		h.writeErr(w, r, http.StatusForbidden, "feedgroups.member_blocked")
 	case errors.Is(err, api.ErrCapacity):
 		h.writeErr(w, r, http.StatusConflict, "feedgroups.capacity_exceeded")
 	default:
@@ -171,6 +176,13 @@ func (h Handlers) update(w http.ResponseWriter, r *http.Request, p access.Princi
 		}
 		patch.Cover = &c
 	}
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		w.Header().Set("Cache-Control", "no-store")
+		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "feedgroups.rate_limited", nil)
+		return
+	}
+	defer release()
 	saved, err := h.Store.Update(r.Context(), patch)
 	switch {
 	case err == nil:
@@ -189,6 +201,13 @@ func (h Handlers) deleteOwned(w http.ResponseWriter, r *http.Request, p access.P
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "feedgroups.invalid_input")
 		return
 	}
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		w.Header().Set("Cache-Control", "no-store")
+		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "feedgroups.rate_limited", nil)
+		return
+	}
+	defer release()
 	err := h.Store.DeleteOwned(r.Context(), p.AccountID, groupID)
 	switch {
 	case err == nil:
@@ -221,6 +240,13 @@ func (h Handlers) addMembers(w http.ResponseWriter, r *http.Request, p access.Pr
 			return
 		}
 	}
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		w.Header().Set("Cache-Control", "no-store")
+		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "feedgroups.rate_limited", nil)
+		return
+	}
+	defer release()
 	saved, err := h.Store.AddMembers(r.Context(), p.AccountID, groupID, in.UIDs, clock.Now(h.Clock).UnixMilli())
 	switch {
 	case err == nil:
@@ -229,6 +255,8 @@ func (h Handlers) addMembers(w http.ResponseWriter, r *http.Request, p access.Pr
 		h.writeErr(w, r, http.StatusNotFound, "feedgroups.not_found")
 	case errors.Is(err, api.ErrMembers):
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "feedgroups.invalid_members")
+	case errors.Is(err, api.ErrBlocked):
+		h.writeErr(w, r, http.StatusForbidden, "feedgroups.member_blocked")
 	case errors.Is(err, api.ErrCapacity):
 		h.writeErr(w, r, http.StatusConflict, "feedgroups.capacity_exceeded")
 	default:
@@ -248,6 +276,13 @@ func (h Handlers) removeMember(w http.ResponseWriter, r *http.Request, p access.
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "feedgroups.invalid_uid")
 		return
 	}
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		w.Header().Set("Cache-Control", "no-store")
+		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "feedgroups.rate_limited", nil)
+		return
+	}
+	defer release()
 	err = h.Store.RemoveMember(r.Context(), p.AccountID, groupID, uid, clock.Now(h.Clock).UnixMilli())
 	switch {
 	case err == nil:
@@ -267,9 +302,14 @@ func (h Handlers) coverUpload(w http.ResponseWriter, r *http.Request, p access.P
 		h.writeErr(w, r, http.StatusServiceUnavailable, "feedgroups.cover_upload_unavailable")
 		return
 	}
-	release, allowed := admission.BeginSigning(r.Context(), h.Admission, admission.VerifiedUUID(p.AccountID))
+	release, originOK, allowed, retryAfter := admission.BeginSigningWithRetry(r.Context(), h.Admission, admission.VerifiedUUID(p.AccountID))
+	if !originOK {
+		h.writeErr(w, r, http.StatusForbidden, "feedgroups.origin_denied")
+		return
+	}
 	if !allowed {
-		h.writeErr(w, r, http.StatusTooManyRequests, "feedgroups.rate_limited")
+		w.Header().Set("Cache-Control", "no-store")
+		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "feedgroups.rate_limited", nil)
 		return
 	}
 	defer release()
@@ -280,6 +320,27 @@ func (h Handlers) coverUpload(w http.ResponseWriter, r *http.Request, p access.P
 	}
 	expires := clock.Now(h.Clock).UTC().Add(660 * time.Second).Format(time.RFC3339)
 	h.Responder.Created(w, r, UploadGrantData{UploadURL: url, AssetKey: key, ExpiresAt: expires})
+}
+
+func (h Handlers) adminListPending(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	pg, errs := transport.ParseOffsetPage(r.URL.Query(), 20, 100, nil, "", "")
+	if len(errs) > 0 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "feedgroups.invalid_pagination", errs...)
+		return
+	}
+	rows, total, err := h.Store.ListPending(r.Context(), pg.Page, pg.PageSize)
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "feedgroups.service_unavailable")
+		return
+	}
+	out := make([]GroupData, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, toGroupData(row))
+	}
+	h.Responder.OK(w, r, out, &transport.Meta{Page: &transport.PageMeta{
+		Page: pg.Page, PageSize: pg.PageSize, Total: total, HasMore: int64(pg.Page*pg.PageSize) < total,
+	}})
 }
 
 func (h Handlers) adminApprove(w http.ResponseWriter, r *http.Request, p access.Principal) {

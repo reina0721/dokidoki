@@ -49,8 +49,9 @@
 
 | 配置键 | 默认值 | 用途与边界说明 |
 |---|---|---|
-| `ADMISSION_LOGIN_POLICY`、`ADMISSION_REGISTER_POLICY`、`ADMISSION_MAIL_POLICY`、`ADMISSION_SIGNING_POLICY` | 空（仅观察） | JSON 策略对象：`{ "mode": "observe\|enforce", "ratePerSecond", "burst", "maxInFlight", "maxKeys", "idleTTL" }`。灰度时先开 `observe` 观察 `would_*` 指标，确认后再切 `enforce`。 |
-| `ADMISSION_TRUSTED_PROXIES`、`ADMISSION_ALLOWED_ORIGINS`、`ADMISSION_ENFORCE_ORIGIN` | 空 | 可信反向代理 Socket CIDR 列表、允许的浏览器 Origin 列表，以及按类别启用强制来源检查的逗号列表（`login,register,mail,signing,credentials,guarded`）。 |
+| `ADMISSION_DEFAULT_MODE` | `observe` | 未在单个策略 JSON 中显式指定 `mode` 时的默认准入模式（`observe` 仅观察上报 `would_*` 指标，`enforce` 触发 `429` + 真实 `Retry-After`）。 |
+| `ADMISSION_LOGIN_POLICY`、`ADMISSION_REGISTER_POLICY`、`ADMISSION_MAIL_POLICY`、`ADMISSION_SIGNING_POLICY`、`ADMISSION_CREDENTIALS_POLICY`、`ADMISSION_GUARDED_POLICY`、`ADMISSION_INTERACTION_POLICY`、`ADMISSION_LOOKUP_POLICY` | 空（沿用默认策略） | 8 类独立准入 JSON 策略：`{ "mode": "observe\|enforce", "ratePerSecond", "burst", "peerRatePerSecond", "peerBurst", "accountRatePerSecond", "accountBurst", "maxInFlight", "maxKeys", "idleTTL" }`。支持 IP 与账号配额独立配置，防止 NAT/校园网误伤。 |
+| `ADMISSION_TRUSTED_PROXIES`、`ADMISSION_ALLOWED_ORIGINS`、`ADMISSION_ENFORCE_ORIGIN` | 空 | 可信反向代理 Socket CIDR 列表、允许的浏览器 Origin 列表，以及按类别启用强制来源检查的逗号列表（`login,register,mail,signing,credentials,guarded,interaction,lookup`）。 |
 | `ACCOUNTS_PASSWORD_MEMORY_KIB`、`ACCOUNTS_PASSWORD_TIME`、`ACCOUNTS_PASSWORD_THREADS` | `65536`、`3`、`2` | Argon2id 密码哈希内存成本（KiB）、迭代轮数与并行线程度。 |
 | `ACCOUNTS_PASSWORD_MAX_IN_FLIGHT` | 无上限 | 单实例并发 Argon2id 计算上限，防止突发登录耗尽容器内存或 CPU。 |
 | `VALIDATION_DTO_OBSERVE_BUDGET`、`TAG_SEARCH_QUERY_TIMEOUT` | 空 | DTO 校验耗时观测阈值与标签检索查询超时（Go `time.Duration` 格式，如 `500ms`）。 |
@@ -80,11 +81,14 @@
 | `SECRET_LOCATION`、`SECRET_ACCESS_ID`、`SECRET_ACCESS_KEY`、`SECRET_RESOURCE_BINDINGS` | `secretreader` | 外部密钥管理服务区域/端点、访问凭据，以及逻辑资源到物理密钥的显式 JSON 白名单（如 `{"console.staging-backend":"physical-id"}`，未绑定资源一律拒绝）。 |
 | `IMAGE_SIGNING_DEPENDENCY_POLICY`、`VIDEO_UPLOAD_DEPENDENCY_POLICY`、`VIDEO_INDEX_DEPENDENCY_POLICY`、`EMAIL_DELIVERY_DEPENDENCY_POLICY`、`SECRET_READ_DEPENDENCY_POLICY` | `system/dependency` | 各出站通道独立的预算与熔断 JSON：`{ "timeout", "maxInFlight", "failures", "openFor" }`（启用半开熔断须同时指定 `failures` 与 `openFor`）。 |
 
-### 6. 热读缓存、观看合并与后台运维进程参数
+### 6. 热读缓存、互动边界、观看合并与后台运维进程参数
 
 | 配置键 | 默认值 / 消费进程 | 用途与边界说明 |
 |---|---|---|
-| `VIDEO_DETAIL_MODE`、`VIDEO_DETAIL_WRITER_EPOCH`、`VIDEO_DETAIL_PERCENT` | `direct`（`server`） | 视频公开详情读模式：`direct`（直读主源）、`shadow`（影子比对）、`flight`（仅单飞合并）、`l1`（启用有界内存快照，配合 `WRITER_EPOCH` 数据代际与 `0-100` 灰度比例）。 |
+| `HOTCACHE_ENABLED` | `true`（`server`） | `system/hotcache` 实例内有界 L1 缓存与单飞合并总开关；设为 `false` 可一键降级直读主源以便排障或回切。 |
+| `VIDEOS_VIEW_DEDUP_WINDOW` | `6h`（`server`） | `domains.videos.views` 登录与匿名视频播放量内存去重窗口（Go `time.Duration` 格式）；设 `0` 仅依赖默认有界窗口策略。 |
+| `RELATIONSHIPS_MAX_FOLLOWING` | `2000`（`server`） | 单账号最大关注数上限，保护关注动态流纯读扩散查询预算。 |
+| `FEEDGROUPS_MAX_MEMBERS` | `500`（`server`） | 单个动态关注分组允许包含的最大作者数上限。 |
 | `HISTORY_WATCH_MODE` | `coalesce`（`server`） | 观看历史写入模式：`coalesce` 合并同主体同日高频进度并在确认后返回，`sync` 逐次同步直写。 |
 | `MAINTENANCE_MODE`、`MAINTENANCE_REPORT` | `data-maintenance` | 离线维护动作选择（`inspect` / `plan` / `apply` / `verify` / `retention`）及指定保留报表（如 `assets` 盘点）。 |
 | `VIDEO_INDEX_REPAIR_HOLD`、`LEASE`、`BACKOFF`、`MAX_BACKOFF`、`MAX_ATTEMPTS`、`POLL`、`ATTEMPT_TIMEOUT`、`INVENTORY_INTERVAL` | `server` / `video-index-worker` | 持久视频索引恢复账本的持有窗口、租约时长（须满足 `ATTEMPT_TIMEOUT < LEASE`）、指数退避与库存核对周期。 |

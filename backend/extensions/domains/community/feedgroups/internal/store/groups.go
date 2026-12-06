@@ -14,7 +14,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
-const maxGroupMembers = 10000
+const DefaultMaxGroupMembers = 500
 
 // Consumer-owned unnamed struct alias matching accounts.directory@1.
 type AccountSummary = struct {
@@ -37,11 +37,24 @@ type AssetReferences interface {
 	Detach(context.Context, string, string, string, string) error
 }
 
+type BlockRelations interface {
+	BlockRelations(context.Context, string, string, int64) (bool, bool, bool, error)
+}
+
 type FeedGroups struct {
 	Database   dbconn.Connection
 	Tx         transaction.Transactor
 	Accounts   AccountDirectory
 	References AssetReferences
+	Blocking   BlockRelations
+	MaxMembers int
+}
+
+func (g *FeedGroups) maxMembers() int {
+	if g.MaxMembers > 0 {
+		return g.MaxMembers
+	}
+	return DefaultMaxGroupMembers
 }
 
 type groupDoc struct {
@@ -80,8 +93,16 @@ func (g *FeedGroups) collection() (*mongo.Collection, error) {
 	return db.Collection("feed-groups", options.Collection().SetReadPreference(readpref.Primary())), nil
 }
 
+func (g *FeedGroups) readCollection() (*mongo.Collection, error) {
+	db := dbconn.Database(g.Database)
+	if db == nil {
+		return nil, errors.New("feedgroups database unavailable")
+	}
+	return db.Collection("feed-groups", options.Collection().SetReadPreference(readpref.SecondaryPreferred())), nil
+}
+
 func (g *FeedGroups) GroupAuthors(ctx context.Context, owner, group string) ([]string, error) {
-	col, err := g.collection()
+	col, err := g.readCollection()
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +122,7 @@ func (g *FeedGroups) GroupAuthors(ctx context.Context, owner, group string) ([]s
 	return row.Authors, nil
 }
 
-func (g *FeedGroups) resolveMembers(ctx context.Context, uids []int64) ([]string, error) {
+func (g *FeedGroups) resolveMembers(ctx context.Context, ownerAccountID string, uids []int64) ([]string, error) {
 	if len(uids) == 0 {
 		return []string{}, nil
 	}
@@ -119,12 +140,21 @@ func (g *FeedGroups) resolveMembers(ctx context.Context, uids []int64) ([]string
 		if !ok || acc.AccountID == "" {
 			return nil, api.ErrMembers
 		}
+		if g.Blocking != nil && ownerAccountID != "" && acc.AccountID != ownerAccountID {
+			blocked, byOther, _, bErr := g.Blocking.BlockRelations(ctx, ownerAccountID, acc.AccountID, acc.UID)
+			if bErr != nil {
+				return nil, bErr
+			}
+			if blocked || byOther {
+				return nil, api.ErrBlocked
+			}
+		}
 		if !seen[acc.AccountID] {
 			seen[acc.AccountID] = true
 			members = append(members, acc.AccountID)
 		}
 	}
-	if len(members) > maxGroupMembers {
+	if len(members) > g.maxMembers() {
 		return nil, api.ErrCapacity
 	}
 	return members, nil
@@ -138,7 +168,7 @@ func (g *FeedGroups) withTx(ctx context.Context, fn func(context.Context) error)
 }
 
 func (g *FeedGroups) Create(ctx context.Context, in api.CreateInput) (api.Group, error) {
-	members, err := g.resolveMembers(ctx, in.MemberUIDs)
+	members, err := g.resolveMembers(ctx, in.OwnerAccountID, in.MemberUIDs)
 	if err != nil {
 		return api.Group{}, err
 	}
@@ -176,7 +206,7 @@ func (g *FeedGroups) Create(ctx context.Context, in api.CreateInput) (api.Group,
 }
 
 func (g *FeedGroups) List(ctx context.Context, q api.ListQuery) ([]api.Group, int64, error) {
-	col, err := g.collection()
+	col, err := g.readCollection()
 	if err != nil {
 		return nil, 0, err
 	}
@@ -252,7 +282,7 @@ func (g *FeedGroups) AddMembers(ctx context.Context, ownerAccountID, groupID str
 	}
 	var updated groupDoc
 	err = g.withTx(ctx, func(tx context.Context) error {
-		incoming, err := g.resolveMembers(tx, uids)
+		incoming, err := g.resolveMembers(tx, ownerAccountID, uids)
 		if err != nil {
 			return err
 		}
@@ -278,7 +308,7 @@ func (g *FeedGroups) AddMembers(ctx context.Context, ownerAccountID, groupID str
 				merged = append(merged, id)
 			}
 		}
-		if len(merged) > maxGroupMembers {
+		if len(merged) > g.maxMembers() {
 			return api.ErrCapacity
 		}
 		return col.FindOneAndUpdate(
@@ -344,6 +374,39 @@ func (g *FeedGroups) AdminApprove(ctx context.Context, groupID string, now int64
 
 func (g *FeedGroups) AdminDelete(ctx context.Context, groupID string) error {
 	return g.deleteByFilter(ctx, bson.M{"feedGroupUuid": groupID}, groupID)
+}
+
+func (g *FeedGroups) ListPending(ctx context.Context, page, pageSize int) ([]api.Group, int64, error) {
+	col, err := g.collection()
+	if err != nil {
+		return nil, 0, err
+	}
+	filter := bson.M{"isUpdatedAfterReview": true}
+	total, err := col.CountDocuments(ctx, filter)
+	if err != nil {
+		return nil, 0, err
+	}
+	if total == 0 {
+		return []api.Group{}, 0, nil
+	}
+	skip := int64((page - 1) * pageSize)
+	cur, err := col.Find(ctx, filter, options.Find().
+		SetSort(bson.D{{Key: "createDateTime", Value: -1}, {Key: "feedGroupUuid", Value: 1}}).
+		SetSkip(skip).
+		SetLimit(int64(pageSize)))
+	if err != nil {
+		return nil, 0, err
+	}
+	defer cur.Close(ctx)
+	var docs []groupDoc
+	if err := cur.All(ctx, &docs); err != nil {
+		return nil, 0, err
+	}
+	out := make([]api.Group, 0, len(docs))
+	for _, d := range docs {
+		out = append(out, toAPIGroup(d))
+	}
+	return out, total, nil
 }
 
 func (g *FeedGroups) deleteByFilter(ctx context.Context, filter bson.M, groupID string) error {

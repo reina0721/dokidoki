@@ -51,7 +51,7 @@
 | `409 Conflict` | 唯一键冲突或业务状态机冲突（如邮箱已被占用、角色仍有关联） | `ErrorEnvelope`（`<leaf>.*`） |
 | `413 Payload Too Large` | 请求体超出字节上限（默认 1 MiB） | `ErrorEnvelope`（`http.payload_too_large`） |
 | `422 Unprocessable Entity` | JSON 语法合法但业务字段校验不通过 | `ErrorEnvelope`（`validation.failed` + `details[]` 逐字段明细） |
-| `429 Too Many Requests` | 频控触发、验证码冷却、邀请码冷却或日配额耗尽 | `ErrorEnvelope` + `Retry-After`（秒） |
+| `429 Too Many Requests` | 频控触发（IP 或账号维度配额耗尽）、验证码冷却、邀请码冷却或日配额耗尽 | `ErrorEnvelope` + 真实计算值 `Retry-After`（秒） |
 | `500 Internal Server Error` | 未预期内部异常或 Panic 恢复 | `ErrorEnvelope`（`http.internal_error`，**零内部堆栈或 `err.Error()`**） |
 | `503 Service Unavailable` | 下游依赖不可用/熔断打开、有界列表队列满载、宿主正在排空 | `ErrorEnvelope`（`http.service_unavailable` / `<leaf>.unavailable`） |
 | `504 Gateway Timeout` | 请求处理或上游调用超时 | `ErrorEnvelope`（`http.timeout`） |
@@ -108,9 +108,9 @@
 
 ## 四、分页、时间与数据格式规范
 
-1. **有界分页铁律（禁止无上限全表返回）**：
-   - **页码模式**：`?page=1&pageSize=20`（`page >= 1` 默认 `1`，`pageSize` 闭区间 `[1, 100]` 默认 `20`，越界或非正整数直接返回 `422`）。
-   - **游标模式**：`?cursor=<opaque-base64url>&limit=20`（`limit` 闭区间 `[1, 100]`），响应 `meta.pagination` 返回 `nextCursor` 与 `hasMore`。
+1. **有界分页铁律（禁止无上限全表返回与深翻页拖垮主库）**：
+   - **页码模式**：`?page=1&pageSize=20`（`page >= 1` 默认 `1`，`pageSize` 闭区间 `[1, 100]` 默认 `20`，偏移窗口 `page * pageSize` 受全局上限 `DefaultMaxOffsetWindow = 10000` 约束，越界或非正整数直接返回 `422`）。
+   - **游标模式**：`?cursor=<opaque-base64url>&limit=20`（`limit` 闭区间 `[1, 100]`），响应 `meta.pagination` 返回 `nextCursor` 与 `hasMore`（适用于动态流等时间线列表，免除深翻页 `skip` 扫描）。
    - **查询执行顺序**：数据库层强制遵循 `过滤 -> 带唯一决胜键的确定性排序（如 createdAt DESC, id DESC） -> 分页裁剪`，严禁先跨表联查再分页或先截断再排序。
 2. **字符计数与安全检索**：字符串长度统一按 UTF-8 Unicode 码点（`utf8.RuneCountInString`）计量；用户输入关键词一律经转义或受控安全分类器（`platform/patterncheck`）校验，严禁将未转义输入直接注入数据库正则引发 ReDoS。
 3. **时间戳与物理字段隔离**：JSON 时间统一采用 **RFC 3339 UTC**（`"2026-12-04T16:30:00Z"`），时长字段显式标注单位后缀（如 `durationSeconds`、`retryAfterSeconds`）；任何响应严禁出现数据库物理 `_id`、`__v` 或浮点型业务 ID。
@@ -119,9 +119,13 @@
 
 ## 五、现代会话认证、密码安全与五段鉴权管线
 
-### 1. 单 Cookie 会话与 Bearer 双通道
-- **浏览器单 Cookie（`dokidoki_session`）**：登录或注册成功后仅下发 **1 枚不透明高熵令牌 Cookie**（`HttpOnly; Secure; SameSite=Lax; Path=/`），服务端在 `accounts` 的 `user_sessions` 集合中仅持久化令牌 SHA-256 摘要，支持多设备并存、登录轮换、单设备登出及改密/找回密码吊销全设备会话，**绝不在响应 JSON Body 中回传会话令牌**。
-- **Bearer 通道与 `RequireBearerOnly`**：[`platform/sessionguard`](../../extensions/platform/sessionguard/extension.go) 同时支持 `Authorization: Bearer <token>`（非 Cookie 请求天然免除浏览器 CSRF 检查）；针对管理端密钥读取（`GET /api/v1/admin/secrets/{resource}`）等极高敏接口启用 `RequireBearerOnly()`，显式拒收任何携带 Cookie 的浏览器请求（返回 `401 auth.bearer_required`）。
+### 1. 单 Cookie 会话、Bearer 双通道与阶梯账号状态拦截
+- **浏览器单 Cookie（`dokidoki_session`）**：登录或注册成功后仅下发 **1 枚不透明高熵令牌 Cookie**（`HttpOnly; Secure; SameSite=Lax; Path=/`），服务端在 `accounts` 的 `user_sessions` 集合中仅持久化令牌 SHA-256 摘要，支持多设备并存、设备列表查询与单设备吊销、登录轮换、单设备登出及改密/找回密码吊销全设备会话，**绝不在响应 JSON Body 中回传会话令牌**。
+- **Bearer 通道与 `RequireBearerOnly` 直查主库**：[`platform/sessionguard`](../../extensions/platform/sessionguard/extension.go) 同时支持 `Authorization: Bearer <token>`（非 Cookie 请求天然免除浏览器 CSRF 检查）；针对管理端密钥读取（`GET /api/v1/admin/secrets/{resource}`）等极高敏接口启用 `RequireBearerOnly()`，显式拒收任何携带 Cookie 的浏览器请求（返回 `401 auth.bearer_required`），并强制通过绕缓存直查主库端口（`accounts.direct-session@1` 与 `rbac.direct-path@1`）完成实时会话与权限核验。
+- **阶梯禁言与封禁策略（`RequireActiveSession`）**：
+  - **禁言（`muted`）**：允许正常登录、浏览、登出、查看会话与修改密码；全部 UGC 与互动写边界通过 `RequireActiveSession()` 统一拦截并返回 `403`。
+  - **封禁（`banned`）**：管理端执行封禁时立即吊销该账号全部设备会话并清理缓存，拒绝新登录；可选会话接口携带已失效/封禁令牌时安全降级为游客只读浏览。
+  - **角色变更失效（`SetRoles`）**：修改角色必定清理对应账号权限缓存，仅在降权或撤销管理角色时强踢全端会话。
 - **密码哈希标准**：HTTPS 传输原始密码（校验字节上限），服务端统一采用 **Argon2id**（参数由 `ACCOUNTS_PASSWORD_*` 配置并受并发槽位保护）。
 
 ### 2. 固定五段请求守卫执行顺序

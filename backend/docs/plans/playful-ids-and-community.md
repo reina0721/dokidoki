@@ -1,6 +1,6 @@
 # 高可玩性编号体系与社区玩法蓝图（Phase 2）
 
-[← 上一篇：现代 API 收官与联调计划](active-modernization.md) · [文档中心](../README.md)
+[← 上一篇：现代 API 收官与联调计划](active-modernization.md) · [文档中心](../README.md) · [下一篇：多人在线互动社区演进总览 →](community-evolution-roadmap.md)
 
 本蓝图规划面向二次元视频社区的 **Phase 2 热插拔高可玩性体系**，在严格遵守微内核四象限、单叶自治与“物理删叶 100% 净退”的前提下，打通编号文化、可组合规则引擎、站长造物主控制台与用户沉浸式探索体验。
 
@@ -101,4 +101,4 @@ Phase 2 按需引入三枚完全自治的扩展叶，不污染任何核心业务
 
 ---
 
-[← 上一篇：现代 API 收官与联调计划](active-modernization.md) · [文档中心](../README.md)
+[← 上一篇：现代 API 收官与联调计划](active-modernization.md) · [文档中心](../README.md) · [下一篇：多人在线互动社区演进总览 →](community-evolution-roadmap.md)

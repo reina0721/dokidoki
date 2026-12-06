@@ -87,6 +87,20 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Intents"
+        },
+        {
+          "name": "tags.cards",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Tags"
+        },
+        {
+          "name": "hotcache.factory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.HotCache"
         }
       ],
       "provides": [
@@ -108,6 +122,38 @@
       ]
     },
     {
+      "id": "domains.videos.views",
+      "register": "BindViews",
+      "settings": "in.Settings",
+      "loadMode": "section",
+      "load": "LoadViewSettings",
+      "config": [
+        "VIDEOS_VIEW_DEDUP_WINDOW"
+      ],
+      "unitSink": "in.Units",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Connection"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "provides": [
+        {
+          "name": "videos.views",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
       "id": "domains.videos.http",
       "register": "RegisterHTTP",
       "requires": [
@@ -122,6 +168,13 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Profiles"
+        },
+        {
+          "name": "profiles.preferences",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Preferences"
         },
         {
           "name": "blocking.content-policy",
@@ -150,6 +203,13 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.History"
+        },
+        {
+          "name": "videos.views",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Views"
         },
         {
           "name": "votes.summary",
@@ -217,14 +277,17 @@
           "major": 1,
           "ids": [
             "GET /api/v1/videos",
+            "GET /api/v1/me/videos",
             "GET /api/v1/videos/{videoRef}",
             "POST /api/v1/videos/{videoRef}/views",
             "POST /api/v1/videos",
+            "PATCH /api/v1/videos/{videoUuid}",
             "DELETE /api/v1/videos/{videoUuid}",
             "POST /api/v1/videos/upload-sessions",
             "POST /api/v1/videos/cover-upload-sessions",
             "GET /api/v1/admin/videos/pending",
             "POST /api/v1/admin/videos/{videoUuid}/approve",
+            "POST /api/v1/admin/videos/{videoUuid}/reject",
             "DELETE /api/v1/admin/videos/{videoUuid}"
           ],
           "to": "in.Routes"
@@ -422,6 +485,13 @@
           "name": "video-search.projection",
           "range": "1.0",
           "to": "in.Index"
+        },
+        {
+          "name": "tags.cards",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Tags"
         }
       ],
       "provides": [

@@ -17,6 +17,7 @@ type RepositoryInputs struct {
 	RoleWriter   RoleWriter
 	Accounts     AccountDirectory
 	Observer     telemetry.Observer
+	Cache        store.CacheInvalidator
 }
 
 func BindRepository(in RepositoryInputs) (result Repository, err error) {
@@ -26,5 +27,6 @@ func BindRepository(in RepositoryInputs) (result Repository, err error) {
 		Grants:   in.RoleWriter,
 		Accounts: in.Accounts,
 		Observer: in.Observer,
+		Cache:    in.Cache,
 	}}, nil
 }

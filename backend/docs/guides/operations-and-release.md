@@ -13,7 +13,7 @@
 | 可执行命令（构建产物前缀） | 发行选集 | 最小数据库/上游身份建议 | 典型运行方式与动作控制 |
 |---|---|---|---|
 | `server`（`dokidoki-*`） | `serverfull` | 站点业务读写身份（副本集）+ 各已启用集成的最小作用域凭据 | 常驻在线服务；负载均衡器探测 `GET /healthz`（存活）与 `GET /readyz`（就绪，失主返回 `503`）。 |
-| `data-maintenance` | `datamaintain` | 诊断/报表用只读身份；执行 `apply` 修复时临时切换受控写身份 | 单次批处理退出；通过 `MAINTENANCE_MODE` 选择 `inspect`（索引诊断）、`plan` / `apply` / `verify`（序列修复）或 `retention`（数据保留报告）。 |
+| `data-maintenance` | `datamaintain` | 诊断/报表用只读身份；执行 `apply` 修复时临时切换受控写身份 | 单次批处理退出；通过 `MAINTENANCE_MODE` 选择 `inspect`（索引诊断）、`plan` / `apply` / `verify`（序列与预聚合计数对账，覆盖 `accounts.uid`、`videos.id`、`comments.floor`、`comments.uuidfloor`、`comments.votecounters`、`votes.counters`、`relationships.counters`）或 `retention`（数据保留报告）。 |
 | `video-index-worker` | `videoindexworker` | 视频恢复账本读写身份 + 搜索索引写身份（`VIDEO_SEARCH_WRITE_*`） | 常驻后台守护进程；按租约消费持久意图账本将权威视频投影同步至搜索集群（确保 `VIDEO_INDEX_REPAIR_ATTEMPT_TIMEOUT < VIDEO_INDEX_REPAIR_LEASE`）。 |
 | `video-index-ops` | `videoindexops` | `status` / `manual` 用只读身份；`inventory` / `replay` 用受控写身份 | 单次运维命令退出；设 `VIDEO_INDEX_REPAIR_ACTION=status` 查积压、`manual` 查人工介入分页、`replay` 配合 `VIDEO_INDEX_REPAIR_ID` 重放指定条目。 |
 | `mail-delivery-ops` | `maildeliveryops` | 仅限访问邮件投递记录集合的受限身份（不挂载 SMTP 发信器） | 单次运维命令退出；分页核查状态为 `unknown` 或滞留的投递收据，人工核实后按指定收据 ID、版本与截止时间确认归档。 |
@@ -37,14 +37,17 @@
 
 ---
 
-## 三、在线读缓存与观看合并模式切换
+## 三、在线读缓存、限流灰度与观看合并模式切换
 
-1. **视频公开详情读模式（`VIDEO_DETAIL_MODE`）**：
-   - 默认 `direct` 每次回源读取；
-   - 当全部在线写者均已维护修订号后，指定新数据代际 `VIDEO_DETAIL_WRITER_EPOCH`，按 `shadow`（影子比对零流量影响，观察 `read.cache` 的 `shadow_different` 为 0）→ `flight`（单飞合并并发冷读）→ `l1`（配合 `VIDEO_DETAIL_PERCENT` 从小比例灰度至 `100`）渐进放量；
-   - 数据库切主、从备份恢复或紧急回切时，递增 `VIDEO_DETAIL_WRITER_EPOCH` 或直接设回 `VIDEO_DETAIL_MODE=direct` 滚动重启。
-2. **观看历史写入模式（`HISTORY_WATCH_MODE`）**：
+1. **实例内有界 L1 缓存开关（`HOTCACHE_ENABLED`）**：
+   - 默认 `true` 启用 `system/hotcache` 单键并发回源合并与有界 LRU（覆盖视频详情、会话、权限、资料卡、屏蔽策略与赞踩汇总），通过 `read.cache` 指标观测命中率、合并率与逐出率；
+   - 数据库切主、数据回灌或紧急排障需要旁路缓存时，可将 `HOTCACHE_ENABLED=false` 滚动重启一键切回全量直读主源（`RequireBearerOnly` 管理接口始终绕缓存直查主库）。
+2. **准入限流灰度切换（`ADMISSION_DEFAULT_MODE` 与 `ADMISSION_*_POLICY`）**：
+   - 全部 8 类入口默认采用 `ADMISSION_DEFAULT_MODE=observe`，先通过 `admission.rate` 的 `would_rate` / `would_inflight` 指标校准可信代理 CIDR、IP 配额（`peerRatePerSecond`/`peerBurst`）与账号配额（`accountRatePerSecond`/`accountBurst`），确认无 NAT/校园网误伤后再逐类或全局切为 `enforce`。
+3. **观看历史写入模式（`HISTORY_WATCH_MODE`）**：
    - 默认 `coalesce` 合并同主体同日重叠观看上报；若需切回逐次同步直写，先优雅排空当前实例缓冲，再以 `HISTORY_WATCH_MODE=sync` 启动。
+4. **预聚合计数与评论楼层离线对账**：
+   - 存量升级或核查计数漂移时，使用 `data-maintenance` 按顺序运行 `MAINTENANCE_MODE=plan` → `apply` → `verify`，完成 `relationships.counters`、`votes.counters`、`comments.uuidfloor` 与 `comments.votecounters` 的幂等回填与核验。
 
 ---
 
@@ -57,7 +60,7 @@
 | `http.server` / `http.drain` | HTTP 方法及 `probe`；关注 `server_error`、`timeout`、`panic` 及 `http.drain/shutdown/timeout` | 结合结构化安全日志与 `readiness.compare`（`host_only` / `neither_ready`）排查慢下游或排空阻塞。 |
 | `database.pool` / `database.command` | `checkout`（`timeout` / `error`）、`read` / `write` / `transaction.*` / `commit` / `abort` | `checkout` 等待升高时优先检查副本集主节点状态、慢查询索引（可用 `data-maintenance` 运行只读 `inspect`）与 `DATABASE_MAX_POOL_SIZE`。 |
 | `dependency.gate` / `http.client` | 五路集成通道的 `limited`（并发满）、`open`（熔断打开）、`timeout`、`failed` | 核查对应上游端点连通性、TLS 证书、凭据有效期及对应 `*_DEPENDENCY_POLICY` 阈值，避免盲目放大全局超时。 |
-| `admission.rate` / `admission.origin` | `login` / `register` / `mail` / `signing` / `credentials` / `guarded`；区分 `would_*` 与实际拦截 | 开启 `enforce` 前先核对 `would_rate` / `would_cross` 是否符合预期代理 CIDR 与前端 Origin 配置。 |
+| `admission.rate` / `admission.origin` | `login` / `register` / `mail` / `signing` / `credentials` / `guarded` / `interaction` / `lookup`；区分 `would_*` 与实际拦截 | 开启 `enforce` 前先核对 `would_rate` / `would_cross` 是否符合预期代理 CIDR、IP/账号配额与前端 Origin 配置。 |
 | `password.work` / `input.work` | Argon2id `hash` / `compare`（`busy` / `timeout`）；输入 `regexp` / `dto` / `page` / `query_pattern`（`over`） | `password.work` 出现 `busy` 说明突发认证触达 `ACCOUNTS_PASSWORD_MAX_IN_FLIGHT` 保护上限；`input.work` `over` 指示慢分页或复杂查询。 |
 | `read.cache` / `storage.confirm` | L1 缓存 `hit` / `join` / `load` / `superseded` / `oversize`；观看合并 `admit` / `settle` | 监控热读回源合并收益、单条超限旁路与合并写落盘延迟。 |
 | `mail.delivery` / `audit.delivery` / `audit.replay` | 邮件 `send`；审计 `confirmed` / `queued` / `capacity` / `unconfirmed` | 邮件异常配合 `mail-delivery-ops` 核对未决收据；审计出现 `queued` / `capacity` 立即检查审计主库连通性与持久卷空间。 |

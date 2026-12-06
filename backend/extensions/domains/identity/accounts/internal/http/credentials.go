@@ -82,8 +82,8 @@ func (e endpoints) writeChangeError(w stdhttp.ResponseWriter, r *stdhttp.Request
 		e.writeError(w, r, stdhttp.StatusUnauthorized, "accounts.old_password_invalid", nil)
 	case security.OldEmailProofFailed, security.NewEmailProofFailed, security.PasswordProofFailed, security.RecoveryProofFailed:
 		e.writeError(w, r, stdhttp.StatusUnprocessableEntity, "accounts.verification_failed", nil)
-	case security.PasswordHashBusy, security.RecoveryHashBusy:
-		e.writeError(w, r, stdhttp.StatusTooManyRequests, "accounts.rate_limited", nil)
+	case security.EmailRateLimited, security.PasswordRateLimited, security.RecoveryRateLimited, security.PasswordHashBusy, security.RecoveryHashBusy:
+		e.writeRateLimited(w, r, res.RetryAfterSeconds)
 	default:
 		e.writeError(w, r, stdhttp.StatusServiceUnavailable, "accounts.service_unavailable", nil)
 	}

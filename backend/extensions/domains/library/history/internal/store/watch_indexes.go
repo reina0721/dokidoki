@@ -21,7 +21,10 @@ func EnsureLookup(indexes Indexes) func(context.Context, *mongo.Database) error 
 		if read, ok := indexes.(interface {
 			EnsureReadIndex(context.Context, *mongo.Collection, ...string) error
 		}); ok {
-			return read.EnsureReadIndex(ctx, db.Collection("browsing-histories"), "accountId", "targetType", "updatedAt")
+			if err := read.EnsureReadIndex(ctx, db.Collection("browsing-histories"), "accountId", "targetType", "updatedAt"); err != nil {
+				return err
+			}
+			return read.EnsureReadIndex(ctx, db.Collection("browsing-histories"), "accountId", "updatedAt", "targetId")
 		}
 		return nil
 	}

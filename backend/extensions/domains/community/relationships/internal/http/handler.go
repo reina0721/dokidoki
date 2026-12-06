@@ -16,6 +16,7 @@ import (
 type Guard interface {
 	Optional(func(http.ResponseWriter, *http.Request, *access.Principal)) http.HandlerFunc
 	RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+	RequireActiveSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 }
 
 type Handlers struct {
@@ -28,7 +29,7 @@ type Handlers struct {
 
 func (h Handlers) Register(routes transport.Routes) error {
 	for _, rt := range []transport.Route{
-		{Method: http.MethodPut, Path: "/api/v1/me/following/{uid}", Handle: h.Guard.RequireSession(h.follow)},
+		{Method: http.MethodPut, Path: "/api/v1/me/following/{uid}", Handle: h.Guard.RequireActiveSession(h.follow)},
 		{Method: http.MethodDelete, Path: "/api/v1/me/following/{uid}", Handle: h.Guard.RequireSession(h.unfollow)},
 		{Method: http.MethodGet, Path: "/api/v1/users/{uid}/relationship-stats", Handle: h.Guard.Optional(h.stats)},
 		{Method: http.MethodGet, Path: "/api/v1/users/{uid}/following", Handle: h.Guard.Optional(h.list(true))},
@@ -65,9 +66,10 @@ func (h Handlers) follow(w http.ResponseWriter, r *http.Request, p access.Princi
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "relationships.cannot_follow_self")
 		return
 	}
-	release, allowed := admission.Begin(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
 	if !allowed {
-		h.writeErr(w, r, http.StatusTooManyRequests, "relationships.rate_limited")
+		w.Header().Set("Cache-Control", "no-store")
+		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "relationships.rate_limited", nil)
 		return
 	}
 	defer release()
@@ -79,6 +81,10 @@ func (h Handlers) follow(w http.ResponseWriter, r *http.Request, p access.Princi
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "relationships.cannot_follow_self")
 	case errors.Is(err, api.ErrTargetNotFound):
 		h.writeErr(w, r, http.StatusNotFound, "relationships.target_not_found")
+	case errors.Is(err, api.ErrBlocked):
+		h.writeErr(w, r, http.StatusForbidden, "relationships.blocked")
+	case errors.Is(err, api.ErrFollowingLimitExceeded):
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "relationships.following_limit_exceeded")
 	default:
 		h.writeErr(w, r, http.StatusServiceUnavailable, "relationships.service_unavailable")
 	}
@@ -91,9 +97,10 @@ func (h Handlers) unfollow(w http.ResponseWriter, r *http.Request, p access.Prin
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "relationships.invalid_uid")
 		return
 	}
-	release, allowed := admission.Begin(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
 	if !allowed {
-		h.writeErr(w, r, http.StatusTooManyRequests, "relationships.rate_limited")
+		w.Header().Set("Cache-Control", "no-store")
+		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "relationships.rate_limited", nil)
 		return
 	}
 	defer release()

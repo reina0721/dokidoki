@@ -53,4 +53,5 @@ type Repository interface {
 	Invitation(context.Context, string) (Invitation, error)
 	MyInvitations(ctx context.Context, uid int64, page, pageSize int) (InvitationPage, error)
 	CreateInvitation(context.Context, int64, string, string, int64, func() bool) (Invitation, error)
+	DisableInvitation(ctx context.Context, code string, now int64) error
 }

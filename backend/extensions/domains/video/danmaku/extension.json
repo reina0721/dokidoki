@@ -53,6 +53,11 @@
           "to": "in.Connection"
         },
         {
+          "name": "transaction.within",
+          "range": "1.0",
+          "to": "in.Transactions"
+        },
+        {
           "name": "videos.resolver",
           "range": "1.0",
           "to": "in.Resolver"
@@ -100,6 +105,20 @@
           "to": "in.Responder"
         },
         {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
           "name": "time.clock",
           "range": "1.0",
           "optional": true,
@@ -113,7 +132,9 @@
           "major": 1,
           "ids": [
             "GET /api/v1/videos/{videoRef}/danmaku",
-            "POST /api/v1/videos/{videoRef}/danmaku"
+            "POST /api/v1/videos/{videoRef}/danmaku",
+            "DELETE /api/v1/danmaku/{danmakuId}",
+            "DELETE /api/v1/admin/danmaku/{danmakuId}"
           ],
           "to": "in.Routes"
         }

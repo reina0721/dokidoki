@@ -23,6 +23,7 @@ func inspection(reader inspector) port.Inspection {
 			{ID: "history.watch-day", Collection: "video-watch-records", Keys: bson.D{{Key: "accountId", Value: 0}, {Key: "videoId", Value: 0}, {Key: "watchDay", Value: 0}}, Unique: true},
 			{ID: "history.unique-entry", Collection: "browsing-histories", Keys: bson.D{{Key: "accountId", Value: 0}, {Key: "targetType", Value: 0}, {Key: "targetId", Value: 0}}, Unique: true},
 			{ID: "history.list", Collection: "browsing-histories", Keys: bson.D{{Key: "accountId", Value: 0}, {Key: "targetType", Value: 0}, {Key: "updatedAt", Value: 0}}},
+			{ID: "history.all", Collection: "browsing-histories", Keys: bson.D{{Key: "accountId", Value: 0}, {Key: "updatedAt", Value: 0}, {Key: "targetId", Value: 0}}},
 		})
 	}}
 }

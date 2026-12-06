@@ -42,6 +42,20 @@
           "to": "in.Responder"
         },
         {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
           "name": "time.clock",
           "range": "1.0",
           "optional": true,
@@ -56,7 +70,9 @@
           "ids": [
             "GET /api/v1/tags",
             "POST /api/v1/tags",
-            "GET /api/v1/tags/{tagId}"
+            "GET /api/v1/tags/{tagId}",
+            "PATCH /api/v1/tags/{tagId}",
+            "DELETE /api/v1/admin/tags/{tagId}"
           ],
           "to": "in.Routes"
         }

@@ -23,6 +23,9 @@ func inspection(reader inspector) port.Inspection {
 			{ID: "favorites.id", Collection: "favorites", Keys: bson.D{{Key: "favoritesId", Value: 0}}, Unique: true},
 			{ID: "favorites.owner", Collection: "favorites", Keys: bson.D{{Key: "creator", Value: 0}}},
 			{ID: "favorites.account", Collection: "favorites", Keys: bson.D{{Key: "ownerAccountId", Value: 0}, {Key: "createdAt", Value: 0}}},
+			{ID: "favorites.updated", Collection: "favorites", Keys: bson.D{{Key: "ownerAccountId", Value: 0}, {Key: "updatedAt", Value: 0}, {Key: "favoritesId", Value: 0}}},
+			{ID: "favorites.item.unique", Collection: "favorite-items", Keys: bson.D{{Key: "favoriteId", Value: 0}, {Key: "videoUuid", Value: 0}}, Unique: true},
+			{ID: "favorites.item.list", Collection: "favorite-items", Keys: bson.D{{Key: "favoriteId", Value: 0}, {Key: "addedAt", Value: 0}, {Key: "videoUuid", Value: 0}}},
 		})
 	}}
 }

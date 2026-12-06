@@ -11,6 +11,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/api"
@@ -22,6 +24,8 @@ var hexColorRe = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 type Guard interface {
 	Optional(func(http.ResponseWriter, *http.Request, *access.Principal)) http.HandlerFunc
 	RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+	RequireActiveSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+	RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 }
 
 type EmitDanmakuRequest struct {
@@ -48,13 +52,17 @@ type Handlers struct {
 	Store     api.Store
 	Guard     Guard
 	Responder transport.Responder
+	Admission admission.Policy
+	Audit     audit.Recorder
 	Clock     clock.Source
 }
 
 func (h Handlers) Register(routes transport.Routes) error {
 	for _, rt := range []transport.Route{
 		{Method: http.MethodGet, Path: "/api/v1/videos/{videoRef}/danmaku", Handle: h.Guard.Optional(h.list)},
-		{Method: http.MethodPost, Path: "/api/v1/videos/{videoRef}/danmaku", Handle: h.Guard.RequireSession(h.emit)},
+		{Method: http.MethodPost, Path: "/api/v1/videos/{videoRef}/danmaku", Handle: h.Guard.RequireActiveSession(h.emit)},
+		{Method: http.MethodDelete, Path: "/api/v1/danmaku/{danmakuId}", Handle: h.Guard.RequireSession(h.deleteOwned)},
+		{Method: http.MethodDelete, Path: "/api/v1/admin/danmaku/{danmakuId}", Permission: "admin.danmaku.moderate", Handle: h.Guard.RequirePermission("admin.danmaku.moderate", h.adminDelete)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "danmaku"
@@ -182,6 +190,13 @@ func (h Handlers) emit(w http.ResponseWriter, r *http.Request, p access.Principa
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "danmaku.invalid_input")
 		return
 	}
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Interaction, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		w.Header().Set("Cache-Control", "no-store")
+		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "danmaku.rate_limited", nil)
+		return
+	}
+	defer release()
 	saved, err := h.Store.Emit(r.Context(), api.EmitInput{
 		VideoRef:      ref,
 		AccountID:     p.AccountID,
@@ -202,6 +217,57 @@ func (h Handlers) emit(w http.ResponseWriter, r *http.Request, p access.Principa
 	case errors.Is(err, api.ErrBlocked):
 		h.writeErr(w, r, http.StatusForbidden, "danmaku.blocked")
 	default:
+		h.writeErr(w, r, http.StatusServiceUnavailable, "danmaku.service_unavailable")
+	}
+}
+
+func (h Handlers) deleteOwned(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	id := strings.TrimSpace(r.PathValue("danmakuId"))
+	if id == "" {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "danmaku.invalid_input")
+		return
+	}
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		w.Header().Set("Cache-Control", "no-store")
+		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "danmaku.rate_limited", nil)
+		return
+	}
+	defer release()
+	err := h.Store.Delete(r.Context(), id, p.AccountID, false, clock.Now(h.Clock).UnixMilli())
+	switch {
+	case err == nil:
+		h.Responder.NoContent(w, r)
+	case errors.Is(err, api.ErrNotFound):
+		h.writeErr(w, r, http.StatusNotFound, "danmaku.not_found")
+	case errors.Is(err, api.ErrForbidden):
+		h.writeErr(w, r, http.StatusForbidden, "danmaku.forbidden")
+	default:
+		h.writeErr(w, r, http.StatusServiceUnavailable, "danmaku.service_unavailable")
+	}
+}
+
+func (h Handlers) adminDelete(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	id := strings.TrimSpace(r.PathValue("danmakuId"))
+	if id == "" {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "danmaku.invalid_input")
+		return
+	}
+	err := h.Store.Delete(r.Context(), id, p.AccountID, true, clock.Now(h.Clock).UnixMilli())
+	event := audit.Event{Action: audit.Define("danmaku.admin.delete"), Actor: audit.UUID(p.AccountID), Object: audit.Ref("danmaku", id), Outcome: audit.Succeeded}
+	switch {
+	case err == nil:
+		audit.Emit(r.Context(), h.Audit, event)
+		h.Responder.NoContent(w, r)
+	case errors.Is(err, api.ErrNotFound):
+		event.Outcome = audit.Denied
+		audit.Emit(r.Context(), h.Audit, event)
+		h.writeErr(w, r, http.StatusNotFound, "danmaku.not_found")
+	default:
+		event.Outcome = audit.WriteFailure(err)
+		audit.Emit(r.Context(), h.Audit, event)
 		h.writeErr(w, r, http.StatusServiceUnavailable, "danmaku.service_unavailable")
 	}
 }

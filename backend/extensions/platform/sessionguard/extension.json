@@ -39,6 +39,13 @@
           "range": "1.0",
           "optional": true,
           "fallback": "empty"
+        },
+        {
+          "to": "in.Clock",
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
         }
       ],
       "accepts": [
@@ -53,6 +60,16 @@
           "to": "in.SessionResolvers"
         },
         {
+          "slot": "sessionguard.direct-session-resolver",
+          "major": 1,
+          "afterContributors": true,
+          "cardinality": "0..1",
+          "factory": "NewDirectSessionResolvers",
+          "method": "AddDirectResolver",
+          "identity": "Identity",
+          "to": "in.DirectSessionResolvers"
+        },
+        {
           "slot": "sessionguard.permission-check",
           "major": 1,
           "afterContributors": true,
@@ -61,6 +78,16 @@
           "method": "AddPermissionCheck",
           "identity": "Identity",
           "to": "in.PermissionChecks"
+        },
+        {
+          "slot": "sessionguard.direct-permission-check",
+          "major": 1,
+          "afterContributors": true,
+          "cardinality": "0..1",
+          "factory": "NewDirectPermissionChecks",
+          "method": "AddDirectPermissionCheck",
+          "identity": "Identity",
+          "to": "in.DirectPermissionChecks"
         }
       ]
     },

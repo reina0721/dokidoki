@@ -117,9 +117,10 @@ func (s *Sender) SendCode(ctx context.Context, in action.Input, bound bool) (res
 		resp.Code = action.SendOriginDenied
 		return resp
 	}
-	release, allowed := admission.Begin(ctx, s.Admission, admission.Mail, subject)
+	release, allowed, retryAfter := admission.BeginWithRetry(ctx, s.Admission, admission.Mail, subject)
 	if !allowed {
 		resp.Code = action.SendBusy
+		resp.RetryAfterSeconds = retryAfter
 		return resp
 	}
 	defer release()

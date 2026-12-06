@@ -3,8 +3,12 @@
   "favorites.invalid_visibility": "可见性必须为 public 或 private。",
   "favorites.invalid_pagination": "分页或排序参数不合法。",
   "favorites.invalid_id": "收藏夹编号必须为正整数。",
+  "favorites.invalid_uid": "用户编号必须为正整数。",
   "favorites.not_found": "未找到该收藏夹。",
+  "favorites.video_not_found": "未找到该视频。",
+  "favorites.target_not_found": "目标用户不存在。",
   "favorites.forbidden": "无权操作此收藏夹。",
+  "favorites.privacy_restricted": "该用户已设置收藏夹隐私保护。",
   "favorites.rate_limited": "操作过于频繁，请稍后再试。",
   "favorites.service_unavailable": "收藏夹服务暂不可用。"
 }

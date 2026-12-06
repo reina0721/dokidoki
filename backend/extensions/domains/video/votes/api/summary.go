@@ -10,7 +10,10 @@ const (
 	DirectionDown = "down"
 )
 
-var ErrVideoNotFound = errors.New("video not found")
+var (
+	ErrVideoNotFound = errors.New("video not found")
+	ErrBlocked       = errors.New("voting blocked by video author")
+)
 
 type SummaryResult struct {
 	VideoUUID  string

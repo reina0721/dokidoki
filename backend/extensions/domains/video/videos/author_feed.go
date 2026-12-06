@@ -11,6 +11,8 @@ type AuthorFeedItem = persistence.AuthorFeedItem
 
 type AuthorFeed interface {
 	PageByAuthors(ctx context.Context, authorAccountIDs []string, page, pageSize int) ([]AuthorFeedItem, int64, error)
+	PageByAuthorsFiltered(ctx context.Context, authorAccountIDs []string, excludedTagIDs []int64, page, pageSize int) ([]AuthorFeedItem, int64, error)
+	CursorByAuthors(ctx context.Context, authorAccountIDs []string, excludedTagIDs []int64, beforeUploadDate, beforeVideoID int64, hasCursor bool, limit int) ([]AuthorFeedItem, bool, error)
 }
 
 func BindAuthorFeed(db dbconn.Connection) (feed AuthorFeed, err error) {

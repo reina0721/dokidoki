@@ -67,9 +67,11 @@ func (s *Accounts) Register(ctx context.Context, in api.RegistrationInput) api.R
 	if !admission.AllowOrigin(ctx, s.Admission, admission.Register) {
 		return fail(api.RegistrationOriginDenied, nil)
 	}
-	release, allowed := admission.Begin(ctx, s.Admission, admission.Register, admission.Subject{})
+	release, allowed, retryAfter := admission.BeginWithRetry(ctx, s.Admission, admission.Register, admission.Subject{})
 	if !allowed {
-		return fail(api.RegistrationBusy, nil)
+		res := fail(api.RegistrationBusy, nil)
+		res.RetryAfterSeconds = retryAfter
+		return res
 	}
 	defer release()
 	available, checkErr := s.Invitations.Available(ctx, in.InvitationCode)

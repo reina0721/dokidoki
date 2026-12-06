@@ -58,12 +58,18 @@ type TagCards interface {
 	BatchByIDs(ctx context.Context, tagIDs []int64) (map[int64]TagCard, error)
 }
 
+type MutualUnfollower interface {
+	RemoveMutual(ctx context.Context, aAccountID, bAccountID string) error
+}
+
 type BlockStore struct {
 	DB       dbconn.Connection
 	Tx       transaction.Transactor
 	Accounts AccountDirectory
 	Profiles ProfileCards
 	Tags     TagCards
+	Unfollow MutualUnfollower
+	Cache    api.PolicyCache
 	Observer telemetry.Observer
 }
 
@@ -136,6 +142,18 @@ func (s *BlockStore) Create(ctx context.Context, in api.CreateRuleInput) (api.Ru
 		storedVal = target.AccountID
 		targetUID = target.UID
 	} else if storageKind == rules.BlockTag {
+		if in.TagID <= 0 {
+			return api.Rule{}, api.ErrTargetNotFound
+		}
+		if s.Tags != nil {
+			cards, err := s.Tags.BatchByIDs(ctx, []int64{in.TagID})
+			if err != nil {
+				return api.Rule{}, err
+			}
+			if _, ok := cards[in.TagID]; !ok {
+				return api.Rule{}, api.ErrTargetNotFound
+			}
+		}
 		storedVal = strconv.FormatInt(in.TagID, 10)
 	}
 	ruleID, err := entropy.UUIDv7(nil)
@@ -178,6 +196,12 @@ func (s *BlockStore) Create(ctx context.Context, in api.CreateRuleInput) (api.Ru
 	if err != nil {
 		return api.Rule{}, err
 	}
+	if s.Cache != nil {
+		s.Cache.Invalidate(in.ActorAccountID)
+	}
+	if storageKind == rules.BlockUser && s.Unfollow != nil && storedVal != "" {
+		_ = s.Unfollow.RemoveMutual(ctx, in.ActorAccountID, storedVal)
+	}
 	return api.Rule{
 		RuleID:    doc.RuleID,
 		Kind:      in.Kind,
@@ -202,6 +226,9 @@ func (s *BlockStore) Delete(ctx context.Context, actorAccountID, ruleID string) 
 	}
 	if res.DeletedCount == 0 {
 		return api.ErrNotFound
+	}
+	if s.Cache != nil {
+		s.Cache.Invalidate(actorAccountID)
 	}
 	return nil
 }

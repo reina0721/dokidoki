@@ -65,7 +65,6 @@ func (p *Profiles) UpdateProfile(ctx context.Context, accountID string, uid int6
 			bson.M{"UUID": accountID},
 			bson.M{
 				"$set":         set,
-				"$inc":         bson.M{"_publicDetailRevision": int64(1)},
 				"$setOnInsert": bson.M{"UUID": accountID, "uid": uid, "createDateTime": clock.Now(p.Clock).UnixMilli()},
 			},
 			options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
@@ -92,6 +91,9 @@ func (p *Profiles) UpdateProfile(ctx context.Context, accountID string, uid int6
 	if err != nil {
 		return api.Profile{}, err
 	}
+	if p.Cards != nil {
+		p.Cards.InvalidateCard(accountID, uid)
+	}
 	return toAPIProfile(saved, nil), nil
 }
 
@@ -109,11 +111,11 @@ func (p *Profiles) GetPublicProfile(ctx context.Context, uid int64, viewerAccoun
 	var follow bool
 	if viewerAccountID != "" && viewerAccountID != acc.AccountID {
 		if p.Blocking != nil {
-			blocked, _, _, berr := p.Blocking.BlockRelations(ctx, viewerAccountID, acc.AccountID, uid)
+			blocked, byOther, _, berr := p.Blocking.BlockRelations(ctx, viewerAccountID, acc.AccountID, uid)
 			if berr != nil {
 				return api.Profile{}, berr
 			}
-			if blocked {
+			if blocked || byOther {
 				return api.Profile{}, api.ErrBlocked
 			}
 		}

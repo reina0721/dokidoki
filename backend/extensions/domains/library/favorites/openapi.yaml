@@ -64,3 +64,86 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/v1/me/favorites/{favoriteId}/videos/{videoRef}:
+    put:
+      tags: [favorites]
+      summary: Add a published video to a favorite folder (idempotent)
+      parameters:
+        - name: favoriteId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Video saved to favorite folder
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [favorites]
+      summary: Remove a video from a favorite folder (idempotent)
+      parameters:
+        - name: favoriteId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: videoRef
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Video removed from favorite folder
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/me/favorites/{favoriteId}/videos:
+    get:
+      tags: [favorites]
+      summary: List videos saved in a favorite folder
+      parameters:
+        - name: favoriteId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Paginated favorite videos
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/users/{uid}/favorites:
+    get:
+      tags: [favorites]
+      summary: List a user's public favorite folders
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Paginated public favorite folders
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"

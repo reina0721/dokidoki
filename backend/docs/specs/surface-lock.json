@@ -7,9 +7,19 @@
       "unit": "domains.comments.http"
     },
     {
+      "route": "DELETE /api/v1/admin/danmaku/{danmakuId}",
+      "leaf": "extensions/domains/video/danmaku",
+      "unit": "domains.danmaku.http"
+    },
+    {
       "route": "DELETE /api/v1/admin/feed-groups/{groupId}",
       "leaf": "extensions/domains/community/feedgroups",
       "unit": "domains.feedgroups.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/invitations/{code}",
+      "leaf": "extensions/domains/identity/invitations",
+      "unit": "domains.invitations.http"
     },
     {
       "route": "DELETE /api/v1/admin/rbac/permissions/{permissionId}",
@@ -20,6 +30,16 @@
       "route": "DELETE /api/v1/admin/rbac/roles/{roleId}",
       "leaf": "extensions/domains/identity/rbac",
       "unit": "domains.rbac.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/tags/{tagId}",
+      "leaf": "extensions/domains/video/tags",
+      "unit": "domains.tags.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/users/{uid}/restriction",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.http"
     },
     {
       "route": "DELETE /api/v1/admin/videos/{videoUuid}",
@@ -37,12 +57,22 @@
       "unit": "domains.comments.http"
     },
     {
+      "route": "DELETE /api/v1/danmaku/{danmakuId}",
+      "leaf": "extensions/domains/video/danmaku",
+      "unit": "domains.danmaku.http"
+    },
+    {
       "route": "DELETE /api/v1/me/blocks/{ruleId}",
       "leaf": "extensions/domains/community/blocking",
       "unit": "domains.blocking.http"
     },
     {
       "route": "DELETE /api/v1/me/favorites/{favoriteId}",
+      "leaf": "extensions/domains/library/favorites",
+      "unit": "domains.favorites.http"
+    },
+    {
+      "route": "DELETE /api/v1/me/favorites/{favoriteId}/videos/{videoRef}",
       "leaf": "extensions/domains/library/favorites",
       "unit": "domains.favorites.http"
     },
@@ -62,6 +92,21 @@
       "unit": "domains.relationships.http"
     },
     {
+      "route": "DELETE /api/v1/me/history",
+      "leaf": "extensions/domains/library/history",
+      "unit": "domains.history.http"
+    },
+    {
+      "route": "DELETE /api/v1/me/history/{targetType}/{targetId}",
+      "leaf": "extensions/domains/library/history",
+      "unit": "domains.history.http"
+    },
+    {
+      "route": "DELETE /api/v1/me/sessions/{sessionId}",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.http"
+    },
+    {
       "route": "DELETE /api/v1/videos/{videoRef}/vote",
       "leaf": "extensions/domains/video/votes",
       "unit": "domains.votes.http"
@@ -75,6 +120,11 @@
       "route": "GET /api/v1/accounts/availability",
       "leaf": "extensions/domains/identity/accounts",
       "unit": "domains.accounts.http"
+    },
+    {
+      "route": "GET /api/v1/admin/feed-groups/pending",
+      "leaf": "extensions/domains/community/feedgroups",
+      "unit": "domains.feedgroups.http"
     },
     {
       "route": "GET /api/v1/admin/invitations/{code}",
@@ -157,6 +207,11 @@
       "unit": "domains.favorites.http"
     },
     {
+      "route": "GET /api/v1/me/favorites/{favoriteId}/videos",
+      "leaf": "extensions/domains/library/favorites",
+      "unit": "domains.favorites.http"
+    },
+    {
       "route": "GET /api/v1/me/feed-groups",
       "leaf": "extensions/domains/community/feedgroups",
       "unit": "domains.feedgroups.http"
@@ -172,9 +227,19 @@
       "unit": "domains.invitations.http"
     },
     {
+      "route": "GET /api/v1/me/sessions",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.http"
+    },
+    {
       "route": "GET /api/v1/me/settings",
       "leaf": "extensions/domains/identity/profiles",
       "unit": "domains.profiles.http"
+    },
+    {
+      "route": "GET /api/v1/me/videos",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.http"
     },
     {
       "route": "GET /api/v1/tags",
@@ -195,6 +260,11 @@
       "route": "GET /api/v1/users/{uid}",
       "leaf": "extensions/domains/identity/profiles",
       "unit": "domains.profiles.http"
+    },
+    {
+      "route": "GET /api/v1/users/{uid}/favorites",
+      "leaf": "extensions/domains/library/favorites",
+      "unit": "domains.favorites.http"
     },
     {
       "route": "GET /api/v1/users/{uid}/followers",
@@ -277,6 +347,16 @@
       "unit": "domains.profiles.http"
     },
     {
+      "route": "PATCH /api/v1/tags/{tagId}",
+      "leaf": "extensions/domains/video/tags",
+      "unit": "domains.tags.http"
+    },
+    {
+      "route": "PATCH /api/v1/videos/{videoUuid}",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.http"
+    },
+    {
       "route": "POST /api/v1/admin/feed-groups/{groupId}/approve",
       "leaf": "extensions/domains/community/feedgroups",
       "unit": "domains.feedgroups.http"
@@ -307,12 +387,22 @@
       "unit": "domains.videos.http"
     },
     {
+      "route": "POST /api/v1/admin/videos/{videoUuid}/reject",
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.http"
+    },
+    {
       "route": "POST /api/v1/auth/login",
       "leaf": "extensions/domains/identity/accounts",
       "unit": "domains.accounts.http"
     },
     {
       "route": "POST /api/v1/auth/logout",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.http"
+    },
+    {
+      "route": "POST /api/v1/auth/logout-all",
       "leaf": "extensions/domains/identity/accounts",
       "unit": "domains.accounts.http"
     },
@@ -437,6 +527,11 @@
       "unit": "domains.rbac.http"
     },
     {
+      "route": "PUT /api/v1/admin/users/{uid}/restriction",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.http"
+    },
+    {
       "route": "PUT /api/v1/admin/users/{uid}/roles",
       "leaf": "extensions/domains/identity/rbac",
       "unit": "domains.rbac.http"
@@ -445,6 +540,11 @@
       "route": "PUT /api/v1/comments/{commentId}/vote",
       "leaf": "extensions/domains/video/comments",
       "unit": "domains.comments.http"
+    },
+    {
+      "route": "PUT /api/v1/me/favorites/{favoriteId}/videos/{videoRef}",
+      "leaf": "extensions/domains/library/favorites",
+      "unit": "domains.favorites.http"
     },
     {
       "route": "PUT /api/v1/me/following/{uid}",
@@ -469,19 +569,19 @@
     },
     {
       "leaf": "extensions/domains/community/feed",
-      "sha256": "246b085372808bb57262136c317c882685a93529866a6f13ffa3e769615a5624"
+      "sha256": "387d7f4f4baf365b6c6193d35324f9cf6465a87540cf8417ea04f29e6bc2816d"
     },
     {
       "leaf": "extensions/domains/community/feedgroups",
-      "sha256": "9a7c37a319dc3d01c2796ba4035f89ec4bb84c0f6bf1ce8ef32242213d24fb53"
+      "sha256": "3849dda5601441464f9a72d0de61b76bb6eb30a950240732cf717f8ca7500ce8"
     },
     {
       "leaf": "extensions/domains/community/relationships",
-      "sha256": "ae67a36b7828da641b8ab11cb40223fc09c250ed6934f61119d6c2c143ccb1f5"
+      "sha256": "c7a079704c1ba01a2ff98613f6e0e1b552e84fc4e1f25014eaf86dfced4e2a2c"
     },
     {
       "leaf": "extensions/domains/identity/accounts",
-      "sha256": "2c005923f4af2ab42d40d69feca975a0fff583409078303da153cc9550c00e16"
+      "sha256": "7ac5d62207946eecb19227880e3b65a4b279c21073d9f207c4ba383778bb5da8"
     },
     {
       "leaf": "extensions/domains/identity/avatars",
@@ -489,7 +589,7 @@
     },
     {
       "leaf": "extensions/domains/identity/invitations",
-      "sha256": "b848fae2273600d74c558e4322117e904853d12d0dea563861661a15fbcde1c8"
+      "sha256": "8662adf68ec9e90ef4a1e19232c560e3c06f6bda694bd50c6d83dcdbd49328c7"
     },
     {
       "leaf": "extensions/domains/identity/profiles",
@@ -505,11 +605,11 @@
     },
     {
       "leaf": "extensions/domains/library/favorites",
-      "sha256": "8a62d0f89265590b137962f2746fd28b923313af80cd4c97f14e651f653118b8"
+      "sha256": "a6cc4cd981cf65e2f3be9138f58c1cd06cdd275097a74b52d419d814bfaab992"
     },
     {
       "leaf": "extensions/domains/library/history",
-      "sha256": "28021845c7b7f2bb40510a3761ded958f2a381297aedea30eb1f0fb2edc36a4b"
+      "sha256": "44d3afee727c42ab99a5e9c14b6c3a65edf39f97ce528336e77ae187bd145ce3"
     },
     {
       "leaf": "extensions/domains/site/probes",
@@ -525,15 +625,15 @@
     },
     {
       "leaf": "extensions/domains/video/danmaku",
-      "sha256": "e0a8738a0af7d3d962394b91cc49fc62c08b0bbdac2fe4b66bde10acf6b80795"
+      "sha256": "99afc6da9e4f6c894510762b054fff425c742682a0aabd817dac857c57289316"
     },
     {
       "leaf": "extensions/domains/video/tags",
-      "sha256": "1f0d822ac072cedb526bcb3acb18bf3a46e5862be7586de0331893d74e8675b4"
+      "sha256": "a72b4be3857209bbb2a8e8fa800c18641d264fd447f4018117860e1d80b497e9"
     },
     {
       "leaf": "extensions/domains/video/videos",
-      "sha256": "5fdb6ac905ecad6a346fdaec3ee7ebffec2d04ac2c5273fe2bb9d6d9bafa3981"
+      "sha256": "00d427eb17753ff53333cec15b06f4c2cc7dc724b419f8c978d68c3f993f270d"
     },
     {
       "leaf": "extensions/domains/video/votes",
@@ -541,6 +641,20 @@
     }
   ],
   "configUnits": [
+    {
+      "leaf": "extensions/domains/community/feedgroups",
+      "unit": "domains.feedgroups.repository",
+      "keys": [
+        "FEEDGROUPS_MAX_MEMBERS"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/relationships",
+      "unit": "domains.relationships.store",
+      "keys": [
+        "RELATIONSHIPS_MAX_FOLLOWING"
+      ]
+    },
     {
       "leaf": "extensions/domains/identity/accounts",
       "unit": "domains.accounts.passwords",
@@ -637,6 +751,13 @@
       ]
     },
     {
+      "leaf": "extensions/domains/video/videos",
+      "unit": "domains.videos.views",
+      "keys": [
+        "VIDEOS_VIEW_DEDUP_WINDOW"
+      ]
+    },
+    {
       "leaf": "extensions/integrations/imageupload",
       "unit": "integrations.imageupload.sign",
       "keys": [
@@ -721,8 +842,13 @@
       "unit": "platform.webpolicy.admission",
       "keys": [
         "ADMISSION_ALLOWED_ORIGINS",
+        "ADMISSION_CREDENTIALS_POLICY",
+        "ADMISSION_DEFAULT_MODE",
         "ADMISSION_ENFORCE_ORIGIN",
+        "ADMISSION_GUARDED_POLICY",
+        "ADMISSION_INTERACTION_POLICY",
         "ADMISSION_LOGIN_POLICY",
+        "ADMISSION_LOOKUP_POLICY",
         "ADMISSION_MAIL_POLICY",
         "ADMISSION_REGISTER_POLICY",
         "ADMISSION_SIGNING_POLICY",
@@ -762,6 +888,13 @@
         "DATABASE_TLS_KEY_BASE64",
         "DATABASE_URI",
         "DATABASE_USERNAME"
+      ]
+    },
+    {
+      "leaf": "extensions/system/hotcache",
+      "unit": "system.hotcache.factory",
+      "keys": [
+        "HOTCACHE_ENABLED"
       ]
     },
     {
@@ -976,6 +1109,17 @@
       ]
     },
     {
+      "leaf": "extensions/domains/community/relationships",
+      "pkg": "extensions/domains/community/relationships/internal/store",
+      "struct": "counterDoc",
+      "fields": [
+        "_id",
+        "followersCount",
+        "followingCount",
+        "updatedAt"
+      ]
+    },
+    {
       "leaf": "extensions/domains/identity/accounts",
       "pkg": "extensions/domains/identity/accounts/internal/store",
       "struct": "document",
@@ -983,12 +1127,18 @@
         "UUID",
         "__v",
         "authenticatorType",
+        "bannedUntil",
         "editDateTime",
         "email",
         "emailLowerCase",
+        "mutedUntil",
         "passwordHashHash",
         "passwordHint",
         "passwordUpdateDateTime",
+        "restrictedAt",
+        "restrictedBy",
+        "restrictionReason",
+        "restrictionState",
         "roles",
         "token",
         "uid",
@@ -1004,6 +1154,7 @@
         "accountId",
         "createdAt",
         "expiresAt",
+        "expiresAtDate",
         "lastSeenAt",
         "revokedAt",
         "sessionId",
@@ -1182,6 +1333,17 @@
     {
       "leaf": "extensions/domains/library/favorites",
       "pkg": "extensions/domains/library/favorites/internal/store",
+      "struct": "favoriteItemDoc",
+      "fields": [
+        "addedAt",
+        "favoriteId",
+        "videoId",
+        "videoUuid"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/library/favorites",
+      "pkg": "extensions/domains/library/favorites/internal/store",
       "struct": "folderDoc",
       "fields": [
         "cover",
@@ -1247,6 +1409,27 @@
       ]
     },
     {
+      "leaf": "extensions/domains/video/danmaku",
+      "pkg": "extensions/domains/video/danmaku/internal/store",
+      "struct": "removedDanmakuDoc",
+      "fields": [
+        "accountId",
+        "color",
+        "createdAt",
+        "danmakuId",
+        "enableRainbow",
+        "fontSize",
+        "mode",
+        "removedAt",
+        "removedBy",
+        "text",
+        "timeSeconds",
+        "uid",
+        "videoId",
+        "videoUuid"
+      ]
+    },
+    {
       "leaf": "extensions/domains/video/tags",
       "pkg": "extensions/domains/video/tags/internal/store",
       "struct": "localizedNameDoc",
@@ -1271,6 +1454,24 @@
     {
       "leaf": "extensions/domains/video/videos",
       "pkg": "extensions/domains/video/videos/internal/store",
+      "struct": "authorFeedDoc",
+      "fields": [
+        "description",
+        "duration",
+        "editDateTime",
+        "image",
+        "title",
+        "uploadDate",
+        "uploaderId",
+        "uploaderUUID",
+        "videoId",
+        "videoUuid",
+        "watchedCount"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/videos",
+      "pkg": "extensions/domains/video/videos/internal/store",
       "struct": "videoDoc",
       "fields": [
         "copyright",
@@ -1281,6 +1482,7 @@
         "originalAuthor",
         "originalLink",
         "pendingReview",
+        "rejectReason",
         "status",
         "tagIds",
         "title",

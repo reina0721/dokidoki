@@ -11,10 +11,11 @@ import (
 )
 
 type Stored struct {
-	authors  []*string
-	tags     []float64
-	keywords []string
-	regexes  []*string
+	authors     []*string
+	tags        []float64
+	keywords    []string
+	rawKeywords []string
+	regexes     []*string
 }
 
 // RegexWork measures the stored input envelope, not PCRE match time. The old
@@ -50,6 +51,9 @@ func (r *Stored) Add(kind BlockKind, value *string) error {
 			return errors.New("block keyword is missing a text value")
 		}
 		r.keywords = append(r.keywords, regexp.QuoteMeta(*value))
+		if trimmed := strings.TrimSpace(*value); trimmed != "" {
+			r.rawKeywords = append(r.rawKeywords, strings.ToLower(trimmed))
+		}
 	case BlockRegex:
 		r.regexes = append(r.regexes, copyText(value))
 	case BlockTag:
@@ -82,4 +86,8 @@ func (r *Stored) Facts(viewer string) api.RuleSet {
 		Keywords:    r.keywords,
 		Expressions: append([]*string{}, r.regexes...),
 	}
+}
+
+func (r *Stored) RawKeywords() []string {
+	return append([]string{}, r.rawKeywords...)
 }

@@ -23,13 +23,15 @@ func allowed(s telemetry.Sample) bool {
 	case "dependency.gate":
 		return slices.Contains([]string{"limited", "open", "timeout", "failed", "ok", "canceled"}, s.Outcome)
 	case "admission.rate":
-		return slices.Contains([]string{"login", "register", "mail", "signing"}, s.Operation) && slices.Contains([]string{"allowed", "would_rate", "rate", "would_concurrency", "concurrency", "canceled"}, s.Outcome)
+		return slices.Contains([]string{"login", "register", "mail", "signing", "credentials", "guarded", "interaction", "lookup"}, s.Operation) &&
+			slices.Contains([]string{"allowed", "would_rate", "rate", "would_concurrency", "concurrency", "canceled"}, s.Outcome)
 	case "admission.origin":
-		return slices.Contains([]string{"login", "register", "mail", "signing", "credentials", "guarded"}, s.Operation) && slices.Contains([]string{"trusted", "absent", "would_cross", "cross"}, s.Outcome)
+		return slices.Contains([]string{"login", "register", "mail", "signing", "credentials", "guarded", "interaction", "lookup"}, s.Operation) &&
+			slices.Contains([]string{"trusted", "absent", "would_cross", "cross"}, s.Outcome)
 	case "password.work":
 		return slices.Contains([]string{"hash", "compare"}, s.Operation) && slices.Contains([]string{"ok", "mismatch", "error", "canceled", "timeout", "busy"}, s.Outcome)
 	case "read.cache":
-		return slices.Contains([]string{"hit", "join", "load", "bypass", "unversioned", "shadow_equal", "shadow_different", "shadow_dropped", "superseded", "wait_canceled", "oversize"}, s.Outcome)
+		return slices.Contains([]string{"hit", "join", "load", "bypass", "unversioned", "shadow_equal", "shadow_different", "shadow_dropped", "superseded", "wait_canceled", "oversize", "error"}, s.Outcome)
 	case "storage.confirm":
 		return s.Operation == "admit" && slices.Contains([]string{"enqueued", "joined", "direct"}, s.Outcome) ||
 			s.Operation == "settle" && slices.Contains([]string{"ok", "error", "canceled", "timeout", "closed", "rejected"}, s.Outcome)

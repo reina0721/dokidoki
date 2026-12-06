@@ -41,6 +41,8 @@ type ListQuery struct {
 
 type Writer interface {
 	Upsert(ctx context.Context, in UpsertInput) (Entry, error)
+	DeleteEntry(ctx context.Context, accountID, targetType, targetID string) error
+	ClearAll(ctx context.Context, accountID string) error
 }
 
 type Reader interface {

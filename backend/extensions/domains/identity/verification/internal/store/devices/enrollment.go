@@ -59,7 +59,7 @@ func (s *Devices) EnabledTOTP(ctx context.Context, uuid string) (store.TOTPDevic
 }
 
 func (s *Devices) HasEnabledTOTP(ctx context.Context, uuid string) (bool, error) {
-	n, err := s.collection().CountDocuments(ctx, bson.M{"UUID": uuid, "enabled": true})
+	n, err := s.collection().CountDocuments(ctx, bson.M{"UUID": uuid, "enabled": true}, options.Count().SetLimit(1))
 	return n != 0, err
 }
 

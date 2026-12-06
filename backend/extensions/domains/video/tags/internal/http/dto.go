@@ -17,6 +17,11 @@ type CreateTagRequest struct {
 	Names         []LocalizedNameDTO `json:"names"`
 }
 
+type UpdateTagRequest struct {
+	DefaultLocale string             `json:"defaultLocale,omitempty"`
+	Names         []LocalizedNameDTO `json:"names"`
+}
+
 type TagData struct {
 	TagID         int64              `json:"tagId"`
 	DefaultLocale string             `json:"defaultLocale"`

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
 )
 
@@ -26,8 +27,25 @@ type CreateVideoRequest struct {
 	Parts          []VideoPartDTO `json:"parts"`
 }
 
+type UpdateVideoRequest struct {
+	Title          transport.Optional[string]         `json:"title"`
+	Description    transport.Optional[string]         `json:"description"`
+	Cover          transport.Optional[string]         `json:"cover"`
+	Category       transport.Optional[string]         `json:"category"`
+	Copyright      transport.Optional[string]         `json:"copyright"`
+	OriginalAuthor transport.Optional[string]         `json:"originalAuthor"`
+	OriginalLink   transport.Optional[string]         `json:"originalLink"`
+	Duration       transport.Optional[float64]        `json:"duration"`
+	TagIDs         transport.Optional[[]int64]        `json:"tagIds"`
+	Parts          transport.Optional[[]VideoPartDTO] `json:"parts"`
+}
+
 type ApproveVideoRequest struct {
 	AssignVideoID *int64 `json:"assignVideoId,omitempty"`
+}
+
+type RejectVideoRequest struct {
+	Reason string `json:"reason"`
 }
 
 type CreateUploadSessionRequest struct {
@@ -59,6 +77,7 @@ type VideoData struct {
 	VideoID        int64            `json:"videoId,omitempty"`
 	ShortCode      string           `json:"shortCode,omitempty"`
 	Status         string           `json:"status"`
+	RejectReason   string           `json:"rejectReason,omitempty"`
 	Title          string           `json:"title"`
 	Description    string           `json:"description,omitempty"`
 	Cover          string           `json:"cover,omitempty"`
@@ -108,6 +127,7 @@ func toVideoData(v api.Video, author *ProfileCard) VideoData {
 		VideoID:        v.VideoID,
 		ShortCode:      v.ShortCode,
 		Status:         v.Status,
+		RejectReason:   v.RejectReason,
 		Title:          v.Title,
 		Description:    v.Description,
 		Cover:          v.Cover,

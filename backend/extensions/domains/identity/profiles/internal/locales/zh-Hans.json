@@ -9,5 +9,6 @@
   "profiles.invalid_unit_system": "度量单位必须为 metric 或 imperial。",
   "profiles.not_found": "未找到对应的用户资料。",
   "profiles.blocked": "根据屏蔽设置，无法查看该用户资料。",
+  "profiles.rate_limited": "资料操作过于频繁，请稍后再试。",
   "profiles.service_unavailable": "用户资料服务暂时不可用，请稍后重试。"
 }

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/api"
 	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
@@ -11,6 +12,8 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
+
+const DefaultMaxFollowing = 2000
 
 // Consumer-owned unnamed struct aliases (zero cross-domain Go imports).
 type AccountSummary = struct {
@@ -47,14 +50,34 @@ type Privacy interface {
 	RelationshipPrivacy(context.Context, string) ([]struct{ Key, Visibility string }, error)
 }
 
-type Store struct {
-	DB       dbconn.Connection
-	Accounts AccountDirectory
-	Profiles ProfileCards
-	Privacy  Privacy
+type BlockRelations interface {
+	BlockRelations(context.Context, string, string, int64) (bool, bool, bool, error)
 }
 
-func (s *Store) col() (*mongo.Collection, error) {
+type Store struct {
+	DB           dbconn.Connection
+	Accounts     AccountDirectory
+	Profiles     ProfileCards
+	Privacy      Privacy
+	Blocking     BlockRelations
+	MaxFollowing int
+}
+
+type counterDoc struct {
+	AccountID      string `bson:"_id"`
+	FollowingCount int64  `bson:"followingCount"`
+	FollowersCount int64  `bson:"followersCount"`
+	UpdatedAt      int64  `bson:"updatedAt"`
+}
+
+func (s *Store) maxFollowing() int {
+	if s.MaxFollowing > 0 {
+		return s.MaxFollowing
+	}
+	return DefaultMaxFollowing
+}
+
+func (s *Store) colWrite() (*mongo.Collection, error) {
 	db := dbconn.Database(s.DB)
 	if db == nil {
 		return nil, errors.New("relationships database unavailable")
@@ -62,11 +85,44 @@ func (s *Store) col() (*mongo.Collection, error) {
 	return db.Collection("followings", options.Collection().SetReadPreference(readpref.Primary())), nil
 }
 
+func (s *Store) colRead() (*mongo.Collection, error) {
+	db := dbconn.Database(s.DB)
+	if db == nil {
+		return nil, errors.New("relationships database unavailable")
+	}
+	return db.Collection("followings", options.Collection().SetReadPreference(readpref.SecondaryPreferred())), nil
+}
+
+func (s *Store) countersWrite() (*mongo.Collection, error) {
+	db := dbconn.Database(s.DB)
+	if db == nil {
+		return nil, errors.New("relationships database unavailable")
+	}
+	return db.Collection("relationship-counters", options.Collection().SetReadPreference(readpref.Primary())), nil
+}
+
+func (s *Store) countersRead() (*mongo.Collection, error) {
+	db := dbconn.Database(s.DB)
+	if db == nil {
+		return nil, errors.New("relationships database unavailable")
+	}
+	return db.Collection("relationship-counters", options.Collection().SetReadPreference(readpref.SecondaryPreferred())), nil
+}
+
 func (s *Store) IsFollowing(ctx context.Context, actorAccountID, targetAccountID string) (bool, error) {
 	if actorAccountID == "" || targetAccountID == "" || actorAccountID == targetAccountID {
 		return false, nil
 	}
-	col, err := s.col()
+	col, err := s.colRead()
+	if err != nil {
+		return false, err
+	}
+	n, err := col.CountDocuments(ctx, bson.M{"followerUuid": actorAccountID, "followingUuid": targetAccountID}, options.Count().SetLimit(1))
+	return n > 0, err
+}
+
+func (s *Store) isFollowingPrimary(ctx context.Context, actorAccountID, targetAccountID string) (bool, error) {
+	col, err := s.colWrite()
 	if err != nil {
 		return false, err
 	}
@@ -75,11 +131,17 @@ func (s *Store) IsFollowing(ctx context.Context, actorAccountID, targetAccountID
 }
 
 func (s *Store) FollowingAuthors(ctx context.Context, owner string) ([]string, error) {
-	col, err := s.col()
+	col, err := s.colRead()
 	if err != nil {
 		return nil, err
 	}
-	cur, err := col.Find(ctx, bson.M{"followerUuid": owner}, options.Find().SetProjection(bson.M{"followingUuid": 1, "_id": 0}))
+	readLimit := int64(s.MaxFollowing)
+	if readLimit <= 0 {
+		readLimit = 10000
+	}
+	cur, err := col.Find(ctx, bson.M{"followerUuid": owner}, options.Find().
+		SetProjection(bson.M{"followingUuid": 1, "_id": 0}).
+		SetLimit(readLimit))
 	if err != nil {
 		return nil, err
 	}
@@ -113,6 +175,99 @@ func (s *Store) resolveTarget(ctx context.Context, uid int64) (AccountSummary, e
 	return acc, nil
 }
 
+func (s *Store) incCountersOnFollow(ctx context.Context, followerID, followingID string, now int64) error {
+	counters, err := s.countersWrite()
+	if err != nil {
+		return err
+	}
+	if _, err := counters.UpdateOne(
+		ctx,
+		bson.M{"_id": followerID},
+		bson.M{
+			"$inc":         bson.M{"followingCount": int64(1)},
+			"$set":         bson.M{"updatedAt": now},
+			"$setOnInsert": bson.M{"followersCount": int64(0)},
+		},
+		options.UpdateOne().SetUpsert(true),
+	); err != nil {
+		return err
+	}
+	_, err = counters.UpdateOne(
+		ctx,
+		bson.M{"_id": followingID},
+		bson.M{
+			"$inc":         bson.M{"followersCount": int64(1)},
+			"$set":         bson.M{"updatedAt": now},
+			"$setOnInsert": bson.M{"followingCount": int64(0)},
+		},
+		options.UpdateOne().SetUpsert(true),
+	)
+	return err
+}
+
+func (s *Store) decCountersOnUnfollow(ctx context.Context, followerID, followingID string, now int64) error {
+	counters, err := s.countersWrite()
+	if err != nil {
+		return err
+	}
+	if _, err := counters.UpdateOne(
+		ctx,
+		bson.M{"_id": followerID, "followingCount": bson.M{"$gt": int64(0)}},
+		bson.M{"$inc": bson.M{"followingCount": int64(-1)}, "$set": bson.M{"updatedAt": now}},
+	); err != nil {
+		return err
+	}
+	_, err = counters.UpdateOne(
+		ctx,
+		bson.M{"_id": followingID, "followersCount": bson.M{"$gt": int64(0)}},
+		bson.M{"$inc": bson.M{"followersCount": int64(-1)}, "$set": bson.M{"updatedAt": now}},
+	)
+	return err
+}
+
+func (s *Store) readCounters(ctx context.Context, accountID string, primary bool) (followingCount, followersCount int64, err error) {
+	var counters, edges *mongo.Collection
+	if primary {
+		counters, err = s.countersWrite()
+	} else {
+		counters, err = s.countersRead()
+	}
+	if err != nil {
+		return 0, 0, err
+	}
+	var doc counterDoc
+	err = counters.FindOne(ctx, bson.M{"_id": accountID}).Decode(&doc)
+	if err == nil {
+		if doc.FollowingCount < 0 {
+			doc.FollowingCount = 0
+		}
+		if doc.FollowersCount < 0 {
+			doc.FollowersCount = 0
+		}
+		return doc.FollowingCount, doc.FollowersCount, nil
+	}
+	if !errors.Is(err, mongo.ErrNoDocuments) {
+		return 0, 0, err
+	}
+	if primary {
+		edges, err = s.colWrite()
+	} else {
+		edges, err = s.colRead()
+	}
+	if err != nil {
+		return 0, 0, err
+	}
+	followingCount, err = edges.CountDocuments(ctx, bson.M{"followerUuid": accountID})
+	if err != nil {
+		return 0, 0, err
+	}
+	followersCount, err = edges.CountDocuments(ctx, bson.M{"followingUuid": accountID})
+	if err != nil {
+		return 0, 0, err
+	}
+	return followingCount, followersCount, nil
+}
+
 // Follow is idempotent: following an already-followed user succeeds cleanly.
 func (s *Store) Follow(ctx context.Context, actorAccountID string, targetUID int64, now int64) error {
 	target, err := s.resolveTarget(ctx, targetUID)
@@ -122,11 +277,37 @@ func (s *Store) Follow(ctx context.Context, actorAccountID string, targetUID int
 	if target.AccountID == actorAccountID {
 		return api.ErrCannotFollowSelf
 	}
-	col, err := s.col()
+	if s.Blocking != nil {
+		blocked, byOther, _, bErr := s.Blocking.BlockRelations(ctx, actorAccountID, target.AccountID, target.UID)
+		if bErr != nil {
+			return bErr
+		}
+		if blocked || byOther {
+			return api.ErrBlocked
+		}
+	}
+	limit := int64(s.maxFollowing())
+	if limit > 0 {
+		followingCount, _, cErr := s.readCounters(ctx, actorAccountID, true)
+		if cErr != nil {
+			return cErr
+		}
+		if followingCount >= limit {
+			already, aErr := s.isFollowingPrimary(ctx, actorAccountID, target.AccountID)
+			if aErr != nil {
+				return aErr
+			}
+			if already {
+				return nil
+			}
+			return api.ErrFollowingLimitExceeded
+		}
+	}
+	col, err := s.colWrite()
 	if err != nil {
 		return err
 	}
-	_, err = col.UpdateOne(
+	res, err := col.UpdateOne(
 		ctx,
 		bson.M{"followerUuid": actorAccountID, "followingUuid": target.AccountID},
 		bson.M{
@@ -143,7 +324,13 @@ func (s *Store) Follow(ctx context.Context, actorAccountID string, targetUID int
 	if mongo.IsDuplicateKeyError(err) {
 		return nil
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	if res.UpsertedCount == 1 {
+		return s.incCountersOnFollow(ctx, actorAccountID, target.AccountID, now)
+	}
+	return nil
 }
 
 // Unfollow is idempotent: deleting a non-existent edge succeeds cleanly.
@@ -155,12 +342,46 @@ func (s *Store) Unfollow(ctx context.Context, actorAccountID string, targetUID i
 	if target.AccountID == actorAccountID {
 		return nil
 	}
-	col, err := s.col()
+	col, err := s.colWrite()
 	if err != nil {
 		return err
 	}
-	_, err = col.DeleteOne(ctx, bson.M{"followerUuid": actorAccountID, "followingUuid": target.AccountID})
-	return err
+	res, err := col.DeleteOne(ctx, bson.M{"followerUuid": actorAccountID, "followingUuid": target.AccountID})
+	if err != nil {
+		return err
+	}
+	if res.DeletedCount == 1 {
+		return s.decCountersOnUnfollow(ctx, actorAccountID, target.AccountID, time.Now().UnixMilli())
+	}
+	return nil
+}
+
+// RemoveMutual removes both directional follow edges between two accounts and
+// reconciles their pre-aggregated counters without creating a blocking cycle.
+func (s *Store) RemoveMutual(ctx context.Context, aAccountID, bAccountID string) error {
+	if aAccountID == "" || bAccountID == "" || aAccountID == bAccountID {
+		return nil
+	}
+	col, err := s.colWrite()
+	if err != nil {
+		return err
+	}
+	now := time.Now().UnixMilli()
+	if res, err := col.DeleteOne(ctx, bson.M{"followerUuid": aAccountID, "followingUuid": bAccountID}); err != nil {
+		return err
+	} else if res.DeletedCount == 1 {
+		if err := s.decCountersOnUnfollow(ctx, aAccountID, bAccountID, now); err != nil {
+			return err
+		}
+	}
+	if res, err := col.DeleteOne(ctx, bson.M{"followerUuid": bAccountID, "followingUuid": aAccountID}); err != nil {
+		return err
+	} else if res.DeletedCount == 1 {
+		if err := s.decCountersOnUnfollow(ctx, bAccountID, aAccountID, now); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) Stats(ctx context.Context, targetUID int64, viewerAccountID string) (api.Stats, error) {
@@ -168,15 +389,7 @@ func (s *Store) Stats(ctx context.Context, targetUID int64, viewerAccountID stri
 	if err != nil {
 		return api.Stats{}, err
 	}
-	col, err := s.col()
-	if err != nil {
-		return api.Stats{}, err
-	}
-	followingCount, err := col.CountDocuments(ctx, bson.M{"followerUuid": target.AccountID})
-	if err != nil {
-		return api.Stats{}, err
-	}
-	followersCount, err := col.CountDocuments(ctx, bson.M{"followingUuid": target.AccountID})
+	followingCount, followersCount, err := s.readCounters(ctx, target.AccountID, false)
 	if err != nil {
 		return api.Stats{}, err
 	}
@@ -259,16 +472,20 @@ func (s *Store) listEdges(ctx context.Context, q api.PageQuery, following bool) 
 	if err := s.checkPrivacy(ctx, target.AccountID, q.ViewerAccountID, privacyKey); err != nil {
 		return nil, 0, err
 	}
-	col, err := s.col()
+	followingCount, followersCount, err := s.readCounters(ctx, target.AccountID, false)
 	if err != nil {
 		return nil, 0, err
 	}
-	total, err := col.CountDocuments(ctx, filter)
-	if err != nil {
-		return nil, 0, err
+	total := followersCount
+	if following {
+		total = followingCount
 	}
 	if total == 0 {
 		return []api.RelationUser{}, 0, nil
+	}
+	col, err := s.colRead()
+	if err != nil {
+		return nil, 0, err
 	}
 	skip := int64((q.Page - 1) * q.PageSize)
 	cur, err := col.Find(ctx, filter, options.Find().

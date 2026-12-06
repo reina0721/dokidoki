@@ -1,14 +1,16 @@
 package rbac
 
 import (
+	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/internal/store"
 )
 
 type PermissionInputs struct {
 	Database Connection
 	Accounts store.AccountDirectory
+	Cache    hotcache.Factory
 }
 
 func OpenPath(in PermissionInputs) (result EffectivePaths, err error) {
-	return store.Roles{DB: in.Database, Accounts: in.Accounts}, nil
+	return store.NewRoles(in.Database, in.Accounts, in.Cache)
 }

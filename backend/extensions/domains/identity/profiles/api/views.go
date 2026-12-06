@@ -29,12 +29,17 @@ type Cards interface {
 	BatchByUIDs(ctx context.Context, uids []int64) (map[int64]ProfileCard, error)
 }
 
+type CardInvalidator interface {
+	InvalidateCard(accountID string, uid int64)
+}
+
 // UserPreferences is the narrow read-only preference view exposed via profiles.preferences@1.
 type UserPreferences = struct {
 	Locale        string
 	Timezone      string
 	UnitSystem    string
 	ReducedMotion bool
+	NoViewHistory bool
 }
 
 type Preferences interface {

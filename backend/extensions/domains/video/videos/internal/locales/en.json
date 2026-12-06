@@ -8,6 +8,8 @@
   "videos.already_published": "This video has already been published.",
   "videos.video_id_taken": "The requested video ID is already assigned.",
   "videos.upload_unavailable": "Media upload service is temporarily unavailable.",
+  "videos.origin_denied": "Request origin is not permitted for upload signing.",
+  "videos.search_unavailable": "Video search service is temporarily unavailable.",
   "videos.rate_limited": "Too many video requests. Please try again later.",
   "videos.service_unavailable": "Video service is temporarily unavailable."
 }

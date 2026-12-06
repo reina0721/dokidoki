@@ -31,15 +31,21 @@ type key struct {
 type entry struct {
 	key     key
 	limiter *rate.Limiter
+	burst   int
 	at      time.Time
 }
 type bucketSet struct {
 	sync.Mutex
-	cfg      Budget
-	active   int
-	recent   list.List
-	entries  map[key]*list.Element
-	overflow *rate.Limiter
+	cfg             Budget
+	peerRate        float64
+	peerBurst       int
+	accountRate     float64
+	accountBurst    int
+	active          int
+	recent          list.List
+	entries         map[key]*list.Element
+	peerOverflow    *rate.Limiter
+	accountOverflow *rate.Limiter
 }
 
 func New(cfg Settings, observer telemetry.Observer) *Policy {
@@ -52,11 +58,24 @@ func NewWithClock(cfg Settings, observer telemetry.Observer, source clock.Source
 	}
 	p := &Policy{cfg: cfg, scope: admission.NewSourceScope(), observer: observer, now: now, budgets: make(map[admission.Class]*bucketSet)}
 	for class, b := range cfg.budgets {
-		s := &bucketSet{cfg: b}
-		if b.RatePerSecond > 0 {
+		peerRate, peerBurst := b.effectivePeerQuota()
+		accountRate, accountBurst := b.effectiveAccountQuota()
+		s := &bucketSet{
+			cfg:          b,
+			peerRate:     peerRate,
+			peerBurst:    peerBurst,
+			accountRate:  accountRate,
+			accountBurst: accountBurst,
+		}
+		if peerRate > 0 || accountRate > 0 {
 			s.entries = make(map[key]*list.Element)
-			s.overflow = rate.NewLimiter(rate.Limit(b.RatePerSecond), b.Burst)
+		}
+		if peerRate > 0 {
+			s.peerOverflow = rate.NewLimiter(rate.Limit(peerRate), peerBurst)
 			p.needPeer = true
+		}
+		if accountRate > 0 {
+			s.accountOverflow = rate.NewLimiter(rate.Limit(accountRate), accountBurst)
 		}
 		p.budgets[class] = s
 	}
@@ -64,15 +83,15 @@ func NewWithClock(cfg Settings, observer telemetry.Observer, source clock.Source
 }
 
 // limit runs with the class lock held. A full table sends unseen identities
-// through one bounded overflow budget rather than evicting live quotas.
-func (s *bucketSet) limit(k key, now time.Time) *rate.Limiter {
+// through a bounded overflow budget rather than evicting live quotas.
+func (s *bucketSet) limit(k key, ratePerSec float64, burst int, overflow *rate.Limiter, now time.Time) *rate.Limiter {
 	for cleaned := 0; cleaned < 8; cleaned++ {
 		e := s.recent.Front()
 		if e == nil {
 			break
 		}
 		old := e.Value.(*entry)
-		if now.Sub(old.at) < s.cfg.idle || old.limiter.TokensAt(now) < float64(s.cfg.Burst) {
+		if now.Sub(old.at) < s.cfg.idle || old.limiter.TokensAt(now) < float64(old.burst) {
 			break
 		}
 		delete(s.entries, old.key)
@@ -85,9 +104,9 @@ func (s *bucketSet) limit(k key, now time.Time) *rate.Limiter {
 		return v.limiter
 	}
 	if len(s.entries) == s.cfg.MaxKeys {
-		return s.overflow
+		return overflow
 	}
-	v := &entry{key: k, limiter: rate.NewLimiter(rate.Limit(s.cfg.RatePerSecond), s.cfg.Burst), at: now}
+	v := &entry{key: k, limiter: rate.NewLimiter(rate.Limit(ratePerSec), burst), burst: burst, at: now}
 	s.entries[k] = s.recent.PushBack(v)
 	return v.limiter
 }
@@ -100,35 +119,64 @@ func (p *Policy) observe(ctx context.Context, signal string, c admission.Class, 
 func noop() {}
 
 func (p *Policy) Begin(ctx context.Context, c admission.Class, subject admission.Subject) (func(), bool) {
-	switch c {
-	case admission.Login, admission.Register, admission.Mail, admission.Signing:
-	default:
-		return noop, true
+	d := p.BeginDecision(ctx, c, subject)
+	return d.Release, d.Allowed
+}
+
+func (p *Policy) BeginDecision(ctx context.Context, c admission.Class, subject admission.Subject) admission.Decision {
+	if !known(c) {
+		return admission.Decision{Allowed: true, Release: noop}
 	}
 	s := p.budgets[c]
-	if s == nil || s.cfg.RatePerSecond == 0 && s.cfg.MaxInFlight == 0 {
+	if s == nil || (s.peerRate == 0 && s.accountRate == 0 && s.cfg.MaxInFlight == 0) {
 		p.observe(ctx, "admission.rate", c, "allowed")
-		return noop, true
+		return admission.Decision{Allowed: true, Release: noop}
 	}
 	if ctx.Err() != nil {
 		p.observe(ctx, "admission.rate", c, "canceled")
-		return noop, s.cfg.Mode != "enforce"
+		return admission.Decision{Allowed: s.cfg.Mode != "enforce", RetryAfter: time.Second, Release: noop}
 	}
 	s.Lock()
 	reason := "allowed"
+	var retryAfter time.Duration
 	if s.cfg.MaxInFlight > 0 && s.active >= s.cfg.MaxInFlight {
 		reason = "concurrency"
-	} else if s.cfg.RatePerSecond > 0 {
+		retryAfter = time.Second
+	} else if s.peerRate > 0 || s.accountRate > 0 {
 		now := p.now()
-		from := s.limit(key{peer: p.source(ctx).Peer}, now)
-		allowed := from.AllowN(now, 1)
-		if digest, verified := subject.Key(); verified {
-			actor := s.limit(key{subject: digest}, now)
-			if actor != from && !actor.AllowN(now, 1) {
+		var peerRes, actorRes *rate.Reservation
+		allowed := true
+		if s.peerRate > 0 {
+			from := s.limit(key{peer: p.source(ctx).Peer}, s.peerRate, s.peerBurst, s.peerOverflow, now)
+			peerRes = from.ReserveN(now, 1)
+			if !peerRes.OK() {
 				allowed = false
+				retryAfter = max(retryAfter, time.Second)
+			} else if d := peerRes.DelayFrom(now); d > 0 {
+				allowed = false
+				retryAfter = max(retryAfter, d)
+			}
+		}
+		if digest, verified := subject.Key(); verified && s.accountRate > 0 {
+			actor := s.limit(key{subject: digest}, s.accountRate, s.accountBurst, s.accountOverflow, now)
+			actorRes = actor.ReserveN(now, 1)
+			if !actorRes.OK() {
+				allowed = false
+				retryAfter = max(retryAfter, time.Second)
+			} else if d := actorRes.DelayFrom(now); d > 0 {
+				allowed = false
+				retryAfter = max(retryAfter, d)
 			}
 		}
 		if !allowed {
+			// Refund tokens on rejected requests so an account-limited user does not
+			// consume shared NAT/campus peer tokens.
+			if peerRes != nil {
+				peerRes.CancelAt(now)
+			}
+			if actorRes != nil {
+				actorRes.CancelAt(now)
+			}
 			reason = "rate"
 		}
 	}
@@ -143,7 +191,12 @@ func (p *Policy) Begin(ctx context.Context, c admission.Class, subject admission
 		reason = "would_" + reason
 	}
 	p.observe(ctx, "admission.rate", c, reason)
-	return release, allow
+	if allow {
+		retryAfter = 0
+	} else if retryAfter < time.Second {
+		retryAfter = time.Second
+	}
+	return admission.Decision{Allowed: allow, RetryAfter: retryAfter, Release: release}
 }
 
 func (p *Policy) AllowOrigin(ctx context.Context, c admission.Class) bool {

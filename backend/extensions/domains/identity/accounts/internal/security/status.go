@@ -8,6 +8,7 @@ const (
 	EmailPresent
 	EmailAbsent
 	EmailReadFailed
+	EmailLookupRateLimited
 	SessionActive
 	TokenMissing
 	InvalidSession
@@ -19,7 +20,8 @@ const (
 )
 
 type SessionResult struct {
-	State    SessionState
-	Cause    error `json:"-"`
-	HasToken bool
+	State             SessionState
+	Cause             error `json:"-"`
+	HasToken          bool
+	RetryAfterSeconds int `json:"-"`
 }

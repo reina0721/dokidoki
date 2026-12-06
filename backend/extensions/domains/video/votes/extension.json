@@ -35,6 +35,20 @@
           "name": "videos.resolver",
           "range": "1.0",
           "to": "in.Resolver"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Relations"
+        },
+        {
+          "name": "hotcache.factory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.HotCache"
         }
       ],
       "provides": [
@@ -70,6 +84,13 @@
           "to": "in.Responder"
         },
         {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
           "name": "time.clock",
           "range": "1.0",
           "optional": true,
@@ -86,6 +107,27 @@
             "DELETE /api/v1/videos/{videoRef}/vote"
           ],
           "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.votes.repair",
+      "register": "RegisterRepair",
+      "requires": [
+        {
+          "name": "database.connection",
+          "range": "1.0",
+          "to": "in.Connection"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "maintenance.repair",
+          "major": 1,
+          "ids": [
+            "votes.counters"
+          ],
+          "to": "in.Out"
         }
       ]
     },

@@ -1,5 +1,6 @@
 {
   "feed.invalid_pagination": "Invalid pagination parameters.",
+  "feed.invalid_cursor": "Invalid feed pagination cursor.",
   "feed.group_not_found": "Feed group not found.",
   "feed.service_unavailable": "Feed service is temporarily unavailable."
 }

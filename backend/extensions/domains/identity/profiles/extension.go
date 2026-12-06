@@ -1,6 +1,7 @@
 package profiles
 
 import (
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
@@ -19,6 +20,7 @@ type RouteInputs struct {
 	Decisions  Guard
 	Responder  transport.Responder
 	Audit      audit.Recorder
+	Admission  admission.Policy
 	Clock      clock.Source
 }
 
@@ -30,6 +32,7 @@ func BindRoutes(in RouteInputs) error {
 		Guard:     in.Decisions,
 		Responder: in.Responder,
 		Audit:     in.Audit,
+		Admission: in.Admission,
 		Clock:     in.Clock,
 	}.Register(in.Routes)
 }

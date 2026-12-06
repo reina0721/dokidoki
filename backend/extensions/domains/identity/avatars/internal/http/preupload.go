@@ -11,7 +11,7 @@ import (
 )
 
 type Guard interface {
-	RequireSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+	RequireActiveSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 }
 
 type Signer = upload.Signer
@@ -22,7 +22,7 @@ type uploadGrant struct {
 }
 
 func Handler(guard Guard, images Signer, resp transport.Responder, policy admission.Policy) http.HandlerFunc {
-	return guard.RequireSession(func(w http.ResponseWriter, r *http.Request, principal access.Principal) {
+	return guard.RequireActiveSession(func(w http.ResponseWriter, r *http.Request, principal access.Principal) {
 		result := upload.CreateSession(r.Context(), principal, images, policy)
 		switch result.Decision {
 		case upload.Ready:
@@ -30,7 +30,7 @@ func Handler(guard Guard, images Signer, resp transport.Responder, policy admiss
 			w.Header().Set("Cache-Control", "no-store")
 			resp.Created(w, r, uploadGrant{UploadURL: result.UploadURL, AssetKey: result.AssetKey})
 		case upload.SigningDenied:
-			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusTooManyRequests, "avatars.signing_denied", nil)
+			transport.WriteRetryAfterError(resp, w, r, locales.Catalog(), http.StatusTooManyRequests, result.RetryAfterSeconds, "avatars.signing_denied", nil)
 		default:
 			if result.Cause != nil {
 				transport.ReportResult(r.Context(), transport.Failure(result.Cause))

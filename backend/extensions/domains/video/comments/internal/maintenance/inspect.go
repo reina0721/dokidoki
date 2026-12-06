@@ -24,6 +24,7 @@ func inspection(reader inspector) port.Inspection {
 			{ID: "comments.floor", Collection: "video-comments", Keys: bson.D{{Key: "videoUuid", Value: 0}, {Key: "floor", Value: 0}}, Unique: true},
 			{ID: "comments.archive-id", Collection: "removed-video-comments", Keys: bson.D{{Key: "commentId", Value: 0}}, Unique: true},
 			{ID: "comments.votes", Collection: "video-comment-votes", Keys: bson.D{{Key: "commentId", Value: 0}, {Key: "accountId", Value: 0}}, Unique: true},
+			{ID: "comments.votes.tally", Collection: "video-comment-votes", Keys: bson.D{{Key: "commentId", Value: 0}, {Key: "direction", Value: 0}}},
 		})
 	}}
 }

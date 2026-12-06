@@ -31,6 +31,9 @@ type fakeGuard struct {
 func (g fakeGuard) RequireSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.principal) }
 }
+func (g fakeGuard) RequireActiveSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.principal) }
+}
 func (g fakeGuard) RequirePermission(_ string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !g.allowPerm {
@@ -78,7 +81,8 @@ type fakeSvc struct {
 	userRes  query.Assignee
 }
 
-func (f fakeSvc) CreateInvitation(context.Context, int64) issue.Result { return f.issueRes }
+func (f fakeSvc) CreateInvitation(context.Context, int64) issue.Result   { return f.issueRes }
+func (f fakeSvc) DisableInvitation(context.Context, string, string) error { return nil }
 func (f fakeSvc) CheckInvitation(context.Context, string) (query.Availability, error) {
 	return f.avail, nil
 }
@@ -107,8 +111,8 @@ func TestInvitationsModernHTTPAndCooldown(t *testing.T) {
 	if err := Register(routes, svc, svc, g, stubResponder{}); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes) != 4 {
-		t.Fatalf("expected 4 routes, got %d", len(routes))
+	if len(routes) != 5 {
+		t.Fatalf("expected 5 routes, got %d", len(routes))
 	}
 
 	// 1. POST /api/v1/me/invitations -> 201 Created

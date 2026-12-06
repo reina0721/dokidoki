@@ -22,13 +22,12 @@ func (s Registration) Seed(tx context.Context, uuid string, uid int64, username 
 		return errors.New("profile initialization requires the registration transaction")
 	}
 	info := bson.M{
-		"UUID":                  uuid,
-		"uid":                   uid,
-		"username":              username,
-		"_publicDetailRevision": int64(1),
-		"isUpdatedAfterReview":  true,
-		"editDateTime":          created,
-		"createDateTime":        created,
+		"UUID":                 uuid,
+		"uid":                  uid,
+		"username":             username,
+		"isUpdatedAfterReview": true,
+		"editDateTime":         created,
+		"createDateTime":       created,
 	}
 	if nickname != nil {
 		info["userNickname"] = *nickname
@@ -57,7 +56,18 @@ type Indexes interface {
 
 func Ensure(indexes Indexes) func(context.Context, *mongo.Database) error {
 	return func(ctx context.Context, db *mongo.Database) error {
-		if err := indexes.EnsureUniqueFields(ctx, db.Collection("user-infos"), "UUID", "uid", "username"); err != nil {
+		infos := db.Collection("user-infos")
+		if err := indexes.EnsureUniqueFields(ctx, infos, "UUID", "uid", "username"); err != nil {
+			return err
+		}
+		if _, err := infos.Indexes().CreateMany(ctx, []mongo.IndexModel{
+			{
+				Keys: bson.D{{Key: "isUpdatedAfterReview", Value: 1}, {Key: "uid", Value: 1}},
+			},
+			{
+				Keys: bson.D{{Key: "editDateTime", Value: -1}, {Key: "UUID", Value: -1}},
+			},
+		}); err != nil {
 			return err
 		}
 		return indexes.EnsureUniqueFields(ctx, db.Collection("user-settings"), "UUID", "uid")

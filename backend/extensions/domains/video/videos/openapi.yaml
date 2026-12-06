@@ -12,6 +12,25 @@ paths:
       responses:
         "201":
           description: Video draft created
+  /api/v1/me/videos:
+    get:
+      tags: [videos]
+      summary: List current user's own videos across pending, rejected, and published states
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [all, pending, rejected, published] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Paginated creator videos
+        "401":
+          $ref: "#/components/responses/Error"
   /api/v1/videos/{videoRef}:
     get:
       tags: [videos]
@@ -39,6 +58,21 @@ paths:
         "204":
           description: View recorded
   /api/v1/videos/{videoUuid}:
+    patch:
+      tags: [videos]
+      summary: Update an owned video draft, rejected submission, or published video metadata
+      parameters:
+        - name: videoUuid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Video updated
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
     delete:
       tags: [videos]
       summary: Delete an owned video draft or published video
@@ -83,6 +117,22 @@ paths:
       responses:
         "200":
           description: Video published
+  /api/v1/admin/videos/{videoUuid}/reject:
+    post:
+      tags: [videos]
+      summary: Reject a pending video draft with a moderation reason (admin)
+      parameters:
+        - name: videoUuid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Video rejected
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/v1/admin/videos/{videoUuid}:
     delete:
       tags: [videos]
