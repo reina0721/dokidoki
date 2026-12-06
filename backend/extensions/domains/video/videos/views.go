@@ -6,6 +6,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	persistence "github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/viewcount"
@@ -36,11 +37,23 @@ type ViewInputs struct {
 	Settings   ViewSettings
 	Connection dbconn.Connection
 	Clock      clock.Source
+	HotCache   hotcache.Factory
 	Units      spi.UnitSink
 }
 
 func BindViews(in ViewInputs) (result ViewRecorder, err error) {
-	buf := viewcount.NewWithFlusher(persistence.ViewFlusher{DB: in.Connection}, in.Clock, viewcount.Settings{
+	var dedupNS hotcache.Namespace
+	if in.HotCache != nil {
+		dedupNS, err = in.HotCache.Namespace(hotcache.Spec{
+			Name:       viewcount.DedupNamespaceName,
+			MaxEntries: viewcount.DefaultMaxDedupEntries,
+			DefaultTTL: in.Settings.DedupWindow,
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	buf := viewcount.NewWithCache(persistence.ViewFlusher{DB: in.Connection}, in.Clock, dedupNS, viewcount.Settings{
 		DedupWindow: in.Settings.DedupWindow,
 	})
 	if in.Units != nil {

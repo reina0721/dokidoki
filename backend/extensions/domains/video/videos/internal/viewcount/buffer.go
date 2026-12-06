@@ -1,18 +1,20 @@
-// Package viewcount provides bounded in-memory view deduplication and async
-// coalesced delta flushing with graceful shutdown drain.
+// Package viewcount provides bounded view deduplication backed by hotcache TTL
+// namespaces and async coalesced delta flushing with graceful shutdown drain.
 package viewcount
 
 import (
-	"container/list"
 	"context"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 )
 
 const (
+	DedupNamespaceName     = "videos-view-dedup"
 	DefaultDedupWindow     = 6 * time.Hour
 	DefaultFlushInterval   = 3 * time.Second
 	DefaultMaxDedupEntries = 200_000
@@ -32,34 +34,94 @@ type Flusher interface {
 	FlushDeltas(ctx context.Context, deltas map[string]int64) error
 }
 
-type dedupItem struct {
-	key       string
+// fallbackDedup provides a small self-contained bounded TTL set when hotcache
+// is omitted from a minimal host profile or standalone unit test.
+type fallbackSlot struct {
 	expiresAt time.Time
+	seq       uint64
+}
+
+type fallbackDedup struct {
+	mu         sync.Mutex
+	maxEntries int
+	seq        uint64
+	entries    map[string]fallbackSlot
+}
+
+func newFallbackDedup(maxEntries int) *fallbackDedup {
+	return &fallbackDedup{
+		maxEntries: maxEntries,
+		entries:    make(map[string]fallbackSlot),
+	}
+}
+
+func (d *fallbackDedup) admit(key string, now time.Time, window time.Duration) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if cur, ok := d.entries[key]; ok && now.Before(cur.expiresAt) {
+		d.seq++
+		cur.seq = d.seq
+		d.entries[key] = cur
+		return false
+	}
+	d.seq++
+	d.entries[key] = fallbackSlot{expiresAt: now.Add(window), seq: d.seq}
+	for len(d.entries) > d.maxEntries {
+		var victimKey string
+		var victimSeq uint64
+		expiredFound := false
+		for k, slot := range d.entries {
+			if k == key {
+				continue
+			}
+			if !now.Before(slot.expiresAt) {
+				victimKey = k
+				expiredFound = true
+				break
+			}
+			if victimKey == "" || slot.seq < victimSeq {
+				victimKey = k
+				victimSeq = slot.seq
+			}
+		}
+		if victimKey == "" {
+			break
+		}
+		delete(d.entries, victimKey)
+		if expiredFound && len(d.entries) <= d.maxEntries {
+			break
+		}
+	}
+	return true
 }
 
 type Buffer struct {
-	flusher         Flusher
-	clock           clock.Source
-	dedupWindow     time.Duration
-	flushInterval   time.Duration
-	maxDedupEntries int
-	batchTrigger    int
+	flusher       Flusher
+	clock         clock.Source
+	dedupNS       hotcache.Namespace
+	fallback      *fallbackDedup
+	dedupWindow   time.Duration
+	flushInterval time.Duration
+	batchTrigger  int
+
+	sealed atomic.Bool
 
 	mu      sync.Mutex
-	sealed  bool
-	order   *list.List
-	seen    map[string]*list.Element
 	pending map[string]int64
+	started bool
 
 	wakeCh    chan struct{}
 	stopCh    chan struct{}
 	doneCh    chan struct{}
 	startOnce sync.Once
 	stopOnce  sync.Once
-	started   bool
 }
 
 func NewWithFlusher(flusher Flusher, clk clock.Source, cfg Settings) *Buffer {
+	return NewWithCache(flusher, clk, nil, cfg)
+}
+
+func NewWithCache(flusher Flusher, clk clock.Source, dedupNS hotcache.Namespace, cfg Settings) *Buffer {
 	if cfg.DedupWindow <= 0 {
 		cfg.DedupWindow = DefaultDedupWindow
 	}
@@ -72,57 +134,51 @@ func NewWithFlusher(flusher Flusher, clk clock.Source, cfg Settings) *Buffer {
 	if cfg.BatchTrigger <= 0 {
 		cfg.BatchTrigger = DefaultBatchTrigger
 	}
-	return &Buffer{
-		flusher:         flusher,
-		clock:           clk,
-		dedupWindow:     cfg.DedupWindow,
-		flushInterval:   cfg.FlushInterval,
-		maxDedupEntries: cfg.MaxDedupEntries,
-		batchTrigger:    cfg.BatchTrigger,
-		order:           list.New(),
-		seen:            make(map[string]*list.Element),
-		pending:         make(map[string]int64),
-		wakeCh:          make(chan struct{}, 1),
-		stopCh:          make(chan struct{}),
-		doneCh:          make(chan struct{}),
+	var fb *fallbackDedup
+	if dedupNS == nil {
+		fb = newFallbackDedup(cfg.MaxDedupEntries)
 	}
+	return &Buffer{
+		flusher:       flusher,
+		clock:         clk,
+		dedupNS:       dedupNS,
+		fallback:      fb,
+		dedupWindow:   cfg.DedupWindow,
+		flushInterval: cfg.FlushInterval,
+		batchTrigger:  cfg.BatchTrigger,
+		pending:       make(map[string]int64),
+		wakeCh:        make(chan struct{}, 1),
+		stopCh:        make(chan struct{}),
+		doneCh:        make(chan struct{}),
+	}
+}
+
+func (b *Buffer) admitDedup(dedupKey string) bool {
+	if b.dedupNS != nil {
+		ctx := context.Background()
+		if _, seen := b.dedupNS.Get(ctx, dedupKey); seen {
+			return false
+		}
+		b.dedupNS.Set(ctx, dedupKey, hotcache.Entry{Value: struct{}{}, TTL: b.dedupWindow})
+		return true
+	}
+	return b.fallback.admit(dedupKey, clock.Now(b.clock), b.dedupWindow)
 }
 
 // Record deduplicates a view by (videoUUID, viewerKey) within the configured
 // window and enqueues an async counter delta without blocking on storage I/O.
-// Returns true when the view was accepted as a new counted view.
 func (b *Buffer) Record(videoUUID, viewerKey string) bool {
-	if b == nil || videoUUID == "" || viewerKey == "" {
+	if b == nil || videoUUID == "" || viewerKey == "" || b.sealed.Load() {
 		return false
 	}
-	now := clock.Now(b.clock)
-	dedupKey := videoUUID + "\x00" + viewerKey
+	if !b.admitDedup(videoUUID + "\x00" + viewerKey) {
+		return false
+	}
 
 	b.mu.Lock()
-	if b.sealed {
+	if b.sealed.Load() {
 		b.mu.Unlock()
 		return false
-	}
-	if elem, ok := b.seen[dedupKey]; ok {
-		it := elem.Value.(*dedupItem)
-		if now.Before(it.expiresAt) {
-			b.order.MoveToFront(elem)
-			b.mu.Unlock()
-			return false
-		}
-		it.expiresAt = now.Add(b.dedupWindow)
-		b.order.MoveToFront(elem)
-	} else {
-		elem := b.order.PushFront(&dedupItem{key: dedupKey, expiresAt: now.Add(b.dedupWindow)})
-		b.seen[dedupKey] = elem
-		for b.order.Len() > b.maxDedupEntries {
-			tail := b.order.Back()
-			if tail == nil {
-				break
-			}
-			b.order.Remove(tail)
-			delete(b.seen, tail.Value.(*dedupItem).key)
-		}
 	}
 	b.pending[videoUUID]++
 	trigger := len(b.pending) >= b.batchTrigger
@@ -190,9 +246,9 @@ func (b *Buffer) run(ctx context.Context) {
 		case <-b.stopCh:
 			return
 		case <-b.wakeCh:
-			_ = b.FlushOnce(ctx)
+			_ = b.FlushOnce(ctx) // Failed batches are restored to b.pending for retry or Quiesce drain.
 		case <-ticker.C:
-			_ = b.FlushOnce(ctx)
+			_ = b.FlushOnce(ctx) // Failed batches are restored to b.pending for retry or Quiesce drain.
 		}
 	}
 }
@@ -201,8 +257,8 @@ func (b *Buffer) Quiesce(ctx context.Context) error {
 	if b == nil {
 		return nil
 	}
+	b.sealed.Store(true)
 	b.mu.Lock()
-	b.sealed = true
 	wasStarted := b.started
 	b.mu.Unlock()
 

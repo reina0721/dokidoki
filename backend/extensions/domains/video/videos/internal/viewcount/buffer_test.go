@@ -5,6 +5,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 )
 
 type fakeClock struct {
@@ -43,7 +45,78 @@ func (f *fakeFlusher) FlushDeltas(_ context.Context, deltas map[string]int64) er
 	return nil
 }
 
-func TestBufferDedupWindowExpiryLRUAndQuiesceFlush(t *testing.T) {
+type fakeTTLNamespace struct {
+	mu      sync.Mutex
+	clk     *fakeClock
+	entries map[string]time.Time
+}
+
+func (n *fakeTTLNamespace) Get(_ context.Context, key string) (any, bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	exp, ok := n.entries[key]
+	if !ok || !n.clk.Now().Before(exp) {
+		delete(n.entries, key)
+		return nil, false
+	}
+	return struct{}{}, true
+}
+
+func (n *fakeTTLNamespace) Set(_ context.Context, key string, entry hotcache.Entry) {
+	n.mu.Lock()
+	n.entries[key] = n.clk.Now().Add(entry.TTL)
+	n.mu.Unlock()
+}
+
+func (n *fakeTTLNamespace) Delete(key string) {
+	n.mu.Lock()
+	delete(n.entries, key)
+	n.mu.Unlock()
+}
+
+func (n *fakeTTLNamespace) Purge() {
+	n.mu.Lock()
+	clear(n.entries)
+	n.mu.Unlock()
+}
+
+func (n *fakeTTLNamespace) GetOrLoad(ctx context.Context, _ string, load func(context.Context) (hotcache.Entry, error)) (any, error) {
+	e, err := load(ctx)
+	return e.Value, err
+}
+
+func TestBufferWithHotCacheNamespaceAndQuiesceDrain(t *testing.T) {
+	clk := &fakeClock{now: time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)}
+	ns := &fakeTTLNamespace{clk: clk, entries: map[string]time.Time{}}
+	flusher := &fakeFlusher{}
+	buf := NewWithCache(flusher, clk, ns, Settings{
+		DedupWindow:   6 * time.Hour,
+		FlushInterval: 50 * time.Millisecond,
+		BatchTrigger:  2,
+	})
+
+	if !buf.Record("v1", "acct:u1") {
+		t.Fatal("first acct view should count")
+	}
+	if buf.Record("v1", "acct:u1") {
+		t.Fatal("duplicate view within TTL window must be deduplicated via hotcache namespace")
+	}
+	clk.Advance(6*time.Hour + time.Second)
+	if !buf.Record("v1", "acct:u1") {
+		t.Fatal("view after TTL window expiry must count again")
+	}
+	if err := buf.Quiesce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if buf.Record("v1", "acct:u2") {
+		t.Fatal("sealed buffer must reject new records")
+	}
+	if flusher.totals["v1"] != 2 {
+		t.Fatalf("unexpected flushed totals: %+v", flusher.totals)
+	}
+}
+
+func TestBufferFallbackDedupWindowExpiryAndQuiesceFlush(t *testing.T) {
 	clk := &fakeClock{now: time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)}
 	flusher := &fakeFlusher{}
 	buf := NewWithFlusher(flusher, clk, Settings{
@@ -73,7 +146,7 @@ func TestBufferDedupWindowExpiryLRUAndQuiesceFlush(t *testing.T) {
 		t.Fatal("view after window expiry should count again")
 	}
 
-	// Bounded LRU evicts oldest entry when capacity (3) is exceeded.
+	// Bounded fallback evicts oldest entry when capacity (3) is exceeded.
 	if !buf.Record("v2", "acct:u2") || !buf.Record("v3", "acct:u3") {
 		t.Fatal("new keys should count")
 	}

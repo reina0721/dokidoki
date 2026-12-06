@@ -315,3 +315,56 @@ func TestGuardedCredentialsInteractionLookupAndSeparatePeerAccountQuotas(t *test
 		}
 	}
 }
+
+func TestCursorSweepBypassesUnrefilledBucketAndNeverEvictsLimitedKey(t *testing.T) {
+	wall := &rateClock{at: time.Unix(2000, 0)}
+	// Peer refills in 1s (rate=1, burst=1); account refills in 100s (rate=0.01, burst=1); idleTTL=1s; maxKeys=3.
+	cfg, err := Load(t.Context(), section{
+		"ADMISSION_LOGIN_POLICY": `{"mode":"enforce","peerRatePerSecond":1,"peerBurst":1,"accountRatePerSecond":0.01,"accountBurst":1,"maxKeys":3,"idleTTL":"1s"}`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := NewWithClock(cfg, nil, wall)
+	attempt := func(peer string, actor admission.Subject) bool {
+		t.Helper()
+		r := httptest.NewRequest("POST", "/api/v1/auth/login", nil)
+		r.RemoteAddr = peer + ":9000"
+		release, ok := p.Begin(p.Context(r), admission.Login, actor)
+		release()
+		return ok
+	}
+
+	// Slot 0: Peer 192.0.2.1 + slow-refilling account "locked-acct" consumes its 1 account token (takes 100s to refill).
+	lockedAcct := admission.VerifiedUUID("locked-acct")
+	if !attempt("192.0.2.1", lockedAcct) {
+		t.Fatal("initial login attempt should pass")
+	}
+	// Slot 2: Peer 192.0.2.2 (anonymous, refills in 1s). Now table is full: 3 keys (peer1, lockedAcct, peer2).
+	if !attempt("192.0.2.2", admission.Subject{}) {
+		t.Fatal("second peer should fit in last table slot")
+	}
+	if len(p.budgets[admission.Login].entries) != 3 {
+		t.Fatalf("entries = %d, want 3", len(p.budgets[admission.Login].entries))
+	}
+
+	// Flood 500 spoofed IPs while table is full: "locked-acct" must NEVER be evicted to reset its 100s penalty!
+	for i := 0; i < 500; i++ {
+		attempt("198.51.100."+strconv.Itoa(i%250), admission.Subject{})
+	}
+
+	// Advance 2s (> idleTTL=1s, peer1 & peer2 have refilled to burst=1, while lockedAcct still has 0.02 < 1 tokens!).
+	wall.at = wall.at.Add(2 * time.Second)
+
+	// New peer 192.0.2.99 arrives: circular cursor sweeps past slow-refilling lockedAcct,
+	// reclaims refilled peer1 & peer2 without head-of-line blocking, and keeps lockedAcct locked!
+	if !attempt("192.0.2.99", admission.Subject{}) {
+		t.Fatal("new peer should be admitted into reclaimed slot")
+	}
+	if len(p.budgets[admission.Login].entries) != 2 {
+		t.Fatalf("entries = %d, want 2 (lockedAcct + 192.0.2.99)", len(p.budgets[admission.Login].entries))
+	}
+	if attempt("192.0.2.50", lockedAcct) {
+		t.Fatal("unrefilled rate-limited account must NEVER be evicted or reset")
+	}
+}

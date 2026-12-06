@@ -1,7 +1,6 @@
 package ingress
 
 import (
-	"container/list"
 	"context"
 	"net/netip"
 	"sync"
@@ -11,6 +10,11 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"golang.org/x/time/rate"
+)
+
+const (
+	reclaimScanBudget     = 8
+	reclaimFullScanBudget = 24
 )
 
 type Policy struct {
@@ -28,12 +32,14 @@ type key struct {
 	peer    netip.Addr
 	subject [32]byte
 }
+
 type entry struct {
 	key     key
 	limiter *rate.Limiter
 	burst   int
 	at      time.Time
 }
+
 type bucketSet struct {
 	sync.Mutex
 	cfg             Budget
@@ -42,8 +48,9 @@ type bucketSet struct {
 	accountRate     float64
 	accountBurst    int
 	active          int
-	recent          list.List
-	entries         map[key]*list.Element
+	slots           []entry
+	entries         map[key]int
+	cursor          int
 	peerOverflow    *rate.Limiter
 	accountOverflow *rate.Limiter
 }
@@ -51,6 +58,7 @@ type bucketSet struct {
 func New(cfg Settings, observer telemetry.Observer) *Policy {
 	return NewWithClock(cfg, observer, nil)
 }
+
 func NewWithClock(cfg Settings, observer telemetry.Observer, source clock.Source) *Policy {
 	now := time.Now
 	if source != nil {
@@ -68,7 +76,7 @@ func NewWithClock(cfg Settings, observer telemetry.Observer, source clock.Source
 			accountBurst: accountBurst,
 		}
 		if peerRate > 0 || accountRate > 0 {
-			s.entries = make(map[key]*list.Element)
+			s.entries = make(map[key]int)
 		}
 		if peerRate > 0 {
 			s.peerOverflow = rate.NewLimiter(rate.Limit(peerRate), peerBurst)
@@ -82,33 +90,62 @@ func NewWithClock(cfg Settings, observer telemetry.Observer, source clock.Source
 	return p
 }
 
+// reclaimIdle sweeps up to maxSteps slots around the circular cursor, removing
+// only entries whose idle window has elapsed AND whose token bucket is 100% refilled.
+// Slow-refilling or rate-limited slots are skipped without head-of-line blocking
+// reclamation of refilled idle slots behind them, and live quotas are never evicted.
+func (s *bucketSet) reclaimIdle(now time.Time, maxSteps int) {
+	steps := min(len(s.slots), maxSteps)
+	for scanned := 0; scanned < steps && len(s.slots) > 0; scanned++ {
+		if s.cursor >= len(s.slots) {
+			s.cursor = 0
+		}
+		cand := &s.slots[s.cursor]
+		if now.Sub(cand.at) < s.cfg.idle || cand.limiter.TokensAt(now) < float64(cand.burst) {
+			s.cursor++
+			if s.cursor >= len(s.slots) {
+				s.cursor = 0
+			}
+			continue
+		}
+		delete(s.entries, cand.key)
+		last := len(s.slots) - 1
+		if s.cursor != last {
+			moved := s.slots[last]
+			s.slots[s.cursor] = moved
+			s.entries[moved.key] = s.cursor
+		} else {
+			s.cursor = 0
+		}
+		s.slots[last] = entry{}
+		s.slots = s.slots[:last]
+	}
+}
+
 // limit runs with the class lock held. A full table sends unseen identities
 // through a bounded overflow budget rather than evicting live quotas.
 func (s *bucketSet) limit(k key, ratePerSec float64, burst int, overflow *rate.Limiter, now time.Time) *rate.Limiter {
-	for cleaned := 0; cleaned < 8; cleaned++ {
-		e := s.recent.Front()
-		if e == nil {
-			break
-		}
-		old := e.Value.(*entry)
-		if now.Sub(old.at) < s.cfg.idle || old.limiter.TokensAt(now) < float64(old.burst) {
-			break
-		}
-		delete(s.entries, old.key)
-		s.recent.Remove(e)
-	}
-	if e := s.entries[k]; e != nil {
-		s.recent.MoveToBack(e)
-		v := e.Value.(*entry)
+	s.reclaimIdle(now, reclaimScanBudget)
+	if idx, ok := s.indexOf(k); ok {
+		v := &s.slots[idx]
 		v.at = now
 		return v.limiter
 	}
-	if len(s.entries) == s.cfg.MaxKeys {
-		return overflow
+	if len(s.slots) >= s.cfg.MaxKeys {
+		s.reclaimIdle(now, reclaimFullScanBudget)
+		if len(s.slots) >= s.cfg.MaxKeys {
+			return overflow
+		}
 	}
-	v := &entry{key: k, limiter: rate.NewLimiter(rate.Limit(ratePerSec), burst), burst: burst, at: now}
-	s.entries[k] = s.recent.PushBack(v)
-	return v.limiter
+	lim := rate.NewLimiter(rate.Limit(ratePerSec), burst)
+	s.entries[k] = len(s.slots)
+	s.slots = append(s.slots, entry{key: k, limiter: lim, burst: burst, at: now})
+	return lim
+}
+
+func (s *bucketSet) indexOf(k key) (int, bool) {
+	idx, ok := s.entries[k]
+	return idx, ok
 }
 
 func (p *Policy) observe(ctx context.Context, signal string, c admission.Class, outcome string) {
@@ -116,6 +153,7 @@ func (p *Policy) observe(ctx context.Context, signal string, c admission.Class, 
 		p.observer.Record(ctx, telemetry.Sample{Signal: signal, Operation: string(c), Outcome: outcome})
 	}
 }
+
 func noop() {}
 
 func (p *Policy) Begin(ctx context.Context, c admission.Class, subject admission.Subject) (func(), bool) {
