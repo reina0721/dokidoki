@@ -29,5 +29,6 @@ export async function parsers(toolDir, backend) {
   const resolve = createRequire(path.join(installed, 'package.json'));
   const MarkdownIt = resolve('markdown-it');
   const {default: Slugger} = await import(pathToFileURL(resolve.resolve('github-slugger')).href);
-  return {MarkdownIt, Slugger};
+  const YAML = await import(pathToFileURL(resolve.resolve('yaml')).href);
+  return {MarkdownIt, Slugger, YAML};
 }

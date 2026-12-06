@@ -20,45 +20,40 @@ export function isIgnoredAgentRuntimePath(relPath) {
   return relPath.startsWith('.agents/worktrees/') || relPath.startsWith('.agents/scratch/');
 }
 
-function parseSimpleFrontmatter(text) {
-  if (!text.startsWith('---\n')) return null;
-  const closeAt = text.indexOf('\n---\n', 4);
-  if (closeAt === -1) return null;
-  const block = text.slice(4, closeAt);
-  const fields = {};
-  let currentKey = null;
-  for (const rawLine of block.split('\n')) {
-    if (/^\s+/.test(rawLine) && currentKey) {
-      fields[currentKey] = (fields[currentKey] + ' ' + rawLine.trim()).trim();
-      continue;
-    }
-    const m = /^([a-z][a-z0-9_-]*):\s*(.*)$/.exec(rawLine.trim());
-    if (!m) continue;
-    currentKey = m[1];
-    let val = m[2].trim();
-    if (val === '>-' || val === '>' || val === '|') val = '';
-    val = val.replace(/^['"]|['"]$/g, '');
-    fields[currentKey] = val;
+function parseFrontmatter(text, parseYaml) {
+  if (typeof parseYaml !== 'function') {
+    throw new Error('validateGovernance requires options.parseYaml for SKILL.md frontmatter');
   }
-  return fields;
+  const match = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(text);
+  if (!match) return null;
+  let parsed;
+  try {
+    parsed = parseYaml(match[1]);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  return parsed;
 }
 
-function extractH2Headings(text) {
+function extractH2HeadingsFromTokens(tokens) {
+  if (!Array.isArray(tokens)) {
+    throw new Error('validateGovernance requires options.tokens from markdown-it');
+  }
   const headings = [];
-  let inFence = false;
-  for (const line of text.split('\n')) {
-    if (/^(`{3,}|~{3,})/.test(line.trim())) {
-      inFence = !inFence;
-      continue;
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (token.type === 'heading_open' && token.tag === 'h2' && token.level === 0) {
+      const inline = tokens[i + 1];
+      if (inline && inline.type === 'inline') {
+        headings.push(inline.content.trim());
+      }
     }
-    if (inFence) continue;
-    const m = /^##\s+(.+?)\s*$/.exec(line);
-    if (m) headings.push(m[1]);
   }
   return headings;
 }
 
-export function validateGovernance(root, relPath, rawSource, budgets = {}) {
+export function validateGovernance(root, relPath, rawSource, budgets = {}, options = {}) {
   const issues = [];
   if (isIgnoredAgentRuntimePath(relPath)) return issues;
 
@@ -99,16 +94,18 @@ export function validateGovernance(root, relPath, rawSource, budgets = {}) {
   const skillMatch = /^\.agents\/skills\/([a-z0-9]+(?:-[a-z0-9]+)*)\/SKILL\.md$/.exec(relPath);
   if (skillMatch) {
     const dirName = skillMatch[1];
-    const fm = parseSimpleFrontmatter(text);
-    if (!fm || !fm.name || !fm.description || fm.description.length < 20) {
+    const fm = parseFrontmatter(text, options.parseYaml);
+    const name = fm && typeof fm.name === 'string' ? fm.name.trim() : '';
+    const desc = fm && typeof fm.description === 'string' ? fm.description.trim() : '';
+    if (!name || desc.length < 20) {
       issues.push({ from: relPath, line: 1, reason: 'invalid-skill-frontmatter' });
-    } else if (fm.name !== dirName) {
-      issues.push({ from: relPath, line: 2, reason: 'skill-name-mismatch', fragment: fm.name });
+    } else if (name !== dirName) {
+      issues.push({ from: relPath, line: 2, reason: 'skill-name-mismatch', fragment: name });
     }
     return issues;
   }
 
-  const headings = extractH2Headings(text);
+  const headings = extractH2HeadingsFromTokens(options.tokens);
   const topLines = text.split('\n').slice(0, 8);
 
   // 4. Dated sharded proposal check (backend/docs/plans/YYYY-MM-DD-*.md).

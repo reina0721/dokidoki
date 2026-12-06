@@ -16,7 +16,7 @@ const root = fs.realpathSync(fixture ? args[1] : path.resolve(toolDir, '../../..
 const evidence = path.join(root, 'backend/.cache/architecture-evidence/ci');
 const git = (cwd, gitArgs) => execFileSync('git', gitArgs, { cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }).trimEnd();
 
-const { MarkdownIt, Slugger: GithubSlugger } = await parsers(toolDir, path.resolve(toolDir, '../..'));
+const { MarkdownIt, Slugger: GithubSlugger, YAML } = await parsers(toolDir, path.resolve(toolDir, '../..'));
 const md = new MarkdownIt({ html: true });
 const documents = new Map();
 const posix = value => value.split(path.sep).join('/');
@@ -60,7 +60,7 @@ function parseMarkdown(source) {
     if (t.type === 'heading_open') ids.add(slugger.slug(textOf(tokens[i + 1].children || [])));
     visit([t], blockLine);
   }
-  return { source, ids, links };
+  return { source, tokens, ids, links };
 }
 
 function readMarkdown(filename, snapshot) {
@@ -149,10 +149,10 @@ function permalinkIssue(match) {
 }
 
 for (const file of files) {
-  const { source, links, ids } = readMarkdown(file);
+  const { source, tokens, links, ids } = readMarkdown(file);
   const from = display(file);
   treeHash.update(from).update('\0').update(source.replaceAll('\r\n', '\n')).update('\0');
-  issues.push(...validateGovernance(root, from, source, docBudgets));
+  issues.push(...validateGovernance(root, from, source, docBudgets, { tokens, parseYaml: YAML.parse }));
 
   const row = { source: from, local: 0, withFragment: 0, checkoutOnly: 0, external: 0, markdownHeadings: ids.size };
   for (const { target, line } of links) {
@@ -197,7 +197,7 @@ const report = {
   schema: 2,
   gitHead: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
   scope: 'Git-tracked and non-ignored repository Markdown under governed backend/docs partitions, .agents skills/templates, and colocated READMEs, plus optional local AGENTS.md.',
-  parser: 'markdown-it and github-slugger from the checked-in lockfile; exact path component case, governance checks, and offline Git object permalinks.',
+  parser: 'markdown-it, github-slugger, and yaml from the checked-in lockfile; exact path component case, governance checks, and offline Git object permalinks.',
   scopeHash: 'SHA-256 over each sorted UTF-8 relative POSIX path, NUL, UTF-8 text normalized to LF, NUL.',
   scopeSha256: treeHash.digest('hex'),
   documentCount: rows.length,
