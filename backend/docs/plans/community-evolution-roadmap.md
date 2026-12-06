@@ -57,7 +57,7 @@ flowchart LR
 
 | 演进能力 | 归属边界 | 无需外部依赖的当前落地形态 | 引入外部新中间件 / 独立进程的量化触发门槛 |
 |---|---|---|---|
-| **热点只读缓存** | `system/hotcache`（单机 L1）+ 未来可选 `integrations/cachestore`（L2） | 有界内存 LRU + Singleflight + 短 TTL + 本机主动失效（直接解决 80%+ 读穿透） | 线上稳定运行 `>= 2` 个 `server` 副本，且连续两个高峰窗口源库读负载超预算，并经采样证明接入 L2 可再削减 `>= 25%` 回源。 |
+| **热点只读缓存** | `system/hotcache`（单机 L1）+ 未来可选 `integrations/cachestore`（L2） | 有界内存 W-TinyLFU + Singleflight + 短 TTL + 本机主动失效（直接解决 80%+ 读穿透） | 线上稳定运行 `>= 2` 个 `server` 副本，且连续两个高峰窗口源库读负载超预算，并经采样证明接入 L2 可再削减 `>= 25%` 回源。 |
 | **防刷限流** | `platform/webpolicy`（单机令牌桶）+ 未来可选 `integrations/ratestore` | 补齐 `Guarded`/`Credentials` 及高频交互入口的进程内双键（IP + 账号）令牌桶 | 线上 `>= 3` 个 API 副本且出现跨节点分散撞库/刷弹幕（单副本配额放大超过业务容忍上限）。 |
 | **关注动态流** | `community/feed` + `videos.author-feed@1` + `moments.author-feed@1` | 限制最大关注数 + 补齐复合索引 + 切只读从库 + 游标分页（纯 Pull 读扩散） | 活跃关注用户中位关注数 `> 500` 且 `GET /api/v1/feed` P99 在补索引+从库后仍 `> 150ms`，再演进大 V 读扩散 + 普通作者写扩散的推拉混合模型。 |
 | **实时弹幕 / 同屏人数 / 一起看** | `cmd/realtime-gateway` + `system/http`（流式监听单元）+ `platform/realtimehub` | 单机阶段：`realtime-gateway` 与单机 `server` 共享轻量进程内或单机部署先跑通（无 Redis/NATS） | ① 前端播放器立项实时弹幕/在场人数，或轮询 QPS 占比 `> 30%` 时拆出 `cmd/realtime-gateway`；② 单机长连接 `> 20,000` 或要求双活零单点滚动发布，或 `server` 与 `realtime-gateway` 独立扩缩容需要跨进程广播时，再新增 `integrations/pubsub` 适配 Redis / NATS。 |

@@ -147,4 +147,4 @@ flowchart LR
 
 ---
 
-[← 上一篇：单叶自治社区互动与治理积木](2026-12-06-community-interaction-and-governance.md) · [文档中心](../README.md) · [下一篇：「外简内熟」自研轮子收敛与成熟内核换血计划 →](2026-12-06-mature-foundations-and-wheel-convergence.md)
+[← 上一篇：单叶自治社区互动与治理积木](2026-12-06-community-interaction-and-governance.md) · [文档中心](../README.md)

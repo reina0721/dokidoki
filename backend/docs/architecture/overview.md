@@ -21,7 +21,7 @@ flowchart LR
 |---|---|---|---|
 | `.../backend/kernel` | [`backend/kernel/`](../../kernel/go.mod) | 有向无环图（DAG）拓扑排序与环诊断、按所有者隔离的短寿命绑定槽、单元与宿主状态机、资源逆序回收账本、受监督任务、不可变操作标识、实例级有界事件总线。 | **仅 Go 标准库**（且静态守卫显式禁止微内核引入 `net/http` 等传输类型）。 |
 | `.../backend/contracts` | [`backend/contracts/`](../../contracts/go.mod) | 扩展清单与版本协议（`spi`）、HTTP 路由/层/信封/语言槽协议（`transport`）、轻量纯标准库词条目录与富模板编译器（`expression`）、配置/时钟/熵/UUIDv7/事务/审计/维护/故障等窄协议（`infra`）。 | **仅 Go 标准库 + `kernel` 公开包**（零第三方依赖、零业务错误码、零业务 DTO）。 |
-| `.../backend` | [`backend/`](../../go.mod) | 五个可执行入口（`cmd/`）、装配引擎（`extensions/assemble/`）、六份发行选集（`extensions/catalog/`）、四象限扩展实现、自动化守卫与工程工具。 | 按需引入 `contracts`、`kernel`、数据库驱动与外部客户端 SDK；**每个可执行文件仅链接自身选集闭包的依赖**。 |
+| `.../backend` | [`backend/`](../../go.mod) | 五个可执行入口（`cmd/`）、装配引擎（`extensions/assemble/`）、六份发行选集（`extensions/catalog/`）、四象限扩展实现、自动化守卫与工程工具。 | 按需引入 `contracts`、`kernel` 及封装于叶内 `internal/` 或 `tools/` 的纯 Go 成熟开源库与驱动 SDK（生产二进制由 [`localrelease`](../../tools/localrelease/licenses.go) 锁死纯宽松 SPDX 许可证白名单）；**每个可执行文件仅链接自身选集闭包的依赖**。 |
 
 ---
 
@@ -39,7 +39,7 @@ backend/extensions/
 │   ├── primitives/      #   可控业务时钟、可取消等待与密码学安全随机源
 │   ├── telemetry/       #   结构化安全日志输出与操作上下文关联
 │   ├── observability/   #   实例级中立 Prometheus 指标注册表与 W3C/Zipkin 追踪导出
-│   ├── hotcache/        #   实例内有界 L1 缓存与 Singleflight 并发回源合并工厂
+│   ├── hotcache/        #   实例内有界 W-TinyLFU L1 缓存与 Singleflight 并发回源合并工厂
 │   ├── outboundhttp/    #   共享出站 HTTP 连接池与传输超时边界
 │   ├── dependency/      #   所选外部集成通道的调用超时预算、并发上限与半开熔断器
 │   ├── http/            #   HTTP/TLS 监听器、路由树挂载、方法协商与可选动态日志调级监听
@@ -47,7 +47,7 @@ backend/extensions/
 │   ├── auditstore/      #   独立安全审计专库持久化与本机独占卷故障补投
 │   └── maintenance/     #   离线维护发行的索引检查、受控序列修复与数据保留报表执行器
 ├── platform/            # 【象限 2：横切平台层 · 6 叶】跨业务共享的无业务语义协议策略
-│   ├── webpolicy/       #   访问观测、Panic 恢复、CORS、无状态 BCP-47 语言协商、统一 JSON Responder
+│   ├── webpolicy/       #   访问观测、双键准入限流（游标回收与溢出桶防刷）、Panic 恢复、CORS、无状态 BCP-47 语言协商、统一 JSON Responder
 │   ├── sessionguard/    #   dokidoki_session 单 Cookie 与 Bearer 抽取、CSRF/Origin 与逻辑权限码守卫管线
 │   ├── validation/      #   请求 DTO 校验引擎与结构化 422 字段错误转码
 │   ├── patterncheck/    #   用户自定义正则表达式复杂度与 ReDoS 安全分类器
