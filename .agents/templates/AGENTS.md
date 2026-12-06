@@ -53,6 +53,7 @@
 
 | 场景 | 必读 Skill |
 |---|---|
+| 架构承载力判定、强制升维、全栈一致性审查、边界切分与防降格交付 | `.agents/skills/architect-design-mindset/SKILL.md` |
 | 需求澄清、按三端待建池勾选推进功能、缺底座升级与零黑话沟通 | `.agents/skills/dokidoki-product-intent-and-delivery/SKILL.md` |
 | 启动多任务、创建 Worktree、判定并行还是堆叠分支 | `.agents/skills/dokidoki-task-triage/SKILL.md` |
 | 重构 `kernel`/`contracts`/平台底座、拆包迁移、双线重构 | `.agents/skills/dokidoki-seam-refactor/SKILL.md` |
