@@ -46,6 +46,10 @@
 | [多人在线互动社区演进总览路线图](plans/community-evolution-roadmap.md) | 三阶段演进总图（阶段一已收官核销）：单机 vs 集群量化分界、`taskcoord` 并行边界、L1/L2/L3 门禁纪律与后续阶段归档路径。 |
 | [提案 3：单叶自治社区互动与众包治理积木](plans/2026-12-06-community-interaction-and-governance.md) | 阶段二（Batch C1–C4）：评论两层楼中楼升级，以及完全独立可物理净退的 `moments`（图文动态）、`notifications`（通知与 `@` 提醒）、`moderation`（举报与审核处置）三枚新叶。 |
 | [提案 4：独立实时长连接网关与多副本扩容蓝图](plans/2026-12-06-realtime-gateway-and-scaling.md) | 阶段三（Batch D1–D4）：`cmd/realtime-gateway` 与 `system.http.stream` 长短连接分流、`platform/realtimehub` 动态分片房间中心，以及单机零依赖向多副本背板平滑扩容契约。 |
+| [后端服务已实现功能清单](plans/backend-features-implemented.md) | 综合社区全景版图下 `backend/` 已真实落盘的 64 项服务端业务、风控与运维底座底账。 |
+| [后端服务待建功能勾选池](plans/backend-features-unimplemented.md) | 纯后端职责的综合社区待建原子能力池（勾选 `[x]` 仅驱动 `backend/` 研发与契约导出）。 |
+| [社区前端 `web` 待建功能勾选池](plans/web-features-unimplemented.md) | 面向普通用户与创作者的页面、播放器/阅读器与交互待建池（顶部内置第 0 章前端架构底座熔断锁）。 |
+| [管理控制台 `console` 待建功能勾选池](plans/console-features-unimplemented.md) | 面向审核、运营与系统管理的后台工作台待建池（顶部内置第 0 章控制台架构底座熔断锁）。 |
 
 ### 5. 架构变更（`changelog/` · History & ADRs）
 按时间线沉淀**历次架构跃迁背景、已拍板核心决策（ADR）与历史清退对照表**。

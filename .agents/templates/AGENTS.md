@@ -31,7 +31,12 @@
 - **搬运与改语义分刀**：目录迁移或拆包提交必须保持可观测行为、错误码与副作用顺序全等；途中发现的存量缺陷另开独立提交修复。
 - **守卫必过负向对照**：新增任何 `tests/arch` 守卫、`doccheck` 规则或回归测试，必须先在未修复代码或故意构造的违规样本上观察到预期报错，再恢复变绿。
 
-## 四、分层验证命令（在 `backend/` 下执行）
+## 四、产品意图兜底、零黑话沟通与三端演进纪律
+
+- **工程内务自主拍板（禁抛晦涩选择题）**：用户只决策产品方向与功能取舍；凡受管落位、配套规范/索引同步、拆包边界与底座适配等有更优工程解的事项，Agent 必须自行查证一步到位做好，**严禁拿工程实现细节或内部术语反问用户做选择**；确有业务体验分歧需确认时，100% 使用直观产品白话描述。
+- **三端独立勾选与防速成硬熔断**：功能清单按 `backend` / `web` / `console` 物理分卷于 `backend/docs/plans/*-features-*.md`，单次只推进被勾选端；后端缺底层能力时必须先平滑升级底座再写业务，而 `web/` 或 `console/` 在未完成正式架构骨架与静态守卫立项前，**绝对禁止临时跑脚手架拼凑速成页面**。
+
+## 五、分层验证命令（在 `backend/` 下执行）
 
 | 层级 | 适用变更面 | Windows PowerShell 命令 |
 |---|---|---|
@@ -42,12 +47,13 @@
 | **表面锁与文档** | 涉及路由、OpenAPI、配置键、BSON 字段或 `.md` 文档 | `.\tools\go.ps1 --task surface-check` 与 `.\tools\go.ps1 --task doccheck` |
 | **L3 收官终验** | 触碰 `BaseL3` 共享底座或合入主干前完整验收（需副本集） | `.\tools\go.ps1 --task verify` |
 
-## 五、场景化 Skill 按需加载路由表
+## 六、场景化 Skill 按需加载路由表
 
 遇到对应任务时，先按路径加载对应 `SKILL.md`，不要凭记忆猜测步骤：
 
 | 场景 | 必读 Skill |
 |---|---|
+| 需求澄清、按三端待建池勾选推进功能、缺底座升级与零黑话沟通 | `.agents/skills/dokidoki-product-intent-and-delivery/SKILL.md` |
 | 启动多任务、创建 Worktree、判定并行还是堆叠分支 | `.agents/skills/dokidoki-task-triage/SKILL.md` |
 | 重构 `kernel`/`contracts`/平台底座、拆包迁移、双线重构 | `.agents/skills/dokidoki-seam-refactor/SKILL.md` |
 | 新增或修改 `domains/*` / `integrations/*` 扩展叶 | `.agents/skills/dokidoki-leaf-extension/SKILL.md` |
