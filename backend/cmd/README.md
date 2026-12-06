@@ -13,6 +13,7 @@
 | [`cmd/video-index-worker/`](video-index-worker/main.go) | `video-index-worker` | [`videoindexworker`](../extensions/catalog/videoindexworker/profile.json) | 后台视频搜索索引持久意图对账与恢复守护进程 · [运行实现](../extensions/catalog/videoindexworker/run.go) |
 | [`cmd/video-index-ops/`](video-index-ops/main.go) | `video-index-ops` | [`videoindexops`](../extensions/catalog/videoindexops/profile.json) | 视频索引积压状态读取、库存登记与人工重放单次命令 · [运行实现](../extensions/catalog/videoindexops/run.go) |
 | [`cmd/mail-delivery-ops/`](mail-delivery-ops/main.go) | `mail-delivery-ops` | [`maildeliveryops`](../extensions/catalog/maildeliveryops/profile.json) | 验证邮件未决投递收据分页核查与人工版本确认单次命令 · [运行实现](../extensions/catalog/maildeliveryops/run.go) |
+| [`cmd/system-updater/`](system-updater/main.go) | `system-updater` | [`systemupdater`](../extensions/catalog/systemupdater/profile.json) | 宿主机不可变版本代际切换与 `/readyz` 就绪门禁自动回退守护进程 · [运行实现](../extensions/catalog/systemupdater/run.go) |
 
 > 各进程的运行环境变量、最小权限角色、在线灰度模式及故障恢复规程，统一见[五进程运行维护与发布审计手册](../docs/guides/operations-and-release.md)。
 

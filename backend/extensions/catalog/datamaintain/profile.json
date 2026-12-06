@@ -22,6 +22,7 @@
     "domains.rbac.index-inspections",
     "domains.relationships.index-inspections",
     "domains.relationships.repair",
+    "domains.systemupdate.index-inspections",
     "domains.tags.index-inspections",
     "domains.verification.index-inspections",
     "domains.verification.retention",

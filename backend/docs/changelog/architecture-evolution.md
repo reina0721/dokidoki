@@ -49,6 +49,9 @@
 ### ADR-07：阶段一社区业务闭环与单机高并发底座
 - 完整架构决策、备选方案与权衡边界见独立归档：[2026-12-06-phase1-closed-loop-and-hot-concurrency.md](adr/2026-12-06-phase1-closed-loop-and-hot-concurrency.md)。
 
+### ADR-08：契约驱动的通用自我更新、多代际切换与就绪门禁自动回退
+- 完整架构决策、备选方案与权衡边界见独立归档：[2026-12-06-generic-self-update-and-health-rollback.md](adr/2026-12-06-generic-self-update-and-health-rollback.md)。
+
 ---
 
 [← 文档中心](../README.md) · [下一篇：历史包袱清退对照台账 →](legacy-retirement-ledger.md)

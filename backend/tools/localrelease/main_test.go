@@ -1,12 +1,16 @@
 package main
 
 import (
+	"crypto/ed25519"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/release"
 )
 
 func TestReleaseTargetsCoverHostAndBothLinuxArchitecturesOnce(t *testing.T) {
@@ -176,5 +180,92 @@ func TestValidateLicensesEnforcesPermissiveAllowlist(t *testing.T) {
 				t.Fatalf("expected rejection containing %q, got: %v", tc.want, err)
 			}
 		})
+	}
+}
+
+func TestPublishFeedEmitsSignedMultiVersionStaticContract(t *testing.T) {
+	dir := t.TempDir()
+	distDir := filepath.Join(dir, "dist")
+	feedDir := filepath.Join(dir, "feed")
+	if err := os.MkdirAll(distDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	binPath := filepath.Join(distDir, "dokidoki-linux-amd64")
+	binPayload := []byte("fake-static-elf-payload")
+	if err := os.WriteFile(binPath, binPayload, 0755); err != nil {
+		t.Fatal(err)
+	}
+	binHash, err := digest(binPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tg := target{OS: "linux", Arch: "amd64"}
+	m := manifest{
+		Format: 1,
+		Target: tg,
+		Source: source{Revision: "abc123def456"},
+		Binaries: []artifact{
+			{Command: "server", Profile: "serverfull", File: "dokidoki-linux-amd64", SHA256: binHash, Bytes: int64(len(binPayload)), GoVersion: "go1.27.4"},
+		},
+	}
+	if err := writeJSON(filepath.Join(distDir, "release-linux-amd64.json"), m); err != nil {
+		t.Fatal(err)
+	}
+
+	pub, priv, err := release.GenerateSigningKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+
+	for i, ver := range []string{"1.2.0", "1.3.0"} {
+		err := publishFeed(distDir, []target{tg}, feedOptions{
+			Dir:                feedDir,
+			Version:            ver,
+			Channel:            "stable",
+			MinRollbackVersion: "1.2.0",
+			Now:                now.Add(time.Duration(i) * time.Hour),
+		}, []ed25519.PrivateKey{priv})
+		if err != nil {
+			t.Fatalf("publishFeed(%s): %v", ver, err)
+		}
+	}
+
+	chBytes, err := os.ReadFile(filepath.Join(feedDir, "channels", "stable.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	chSig, err := os.ReadFile(filepath.Join(feedDir, "channels", "stable.json.sig"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := release.VerifyPayload([]release.PublicKey{pub}, chBytes, chSig); err != nil {
+		t.Fatalf("channel signature verify failed: %v", err)
+	}
+	idx, err := release.ParseAndValidateChannelIndex(chBytes, "stable", now.Add(2*time.Hour), 2)
+	if err != nil {
+		t.Fatalf("channel index validation failed: %v", err)
+	}
+	if idx.Sequence != 2 || idx.LatestVersion != "1.3.0" || len(idx.Releases) != 2 {
+		t.Fatalf("unexpected channel index state: %+v", idx)
+	}
+
+	rmBytes, err := os.ReadFile(filepath.Join(feedDir, "releases", "v1.3.0", "release-linux-amd64.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rmSig, err := os.ReadFile(filepath.Join(feedDir, "releases", "v1.3.0", "release-linux-amd64.json.sig"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := release.VerifyPayload([]release.PublicKey{pub}, rmBytes, rmSig); err != nil {
+		t.Fatalf("release manifest signature verify failed: %v", err)
+	}
+	rm, err := release.ParseAndValidateReleaseManifest(rmBytes, "1.3.0", release.TargetPlatform{OS: "linux", Arch: "amd64"})
+	if err != nil {
+		t.Fatalf("release manifest validation failed: %v", err)
+	}
+	if rm.Archive.Path != "bundle-linux-amd64.tar.gz" || len(rm.Binaries) != 1 {
+		t.Fatalf("unexpected release manifest: %+v", rm)
 	}
 }

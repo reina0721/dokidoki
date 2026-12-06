@@ -147,6 +147,21 @@
       "unit": "domains.secrets.http"
     },
     {
+      "route": "GET /api/v1/admin/system-update/operations",
+      "leaf": "extensions/domains/site/systemupdate",
+      "unit": "domains.systemupdate.http"
+    },
+    {
+      "route": "GET /api/v1/admin/system-update/source",
+      "leaf": "extensions/domains/site/systemupdate",
+      "unit": "domains.systemupdate.http"
+    },
+    {
+      "route": "GET /api/v1/admin/system-update/status",
+      "leaf": "extensions/domains/site/systemupdate",
+      "unit": "domains.systemupdate.http"
+    },
+    {
       "route": "GET /api/v1/admin/users",
       "leaf": "extensions/domains/identity/profiles",
       "unit": "domains.profiles.http"
@@ -372,6 +387,26 @@
       "unit": "domains.rbac.http"
     },
     {
+      "route": "POST /api/v1/admin/system-update/apply",
+      "leaf": "extensions/domains/site/systemupdate",
+      "unit": "domains.systemupdate.http"
+    },
+    {
+      "route": "POST /api/v1/admin/system-update/check",
+      "leaf": "extensions/domains/site/systemupdate",
+      "unit": "domains.systemupdate.http"
+    },
+    {
+      "route": "POST /api/v1/admin/system-update/source/verify",
+      "leaf": "extensions/domains/site/systemupdate",
+      "unit": "domains.systemupdate.http"
+    },
+    {
+      "route": "POST /api/v1/admin/system-update/stage",
+      "leaf": "extensions/domains/site/systemupdate",
+      "unit": "domains.systemupdate.http"
+    },
+    {
       "route": "POST /api/v1/admin/users/{uid}/profile/approve",
       "leaf": "extensions/domains/identity/profiles",
       "unit": "domains.profiles.http"
@@ -527,6 +562,11 @@
       "unit": "domains.rbac.http"
     },
     {
+      "route": "PUT /api/v1/admin/system-update/source",
+      "leaf": "extensions/domains/site/systemupdate",
+      "unit": "domains.systemupdate.http"
+    },
+    {
       "route": "PUT /api/v1/admin/users/{uid}/restriction",
       "leaf": "extensions/domains/identity/accounts",
       "unit": "domains.accounts.http"
@@ -618,6 +658,10 @@
     {
       "leaf": "extensions/domains/site/secrets",
       "sha256": "f5caa66e99a251275723c5db4e64fc180a06a465a3d69515c950b3dc6261a48b"
+    },
+    {
+      "leaf": "extensions/domains/site/systemupdate",
+      "sha256": "9895eac2dd4e9b7514034bf371174b1787b55ca6e4bd5bac88846770fa6562e3"
     },
     {
       "leaf": "extensions/domains/video/comments",
@@ -776,6 +820,18 @@
         "MAIL_DELIVERY_PORT",
         "MAIL_DELIVERY_USER",
         "MAIL_FROM_ADDRESS"
+      ]
+    },
+    {
+      "leaf": "extensions/integrations/releasefeed",
+      "unit": "integrations.releasefeed.fetch",
+      "keys": [
+        "UPDATE_ALLOWED_PRIVATE_CIDRS",
+        "UPDATE_ALLOW_INSECURE_HTTP",
+        "UPDATE_DEFAULT_FEED_URL",
+        "UPDATE_FEED_DEPENDENCY_POLICY",
+        "UPDATE_MAX_BUNDLE_BYTES",
+        "UPDATE_TRUSTED_PUBLIC_KEYS"
       ]
     },
     {
@@ -957,6 +1013,31 @@
       ]
     },
     {
+      "leaf": "extensions/system/releasehost",
+      "unit": "system.releasehost.agent",
+      "keys": [
+        "UPDATE_RETAIN_GENERATIONS",
+        "UPDATE_ROOT_DIR",
+        "UPDATE_RUNTIME_MODE",
+        "UPDATE_TRUSTED_PUBLIC_KEYS"
+      ]
+    },
+    {
+      "leaf": "extensions/system/releasehost",
+      "unit": "system.releasehost.supervisor",
+      "keys": [
+        "UPDATE_DRAIN_TIMEOUT",
+        "UPDATE_ENABLE_INDEX_WORKER",
+        "UPDATE_HEALTH_TIMEOUT",
+        "UPDATE_POLL_INTERVAL",
+        "UPDATE_READY_URL",
+        "UPDATE_RETAIN_GENERATIONS",
+        "UPDATE_ROOT_DIR",
+        "UPDATE_TLS_INSECURE_LOOPBACK",
+        "UPDATE_TRUSTED_PUBLIC_KEYS"
+      ]
+    },
+    {
       "leaf": "extensions/system/telemetry",
       "unit": "system.telemetry.logger",
       "keys": [
@@ -1040,6 +1121,13 @@
       "unit": "domains.history.setup",
       "ids": [
         "history"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/site/systemupdate",
+      "unit": "domains.systemupdate.setup",
+      "ids": [
+        "system-update"
       ]
     },
     {
@@ -1369,6 +1457,39 @@
         "title",
         "uid",
         "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/site/systemupdate",
+      "pkg": "extensions/domains/site/systemupdate/internal/store",
+      "struct": "configDocument",
+      "fields": [
+        "authMode",
+        "bearerToken",
+        "channel",
+        "configKey",
+        "customFeedUrl",
+        "lastSequence",
+        "mode",
+        "secretResource",
+        "updatedAt",
+        "updatedByAccountId"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/site/systemupdate",
+      "pkg": "extensions/domains/site/systemupdate/internal/store",
+      "struct": "operationDocument",
+      "fields": [
+        "action",
+        "actorAccountId",
+        "completedAt",
+        "createdAt",
+        "failureReason",
+        "fromVersion",
+        "operationId",
+        "status",
+        "targetVersion"
       ]
     },
     {

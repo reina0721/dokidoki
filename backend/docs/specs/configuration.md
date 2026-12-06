@@ -1,6 +1,6 @@
 # 标准运行配置字典
 
-[← 上一篇：五大业务域 20 叶全景目录](domain-catalog.md) · [文档中心](../README.md)
+[← 上一篇：五大业务域 21 叶全景目录](domain-catalog.md) · [文档中心](../README.md)
 
 所有运行配置均由消费该配置的扩展叶在自身 `extension.json` 中显式声明，由 [`system/config`](../../extensions/system/config/extension.go) 在图预检通过后按选集切片提供只读视图。进程环境变量优先于工作目录中的 `.env`，本地开发模板见 [`backend/.env.example`](../../.env.example)。
 
@@ -69,7 +69,7 @@
 | `TELEMETRY_TRACE_ENDPOINT`、`TELEMETRY_TRACE_SAMPLE_RATIO` | 空、`0.1` | Zipkin v2 追踪接收端点 URL 与本地根采样比例。 |
 | `TELEMETRY_TRUSTED_PEERS`、`TELEMETRY_TRACE_ORIGINS` | 空 | 允许承接上游 `traceparent` 的可信对端 CIDR 与允许透传追踪头的出站目标 Origin 白名单。 |
 
-### 5. 五路外部集成与通道熔断策略（`integrations/*` · `system/dependency`）
+### 5. 六路外部集成与通道熔断策略（`integrations/*` · `system/dependency`）
 
 | 配置键 | 所属集成 | 用途与边界说明 |
 |---|---|---|
@@ -79,7 +79,8 @@
 | `VIDEO_SEARCH_READ_USER`、`VIDEO_SEARCH_READ_PASSWORD`、`VIDEO_SEARCH_WRITE_USER`、`VIDEO_SEARCH_WRITE_PASSWORD` | `videosearch` | 生产推荐的读写分权凭据对（单身份部署可使用 `VIDEO_SEARCH_SHARED_USER` / `VIDEO_SEARCH_SHARED_PASSWORD`）。 |
 | `MAIL_DELIVERY_HOST`、`MAIL_DELIVERY_PORT`、`MAIL_DELIVERY_USER`、`MAIL_DELIVERY_PASSWORD`、`MAIL_FROM_ADDRESS` | `maildelivery` | STARTTLS 邮件服务器连接参数与信封发件地址（`MAIL_FROM_ADDRESS` 可独立于登录账号）。 |
 | `SECRET_LOCATION`、`SECRET_ACCESS_ID`、`SECRET_ACCESS_KEY`、`SECRET_RESOURCE_BINDINGS` | `secretreader` | 外部密钥管理服务区域/端点、访问凭据，以及逻辑资源到物理密钥的显式 JSON 白名单（如 `{"console.staging-backend":"physical-id"}`，未绑定资源一律拒绝）。 |
-| `IMAGE_SIGNING_DEPENDENCY_POLICY`、`VIDEO_UPLOAD_DEPENDENCY_POLICY`、`VIDEO_INDEX_DEPENDENCY_POLICY`、`EMAIL_DELIVERY_DEPENDENCY_POLICY`、`SECRET_READ_DEPENDENCY_POLICY` | `system/dependency` | 各出站通道独立的预算与熔断 JSON：`{ "timeout", "maxInFlight", "failures", "openFor" }`（启用半开熔断须同时指定 `failures` 与 `openFor`）。 |
+| `UPDATE_DEFAULT_FEED_URL`、`UPDATE_TRUSTED_PUBLIC_KEYS`、`UPDATE_ALLOWED_PRIVATE_CIDRS`、`UPDATE_ALLOW_INSECURE_HTTP`、`UPDATE_MAX_BUNDLE_BYTES` | `releasefeed` | 可选默认更新源根 URL、逗号分隔的受信任 Ed25519 发布公钥（`<keyId>:<base64>`，只读固化禁经 HTTP 修改）、可选内网镜像放行 CIDR、开发纯 HTTP 开关与单归档包字节上限（默认 512 MiB）。 |
+| `IMAGE_SIGNING_DEPENDENCY_POLICY`、`VIDEO_UPLOAD_DEPENDENCY_POLICY`、`VIDEO_INDEX_DEPENDENCY_POLICY`、`EMAIL_DELIVERY_DEPENDENCY_POLICY`、`SECRET_READ_DEPENDENCY_POLICY`、`UPDATE_FEED_DEPENDENCY_POLICY` | `system/dependency` | 各出站通道独立的预算与熔断 JSON：`{ "timeout", "maxInFlight", "failures", "openFor" }`（启用半开熔断须同时指定 `failures` 与 `openFor`）。 |
 
 ### 6. 热读缓存、互动边界、观看合并与后台运维进程参数
 
@@ -93,7 +94,9 @@
 | `MAINTENANCE_MODE`、`MAINTENANCE_REPORT` | `data-maintenance` | 离线维护动作选择（`inspect` / `plan` / `apply` / `verify` / `retention`）及指定保留报表（如 `assets` 盘点）。 |
 | `VIDEO_INDEX_REPAIR_HOLD`、`LEASE`、`BACKOFF`、`MAX_BACKOFF`、`MAX_ATTEMPTS`、`POLL`、`ATTEMPT_TIMEOUT`、`INVENTORY_INTERVAL` | `server` / `video-index-worker` | 持久视频索引恢复账本的持有窗口、租约时长（须满足 `ATTEMPT_TIMEOUT < LEASE`）、指数退避与库存核对周期。 |
 | `VIDEO_INDEX_REPAIR_ACTION`、`VIDEO_INDEX_REPAIR_ID` | `video-index-ops` | 索引运维单次命令动作（`status` / `manual` / `inventory` / `replay`）及人工重放目标记录 ID。 |
+| `UPDATE_RUNTIME_MODE`、`UPDATE_ROOT_DIR`、`UPDATE_RETAIN_GENERATIONS` | `server` / `system-updater` | 更新运行模式（`auto` 默认无宿主机目录时进入 `advisory` 只读提醒，`managed` 启用代际切换，`disabled` 关闭）、宿主机版本目录根路径及保留历史代际上限（默认 `3`）。 |
+| `UPDATE_READY_URL`、`UPDATE_HEALTH_TIMEOUT`、`UPDATE_DRAIN_TIMEOUT`、`UPDATE_POLL_INTERVAL`、`UPDATE_ENABLE_INDEX_WORKER`、`UPDATE_TLS_INSECURE_LOOPBACK` | `system-updater` | 环回就绪探测地址（默认 `http://127.0.0.1:30000/readyz`）、新代际健康门禁窗口（默认 `30s`）、优雅排空等待预算（默认 `25s`）、切换意图轮询周期、是否同代际托管 `video-index-worker` 及本机自签证书环回探测开关。 |
 
 ---
 
-[← 上一篇：五大业务域 20 叶全景目录](domain-catalog.md) · [文档中心](../README.md)
+[← 上一篇：五大业务域 21 叶全景目录](domain-catalog.md) · [文档中心](../README.md)

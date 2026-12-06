@@ -1,8 +1,8 @@
-# 五大业务域 20 叶全景目录
+# 五大业务域 21 叶全景目录
 
 [← 上一篇：去中心化全量 i18n 与表达规范](i18n-and-expression.md) · [文档中心](../README.md) · [下一篇：标准运行配置字典 →](configuration.md)
 
-后端全部业务规则按五个领域大类划分为 **20 个独立自治扩展叶**（位于 `backend/extensions/domains/`）。本页汇总全站逻辑业务主键规范，以及每一枚业务叶的职责、公开跨叶能力端口、现代 `/api/v1` 资源路由族与叶内 OpenAPI 3.1 契约入口。
+后端全部业务规则按五个领域大类划分为 **21 个独立自治扩展叶**（位于 `backend/extensions/domains/`）。本页汇总全站逻辑业务主键规范，以及每一枚业务叶的职责、公开跨叶能力端口、现代 `/api/v1` 资源路由族与叶内 OpenAPI 3.1 契约入口。
 
 ---
 
@@ -60,12 +60,13 @@
 | [`video/comments`](../../extensions/domains/video/comments/extension.json) (`domains.comments`) | 视频评论发布、事务外单文档原子楼层号 `floor` 分配、文本屏蔽过滤与回补、自删/UP 主删除/管理删除、原子差量评论赞踩及离线对账（`comments.uuidfloor`、`comments.votecounters`）。 | `comments.store@1` | `GET/POST /api/v1/videos/{videoRef}/comments`、`DELETE /api/v1/{comments,admin/comments}/{commentId}`、`PUT/DELETE /api/v1/comments/{commentId}/vote` · [`openapi.yaml`](../../extensions/domains/video/comments/openapi.yaml) |
 | [`video/danmaku`](../../extensions/domains/video/danmaku/extension.json) (`domains.danmaku`) | 视频弹幕发射、双向屏蔽与文本正则过滤、按播放时间窗口有界加载，以及发送者撤回/UP 主删除/管理员审核清理（归档至 `removed-danmakus`）。 | `danmaku.store@1` | `GET/POST /api/v1/videos/{videoRef}/danmaku`、`DELETE /api/v1/{danmaku,admin/danmaku}/{danmakuId}` · [`openapi.yaml`](../../extensions/domains/video/danmaku/openapi.yaml) |
 
-### 5. 站点探针与受控运维（`domains/site/` · 2 叶）
+### 5. 站点探针与受控运维（`domains/site/` · 3 叶）
 
 | 扩展叶（Manifest ID） | 核心领域职责 | 对外跨叶能力（`provides`） | 路由族与契约片段 |
 |---|---|---|---|
 | [`site/probes`](../../extensions/domains/site/probes/extension.json) (`domains.probes`) | 进程存活检查（`/healthz`）与合并在途探测的数据库主节点/宿主就绪检查（`/readyz`）。 | *（接收 `probes.readiness@1`）* | `GET /healthz`、`GET /readyz` |
 | [`site/secrets`](../../extensions/domains/site/secrets/extension.json) (`domains.secrets`) | 严格 **Bearer-Only（拒收 Cookie）** 的管理端逻辑资源密钥只读查询，强制 RBAC `admin.secrets.read`、显式白名单与安全审计。 | *（消费 `secrets.read@1`）* | `GET /api/v1/admin/secrets/{resource}` · [`openapi.yaml`](../../extensions/domains/site/secrets/openapi.yaml) |
+| [`site/systemupdate`](../../extensions/domains/site/systemupdate/extension.json) (`domains.systemupdate`) | 管理端自定义更新源（`Update Feed v1`）持久化与连通性验签预检、新版本与 `minRollbackVersion` 数据库回退门禁判定、后台静默预下载暂存、宿主机多代际升级/回退触发及操作历史对账，写动作强制 `RequireBearerOnly` 与持久审计。 | `systemupdate.store@1` | `/api/v1/admin/system-update/{status,source,source/verify,check,stage,apply,operations}` · [`openapi.yaml`](../../extensions/domains/site/systemupdate/openapi.yaml) |
 
 ---
 

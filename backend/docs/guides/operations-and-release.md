@@ -17,6 +17,7 @@
 | `video-index-worker` | `videoindexworker` | 视频恢复账本读写身份 + 搜索索引写身份（`VIDEO_SEARCH_WRITE_*`） | 常驻后台守护进程；按租约消费持久意图账本将权威视频投影同步至搜索集群（确保 `VIDEO_INDEX_REPAIR_ATTEMPT_TIMEOUT < VIDEO_INDEX_REPAIR_LEASE`）。 |
 | `video-index-ops` | `videoindexops` | `status` / `manual` 用只读身份；`inventory` / `replay` 用受控写身份 | 单次运维命令退出；设 `VIDEO_INDEX_REPAIR_ACTION=status` 查积压、`manual` 查人工介入分页、`replay` 配合 `VIDEO_INDEX_REPAIR_ID` 重放指定条目。 |
 | `mail-delivery-ops` | `maildeliveryops` | 仅限访问邮件投递记录集合的受限身份（不挂载 SMTP 发信器） | 单次运维命令退出；分页核查状态为 `unknown` 或滞留的投递收据，人工核实后按指定收据 ID、版本与截止时间确认归档。 |
+| `system-updater` | `systemupdater` | 零数据库身份（仅持有宿主机 `UPDATE_ROOT_DIR` 目录写权限与受信任公钥） | 宿主机多代际监督守护进程；按 `intents/pending.json` 二次校验 Ed25519 签名与二进制哈希，向旧代际发优雅停机信号等待排空后拉起新代际，轮询环回 `/readyz` 未通过时自动切回上一代际。 |
 
 ### 媒体资产离线盘点报表
 复用 `data-maintenance` 进程，设置 `MAINTENANCE_MODE=retention` 与 `MAINTENANCE_REPORT=assets`，使用只读账号扫描预留账本、引用账本及各业务域贡献的 `assets.uses@1` 引用槽（每页最多 128 槽分页拉取），输出仅含分类计数、最老未决签发秒数与已扫描槽数的脱敏 JSON 报表（验收参考 [`tools/retentionviews/asset_report_test.go`](../../tools/retentionviews/asset_report_test.go)）。
@@ -72,9 +73,9 @@
 
 ## 五、双架构构建、容器镜像与供应链审计
 
-1. **构建五个进程的跨平台静态二进制**：
-   - 在 `backend/` 下运行 `make release`（或 `.\tools\go.ps1 release`），在 `backend/dist/` 生成本机、`linux/amd64` 与 `linux/arm64`（均以 `CGO_ENABLED=0` 静态编译，内嵌邮件与多语言资源）及 `release-<os>-<arch>.json` 清单。
-   - 目标机部署前使用 `sha256sum` 或 `Get-FileHash -Algorithm SHA256` 对照清单中的 `Binaries[].SHA256` 校验产物完整性；保留上一版二进制与清单以便秒级排空回切。
+1. **构建六个进程的跨平台静态二进制与静态更新源**：
+   - 在 `backend/` 下运行 `make release`（或 `.\tools\go.ps1 release`），在 `backend/dist/` 生成本机、`linux/amd64` 与 `linux/arm64`（均以 `CGO_ENABLED=0` 静态编译，内嵌邮件与多语言资源）及 `release-<os>-<arch>.json` 清单；传入 `-version <semver> -channel <name>` 可注入运行期版本戳，配合 `-publish-feed` 与 `DOKIDOKI_RELEASE_SIGNING_KEY` 一键产出对齐 `Update Feed v1` 契约的 `dist/feed/` 静态目录。
+   - 目标机部署前使用 `sha256sum` 或 `Get-FileHash -Algorithm SHA256` 对照清单中的 `Binaries[].SHA256` 校验产物完整性；宿主机托管模式下由 `system-updater` 保留历史 `releases/<ver>/` 代际目录实现秒级排空回退与 `/readyz` 门禁自愈。
 2. **执行供应链漏洞、SBOM 与许可证核查**：
    - 运行 `make release-audit`（或 `.\tools\go.ps1 --task release-audit`），校验三模块 `go mod verify`、基于本地官方漏洞库快照扫描符号级调用图（`govulncheck`）、生成 CycloneDX 组件清单并输出 `dist/audit/summary.json`（工具实现说明见 [`tools/localrelease/README.md`](../../tools/localrelease/README.md)）。
 3. **构建最小化非 root 容器镜像**：

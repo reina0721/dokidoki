@@ -34,9 +34,9 @@
 
 ---
 
-## 三、五大中立外部集成与出站故障隔离
+## 三、六大中立外部集成与出站故障隔离
 
-五个外部集成叶位于 [`extensions/integrations/`](../../extensions/integrations)，统一借用 [`system/outboundhttp`](../../extensions/system/outboundhttp/extension.go) 的受控连接池，并经 [`system/dependency`](../../extensions/system/dependency/extension.go) 施加通道级超时预算、最大并发数（`maxInFlight`）与连续失败半开熔断器（`failures` + `openFor`）：
+六个外部集成叶位于 [`extensions/integrations/`](../../extensions/integrations)，统一借用 [`system/outboundhttp`](../../extensions/system/outboundhttp/extension.go) 的受控连接池，并经 [`system/dependency`](../../extensions/system/dependency/extension.go) 施加通道级超时预算、最大并发数（`maxInFlight`）与连续失败半开熔断器（`failures` + `openFor`）：
 
 | 集成扩展叶 | 提供的中立能力端口 | 职责与安全边界 |
 |---|---|---|
@@ -45,6 +45,7 @@
 | [`integrations/videosearch`](../../extensions/integrations/videosearch/extension.json) | `video-search.candidates@1`、`video-search.projection@1` | 物理分离检索读端口与索引写端口（支持双账号最小权限部署）；仅返回候选视频标识，最终公开可见性始终由视频主库权威判定。 |
 | [`integrations/maildelivery`](../../extensions/integrations/maildelivery/extension.json) | `mail.delivery@1` | 强制 STARTTLS 投递多段（`multipart/alternative` 纯文本 + HTML）邮件，精确区分投递前拒绝、已确认接收与结果未知三态供上层账本补偿。 |
 | [`integrations/secretreader`](../../extensions/integrations/secretreader/extension.json) | `secrets.read@1` | 将逻辑资源名按 `SECRET_RESOURCE_BINDINGS` 显式白名单映射至物理密钥并只读拉取，绝不向上层泄露云厂商原始 SDK 错误或范围外资源。 |
+| [`integrations/releasefeed`](../../extensions/integrations/releasefeed/extension.json) | `releasefeed.client@1` | 按动态或默认入口拉取 `Update Feed v1` 静态通道与平台清单，在连接拨号层实时阻断非公网 SSRF 地址，强制校验离线 Ed25519 多签与流式归档 SHA-256，私有源 Bearer 严格锁死当前 Origin。 |
 
 ---
 

@@ -63,6 +63,9 @@
     "domains.relationships.store",
     "domains.relationships.unfollow",
     "domains.secrets.http",
+    "domains.systemupdate.http",
+    "domains.systemupdate.setup",
+    "domains.systemupdate.store",
     "domains.tags.http",
     "domains.tags.repository",
     "domains.tags.setup",
@@ -87,6 +90,7 @@
     "domains.votes.store",
     "integrations.imageupload.sign",
     "integrations.maildelivery.delivery",
+    "integrations.releasefeed.fetch",
     "integrations.secretreader.read",
     "integrations.videosearch.index",
     "integrations.videoupload.create",
@@ -112,6 +116,7 @@
     "system.outboundhttp.client",
     "system.primitives.clock",
     "system.primitives.random",
+    "system.releasehost.agent",
     "system.telemetry.logger"
   ]
 }

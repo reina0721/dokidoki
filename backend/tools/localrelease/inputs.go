@@ -148,8 +148,12 @@ func selectedBinding(files []string) (string, error) {
 }
 
 func readManifest(t target) (manifest, error) {
+	return readManifestFrom("dist", t)
+}
+
+func readManifestFrom(dir string, t target) (manifest, error) {
 	var m manifest
-	data, err := os.ReadFile(filepath.Join("dist", "release-"+t.name()+".json"))
+	data, err := os.ReadFile(filepath.Join(dir, "release-"+t.name()+".json"))
 	if err != nil {
 		return m, err
 	}
@@ -160,4 +164,9 @@ func readManifest(t target) (manifest, error) {
 		return m, errors.New("invalid release manifest")
 	}
 	return m, nil
+}
+
+func sha256Hex(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }

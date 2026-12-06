@@ -129,6 +129,10 @@ func importViolation(file, dep string, standard map[string]bool) string {
 		if !standard[dep] && local != "extensions/catalog/maildeliveryops" {
 			return "select backend/extensions/catalog/maildeliveryops in backend/cmd/mail-delivery-ops"
 		}
+	case under(file, "cmd/system-updater") && !strings.HasSuffix(file, "_test.go"):
+		if !standard[dep] && local != "extensions/catalog/systemupdater" {
+			return "select backend/extensions/catalog/systemupdater in backend/cmd/system-updater"
+		}
 	case under(file, "extensions/assemble"):
 		if !standard[dep] && !under(local, "contracts") && !under(local, "kernel") && !under(local, "extensions/assemble") {
 			return "keep backend/extensions/assemble independent of product leaves; bind the provider under backend/extensions/catalog/<profile>"
@@ -353,6 +357,7 @@ func TestForbiddenSourceExamples(t *testing.T) {
 		{"extensions/assemble/all_test.go", "fake_gen_test.go", "extensions/catalog"},
 		{"extensions/domains/site/sample/register.go", "implicit.go", "profile.json"},
 		{"cmd/server/registry_test.go", "retired.go", "generated profile"},
+		{"cmd/system-updater/main.go", "foreign.go", "extensions/catalog/systemupdater"},
 		{"internal/service/registry.go", "retired.go", "place implementation with its owner"},
 		{"extensions/common/repository/repository.go", "retired.go", "owning extension"},
 		{"kernel/host/state.go", "domain_state.go", "immutable execution identity"},

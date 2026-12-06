@@ -19,8 +19,20 @@ import (
 )
 
 const modulePath = "github.com/reina0721/dokidoki/backend"
+const stampPkg = modulePath + "/contracts/infra/release"
 
 var buildFlags = []string{"-mod=readonly", "-trimpath", "-buildvcs=false", "-ldflags=-w"}
+
+func buildFlagsWithStamp(version, channel, revision string) []string {
+	if version == "" {
+		return slices.Clone(buildFlags)
+	}
+	ldflags := "-w" +
+		" -X " + stampPkg + ".stampedVersion=" + version +
+		" -X " + stampPkg + ".stampedChannel=" + channel +
+		" -X " + stampPkg + ".stampedRevision=" + revision
+	return []string{"-mod=readonly", "-trimpath", "-buildvcs=false", "-ldflags=" + ldflags}
+}
 
 type target struct{ OS, Arch string }
 
@@ -120,7 +132,7 @@ func goTool(env []string, args ...string) *exec.Cmd {
 }
 func run(cmd *exec.Cmd) error { cmd.Stdout = os.Stdout; return cmd.Run() }
 
-func build(t target) error {
+func build(t target, version, channel string) error {
 	env := t.env()
 	if err := run(goTool([]string{"GOOS=" + runtime.GOOS, "GOARCH=" + runtime.GOARCH, "GOWORK=off", "GOFLAGS=", "GOEXPERIMENT=", "GOAMD64=v1", "GOARM64=v8.0"}, "run", "./tools/workspace/main.go", "check", "-goos", t.OS, "-goarch", t.Arch)); err != nil {
 		return err
@@ -141,8 +153,9 @@ func build(t target) error {
 	if err != nil {
 		return err
 	}
+	activeFlags := buildFlagsWithStamp(version, channel, origin.Revision)
 	// Give Go a directory so every actual command is built in one invocation.
-	args := append([]string{"build"}, buildFlags...)
+	args := append([]string{"build"}, activeFlags...)
 	args = append(args, "-o", stage+string(os.PathSeparator), "./cmd/...")
 	if err = run(goTool(env, args...)); err != nil {
 		return err
@@ -154,7 +167,7 @@ func build(t target) error {
 	if !slices.Equal(inputs, after) {
 		return errors.New("command build inputs changed during release")
 	}
-	m := manifest{Format: 1, Target: t, Source: origin, CGOEnabled: "0", BuildFlags: buildFlags}
+	m := manifest{Format: 1, Target: t, Source: origin, CGOEnabled: "0", BuildFlags: activeFlags}
 	for _, in := range inputs {
 		filename := in.Command
 		if in.Command == "server" {
@@ -231,9 +244,20 @@ func execute() error {
 	}
 	selector := flag.String("target", "all", "local binary target")
 	check := flag.Bool("audit", false, "inspect existing local releases and run the vulnerability gate")
+	keygen := flag.Bool("keygen", false, "generate an Ed25519 release signing keypair as JSON")
+	publish := flag.Bool("publish-feed", false, "package signed Update Feed v1 directory from built dist artifacts")
+	version := flag.String("version", "", "semantic release version (e.g. 1.3.0)")
+	channel := flag.String("channel", "stable", "release channel name")
+	minUpgrade := flag.String("min-upgrade-from", "", "minimum version allowed to upgrade directly")
+	minRollback := flag.String("min-rollback-version", "", "minimum version safe to roll back to")
+	feedDir := flag.String("feed-dir", filepath.Join("dist", "feed"), "output directory for static Update Feed v1")
+	signingKeyEnv := flag.String("signing-key-env", "DOKIDOKI_RELEASE_SIGNING_KEY", "environment variable holding Ed25519 signing seed(s)")
 	flag.Parse()
 	if flag.NArg() != 0 {
 		return errors.New("unexpected release arguments")
+	}
+	if *keygen {
+		return generateSigningKeyPair()
 	}
 	ts, err := targets(*selector)
 	if err != nil {
@@ -242,8 +266,21 @@ func execute() error {
 	if *check {
 		return audit(ts)
 	}
+	if *publish {
+		keys, err := loadSigningKeys(os.Getenv(*signingKeyEnv))
+		if err != nil {
+			return err
+		}
+		return publishFeed("dist", ts, feedOptions{
+			Dir:                *feedDir,
+			Version:            *version,
+			Channel:            *channel,
+			MinUpgradeFrom:     *minUpgrade,
+			MinRollbackVersion: *minRollback,
+		}, keys)
+	}
 	for _, t := range ts {
-		if err := build(t); err != nil {
+		if err := build(t, *version, *channel); err != nil {
 			return err
 		}
 	}

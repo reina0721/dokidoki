@@ -13,7 +13,7 @@
 
 | 文档 | 核心内容 |
 |---|---|
-| [模块、四象限与发行全景](architecture/overview.md) | 三个本地 Go 模块单向依赖关系、四象限 42 个扩展叶职责划分、6 份静态发行 `profile` 与 5 个进程映射。 |
+| [模块、四象限与发行全景](architecture/overview.md) | 三个本地 Go 模块单向依赖关系、四象限 45 个扩展叶职责划分、7 份静态发行 `profile` 与 6 个进程映射。 |
 | [微内核原语与生命周期](architecture/kernel-and-lifecycle.md) | `graph` 确定性拓扑与环证据、`bind` 强类型短寿命槽与封存、`host` 状态机与 `Defer` 逆序资源回收、三类上下文边界与优雅排空。 |
 | [单叶自治与具名扩展协议](architecture/extension-autonomy.md) | Manifest Format 2（`to`/`from` 具名绑定）、能力与集合贡献槽、单叶标准内部解剖、单元拆分克制红线与“删叶 100% 净退”四环守卫。 |
 | [数据存储、安全审计与外部集成](architecture/data-and-integrations.md) | `system/database` 不透明连接与准备序、跨叶零直读他叶集合原则、持久审计与补投、五路外部集成预算/熔断隔离、资产双账本、有界 L1 热读与索引恢复。 |
@@ -25,7 +25,7 @@
 |---|---|
 | [现代 HTTP 协议与认证权限规范](specs/http-and-auth.md) | `/api/v1` 资源路由与 HTTP 动词铁律、状态码矩阵、泛型信封与双轨错误协议、`dokidoki_session` 单 Cookie / Bearer / Argon2id、五段权限码守卫、媒体直传与 TUS 1.0.0、OpenAPI 拼装。 |
 | [去中心化全量 i18n 与表达规范](specs/i18n-and-expression.md) | 无状态 BCP-47 协商（保底 `en`）、与 `profiles` 持久偏好解耦、`Content-Language`/`Vary` 纪律、叶内轻量 `Catalog` 与 `platform/expression` 富模板双轨分治、多语言 UGC 标签边界。 |
-| [五大业务域 20 叶全景目录](specs/domain-catalog.md) | 内外业务主键规范（`UUIDv7` + `int64`），以及 `identity`、`community`、`library`、`video`、`site` 共 20 个业务扩展叶的职责、跨叶窄端口、现代路由族与 `openapi.yaml` 索引。 |
+| [五大业务域 21 叶全景目录](specs/domain-catalog.md) | 内外业务主键规范（`UUIDv7` + `int64`），以及 `identity`、`community`、`library`、`video`、`site` 共 21 个业务扩展叶的职责、跨叶窄端口、现代路由族与 `openapi.yaml` 索引。 |
 | [标准运行配置字典](specs/configuration.md) | 全量中立环境变量分组参考（服务/TLS、数据库、准入与密码、审计与调级、遥测指标、五路集成与运维开关）及 `extcatalog config` 核查方式。 |
 
 ### 3. 实操指南（`guides/` · How-To & Runbooks）
@@ -55,6 +55,7 @@
 | [六阶段架构演进史与核心 ADR](changelog/architecture-evolution.md) | 从原 TS 契约蒸馏、微内核拆解、底座加固、社区演进、中立端口到现代 API/i18n 的完整演进脉络、D1–D5 决策依据及 Git 历史提交永久链接。 |
 | [ADR：阶段一社区业务闭环与单机高并发底座](changelog/adr/2026-12-06-phase1-closed-loop-and-hot-concurrency.md) | `system/hotcache` 有界 L1 缓存与单飞、异步攒批播放量、双键限流、缓存化 `regexp2` 屏蔽、阶梯封控与高敏直查主库、无锁抢楼与预聚合计数决策记录。 |
 | [ADR：「外简内熟」自研轮子收敛与成熟开源内核换血](changelog/adr/2026-12-06-mature-foundations-and-wheel-convergence.md) | 全仓自研去留选型标尺、`system/hotcache` 换装 `otter/v2 + singleflight` 免手算字节、`viewcount`/`ingress` 去链表收敛、`extcatalog`/`doccheck` AST 化与纯宽松 SPDX 许可证门禁。 |
+| [ADR：契约驱动的通用自我更新、多代际切换与就绪门禁自动回退](changelog/adr/2026-12-06-generic-self-update-and-health-rollback.md) | `Update Feed v1` 双层静态相对路径契约、离线 Ed25519 多签与连接层防 SSRF、`system-updater` 不可变代际目录 `/readyz` 自动回退守护及管理端源凭据隔离决策记录。 |
 | [历史包袱清退对照台账](changelog/legacy-retirement-ledger.md) | 原 TS / KIRAKIRA 旧环境变量、旧监控指标、5 枚旧 Cookie、111 条旧路由及历史怪癖的清退处置对照表。 |
 
 ---
