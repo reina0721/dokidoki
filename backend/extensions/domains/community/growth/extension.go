@@ -22,7 +22,7 @@ import (
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/internal/worker"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Guard = httpapi.Guard
@@ -34,7 +34,7 @@ type LevelGuardSink interface {
 }
 
 type SetupInputs struct {
-	Setups dbconn.Preparations
+	Setups docconn.Preparations
 }
 
 func RegisterSetup(in SetupInputs) error {
@@ -50,7 +50,7 @@ func RegisterSchema(in SchemaInputs) error {
 }
 
 type StoreInputs struct {
-	Database     dbconn.Connection
+	Database     docconn.Connection
 	Transactions transaction.Transactor
 	Accounts     AccountDirectory
 	RuntimeCfg   runtimecfg.Reader

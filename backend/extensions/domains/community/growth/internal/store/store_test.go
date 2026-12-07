@@ -11,7 +11,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/internal/ledger"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
@@ -36,7 +36,7 @@ func newTestStore(t *testing.T, deps Dependencies) (context.Context, *mongo.Data
 	if err := EnsureIndexes(ctx, db); err != nil {
 		t.Fatalf("EnsureIndexes failed: %v", err)
 	}
-	conn := dbconn.New(func() *mongo.Database { return db })
+	conn := docconn.New(func() *mongo.Database { return db })
 	st, err := New(conn, mongoTx{client: db.Client()}, deps)
 	if err != nil {
 		t.Fatalf("New GrowthStore failed: %v", err)

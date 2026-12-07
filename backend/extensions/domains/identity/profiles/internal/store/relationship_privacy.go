@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -18,7 +18,7 @@ func (p RelationshipPrivacy) RelationshipPrivacy(ctx context.Context, uuid strin
 	var doc struct {
 		Privacy privacyDoc `bson:"privacy"`
 	}
-	col := dbconn.Database(p.Database).Collection("user-settings", options.Collection().SetReadPreference(readpref.Primary()))
+	col := docconn.Database(p.Database).Collection("user-settings", options.Collection().SetReadPreference(readpref.Primary()))
 	err := col.FindOne(ctx, bson.M{"UUID": uuid}, options.FindOne().SetProjection(bson.M{"privacy": 1})).Decode(&doc)
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return nil, missingPrivacy{err}
@@ -74,7 +74,7 @@ func (p RelationshipPrivacy) InteractionPrivacy(ctx context.Context, accountID s
 	var doc struct {
 		Privacy privacyDoc `bson:"privacy"`
 	}
-	col := dbconn.Database(p.Database).Collection("user-settings", options.Collection().SetReadPreference(readpref.Primary()))
+	col := docconn.Database(p.Database).Collection("user-settings", options.Collection().SetReadPreference(readpref.Primary()))
 	err := col.FindOne(ctx, bson.M{"UUID": accountID}, options.FindOne().SetProjection(bson.M{"privacy": 1})).Decode(&doc)
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return defaultInteractionPrivacy(privacyDoc{}), nil

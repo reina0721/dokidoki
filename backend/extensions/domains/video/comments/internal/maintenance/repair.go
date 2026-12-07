@@ -9,16 +9,16 @@ import (
 
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-func Repair(conn dbconn.Connection) (port.Repair, error) {
-	return dbconn.NewSequenceBuilder(conn).SequenceRepair(dbconn.SequencePlan{
+func Repair(conn docconn.Connection) (port.Repair, error) {
+	return docconn.NewSequenceBuilder(conn).SequenceRepair(docconn.SequencePlan{
 		ID: "comments.floor", Version: 1, Namespace: "KVID-", Maximum: 1<<53 - 1, SeedEmpty: false,
-		Sources: []dbconn.SequenceSource{{Collection: "video-comments", Value: "commentIndex", Group: "videoId"}, {Collection: "removed-video-comments", Value: "commentIndex", Group: "videoId"}},
+		Sources: []docconn.SequenceSource{{Collection: "video-comments", Value: "commentIndex", Group: "videoId"}, {Collection: "removed-video-comments", Value: "commentIndex", Group: "videoId"}},
 		Counter: func(_ context.Context, group int64) string { return "KVID-" + strconv.FormatInt(group, 10) },
 	})
 }
@@ -27,7 +27,7 @@ const uuidFloorRepairDef = "comments.uuidfloor.v1:reconcile-video-comment-uuid-s
 
 // RepairUUIDFloor reconciles per-videoUuid floor counters ("video-comment:<videoUuid>")
 // against active and archived modern comments.
-func RepairUUIDFloor(conn dbconn.Connection) (port.Repair, error) {
+func RepairUUIDFloor(conn docconn.Connection) (port.Repair, error) {
 	sum := sha256.Sum256([]byte(uuidFloorRepairDef))
 	def := hex.EncodeToString(sum[:])
 	return port.NewRepair(
@@ -36,7 +36,7 @@ func RepairUUIDFloor(conn dbconn.Connection) (port.Repair, error) {
 		def,
 		func(cp port.Checkpoint) bool { return cp.Phase == 0 || cp.Phase == 1 },
 		func(ctx context.Context, cp port.Checkpoint, batch port.Batch) (port.Checkpoint, bool, error) {
-			db := dbconn.Database(conn)
+			db := docconn.Database(conn)
 			if db == nil {
 				return cp, false, errors.New("comments database unavailable")
 			}
@@ -148,7 +148,7 @@ func RepairUUIDFloor(conn dbconn.Connection) (port.Repair, error) {
 const voteCountersRepairDef = "comments.votecounters.v1:reconcile-video-comment-votes-into-video-comments"
 
 // RepairVoteCounters reconciles cached upvotes/downvotes on video-comments from video-comment-votes.
-func RepairVoteCounters(conn dbconn.Connection) (port.Repair, error) {
+func RepairVoteCounters(conn docconn.Connection) (port.Repair, error) {
 	sum := sha256.Sum256([]byte(voteCountersRepairDef))
 	def := hex.EncodeToString(sum[:])
 	return port.NewRepair(
@@ -157,7 +157,7 @@ func RepairVoteCounters(conn dbconn.Connection) (port.Repair, error) {
 		def,
 		func(cp port.Checkpoint) bool { return cp.Phase == 0 },
 		func(ctx context.Context, cp port.Checkpoint, batch port.Batch) (port.Checkpoint, bool, error) {
-			db := dbconn.Database(conn)
+			db := docconn.Database(conn)
 			if db == nil {
 				return cp, false, errors.New("comments database unavailable")
 			}

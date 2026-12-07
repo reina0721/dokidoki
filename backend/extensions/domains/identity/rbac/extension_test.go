@@ -6,14 +6,14 @@ import (
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
-type sink struct{ got dbconn.Preparation }
+type sink struct{ got docconn.Preparation }
 
-func (s *sink) AddSetup(v dbconn.Preparation) error { s.got = v; return nil }
+func (s *sink) AddSetup(v docconn.Preparation) error { s.got = v; return nil }
 
 type accountSummary = struct {
 	AccountID string

@@ -25,6 +25,58 @@ paths:
         "403":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/runtime-config/topology:
+    get:
+      operationId: runtimeConfigGetTopology
+      summary: Inspect redacted multi-store storage topology and control-plane cluster sync status
+      tags: [admin, runtime-config]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Redacted storage topology and cluster synchronization watermark
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RuntimeConfigTopologyResponse'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/runtime-config/reload:
+    post:
+      operationId: runtimeConfigReloadCluster
+      summary: Trigger immediate local synchronization and cluster-wide configuration wakeup broadcast
+      tags: [admin, runtime-config]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Updated cluster synchronization watermark
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RuntimeConfigClusterStatus'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/runtime-config/{namespace}:
     get:
       operationId: runtimeConfigGetNamespace
@@ -101,6 +153,8 @@ paths:
         "403":
           $ref: '#/components/responses/Error'
         "404":
+          $ref: '#/components/responses/Error'
+        "409":
           $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'
@@ -479,6 +533,8 @@ components:
       properties:
         key:
           type: string
+        group:
+          type: string
         type:
           type: string
           enum: [bool, int, float, string, duration, string_list, json]
@@ -495,6 +551,11 @@ components:
           type: boolean
         hotReload:
           type: boolean
+        reloadMode:
+          type: string
+          enum: [hot, reconnect, restart_required]
+        lockedLocal:
+          type: boolean
         descriptionKey:
           type: string
     RuntimeConfigSchema:
@@ -509,6 +570,81 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RuntimeConfigFieldSpec'
+    RuntimeConfigClusterStatus:
+      type: object
+      required: [appliedSeq, restartRequired, storeId, driver]
+      properties:
+        appliedSeq:
+          type: integer
+          format: int64
+        restartRequired:
+          type: boolean
+        storeId:
+          type: string
+        driver:
+          type: string
+    StorageStoreSummary:
+      type: object
+      required: [id, driver, kind, locality]
+      properties:
+        id:
+          type: string
+        driver:
+          type: string
+        kind:
+          type: string
+        locality:
+          type: string
+        database:
+          type: string
+        target:
+          type: string
+    StorageBindings:
+      type: object
+      required: [config]
+      properties:
+        config:
+          type: string
+        audit:
+          type: string
+        jobs:
+          type: string
+        blob:
+          type: string
+        cache:
+          type: string
+        pubsub:
+          type: string
+        default:
+          type: string
+        groups:
+          type: object
+          additionalProperties:
+            type: string
+        extensions:
+          type: object
+          additionalProperties:
+            type: string
+    StorageTopologyView:
+      type: object
+      required: [clusterMode, stores, bindings]
+      properties:
+        clusterMode:
+          type: string
+        stores:
+          type: array
+          items:
+            $ref: '#/components/schemas/StorageStoreSummary'
+        bindings:
+          $ref: '#/components/schemas/StorageBindings'
+    RuntimeConfigTopologyResponse:
+      type: object
+      required: [cluster]
+      properties:
+        topology:
+          $ref: '#/components/schemas/StorageTopologyView'
+        cluster:
+          $ref: '#/components/schemas/RuntimeConfigClusterStatus'
     RuntimeConfigNamespaceView:
       type: object
       required: [namespace, version, values, defaults, schema]
@@ -562,6 +698,9 @@ components:
       type: object
       required: [values]
       properties:
+        expectedVersion:
+          type: integer
+          format: int64
         values:
           type: object
           additionalProperties: true

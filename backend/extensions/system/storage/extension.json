@@ -1,0 +1,76 @@
+{
+  "format": 2,
+  "id": "system.storage",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "system.storage.router",
+      "register": "RegisterRouter",
+      "load": "LoadTopology",
+      "loadMode": "section",
+      "settings": "in.Settings",
+      "unitSink": "in.Units",
+      "provides": [
+        {
+          "name": "storage.topology",
+          "version": "1.0.0",
+          "from": "result.Router"
+        },
+        {
+          "name": "config.local-policy",
+          "version": "1.0.0",
+          "from": "result.LocalPolicy"
+        }
+      ],
+      "config": [
+        "AUDIT_DATABASE",
+        "CLUSTER_MODE",
+        "CONFIG_FILE",
+        "CONFIG_LOCAL_KEYS",
+        "CONTROL_STORE_DATABASE",
+        "CONTROL_STORE_DRIVER",
+        "CONTROL_STORE_PASSWORD",
+        "CONTROL_STORE_PATH",
+        "CONTROL_STORE_TIMEOUT",
+        "CONTROL_STORE_URI",
+        "CONTROL_STORE_USERNAME",
+        "DATABASE_MAX_POOL_SIZE",
+        "DATABASE_NAME",
+        "DATABASE_PASSWORD",
+        "DATABASE_TIMEOUT",
+        "DATABASE_TLS_CA_BASE64",
+        "DATABASE_TLS_CERT_BASE64",
+        "DATABASE_TLS_KEY_BASE64",
+        "DATABASE_URI",
+        "DATABASE_USERNAME",
+        "STORAGE_TOPOLOGY_JSON"
+      ]
+    },
+    {
+      "id": "system.storage.readiness",
+      "register": "RegisterReadiness",
+      "accepts": [
+        {
+          "slot": "storage.probes",
+          "major": 1,
+          "factory": "NewProbes",
+          "method": "AddProbe",
+          "identity": "ProbeID",
+          "to": "in.Probes"
+        }
+      ],
+      "provides": [
+        {
+          "name": "storage.write-readiness",
+          "version": "1.0.0",
+          "from": "check"
+        }
+      ]
+    }
+  ]
+}

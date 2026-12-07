@@ -21,7 +21,7 @@ import (
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/locales"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
@@ -82,9 +82,9 @@ func (m *routeMux) AddRoute(rt transport.Route) error {
 	return nil
 }
 
-type setupSink struct{ items []dbconn.Preparation }
+type setupSink struct{ items []docconn.Preparation }
 
-func (s *setupSink) AddSetup(p dbconn.Preparation) error { s.items = append(s.items, p); return nil }
+func (s *setupSink) AddSetup(p docconn.Preparation) error { s.items = append(s.items, p); return nil }
 
 type unitCollector struct{ units []host.Unit }
 

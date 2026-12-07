@@ -10,7 +10,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/api"
 	persistence "github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/internal/visibility"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type SpaceInputs struct {
@@ -196,7 +196,7 @@ func RegisterCommentTarget(in CommentTargetInputs) error {
 }
 
 type AssetUseInputs struct {
-	Database dbconn.Connection
+	Database docconn.Connection
 	Out      media.SourceSink
 }
 

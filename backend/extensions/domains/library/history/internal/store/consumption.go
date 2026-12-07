@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -50,10 +50,10 @@ func toConsumptionAPI(d consumptionDoc) api.ConsumptionProgress {
 }
 
 type ConsumptionRepo struct {
-	conn dbconn.Connection
+	conn docconn.Connection
 }
 
-func NewConsumptionRepo(conn dbconn.Connection) ConsumptionRepo {
+func NewConsumptionRepo(conn docconn.Connection) ConsumptionRepo {
 	return ConsumptionRepo{conn: conn}
 }
 

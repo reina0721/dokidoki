@@ -16,7 +16,7 @@
 | `DELETE /api/v1/admin/rbac/roles/{roleId}` | `RequirePermission` + `admin.rbac.roles.write`（Cookie 写校验同源 `Origin`） | 非幂等（重复删除返回 `404`）· 写审计 `rbac.role.delete` | 按 `UUIDv7` 删除指定角色并清空全站权限缓存 |
 | `PUT /api/v1/admin/rbac/roles/{roleId}/permissions` | `RequirePermission` + `admin.rbac.roles.write`（Cookie 写校验同源 `Origin`） | 幂等全量替换 · 写审计 `rbac.role.permissions.set` | 在单事务内锁定校验权限码存在性并全量替换角色的权限集合 |
 | `GET /api/v1/admin/users/{uid}/roles` | `RequirePermission` + `admin.rbac.users.read` | 只读 · `Cache-Control: no-store` | 按公开正整数 `uid` 查询账号当前角色名列表与完整角色详情 |
-| `PUT /api/v1/admin/users/{uid}/roles` | `RequirePermission` + `admin.rbac.users.write`（Cookie 写校验同源 `Origin`） | 幂等全量替换 · 写审计 `rbac.user.roles.set` | 在单事务内全量替换目标用户角色，发生角色撤权时即时吊销该账号全部活跃会话 |
+| `PUT /api/v1/admin/users/{uid}/roles` | `RequirePermission` + `admin.rbac.users.write`（Cookie 写校验同源 `Origin`） | 幂等全量替换 · 写审计 `rbac.user.roles.set` | 校验目标角色存在性后调用 `accounts.roles` 原子替换用户角色，发生角色撤权时即时吊销该账号全部活跃会话 |
 
 ## 能力详解与调用示例
 
@@ -68,13 +68,13 @@ Authorization: Bearer <admin-session-token>
 
 ### 用户角色授予、降权踢线与缓存可见性
 
-- **事务引用锁与降权会话吊销**：
-  - `PUT /api/v1/admin/users/{uid}/roles` 在 MongoDB 事务内先对目标角色集合施加存在性写锁核验（防止并发删除悬空引用），随后通过 `accounts.roles` 更新用户角色列表；
+- **单叶边界核验与降权会话吊销**：
+  - `PUT /api/v1/admin/users/{uid}/roles` 先在 `domains.rbac` 所属库内核验目标角色集合全部存在，随后在零跨叶共享事务边界下调用 `accounts.roles`（由 `domains.accounts` 在其所属库独立事务内原子落库角色替换）；
   - **角色新增或不变**：仅失效目标账号的会话缓存与 `rbac-permissions` L1 权限缓存，用户无需重新登录即可获得新权限；
-  - **角色移除（降权/撤权）**：只要新 `roles` 相比原角色列表缺少任一已授予角色，服务端在同一事务内调用 `RevokeAllSessions` 强制吊销该账号名下所有活跃会话，阻断被撤权管理员利用存量凭据继续操作。
+  - **角色移除（降权/撤权）**：只要新 `roles` 相比原角色列表缺少任一已授予角色，`domains.accounts` 在其自有事务内同步触发 `RevokeAllSessions` 强制吊销该账号名下所有活跃会话，阻断被撤权管理员利用存量凭据继续操作。
 - **双轨权限核验缓存窗口**：
   - 常规 `RequirePermission` 路由走 `rbac-permissions` 进程内热缓存（最大 `4096` 条，默认 TTL `15s`）；角色创建、删除与权限变更会立即清空本节点 `rbac-permissions` 缓存，多副本部署下其他实例至多在 `15s` 内收敛；
-  - 全站声明为 `RequireBearerOnly` 的高敏路由走 `LookupPermissionDirect` 直查 MongoDB 主节点（`Primary`），完全绕过 L1 缓存，任意节点上的角色或权限变更立即全局生效。
+  - 全站声明为 `RequireBearerOnly` 的高敏路由走 `LookupPermissionDirect` 直查 `domains.rbac` 所属存储主节点（`Primary`），完全绕过 L1 缓存，任意节点上的角色或权限变更立即全局生效。
 
 请求示例（替换用户角色并触发降权撤权）：
 

@@ -14,10 +14,24 @@
       "contributes": [
         {
           "to": "in.Setups",
-          "slot": "database.setup",
+          "slot": "docstore.setup",
           "major": 1,
           "ids": [
             "jobs"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "system.jobs.sql-setup",
+      "register": "RegisterSQLSetup",
+      "contributes": [
+        {
+          "to": "in.Setups",
+          "slot": "sqlstore.setup",
+          "major": 1,
+          "ids": [
+            "jobs-sql"
           ]
         }
       ]
@@ -27,9 +41,18 @@
       "register": "BindEnqueuer",
       "requires": [
         {
-          "to": "in.Connection",
-          "name": "database.connection",
-          "range": "1.0"
+          "to": "in.SQLConnection",
+          "name": "sqlstore.connection",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.DocConnection",
+          "name": "docstore.connection",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
         },
         {
           "to": "in.Clock",
@@ -61,9 +84,18 @@
       ],
       "requires": [
         {
-          "to": "in.Connection",
-          "name": "database.connection",
-          "range": "1.0"
+          "to": "in.SQLConnection",
+          "name": "sqlstore.connection",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.DocConnection",
+          "name": "docstore.connection",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
         },
         {
           "to": "in.Clock",
@@ -121,9 +153,18 @@
       ],
       "requires": [
         {
-          "to": "in.Connection",
-          "name": "database.connection",
-          "range": "1.0"
+          "to": "in.SQLConnection",
+          "name": "sqlstore.connection",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.DocConnection",
+          "name": "docstore.connection",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
         },
         {
           "to": "in.Clock",
@@ -173,9 +214,18 @@
       ],
       "requires": [
         {
-          "to": "in.Connection",
-          "name": "database.connection",
-          "range": "1.0"
+          "to": "in.SQLConnection",
+          "name": "sqlstore.connection",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.DocConnection",
+          "name": "docstore.connection",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
         },
         {
           "to": "in.Clock",

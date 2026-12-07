@@ -100,9 +100,9 @@ func Generate(input scan.Inputs, platforms scan.Platforms, target scan.Target) (
 
 type writer struct {
 	bytes.Buffer
-	imports                                   map[string]string
-	collections                               map[string]collection
-	compact, needs, fallback, provides, reads bool
+	imports                                                map[string]string
+	collections                                            map[string]collection
+	compact, needs, fallback, provides, reads, readsScoped bool
 }
 
 type collection struct {
@@ -135,7 +135,7 @@ func (w *writer) literal(v reflect.Value) string {
 				}
 			}
 		case spi.Capability:
-			if val.From != "" && val.Version == (spi.Version{Major: 1}) {
+			if val.From != "" && !val.Scoped && val.Version == (spi.Version{Major: 1}) {
 				w.provides = true
 				return fmt.Sprintf("provides(%q,%q)", val.Name, val.From)
 			}
@@ -276,12 +276,18 @@ func render(input scan.Inputs, plan validate.Plan, digest, marker string) ([]byt
 	if w.reads {
 		w.line("func read[T any](s *assemble.Scope, first *error, name string, major uint16) (value T) {if *first==nil {value,*first=assemble.Require[T](s,name,major)}; return}")
 	}
+	if w.readsScoped {
+		w.line("func readScoped[T any](s *assemble.Scope, first *error, name string, major uint16) (value T) {if *first==nil {value,*first=assemble.RequireScoped[T](s,name,major)}; return}")
+	}
 	w.receiverSignatures()
 	for _, key := range slices.Sorted(maps.Keys(w.collections)) {
 		c := w.collections[key]
 		w.line("type %sSink[T any] struct{ submit func(T) error }", c.local)
 		w.line("func (sink %sSink[T]) %s(item T) error {return sink.submit(item)}", c.local, c.slot.Method)
-		if c.slot.OwnedMethod != "" {
+		if c.slot.ScopedMethod != "" {
+			w.line("func %sView[T any](s *assemble.Scope, scoped func(spi.ConsumerScope,T)error, identity func(T)string) %sSink[T] {", c.local, c.local)
+			w.line("scope:=s.ConsumerScope(); receive:=func(item T)error{return scoped(scope,item)}")
+		} else if c.slot.OwnedMethod != "" {
 			w.line("func %sView[T any](s *assemble.Scope, owner string, owned func(string,T)error, identity func(T)string) %sSink[T] {", c.local, c.local)
 			w.line("receive:=func(item T)error{return owned(owner,item)}")
 		} else {

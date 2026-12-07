@@ -2,15 +2,17 @@
 
 [← 业务域目录](../../../../docs/specs/domain-catalog.md) · [HTTP 协议与认证规范](../../../../docs/specs/http-and-auth.md) · [OpenAPI 契约](openapi.yaml)
 
-管理全站强 Schema 约束的动态运行时配置命名空间、不可变历史修订回滚与确定性灰度特性开关（Feature Flags），向其他业务域提供 `runtimecfg.reader@1`、`runtimecfg.flags@1` 与 `webpolicy.security-headers@1` 能力，并通过 `hotcache.factory@1` 与 `realtime.broker@1` 广播秒级热更新。
+面向管理控制台（Console）的无直连数据库 HTTP 门面。消费第 0 象限配置控制面 [`system/controlconfig`](../../../system/controlconfig/extension.go) 提供的 `runtimecfg.admin@1` 与引擎中立拓扑路由 [`system/storage`](../../../system/storage/extension.go) 提供的 `storage.topology@1`，对外暴露强 Schema 约束的动态配置读写、乐观锁并发保护、`local-keys` 锁定校验、不可变历史修订回滚、确定性特性开关管理、脱敏多库拓扑巡检与全集群热重载触发，并基于无锁快照贡献 `webpolicy.security-headers@1`。
 
 ## 接口与鉴权
 
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
-| `GET /api/v1/admin/runtime-config/schemas` | `RequirePermission` + `admin.runtimeconfig.read` | 只读 · `Cache-Control: no-store` | 列出所有已通过 `runtimecfg.schemas@1` 注册的动态配置命名空间 Schema（含内置 `security.headers`） |
+| `GET /api/v1/admin/runtime-config/schemas` | `RequirePermission` + `admin.runtimeconfig.read` | 只读 · `Cache-Control: no-store` | 列出所有已通过 `runtimecfg.schemas@1` 注册的动态配置命名空间 Schema（含 `group`、`reloadMode`、`lockedLocal` 及内置 `security.headers`） |
+| `GET /api/v1/admin/runtime-config/topology` | `RequirePermission` + `admin.runtimeconfig.read` | 只读 · `Cache-Control: no-store` | 巡检脱敏后的多库存储拓扑（`clusterMode`、`stores`、`bindings`）及控制面集群同步水位（`appliedSeq`、`restartRequired`、`storeId`、`driver`） |
+| `POST /api/v1/admin/runtime-config/reload` | `RequirePermission` + `admin.runtimeconfig.write`（Cookie 写校验 `Origin`） | 幂等同步触发 · `admission.Guarded` 限流 | 强制本节点立即追平 `change_seq` 水位并向无状态集群广播唤醒信号 |
 | `GET /api/v1/admin/runtime-config/{namespace}` | `RequirePermission` + `admin.runtimeconfig.read` | 只读 · `Cache-Control: no-store` | 读取指定命名空间的当前生效值、默认值、版本号及 Schema（敏感字段掩码为 `"********"`） |
-| `PUT /api/v1/admin/runtime-config/{namespace}` | `RequirePermission` + `admin.runtimeconfig.write`（Cookie 写校验 `Origin`） | 幂等覆盖并递增 `version` · `admission.Guarded` 限流 | 按 Schema 强校验并更新命名空间配置，追加不可变历史修订并广播热更新 |
+| `PUT /api/v1/admin/runtime-config/{namespace}` | `RequirePermission` + `admin.runtimeconfig.write`（Cookie 写校验 `Origin`） | 支持 `expectedVersion` 乐观锁 · `admission.Guarded` 限流 | 按 Schema 与 `local-keys` 策略校验并更新命名空间配置，追加不可变历史修订并推送集群增量同步 |
 | `GET /api/v1/admin/runtime-config/{namespace}/revisions` | `RequirePermission` + `admin.runtimeconfig.read` | 只读 · `Cache-Control: no-store` | 分页查询命名空间的不可变修订流水（含 `update` 与 `rollback` 动作） |
 | `POST /api/v1/admin/runtime-config/{namespace}/rollback` | `RequirePermission` + `admin.runtimeconfig.write`（Cookie 写校验 `Origin`） | 非幂等追加回滚修订 · `admission.Guarded` 限流 | 将指定命名空间恢复到历史修订 `targetVersion`，生成带 `restoredFrom` 的新版本号 |
 | `GET /api/v1/admin/feature-flags` | `RequirePermission` + `admin.featureflags.read` | 只读 · `Cache-Control: no-store` | 分页查询全站特性开关定义与定向灰度规则 |
@@ -30,8 +32,12 @@
 - **敏感字段哨兵保留语义**：
   - Schema 中标记 `sensitive: true` 的非空字段在 `GET` 与 `revisions` 响应中一律脱敏为 `"********"`；
   - 管理台表单局部编辑其他字段重新执行 `PUT` 时，若某敏感字段原样回传 `"********"`，服务端自动保留数据库中已持久化的真实旧值，不会将字面星号覆写入库。
-- **不可变追加式回滚**：
-  - `POST /api/v1/admin/runtime-config/{namespace}/rollback` 不会抹除历史版本，而是读取 `targetVersion` 的快照作为新版本（`version = current + 1`、`action = "rollback"`、`restoredFrom = targetVersion`）写入并触发 `realtime.broker` 跨实例缓存失效。
+- **乐观锁并发控制与 `local-keys` 写入拦截**：
+  - `PUT /api/v1/admin/runtime-config/{namespace}` 支持可选字段 `expectedVersion`；当持久化版本与预期不一致时返回 `409 Conflict`（`runtimeconfig.version_conflict`），防止多管理员并发编辑互相静默覆盖；
+  - 若某配置键在 Tier 0 启动配置（`CONFIG_FILE` 的 `config.local-keys` 或 `CONFIG_LOCAL_KEYS`）中被声明为本地锁定，该字段在 Schema 中显示 `lockedLocal: true`，且控制台尝试修改时返回 `409 Conflict`（`runtimeconfig.field_locked_local`）。
+- **不可变追加式回滚与集群水位同步**：
+  - `POST /api/v1/admin/runtime-config/{namespace}/rollback` 不会抹除历史版本，而是读取 `targetVersion` 的快照作为新版本（`version = current + 1`、`action = "rollback"`、`restoredFrom = targetVersion`）写入控制面并推进单调 `change_seq`；
+  - `GET /api/v1/admin/runtime-config/topology` 返回脱敏后的物理库与槽位绑定视图以及当前节点 `appliedSeq`；`POST /api/v1/admin/runtime-config/reload` 立即执行本地 `SyncNow` 并触发集群唤醒广播。
 
 请求示例（更新内置响应安全头策略）：
 
@@ -181,6 +187,22 @@ Cookie: dokidoki_session=<opaque-session>
   ```
 - **原因与正确写法**：单次去重后的开关数量上限为 `50` 个；前端按当前路由视图实际依赖的活跃开关列表按需请求，并定期清理已全量固化下线的旧开关。
 
+### 并发修改携带过期 `expectedVersion` 或修改本地锁定字段
+
+- **错误写法**：两名管理员先后打开同一命名空间（均为 `version: 3`），第二名管理员提交 `{"expectedVersion": 3, "values": {...}}`；或尝试在 Console 中修改被 `local-keys` 锁定的字段。
+- **错误响应（`409 Conflict`）**：
+  ```json
+  {
+    "error": {
+      "code": "runtimeconfig.version_conflict",
+      "message": "Configuration version conflict; reload the latest version and retry.",
+      "requestId": "8b12a0f49c314e00b2114f920d1a6c44"
+    }
+  }
+  ```
+  当触碰本地锁定字段时，错误码为 `runtimeconfig.field_locked_local`（`409 Conflict`）。
+- **原因与正确写法**：遇到 `runtimeconfig.version_conflict` 时重新拉取 `GET /api/v1/admin/runtime-config/{namespace}` 合并最新值后再提交；被 `local-keys` 锁定的字段应仅通过节点本地启动配置（TOML / 环境变量）变更，Console 端根据 `schema.fields[].lockedLocal` 渲染为只读态。
+
 ### 业务错误码对照
 
 | 错误码 | HTTP 状态码 | 触发条件 | 客户端处理建议 |
@@ -188,6 +210,8 @@ Cookie: dokidoki_session=<opaque-session>
 | `runtimeconfig.namespace_not_found` | `404` | `{namespace}` 未被任何启用中的扩展叶注册 | 先调用 `GET .../schemas` 获取当前选集已注册的命名空间列表 |
 | `runtimeconfig.revision_not_found` | `404` | 回滚指定的 `targetVersion` 在该命名空间历史中不存在 | 刷新 `GET .../{namespace}/revisions` 列表后重新选择目标版本 |
 | `runtimeconfig.flag_not_found` | `404` | `PATCH`、`DELETE` 或 `kill-switch` 指定的特性开关 `{key}` 不存在 | 刷新开关列表，确认该开关未被其他管理员删除 |
+| `runtimeconfig.field_locked_local` | `409` | `PUT /api/v1/admin/runtime-config/{namespace}` 试图修改被 Tier 0 `local-keys` 锁定的配置键 | 将 `lockedLocal: true` 字段展示为只读，提示运维修改本地启动配置 |
+| `runtimeconfig.version_conflict` | `409` | `PUT /api/v1/admin/runtime-config/{namespace}` 传入的 `expectedVersion` 与控制面当前版本不匹配 | 重新拉取最新配置与版本号，解决差异后重试 |
 | `runtimeconfig.flag_already_exists` | `409` | `POST /api/v1/admin/feature-flags` 提交的 `key` 已存在 | 改用 `PATCH /api/v1/admin/feature-flags/{key}` 更新既有开关 |
 | `runtimeconfig.invalid_namespace` | `422` | `{namespace}` 为空、超 64 字符、含大写字母或连续/首尾非法点号 | 使用合法的小写点分命名空间标识符 |
 | `runtimeconfig.invalid_values` | `422` | `values` 缺失、包含未知字段、违反字段类型/枚举/上下界，或 `changeNote` 超过 300 字符（见 `error.details`） | 按 `error.details` 逐字段高亮提示管理员修正输入 |

@@ -667,6 +667,11 @@
       "unit": "domains.runtimeconfig.http"
     },
     {
+      "route": "GET /api/v1/admin/runtime-config/topology",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
+    },
+    {
       "route": "GET /api/v1/admin/runtime-config/{namespace}",
       "leaf": "extensions/domains/site/runtimeconfig",
       "unit": "domains.runtimeconfig.http"
@@ -2332,6 +2337,11 @@
       "unit": "domains.riskcontrol.http"
     },
     {
+      "route": "POST /api/v1/admin/runtime-config/reload",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
+    },
+    {
       "route": "POST /api/v1/admin/runtime-config/{namespace}/rollback",
       "leaf": "extensions/domains/site/runtimeconfig",
       "unit": "domains.runtimeconfig.http"
@@ -3757,7 +3767,7 @@
     },
     {
       "leaf": "extensions/domains/site/runtimeconfig",
-      "sha256": "2a97e15651dba881b8b9d507edc92871aa5a7a81be57e5911164f857dbc9ec6d"
+      "sha256": "a09f8be9ceb689136748992725cbaedce0c5bd113ce8833241b4d5cc39d0ca00"
     },
     {
       "leaf": "extensions/domains/site/secrets",
@@ -4247,18 +4257,12 @@
       ]
     },
     {
-      "leaf": "extensions/system/database",
-      "unit": "system.database.pool",
+      "leaf": "extensions/system/controlconfig",
+      "unit": "system.controlconfig.store",
       "keys": [
-        "DATABASE_MAX_POOL_SIZE",
-        "DATABASE_NAME",
-        "DATABASE_PASSWORD",
-        "DATABASE_TIMEOUT",
-        "DATABASE_TLS_CA_BASE64",
-        "DATABASE_TLS_CERT_BASE64",
-        "DATABASE_TLS_KEY_BASE64",
-        "DATABASE_URI",
-        "DATABASE_USERNAME"
+        "CONFIG_MASTER_KEY",
+        "CONFIG_MASTER_KEY_ID",
+        "CONFIG_SYNC_INTERVAL"
       ]
     },
     {
@@ -4388,6 +4392,33 @@
         "UPDATE_ROOT_DIR",
         "UPDATE_TLS_INSECURE_LOOPBACK",
         "UPDATE_TRUSTED_PUBLIC_KEYS"
+      ]
+    },
+    {
+      "leaf": "extensions/system/storage",
+      "unit": "system.storage.router",
+      "keys": [
+        "AUDIT_DATABASE",
+        "CLUSTER_MODE",
+        "CONFIG_FILE",
+        "CONFIG_LOCAL_KEYS",
+        "CONTROL_STORE_DATABASE",
+        "CONTROL_STORE_DRIVER",
+        "CONTROL_STORE_PASSWORD",
+        "CONTROL_STORE_PATH",
+        "CONTROL_STORE_TIMEOUT",
+        "CONTROL_STORE_URI",
+        "CONTROL_STORE_USERNAME",
+        "DATABASE_MAX_POOL_SIZE",
+        "DATABASE_NAME",
+        "DATABASE_PASSWORD",
+        "DATABASE_TIMEOUT",
+        "DATABASE_TLS_CA_BASE64",
+        "DATABASE_TLS_CERT_BASE64",
+        "DATABASE_TLS_KEY_BASE64",
+        "DATABASE_URI",
+        "DATABASE_USERNAME",
+        "STORAGE_TOPOLOGY_JSON"
       ]
     },
     {
@@ -4659,13 +4690,6 @@
       ]
     },
     {
-      "leaf": "extensions/domains/site/runtimeconfig",
-      "unit": "domains.runtimeconfig.setup",
-      "ids": [
-        "runtimeconfig"
-      ]
-    },
-    {
       "leaf": "extensions/domains/site/systemupdate",
       "unit": "domains.systemupdate.setup",
       "ids": [
@@ -4740,6 +4764,13 @@
       "unit": "system.jobs.setup",
       "ids": [
         "jobs"
+      ]
+    },
+    {
+      "leaf": "extensions/system/jobs",
+      "unit": "system.jobs.sql-setup",
+      "ids": [
+        "jobs-sql"
       ]
     }
   ],
@@ -8408,68 +8439,6 @@
       ]
     },
     {
-      "leaf": "extensions/domains/site/runtimeconfig",
-      "pkg": "extensions/domains/site/runtimeconfig/internal/store",
-      "struct": "flagDoc",
-      "fields": [
-        "allowRoles",
-        "allowUids",
-        "createdAt",
-        "denyUids",
-        "description",
-        "enabled",
-        "key",
-        "killSwitch",
-        "rolloutPercent",
-        "updatedAt",
-        "updatedBy",
-        "variant",
-        "version"
-      ]
-    },
-    {
-      "leaf": "extensions/domains/site/runtimeconfig",
-      "pkg": "extensions/domains/site/runtimeconfig/internal/store",
-      "struct": "flagRevisionDoc",
-      "fields": [
-        "action",
-        "actorAccountId",
-        "createdAt",
-        "key",
-        "reason",
-        "snapshot",
-        "version"
-      ]
-    },
-    {
-      "leaf": "extensions/domains/site/runtimeconfig",
-      "pkg": "extensions/domains/site/runtimeconfig/internal/store",
-      "struct": "settingDoc",
-      "fields": [
-        "changeNote",
-        "namespace",
-        "rawJson",
-        "updatedAt",
-        "updatedBy",
-        "version"
-      ]
-    },
-    {
-      "leaf": "extensions/domains/site/runtimeconfig",
-      "pkg": "extensions/domains/site/runtimeconfig/internal/store",
-      "struct": "settingRevisionDoc",
-      "fields": [
-        "action",
-        "actorAccountId",
-        "changeNote",
-        "createdAt",
-        "namespace",
-        "rawJson",
-        "restoredFrom",
-        "version"
-      ]
-    },
-    {
       "leaf": "extensions/domains/site/systemupdate",
       "pkg": "extensions/domains/site/systemupdate/internal/store",
       "struct": "configDocument",
@@ -9142,8 +9111,47 @@
       ]
     },
     {
-      "leaf": "extensions/system/database",
-      "pkg": "extensions/system/database/internal/migrations",
+      "leaf": "extensions/system/controlconfig",
+      "pkg": "extensions/system/controlconfig/internal/store",
+      "struct": "mongoFlagDoc",
+      "fields": [
+        "key",
+        "payloadJson",
+        "updatedAt",
+        "version"
+      ]
+    },
+    {
+      "leaf": "extensions/system/controlconfig",
+      "pkg": "extensions/system/controlconfig/internal/store",
+      "struct": "mongoSettingDoc",
+      "fields": [
+        "changeNote",
+        "namespace",
+        "rawJson",
+        "updatedAt",
+        "updatedBy",
+        "version"
+      ]
+    },
+    {
+      "leaf": "extensions/system/controlconfig",
+      "pkg": "extensions/system/controlconfig/internal/store",
+      "struct": "mongoSettingRevDoc",
+      "fields": [
+        "action",
+        "actorAccountId",
+        "changeNote",
+        "createdAt",
+        "namespace",
+        "rawJson",
+        "restoredFrom",
+        "version"
+      ]
+    },
+    {
+      "leaf": "extensions/system/docstore",
+      "pkg": "extensions/system/docstore/internal/migrations",
       "struct": "checkpoint",
       "fields": [
         "\u003cinline\u003e",
@@ -9157,8 +9165,8 @@
       ]
     },
     {
-      "leaf": "extensions/system/database",
-      "pkg": "extensions/system/database/internal/migrations",
+      "leaf": "extensions/system/docstore",
+      "pkg": "extensions/system/docstore/internal/migrations",
       "struct": "progress",
       "fields": [
         "changed",

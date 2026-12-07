@@ -16,7 +16,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/proof"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store/factor"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
@@ -29,7 +29,7 @@ type Fixture struct {
 }
 
 type backend interface {
-	Connection() dbconn.Connection
+	Connection() docconn.Connection
 	Within(context.Context, func(context.Context) error) error
 	store.Indexes
 }

@@ -15,7 +15,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/identifier"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/shortcode"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -28,7 +28,7 @@ const (
 	detailCacheMaxEntries = 8192
 )
 
-type Database = dbconn.Connection
+type Database = docconn.Connection
 
 type AssetReferences interface {
 	Attach(ctx context.Context, owner, purpose, entity, slot, name string) error
@@ -59,7 +59,7 @@ type TagTerms interface {
 }
 
 type VideoStore struct {
-	DB          dbconn.Connection
+	DB          docconn.Connection
 	Tx          transaction.Transactor
 	Clock       clock.Source
 	References  AssetReferences
@@ -380,7 +380,7 @@ func toAPIVideo(d videoDoc) api.Video {
 }
 
 func (s *VideoStore) database() (*mongo.Database, error) {
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return nil, errors.New("videos database unavailable")
 	}

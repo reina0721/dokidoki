@@ -11,7 +11,7 @@ import (
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/community/feed/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feed/internal/registry"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feed/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type FollowingAuthors = httpapi.FollowingAuthors
@@ -29,7 +29,7 @@ func NewSources() *Sources {
 }
 
 type SetupInputs struct {
-	Setups dbconn.Preparations
+	Setups docconn.Preparations
 }
 
 func RegisterSetup(in SetupInputs) error {
@@ -45,7 +45,7 @@ func RegisterSchema(in SchemaInputs) error {
 }
 
 type StoreInputs struct {
-	Database   dbconn.Connection
+	Database   docconn.Connection
 	Clock      clock.Source
 	RuntimeCfg runtimecfg.Reader
 	Jobs       jobs.Enqueuer

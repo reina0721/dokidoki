@@ -14,7 +14,7 @@
 | `POST /api/v1/auth/entrance-quiz/submit` | 匿名公开 | 非幂等 · `Cache-Control: no-store` | 判卷入站答卷，得分率不少于 `80%` 时签发 `30` 分钟单次注册通行证 |
 | `PUT /api/v1/admin/auth/entrance-quiz` | `RequirePermission` + `admin.accounts.moderate`（Cookie 写校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 整体替换入站答题题库（`1–100` 题） |
 | `GET /api/v1/accounts/availability` | 匿名公开 | 只读 · `admission.Lookup` 限流 | 检查邮箱地址是否尚未被注册 |
-| `POST /api/v1/auth/register` | 匿名公开（校验同源 `Origin`） | 非幂等 · `admission.Register` + Argon2id 并发槽保护 | 原子完成账号创建、资料初始化、准入凭证核销并下发 `dokidoki_session` Cookie |
+| `POST /api/v1/auth/register` | 匿名公开（校验同源 `Origin`） | 非幂等 · `admission.Register` + Argon2id 并发槽保护 | 通过三步补偿 Saga 完成账号创建、准入凭证核销与资料初始化，并下发 `dokidoki_session` Cookie |
 | `POST /api/v1/auth/login` | 匿名公开（校验同源 `Origin`） | 非幂等 · `admission.Login` 限流 | 支持邮箱、公开 `uid` 或 `username` 加密码与可选二步验证登录 |
 | `POST /api/v1/auth/magic-link/verify` | 匿名公开（校验同源 `Origin`） | 非幂等（单次核销）· `admission.Login` 限流 | 核销邮箱免密登录魔法链接令牌并签发登录会话 |
 | `GET /api/v1/auth/session` | `Optional`（匿名与已登录均可调用） | 只读 · `Cache-Control: no-store` | 探测当前请求凭据对应的认证态、主体标识与认证方式 |
@@ -45,7 +45,7 @@
      - `open`：无需邀请码或答题通行证。
   2. 可选调用 `GET /api/v1/accounts/availability?email=alice@example.com` 预检邮箱占用状态。
   3. 调用 `domains.verification` 的 `POST /api/v1/verification/email-codes`（`purpose: "registration"`）向注册邮箱发送 6 位验证码。
-  4. 调用 `POST /api/v1/auth/register` 提交注册。服务端在单事务内完成准入凭证核销、邮箱验证码核销、账号与递增公开 `uid` 分配、`profiles.seed` 初始资料落库，并通过 `Set-Cookie` 写入有效期 `30` 天的 `dokidoki_session` 会话 Cookie。
+  4. 调用 `POST /api/v1/auth/register` 提交注册。服务端严格禁止跨叶共享底层数据库事务，采用三步补偿 Saga 编排：先在 `domains.accounts` 所属库内原子写入账号、递增公开 `uid`、初始会话并核销邮箱/答题准入凭证；随后独立调用 `invitations.claim@1` 单叶 CAS 核销邀请码；最后调用 `profiles.seed@1` 初始化公开资料。若后两步任一失败，按逆序触发 `ReleaseClaim` 与 `RollbackRegistration` 补偿回滚；全部成功后通过 `Set-Cookie` 写入有效期 `30` 天的 `dokidoki_session` 会话 Cookie。
 - **字段与配额约束**：
   - `password` 原始 UTF-8 字节长度上限为 `1024` 字节（超出返回 `422 accounts.password_too_long`，绝不静默截断）。
   - 管理端调用 `PUT /api/v1/admin/auth/entrance-quiz` 更新题库时，题目总数为 `1–100` 题，单题 `questionId` 唯一且不超过 `64` 字节，`prompt` 不超过 `500` 个 Unicode 字符，`options` 为 `2–10` 个非空选项（每项不超过 `300` 字符），`correctIndex` 须落在 `[0, len(options)-1]` 范围内。

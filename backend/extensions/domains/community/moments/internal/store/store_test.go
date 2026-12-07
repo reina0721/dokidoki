@@ -11,7 +11,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/internal/visibility"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -37,24 +37,15 @@ type captureRefs struct {
 	detached []string
 }
 
-func (c *captureRefs) Attach(ctx context.Context, owner, purpose, entity, slot, name string) error {
-	if mongo.SessionFromContext(ctx) == nil {
-		return mongo.ErrClientDisconnected
-	}
+func (c *captureRefs) Attach(_ context.Context, owner, purpose, entity, slot, name string) error {
 	c.attached = append(c.attached, owner+"|"+purpose+"|"+entity+"|"+slot+"|"+name)
 	return nil
 }
-func (c *captureRefs) Mark(ctx context.Context, entity, stage string) error {
-	if mongo.SessionFromContext(ctx) == nil {
-		return mongo.ErrClientDisconnected
-	}
+func (c *captureRefs) Mark(_ context.Context, entity, stage string) error {
 	c.marked = append(c.marked, entity+"|"+stage)
 	return nil
 }
-func (c *captureRefs) Detach(ctx context.Context, owner, purpose, entity, slot string) error {
-	if mongo.SessionFromContext(ctx) == nil {
-		return mongo.ErrClientDisconnected
-	}
+func (c *captureRefs) Detach(_ context.Context, owner, purpose, entity, slot string) error {
 	c.detached = append(c.detached, owner+"|"+purpose+"|"+entity+"|"+slot)
 	return nil
 }
@@ -103,7 +94,7 @@ func TestMomentStoreMongoDBTransactionsAndSlots(t *testing.T) {
 		t.Fatalf("EnsureIndexes failed: %v", err)
 	}
 
-	conn := dbconn.New(func() *mongo.Database { return db })
+	conn := docconn.New(func() *mongo.Database { return db })
 	refs := &captureRefs{}
 	st := &MomentStore{
 		DB:         conn,

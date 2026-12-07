@@ -22,13 +22,13 @@ import (
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/community/federation/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/federation/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/federation/internal/worker"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Guard = httpapi.Guard
 
 type SetupInputs struct {
-	Setups dbconn.Preparations
+	Setups docconn.Preparations
 }
 
 func RegisterSetup(in SetupInputs) error {
@@ -50,7 +50,7 @@ func RegisterSchema(in SchemaInputs) error {
 }
 
 type StoreInputs struct {
-	Database     dbconn.Connection
+	Database     docconn.Connection
 	Transactions transaction.Transactor
 	Clock        clock.Source
 	Random       io.Reader

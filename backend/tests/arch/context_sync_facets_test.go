@@ -52,6 +52,7 @@ func registeredSyncFacets() []SyncFacet {
 	return []SyncFacet{
 		HTTPContractAndUsageFacet{},
 		DomainCatalogTopologyFacet{},
+		StorageAndControlPlaneFacet{},
 	}
 }
 
@@ -389,6 +390,88 @@ func (DomainCatalogTopologyFacet) Verify(ctx *SyncContext) []string {
 		key := m[1] + "/" + m[2]
 		if _, exists := liveByKey[key]; !exists {
 			issues = append(issues, fmt.Sprintf("docs/specs/domain-catalog.md: references retired or non-existent domain leaf %q", "extensions/domains/"+key))
+		}
+	}
+	return issues
+}
+
+// StorageAndControlPlaneFacet keeps Tier 0 storage topology, Quadrant-0 dynamic
+// control-plane config keys, and active human docs/spigraph synchronized with the
+// multi-store engine-neutral architecture, blocking any regression to retired
+// single-database symbols.
+type StorageAndControlPlaneFacet struct{}
+
+func (StorageAndControlPlaneFacet) Name() string { return "storage-control-plane" }
+
+var retiredStorageTokens = []string{
+	"extensions/system/database",
+	"internal/dbconn",
+	"system.database",
+	"database.connection",
+	"database.setup",
+	"transaction.within",
+}
+
+func (StorageAndControlPlaneFacet) Verify(ctx *SyncContext) []string {
+	var issues []string
+
+	// 1. Verify every config key declared by system/storage and system/controlconfig
+	// is documented in docs/specs/configuration.md when those manifests are present.
+	cfgDocPath := filepath.Join(ctx.BackendRoot, "docs", "specs", "configuration.md")
+	cfgDocRaw, cfgDocErr := os.ReadFile(cfgDocPath)
+	for _, relManifest := range []string{
+		"extensions/system/storage/extension.json",
+		"extensions/system/controlconfig/extension.json",
+	} {
+		absManifest := filepath.Join(ctx.BackendRoot, filepath.FromSlash(relManifest))
+		if _, statErr := os.Stat(absManifest); statErr != nil {
+			continue
+		}
+		var ext manifestfile.ExtensionFile
+		if err := manifestfile.Read(absManifest, &ext); err != nil {
+			issues = append(issues, fmt.Sprintf("%s: read manifest: %v", relManifest, err))
+			continue
+		}
+		if cfgDocErr != nil {
+			issues = append(issues, fmt.Sprintf("docs/specs/configuration.md: missing configuration dictionary for %s", relManifest))
+			continue
+		}
+		cfgText := string(cfgDocRaw)
+		for _, u := range ext.Manifest.Units {
+			for _, key := range u.Config {
+				if !strings.Contains(cfgText, "`"+key+"`") {
+					issues = append(issues, fmt.Sprintf("docs/specs/configuration.md: missing config key %q declared by %s", key, u.ID))
+				}
+			}
+		}
+	}
+
+	// 2. Verify active documentation and spigraph tooling contain zero retired
+	// single-database namespace symbols.
+	var scanTargets []string
+	for _, pattern := range []string{
+		"docs/architecture/*.md",
+		"docs/specs/*.md",
+		"extensions/README.md",
+		"extensions/domains/*/*/README.md",
+		"tools/internal/spigraph/*.go",
+	} {
+		matches, _ := filepath.Glob(filepath.Join(ctx.BackendRoot, filepath.FromSlash(pattern)))
+		scanTargets = append(scanTargets, matches...)
+	}
+	slices.Sort(scanTargets)
+	for _, abs := range scanTargets {
+		raw, err := os.ReadFile(abs)
+		if err != nil {
+			continue
+		}
+		text := string(raw)
+		rel, _ := filepath.Rel(ctx.BackendRoot, abs)
+		relSlash := filepath.ToSlash(rel)
+		for _, tok := range retiredStorageTokens {
+			if strings.Contains(text, tok) {
+				issues = append(issues, fmt.Sprintf("%s: contains retired single-DB symbol %q; migrate to storage.*/docstore.*/sqlstore.*", relSlash, tok))
+			}
 		}
 	}
 	return issues
@@ -1077,6 +1160,35 @@ func (h Handlers) create(w http.ResponseWriter, r *http.Request) {
 		})
 		if !slices.ContainsFunc(issues, func(s string) bool { return strings.Contains(s, `[domain-topology]`) && strings.Contains(s, `domains.vault`) }) {
 			t.Fatalf("expected domain-topology missing leaf error, got: %v", issues)
+		}
+	})
+
+	t.Run("detects missing storage config key and retired single-DB symbol drift", func(t *testing.T) {
+		issues := writeFixture(t, func(root string) {
+			write := func(rel, content string) {
+				full := filepath.Join(root, filepath.FromSlash(rel))
+				_ = os.MkdirAll(filepath.Dir(full), 0755)
+				_ = os.WriteFile(full, []byte(content), 0644)
+			}
+			write("extensions/system/storage/extension.json", `{
+  "format": 2,
+  "id": "system.storage",
+  "version": "1.0.0",
+  "spi": {"major": 1, "minMinor": 0, "maxMinor": 0},
+  "units": [{"id": "system.storage.router", "register": "Register", "config": ["CLUSTER_MODE", "STORAGE_TOPOLOGY_JSON"]}]
+}`)
+			write("docs/specs/configuration.md", "# 配置\n仅记录 `CLUSTER_MODE`。\n")
+			write("docs/architecture/data-and-integrations.md", "# 数据\n旧链接 extensions/system/database 残留。\n")
+		})
+		if !slices.ContainsFunc(issues, func(s string) bool {
+			return strings.Contains(s, `[storage-control-plane]`) && strings.Contains(s, `STORAGE_TOPOLOGY_JSON`)
+		}) {
+			t.Fatalf("expected missing STORAGE_TOPOLOGY_JSON error, got: %v", issues)
+		}
+		if !slices.ContainsFunc(issues, func(s string) bool {
+			return strings.Contains(s, `[storage-control-plane]`) && strings.Contains(s, `extensions/system/database`)
+		}) {
+			t.Fatalf("expected retired extensions/system/database error, got: %v", issues)
 		}
 	})
 }

@@ -11,7 +11,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -93,9 +93,9 @@ type captureAssetSink struct{ src media.Source }
 
 func (c *captureAssetSink) AddSource(s media.Source) error { c.src = s; return nil }
 
-type captureSetupSink struct{ prep dbconn.Preparation }
+type captureSetupSink struct{ prep docconn.Preparation }
 
-func (c *captureSetupSink) AddSetup(p dbconn.Preparation) error { c.prep = p; return nil }
+func (c *captureSetupSink) AddSetup(p docconn.Preparation) error { c.prep = p; return nil }
 
 type captureFeedSink struct{ src content.FeedSource }
 

@@ -17,16 +17,16 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/internal/richtext"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 	"go.yaml.in/yaml/v3"
 )
 
-type captureSetup struct{ items []dbconn.Preparation }
+type captureSetup struct{ items []docconn.Preparation }
 
-func (c *captureSetup) AddSetup(p dbconn.Preparation) error { c.items = append(c.items, p); return nil }
+func (c *captureSetup) AddSetup(p docconn.Preparation) error { c.items = append(c.items, p); return nil }
 
 type captureSpace struct{ providers []content.SpaceProvider }
 

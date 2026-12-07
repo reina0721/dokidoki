@@ -12,7 +12,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -23,7 +23,7 @@ type Settings struct {
 }
 
 type Tags struct {
-	DB       dbconn.Connection
+	DB       docconn.Connection
 	Tx       transaction.Transactor
 	Clock    clock.Source
 	Observer telemetry.Observer
@@ -100,7 +100,7 @@ func toAPITag(d tagDoc, accepted []string) api.Tag {
 }
 
 func (s *Tags) database() (*mongo.Database, error) {
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return nil, errors.New("tags database unavailable")
 	}

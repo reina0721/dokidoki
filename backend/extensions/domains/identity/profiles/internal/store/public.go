@@ -10,7 +10,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/profile"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -38,7 +38,7 @@ func (p Names) NameAvailable(ctx context.Context, name, exclude string) (bool, e
 	if exclude != "" {
 		filter["UUID"] = bson.M{"$ne": exclude}
 	}
-	err := dbconn.Database(p.Database).Collection("user-infos").FindOne(ctx, filter, options.FindOne().SetProjection(bson.M{"_id": 1})).Err()
+	err := docconn.Database(p.Database).Collection("user-infos").FindOne(ctx, filter, options.FindOne().SetProjection(bson.M{"_id": 1})).Err()
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return true, nil
 	}
@@ -51,7 +51,7 @@ func (p Names) ResolveByUsername(ctx context.Context, username string) (api.User
 	if lower == "" {
 		return api.UsernameMatch{}, false, nil
 	}
-	col := dbconn.Database(p.Database).Collection("user-infos")
+	col := docconn.Database(p.Database).Collection("user-infos")
 	proj := options.FindOne().SetProjection(bson.M{"UUID": 1, "uid": 1, "username": 1})
 	var row struct {
 		UUID     string `bson:"UUID"`
@@ -102,7 +102,7 @@ func (p Names) BatchByUsernames(ctx context.Context, usernames []string) (map[st
 	if len(lowers) == 0 {
 		return out, nil
 	}
-	col := dbconn.Database(p.Database).Collection("user-infos")
+	col := docconn.Database(p.Database).Collection("user-infos")
 	cur, err := col.Find(
 		ctx,
 		bson.M{"usernameLowerCase": bson.M{"$in": lowers}},

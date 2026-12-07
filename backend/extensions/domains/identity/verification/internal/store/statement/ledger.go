@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -33,7 +33,7 @@ func (l *Ledger) database() (*mongo.Database, error) {
 	if l == nil || l.source == nil {
 		return nil, errUnavailable
 	}
-	db := dbconn.Database(l.source)
+	db := docconn.Database(l.source)
 	if db == nil {
 		return nil, errUnavailable
 	}

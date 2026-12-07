@@ -13,7 +13,7 @@
       "register": "RegisterSetup",
       "contributes": [
         {
-          "slot": "database.setup",
+          "slot": "docstore.setup",
           "major": 1,
           "ids": [
             "block"
@@ -89,7 +89,7 @@
       ],
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Connection"
         }
@@ -120,12 +120,12 @@
       "register": "BindStore",
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Connection"
         },
         {
-          "name": "transaction.within",
+          "name": "docstore.transactions",
           "range": "1.0",
           "to": "in.Transactions"
         },
@@ -183,7 +183,7 @@
       "register": "BindContentPolicy",
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Connection"
         },
@@ -222,7 +222,7 @@
       ],
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Connection"
         }

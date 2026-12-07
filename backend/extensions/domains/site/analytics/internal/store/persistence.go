@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/analytics/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -84,11 +84,11 @@ type cohortDoc struct {
 
 // DatabaseBackend implements Backend over the host's MongoDB connection.
 type DatabaseBackend struct {
-	conn dbconn.Connection
+	conn docconn.Connection
 }
 
 // NewBackend constructs a durable Backend bound to conn.
-func NewBackend(conn dbconn.Connection) *DatabaseBackend {
+func NewBackend(conn docconn.Connection) *DatabaseBackend {
 	return &DatabaseBackend{conn: conn}
 }
 
@@ -96,7 +96,7 @@ func (m *DatabaseBackend) database() (*mongo.Database, error) {
 	if m == nil || m.conn == nil {
 		return nil, api.ErrUnavailable
 	}
-	db := dbconn.Database(m.conn)
+	db := docconn.Database(m.conn)
 	if db == nil {
 		return nil, api.ErrUnavailable
 	}

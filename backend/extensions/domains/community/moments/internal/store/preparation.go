@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -16,13 +16,13 @@ const (
 )
 
 // Preparation returns the database.setup@1 preparation registering all moments indexes.
-func Preparation() dbconn.Preparation {
-	return dbconn.Preparation{
+func Preparation() docconn.Preparation {
+	return docconn.Preparation{
 		ID:       "moments",
 		Order:    55,
 		Suborder: 0,
-		Ensure: func(ctx context.Context, connection dbconn.Connection) error {
-			db := dbconn.Database(connection)
+		Ensure: func(ctx context.Context, connection docconn.Connection) error {
+			db := docconn.Database(connection)
 			if db == nil {
 				return nil
 			}

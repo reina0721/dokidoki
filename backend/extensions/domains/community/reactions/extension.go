@@ -13,7 +13,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/reactions/api"
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/community/reactions/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/reactions/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Guard = httpapi.Guard
@@ -27,7 +27,7 @@ type DefaultVideoFavoriter = store.DefaultVideoFavoriter
 type CoinLedger = store.CoinLedger
 
 type SetupInputs struct {
-	Setups dbconn.Preparations
+	Setups docconn.Preparations
 }
 
 func RegisterSetup(in SetupInputs) error {
@@ -35,7 +35,7 @@ func RegisterSetup(in SetupInputs) error {
 }
 
 type StoreInputs struct {
-	Connection   dbconn.Connection
+	Connection   docconn.Connection
 	Transactions transaction.Transactor
 	Videos       VideoResolver
 	Works        WorkLookup

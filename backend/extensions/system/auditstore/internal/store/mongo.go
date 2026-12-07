@@ -75,21 +75,32 @@ func (p *primary) existing(ctx context.Context, doc document) error {
 	return nil
 }
 
+func (p *primary) sameTransaction(ctx context.Context) bool {
+	if p == nil || p.facts == nil {
+		return false
+	}
+	session := mongo.SessionFromContext(ctx)
+	return session != nil && session.TransactionRunning() && session.Client() == p.facts.Database().Client()
+}
+
 func (p *primary) put(ctx context.Context, f audit.Fact) error {
 	doc := entry(f, p.days, clock.Now(p.clock))
 	session := mongo.SessionFromContext(ctx)
 	if session != nil && session.TransactionRunning() {
-		if session.Client() != p.facts.Database().Client() {
-			return errors.New("audit transaction belongs to a different client")
-		}
-		// A duplicate-key write aborts the transaction. A retry first observes
-		// its own earlier record. Driver labels on all transaction errors survive.
-		if err := p.existing(ctx, doc); !errors.Is(err, mongo.ErrNoDocuments) {
+		if session.Client() == p.facts.Database().Client() {
+			// A duplicate-key write aborts the transaction. A retry first observes
+			// its own earlier record. Driver labels on all transaction errors survive.
+			if err := p.existing(ctx, doc); !errors.Is(err, mongo.ErrNoDocuments) {
+				return err
+			}
+			_, err := p.facts.InsertOne(ctx, doc)
 			return err
 		}
+		// Foreign cluster/client transaction: detach so audit persists independently.
+		ctx = mongo.NewSessionContext(ctx, nil)
 	}
 	_, err := p.facts.InsertOne(ctx, doc)
-	if session == nil && mongo.IsDuplicateKeyError(err) {
+	if mongo.IsDuplicateKeyError(err) {
 		return p.existing(ctx, doc)
 	}
 	return err

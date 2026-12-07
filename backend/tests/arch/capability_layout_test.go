@@ -212,7 +212,8 @@ func TestCapabilityBoundaryExamples(t *testing.T) {
 		{"extensions/platform/audit/internal/service", "Write", "Database", false},
 		{"extensions/domains/video/comments/internal/store", "Find", "Database", true},
 		{"extensions/domains/video/comments/internal/store", "Find", "New", false},
-		{"extensions/system/database", "RegisterPool", "New", true},
+		{"extensions/system/docstore", "RegisterPool", "New", true},
+		{"extensions/system/sqlstore", "RegisterPool", "NewScoped", true},
 	} {
 		if allowedConnectionUse(product+"/"+tc.pkg, tc.symbol, tc.operation) != tc.ok {
 			t.Errorf("%s.%s access to %s", tc.pkg, tc.symbol, tc.operation)
@@ -223,7 +224,7 @@ func TestCapabilityBoundaryExamples(t *testing.T) {
 		ok        bool
 	}{
 		{"extensions/domains/video/comments/extension.go", "//go:build linux || dokidoki_independent_store", false},
-		{"extensions/system/database/extension.go", "// +build alternate_adapter", false},
+		{"extensions/system/docstore/extension.go", "// +build alternate_adapter", false},
 		{"extensions/catalog/serverfull/catalog_gen.go", "//go:build windows", false},
 		{"extensions/catalog/serverfull/catalog_1234_gen.go", "", false},
 		{"extensions/integrations/smtp/extension.go", "", false},

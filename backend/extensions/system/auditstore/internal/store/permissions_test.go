@@ -5,7 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"log/slog"
 	"path/filepath"
 	"strings"
@@ -56,7 +56,7 @@ func TestIsolatedMongoReaderJournalAndTTL(t *testing.T) {
 	open := func() *Store {
 		t.Helper()
 		s := New(cfg, slog.New(slog.NewJSONHandler(&log, nil)), nil)
-		if err := s.Open(ctx, dbconn.New(func() *mongo.Database { return writer.Database("business_fixture") })); err != nil {
+		if err := s.Open(ctx, docconn.New(func() *mongo.Database { return writer.Database("business_fixture") })); err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = s.Close() })

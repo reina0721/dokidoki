@@ -8,7 +8,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/interactive/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -56,12 +56,12 @@ type userEndingDoc struct {
 }
 
 type InteractiveStore struct {
-	DB    dbconn.Connection
+	DB    docconn.Connection
 	Clock clock.Source
 }
 
 func (s *InteractiveStore) database() (*mongo.Database, error) {
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return nil, errors.New("interactive database unavailable")
 	}

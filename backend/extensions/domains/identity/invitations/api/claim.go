@@ -6,4 +6,5 @@ import "context"
 type Claims interface {
 	Available(context.Context, string) (bool, error)
 	Claim(context.Context, string, int64, string, int64) (bool, error)
+	ReleaseClaim(context.Context, string, string) error
 }

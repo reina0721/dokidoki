@@ -11,12 +11,14 @@ import (
 	jobsport "github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/sqlconn"
 	"github.com/reina0721/dokidoki/backend/extensions/system/jobs/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/system/jobs/internal/worker"
 )
 
-type Connection = dbconn.Connection
+type DocConnection = docconn.Connection
+type SQLConnection = sqlconn.Connection
 type GeneralSettings = worker.GeneralSettings
 type MediaSettings = worker.MediaSettings
 type HeavySettings = worker.HeavySettings
@@ -39,42 +41,56 @@ func LoadHeavySettings(ctx context.Context, section configport.Section) (HeavySe
 }
 
 type SetupInputs struct {
-	Setups dbconn.Preparations
+	Setups docconn.Preparations
 }
 
 func RegisterSetup(in SetupInputs) error {
 	if in.Setups == nil {
-		return errors.New("system.jobs.setup requires database setup receiver")
+		return errors.New("system.jobs.setup requires docstore setup receiver")
 	}
 	return in.Setups.AddSetup(store.Preparation())
 }
 
+type SQLSetupInputs struct {
+	Setups sqlconn.Preparations
+}
+
+func RegisterSQLSetup(in SQLSetupInputs) error {
+	if in.Setups == nil {
+		return errors.New("system.jobs.sql-setup requires sqlstore setup receiver")
+	}
+	return in.Setups.AddSetup(store.SQLPreparation())
+}
+
 type EnqueuerInputs struct {
-	Connection Connection
-	Clock      clock.Source
+	SQLConnection SQLConnection
+	DocConnection DocConnection
+	Clock         clock.Source
 }
 
 func BindEnqueuer(in EnqueuerInputs) (enqueuer jobsport.Enqueuer, err error) {
-	if in.Connection == nil {
-		return nil, errors.New("system.jobs.enqueuer requires database connection")
-	}
-	return store.New(in.Connection, in.Clock), nil
+	return store.NewMulti(in.SQLConnection, in.DocConnection, in.Clock)
 }
 
 type GeneralWorkerInputs struct {
-	Units      spi.UnitSink
-	Settings   GeneralSettings
-	Connection Connection
-	Clock      clock.Source
-	Logger     *slog.Logger
-	Observer   telemetry.Observer
-	Handlers   *Handlers
-	Schedules  *Schedules
+	Units         spi.UnitSink
+	Settings      GeneralSettings
+	SQLConnection SQLConnection
+	DocConnection DocConnection
+	Clock         clock.Source
+	Logger        *slog.Logger
+	Observer      telemetry.Observer
+	Handlers      *Handlers
+	Schedules     *Schedules
 }
 
 func BindGeneralWorker(in GeneralWorkerInputs) error {
-	if in.Units == nil || in.Connection == nil {
-		return errors.New("system.jobs.general-worker requires unit sink and database connection")
+	if in.Units == nil {
+		return errors.New("system.jobs.general-worker requires unit sink")
+	}
+	backend, err := store.NewMulti(in.SQLConnection, in.DocConnection, in.Clock)
+	if err != nil {
+		return err
 	}
 	unit, err := worker.Unit(
 		worker.Options{
@@ -84,7 +100,7 @@ func BindGeneralWorker(in GeneralWorkerInputs) error {
 			Concurrency:  in.Settings.Concurrency,
 			PollInterval: in.Settings.PollInterval,
 		},
-		store.New(in.Connection, in.Clock),
+		backend,
 		in.Handlers,
 		in.Schedules,
 		in.Clock,
@@ -98,18 +114,23 @@ func BindGeneralWorker(in GeneralWorkerInputs) error {
 }
 
 type MediaWorkerInputs struct {
-	Units      spi.UnitSink
-	Settings   MediaSettings
-	Connection Connection
-	Clock      clock.Source
-	Logger     *slog.Logger
-	Observer   telemetry.Observer
-	Handlers   *Handlers
+	Units         spi.UnitSink
+	Settings      MediaSettings
+	SQLConnection SQLConnection
+	DocConnection DocConnection
+	Clock         clock.Source
+	Logger        *slog.Logger
+	Observer      telemetry.Observer
+	Handlers      *Handlers
 }
 
 func BindMediaWorker(in MediaWorkerInputs) error {
-	if in.Units == nil || in.Connection == nil {
-		return errors.New("system.jobs.media-worker requires unit sink and database connection")
+	if in.Units == nil {
+		return errors.New("system.jobs.media-worker requires unit sink")
+	}
+	backend, err := store.NewMulti(in.SQLConnection, in.DocConnection, in.Clock)
+	if err != nil {
+		return err
 	}
 	unit, err := worker.Unit(
 		worker.Options{
@@ -119,7 +140,7 @@ func BindMediaWorker(in MediaWorkerInputs) error {
 			Concurrency:  in.Settings.Concurrency,
 			PollInterval: in.Settings.PollInterval,
 		},
-		store.New(in.Connection, in.Clock),
+		backend,
 		in.Handlers,
 		nil,
 		in.Clock,
@@ -133,19 +154,24 @@ func BindMediaWorker(in MediaWorkerInputs) error {
 }
 
 type HeavyWorkerInputs struct {
-	Units      spi.UnitSink
-	Settings   HeavySettings
-	Connection Connection
-	Clock      clock.Source
-	Logger     *slog.Logger
-	Observer   telemetry.Observer
-	Handlers   *Handlers
-	Schedules  *Schedules
+	Units         spi.UnitSink
+	Settings      HeavySettings
+	SQLConnection SQLConnection
+	DocConnection DocConnection
+	Clock         clock.Source
+	Logger        *slog.Logger
+	Observer      telemetry.Observer
+	Handlers      *Handlers
+	Schedules     *Schedules
 }
 
 func BindHeavyWorker(in HeavyWorkerInputs) error {
-	if in.Units == nil || in.Connection == nil {
-		return errors.New("system.jobs.heavy-worker requires unit sink and database connection")
+	if in.Units == nil {
+		return errors.New("system.jobs.heavy-worker requires unit sink")
+	}
+	backend, err := store.NewMulti(in.SQLConnection, in.DocConnection, in.Clock)
+	if err != nil {
+		return err
 	}
 	unit, err := worker.Unit(
 		worker.Options{
@@ -155,7 +181,7 @@ func BindHeavyWorker(in HeavyWorkerInputs) error {
 			Concurrency:  in.Settings.Concurrency,
 			PollInterval: in.Settings.PollInterval,
 		},
-		store.New(in.Connection, in.Clock),
+		backend,
 		in.Handlers,
 		in.Schedules,
 		in.Clock,

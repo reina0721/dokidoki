@@ -1,11 +1,13 @@
 // Package runtimecfg defines vendor-neutral contracts for dynamic console-editable
-// runtime configuration namespaces, declarative schema registration, and runtime
-// feature flag evaluation with rollout bucketing and kill-switch support.
+// runtime configuration namespaces, declarative schema registration, lock-free
+// typed configuration snapshots, and runtime feature flag evaluation.
 package runtimecfg
 
 import (
 	"context"
 	"encoding/json"
+	"sync"
+	"sync/atomic"
 )
 
 // FieldType constrains the scalar or structured type of a dynamic console setting.
@@ -21,21 +23,47 @@ const (
 	TypeJSON       FieldType = "json"
 )
 
+// ReloadMode declares how mutations to a configuration field take effect across nodes.
+type ReloadMode string
+
+const (
+	ReloadHot             ReloadMode = "hot_reload"
+	ReloadRestartRequired ReloadMode = "restart_required"
+	ReloadBootstrapOnly   ReloadMode = "bootstrap_only"
+)
+
 // FieldSpec describes one console-editable setting field within a namespace.
 type FieldSpec struct {
-	Key            string    `json:"key"`
-	Type           FieldType `json:"type"`
-	Default        any       `json:"default"`
-	Min            *float64  `json:"min,omitempty"`
-	Max            *float64  `json:"max,omitempty"`
-	Enum           []string  `json:"enum,omitempty"`
-	Sensitive      bool      `json:"sensitive,omitempty"`
-	HotReload      bool      `json:"hotReload"`
-	DescriptionKey string    `json:"descriptionKey,omitempty"`
+	Key            string     `json:"key"`
+	Type           FieldType  `json:"type"`
+	Default        any        `json:"default"`
+	Min            *float64   `json:"min,omitempty"`
+	Max            *float64   `json:"max,omitempty"`
+	Enum           []string   `json:"enum,omitempty"`
+	Sensitive      bool       `json:"sensitive,omitempty"`
+	HotReload      bool       `json:"hotReload"`
+	ReloadMode     ReloadMode `json:"reloadMode,omitempty"`
+	Group          string     `json:"group,omitempty"`
+	LockedLocal    bool       `json:"lockedLocal,omitempty"`
+	DescriptionKey string     `json:"descriptionKey,omitempty"`
 }
 
-// SchemaSpec is contributed passively by domain/platform leaves to slot
-// "runtimecfg.schemas@1" so the admin console can render forms and validate edits.
+// EffectiveReloadMode normalizes ReloadMode from either explicit ReloadMode or legacy HotReload.
+func (f FieldSpec) EffectiveReloadMode() ReloadMode {
+	if f.LockedLocal || f.ReloadMode == ReloadBootstrapOnly {
+		return ReloadBootstrapOnly
+	}
+	if f.ReloadMode != "" {
+		return f.ReloadMode
+	}
+	if f.HotReload {
+		return ReloadHot
+	}
+	return ReloadRestartRequired
+}
+
+// SchemaSpec is contributed passively by extensions to slot "runtimecfg.schemas@1"
+// so the control plane and admin console can validate edits and render dynamic forms.
 type SchemaSpec struct {
 	Namespace string      `json:"namespace"`
 	Owner     string      `json:"owner"`
@@ -50,6 +78,123 @@ type SchemaSink interface {
 // Reader reads dynamic configuration namespaces with bounded caching.
 type Reader interface {
 	GetRaw(ctx context.Context, namespace string) (raw []byte, version int64, found bool, err error)
+}
+
+// RawSnapshot holds the latest decrypted JSON document for a single namespace
+// and pushes atomic updates whenever the cluster sync watermark advances.
+type RawSnapshot interface {
+	Raw() (raw []byte, version int64)
+	WatchRaw(fn func(raw []byte, version int64)) (unsubscribe func())
+}
+
+// SnapshotProvider is an optional capability implemented by dynamic configuration
+// engines that maintain live in-memory atomic snapshots synchronized across replicas.
+type SnapshotProvider interface {
+	Reader
+	SubscribeNamespace(namespace string) RawSnapshot
+}
+
+// Snapshot provides lock-free O(1) read access to an extension's typed dynamic configuration.
+type Snapshot[T any] interface {
+	Get() T
+	Version() int64
+	Watch(fn func(prev, next T)) (unsubscribe func())
+}
+
+type typedState[T any] struct {
+	value   T
+	version int64
+}
+
+type typedSnapshot[T any] struct {
+	defaults T
+	current  atomic.Pointer[typedState[T]]
+	unsub    func()
+
+	mu       sync.Mutex
+	nextID   uint64
+	watchers map[uint64]func(prev, next T)
+}
+
+// NewSnapshot binds a lock-free typed Snapshot[T] for namespace over reader.
+// When reader implements SnapshotProvider, updates are pushed automatically on
+// cluster watermark convergence; otherwise it falls back safely to defaults.
+func NewSnapshot[T any](reader Reader, namespace string, defaults T) Snapshot[T] {
+	s := &typedSnapshot[T]{
+		defaults: defaults,
+		watchers: map[uint64]func(prev, next T){},
+	}
+	s.current.Store(&typedState[T]{value: defaults, version: 0})
+	if sp, ok := reader.(SnapshotProvider); ok && sp != nil && namespace != "" {
+		rawSnap := sp.SubscribeNamespace(namespace)
+		if rawSnap != nil {
+			if raw, ver := rawSnap.Raw(); len(raw) > 0 {
+				s.applyRaw(raw, ver, false)
+			}
+			s.unsub = rawSnap.WatchRaw(func(raw []byte, ver int64) {
+				s.applyRaw(raw, ver, true)
+			})
+		}
+	}
+	return s
+}
+
+func (s *typedSnapshot[T]) applyRaw(raw []byte, version int64, notify bool) {
+	nextVal := s.defaults
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &nextVal); err != nil {
+			return
+		}
+	}
+	prev := s.current.Swap(&typedState[T]{value: nextVal, version: version})
+	if !notify {
+		return
+	}
+	var prevVal T
+	if prev != nil {
+		prevVal = prev.value
+	}
+	s.mu.Lock()
+	callbacks := make([]func(prev, next T), 0, len(s.watchers))
+	for _, fn := range s.watchers {
+		callbacks = append(callbacks, fn)
+	}
+	s.mu.Unlock()
+	for _, fn := range callbacks {
+		fn(prevVal, nextVal)
+	}
+}
+
+func (s *typedSnapshot[T]) Get() T {
+	st := s.current.Load()
+	if st == nil {
+		return s.defaults
+	}
+	return st.value
+}
+
+func (s *typedSnapshot[T]) Version() int64 {
+	st := s.current.Load()
+	if st == nil {
+		return 0
+	}
+	return st.version
+}
+
+func (s *typedSnapshot[T]) Watch(fn func(prev, next T)) func() {
+	if fn == nil {
+		return func() {}
+	}
+	s.mu.Lock()
+	s.nextID++
+	id := s.nextID
+	s.watchers[id] = fn
+	s.mu.Unlock()
+	return func() {
+		s.mu.Lock()
+		delete(s.watchers, id)
+		s.mu.Unlock()
+	}
 }
 
 // Load overlays the persisted JSON document for namespace onto defaults.

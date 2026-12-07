@@ -1,0 +1,89 @@
+{
+  "format": 2,
+  "id": "system.docstore",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "system.docstore.pool",
+      "register": "RegisterPool",
+      "unitSink": "in.Units",
+      "requires": [
+        {
+          "name": "storage.topology",
+          "range": "1.0",
+          "to": "in.Topology"
+        },
+        {
+          "name": "telemetry.observe",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Observer"
+        }
+      ],
+      "provides": [
+        {
+          "name": "docstore.connection",
+          "version": "1.0.0",
+          "from": "result.Connection",
+          "scoped": true
+        },
+        {
+          "name": "docstore.transactions",
+          "version": "1.0.0",
+          "from": "result.Transactor",
+          "scoped": true
+        }
+      ],
+      "accepts": [
+        {
+          "slot": "docstore.setup",
+          "major": 1,
+          "factory": "NewSetups",
+          "method": "AddSetup",
+          "scopedMethod": "AddScopedSetup",
+          "identity": "Identity",
+          "to": "in.Setups"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "storage.probes",
+          "major": 1,
+          "ids": [
+            "docstore"
+          ],
+          "to": "in.Probes"
+        }
+      ]
+    },
+    {
+      "id": "system.docstore.repair-runner",
+      "register": "BindRepairRunner",
+      "requires": [
+        {
+          "name": "docstore.connection",
+          "range": "1.0",
+          "to": "in.Connection"
+        },
+        {
+          "name": "docstore.transactions",
+          "range": "1.0",
+          "to": "in.Transactor"
+        }
+      ],
+      "provides": [
+        {
+          "name": "maintenance.repair-runner",
+          "version": "1.0.0",
+          "from": "runner"
+        }
+      ]
+    }
+  ]
+}

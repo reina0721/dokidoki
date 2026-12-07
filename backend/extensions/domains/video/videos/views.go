@@ -10,7 +10,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	persistence "github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/viewcount"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type ViewRecorder interface {
@@ -35,7 +35,7 @@ func LoadViewSettings(_ context.Context, s config.Section) (ViewSettings, error)
 
 type ViewInputs struct {
 	Settings   ViewSettings
-	Connection dbconn.Connection
+	Connection docconn.Connection
 	Clock      clock.Source
 	HotCache   hotcache.Factory
 	Units      spi.UnitSink

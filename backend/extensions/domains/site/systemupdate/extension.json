@@ -14,7 +14,7 @@
       "contributes": [
         {
           "to": "in.Setups",
-          "slot": "database.setup",
+          "slot": "docstore.setup",
           "major": 1,
           "ids": [
             "system-update"
@@ -28,7 +28,7 @@
       "requires": [
         {
           "to": "in.Connection",
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0"
         }
       ],
@@ -49,7 +49,7 @@
       "requires": [
         {
           "to": "db",
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0"
         }
       ],

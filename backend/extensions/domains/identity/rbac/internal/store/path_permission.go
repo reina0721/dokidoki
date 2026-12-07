@@ -6,7 +6,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
@@ -86,7 +86,7 @@ func (p *Roles) loadAccountPermissions(ctx context.Context, accountID string) (m
 	if !found || len(summary.Roles) == 0 {
 		return set, nil
 	}
-	col := dbconn.Database(p.DB).Collection(rbacRoles, options.Collection().SetReadPreference(readpref.Primary()))
+	col := docconn.Database(p.DB).Collection(rbacRoles, options.Collection().SetReadPreference(readpref.Primary()))
 	cur, err := col.Find(ctx,
 		bson.M{"roleName": bson.M{"$in": summary.Roles}},
 		options.Find().SetProjection(bson.M{"_id": 0, "apiPathPermissions": 1}),
@@ -110,7 +110,7 @@ func (p *Roles) loadAccountPermissions(ctx context.Context, accountID string) (m
 }
 
 func (p *Roles) rolesHavePermission(ctx context.Context, roleNames []string, permission string) (bool, error) {
-	col := dbconn.Database(p.DB).Collection(rbacRoles, options.Collection().SetReadPreference(readpref.Primary()))
+	col := docconn.Database(p.DB).Collection(rbacRoles, options.Collection().SetReadPreference(readpref.Primary()))
 	n, err := col.CountDocuments(ctx, bson.M{
 		"roleName":           bson.M{"$in": roleNames},
 		"apiPathPermissions": permission,

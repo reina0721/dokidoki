@@ -2,16 +2,16 @@ package history
 
 import (
 	"errors"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"testing"
 )
 
 type setups struct {
-	got dbconn.Preparation
+	got docconn.Preparation
 	err error
 }
 
-func (s *setups) AddSetup(v dbconn.Preparation) error { s.got = v; return s.err }
+func (s *setups) AddSetup(v docconn.Preparation) error { s.got = v; return s.err }
 func TestSetupContribution(t *testing.T) {
 	rejection := errors.New("duplicate owner")
 	s := &setups{err: rejection}

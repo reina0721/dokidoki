@@ -7,12 +7,13 @@ import (
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-// SetRoles updates an account's RBAC roles inside the caller's transaction.
+// SetRoles updates an account's RBAC roles in accounts' own routed store.
 // Always invalidates session cache; force-revokes all active sessions whenever any
 // previously granted role is removed (demotion / role revocation).
 func (s *Store) SetRoles(ctx context.Context, accountID string, roles []string, now int64) error {
@@ -20,13 +21,11 @@ func (s *Store) SetRoles(ctx context.Context, accountID string, roles []string, 
 	if accountID == "" {
 		return absentAccount{mongo.ErrNoDocuments}
 	}
-	if err := s.requireTransaction(ctx); err != nil {
-		return err
-	}
+	opCtx := docconn.Independent(ctx)
 	var prev struct {
 		Roles []string `bson:"roles"`
 	}
-	err := s.accounts().FindOneAndUpdate(ctx,
+	err := s.accounts().FindOneAndUpdate(opCtx,
 		bson.M{"UUID": accountID},
 		bson.M{"$set": bson.M{"roles": roles, "editDateTime": now}},
 		options.FindOneAndUpdate().SetReturnDocument(options.Before).SetProjection(bson.M{"_id": 0, "roles": 1}),
@@ -38,11 +37,11 @@ func (s *Store) SetRoles(ctx context.Context, accountID string, roles []string, 
 		return err
 	}
 	if roleRevoked(prev.Roles, roles) {
-		if err := s.RevokeAllSessions(ctx, accountID, "", now); err != nil {
+		if err := s.RevokeAllSessions(opCtx, accountID, "", now); err != nil {
 			return err
 		}
 	} else {
-		s.invalidateAccountSessions(ctx, accountID)
+		s.invalidateAccountSessions(opCtx, accountID)
 	}
 	return nil
 }

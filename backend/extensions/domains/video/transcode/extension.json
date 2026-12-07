@@ -13,7 +13,7 @@
       "register": "RegisterSetups",
       "contributes": [
         {
-          "slot": "database.setup",
+          "slot": "docstore.setup",
           "major": 1,
           "ids": [
             "transcode"
@@ -27,7 +27,7 @@
       "register": "BindStore",
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Database"
         }
@@ -173,7 +173,7 @@
       "register": "RegisterIndexInspections",
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Connection"
         }

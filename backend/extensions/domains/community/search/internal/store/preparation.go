@@ -5,7 +5,7 @@ package store
 import (
 	"context"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -20,20 +20,20 @@ const (
 )
 
 // Preparation declares MongoDB collections and indexes exclusively owned by domains.search.
-func Preparation() dbconn.Preparation {
-	return dbconn.Preparation{
+func Preparation() docconn.Preparation {
+	return docconn.Preparation{
 		ID:       "search",
 		Order:    26,
 		Suborder: 5,
-		Ensure: func(ctx context.Context, connection dbconn.Connection) error {
-			return EnsureIndexes(ctx, dbconn.Database(connection))
+		Ensure: func(ctx context.Context, connection docconn.Connection) error {
+			return EnsureIndexes(ctx, docconn.Database(connection))
 		},
 	}
 }
 
 // EnsureIndexes installs unique, query-serving, and TTL indexes across all five search collections.
 func EnsureIndexes(ctx context.Context, db *mongo.Database) error {
-	adapters := dbconn.Adapters{}
+	adapters := docconn.Adapters{}
 
 	docCol := db.Collection(documentsCollection)
 	if err := adapters.EnsureUniqueFields(ctx, docCol, "docKey"); err != nil {

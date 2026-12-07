@@ -1,103 +1,12 @@
-// Package api declares the public, storage-neutral contracts for dynamic runtime
-// configuration namespaces, immutable revision history, and runtime feature flags.
+// Package api declares the public types and security-header policy schema
+// owned by domains.runtimeconfig.
 package api
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 )
-
-var (
-	ErrNotFound         = errors.New("runtimeconfig: record not found")
-	ErrAlreadyExists    = errors.New("runtimeconfig: record already exists")
-	ErrRevisionNotFound = errors.New("runtimeconfig: revision not found")
-	ErrInvalidInput     = errors.New("runtimeconfig: invalid input")
-	ErrUnavailable      = errors.New("runtimeconfig: store unavailable")
-)
-
-// NamespaceRecord stores the active configuration document for a namespace.
-type NamespaceRecord struct {
-	Namespace      string
-	Version        int64
-	Values         map[string]any
-	RawJSON        []byte
-	UpdatedBy      string
-	ChangeNote     string
-	UpdatedAtMilli int64
-}
-
-// NamespaceRevision stores one immutable historical snapshot of a namespace.
-type NamespaceRevision struct {
-	Namespace      string
-	Version        int64
-	Values         map[string]any
-	RawJSON        []byte
-	ActorAccountID string
-	ChangeNote     string
-	Action         string // "update" or "rollback"
-	RestoredFrom   int64
-	CreatedAtMilli int64
-}
-
-// FeatureFlag describes a runtime feature flag with rollout, targeting, and kill-switch.
-type FeatureFlag struct {
-	Key            string
-	Description    string
-	Enabled        bool
-	KillSwitch     bool
-	RolloutPercent int
-	AllowRoles     []string
-	AllowUIDs      []int64
-	DenyUIDs       []int64
-	Variant        string
-	Version        int64
-	UpdatedBy      string
-	CreatedAtMilli int64
-	UpdatedAtMilli int64
-}
-
-// FeatureFlagRevision stores an immutable historical snapshot of a feature flag.
-type FeatureFlagRevision struct {
-	Key            string
-	Version        int64
-	Snapshot       FeatureFlag
-	ActorAccountID string
-	Action         string // "create", "update", "kill_switch", "delete"
-	Reason         string
-	CreatedAtMilli int64
-}
-
-// CreateFlagInput supplies the initial fields for a new feature flag.
-type CreateFlagInput struct {
-	Key            string
-	Description    string
-	Enabled        bool
-	KillSwitch     bool
-	RolloutPercent int
-	AllowRoles     []string
-	AllowUIDs      []int64
-	DenyUIDs       []int64
-	Variant        string
-	ActorAccountID string
-	Reason         string
-}
-
-// PatchFlagInput applies partial updates to an existing feature flag.
-type PatchFlagInput struct {
-	Description    *string
-	Enabled        *bool
-	KillSwitch     *bool
-	RolloutPercent *int
-	AllowRoles     *[]string
-	AllowUIDs      *[]int64
-	DenyUIDs       *[]int64
-	Variant        *string
-	ActorAccountID string
-	Reason         string
-}
 
 // SecurityHeadersPolicy holds runtime-editable HTTP security response headers.
 type SecurityHeadersPolicy struct {
@@ -108,6 +17,7 @@ type SecurityHeadersPolicy struct {
 	PermissionsPolicy string
 }
 
+// securityHeadersJSON is the private wire DTO decoded from the "security.headers" namespace.
 type securityHeadersJSON struct {
 	Enabled           bool   `json:"enabled"`
 	HSTS              string `json:"hsts"`
@@ -124,6 +34,86 @@ func DefaultSecurityHeadersPolicy() SecurityHeadersPolicy {
 		FrameOptions:      "DENY",
 		ReferrerPolicy:    "strict-origin-when-cross-origin",
 		PermissionsPolicy: "camera=(), microphone=(), geolocation=()",
+	}
+}
+
+// NewSecurityHeadersReader returns an O(1) lock-free policy reader backed by runtimecfg.Snapshot
+// when reader supports live snapshots, falling back gracefully to on-demand reads.
+func NewSecurityHeadersReader(reader runtimecfg.Reader) func(context.Context) SecurityHeadersPolicy {
+	def := DefaultSecurityHeadersPolicy()
+	snap := runtimecfg.NewSnapshot(reader, "security.headers", securityHeadersJSON{
+		Enabled:           def.Enabled,
+		HSTS:              def.HSTS,
+		FrameOptions:      def.FrameOptions,
+		ReferrerPolicy:    def.ReferrerPolicy,
+		PermissionsPolicy: def.PermissionsPolicy,
+	})
+	return func(ctx context.Context) SecurityHeadersPolicy {
+		if snap != nil {
+			raw := snap.Get()
+			return SecurityHeadersPolicy{
+				Enabled:           raw.Enabled,
+				HSTS:              raw.HSTS,
+				FrameOptions:      raw.FrameOptions,
+				ReferrerPolicy:    raw.ReferrerPolicy,
+				PermissionsPolicy: raw.PermissionsPolicy,
+			}
+		}
+		cfg, _, _ := LoadSecurityHeaders(ctx, reader)
+		return cfg
+	}
+}
+
+// DefaultSecurityHeadersSchema declares the runtimecfg schema for "security.headers".
+func DefaultSecurityHeadersSchema() runtimecfg.SchemaSpec {
+	defaults := DefaultSecurityHeadersPolicy()
+	return runtimecfg.SchemaSpec{
+		Namespace: "security.headers",
+		Owner:     "domains.runtimeconfig",
+		Fields: []runtimecfg.FieldSpec{
+			{
+				Key:            "enabled",
+				Group:          "security",
+				Type:           runtimecfg.TypeBool,
+				Default:        defaults.Enabled,
+				HotReload:      true,
+				ReloadMode:     runtimecfg.ReloadHot,
+				DescriptionKey: "security.headers.enabled",
+			},
+			{
+				Key:            "hsts",
+				Type:           runtimecfg.TypeString,
+				Default:        defaults.HSTS,
+				HotReload:      true,
+				ReloadMode:     runtimecfg.ReloadHot,
+				DescriptionKey: "security.headers.hsts",
+			},
+			{
+				Key:            "frameOptions",
+				Type:           runtimecfg.TypeString,
+				Default:        defaults.FrameOptions,
+				Enum:           []string{"DENY", "SAMEORIGIN", ""},
+				HotReload:      true,
+				ReloadMode:     runtimecfg.ReloadHot,
+				DescriptionKey: "security.headers.frame_options",
+			},
+			{
+				Key:            "referrerPolicy",
+				Type:           runtimecfg.TypeString,
+				Default:        defaults.ReferrerPolicy,
+				HotReload:      true,
+				ReloadMode:     runtimecfg.ReloadHot,
+				DescriptionKey: "security.headers.referrer_policy",
+			},
+			{
+				Key:            "permissionsPolicy",
+				Type:           runtimecfg.TypeString,
+				Default:        defaults.PermissionsPolicy,
+				HotReload:      true,
+				ReloadMode:     runtimecfg.ReloadHot,
+				DescriptionKey: "security.headers.permissions_policy",
+			},
+		},
 	}
 }
 
@@ -147,42 +137,4 @@ func LoadSecurityHeaders(ctx context.Context, reader runtimecfg.Reader) (Securit
 		ReferrerPolicy:    loaded.ReferrerPolicy,
 		PermissionsPolicy: loaded.PermissionsPolicy,
 	}, ver, nil
-}
-
-// Store is the full administrative and runtime contract provided as "runtimecfg.store@1".
-type Store interface {
-	runtimecfg.Reader
-	runtimecfg.FlagEvaluator
-
-	GetNamespace(ctx context.Context, namespace string) (NamespaceRecord, bool, error)
-	PutNamespace(ctx context.Context, namespace string, values map[string]any, actorAccountID, changeNote string) (NamespaceRecord, error)
-	ListNamespaceRevisions(ctx context.Context, namespace string, page, pageSize int) ([]NamespaceRevision, int64, error)
-	RollbackNamespace(ctx context.Context, namespace string, targetVersion int64, actorAccountID, changeNote string) (NamespaceRecord, error)
-
-	ListFlags(ctx context.Context, page, pageSize int) ([]FeatureFlag, int64, error)
-	GetFlag(ctx context.Context, key string) (FeatureFlag, bool, error)
-	CreateFlag(ctx context.Context, in CreateFlagInput) (FeatureFlag, error)
-	UpdateFlag(ctx context.Context, key string, in PatchFlagInput) (FeatureFlag, error)
-	DeleteFlag(ctx context.Context, key, actorAccountID, reason string) error
-	SetKillSwitch(ctx context.Context, key string, active bool, actorAccountID, reason string) (FeatureFlag, error)
-}
-
-// CloneValues returns a shallow-safe deep copy of a JSON-compatible map.
-func CloneValues(src map[string]any) map[string]any {
-	if len(src) == 0 {
-		return map[string]any{}
-	}
-	raw, err := json.Marshal(src)
-	if err != nil {
-		out := make(map[string]any, len(src))
-		for k, v := range src {
-			out[k] = v
-		}
-		return out
-	}
-	var out map[string]any
-	if err := json.Unmarshal(raw, &out); err != nil || out == nil {
-		return map[string]any{}
-	}
-	return out
 }

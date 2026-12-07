@@ -13,7 +13,7 @@
       "register": "RegisterSetup",
       "contributes": [
         {
-          "slot": "database.setup",
+          "slot": "docstore.setup",
           "major": 1,
           "ids": [
             "video-vote"
@@ -27,7 +27,7 @@
       "register": "BindStore",
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Connection"
         },
@@ -115,7 +115,7 @@
       "register": "RegisterRepair",
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Connection"
         }
@@ -146,7 +146,7 @@
       ],
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Connection"
         }

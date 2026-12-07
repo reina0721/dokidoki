@@ -82,10 +82,12 @@ func (r recordTypes) validateReceiver(slot spi.Contribution, factory scan.Functi
 	for _, contract := range []struct {
 		role, name, result string
 		params             int
+		firstParam         string
 	}{
-		{"method", slot.Method, "error", 1},
-		{"identity", slot.Identity, "string", 1},
-		{"ownedMethod", slot.OwnedMethod, "error", 2},
+		{"method", slot.Method, "error", 1, ""},
+		{"identity", slot.Identity, "string", 1, ""},
+		{"ownedMethod", slot.OwnedMethod, "error", 2, "string"},
+		{"scopedMethod", slot.ScopedMethod, "error", 2, scan.Alias(reflect.TypeFor[spi.ConsumerScope]().PkgPath()) + ".ConsumerScope"},
 	} {
 		if contract.name == "" {
 			continue
@@ -107,8 +109,11 @@ func (r recordTypes) validateReceiver(slot spi.Contribution, factory scan.Functi
 		if len(method.Params) != contract.params || len(method.Results) != 1 || r.incompatible(method.Results[0], scan.Type{Code: contract.result}) {
 			return fmt.Errorf("%s at %s: expected %d parameters and one %s result", description, method.Location, contract.params, contract.result)
 		}
-		if contract.params == 2 && r.incompatible(method.Params[0], scan.Type{Code: "string"}) {
-			return fmt.Errorf("%s at %s: first parameter must be the submitting owner string", description, method.Location)
+		if contract.params == 2 && r.incompatible(method.Params[0], scan.Type{Code: contract.firstParam}) {
+			if contract.role == "ownedMethod" {
+				return fmt.Errorf("%s at %s: first parameter must be the submitting owner string", description, method.Location)
+			}
+			return fmt.Errorf("%s at %s: first parameter must be %s", description, method.Location, contract.firstParam)
 		}
 		t := method.Params[contract.params-1]
 		if item.Code != "" && r.incompatible(t, item) {

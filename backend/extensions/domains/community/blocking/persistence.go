@@ -6,10 +6,10 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
-type Connection = dbconn.Connection
+type Connection = docconn.Connection
 type AccountDirectory = store.AccountDirectory
 type ProfileCards = store.ProfileCards
 type TagCards = store.TagCards

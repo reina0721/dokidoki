@@ -13,7 +13,15 @@ func TestIndexInspectionUsesOnlyDomainIntentsAndDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"domains.videos.index-intents", "domains.videos.index-inventory", "domains.videos.index-ops", "system.config.source", "system.database.pool"}
+	want := []string{
+		"domains.videos.index-intents",
+		"domains.videos.index-inventory",
+		"domains.videos.index-ops",
+		"system.config.source",
+		"system.docstore.pool",
+		"system.storage.readiness",
+		"system.storage.router",
+	}
 	if !slices.Equal(catalog.Profile.Selected, want) || graph.Providers["domains.videos.index-ops"]["videos.index-operator@1"] != "domains.videos.index-intents" {
 		t.Fatal("operations must work with the authoritative ledger and without an external search client")
 	}

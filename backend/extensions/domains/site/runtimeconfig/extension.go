@@ -1,5 +1,6 @@
-// Package runtimeconfig exposes dynamic runtime configuration namespaces,
-// immutable revision rollback, and deterministic feature flag evaluation.
+// Package runtimeconfig exposes the Console HTTP management facade for dynamic
+// configuration namespaces, cluster reload, storage topology inspection, feature
+// flags, and lock-free security header policy loading.
 package runtimeconfig
 
 import (
@@ -9,79 +10,19 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/realtime"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
-	"github.com/reina0721/dokidoki/backend/contracts/spi"
+	storageport "github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/runtimeconfig/api"
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/site/runtimeconfig/internal/http"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/site/runtimeconfig/internal/schemas"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/site/runtimeconfig/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 )
 
 type Guard = httpapi.Guard
-type Schemas = schemas.Schemas
-
-func NewSchemas() *Schemas {
-	return schemas.NewSchemas()
-}
-
-type SetupInputs struct {
-	Setups dbconn.Preparations
-}
-
-func RegisterSetup(in SetupInputs) error {
-	if in.Setups == nil {
-		return errors.New("domains.runtimeconfig.setup requires database setup receiver")
-	}
-	return in.Setups.AddSetup(store.Preparation())
-}
-
-type StoreInputs struct {
-	Database dbconn.Connection
-	HotCache hotcache.Factory
-	Broker   realtime.Broker
-	Clock    clock.Source
-	Units    spi.UnitSink
-}
-
-type StoreOutputs struct {
-	Reader runtimecfg.Reader
-	Flags  runtimecfg.FlagEvaluator
-	Store  api.Store
-}
-
-func BindStore(in StoreInputs) (out StoreOutputs, err error) {
-	if in.Database == nil {
-		return StoreOutputs{}, errors.New("domains.runtimeconfig.store requires database connection")
-	}
-	svc, err := store.NewService(store.Options{
-		Backend:  store.NewMongoBackend(in.Database),
-		HotCache: in.HotCache,
-		Broker:   in.Broker,
-		Clock:    in.Clock,
-	})
-	if err != nil {
-		return StoreOutputs{}, err
-	}
-	if in.Units != nil {
-		if err := in.Units.Add(svc.Unit("domains.runtimeconfig.store")); err != nil {
-			return StoreOutputs{}, err
-		}
-	}
-	return StoreOutputs{
-		Reader: svc,
-		Flags:  svc,
-		Store:  svc,
-	}, nil
-}
 
 type HTTPInputs struct {
 	Routes    transport.Routes
-	Store     api.Store
-	Schemas   *Schemas
+	Admin     runtimecfg.AdminStore
+	Topology  storageport.Router
 	Guard     Guard
 	Responder transport.Responder
 	Audit     audit.Recorder
@@ -90,16 +31,12 @@ type HTTPInputs struct {
 }
 
 func RegisterHTTP(in HTTPInputs) error {
-	if in.Routes == nil || in.Store == nil || in.Guard == nil || in.Responder == nil {
-		return errors.New("domains.runtimeconfig.http requires routes, store, guard, and responder")
-	}
-	schemas := in.Schemas
-	if schemas == nil {
-		schemas = NewSchemas()
+	if in.Routes == nil || in.Admin == nil || in.Guard == nil || in.Responder == nil {
+		return errors.New("domains.runtimeconfig.http requires routes, admin store, guard, and responder")
 	}
 	return httpapi.Handlers{
-		Store:     in.Store,
-		Schemas:   schemas,
+		Admin:     in.Admin,
+		Topology:  in.Topology,
 		Guard:     in.Guard,
 		Responder: in.Responder,
 		Audit:     in.Audit,
@@ -123,16 +60,23 @@ type SecurityHeaderSink interface {
 }
 
 type SecurityHeadersInputs struct {
-	Reader runtimecfg.Reader
-	Out    SecurityHeaderSink
+	Reader  runtimecfg.Reader
+	Schemas runtimecfg.SchemaSink
+	Out     SecurityHeaderSink
 }
 
 func RegisterSecurityHeaders(in SecurityHeadersInputs) error {
 	if in.Out == nil {
 		return errors.New("domains.runtimeconfig.security-headers requires security header sink")
 	}
+	if in.Schemas != nil {
+		if err := in.Schemas.AddSchema(api.DefaultSecurityHeadersSchema()); err != nil {
+			return err
+		}
+	}
+	readPolicy := api.NewSecurityHeadersReader(in.Reader)
 	return in.Out.AddSecurityHeaderProvider(func(ctx context.Context) SecurityHeaderValues {
-		cfg, _, _ := api.LoadSecurityHeaders(ctx, in.Reader)
+		cfg := readPolicy(ctx)
 		if !cfg.Enabled {
 			return SecurityHeaderValues{
 				ContentTypeOptions: "off",

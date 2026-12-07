@@ -14,7 +14,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/api"
 	storage "github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/internal/maintenance"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type AccountDirectory = store.AccountDirectory
@@ -47,7 +47,7 @@ type ReadOutputs struct {
 	Aliases          api.AliasReader
 }
 
-func BindRead(db dbconn.Connection) (result ReadOutputs, err error) {
+func BindRead(db docconn.Connection) (result ReadOutputs, err error) {
 	s := &store.Store{DB: db}
 	return ReadOutputs{
 		Following:        s,
@@ -58,13 +58,13 @@ func BindRead(db dbconn.Connection) (result ReadOutputs, err error) {
 	}, nil
 }
 
-func BindUnfollow(db dbconn.Connection) (result api.MutualUnfollower, err error) {
+func BindUnfollow(db docconn.Connection) (result api.MutualUnfollower, err error) {
 	return &store.Store{DB: db}, nil
 }
 
 type StoreInputs struct {
 	Settings      StoreSettings
-	Connection    dbconn.Connection
+	Connection    docconn.Connection
 	Accounts      AccountDirectory
 	Profiles      ProfileCards
 	Privacy       Privacy
@@ -111,14 +111,14 @@ func RegisterSchema(in SchemaInputs) error {
 	return in.Schemas.AddSchema(store.SchemaSpec())
 }
 
-type SetupInputs struct{ Setups dbconn.Preparations }
+type SetupInputs struct{ Setups docconn.Preparations }
 
 func RegisterSetup(in SetupInputs) error {
 	return in.Setups.AddSetup(store.Preparation())
 }
 
 type InspectionInputs struct {
-	Connection dbconn.Connection
+	Connection docconn.Connection
 	Out        port.InspectionSink
 }
 
@@ -129,7 +129,7 @@ func RegisterIndexInspections(in InspectionInputs) error {
 type RepairSink interface{ AddRepair(port.Repair) error }
 
 type RepairInputs struct {
-	Connection dbconn.Connection
+	Connection docconn.Connection
 	Out        RepairSink
 }
 
@@ -142,7 +142,7 @@ func RegisterRepair(in RepairInputs) error {
 }
 
 type ExportInputs struct {
-	Connection dbconn.Connection
+	Connection docconn.Connection
 	Out        content.ExportSink
 }
 

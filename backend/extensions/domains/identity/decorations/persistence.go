@@ -6,10 +6,10 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/decorations/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/decorations/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
-type Connection = dbconn.Connection
+type Connection = docconn.Connection
 
 type StoreInputs struct {
 	Database     Connection

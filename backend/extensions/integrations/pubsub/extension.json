@@ -38,6 +38,27 @@
           "from": "broker"
         }
       ]
+    },
+    {
+      "id": "integrations.pubsub.controlconfig-wakeup",
+      "register": "RegisterControlConfigWakeup",
+      "requires": [
+        {
+          "name": "realtime.broker",
+          "range": "1.0",
+          "to": "in.Broker"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "controlconfig.wakeup-broker",
+          "major": 1,
+          "ids": [
+            "pubsub"
+          ],
+          "to": "in.Sink"
+        }
+      ]
     }
   ]
 }

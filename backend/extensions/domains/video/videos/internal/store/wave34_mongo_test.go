@@ -12,7 +12,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/heatmap"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/identifier"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 )
@@ -36,11 +36,11 @@ type fixedClock struct{ now time.Time }
 
 func (c *fixedClock) Now() time.Time { return c.now }
 
-func newTestVideoStore(t *testing.T) (context.Context, *VideoStore, *spySearch, *fixedClock, dbconn.Connection) {
+func newTestVideoStore(t *testing.T) (context.Context, *VideoStore, *spySearch, *fixedClock, docconn.Connection) {
 	t.Helper()
 	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
 	src := mongoadapters.ForDatabase(db)
-	if err := EnsureIndexes(ctx, db, dbconn.Adapters{}); err != nil {
+	if err := EnsureIndexes(ctx, db, docconn.Adapters{}); err != nil {
 		t.Fatalf("EnsureIndexes: %v", err)
 	}
 	search := &spySearch{}

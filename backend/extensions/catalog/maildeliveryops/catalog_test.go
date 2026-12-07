@@ -15,12 +15,12 @@ func TestMailDeliveryReviewUsesIsolatedSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(graph.Units) != 5 {
+	if len(graph.Units) != 7 {
 		t.Fatal("unexpected operation dependencies", len(graph.Units))
 	}
 	const ledger = "domains.verification.delivery-statements"
 	const ops = "domains.verification.delivery-ops"
-	if graph.Providers[ops]["verification.delivery-statements@1"] != ledger || graph.Providers[ledger]["database.connection@1"] != "system.database.pool" {
+	if graph.Providers[ops]["verification.delivery-statements@1"] != ledger || graph.Providers[ledger]["docstore.connection@1"] != "system.docstore.pool" {
 		t.Fatal("receipt access bypasses the domain ledger")
 	}
 	full := serverfull.Catalog()

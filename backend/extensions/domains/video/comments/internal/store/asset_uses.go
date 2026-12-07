@@ -5,22 +5,22 @@ import (
 	"fmt"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 type AssetReader struct {
-	Database dbconn.Connection
+	Database docconn.Connection
 }
 
-func NewAssetReader(db dbconn.Connection) AssetReader {
+func NewAssetReader(db docconn.Connection) AssetReader {
 	return AssetReader{Database: db}
 }
 
 func (r AssetReader) AssetUses(ctx context.Context, limit int, visit media.Visit) error {
 	return media.ReadPages(ctx, limit, visit, func(emit func(media.Use) error) error {
-		db := dbconn.Database(r.Database)
+		db := docconn.Database(r.Database)
 		if db == nil {
 			return nil
 		}

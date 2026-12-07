@@ -11,7 +11,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/internal/masksvg"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -74,7 +74,7 @@ type BlockRelations interface {
 }
 
 type DanmakuStore struct {
-	DB         dbconn.Connection
+	DB         docconn.Connection
 	Tx         transaction.Transactor
 	Resolver   VideoResolver
 	AuthorFeed AuthorVideos
@@ -287,7 +287,7 @@ func combineFilter(clauses ...bson.M) bson.M {
 }
 
 func (s *DanmakuStore) database() (*mongo.Database, error) {
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return nil, errors.New("danmaku database unavailable")
 	}

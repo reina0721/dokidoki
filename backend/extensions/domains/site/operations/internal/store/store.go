@@ -10,7 +10,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/operations/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/operations/internal/config"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
@@ -62,7 +62,7 @@ type Dependencies struct {
 
 // OperationsStore implements api.Store backed by MongoDB collections owned by domains.operations.
 type OperationsStore struct {
-	DB         dbconn.Connection
+	DB         docconn.Connection
 	Tx         transaction.Transactor
 	Coins      CoinLedger
 	RuntimeCfg runtimecfg.Reader
@@ -70,7 +70,7 @@ type OperationsStore struct {
 }
 
 // New constructs an OperationsStore wired to the selected database pool and dependencies.
-func New(conn dbconn.Connection, tx transaction.Transactor, deps Dependencies) *OperationsStore {
+func New(conn docconn.Connection, tx transaction.Transactor, deps Dependencies) *OperationsStore {
 	return &OperationsStore{
 		DB:         conn,
 		Tx:         tx,
@@ -81,7 +81,7 @@ func New(conn dbconn.Connection, tx transaction.Transactor, deps Dependencies) *
 }
 
 func (s *OperationsStore) database() (*mongo.Database, error) {
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return nil, api.ErrStorageUnavailable
 	}

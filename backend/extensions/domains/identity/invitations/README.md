@@ -2,7 +2,7 @@
 
 [← 业务域目录](../../../../docs/specs/domain-catalog.md) · [HTTP 协议与认证规范](../../../../docs/specs/http-and-auth.md) · [OpenAPI 契约](openapi.yaml)
 
-管理用户自助签发 `XXXX-XXXX-XXXX` 格式注册邀请码、邀请可用性预检及管理后台核销溯源与封停，同时向注册流程提供事务级单次核销端口（`invitations.claim@1`）。
+管理用户自助签发 `XXXX-XXXX-XXXX` 格式注册邀请码、邀请可用性预检及管理后台核销溯源与封停，同时向注册 Saga 流程提供单叶 CAS 原子核销与补偿释放端口（`invitations.claim@1`）。
 
 ## 接口与鉴权
 
@@ -18,9 +18,9 @@
 
 ### 邀请码签发、双重冷却期与 `Retry-After`
 
-- **前置条件与事务串行化保护**：
+- **前置条件与单叶串行冷却保护**：
   1. 调用方必须处于正常活跃会话态（`RequireActiveSession`，禁言或封禁账号禁止签发），且请求来源须通过 `admission.Guarded` 策略校验；
-  2. 服务端在 MongoDB 事务内通过 `accounts.issuer` 锁定签发人记录，串行校验两重 `7` 天（`604800` 秒）时间窗：
+  2. 服务端先在事务外通过 `accounts.issuer` 核验签发人状态与注册时间，随后在 `domains.invitations` 所属库的自有事务内对私有 `invitation-issuer-locks` 集合加锁串行校验两重 `7` 天（`604800` 秒）时间窗（零跨叶共享数据库事务）：
      - **新号静默期**：账号注册时长不足 `7` 天时拒绝签发，返回 `429 invitations.new_account_cooldown`；
      - **签发间隔冷却**：过去 `7` 天内已成功生成过邀请码时拒绝签发，返回 `429 invitations.cooldown_active`；
   3. 触发上述任一 `429`（含 `admission.Guarded` 瞬时并发频控 `invitations.rate_limited`）时，响应头均携带精确的 `Retry-After` 秒数。

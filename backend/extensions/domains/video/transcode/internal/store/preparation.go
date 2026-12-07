@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -15,13 +15,13 @@ const (
 )
 
 // Preparation declares MongoDB collection indexes owned exclusively by domains.transcode.
-func Preparation() dbconn.Preparation {
-	return dbconn.Preparation{
+func Preparation() docconn.Preparation {
+	return docconn.Preparation{
 		ID:       "transcode",
 		Order:    85,
 		Suborder: 0,
-		Ensure: func(ctx context.Context, conn dbconn.Connection) error {
-			db := dbconn.Database(conn)
+		Ensure: func(ctx context.Context, conn docconn.Connection) error {
+			db := docconn.Database(conn)
 			if db == nil {
 				return nil
 			}

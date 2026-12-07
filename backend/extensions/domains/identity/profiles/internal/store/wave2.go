@@ -15,7 +15,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/extlink"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -883,7 +883,7 @@ func ExportAccountData(ctx context.Context, db Source, accountID string) ([]byte
 	if accountID == "" {
 		return []byte("{}"), nil
 	}
-	mdb := dbconn.Database(db)
+	mdb := docconn.Database(db)
 	if mdb == nil {
 		return nil, errors.New("profiles database unavailable")
 	}
@@ -949,7 +949,7 @@ func AnonymizeAccount(ctx context.Context, db Source, cards CardInvalidator, clk
 	if accountID == "" {
 		return nil
 	}
-	mdb := dbconn.Database(db)
+	mdb := docconn.Database(db)
 	if mdb == nil {
 		return errors.New("profiles database unavailable")
 	}

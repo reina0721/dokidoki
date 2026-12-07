@@ -15,6 +15,7 @@ import (
 // type-checked even then, without obtaining a receiver during discovery or Build.
 func (w *writer) receiverSignatures() {
 	started := false
+	hasScoped := false
 	for _, key := range slices.Sorted(maps.Keys(w.collections)) {
 		c := w.collections[key]
 		if c.namedFactory == "" {
@@ -22,12 +23,25 @@ func (w *writer) receiverSignatures() {
 		}
 		if !started {
 			w.line("func checkReceiver[T any](_ func(T) error, _ func(T) string, _ ...func(string,T) error) {}")
+			for _, k2 := range slices.Sorted(maps.Keys(w.collections)) {
+				if w.collections[k2].namedFactory != "" && w.collections[k2].slot.ScopedMethod != "" {
+					hasScoped = true
+					break
+				}
+			}
+			if hasScoped {
+				w.line("func checkScopedReceiver[T any](_ func(T) error, _ func(T) string, _ func(spi.ConsumerScope,T) error) {}")
+			}
 			w.line("func checkReceiverSignatures() {")
 			started = true
 		}
 		// Use the factory expression itself. An addressable local would make
 		// pointer-receiver methods appear available on a value result.
 		receiver := c.namedFactory + "()."
+		if c.slot.ScopedMethod != "" {
+			w.line("checkScopedReceiver(%s,%s,%s)", receiver+c.slot.Method, receiver+c.slot.Identity, receiver+c.slot.ScopedMethod)
+			continue
+		}
 		methods := []string{receiver + c.slot.Method, receiver + c.slot.Identity}
 		if c.slot.OwnedMethod != "" {
 			methods = append(methods, receiver+c.slot.OwnedMethod)
@@ -37,6 +51,15 @@ func (w *writer) receiverSignatures() {
 	if started {
 		w.line("}")
 	}
+}
+
+func isScopedCapability(unit validate.Unit, name string, major uint16) bool {
+	for _, cap := range unit.Declaration.Provides {
+		if cap.Name == name && cap.Version.Major == major {
+			return cap.Scoped
+		}
+	}
+	return false
 }
 
 func outputType(unit validate.Unit, name string, major uint16) (scan.Type, error) {
@@ -53,6 +76,9 @@ func outputType(unit validate.Unit, name string, major uint16) (scan.Type, error
 
 func (w *writer) contributionView(slot spi.Contribution, owner string) string {
 	c := w.collections[fmt.Sprintf("%s@%d", slot.Slot, slot.Major)]
+	if c.slot.ScopedMethod != "" {
+		return fmt.Sprintf("%sView(s,%s().%s,%s().%s)", c.local, c.local, c.slot.ScopedMethod, c.local, c.slot.Identity)
+	}
 	if c.slot.OwnedMethod != "" {
 		return fmt.Sprintf("%sView(s,%q,%s().%s,%s().%s)", c.local, owner, c.local, c.slot.OwnedMethod, c.local, c.slot.Identity)
 	}
@@ -114,8 +140,14 @@ func (w *writer) namedCall(plan validate.Plan, unit validate.Unit, leaf string) 
 			w.line("var readErr error")
 			declaredErr = true
 		}
-		w.reads = true
-		w.line("%s = read[%s](s,&readErr,%q,%d)", target(need.To), w.ref(typ), need.Name, need.Range.Major)
+		if isScopedCapability(provider, need.Name, need.Range.Major) {
+			w.readsScoped = true
+			consumerType := named.Inputs[need.To].Type
+			w.line("%s = readScoped[%s](s,&readErr,%q,%d)", target(need.To), w.ref(consumerType), need.Name, need.Range.Major)
+		} else {
+			w.reads = true
+			w.line("%s = read[%s](s,&readErr,%q,%d)", target(need.To), w.ref(typ), need.Name, need.Range.Major)
+		}
 	}
 	if declaredErr {
 		w.line("if readErr != nil { return readErr }")

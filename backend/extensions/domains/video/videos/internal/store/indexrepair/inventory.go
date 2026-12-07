@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/indexstate"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -44,7 +44,7 @@ func sourceName(source int) string {
 }
 
 func (i Inventory) database() (*mongo.Database, error) {
-	active := dbconn.Database(i.DB)
+	active := docconn.Database(i.DB)
 	if active == nil {
 		return nil, errors.New("video index inventory unavailable")
 	}

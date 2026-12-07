@@ -18,9 +18,18 @@
       ],
       "requires": [
         {
-          "name": "database.connection",
+          "name": "sqlstore.connection",
           "range": "1.0",
-          "to": "in.Connection"
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.SQLConnection"
+        },
+        {
+          "name": "docstore.connection",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.DocConnection"
         },
         {
           "name": "telemetry.logger",

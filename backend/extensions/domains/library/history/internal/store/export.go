@@ -4,14 +4,14 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // ExportAccountHistory serializes one account's browsing history, playback progress,
 // watch-later queue, and cross-genre consumption progress for dataexport.sources@1.
-func ExportAccountHistory(ctx context.Context, conn dbconn.Connection, accountID string) ([]byte, error) {
+func ExportAccountHistory(ctx context.Context, conn docconn.Connection, accountID string) ([]byte, error) {
 	db, err := database(conn)
 	if err != nil {
 		return nil, err

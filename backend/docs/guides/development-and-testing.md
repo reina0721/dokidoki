@@ -58,8 +58,10 @@ make prepare
 | **L2 · 批次影响面** | 修改 `extension.json`、跨叶 `api/`、存储查询或提交前验证 | **1–3 分钟** | 按需 | ① 自动依赖图增量检查：`make gate-auto`<br>② 全选集与类型检查：`make vet`<br>③ 定向协议测试：`./tools/go --fast test -count=1 ./tests/compat -run <Pattern>`<br>④ 表面锁与文档检查：`make surface-check`、`make doccheck` |
 | **L3 · 完整验收** | 触碰共享底座或合入主干前全量验证 | **10–25 分钟** | **是** | 依次执行：`make verify`、`make race`、`make release-audit`、`make doccheck` |
 
-### 本地副本集环境
-可通过 [`compose.dev.yaml`](../../compose.dev.yaml) 一键启动与 CI（[`.github/workflows/backend.yml`](../../../.github/workflows/backend.yml)）一致的 MongoDB 8.0 副本集；运行隔离权限与审计补投用例时还需指定 `mongod` 二进制路径：
+### 本地存储与副本集环境
+第 0 象限动态配置控制面（`system/controlconfig`）以及关系型后端（`system/sqlstore` 与 `system/jobs`、`system/auditstore` 的 SQLite 路径）默认内嵌纯 Go SQLite（`./data/control.db` / `:memory:`），无需任何外部数据库即可直接运行单测与控制面启动。
+
+涉及文档库（`system/docstore`）真实读写、BSON 索引与完整 L3 / `-race` 套件时，可通过 [`compose.dev.yaml`](../../compose.dev.yaml) 一键启动与 CI（[`.github/workflows/backend.yml`](../../../.github/workflows/backend.yml)）一致的 MongoDB 8.0 副本集；运行隔离权限与审计补投用例时还需指定 `mongod` 二进制路径：
 
 ```sh
 make dev-db-up

@@ -6,11 +6,11 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/api"
 	storage "github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/internal/maintenance"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type StoreInputs struct {
-	Connection   dbconn.Connection
+	Connection   docconn.Connection
 	Transactions transaction.Transactor
 	Resolver     store.VideoResolver
 	AuthorFeed   store.AuthorVideos
@@ -29,14 +29,14 @@ func BindStore(in StoreInputs) (result api.Store, err error) {
 	}, nil
 }
 
-type SetupInputs struct{ Setups dbconn.Preparations }
+type SetupInputs struct{ Setups docconn.Preparations }
 
 func RegisterSetup(in SetupInputs) error {
 	return in.Setups.AddSetup(store.Preparation())
 }
 
 type InspectionInputs struct {
-	Connection dbconn.Connection
+	Connection docconn.Connection
 	Out        port.InspectionSink
 }
 

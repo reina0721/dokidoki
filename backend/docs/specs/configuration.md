@@ -36,15 +36,21 @@
 | `PROBES_REQUIRE_HOST_READY` | `false` | 默认 `/readyz` 按依赖主库就绪作答并上报 `readiness.compare` 指标；设为 `true` 时在宿主启动未完或进入排空阶段提前返回 `503`。 |
 | `LOG_LEVEL` | `info` | 默认结构化日志级别（`debug` / `info` / `warn` / `error`）。 |
 
-### 2. 数据库连接池与事务（`system/database`）
+### 2. 多库存储拓扑与控制面引导（`system/storage` · `system/controlconfig`）
 
 | 配置键 | 默认值 | 用途与边界说明 |
 |---|---|---|
-| `DATABASE_NAME` | 必填 | 业务数据库名称。多文档 RBAC、注册与凭据变更要求连接副本集或分片集群。 |
-| `DATABASE_URI` | 必填 | 标准 MongoDB 连接 URI（支持内含副本集参数与认证源）。 |
-| `DATABASE_USERNAME`、`DATABASE_PASSWORD` | 空 | 独立数据库认证用户名与密码（未内嵌于 URI 时使用）。 |
+| `CONFIG_FILE` | 空 | 可选结构化 Tier 0 引导文件路径（支持 `.toml` / `.yaml` / `.json`），声明 `[cluster]`、`[config]`、`[store.<id>]` 与 `[storage]` 角色/域组/扩展级绑定；环境变量始终覆盖引导文件。 |
+| `STORAGE_TOPOLOGY_JSON` | 空 | 内联 JSON 形式的存储拓扑覆盖，用于容器化单环境变量注入多库配置。 |
+| `CLUSTER_MODE` | `single_node` | 运行拓扑模式（`single_node` / `stateless_ha`）；设为 `stateless_ha` 时启动期强制拒绝将 `storage.config` 或 `storage.jobs` 绑定至单机嵌入式文件库。 |
+| `CONTROL_STORE_DRIVER`、`CONTROL_STORE_PATH` | `sqlite`、`./data/control.db` | 独立控制面配置库驱动（`sqlite` / `postgresql` / `mongodb`）及 SQLite 文件路径。 |
+| `CONTROL_STORE_URI`、`CONTROL_STORE_DATABASE`、`CONTROL_STORE_USERNAME`、`CONTROL_STORE_PASSWORD`、`CONTROL_STORE_TIMEOUT` | 空 | 集群模式下控制面使用 PostgreSQL 或独立 MongoDB 时的连接参数。 |
+| `CONFIG_MASTER_KEY`、`CONFIG_MASTER_KEY_ID`、`CONFIG_SYNC_INTERVAL` | 空、`v1`、`30s` | 敏感动态配置字段的 AES-256-GCM 静态加密主密钥（32 字节 Base64/Hex）、密钥标识及无状态集群反熵周期。 |
+| `CONFIG_LOCAL_KEYS` | 默认锁定引导前缀 | 逗号分隔的 `local-keys` 模式列表（如 `storage.*,cluster.*`），命中字段禁止通过 Console API 修改（返回 `409 runtimeconfig.field_locked_local`）。 |
+| `DATABASE_NAME`、`DATABASE_URI` | 兼容单库默认 | 传统单业务 MongoDB 数据库名与连接 URI；未指定 `STORAGE_TOPOLOGY_JSON` / `CONFIG_FILE` 时自动合成为 `main_mongo` 默认文档存储槽。 |
+| `DATABASE_USERNAME`、`DATABASE_PASSWORD` | 空 | 独立业务文档库认证用户名与密码（未内嵌于 URI 时使用）。 |
 | `DATABASE_TLS_CA_BASE64`、`DATABASE_TLS_CERT_BASE64`、`DATABASE_TLS_KEY_BASE64` | 空 | 双向 TLS 的 Base64 编码 CA、客户端证书与私钥（启用时须三项同时配置）。 |
-| `DATABASE_MAX_POOL_SIZE`、`DATABASE_TIMEOUT` | `100`、`8s` | 连接池最大连接数，以及连接、选主与单次操作超时。 |
+| `DATABASE_MAX_POOL_SIZE`、`DATABASE_TIMEOUT` | `100`、`8s` | 默认文档连接池最大连接数，以及连接、选主与单次操作超时。 |
 
 ### 3. 入口准入、防刷与密码计算预算（`platform/webpolicy` · `platform/validation` · `identity/accounts`）
 
@@ -52,7 +58,7 @@
 |---|---|---|
 | `ADMISSION_DEFAULT_MODE` | `observe` | 未在单个策略 JSON 中显式指定 `mode` 时的默认准入模式（`observe` 仅观察上报 `would_*` 指标，`enforce` 触发 `429` + 真实 `Retry-After`）。 |
 | `ADMISSION_LOGIN_POLICY`、`ADMISSION_REGISTER_POLICY`、`ADMISSION_MAIL_POLICY`、`ADMISSION_SIGNING_POLICY`、`ADMISSION_CREDENTIALS_POLICY`、`ADMISSION_GUARDED_POLICY`、`ADMISSION_INTERACTION_POLICY`、`ADMISSION_LOOKUP_POLICY`、`ADMISSION_OPENAPI_POLICY` | 空（沿用默认策略） | 9 类独立准入 JSON 策略（含开放 API 个人访问令牌独立限流类 `OpenAPI`）：`{ "mode": "observe\|enforce", "ratePerSecond", "burst", "peerRatePerSecond", "peerBurst", "accountRatePerSecond", "accountBurst", "maxInFlight", "maxKeys", "idleTTL" }`。配置 `integrations/ratestore` 后自动切为跨副本分布式滑动窗口。 |
-| `SECURITY_HSTS_HEADER`、`SECURITY_FRAME_OPTIONS`、`SECURITY_REFERRER_POLICY`、`SECURITY_PERMISSIONS_POLICY` | `DENY` 等安全基线 | 全站 HTTP 安全响应头启动基线（支持在控制台通过 `site/runtimeconfig` 命名空间 `security-headers` 动态热覆盖）。 |
+| `SECURITY_HSTS_HEADER`、`SECURITY_FRAME_OPTIONS`、`SECURITY_REFERRER_POLICY`、`SECURITY_PERMISSIONS_POLICY` | `DENY` 等安全基线 | 全站 HTTP 安全响应头启动基线（支持在控制台通过 `site/runtimeconfig` 命名空间 `security.headers` 动态热覆盖）。 |
 | `ADMISSION_TRUSTED_PROXIES`、`ADMISSION_ALLOWED_ORIGINS`、`ADMISSION_ENFORCE_ORIGIN` | 空 | 可信反向代理 Socket CIDR 列表、允许的浏览器 Origin 列表，以及按类别启用强制来源检查的逗号列表（`login,register,mail,signing,credentials,guarded,interaction,lookup`）。 |
 | `ACCOUNTS_PASSWORD_MEMORY_KIB`、`ACCOUNTS_PASSWORD_TIME`、`ACCOUNTS_PASSWORD_THREADS` | `65536`、`3`、`2` | Argon2id 密码哈希内存成本（KiB）、迭代轮数与并行线程度。 |
 | `ACCOUNTS_PASSWORD_MAX_IN_FLIGHT` | 无上限 | 单实例并发 Argon2id 计算上限，防止突发登录耗尽容器内存或 CPU。 |
@@ -106,7 +112,7 @@
 | `JOBS_GENERAL_WORKER_ENABLED`、`JOBS_GENERAL_CONCURRENCY`、`JOBS_GENERAL_POLL_INTERVAL` | `true`、`4`、`2s`（`server`） | 在线服务内置轻量异步队列工作器开关、并发数与轮询间隔。 |
 | `JOBS_MEDIA_CONCURRENCY`、`JOBS_MEDIA_POLL_INTERVAL` | `2`、`2s`（`media-worker`） | 独立媒体转码工作器的并发槽位与队列轮询间隔。 |
 | `JOBS_HEAVY_ENABLED`、`JOBS_HEAVY_CONCURRENCY`、`JOBS_HEAVY_POLL_INTERVAL` | `true`、`2`、`5s`（`async-worker` / `server`） | 重型定时聚合队列（孤儿回收、榜单、热搜、邮件摘要、报表、年度报告、反刷、BI）并发槽位与轮询间隔。 |
-| **动态控制台配置面（`site/runtimeconfig`）** | MongoDB 持久 + 跨节点热生效 | 通过 `/api/v1/admin/runtime-config*` 与 `/api/v1/admin/feature-flags*` 热调优全站 25+ 业务与安全命名空间（`security-headers`、`assets.gc`、`circles`、`danmaku`、`oembed`、`library`、`relationships`、`notifications`、`feed`、`discovery`、`search`、`topics`、`studio`、`growth`、`vanity`、`playgrounds`、`moderation`、`riskcontrol`、`translation`、`operations`、`pats`、`openplatform`、`federation`、`auditquery`、`analytics`），无需重启服务。 |
+| **动态控制台配置面（`system/controlconfig` + `site/runtimeconfig`）** | 默认 SQLite WAL / 集群 PG 或独立 Mongo + 无锁热快照 | 通过 `/api/v1/admin/runtime-config*`（含 `/topology`、`/reload` 与乐观锁 `expectedVersion`）及 `/api/v1/admin/feature-flags*` 热调优全站 26+ 业务与安全命名空间（`security.headers`、`assets.gc`、`circles`、`danmaku`、`oembed`、`library`、`relationships`、`notifications`、`feed`、`discovery`、`search`、`topics`、`studio`、`growth`、`vanity`、`playgrounds`、`moderation`、`riskcontrol`、`translation`、`operations`、`pats`、`openplatform`、`federation`、`auditquery`、`analytics`），支持跨节点实时唤醒与无缺口水位追赶。 |
 | `COMPLIANCE_HASH_PEPPER` | 空（`server`） | 实名证件号加盐摘要密钥（HMAC-SHA256），未配置时仅允许非生产默认测试盐值。 |
 | `VIDEOS_VIEW_DEDUP_WINDOW` | `6h`（`server`） | `domains.videos.views` 登录与匿名视频播放量内存去重窗口（Go `time.Duration` 格式）；设 `0` 仅依赖默认有界窗口策略。 |
 | `RELATIONSHIPS_MAX_FOLLOWING` | `2000`（`server`） | 单账号最大关注数上限，保护关注动态流纯读扩散查询预算。 |

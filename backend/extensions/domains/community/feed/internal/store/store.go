@@ -10,7 +10,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feed/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -45,12 +45,12 @@ type watermarkDoc struct {
 
 // FeedStore implements api.Store over private feed-inbox and feed-watermarks collections.
 type FeedStore struct {
-	DB    dbconn.Connection
+	DB    docconn.Connection
 	Clock clock.Source
 }
 
 func (s *FeedStore) database() (*mongo.Database, error) {
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return nil, api.ErrUnavailable
 	}

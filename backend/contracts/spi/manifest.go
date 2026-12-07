@@ -12,9 +12,18 @@ func SupportedManifestFormat(format int) bool {
 	return format == Format || format == NamedFormat
 }
 
+// ConsumerScope identifies the consuming or contributing extension unit, its owning
+// manifest ID, and its domain/quadrant group for storage slot and boundary isolation.
+type ConsumerScope struct {
+	UnitID     string
+	ManifestID string
+	Group      string
+}
+
 type Manifest struct {
 	Format  int           `json:"format"`
 	ID      string        `json:"id"`
+	Group   string        `json:"group,omitempty"`
 	Version Version       `json:"version"`
 	SPI     Span          `json:"spi"`
 	Units   []Declaration `json:"units"`
@@ -48,6 +57,7 @@ type Capability struct {
 	Name    string  `json:"name"`
 	Version Version `json:"version"`
 	From    string  `json:"from,omitempty" manifestMin:"2"`
+	Scoped  bool    `json:"scoped,omitempty" manifestMin:"2"`
 }
 
 type Need struct {
@@ -76,7 +86,9 @@ type Contribution struct {
 	Method   string `json:"method,omitempty"`
 	Identity string `json:"identity,omitempty"`
 	// OwnedMethod optionally receives the submitting unit ID before the item.
+	// ScopedMethod optionally receives the submitting ConsumerScope before the item.
 	// Method remains the operation exposed to the contributor.
-	OwnedMethod string `json:"ownedMethod,omitempty"`
-	To          string `json:"to,omitempty" manifestMin:"2"`
+	OwnedMethod  string `json:"ownedMethod,omitempty"`
+	ScopedMethod string `json:"scopedMethod,omitempty" manifestMin:"2"`
+	To           string `json:"to,omitempty" manifestMin:"2"`
 }

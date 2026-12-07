@@ -3,11 +3,11 @@ package favorites
 import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/favorites/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type AssetInputs struct {
-	Database dbconn.Connection
+	Database docconn.Connection
 	Out      media.SourceSink
 }
 

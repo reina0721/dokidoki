@@ -2,7 +2,7 @@ package blocking
 
 import (
 	"errors"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"testing"
 
@@ -11,11 +11,11 @@ import (
 )
 
 type setupCapture struct {
-	setup dbconn.Preparation
+	setup docconn.Preparation
 	err   error
 }
 
-func (s *setupCapture) AddSetup(v dbconn.Preparation) error { s.setup = v; return s.err }
+func (s *setupCapture) AddSetup(v docconn.Preparation) error { s.setup = v; return s.err }
 
 func TestBlockPreparationUsesCompatibilityOrderAndReadIndexes(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 0)
@@ -27,7 +27,7 @@ func TestBlockPreparationUsesCompatibilityOrderAndReadIndexes(t *testing.T) {
 	if err != nil || len(names) != 0 {
 		t.Fatalf("registration created collections: %v, %v", names, err)
 	}
-	if err := sink.setup.Ensure(ctx, dbconn.New(func() *mongo.Database { return db })); err != nil {
+	if err := sink.setup.Ensure(ctx, docconn.New(func() *mongo.Database { return db })); err != nil {
 		t.Fatal(err)
 	}
 	indexes, err := db.Collection("blocklists").Indexes().ListSpecifications(ctx)

@@ -20,7 +20,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/analytics/internal/policy"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/analytics/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/analytics/internal/worker"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Guard = httpapi.Guard
@@ -31,7 +31,7 @@ func NewCollectors() *Collectors {
 }
 
 type SetupInputs struct {
-	Setups dbconn.Preparations
+	Setups docconn.Preparations
 }
 
 func RegisterSetup(in SetupInputs) error {
@@ -53,7 +53,7 @@ func RegisterSchema(in SchemaInputs) error {
 }
 
 type StoreInputs struct {
-	Database dbconn.Connection
+	Database docconn.Connection
 	HotCache hotcache.Factory
 	Clock    clock.Source
 }

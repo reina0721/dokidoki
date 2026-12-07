@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -41,13 +41,19 @@ func (r *RBAC) SetUserRoles(ctx context.Context, uid int64, roles []string, now 
 	if !found {
 		return api.ErrAbsent
 	}
-	err = r.Tx.Within(ctx, func(tx context.Context) error {
-		if err := lockRBACReferences(tx, dbconn.Database(r.DB).Collection(rbacRoles), "roleName", roles); err != nil {
+	// Verify referenced roles exist in rbac's own store before updating accounts' store
+	// (no cross-extension shared database transaction).
+	if len(roles) > 0 {
+		col := docconn.Database(r.DB).Collection(rbacRoles, options.Collection().SetReadPreference(readpref.Primary()))
+		count, err := col.CountDocuments(ctx, bson.M{"roleName": bson.M{"$in": roles}})
+		if err != nil {
 			return err
 		}
-		err := r.Grants.SetRoles(tx, summary.AccountID, roles, now)
-		return accountError(err)
-	})
+		if count != int64(len(roles)) {
+			return api.ErrRBACReference
+		}
+	}
+	err = accountError(r.Grants.SetRoles(ctx, summary.AccountID, roles, now))
 	if err == nil && r.Cache != nil {
 		r.Cache.InvalidateAccount(summary.AccountID)
 	}
@@ -78,7 +84,7 @@ func (r *RBAC) GetUserRoles(ctx context.Context, uid int64) (api.UserRolesRecord
 	if len(summary.Roles) == 0 {
 		return out, nil
 	}
-	col := dbconn.Database(r.DB).Collection(rbacRoles, options.Collection().SetReadPreference(readpref.Primary()))
+	col := docconn.Database(r.DB).Collection(rbacRoles, options.Collection().SetReadPreference(readpref.Primary()))
 	cur, err := col.Find(ctx, bson.M{"roleName": bson.M{"$in": summary.Roles}})
 	if err != nil {
 		return api.UserRolesRecord{}, err

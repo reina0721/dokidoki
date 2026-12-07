@@ -9,7 +9,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/translation/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -23,7 +23,7 @@ const (
 // TranslationStore implements api.Store backed by an optional L1 hotcache namespace
 // and L2 MongoDB persistence in translation-cache and translation-daily-usage.
 type TranslationStore struct {
-	DB    dbconn.Connection
+	DB    docconn.Connection
 	Clock clock.Source
 
 	l1     hotcache.Namespace
@@ -32,7 +32,7 @@ type TranslationStore struct {
 
 // New constructs a TranslationStore, opening an optional bounded L1 hotcache namespace
 // without performing I/O or spawning background goroutines.
-func New(db dbconn.Connection, cacheFactory hotcache.Factory, clk clock.Source) *TranslationStore {
+func New(db docconn.Connection, cacheFactory hotcache.Factory, clk clock.Source) *TranslationStore {
 	s := &TranslationStore{
 		DB:    db,
 		Clock: clk,
@@ -53,7 +53,7 @@ func (s *TranslationStore) database() (*mongo.Database, error) {
 	if s == nil || s.DB == nil {
 		return nil, errors.New("translation database unavailable")
 	}
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return nil, errors.New("translation database unavailable")
 	}

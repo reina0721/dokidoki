@@ -1,7 +1,13 @@
-// Package config declares the configuration facet visible during assembly.
+// Package config declares the configuration facet visible during assembly
+// and the Tier 0 local-key lock policy protecting infrastructure bindings.
 package config
 
-import "context"
+import (
+	"context"
+	"path"
+	"slices"
+	"strings"
+)
 
 type Section interface {
 	Lookup(key string) (string, bool)
@@ -35,4 +41,75 @@ func InvalidField(s Section, field string) error {
 		return scoped.InvalidField(field)
 	}
 	return &FieldError{Field: field}
+}
+
+// DefaultLocalKeyPatterns returns the infrastructure key prefixes always pinned
+// to Tier 0 local bootstrap configuration so runtime console edits cannot
+// disconnect storage pools or listeners.
+func DefaultLocalKeyPatterns() []string {
+	return []string{
+		"store.*",
+		"storage.*",
+		"config.*",
+		"cluster.*",
+		"server.listen.*",
+	}
+}
+
+// LocalKeyPolicy evaluates whether a configuration key or namespace field is
+// pinned to Tier 0 local bootstrap configuration (read-only in dynamic consoles).
+type LocalKeyPolicy struct {
+	Patterns []string
+}
+
+// NewLocalKeyPolicy merges default mandatory infrastructure locks with user-defined patterns.
+func NewLocalKeyPolicy(extra []string) LocalKeyPolicy {
+	seen := make(map[string]bool, len(extra)+5)
+	patterns := make([]string, 0, len(extra)+5)
+	for _, list := range [][]string{DefaultLocalKeyPatterns(), extra} {
+		for _, raw := range list {
+			p := strings.TrimSpace(raw)
+			if p == "" || seen[p] {
+				continue
+			}
+			seen[p] = true
+			patterns = append(patterns, p)
+		}
+	}
+	slices.Sort(patterns)
+	return LocalKeyPolicy{Patterns: patterns}
+}
+
+// IsLocked reports whether namespace or namespace.fieldKey matches any local-key lock pattern.
+func (p LocalKeyPolicy) IsLocked(namespace, fieldKey string) bool {
+	ns := strings.TrimSpace(namespace)
+	fk := strings.TrimSpace(fieldKey)
+	full := ns
+	if ns != "" && fk != "" {
+		full = ns + "." + fk
+	} else if ns == "" {
+		full = fk
+	}
+	if full == "" {
+		return false
+	}
+	for _, pattern := range p.Patterns {
+		if matchDotPattern(pattern, full) || (ns != "" && matchDotPattern(pattern, ns)) {
+			return true
+		}
+	}
+	return false
+}
+
+// matchDotPattern matches dotted configuration keys with '*' wildcards without regex overhead.
+func matchDotPattern(pattern, value string) bool {
+	if pattern == "*" || pattern == value {
+		return true
+	}
+	if prefix, ok := strings.CutSuffix(pattern, ".*"); ok {
+		return value == prefix || strings.HasPrefix(value, prefix+".")
+	}
+	// Replace dots with slashes so path.Match provides safe bounded globbing per segment.
+	matched, err := path.Match(strings.ReplaceAll(pattern, ".", "/"), strings.ReplaceAll(value, ".", "/"))
+	return err == nil && matched
 }

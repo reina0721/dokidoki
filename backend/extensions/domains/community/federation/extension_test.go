@@ -22,13 +22,13 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/federation"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/federation/internal/engine"
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/community/federation/internal/http"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.yaml.in/yaml/v3"
 )
 
-type captureSetups struct{ items []dbconn.Preparation }
+type captureSetups struct{ items []docconn.Preparation }
 
-func (c *captureSetups) AddSetup(p dbconn.Preparation) error { c.items = append(c.items, p); return nil }
+func (c *captureSetups) AddSetup(p docconn.Preparation) error { c.items = append(c.items, p); return nil }
 
 type captureSchemas struct{ items []runtimecfg.SchemaSpec }
 

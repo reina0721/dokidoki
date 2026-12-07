@@ -9,8 +9,11 @@ import (
 func (s *Store) replay(ctx context.Context, after string) (string, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	if prunable, ok := s.primary.(prunableDestination); ok {
+		prunable.pruneExpired(ctx)
+	}
 	if s.journal == nil {
-		return "", errJournal
+		return "", nil
 	}
 	batch, err := s.journal.batch(after, 32)
 	if err != nil {

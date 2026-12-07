@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -23,15 +23,15 @@ type magicLinkDoc struct {
 }
 
 type MagicLinkStore struct {
-	db dbconn.Connection
+	db docconn.Connection
 }
 
-func NewMagicLinkStore(db dbconn.Connection) *MagicLinkStore {
+func NewMagicLinkStore(db docconn.Connection) *MagicLinkStore {
 	return &MagicLinkStore{db: db}
 }
 
 func (s *MagicLinkStore) collection() *mongo.Collection {
-	return dbconn.Database(s.db).Collection("magic-login-tokens", options.Collection().SetReadPreference(readpref.Primary()))
+	return docconn.Database(s.db).Collection("magic-login-tokens", options.Collection().SetReadPreference(readpref.Primary()))
 }
 
 func (s *MagicLinkStore) InsertMagicLink(ctx context.Context, record api.MagicLinkTokenRecord) error {

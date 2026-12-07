@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
@@ -35,8 +35,8 @@ func EnsureIndex(indexes Indexes) func(context.Context, *mongo.Database) error {
 	}
 }
 
-func Preparation() dbconn.Preparation {
-	return dbconn.Preparation{ID: "relationships", Order: 120, Suborder: 0, Ensure: func(ctx context.Context, connection dbconn.Connection) error {
-		return EnsureIndex(dbconn.Adapters{})(ctx, dbconn.Database(connection))
+func Preparation() docconn.Preparation {
+	return docconn.Preparation{ID: "relationships", Order: 120, Suborder: 0, Ensure: func(ctx context.Context, connection docconn.Connection) error {
+		return EnsureIndex(docconn.Adapters{})(ctx, docconn.Database(connection))
 	}}
 }

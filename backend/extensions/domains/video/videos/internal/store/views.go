@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -12,14 +12,14 @@ import (
 )
 
 type ViewFlusher struct {
-	DB dbconn.Connection
+	DB docconn.Connection
 }
 
 func (f ViewFlusher) FlushDeltas(ctx context.Context, deltas map[string]int64) error {
 	if len(deltas) == 0 {
 		return nil
 	}
-	db := dbconn.Database(f.DB)
+	db := docconn.Database(f.DB)
 	if db == nil {
 		return errors.New("videos database unavailable")
 	}

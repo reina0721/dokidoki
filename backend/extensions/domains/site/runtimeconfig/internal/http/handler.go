@@ -1,9 +1,10 @@
-// Package httpapi implements the HTTP transport handlers for domains.runtimeconfig.
+// Package httpapi implements the pure Console HTTP management facade for domains.runtimeconfig.
 package httpapi
 
 import (
 	"errors"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -14,10 +15,9 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
+	storageport "github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/site/runtimeconfig/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/runtimeconfig/internal/locales"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/site/runtimeconfig/internal/schemas"
 )
 
 const (
@@ -30,6 +30,12 @@ const (
 	maxNoteRunes    = 300
 	maxDescRunes    = 500
 	maxVariantRunes = 64
+	redactedMask    = "********"
+)
+
+var (
+	namespaceRe = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){0,3}$`)
+	flagKeyRe   = regexp.MustCompile(`^[a-z][a-z0-9_.-]{1,63}$`)
 )
 
 // Guard structurally matches sessionguard.decisions@1.
@@ -40,8 +46,8 @@ type Guard interface {
 
 // Handlers binds all HTTP routes owned by domains.runtimeconfig.
 type Handlers struct {
-	Store     api.Store
-	Schemas   *schemas.Schemas
+	Admin     runtimecfg.AdminStore
+	Topology  storageport.Router
 	Guard     Guard
 	Responder transport.Responder
 	Audit     audit.Recorder
@@ -72,13 +78,19 @@ type namespaceRevisionDTO struct {
 }
 
 type putNamespaceRequest struct {
-	Values     map[string]any `json:"values"`
-	ChangeNote string         `json:"changeNote"`
+	ExpectedVersion *int64         `json:"expectedVersion,omitempty"`
+	Values          map[string]any `json:"values"`
+	ChangeNote      string         `json:"changeNote"`
 }
 
 type rollbackNamespaceRequest struct {
 	TargetVersion int64  `json:"targetVersion"`
 	ChangeNote    string `json:"changeNote"`
+}
+
+type topologyResponseDTO struct {
+	Topology *storageport.TopologyView `json:"topology,omitempty"`
+	Cluster  runtimecfg.ClusterStatus  `json:"cluster"`
 }
 
 type createFlagRequest struct {
@@ -131,7 +143,7 @@ type evaluateFlagsPayload struct {
 	Flags map[string]runtimecfg.FlagResult `json:"flags"`
 }
 
-// Register contributes all 11 runtimeconfig and feature-flag HTTP routes.
+// Register contributes all 13 Console runtime-config and feature-flag HTTP routes.
 func (h Handlers) Register(routes transport.Routes) error {
 	defs := []transport.Route{
 		{
@@ -142,6 +154,24 @@ func (h Handlers) Register(routes transport.Routes) error {
 			OperationName:  "GET /api/v1/admin/runtime-config/schemas",
 			Permission:     PermConfigRead,
 			Handle:         h.Guard.RequirePermission(PermConfigRead, h.listSchemas),
+		},
+		{
+			ID:             "GET /api/v1/admin/runtime-config/topology",
+			Method:         http.MethodGet,
+			Path:           "/api/v1/admin/runtime-config/topology",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "GET /api/v1/admin/runtime-config/topology",
+			Permission:     PermConfigRead,
+			Handle:         h.Guard.RequirePermission(PermConfigRead, h.getTopology),
+		},
+		{
+			ID:             "POST /api/v1/admin/runtime-config/reload",
+			Method:         http.MethodPost,
+			Path:           "/api/v1/admin/runtime-config/reload",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "POST /api/v1/admin/runtime-config/reload",
+			Permission:     PermConfigWrite,
+			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.reloadCluster),
 		},
 		{
 			ID:             "GET /api/v1/admin/runtime-config/{namespace}",
@@ -257,31 +287,71 @@ func (h Handlers) admit(w http.ResponseWriter, r *http.Request, class admission.
 
 func (h Handlers) listSchemas(w http.ResponseWriter, r *http.Request, _ access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
-	schemas := h.Schemas.Snapshot()
+	list := h.Admin.ListSchemas()
 	transport.ReportResult(r.Context(), transport.Succeeded)
-	h.Responder.OK(w, r, schemas)
+	h.Responder.OK(w, r, list)
+}
+
+func (h Handlers) getTopology(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	resp := topologyResponseDTO{
+		Cluster: h.Admin.ClusterStatus(),
+	}
+	if h.Topology != nil {
+		view := h.Topology.RedactedView()
+		resp.Topology = &view
+	}
+	transport.ReportResult(r.Context(), transport.Succeeded)
+	h.Responder.OK(w, r, resp)
+}
+
+func (h Handlers) reloadCluster(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	release, ok := h.admit(w, r, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	if !ok {
+		return
+	}
+	defer release()
+
+	status, err := h.Admin.Reload(r.Context())
+	ev := audit.Event{
+		Action:  audit.Define("runtimeconfig.cluster.reload"),
+		Actor:   audit.UUID(p.AccountID),
+		Object:  audit.Ref("runtimeconfig_cluster", status.StoreID),
+		Outcome: audit.Succeeded,
+	}
+	if err != nil {
+		ev.Outcome = audit.WriteFailure(err)
+		_ = audit.Emit(r.Context(), h.Audit, ev)
+		transport.ReportResult(r.Context(), transport.Failure(err))
+		h.writeErr(w, r, http.StatusServiceUnavailable, "runtimeconfig.service_unavailable", nil)
+		return
+	}
+	_ = audit.Emit(r.Context(), h.Audit, ev)
+	transport.ReportResult(r.Context(), transport.Succeeded)
+	h.Responder.OK(w, r, status)
 }
 
 func (h Handlers) getNamespace(w http.ResponseWriter, r *http.Request, _ access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
 	ns := strings.TrimSpace(r.PathValue("namespace"))
-	if !schemas.ValidNamespace(ns) {
+	if !namespaceRe.MatchString(ns) {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "runtimeconfig.invalid_namespace", nil)
 		return
 	}
-	spec, ok := h.Schemas.Lookup(ns)
+	spec, ok := h.Admin.LookupSchema(ns)
 	if !ok {
 		h.writeErr(w, r, http.StatusNotFound, "runtimeconfig.namespace_not_found", nil)
 		return
 	}
-	rec, found, err := h.Store.GetNamespace(r.Context(), ns)
+	rec, found, err := h.Admin.GetNamespace(r.Context(), ns)
 	if err != nil {
 		transport.ReportResult(r.Context(), transport.Failure(err))
 		h.writeErr(w, r, http.StatusServiceUnavailable, "runtimeconfig.service_unavailable", nil)
 		return
 	}
-	defaults := schemas.DefaultValues(spec)
-	effective := api.CloneValues(defaults)
+	defaults := defaultValues(spec)
+	effective := runtimecfg.CloneValues(defaults)
 	if found {
 		for k, v := range rec.Values {
 			effective[k] = v
@@ -290,8 +360,8 @@ func (h Handlers) getNamespace(w http.ResponseWriter, r *http.Request, _ access.
 	view := namespaceViewDTO{
 		Namespace:  ns,
 		Version:    rec.Version,
-		Values:     schemas.RedactSensitive(spec, effective),
-		Defaults:   schemas.RedactSensitive(spec, defaults),
+		Values:     redactSensitive(spec, effective),
+		Defaults:   redactSensitive(spec, defaults),
 		Schema:     spec,
 		UpdatedBy:  rec.UpdatedBy,
 		ChangeNote: rec.ChangeNote,
@@ -312,11 +382,11 @@ func (h Handlers) putNamespace(w http.ResponseWriter, r *http.Request, p access.
 	defer release()
 
 	ns := strings.TrimSpace(r.PathValue("namespace"))
-	if !schemas.ValidNamespace(ns) {
+	if !namespaceRe.MatchString(ns) {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "runtimeconfig.invalid_namespace", nil)
 		return
 	}
-	spec, foundSpec := h.Schemas.Lookup(ns)
+	spec, foundSpec := h.Admin.LookupSchema(ns)
 	if !foundSpec {
 		h.writeErr(w, r, http.StatusNotFound, "runtimeconfig.namespace_not_found", nil)
 		return
@@ -335,22 +405,11 @@ func (h Handlers) putNamespace(w http.ResponseWriter, r *http.Request, p access.
 		return
 	}
 
-	var existing map[string]any
-	if cur, hasCur, err := h.Store.GetNamespace(r.Context(), ns); err == nil && hasCur {
-		existing = cur.Values
-	} else if err != nil {
-		transport.ReportResult(r.Context(), transport.Failure(err))
-		h.writeErr(w, r, http.StatusServiceUnavailable, "runtimeconfig.service_unavailable", nil)
-		return
-	}
-
-	normalized, issues := schemas.ValidateValues(spec, body.Values, existing)
-	if len(issues) > 0 {
-		h.writeErr(w, r, http.StatusUnprocessableEntity, "runtimeconfig.invalid_values", nil, toFieldErrors(issues)...)
-		return
-	}
-
-	saved, err := h.Store.PutNamespace(r.Context(), ns, normalized, p.AccountID, body.ChangeNote)
+	saved, err := h.Admin.PutNamespace(r.Context(), ns, body.Values, runtimecfg.PutNamespaceOptions{
+		ExpectedVersion: body.ExpectedVersion,
+		ActorAccountID:  p.AccountID,
+		ChangeNote:      body.ChangeNote,
+	})
 	ev := audit.Event{
 		Action:  audit.Define("runtimeconfig.namespace.update"),
 		Actor:   audit.UUID(p.AccountID),
@@ -358,18 +417,36 @@ func (h Handlers) putNamespace(w http.ResponseWriter, r *http.Request, p access.
 		Outcome: audit.Succeeded,
 	}
 	if err != nil {
-		ev.Outcome = audit.WriteFailure(err)
-		// Audit emission is non-fatal when reporting persistence failures.
-		_ = audit.Emit(r.Context(), h.Audit, ev)
-		transport.ReportResult(r.Context(), transport.Failure(err))
-		h.writeErr(w, r, http.StatusServiceUnavailable, "runtimeconfig.service_unavailable", nil)
+		var valErr *runtimecfg.ValidationError
+		switch {
+		case errors.As(err, &valErr):
+			ev.Outcome = audit.Denied
+			_ = audit.Emit(r.Context(), h.Audit, ev)
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "runtimeconfig.invalid_values", nil, toFieldErrors(valErr.Issues)...)
+		case errors.Is(err, runtimecfg.ErrFieldLockedLocal):
+			ev.Outcome = audit.Denied
+			_ = audit.Emit(r.Context(), h.Audit, ev)
+			h.writeErr(w, r, http.StatusConflict, "runtimeconfig.field_locked_local", nil)
+		case errors.Is(err, runtimecfg.ErrVersionConflict):
+			ev.Outcome = audit.Denied
+			_ = audit.Emit(r.Context(), h.Audit, ev)
+			h.writeErr(w, r, http.StatusConflict, "runtimeconfig.version_conflict", nil)
+		case errors.Is(err, runtimecfg.ErrNotFound):
+			ev.Outcome = audit.Denied
+			_ = audit.Emit(r.Context(), h.Audit, ev)
+			h.writeErr(w, r, http.StatusNotFound, "runtimeconfig.namespace_not_found", nil)
+		default:
+			ev.Outcome = audit.WriteFailure(err)
+			_ = audit.Emit(r.Context(), h.Audit, ev)
+			transport.ReportResult(r.Context(), transport.Failure(err))
+			h.writeErr(w, r, http.StatusServiceUnavailable, "runtimeconfig.service_unavailable", nil)
+		}
 		return
 	}
-	// Audit emission is non-fatal after the namespace revision commit succeeds.
 	_ = audit.Emit(r.Context(), h.Audit, ev)
 
-	defaults := schemas.DefaultValues(spec)
-	effective := api.CloneValues(defaults)
+	defaults := defaultValues(spec)
+	effective := runtimecfg.CloneValues(defaults)
 	for k, v := range saved.Values {
 		effective[k] = v
 	}
@@ -377,8 +454,8 @@ func (h Handlers) putNamespace(w http.ResponseWriter, r *http.Request, p access.
 	h.Responder.OK(w, r, namespaceViewDTO{
 		Namespace:  ns,
 		Version:    saved.Version,
-		Values:     schemas.RedactSensitive(spec, effective),
-		Defaults:   schemas.RedactSensitive(spec, defaults),
+		Values:     redactSensitive(spec, effective),
+		Defaults:   redactSensitive(spec, defaults),
 		Schema:     spec,
 		UpdatedBy:  saved.UpdatedBy,
 		ChangeNote: saved.ChangeNote,
@@ -389,11 +466,11 @@ func (h Handlers) putNamespace(w http.ResponseWriter, r *http.Request, p access.
 func (h Handlers) listRevisions(w http.ResponseWriter, r *http.Request, _ access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
 	ns := strings.TrimSpace(r.PathValue("namespace"))
-	if !schemas.ValidNamespace(ns) {
+	if !namespaceRe.MatchString(ns) {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "runtimeconfig.invalid_namespace", nil)
 		return
 	}
-	spec, foundSpec := h.Schemas.Lookup(ns)
+	spec, foundSpec := h.Admin.LookupSchema(ns)
 	if !foundSpec {
 		h.writeErr(w, r, http.StatusNotFound, "runtimeconfig.namespace_not_found", nil)
 		return
@@ -403,7 +480,7 @@ func (h Handlers) listRevisions(w http.ResponseWriter, r *http.Request, _ access
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "runtimeconfig.invalid_pagination", nil, errs...)
 		return
 	}
-	rows, total, err := h.Store.ListNamespaceRevisions(r.Context(), ns, pg.Page, pg.PageSize)
+	rows, total, err := h.Admin.ListNamespaceRevisions(r.Context(), ns, pg.Page, pg.PageSize)
 	if err != nil {
 		transport.ReportResult(r.Context(), transport.Failure(err))
 		h.writeErr(w, r, http.StatusServiceUnavailable, "runtimeconfig.service_unavailable", nil)
@@ -414,7 +491,7 @@ func (h Handlers) listRevisions(w http.ResponseWriter, r *http.Request, _ access
 		items = append(items, namespaceRevisionDTO{
 			Namespace:      rev.Namespace,
 			Version:        rev.Version,
-			Values:         schemas.RedactSensitive(spec, rev.Values),
+			Values:         redactSensitive(spec, rev.Values),
 			ActorAccountID: rev.ActorAccountID,
 			ChangeNote:     rev.ChangeNote,
 			Action:         rev.Action,
@@ -442,11 +519,11 @@ func (h Handlers) rollbackNamespace(w http.ResponseWriter, r *http.Request, p ac
 	defer release()
 
 	ns := strings.TrimSpace(r.PathValue("namespace"))
-	if !schemas.ValidNamespace(ns) {
+	if !namespaceRe.MatchString(ns) {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "runtimeconfig.invalid_namespace", nil)
 		return
 	}
-	spec, foundSpec := h.Schemas.Lookup(ns)
+	spec, foundSpec := h.Admin.LookupSchema(ns)
 	if !foundSpec {
 		h.writeErr(w, r, http.StatusNotFound, "runtimeconfig.namespace_not_found", nil)
 		return
@@ -464,7 +541,7 @@ func (h Handlers) rollbackNamespace(w http.ResponseWriter, r *http.Request, p ac
 		})
 		return
 	}
-	saved, err := h.Store.RollbackNamespace(r.Context(), ns, body.TargetVersion, p.AccountID, body.ChangeNote)
+	saved, err := h.Admin.RollbackNamespace(r.Context(), ns, body.TargetVersion, p.AccountID, body.ChangeNote)
 	ev := audit.Event{
 		Action:  audit.Define("runtimeconfig.namespace.rollback"),
 		Actor:   audit.UUID(p.AccountID),
@@ -473,10 +550,9 @@ func (h Handlers) rollbackNamespace(w http.ResponseWriter, r *http.Request, p ac
 	}
 	switch {
 	case err == nil:
-		// Audit emission is non-fatal after the namespace rollback commit succeeds.
 		_ = audit.Emit(r.Context(), h.Audit, ev)
-		defaults := schemas.DefaultValues(spec)
-		effective := api.CloneValues(defaults)
+		defaults := defaultValues(spec)
+		effective := runtimecfg.CloneValues(defaults)
 		for k, v := range saved.Values {
 			effective[k] = v
 		}
@@ -484,21 +560,19 @@ func (h Handlers) rollbackNamespace(w http.ResponseWriter, r *http.Request, p ac
 		h.Responder.OK(w, r, namespaceViewDTO{
 			Namespace:  ns,
 			Version:    saved.Version,
-			Values:     schemas.RedactSensitive(spec, effective),
-			Defaults:   schemas.RedactSensitive(spec, defaults),
+			Values:     redactSensitive(spec, effective),
+			Defaults:   redactSensitive(spec, defaults),
 			Schema:     spec,
 			UpdatedBy:  saved.UpdatedBy,
 			ChangeNote: saved.ChangeNote,
 			UpdatedAt:  time.UnixMilli(saved.UpdatedAtMilli).UTC().Format(time.RFC3339),
 		})
-	case errors.Is(err, api.ErrRevisionNotFound):
+	case errors.Is(err, runtimecfg.ErrRevisionNotFound):
 		ev.Outcome = audit.Denied
-		// Audit emission is non-fatal for rejected rollback targets.
 		_ = audit.Emit(r.Context(), h.Audit, ev)
 		h.writeErr(w, r, http.StatusNotFound, "runtimeconfig.revision_not_found", nil)
 	default:
 		ev.Outcome = audit.WriteFailure(err)
-		// Audit emission is non-fatal when reporting rollback persistence failures.
 		_ = audit.Emit(r.Context(), h.Audit, ev)
 		transport.ReportResult(r.Context(), transport.Failure(err))
 		h.writeErr(w, r, http.StatusServiceUnavailable, "runtimeconfig.service_unavailable", nil)
@@ -512,7 +586,7 @@ func (h Handlers) listFlags(w http.ResponseWriter, r *http.Request, _ access.Pri
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "runtimeconfig.invalid_pagination", nil, errs...)
 		return
 	}
-	rows, total, err := h.Store.ListFlags(r.Context(), pg.Page, pg.PageSize)
+	rows, total, err := h.Admin.ListFlags(r.Context(), pg.Page, pg.PageSize)
 	if err != nil {
 		transport.ReportResult(r.Context(), transport.Failure(err))
 		h.writeErr(w, r, http.StatusServiceUnavailable, "runtimeconfig.service_unavailable", nil)
@@ -551,7 +625,7 @@ func (h Handlers) createFlag(w http.ResponseWriter, r *http.Request, p access.Pr
 		return
 	}
 
-	flag, err := h.Store.CreateFlag(r.Context(), api.CreateFlagInput{
+	flag, err := h.Admin.CreateFlag(r.Context(), runtimecfg.CreateFlagInput{
 		Key:            key,
 		Description:    body.Description,
 		Enabled:        body.Enabled,
@@ -572,23 +646,19 @@ func (h Handlers) createFlag(w http.ResponseWriter, r *http.Request, p access.Pr
 	}
 	switch {
 	case err == nil:
-		// Audit emission is non-fatal after the feature flag creation commits.
 		_ = audit.Emit(r.Context(), h.Audit, ev)
 		transport.ReportResult(r.Context(), transport.Succeeded)
 		h.Responder.Created(w, r, projectFlag(flag))
-	case errors.Is(err, api.ErrAlreadyExists):
+	case errors.Is(err, runtimecfg.ErrAlreadyExists):
 		ev.Outcome = audit.Denied
-		// Audit emission is non-fatal for duplicate flag rejections.
 		_ = audit.Emit(r.Context(), h.Audit, ev)
 		h.writeErr(w, r, http.StatusConflict, "runtimeconfig.flag_already_exists", nil)
-	case errors.Is(err, api.ErrInvalidInput):
+	case errors.Is(err, runtimecfg.ErrInvalidInput):
 		ev.Outcome = audit.Denied
-		// Audit emission is non-fatal for invalid flag rejections.
 		_ = audit.Emit(r.Context(), h.Audit, ev)
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "runtimeconfig.invalid_flag", nil)
 	default:
 		ev.Outcome = audit.WriteFailure(err)
-		// Audit emission is non-fatal on flag storage failures.
 		_ = audit.Emit(r.Context(), h.Audit, ev)
 		transport.ReportResult(r.Context(), transport.Failure(err))
 		h.writeErr(w, r, http.StatusServiceUnavailable, "runtimeconfig.service_unavailable", nil)
@@ -604,7 +674,7 @@ func (h Handlers) patchFlag(w http.ResponseWriter, r *http.Request, p access.Pri
 	defer release()
 
 	key := strings.TrimSpace(r.PathValue("key"))
-	if !schemas.ValidFlagKey(key) {
+	if !flagKeyRe.MatchString(key) {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "runtimeconfig.invalid_flag", nil)
 		return
 	}
@@ -640,7 +710,7 @@ func (h Handlers) patchFlag(w http.ResponseWriter, r *http.Request, p access.Pri
 		return
 	}
 
-	updated, err := h.Store.UpdateFlag(r.Context(), key, api.PatchFlagInput{
+	updated, err := h.Admin.UpdateFlag(r.Context(), key, runtimecfg.PatchFlagInput{
 		Description:    body.Description,
 		Enabled:        body.Enabled,
 		KillSwitch:     body.KillSwitch,
@@ -660,23 +730,19 @@ func (h Handlers) patchFlag(w http.ResponseWriter, r *http.Request, p access.Pri
 	}
 	switch {
 	case err == nil:
-		// Audit emission is non-fatal after the feature flag update commits.
 		_ = audit.Emit(r.Context(), h.Audit, ev)
 		transport.ReportResult(r.Context(), transport.Succeeded)
 		h.Responder.OK(w, r, projectFlag(updated))
-	case errors.Is(err, api.ErrNotFound):
+	case errors.Is(err, runtimecfg.ErrNotFound):
 		ev.Outcome = audit.Denied
-		// Audit emission is non-fatal for missing flag updates.
 		_ = audit.Emit(r.Context(), h.Audit, ev)
 		h.writeErr(w, r, http.StatusNotFound, "runtimeconfig.flag_not_found", nil)
-	case errors.Is(err, api.ErrInvalidInput):
+	case errors.Is(err, runtimecfg.ErrInvalidInput):
 		ev.Outcome = audit.Denied
-		// Audit emission is non-fatal for invalid flag updates.
 		_ = audit.Emit(r.Context(), h.Audit, ev)
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "runtimeconfig.invalid_flag", nil)
 	default:
 		ev.Outcome = audit.WriteFailure(err)
-		// Audit emission is non-fatal on flag storage failures.
 		_ = audit.Emit(r.Context(), h.Audit, ev)
 		transport.ReportResult(r.Context(), transport.Failure(err))
 		h.writeErr(w, r, http.StatusServiceUnavailable, "runtimeconfig.service_unavailable", nil)
@@ -692,11 +758,11 @@ func (h Handlers) deleteFlag(w http.ResponseWriter, r *http.Request, p access.Pr
 	defer release()
 
 	key := strings.TrimSpace(r.PathValue("key"))
-	if !schemas.ValidFlagKey(key) {
+	if !flagKeyRe.MatchString(key) {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "runtimeconfig.invalid_flag", nil)
 		return
 	}
-	err := h.Store.DeleteFlag(r.Context(), key, p.AccountID, "")
+	err := h.Admin.DeleteFlag(r.Context(), key, p.AccountID, "")
 	ev := audit.Event{
 		Action:  audit.Define("runtimeconfig.flag.delete"),
 		Actor:   audit.UUID(p.AccountID),
@@ -705,18 +771,15 @@ func (h Handlers) deleteFlag(w http.ResponseWriter, r *http.Request, p access.Pr
 	}
 	switch {
 	case err == nil:
-		// Audit emission is non-fatal after the feature flag deletion commits.
 		_ = audit.Emit(r.Context(), h.Audit, ev)
 		transport.ReportResult(r.Context(), transport.Succeeded)
 		h.Responder.NoContent(w, r)
-	case errors.Is(err, api.ErrNotFound):
+	case errors.Is(err, runtimecfg.ErrNotFound):
 		ev.Outcome = audit.Denied
-		// Audit emission is non-fatal for missing flag deletions.
 		_ = audit.Emit(r.Context(), h.Audit, ev)
 		h.writeErr(w, r, http.StatusNotFound, "runtimeconfig.flag_not_found", nil)
 	default:
 		ev.Outcome = audit.WriteFailure(err)
-		// Audit emission is non-fatal on flag deletion storage failures.
 		_ = audit.Emit(r.Context(), h.Audit, ev)
 		transport.ReportResult(r.Context(), transport.Failure(err))
 		h.writeErr(w, r, http.StatusServiceUnavailable, "runtimeconfig.service_unavailable", nil)
@@ -732,7 +795,7 @@ func (h Handlers) setKillSwitch(w http.ResponseWriter, r *http.Request, p access
 	defer release()
 
 	key := strings.TrimSpace(r.PathValue("key"))
-	if !schemas.ValidFlagKey(key) {
+	if !flagKeyRe.MatchString(key) {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "runtimeconfig.invalid_flag", nil)
 		return
 	}
@@ -740,7 +803,7 @@ func (h Handlers) setKillSwitch(w http.ResponseWriter, r *http.Request, p access
 	if !h.Responder.Decode(w, r, &body) {
 		return
 	}
-	updated, err := h.Store.SetKillSwitch(r.Context(), key, body.Active, p.AccountID, body.Reason)
+	updated, err := h.Admin.SetKillSwitch(r.Context(), key, body.Active, p.AccountID, body.Reason)
 	ev := audit.Event{
 		Action:  audit.Define("runtimeconfig.flag.kill_switch"),
 		Actor:   audit.UUID(p.AccountID),
@@ -749,18 +812,15 @@ func (h Handlers) setKillSwitch(w http.ResponseWriter, r *http.Request, p access
 	}
 	switch {
 	case err == nil:
-		// Audit emission is non-fatal after the kill-switch toggle commits.
 		_ = audit.Emit(r.Context(), h.Audit, ev)
 		transport.ReportResult(r.Context(), transport.Succeeded)
 		h.Responder.OK(w, r, projectFlag(updated))
-	case errors.Is(err, api.ErrNotFound):
+	case errors.Is(err, runtimecfg.ErrNotFound):
 		ev.Outcome = audit.Denied
-		// Audit emission is non-fatal for missing flag kill-switch attempts.
 		_ = audit.Emit(r.Context(), h.Audit, ev)
 		h.writeErr(w, r, http.StatusNotFound, "runtimeconfig.flag_not_found", nil)
 	default:
 		ev.Outcome = audit.WriteFailure(err)
-		// Audit emission is non-fatal on kill-switch storage failures.
 		_ = audit.Emit(r.Context(), h.Audit, ev)
 		transport.ReportResult(r.Context(), transport.Failure(err))
 		h.writeErr(w, r, http.StatusServiceUnavailable, "runtimeconfig.service_unavailable", nil)
@@ -797,7 +857,7 @@ func (h Handlers) evaluateFlags(w http.ResponseWriter, r *http.Request, principa
 
 	results := make(map[string]runtimecfg.FlagResult, len(keys))
 	for _, key := range keys {
-		res, err := h.Store.Evaluate(r.Context(), key, flagSubj)
+		res, err := h.Admin.Evaluate(r.Context(), key, flagSubj)
 		if err != nil {
 			transport.ReportResult(r.Context(), transport.Failure(err))
 			h.writeErr(w, r, http.StatusServiceUnavailable, "runtimeconfig.service_unavailable", nil)
@@ -807,6 +867,32 @@ func (h Handlers) evaluateFlags(w http.ResponseWriter, r *http.Request, principa
 	}
 	transport.ReportResult(r.Context(), transport.Succeeded)
 	h.Responder.OK(w, r, evaluateFlagsPayload{Flags: results})
+}
+
+func defaultValues(spec runtimecfg.SchemaSpec) map[string]any {
+	out := make(map[string]any, len(spec.Fields))
+	for _, f := range spec.Fields {
+		out[f.Key] = f.Default
+	}
+	return out
+}
+
+func redactSensitive(spec runtimecfg.SchemaSpec, values map[string]any) map[string]any {
+	out := runtimecfg.CloneValues(values)
+	for _, f := range spec.Fields {
+		if !f.Sensitive {
+			continue
+		}
+		v, ok := out[f.Key]
+		if !ok || v == nil {
+			continue
+		}
+		if s, isStr := v.(string); isStr && s == "" {
+			continue
+		}
+		out[f.Key] = redactedMask
+	}
+	return out
 }
 
 func parseKeyList(raw string) []string {
@@ -827,7 +913,7 @@ func parseKeyList(raw string) []string {
 
 func validateFlagFields(key string, rollout int, desc, variant string) []transport.FieldError {
 	var errs []transport.FieldError
-	if !schemas.ValidFlagKey(key) {
+	if !flagKeyRe.MatchString(key) {
 		errs = append(errs, transport.FieldError{
 			Field:   "key",
 			Code:    "validation.invalid_format",
@@ -861,7 +947,7 @@ func validateFlagFields(key string, rollout int, desc, variant string) []transpo
 	return errs
 }
 
-func toFieldErrors(issues []schemas.ValidationIssue) []transport.FieldError {
+func toFieldErrors(issues []runtimecfg.ValidationIssue) []transport.FieldError {
 	out := make([]transport.FieldError, 0, len(issues))
 	for _, issue := range issues {
 		out = append(out, transport.FieldError{
@@ -874,7 +960,7 @@ func toFieldErrors(issues []schemas.ValidationIssue) []transport.FieldError {
 	return out
 }
 
-func projectFlag(f api.FeatureFlag) flagDTO {
+func projectFlag(f runtimecfg.FeatureFlag) flagDTO {
 	return flagDTO{
 		Key:            f.Key,
 		Description:    f.Description,

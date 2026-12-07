@@ -7,7 +7,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/store/indexrepair"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type RepairSettings = indexrepair.Settings
@@ -48,7 +48,7 @@ func LoadIndexIntents(ctx context.Context, section config.Section) (RepairSettin
 
 type IndexIntentsInputs struct {
 	Settings   RepairSettings
-	Connection dbconn.Connection
+	Connection docconn.Connection
 }
 
 type RepairOutputs struct {

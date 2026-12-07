@@ -12,7 +12,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type caller struct{ name string }
@@ -119,7 +119,7 @@ func (s *schemaSink) AddSchema(spec runtimecfg.SchemaSpec) error {
 	return nil
 }
 
-type dummyConn struct{ dbconn.Connection }
+type dummyConn struct{ docconn.Connection }
 
 func TestRegisterOrphanGCContributesHandlerScheduleAndSchema(t *testing.T) {
 	hs := &handlerSink{}

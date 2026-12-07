@@ -112,7 +112,7 @@ func ScanSurface(backendRoot string) (SurfaceLock, error) {
 						})
 					}
 					openAPISeen[leafRel] = true
-				case "database.setup":
+				case "docstore.setup", "sqlstore.setup":
 					ids := slices.Clone(c.IDs)
 					slices.Sort(ids)
 					lock.DBSetups = append(lock.DBSetups, SetupSurface{

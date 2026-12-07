@@ -15,7 +15,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/circles/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/circles/internal/config"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -30,7 +30,7 @@ type AssetReferences interface {
 
 // CircleStore implements api.Store over the ten MongoDB collections owned by domains.circles.
 type CircleStore struct {
-	DB         dbconn.Connection
+	DB         docconn.Connection
 	Tx         transaction.Transactor
 	Clock      clock.Source
 	Random     io.Reader
@@ -41,7 +41,7 @@ func (s *CircleStore) database() (*mongo.Database, error) {
 	if s == nil || s.DB == nil {
 		return nil, errors.New("circles database unavailable")
 	}
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return nil, errors.New("circles database unavailable")
 	}

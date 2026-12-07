@@ -7,7 +7,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -42,7 +42,7 @@ type BlockRelations interface {
 }
 
 type FeedGroups struct {
-	Database   dbconn.Connection
+	Database   docconn.Connection
 	Tx         transaction.Transactor
 	Accounts   AccountDirectory
 	References AssetReferences
@@ -86,7 +86,7 @@ func toAPIGroup(d groupDoc) api.Group {
 }
 
 func (g *FeedGroups) collection() (*mongo.Collection, error) {
-	db := dbconn.Database(g.Database)
+	db := docconn.Database(g.Database)
 	if db == nil {
 		return nil, errors.New("feedgroups database unavailable")
 	}
@@ -94,7 +94,7 @@ func (g *FeedGroups) collection() (*mongo.Collection, error) {
 }
 
 func (g *FeedGroups) readCollection() (*mongo.Collection, error) {
-	db := dbconn.Database(g.Database)
+	db := docconn.Database(g.Database)
 	if db == nil {
 		return nil, errors.New("feedgroups database unavailable")
 	}

@@ -13,7 +13,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/search/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/search/internal/hotboard"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/search/internal/textnorm"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -27,7 +27,7 @@ const (
 
 // SearchStore implements api.Store over the five private MongoDB collections owned by domains.search.
 type SearchStore struct {
-	DB     dbconn.Connection
+	DB     docconn.Connection
 	Tx     transaction.Transactor
 	Clock  clock.Source
 	Random io.Reader
@@ -37,7 +37,7 @@ func (s *SearchStore) database() (*mongo.Database, error) {
 	if s == nil || s.DB == nil {
 		return nil, api.ErrUnavailable
 	}
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return nil, api.ErrUnavailable
 	}

@@ -25,7 +25,7 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 		t.Fatalf("resolved %d units, want %d from profile.json", len(g.Units), len(wantSelected))
 	}
 	run := "system.maintenance.run"
-	if g.Providers[run]["maintenance.repair-runner@1"] != "system.database.repair-runner" || g.Providers["system.database.repair-runner"]["transaction.within@1"] != "system.database.pool" {
+	if g.Providers[run]["maintenance.repair-runner@1"] != "system.docstore.repair-runner" || g.Providers["system.docstore.repair-runner"]["docstore.transactions@1"] != "system.docstore.pool" {
 		t.Fatal("maintenance command did not select its own pool")
 	}
 	bySlot := map[string][]string{}
@@ -39,7 +39,7 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 		}
 		for _, entry := range u.Contributes {
 			switch entry.Slot {
-			case "maintenance.inspect", "maintenance.repair", "maintenance.retention", "assets.uses":
+			case "maintenance.inspect", "maintenance.repair", "maintenance.retention", "assets.uses", "storage.probes":
 				bySlot[entry.Slot] = append(bySlot[entry.Slot], entry.IDs...)
 			default:
 				t.Fatal("unexpected side effect contribution", entry.Slot)
@@ -65,7 +65,11 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 	}
 	full := serverfull.Catalog().Profile
 	for _, id := range c.Profile.Selected {
-		if id != "system.config.source" && id != "system.database.pool" && slices.Contains(full.Selected, id) {
+		if id != "system.config.source" &&
+			id != "system.storage.router" &&
+			id != "system.storage.readiness" &&
+			id != "system.docstore.pool" &&
+			slices.Contains(full.Selected, id) {
 			t.Fatal("public server acquired offline maintenance", id)
 		}
 	}

@@ -7,7 +7,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/vanity/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/vanity/internal/jumppolicy"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -17,7 +17,7 @@ import (
 // PolicyService owns the acyclic domains.vanity.allocator-policy runtime state.
 // It depends solely on database.connection (and optional clock) and performs zero I/O at bind time.
 type PolicyService struct {
-	db          dbconn.Connection
+	db          docconn.Connection
 	clock       clock.Source
 	uidEngine   *jumppolicy.Engine
 	videoEngine *jumppolicy.Engine
@@ -28,7 +28,7 @@ type PolicyService struct {
 }
 
 // NewPolicyService constructs a zero-I/O PolicyService with empty default snapshots.
-func NewPolicyService(db dbconn.Connection, clk clock.Source) *PolicyService {
+func NewPolicyService(db docconn.Connection, clk clock.Source) *PolicyService {
 	return &PolicyService{
 		db:          db,
 		clock:       clk,
@@ -62,7 +62,7 @@ func (p *PolicyService) Reload(ctx context.Context) error {
 	if p == nil || p.db == nil {
 		return nil
 	}
-	db := dbconn.Database(p.db)
+	db := docconn.Database(p.db)
 	if db == nil {
 		return nil
 	}
@@ -99,8 +99,8 @@ func (p *PolicyService) UpdateRules(ctx context.Context, kind string, rules []ap
 	}
 
 	var vaultNums []int64
-	if p.db != nil && dbconn.Database(p.db) != nil {
-		uidVault, vidVault, err := loadVaultNumbers(ctx, dbconn.Database(p.db))
+	if p.db != nil && docconn.Database(p.db) != nil {
+		uidVault, vidVault, err := loadVaultNumbers(ctx, docconn.Database(p.db))
 		if err != nil {
 			return err
 		}

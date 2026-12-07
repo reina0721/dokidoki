@@ -30,7 +30,10 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 		"transport.http.routes@1":         "system.http.accept",
 		"transport.http.layers@1":         "system.http.accept",
 		"transport.http.probes@1":         "domains.probes.http",
-		"database.setup@1":                "system.database.pool",
+		"docstore.setup@1":                "system.docstore.pool",
+		"sqlstore.setup@1":                "system.sqlstore.pool",
+		"storage.probes@1":                "system.storage.readiness",
+		"runtimecfg.schemas@1":            "system.controlconfig.store",
 		"expression.resources@1":          "platform.expression.renderer",
 		"sessionguard.session-resolver@1": "platform.sessionguard",
 		"sessionguard.permission-check@1": "platform.sessionguard",
@@ -43,18 +46,24 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 	// Enforce open-ended architectural wiring invariants across all selected units
 	// rather than locking a closed-world list of domain unit IDs.
 	singletonProviders := map[string]string{
-		"database.connection@1":    "system.database.pool",
-		"transaction.within@1":     "system.database.pool",
-		"storage.write-readiness@1": "system.database.readiness",
-		"telemetry.logger@1":       "system.telemetry.logger",
-		"telemetry.observe@1":      "system.observability.runtime",
-		"telemetry.metrics@1":      "system.observability.runtime",
-		"dependency.gates@1":       "system.dependency.channels",
-		"audit.sink@1":             "system.auditstore.sink",
-		"audit.recorder@1":         "platform.audit.recorder",
-		"admission.policy@1":       "platform.webpolicy.admission",
-		"webpolicy.responder@1":    "platform.webpolicy.json",
-		"expression.renderer@1":    "platform.expression.renderer",
+		"storage.topology@1":        "system.storage.router",
+		"storage.write-readiness@1": "system.storage.readiness",
+		"docstore.connection@1":     "system.docstore.pool",
+		"docstore.transactions@1":   "system.docstore.pool",
+		"sqlstore.connection@1":     "system.sqlstore.pool",
+		"sqlstore.transactions@1":   "system.sqlstore.pool",
+		"runtimecfg.reader@1":       "system.controlconfig.store",
+		"runtimecfg.flags@1":        "system.controlconfig.store",
+		"runtimecfg.admin@1":        "system.controlconfig.store",
+		"telemetry.logger@1":        "system.telemetry.logger",
+		"telemetry.observe@1":       "system.observability.runtime",
+		"telemetry.metrics@1":       "system.observability.runtime",
+		"dependency.gates@1":        "system.dependency.channels",
+		"audit.sink@1":              "system.auditstore.sink",
+		"audit.recorder@1":          "platform.audit.recorder",
+		"admission.policy@1":        "platform.webpolicy.admission",
+		"webpolicy.responder@1":     "platform.webpolicy.json",
+		"expression.renderer@1":     "platform.expression.renderer",
 	}
 	for consumer, deps := range graph.Providers {
 		for capability, provider := range deps {
@@ -64,9 +73,16 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 		}
 	}
 	// Every selected external integration must route outbound calls through dependency gates.
+	// Pure in-process adapter units (such as integrations.pubsub.controlconfig-wakeup) must
+	// delegate through a sibling integration unit that itself binds dependency.gates@1.
 	for id, u := range graph.Units {
 		if strings.HasPrefix(id, "integrations.") {
-			if got := graph.Providers[id]["dependency.gates@1"]; got != "system.dependency.channels" {
+			if id == "integrations.pubsub.controlconfig-wakeup" {
+				broker := graph.Providers[id]["realtime.broker@1"]
+				if broker == "" || graph.Providers[broker]["dependency.gates@1"] != "system.dependency.channels" {
+					t.Errorf("adapter %s must delegate through a dependency-gated broker, got %q", id, broker)
+				}
+			} else if got := graph.Providers[id]["dependency.gates@1"]; got != "system.dependency.channels" {
 				t.Errorf("integration %s must bind dependency.gates@1 to system.dependency.channels, got %q", id, got)
 			}
 		}
@@ -143,7 +159,7 @@ func TestFullReadinessRequiresItsWriterBeforeConfiguration(t *testing.T) {
 		t.Fatalf("full readiness missing writer probe contributor: %v", contributors)
 	}
 	c.Profile.Selected = slices.DeleteFunc(slices.Clone(c.Profile.Selected), func(id string) bool {
-		return id == "system.database.readiness"
+		return id == "system.storage.readiness"
 	})
 	plan, err := assemble.Build(t.Context(), c, func(context.Context, []string) (map[string]string, error) {
 		t.Fatal("missing writer reached configuration")

@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -18,13 +18,13 @@ const (
 )
 
 // Preparation declares MongoDB collections and indexes exclusively owned by domains.translation.
-func Preparation() dbconn.Preparation {
-	return dbconn.Preparation{
+func Preparation() docconn.Preparation {
+	return docconn.Preparation{
 		ID:       "translation",
 		Order:    62,
 		Suborder: 1,
-		Ensure: func(ctx context.Context, connection dbconn.Connection) error {
-			db := dbconn.Database(connection)
+		Ensure: func(ctx context.Context, connection docconn.Connection) error {
+			db := docconn.Database(connection)
 			if db == nil {
 				return errors.New("translation database unavailable")
 			}

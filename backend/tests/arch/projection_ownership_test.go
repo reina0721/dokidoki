@@ -25,7 +25,7 @@ func projectionRegister(m spi.Manifest) string {
 	}
 	register := ""
 	for _, u := range m.Units {
-		if len(u.Requires) != 1 || u.Requires[0].Name != "database.connection" || u.Requires[0].Optional ||
+		if len(u.Requires) != 1 || u.Requires[0].Name != "docstore.connection" || u.Requires[0].Optional ||
 			len(u.Provides) != 1 || u.Provides[0].From == "" || len(u.Contributes)+len(u.Accepts)+len(u.Config)+len(u.After)+len(u.AfterIfSelected) != 0 ||
 			u.UnitSink != "" || u.Settings != "" || u.Load != "" || u.LoadMode != "" || u.ConfigSource != "" {
 			continue

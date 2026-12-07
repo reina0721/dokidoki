@@ -11,7 +11,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/studio/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
@@ -25,7 +25,7 @@ const (
 
 // StudioStore implements api.Store and api.CreatorFilter over the 16 private studio collections.
 type StudioStore struct {
-	DB                dbconn.Connection
+	DB                docconn.Connection
 	Tx                transaction.Transactor
 	Clock             clock.Source
 	Random            io.Reader
@@ -50,7 +50,7 @@ func (s *StudioStore) InitCache(factory hotcache.Factory) error {
 }
 
 func (s *StudioStore) database() (*mongo.Database, error) {
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return nil, api.ErrStorageUnavailable
 	}

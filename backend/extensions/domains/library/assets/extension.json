@@ -13,7 +13,7 @@
       "register": "RegisterSetups",
       "contributes": [
         {
-          "slot": "database.setup",
+          "slot": "docstore.setup",
           "major": 1,
           "ids": [
             "assets"
@@ -37,7 +37,7 @@
       ],
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Connection"
         }
@@ -49,7 +49,7 @@
       "requires": [
         {
           "to": "db",
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0"
         }
       ],
@@ -114,7 +114,7 @@
       "requires": [
         {
           "to": "in.Pool",
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0"
         }
       ],
@@ -270,7 +270,7 @@
       "register": "BindMultipart",
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Database"
         },
@@ -314,7 +314,7 @@
       "register": "RegisterImageWorker",
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Database"
         },
@@ -352,7 +352,7 @@
       "register": "RegisterOrphanGC",
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Database"
         },

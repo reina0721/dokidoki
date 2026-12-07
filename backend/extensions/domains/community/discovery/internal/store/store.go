@@ -14,7 +14,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/discovery/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/discovery/internal/config"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/discovery/internal/ranking"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -23,7 +23,7 @@ import (
 // DiscoveryStore implements api.Store, api.Partitions, and api.Catalog over the
 // nine MongoDB collections exclusively owned by domains.discovery.
 type DiscoveryStore struct {
-	DB     dbconn.Connection
+	DB     docconn.Connection
 	Tx     transaction.Transactor
 	Clock  clock.Source
 	Random io.Reader
@@ -33,7 +33,7 @@ func (s *DiscoveryStore) database() (*mongo.Database, error) {
 	if s == nil || s.DB == nil {
 		return nil, errors.New("discovery database unavailable")
 	}
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return nil, errors.New("discovery database unavailable")
 	}

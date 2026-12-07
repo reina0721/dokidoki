@@ -3,13 +3,13 @@ package store
 import (
 	"context"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
-func Preparation() dbconn.Preparation {
-	return dbconn.Preparation{ID: "history", Order: 80, Suborder: 0, Ensure: func(ctx context.Context, connection dbconn.Connection) error {
-		db := dbconn.Database(connection)
-		indexes := dbconn.Adapters{}
+func Preparation() docconn.Preparation {
+	return docconn.Preparation{ID: "history", Order: 80, Suborder: 0, Ensure: func(ctx context.Context, connection docconn.Connection) error {
+		db := docconn.Database(connection)
+		indexes := docconn.Adapters{}
 		return EnsureLookup(indexes)(ctx, db)
 	}}
 }

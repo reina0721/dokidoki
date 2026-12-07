@@ -17,5 +17,6 @@ func Read(ctx context.Context) (map[string]string, error) {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, errors.New("unable to read .env")
 	}
-	return merge(file, os.Environ(), runtime.GOOS == "windows"), nil
+	merged := merge(file, os.Environ(), runtime.GOOS == "windows")
+	return applyBootstrapFile(merged)
 }

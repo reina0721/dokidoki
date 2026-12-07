@@ -8,14 +8,14 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
-type Source = dbconn.Connection
+type Source = docconn.Connection
 
 type AccountSummary = struct {
 	AccountID string
@@ -244,15 +244,15 @@ type settingsDoc struct {
 }
 
 func (p *Profiles) infos() *mongo.Collection {
-	return dbconn.Database(p.Database).Collection("user-infos", options.Collection().SetReadPreference(readpref.Primary()))
+	return docconn.Database(p.Database).Collection("user-infos", options.Collection().SetReadPreference(readpref.Primary()))
 }
 
 func (p *Profiles) settingsCol() *mongo.Collection {
-	return dbconn.Database(p.Database).Collection("user-settings", options.Collection().SetReadPreference(readpref.Primary()))
+	return docconn.Database(p.Database).Collection("user-settings", options.Collection().SetReadPreference(readpref.Primary()))
 }
 
 func (p *Profiles) visitorsCol() *mongo.Collection {
-	return dbconn.Database(p.Database).Collection("space-visitors", options.Collection().SetReadPreference(readpref.Primary()))
+	return docconn.Database(p.Database).Collection("space-visitors", options.Collection().SetReadPreference(readpref.Primary()))
 }
 
 func toAPIExternalLink(d externalLinkDoc) api.ExternalLink {

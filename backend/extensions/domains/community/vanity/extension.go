@@ -25,7 +25,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/vanity/internal/contributions"
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/community/vanity/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/vanity/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Guard = httpapi.Guard
@@ -34,7 +34,7 @@ type VanityUIDSwapper = httpapi.VanityUIDSwapper
 type ProfileCards = httpapi.ProfileCards
 
 type SetupInputs struct {
-	Setups dbconn.Preparations
+	Setups docconn.Preparations
 }
 
 func RegisterSetup(in SetupInputs) error {
@@ -51,7 +51,7 @@ func RegisterSchema(in SchemaInputs) error {
 
 // AllocatorPolicyInputs defines the minimal acyclic dependencies for domains.vanity.allocator-policy.
 type AllocatorPolicyInputs struct {
-	Database dbconn.Connection
+	Database docconn.Connection
 	Clock    clock.Source
 	Units    spi.UnitSink
 }
@@ -76,7 +76,7 @@ func BindAllocatorPolicy(in AllocatorPolicyInputs) (out AllocatorPolicyOutputs, 
 }
 
 type StoreInputs struct {
-	Database     dbconn.Connection
+	Database     docconn.Connection
 	Transactions transaction.Transactor
 	Clock        clock.Source
 	Random       io.Reader

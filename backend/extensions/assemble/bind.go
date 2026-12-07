@@ -18,6 +18,7 @@ type Scope struct{ state *bindingState }
 type bindingState struct {
 	mu        sync.Mutex
 	owner     string
+	scope     spi.ConsumerScope
 	closed    bool
 	failure   error
 	unit      *host.Unit
@@ -86,6 +87,16 @@ func Provide[T any](s *Scope, name string, major uint16, value T) error {
 	})
 }
 
+// ConsumerScope returns the registering unit's owner manifest, group, and unit ID.
+func (s *Scope) ConsumerScope() spi.ConsumerScope {
+	var out spi.ConsumerScope
+	_ = s.with(func(b *bindingState) error {
+		out = b.scope
+		return nil
+	})
+	return out
+}
+
 func Require[T any](s *Scope, name string, major uint16) (value T, err error) {
 	err = s.with(func(b *bindingState) error {
 		provider := b.providers[key(name, major)]
@@ -97,6 +108,30 @@ func Require[T any](s *Scope, name string, major uint16) (value T, err error) {
 		return readErr
 	})
 	return
+}
+
+// RequireScoped resolves a consumer-scoped capability provider factory and invokes
+// it with the registering consumer's spi.ConsumerScope.
+func RequireScoped[T any](s *Scope, name string, major uint16) (value T, err error) {
+	var factory func(spi.ConsumerScope) (T, error)
+	var scope spi.ConsumerScope
+	err = s.with(func(b *bindingState) error {
+		provider := b.providers[key(name, major)]
+		if provider == "" {
+			return fmt.Errorf("no selected binding for %s", key(name, major))
+		}
+		scope = b.scope
+		var readErr error
+		factory, readErr = bind.Require(b.reader, bind.NewKey[func(spi.ConsumerScope) (T, error)](physical(provider, name), major))
+		return readErr
+	})
+	if err != nil {
+		return value, err
+	}
+	if factory == nil {
+		return value, fmt.Errorf("scoped provider for %s returned nil factory", key(name, major))
+	}
+	return factory(scope)
 }
 
 func Optional[T any](s *Scope, name string, major uint16) (value T, present bool, err error) {

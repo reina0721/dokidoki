@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // ExportAccountBookmarks serializes one account's private bookmarks and notes for dataexport.sources@1.
-func ExportAccountBookmarks(ctx context.Context, conn dbconn.Connection, accountID string) ([]byte, error) {
+func ExportAccountBookmarks(ctx context.Context, conn docconn.Connection, accountID string) ([]byte, error) {
 	db, err := database(conn)
 	if err != nil {
 		return nil, err
@@ -81,7 +81,7 @@ func ExportAccountBookmarks(ctx context.Context, conn dbconn.Connection, account
 }
 
 // CleanupAccountBookmarks removes all private bookmarks owned by accountID upon account anonymization (accounts.cleanup@1).
-func CleanupAccountBookmarks(ctx context.Context, conn dbconn.Connection, accountID string) error {
+func CleanupAccountBookmarks(ctx context.Context, conn docconn.Connection, accountID string) error {
 	db, err := database(conn)
 	if err != nil {
 		return err

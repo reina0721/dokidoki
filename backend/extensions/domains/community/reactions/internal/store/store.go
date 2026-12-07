@@ -13,7 +13,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/reactions/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
@@ -136,7 +136,7 @@ type Dependencies struct {
 
 // ReactionStore implements api.Store backed by MongoDB collections owned by domains.reactions.
 type ReactionStore struct {
-	DB           dbconn.Connection
+	DB           docconn.Connection
 	Tx           transaction.Transactor
 	Videos       VideoResolver
 	Works        WorkLookup
@@ -151,7 +151,7 @@ type ReactionStore struct {
 }
 
 // New constructs a ReactionStore and initializes its optional bounded summary cache namespace.
-func New(conn dbconn.Connection, tx transaction.Transactor, deps Dependencies) (*ReactionStore, error) {
+func New(conn docconn.Connection, tx transaction.Transactor, deps Dependencies) (*ReactionStore, error) {
 	var ns hotcache.Namespace
 	if deps.HotCache != nil {
 		var err error
@@ -248,7 +248,7 @@ type resolvedTarget struct {
 }
 
 func (s *ReactionStore) database() (*mongo.Database, error) {
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return nil, errors.New("reactions database unavailable")
 	}

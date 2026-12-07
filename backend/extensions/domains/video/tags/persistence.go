@@ -10,7 +10,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type SearchSettings = store.Settings
@@ -31,7 +31,7 @@ func LoadSearch(ctx context.Context, section config.Section) (SearchSettings, er
 }
 
 type StoreInputs struct {
-	Connection   dbconn.Connection
+	Connection   docconn.Connection
 	Transactions transaction.Transactor
 	Observer     telemetry.Observer
 	Clock        clock.Source

@@ -14,7 +14,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/richparse"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/targets"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -174,11 +174,11 @@ func setupStoreDB(t *testing.T) (context.Context, *mongo.Database, mongoadapters
 	}); err != nil {
 		t.Fatalf("seed legacy index: %v", err)
 	}
-	if err := EnsureCommentIndexes(dbconn.Adapters{})(ctx, db); err != nil {
+	if err := EnsureCommentIndexes(docconn.Adapters{})(ctx, db); err != nil {
 		t.Fatalf("EnsureCommentIndexes: %v", err)
 	}
 	// Running EnsureCommentIndexes a second time must be fully idempotent.
-	if err := EnsureCommentIndexes(dbconn.Adapters{})(ctx, db); err != nil {
+	if err := EnsureCommentIndexes(docconn.Adapters{})(ctx, db); err != nil {
 		t.Fatalf("EnsureCommentIndexes idempotent retry: %v", err)
 	}
 	return ctx, db, mongoadapters.ForDatabase(db)

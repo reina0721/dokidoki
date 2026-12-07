@@ -10,7 +10,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/decorations/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
@@ -112,7 +112,7 @@ func (t mongoTransactor) Within(ctx context.Context, fn func(context.Context) er
 
 func TestDecorationsStoreBackpackEquipExpiryStickersAndRevoke(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
-	conn := dbconn.New(func() *mongo.Database { return db })
+	conn := docconn.New(func() *mongo.Database { return db })
 	if err := Preparation().Ensure(ctx, conn); err != nil {
 		t.Fatalf("prepare decorations indexes: %v", err)
 	}

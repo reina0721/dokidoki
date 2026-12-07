@@ -11,7 +11,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/identifier"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -48,7 +48,7 @@ type document struct {
 	MemorialCommentPolicy   string   `bson:"memorialCommentPolicy,omitempty" json:"-"`
 }
 
-type Database = dbconn.Connection
+type Database = docconn.Connection
 
 type Store struct {
 	db           Database
@@ -91,7 +91,7 @@ func (s *Store) nowMillis() int64 {
 }
 
 func (s *Store) accounts() *mongo.Collection {
-	return dbconn.Database(s.db).Collection("user-auths", options.Collection().SetReadPreference(readpref.Primary()))
+	return docconn.Database(s.db).Collection("user-auths", options.Collection().SetReadPreference(readpref.Primary()))
 }
 
 func (s *Store) EmailExists(ctx context.Context, email string) (bool, error) {
@@ -133,7 +133,7 @@ func (s *Store) NextUID(ctx context.Context) (int64, error) {
 	var next struct {
 		UID int64 `bson:"sequenceValue"`
 	}
-	seqColl := dbconn.Database(s.db).Collection("sequence-values")
+	seqColl := docconn.Database(s.db).Collection("sequence-values")
 	opts := options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)
 	err := seqColl.FindOneAndUpdate(ctx,
 		bson.M{"_id": "user"}, bson.M{"$inc": bson.M{"sequenceValue": 1}}, opts).Decode(&next)
@@ -174,4 +174,20 @@ func (s *Store) InsertAccount(ctx context.Context, a api.Credentials) error {
 	}
 	_, err := s.accounts().InsertOne(ctx, document(a))
 	return err
+}
+
+// RollbackRegistration removes a newly created account and its initial sessions
+// when a downstream step of the cross-domain registration saga fails.
+func (s *Store) RollbackRegistration(ctx context.Context, accountID string) error {
+	if accountID == "" {
+		return nil
+	}
+	opCtx := docconn.Independent(context.WithoutCancel(ctx))
+	_, sErr := s.sessions().DeleteMany(opCtx, bson.M{"accountId": accountID})
+	_, aErr := s.accounts().DeleteOne(opCtx, bson.M{"UUID": accountID})
+	s.invalidateAccountSessions(opCtx, accountID)
+	if aErr != nil {
+		return aErr
+	}
+	return sErr
 }

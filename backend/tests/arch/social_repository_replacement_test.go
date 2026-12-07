@@ -15,9 +15,9 @@ func TestSocialRepositoriesAfterNativeRemoval(t *testing.T) {
 	f := platformCheckout(t, "six-social-repositories")
 	const profile = "socialreplacement"
 	owners := []string{"video/comments", "video/danmaku", "video/votes", "video/tags", "library/favorites", "community/feedgroups"}
-	paths := []string{"./extensions/domains/video/comments", "./extensions/domains/video/danmaku", "./extensions/domains/video/votes", "./extensions/domains/video/tags", "./extensions/domains/library/favorites", "./extensions/domains/community/feedgroups", "./extensions/system/database"}
+	paths := []string{"./extensions/domains/video/comments", "./extensions/domains/video/danmaku", "./extensions/domains/video/votes", "./extensions/domains/video/tags", "./extensions/domains/library/favorites", "./extensions/domains/community/feedgroups", "./extensions/system/docstore"}
 	native := string(f.command("default native closure", "go", append([]string{"list", "-mod=readonly", "-deps"}, paths...), 0))
-	forbidden := []string{"go.mongodb.org/mongo-driver/", product + "/extensions/system/database"}
+	forbidden := []string{"go.mongodb.org/mongo-driver/", product + "/extensions/system/docstore"}
 	for _, owner := range owners {
 		dir := "extensions/domains/" + owner + "/internal/store"
 		forbidden = append(forbidden, product+"/"+dir)
@@ -45,7 +45,7 @@ func TestSocialRepositoriesAfterNativeRemoval(t *testing.T) {
 			f.remove("extensions/domains/" + owner.path + "/" + file)
 		}
 	}
-	f.remove("extensions/system/database")
+	f.remove("extensions/system/docstore")
 	if err := testcheckout.Copy(f.dir, filepath.Join(f.root, "tests/arch/testdata/social-repositories")); err != nil {
 		t.Fatal(err)
 	}

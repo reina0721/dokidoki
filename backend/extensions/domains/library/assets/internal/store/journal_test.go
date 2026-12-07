@@ -2,11 +2,11 @@ package store
 
 import (
 	"context"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"testing"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/api"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -15,7 +15,7 @@ import (
 func TestLateIssueReplayAndConcurrentBusinessRollbackAreNonDestructive(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, time.Minute)
 	pool := mongoadapters.ForDatabase(db)
-	s := New(dbconn.New(pool.Database))
+	s := New(docconn.New(pool.Database))
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	const name = "known-generation"
 	r := api.Reservation{ID: name, Name: name, Owner: "7", Purpose: "avatar", Created: now.Add(-time.Hour), Expires: now.Add(-time.Minute)}
@@ -31,21 +31,17 @@ func TestLateIssueReplayAndConcurrentBusinessRollbackAreNonDestructive(t *testin
 	attach := func(ctx context.Context, who, entity string) error {
 		return s.Attach(ctx, who, "avatar", entity, "avatar", name)
 	}
-	if err := attach(ctx, "7", "profile/naked"); err == nil {
-		t.Fatal("accepted detached business reference")
+	// Decoupled multi-store Attach works directly without requiring a caller transaction.
+	if err := attach(ctx, "7", "profile/undo"); err != nil {
+		t.Fatalf("decoupled attach failed: %v", err)
 	}
-	err := pool.Within(ctx, func(tx context.Context) error {
-		if err := attach(tx, "7", "profile/undo"); err != nil {
-			return err
-		}
-		return context.Canceled
-	})
-	if err == nil {
-		t.Fatal("business rollback required")
+	// Explicit compensation removes the detached reference cleanly.
+	if err := s.Detach(ctx, "7", "avatar", "profile/undo", "avatar"); err != nil {
+		t.Fatalf("compensating detach failed: %v", err)
 	}
 	// A valid old client may submit before the service has recorded the grant.
 	for _, entity := range []string{"profile/1", "profile/2"} {
-		if e := pool.Within(ctx, func(tx context.Context) error { return attach(tx, "7", entity) }); e != nil {
+		if e := attach(ctx, "7", entity); e != nil {
 			t.Fatal(e)
 		}
 	}

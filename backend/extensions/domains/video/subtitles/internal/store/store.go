@@ -6,7 +6,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/subtitles/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -20,12 +20,12 @@ type AssetReferences interface {
 }
 
 type Store struct {
-	conn       dbconn.Connection
+	conn       docconn.Connection
 	tx         transaction.Transactor
 	references AssetReferences
 }
 
-func New(conn dbconn.Connection, tx transaction.Transactor, refs AssetReferences) *Store {
+func New(conn docconn.Connection, tx transaction.Transactor, refs AssetReferences) *Store {
 	return &Store{conn: conn, tx: tx, references: refs}
 }
 
@@ -33,7 +33,7 @@ func (s *Store) db() (*mongo.Database, error) {
 	if s == nil || s.conn == nil {
 		return nil, api.ErrStoreUnavailable
 	}
-	db := dbconn.Database(s.conn)
+	db := docconn.Database(s.conn)
 	if db == nil {
 		return nil, api.ErrStoreUnavailable
 	}

@@ -6,13 +6,13 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Issuer interface {
 	LockIssuer(context.Context, int64, string) (string, int64, func() error, error)
 }
-type Connection = dbconn.Connection
+type Connection = docconn.Connection
 type RepositoryInputs struct {
 	Database     Connection
 	Transactions transaction.Transactor

@@ -13,7 +13,7 @@
       "register": "RegisterSetup",
       "contributes": [
         {
-          "slot": "database.setup",
+          "slot": "docstore.setup",
           "major": 1,
           "ids": [
             "circles"
@@ -27,12 +27,12 @@
       "register": "BindStore",
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Database"
         },
         {
-          "name": "transaction.within",
+          "name": "docstore.transactions",
           "range": "1.0",
           "to": "in.Transactions"
         },
@@ -320,7 +320,7 @@
       "register": "RegisterAssets",
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Database"
         }

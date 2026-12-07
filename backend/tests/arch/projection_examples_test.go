@@ -13,7 +13,7 @@ import (
 )
 
 func TestIndependentProjectionDeclaration(t *testing.T) {
-	unit := spi.Declaration{ID: "catalog.cards", Register: "Build", Provides: []spi.Capability{{Name: "cards.page", From: "page"}}, Requires: []spi.Need{{Name: "database.connection", To: "settings.Store"}}}
+	unit := spi.Declaration{ID: "catalog.cards", Register: "Build", Provides: []spi.Capability{{Name: "cards.page", From: "page"}}, Requires: []spi.Need{{Name: "docstore.connection", To: "settings.Store"}}}
 	cases := []struct {
 		name string
 		edit func(*spi.Manifest)
@@ -147,8 +147,8 @@ func TestJoinedProjectionUsesItsBoundConnection(t *testing.T) {
 		t.Fatal("domains.feed.http missing")
 	} else {
 		for _, need := range httpUnit.Requires {
-			if need.Name == "database.connection" {
-				t.Fatal("domains.feed.http must not require database.connection")
+			if need.Name == "docstore.connection" || need.Name == "database.connection" {
+				t.Fatal("domains.feed.http must not require docstore.connection")
 			}
 		}
 	}

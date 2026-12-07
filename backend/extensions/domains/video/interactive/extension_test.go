@@ -3,12 +3,12 @@ package interactive
 import (
 	"testing"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
-type captureSetup struct{ items []dbconn.Preparation }
+type captureSetup struct{ items []docconn.Preparation }
 
-func (c *captureSetup) AddSetup(p dbconn.Preparation) error { c.items = append(c.items, p); return nil }
+func (c *captureSetup) AddSetup(p docconn.Preparation) error { c.items = append(c.items, p); return nil }
 
 func TestInteractiveExtensionBindings(t *testing.T) {
 	setup := &captureSetup{}

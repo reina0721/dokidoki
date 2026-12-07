@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
@@ -15,11 +15,11 @@ const maxExportRecords = 10000
 
 // ExportAccountData serializes the user's authored comments and comment votes
 // for the dataexport.sources@1 contribution slot (comments-export.json).
-func ExportAccountData(ctx context.Context, conn dbconn.Connection, accountID string) ([]byte, error) {
+func ExportAccountData(ctx context.Context, conn docconn.Connection, accountID string) ([]byte, error) {
 	if accountID == "" {
 		return []byte(`{"comments":[],"votes":[]}`), nil
 	}
-	db := dbconn.Database(conn)
+	db := docconn.Database(conn)
 	if db == nil {
 		return nil, errors.New("comments database unavailable")
 	}

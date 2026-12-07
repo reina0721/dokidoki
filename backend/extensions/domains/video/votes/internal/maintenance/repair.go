@@ -9,7 +9,7 @@ import (
 
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -17,7 +17,7 @@ import (
 
 const repairDefinition = "votes.counters.v1:reconcile-video-votes-into-video-vote-counters"
 
-func Repair(conn dbconn.Connection) (port.Repair, error) {
+func Repair(conn docconn.Connection) (port.Repair, error) {
 	sum := sha256.Sum256([]byte(repairDefinition))
 	def := hex.EncodeToString(sum[:])
 	return port.NewRepair(
@@ -26,7 +26,7 @@ func Repair(conn dbconn.Connection) (port.Repair, error) {
 		def,
 		func(cp port.Checkpoint) bool { return cp.Phase == 0 || cp.Phase == 1 },
 		func(ctx context.Context, cp port.Checkpoint, batch port.Batch) (port.Checkpoint, bool, error) {
-			db := dbconn.Database(conn)
+			db := docconn.Database(conn)
 			if db == nil {
 				return cp, false, errors.New("votes database unavailable")
 			}

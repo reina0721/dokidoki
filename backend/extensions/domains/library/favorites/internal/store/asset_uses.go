@@ -5,20 +5,20 @@ import (
 	"strconv"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // AssetReader scans favorite folder cover keys for the multi-provider assets.uses@1 slot.
 type AssetReader struct {
-	Database dbconn.Connection
+	Database docconn.Connection
 }
 
 // AssetUses streams bounded pages of favorite cover fingerprints to protect them from orphan GC.
 func (r AssetReader) AssetUses(ctx context.Context, limit int, visit media.Visit) error {
 	return media.ReadPages(ctx, limit, visit, func(emit func(media.Use) error) error {
-		db := dbconn.Database(r.Database)
+		db := docconn.Database(r.Database)
 		if db == nil {
 			return nil
 		}

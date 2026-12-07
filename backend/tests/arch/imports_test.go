@@ -95,7 +95,7 @@ func importViolation(file, dep string, standard map[string]bool) string {
 	if under(file, "extensions/domains") && domainHandRolledWheel(dep) {
 		return "reuse bounded TTL/coalescing capabilities from contracts/infra/hotcache instead of hand-rolling eviction lists or singleflight in domain leaves"
 	}
-	if pkg := path.Dir(file); !strings.HasSuffix(file, "_test.go") && (leaf(pkg) != "" || under(pkg, "contracts") || under(pkg, "kernel") || under(pkg, "extensions/internal/dbconn")) && vendorSDK(dep) && !ownsSDK(pkg, dep) {
+	if pkg := path.Dir(file); !strings.HasSuffix(file, "_test.go") && (leaf(pkg) != "" || under(pkg, "contracts") || under(pkg, "kernel") || under(pkg, "extensions/internal/docconn") || under(pkg, "extensions/internal/sqlconn")) && vendorSDK(dep) && !ownsSDK(pkg, dep) {
 		return "keep " + dep + " in its private storage or provider implementation and inject a narrow operation"
 	}
 	switch {
@@ -214,7 +214,7 @@ func auditSource(file string, data []byte, standard map[string]bool) ([]string, 
 			}
 		}
 	}
-	if under(file, "extensions/system/legacy") || under(file, "extensions") && !under(file, "extensions/assemble") && !under(file, "extensions/catalog") && !under(file, "extensions/internal/dbconn") && leaf(path.Dir(file)) == "" {
+	if under(file, "extensions/system/legacy") || under(file, "extensions") && !under(file, "extensions/assemble") && !under(file, "extensions/catalog") && !under(file, "extensions/internal/docconn") && !under(file, "extensions/internal/sqlconn") && leaf(path.Dir(file)) == "" {
 		note(syntax.Package, path.Dir(file), "keep each product source in the owning extension, beside its extension.json")
 	}
 	var firstAPI string

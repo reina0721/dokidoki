@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -14,7 +14,7 @@ import (
 
 func (s *Store) Invitation(ctx context.Context, code string) (api.Invitation, error) {
 	var invitation Invitation
-	err := dbconn.Database(s.Database).Collection(invitations, options.Collection().SetReadPreference(readpref.Primary())).FindOne(ctx, bson.M{"invitationCode": code}).Decode(&invitation)
+	err := docconn.Database(s.Database).Collection(invitations, options.Collection().SetReadPreference(readpref.Primary())).FindOne(ctx, bson.M{"invitationCode": code}).Decode(&invitation)
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return api.Invitation{}, api.ErrNotFound
 	}
@@ -22,7 +22,7 @@ func (s *Store) Invitation(ctx context.Context, code string) (api.Invitation, er
 }
 
 func (s *Store) MyInvitations(ctx context.Context, uid int64, page, pageSize int) (api.InvitationPage, error) {
-	col := dbconn.Database(s.Database).Collection(invitations)
+	col := docconn.Database(s.Database).Collection(invitations)
 	filter := bson.M{"creatorUid": uid}
 	total, err := col.CountDocuments(ctx, filter)
 	if err != nil {
@@ -65,7 +65,7 @@ func (s *Store) MyInvitations(ctx context.Context, uid int64, page, pageSize int
 }
 
 func (s *Store) DisableInvitation(ctx context.Context, code string, now int64) error {
-	res, err := dbconn.Database(s.Database).Collection(invitations, options.Collection().SetReadPreference(readpref.Primary())).UpdateOne(
+	res, err := docconn.Database(s.Database).Collection(invitations, options.Collection().SetReadPreference(readpref.Primary())).UpdateOne(
 		ctx,
 		bson.M{"invitationCode": code},
 		bson.M{"$set": bson.M{"disabled": true, "editDateTime": now}},

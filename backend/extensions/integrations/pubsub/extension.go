@@ -53,3 +53,27 @@ func Bind(in Inputs) (broker realtime.Broker, err error) {
 	}
 	return b, nil
 }
+
+type WakeupBrokerEntry = struct {
+	ID     string
+	Broker realtime.Broker
+}
+
+type WakeupBrokerSink interface {
+	AddWakeupBroker(WakeupBrokerEntry) error
+}
+
+type ControlConfigWakeupInputs struct {
+	Broker realtime.Broker
+	Sink   WakeupBrokerSink
+}
+
+func RegisterControlConfigWakeup(in ControlConfigWakeupInputs) error {
+	if in.Sink == nil || in.Broker == nil {
+		return errors.New("integrations.pubsub.controlconfig-wakeup requires broker and wakeup sink")
+	}
+	return in.Sink.AddWakeupBroker(WakeupBrokerEntry{
+		ID:     "pubsub",
+		Broker: in.Broker,
+	})
+}

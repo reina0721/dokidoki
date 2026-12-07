@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -23,7 +23,7 @@ type aliasDoc struct {
 }
 
 func (s *Store) aliasesWrite() (*mongo.Collection, error) {
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return nil, errors.New("relationships database unavailable")
 	}
@@ -31,7 +31,7 @@ func (s *Store) aliasesWrite() (*mongo.Collection, error) {
 }
 
 func (s *Store) aliasesRead() (*mongo.Collection, error) {
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return nil, errors.New("relationships database unavailable")
 	}

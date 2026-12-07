@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -45,15 +45,15 @@ type quizPassDoc struct {
 }
 
 func (s *Store) registrationPolicies() *mongo.Collection {
-	return dbconn.Database(s.db).Collection("registration-policies", options.Collection().SetReadPreference(readpref.Primary()))
+	return docconn.Database(s.db).Collection("registration-policies", options.Collection().SetReadPreference(readpref.Primary()))
 }
 
 func (s *Store) entranceQuizBank() *mongo.Collection {
-	return dbconn.Database(s.db).Collection("entrance-quiz-bank", options.Collection().SetReadPreference(readpref.Primary()))
+	return docconn.Database(s.db).Collection("entrance-quiz-bank", options.Collection().SetReadPreference(readpref.Primary()))
 }
 
 func (s *Store) entranceQuizPasses() *mongo.Collection {
-	return dbconn.Database(s.db).Collection("entrance-quiz-passes", options.Collection().SetReadPreference(readpref.Primary()))
+	return docconn.Database(s.db).Collection("entrance-quiz-passes", options.Collection().SetReadPreference(readpref.Primary()))
 }
 
 // GetRegistrationPolicy returns the active registration admission policy, defaulting to invite_only.

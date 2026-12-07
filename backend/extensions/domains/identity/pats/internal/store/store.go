@@ -11,7 +11,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/pats/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -31,7 +31,7 @@ type hydratedAccount struct {
 
 // PATStore implements api.Store on MongoDB collection personal-access-tokens.
 type PATStore struct {
-	DB        dbconn.Connection
+	DB        docconn.Connection
 	Accounts  api.AccountDirectory
 	Lifecycle api.AccountLifecycle
 	Clock     clock.Source
@@ -41,7 +41,7 @@ type PATStore struct {
 }
 
 // NewPATStore initializes a PATStore and optionally attaches a bounded L1 hydration cache.
-func NewPATStore(db dbconn.Connection, cacheFactory hotcache.Factory, accounts api.AccountDirectory, lifecycle api.AccountLifecycle, clk clock.Source, rng io.Reader) (*PATStore, error) {
+func NewPATStore(db docconn.Connection, cacheFactory hotcache.Factory, accounts api.AccountDirectory, lifecycle api.AccountLifecycle, clk clock.Source, rng io.Reader) (*PATStore, error) {
 	st := &PATStore{
 		DB:        db,
 		Accounts:  accounts,
@@ -64,7 +64,7 @@ func NewPATStore(db dbconn.Connection, cacheFactory hotcache.Factory, accounts a
 }
 
 func (s *PATStore) col() *mongo.Collection {
-	return dbconn.Database(s.DB).Collection(colPersonalAccessTokens, options.Collection().SetReadPreference(readpref.Primary()))
+	return docconn.Database(s.DB).Collection(colPersonalAccessTokens, options.Collection().SetReadPreference(readpref.Primary()))
 }
 
 func (s *PATStore) newID() (string, error) {

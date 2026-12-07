@@ -12,11 +12,11 @@ import (
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/identifier"
 	persistence "github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type StoreInputs struct {
-	Connection   dbconn.Connection
+	Connection   docconn.Connection
 	Transactions transaction.Transactor
 	Clock        clock.Source
 	References   persistence.AssetReferences
@@ -52,7 +52,7 @@ func BindStore(in StoreInputs) (out StoreOutputs, err error) {
 }
 
 type HeatmapStoreInputs struct {
-	Connection dbconn.Connection
+	Connection docconn.Connection
 	HotCache   hotcache.Factory
 	Clock      clock.Source
 	Units      spi.UnitSink

@@ -5,17 +5,17 @@ import (
 	"errors"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/transcode/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 type Store struct {
-	conn dbconn.Connection
+	conn docconn.Connection
 }
 
-func New(conn dbconn.Connection) *Store {
+func New(conn docconn.Connection) *Store {
 	return &Store{conn: conn}
 }
 
@@ -23,7 +23,7 @@ func (s *Store) db() (*mongo.Database, error) {
 	if s == nil || s.conn == nil {
 		return nil, api.ErrStoreUnavailable
 	}
-	db := dbconn.Database(s.conn)
+	db := docconn.Database(s.conn)
 	if db == nil {
 		return nil, api.ErrStoreUnavailable
 	}

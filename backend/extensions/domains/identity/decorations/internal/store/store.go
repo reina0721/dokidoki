@@ -13,7 +13,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/decorations/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -131,14 +131,14 @@ func hasAnyEquipped(e api.EquippedDecorations) bool {
 
 // Store implements api.Store, api.DecorationReader, and api.StickerValidator.
 type Store struct {
-	db    dbconn.Connection
+	db    docconn.Connection
 	tx    transaction.Transactor
 	cache hotcache.Namespace
 	clock clock.Source
 }
 
 // New builds a decorations store backed by MongoDB and an optional hotcache namespace.
-func New(db dbconn.Connection, tx transaction.Transactor, cache hotcache.Factory, clk clock.Source) (*Store, error) {
+func New(db docconn.Connection, tx transaction.Transactor, cache hotcache.Factory, clk clock.Source) (*Store, error) {
 	s := &Store{
 		db:    db,
 		tx:    tx,
@@ -163,7 +163,7 @@ func (s *Store) now() time.Time {
 }
 
 func (s *Store) database() (*mongo.Database, error) {
-	db := dbconn.Database(s.db)
+	db := docconn.Database(s.db)
 	if db == nil {
 		return nil, errDatabaseUnavailable
 	}

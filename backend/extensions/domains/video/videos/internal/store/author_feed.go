@@ -9,7 +9,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/shortcode"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
@@ -32,7 +32,7 @@ type AuthorFeedItem = struct {
 }
 
 type AuthorFeedReader struct {
-	Database dbconn.Connection
+	Database docconn.Connection
 }
 
 type authorFeedDoc struct {
@@ -115,7 +115,7 @@ func (r AuthorFeedReader) PageByAuthorsFiltered(ctx context.Context, authorAccou
 	if len(authorAccountIDs) == 0 {
 		return []AuthorFeedItem{}, 0, nil
 	}
-	db := dbconn.Database(r.Database)
+	db := docconn.Database(r.Database)
 	if db == nil {
 		return nil, 0, errors.New("videos database unavailable")
 	}
@@ -149,7 +149,7 @@ func (r AuthorFeedReader) CursorByAuthors(ctx context.Context, authorAccountIDs 
 	if len(authorAccountIDs) == 0 || limit <= 0 {
 		return []AuthorFeedItem{}, false, nil
 	}
-	db := dbconn.Database(r.Database)
+	db := docconn.Database(r.Database)
 	if db == nil {
 		return nil, false, errors.New("videos database unavailable")
 	}

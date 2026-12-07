@@ -5,7 +5,7 @@ import (
 	"context"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -16,9 +16,9 @@ const (
 	SchedulesCollection = "background-job-schedules"
 )
 
-// Preparation returns the database setup contribution creating durable job indexes.
-func Preparation() dbconn.Preparation {
-	return dbconn.Preparation{
+// Preparation returns the document-store setup contribution creating durable job indexes.
+func Preparation() docconn.Preparation {
+	return docconn.Preparation{
 		ID:       "jobs",
 		Order:    5,
 		Suborder: 0,
@@ -27,7 +27,7 @@ func Preparation() dbconn.Preparation {
 }
 
 // EnsureIndexes creates all required indexes on background-jobs and background-job-schedules.
-func EnsureIndexes(ctx context.Context, connection dbconn.Connection) error {
+func EnsureIndexes(ctx context.Context, connection docconn.Connection) error {
 	db, err := primaryMajorityDatabase(connection)
 	if err != nil {
 		return err

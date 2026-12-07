@@ -13,6 +13,10 @@
    - 严禁包级 `init()` 注册业务、严禁包级可变单例/全局缓存、严禁业务代码调用 `context.WithValue` / `Context.Value`。
    - `extension.go` 薄入口仅做声明与构造委派，严禁在注册期执行 I/O、解析配置或启动后台协程。
    - 宿主与扩展停机遵循 **先关新准入（Stop Admission）→ 等在途消费方排空结清 → 逆序释放底层资源（Dispose to Quiescence）**。
+3. **存储语义主权、零外依控制面与跨叶禁共享事务**：
+   - `backend/contracts/infra/storage` 与 `extensions/system/storage` 保持 100% 引擎中立（零数据库驱动依赖）；文档库宿主（`system/docstore`）与关系库宿主（`system/sqlstore`）平等并列，严禁恢复已退役的 `system.database` / `dbconn` / `database.*` / `transaction.within` 命名。
+   - 第 0 象限配置控制面（`system/controlconfig`）默认内嵌纯 Go SQLite（`./data/control.db`，WAL 模式，`CGO_ENABLED=0`），集群态（`CLUSTER_MODE=stateless_ha`）启动期强制拒绝将 `storage.config` 或 `storage.jobs` 绑定至单机嵌入库。
+   - 严禁跨业务域/跨扩展叶共享底层数据库事务（由 `docstore`/`sqlstore` 归属隔离防火墙与 `tests/arch` 守卫双重拦截）；跨叶协作统一采用单叶原子写 + 补偿 Saga 或幂等对账。
 
 ## 二、四类全局汇聚争用点与工具收口纪律
 

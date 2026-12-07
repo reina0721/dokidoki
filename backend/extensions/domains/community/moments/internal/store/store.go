@@ -17,7 +17,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/internal/visibility"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -61,7 +61,7 @@ type AssetMetadataReader interface {
 
 // MomentStore owns MongoDB persistence for community-moments, removed-moments, and moment-votes.
 type MomentStore struct {
-	DB         dbconn.Connection
+	DB         docconn.Connection
 	Tx         transaction.Transactor
 	Clock      clock.Source
 	Random     io.Reader
@@ -156,7 +156,7 @@ type voteDoc struct {
 }
 
 func (s *MomentStore) database() (*mongo.Database, error) {
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return nil, errors.New("moments database unavailable")
 	}

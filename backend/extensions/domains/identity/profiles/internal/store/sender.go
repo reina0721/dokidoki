@@ -9,7 +9,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -79,7 +79,7 @@ func (p *SenderFacts) storeCard(ctx context.Context, card api.ProfileCard, mood 
 
 func (p *SenderFacts) CommentSender(ctx context.Context, uid int64) (map[string]any, error) {
 	var d profileDoc
-	err := dbconn.Database(p.Database).Collection("user-infos").FindOne(ctx, bson.M{"uid": uid}).Decode(&d)
+	err := docconn.Database(p.Database).Collection("user-infos").FindOne(ctx, bson.M{"uid": uid}).Decode(&d)
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return nil, nil
 	}
@@ -97,7 +97,7 @@ func (p *SenderFacts) CommentSender(ctx context.Context, uid int64) (map[string]
 }
 
 func (p *SenderFacts) HasUploader(ctx context.Context, uuid string) (bool, error) {
-	err := dbconn.Database(p.Database).Collection("user-infos").FindOne(ctx, bson.M{"UUID": uuid}, options.FindOne().SetProjection(bson.M{"_id": 1})).Err()
+	err := docconn.Database(p.Database).Collection("user-infos").FindOne(ctx, bson.M{"UUID": uuid}, options.FindOne().SetProjection(bson.M{"_id": 1})).Err()
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return false, nil
 	}
@@ -132,7 +132,7 @@ func (p *SenderFacts) BatchByAccountIDs(ctx context.Context, accountIDs []string
 	if len(misses) == 0 {
 		return out, nil
 	}
-	cur, err := dbconn.Database(p.Database).Collection("user-infos").Find(ctx, bson.M{"UUID": bson.M{"$in": misses}})
+	cur, err := docconn.Database(p.Database).Collection("user-infos").Find(ctx, bson.M{"UUID": bson.M{"$in": misses}})
 	if err != nil {
 		return nil, err
 	}
@@ -184,7 +184,7 @@ func (p *SenderFacts) BatchByUIDs(ctx context.Context, uids []int64) (map[int64]
 	if len(misses) == 0 {
 		return out, nil
 	}
-	cur, err := dbconn.Database(p.Database).Collection("user-infos").Find(ctx, bson.M{"uid": bson.M{"$in": misses}})
+	cur, err := docconn.Database(p.Database).Collection("user-infos").Find(ctx, bson.M{"uid": bson.M{"$in": misses}})
 	if err != nil {
 		return nil, err
 	}
@@ -213,7 +213,7 @@ func (p *SenderFacts) PreferencesByAccountID(ctx context.Context, accountID stri
 		return api.UserPreferences{}, false, nil
 	}
 	var doc settingsDoc
-	err := dbconn.Database(p.Database).Collection("user-settings").FindOne(ctx, bson.M{"UUID": accountID}).Decode(&doc)
+	err := docconn.Database(p.Database).Collection("user-settings").FindOne(ctx, bson.M{"UUID": accountID}).Decode(&doc)
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return api.UserPreferences{}, false, nil
 	}

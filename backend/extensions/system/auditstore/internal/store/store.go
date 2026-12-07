@@ -3,16 +3,16 @@ package store
 import (
 	"context"
 	"errors"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"log/slog"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/sqlconn"
 )
 
 type Settings struct {
@@ -24,6 +24,14 @@ type destination interface {
 	put(context.Context, audit.Fact) error
 }
 
+type txAwareDestination interface {
+	sameTransaction(context.Context) bool
+}
+
+type prunableDestination interface {
+	pruneExpired(context.Context)
+}
+
 type Store struct {
 	clock         clock.Source
 	requests      chan journalRequest
@@ -33,6 +41,7 @@ type Store struct {
 	settings      Settings
 	log           *slog.Logger
 	mu            sync.RWMutex
+	enabled       atomic.Bool
 	primary       destination
 	journal       *journal
 	wake          chan struct{}
@@ -44,14 +53,21 @@ func New(cfg Settings, log *slog.Logger, observer telemetry.Observer) *Store {
 	return NewWithClock(cfg, log, observer, nil)
 }
 func NewWithClock(cfg Settings, log *slog.Logger, observer telemetry.Observer, source clock.Source) *Store {
-	return &Store{clock: source, settings: cfg, log: log, observer: observer, wake: make(chan struct{}, 1), requests: make(chan journalRequest), admitted: make(chan struct{}, 32), closed: make(chan struct{})}
+	s := &Store{clock: source, settings: cfg, log: log, observer: observer, wake: make(chan struct{}, 1), requests: make(chan journalRequest), admitted: make(chan struct{}, 32), closed: make(chan struct{})}
+	if cfg.Database != "" {
+		s.enabled.Store(true)
+	}
+	return s
 }
 
-// Enabled reports the instance's configured policy without allocating a fact.
-func (s *Store) Enabled() bool { return s.settings.Database != "" }
+// EnableSQL marks the store active for relational SQLite/PostgreSQL audit persistence.
+func (s *Store) EnableSQL() { s.enabled.Store(true) }
 
-func (s *Store) Open(ctx context.Context, connection dbconn.Connection) error {
-	dest, err := setup(ctx, dbconn.Database(connection), s.settings, s.clock)
+// Enabled reports the instance's configured policy without allocating a fact.
+func (s *Store) Enabled() bool { return s.enabled.Load() || s.settings.Database != "" }
+
+func (s *Store) Open(ctx context.Context, connection docconn.Connection) error {
+	dest, err := setup(ctx, docconn.Database(connection), s.settings, s.clock)
 	if err != nil {
 		return err
 	}
@@ -61,17 +77,47 @@ func (s *Store) Open(ctx context.Context, connection dbconn.Connection) error {
 	}
 	s.mu.Lock()
 	s.primary, s.journal = dest, j
+	s.enabled.Store(true)
 	s.mu.Unlock()
 	return nil
 }
+
+// OpenSQL initializes relational audit persistence on SQLite or PostgreSQL.
+// When AUDIT_JOURNAL_PATH is configured, the local retry journal is also opened.
+func (s *Store) OpenSQL(ctx context.Context, connection sqlconn.Connection) error {
+	dest, err := setupSQL(ctx, connection, s.settings, s.clock)
+	if err != nil {
+		return err
+	}
+	var j *journal
+	if s.settings.Journal != "" {
+		j, err = openJournal(s.settings)
+		if err != nil {
+			return err
+		}
+	}
+	s.mu.Lock()
+	s.primary, s.journal = dest, j
+	s.enabled.Store(true)
+	s.mu.Unlock()
+	return nil
+}
+
 func (s *Store) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.journal == nil {
+	if s.primary == nil && s.journal == nil {
 		return nil
 	}
-	close(s.closed)
-	err := s.journal.db.Close()
+	select {
+	case <-s.closed:
+	default:
+		close(s.closed)
+	}
+	var err error
+	if s.journal != nil {
+		err = s.journal.db.Close()
+	}
 	s.journal, s.primary = nil, nil
 	if err != nil {
 		return errJournal
@@ -127,14 +173,14 @@ func (s *Store) Store(ctx context.Context, f audit.Fact) error {
 		return audit.ErrUnconfirmed
 	}
 	defer s.mu.RUnlock()
-	if s.primary == nil || s.journal == nil {
+	if s.primary == nil {
 		s.alarm(ctx, 3)
 		return audit.ErrUnconfirmed
 	}
 
-	// Strong callers own their transaction. A local receipt cannot confirm
-	// an audit write that must roll back with its business change.
-	if session := mongo.SessionFromContext(ctx); session != nil && session.TransactionRunning() {
+	// Strong callers on the same document client own their transaction. A local receipt
+	// cannot confirm an audit write that must roll back with its business change.
+	if txAware, ok := s.primary.(txAwareDestination); ok && txAware.sameTransaction(ctx) {
 		err := s.primary.put(ctx, f)
 		if err != nil {
 			s.alarm(ctx, 3)
@@ -152,7 +198,7 @@ func (s *Store) Store(ctx context.Context, f audit.Fact) error {
 		s.alarm(ctx, 0)
 		return nil
 	}
-	if err == errConflict {
+	if err == errConflict || s.journal == nil {
 		s.alarm(ctx, 3)
 		return audit.ErrUnconfirmed
 	}

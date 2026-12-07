@@ -12,11 +12,11 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/collections/api"
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/video/collections/internal/http"
 	persistence "github.com/reina0721/dokidoki/backend/extensions/domains/video/collections/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type SetupInputs struct {
-	Setups dbconn.Preparations
+	Setups docconn.Preparations
 }
 
 func RegisterSetup(in SetupInputs) error {
@@ -24,7 +24,7 @@ func RegisterSetup(in SetupInputs) error {
 }
 
 type StoreInputs struct {
-	Connection   dbconn.Connection
+	Connection   docconn.Connection
 	Transactions transaction.Transactor
 	References   persistence.AssetReferences
 	Clock        clock.Source
@@ -67,7 +67,7 @@ func RegisterHTTP(in RouteInputs) error {
 }
 
 type AssetUseInputs struct {
-	Database dbconn.Connection
+	Database docconn.Connection
 	Out      media.SourceSink
 }
 

@@ -37,7 +37,7 @@ func graphNeutralPorts(g gateInventory) portIssues {
 		for _, n := range u.Requires {
 			check("requirement", n.Name)
 			check("binding", n.To, n.Fallback)
-			if route && (n.Name == "database.connection" || strings.HasPrefix(n.Name, "mongo.")) {
+			if route && (n.Name == "docstore.connection" || n.Name == "sqlstore.connection" || n.Name == "database.connection" || strings.HasPrefix(n.Name, "mongo.")) {
 				result.add(u.owner, u.file, u.ID, "raw HTTP requirement", n.Name)
 			}
 		}

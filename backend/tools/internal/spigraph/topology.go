@@ -353,6 +353,8 @@ func isCrossCuttingPassiveSlot(slot string) bool {
 	switch {
 	case strings.HasPrefix(slot, "maintenance."):
 		return true
+	case strings.HasPrefix(slot, "storage.probes@"), strings.HasPrefix(slot, "controlconfig.wakeup-broker@"):
+		return true
 	case strings.HasPrefix(slot, "assets.uses@"):
 		return true
 	case strings.HasPrefix(slot, "expression.resources@"):

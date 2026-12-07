@@ -212,11 +212,11 @@ func storageImplementation(pkg string) bool {
 	owner := leaf(local)
 	sub := strings.TrimPrefix(local, owner+"/")
 	switch {
-	case under(local, "extensions/internal/dbconn"):
+	case under(local, "extensions/internal/docconn"), under(local, "extensions/internal/sqlconn"):
 		return true
-	case owner == "extensions/system/database":
+	case owner == "extensions/system/docstore", owner == "extensions/system/sqlstore":
 		return under(sub, "internal")
-	case owner == "extensions/system/auditstore", owner == "extensions/system/jobs":
+	case owner == "extensions/system/controlconfig", owner == "extensions/system/auditstore", owner == "extensions/system/jobs":
 		return under(sub, "internal/store")
 	case strings.HasPrefix(owner, "extensions/domains/"):
 		return under(sub, "internal/store") || under(sub, "internal/maintenance")
@@ -238,8 +238,11 @@ func neutralScope(pkg string) (string, bool) {
 	if under(local, "contracts") || under(local, "kernel") {
 		return local, true
 	}
-	if under(local, "extensions/internal/dbconn") {
-		return "extensions/internal/dbconn", true
+	if under(local, "extensions/internal/docconn") {
+		return "extensions/internal/docconn", true
+	}
+	if under(local, "extensions/internal/sqlconn") {
+		return "extensions/internal/sqlconn", true
 	}
 	if owner := leaf(local); owner != "" {
 		return owner, true
@@ -316,7 +319,7 @@ func portDeclaration(issues portIssues, owner, pkg, file, symbol string, typ typ
 			if !store && x.Name == "HasErrorLabel" {
 				issues.add(owner, file, symbol, "driver label API", x.Name)
 			}
-			if obj := info.Uses[x]; obj != nil && obj.Pkg() != nil && obj.Pkg().Path() == product+"/extensions/internal/dbconn" && !allowedConnectionUse(pkg, symbol, obj.Name()) {
+			if obj := info.Uses[x]; obj != nil && obj.Pkg() != nil && (obj.Pkg().Path() == product+"/extensions/internal/docconn" || obj.Pkg().Path() == product+"/extensions/internal/sqlconn") && !allowedConnectionUse(pkg, symbol, obj.Name()) {
 				issues.add(owner, file, symbol, "private connection operation", obj.Name())
 			}
 			if native {
@@ -429,8 +432,10 @@ func allowedConnectionUse(pkg, symbol, op string) bool {
 	switch op {
 	case "Connection", "Preparation", "Preparations", "AddSetup", "ID", "Order", "Suborder", "Ensure":
 		return true
-	case "New":
-		return under(local, "extensions/internal/dbconn") || local == "extensions/system/database" && symbol == "RegisterPool" || local == "extensions/system/database/internal/setup"
+	case "New", "NewScoped":
+		return under(local, "extensions/internal/docconn") || under(local, "extensions/internal/sqlconn") ||
+			local == "extensions/system/docstore" && symbol == "RegisterPool" || under(local, "extensions/system/docstore/internal") ||
+			local == "extensions/system/sqlstore" && symbol == "RegisterPool" || under(local, "extensions/system/sqlstore/internal")
 	default:
 		return storageImplementation(pkg)
 	}

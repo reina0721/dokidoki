@@ -1,0 +1,903 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/realtime"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
+	storageport "github.com/reina0721/dokidoki/backend/contracts/infra/storage"
+	ctrlcrypto "github.com/reina0721/dokidoki/backend/extensions/system/controlconfig/internal/crypto"
+	"github.com/reina0721/dokidoki/backend/extensions/system/controlconfig/internal/schemas"
+	"github.com/reina0721/dokidoki/backend/kernel/host"
+)
+
+const (
+	SettingsCacheName   = "controlcfg-settings"
+	FlagsCacheName      = "controlcfg-flags"
+	WakeupChannel       = "controlcfg:wakeup"
+	DefaultCacheTTL     = 10 * time.Second
+	DefaultSyncInterval = 5 * time.Second
+	DefaultMaxEntries   = 512
+)
+
+type cachedNamespace struct {
+	found   bool
+	version int64
+	raw     []byte
+}
+
+type cachedFlag struct {
+	found bool
+	flag  runtimecfg.FeatureFlag
+}
+
+type wakeupMessage struct {
+	Seq int64 `json:"seq"`
+}
+
+type rawState struct {
+	raw     []byte
+	version int64
+}
+
+type liveRawSnapshot struct {
+	current  atomic.Pointer[rawState]
+	mu       sync.Mutex
+	nextID   uint64
+	watchers map[uint64]func(raw []byte, version int64)
+}
+
+func newLiveRawSnapshot() *liveRawSnapshot {
+	s := &liveRawSnapshot{watchers: map[uint64]func(raw []byte, version int64){}}
+	s.current.Store(&rawState{})
+	return s
+}
+
+func (s *liveRawSnapshot) Raw() ([]byte, int64) {
+	st := s.current.Load()
+	if st == nil {
+		return nil, 0
+	}
+	return slices.Clone(st.raw), st.version
+}
+
+func (s *liveRawSnapshot) WatchRaw(fn func(raw []byte, version int64)) func() {
+	if fn == nil {
+		return func() {}
+	}
+	s.mu.Lock()
+	s.nextID++
+	id := s.nextID
+	s.watchers[id] = fn
+	s.mu.Unlock()
+	return func() {
+		s.mu.Lock()
+		delete(s.watchers, id)
+		s.mu.Unlock()
+	}
+}
+
+func (s *liveRawSnapshot) publish(raw []byte, version int64) {
+	cloned := slices.Clone(raw)
+	s.current.Store(&rawState{raw: cloned, version: version})
+	s.mu.Lock()
+	cbs := make([]func([]byte, int64), 0, len(s.watchers))
+	for _, fn := range s.watchers {
+		cbs = append(cbs, fn)
+	}
+	s.mu.Unlock()
+	for _, fn := range cbs {
+		fn(slices.Clone(cloned), version)
+	}
+}
+
+// Settings holds Tier 0 configuration for the control-plane config service.
+type Settings struct {
+	MasterKey    string
+	MasterKeyID  string
+	SyncInterval time.Duration
+}
+
+// ParseSettings parses Tier 0 settings for system/controlconfig.
+func ParseSettings(ctx context.Context, section configport.Section) (Settings, error) {
+	if err := ctx.Err(); err != nil {
+		return Settings{}, err
+	}
+	lookup := func(k string) string {
+		if section == nil {
+			return ""
+		}
+		v, _ := section.Lookup(k)
+		return strings.TrimSpace(v)
+	}
+	interval := DefaultSyncInterval
+	if raw := lookup("CONFIG_SYNC_INTERVAL"); raw != "" {
+		d, err := time.ParseDuration(raw)
+		if err != nil || d <= 0 {
+			return Settings{}, &configport.FieldError{Field: "CONFIG_SYNC_INTERVAL"}
+		}
+		interval = d
+	}
+	return Settings{
+		MasterKey:    lookup("CONFIG_MASTER_KEY"),
+		MasterKeyID:  lookup("CONFIG_MASTER_KEY_ID"),
+		SyncInterval: interval,
+	}, nil
+}
+
+// Options configures Service construction.
+type Options struct {
+	Endpoint     storageport.Endpoint
+	Backend      Backend
+	Schemas      *schemas.Collection
+	LocalPolicy  configport.LocalKeyPolicy
+	Settings     Settings
+	HotCache     hotcache.Factory
+	Broker       realtime.Broker
+	Clock        clock.Source
+	Logger       *slog.Logger
+	CacheTTL     time.Duration
+	SyncInterval time.Duration
+}
+
+// Service implements runtimecfg.AdminStore with multi-engine persistence,
+// AES-256-GCM sensitive field encryption, local-key lock enforcement,
+// lock-free live atomic snapshots, and monotonic change_seq cluster sync.
+type Service struct {
+	endpoint      storageport.Endpoint
+	backend       Backend
+	schemas       *schemas.Collection
+	localPolicy   configport.LocalKeyPolicy
+	box           *ctrlcrypto.Box
+	settingsCache hotcache.Namespace
+	flagsCache    hotcache.Namespace
+	broker        realtime.Broker
+	clock         clock.Source
+	logger        *slog.Logger
+	syncInterval  time.Duration
+
+	appliedSeq      atomic.Int64
+	restartRequired atomic.Bool
+
+	snapMu    sync.RWMutex
+	snapshots map[string]*liveRawSnapshot
+
+	syncMu  sync.Mutex
+	wakeCh  chan struct{}
+	readyOK atomic.Bool
+}
+
+// OpenBackend instantiates the matching ConfigStore driver from a storage.Endpoint.
+func OpenBackend(ep storageport.Endpoint) (Backend, error) {
+	switch strings.ToLower(strings.TrimSpace(ep.Driver)) {
+	case "sqlite":
+		return NewSQLiteBackend(ep.Path), nil
+	case "postgresql", "postgres":
+		return NewPostgresBackend(ep.URI), nil
+	case "mongodb", "mongo":
+		return NewMongoBackend(ep), nil
+	default:
+		return nil, fmt.Errorf("unsupported control store driver %q", ep.Driver)
+	}
+}
+
+func NewService(opts Options) (*Service, error) {
+	backend := opts.Backend
+	if backend == nil {
+		var err error
+		backend, err = OpenBackend(opts.Endpoint)
+		if err != nil {
+			return nil, err
+		}
+	}
+	box, err := ctrlcrypto.NewBox(opts.Settings.MasterKeyID, opts.Settings.MasterKey)
+	if err != nil {
+		return nil, err
+	}
+	col := opts.Schemas
+	if col == nil {
+		col = schemas.NewCollection()
+	}
+	ttl := opts.CacheTTL
+	if ttl <= 0 {
+		ttl = DefaultCacheTTL
+	}
+	syncInterval := opts.SyncInterval
+	if syncInterval <= 0 {
+		syncInterval = opts.Settings.SyncInterval
+	}
+	if syncInterval <= 0 {
+		syncInterval = DefaultSyncInterval
+	}
+	svc := &Service{
+		endpoint:     opts.Endpoint.Clone(),
+		backend:      backend,
+		schemas:      col,
+		localPolicy:  opts.LocalPolicy,
+		box:          box,
+		broker:       opts.Broker,
+		clock:        opts.Clock,
+		logger:       opts.Logger,
+		syncInterval: syncInterval,
+		snapshots:    map[string]*liveRawSnapshot{},
+		wakeCh:       make(chan struct{}, 1),
+	}
+	if opts.HotCache != nil {
+		nsCache, err := opts.HotCache.Namespace(hotcache.Spec{
+			Name:       SettingsCacheName,
+			MaxEntries: DefaultMaxEntries,
+			DefaultTTL: ttl,
+		})
+		if err != nil {
+			return nil, err
+		}
+		flagCache, err := opts.HotCache.Namespace(hotcache.Spec{
+			Name:       FlagsCacheName,
+			MaxEntries: DefaultMaxEntries,
+			DefaultTTL: ttl,
+		})
+		if err != nil {
+			return nil, err
+		}
+		svc.settingsCache = nsCache
+		svc.flagsCache = flagCache
+	}
+	return svc, nil
+}
+
+// Unit attaches ConfigStore lifecycle, native PushWatcher, broker wakeup, and anti-entropy sync.
+func (s *Service) Unit(id string) host.Unit {
+	return host.Unit{
+		ID: id,
+		Init: func(ctx context.Context, res host.ResourceScope, _ host.TaskScope) error {
+			if err := s.backend.Open(ctx); err != nil {
+				return err
+			}
+			if err := res.Defer("controlconfig-backend", func(closeCtx context.Context) error {
+				s.readyOK.Store(false)
+				return s.backend.Close(closeCtx)
+			}); err != nil {
+				return errors.Join(err, s.backend.Close(ctx))
+			}
+			seq, err := s.backend.LatestChangeSeq(ctx)
+			if err != nil {
+				return err
+			}
+			s.appliedSeq.Store(seq)
+			if err := s.hydrateAllSnapshots(ctx); err != nil {
+				return err
+			}
+			s.readyOK.Store(true)
+			return nil
+		},
+		Start: func(ctx context.Context, res host.ResourceScope, tasks host.TaskScope) error {
+			if s.broker != nil {
+				unsub, err := s.broker.Subscribe(ctx, WakeupChannel, func(_ context.Context, _ []byte) {
+					s.signalWakeup()
+				})
+				if err != nil {
+					return err
+				}
+				if err := res.Defer("controlconfig-broker-unsub", func(context.Context) error {
+					unsub()
+					return nil
+				}); err != nil {
+					unsub()
+					return err
+				}
+			}
+			if watcher, ok := s.backend.(PushWatcher); ok {
+				if err := tasks.Go("controlconfig-push-watcher", false, func(runCtx context.Context) error {
+					return watcher.WatchPush(runCtx, func(_ int64) {
+						s.signalWakeup()
+					})
+				}); err != nil {
+					return err
+				}
+			}
+			return tasks.Go("controlconfig-sync-loop", false, s.runSyncLoop)
+		},
+	}
+}
+
+func (s *Service) Ping(ctx context.Context) error {
+	if !s.readyOK.Load() {
+		return runtimecfg.ErrUnavailable
+	}
+	return s.backend.Ping(ctx)
+}
+
+func (s *Service) signalWakeup() {
+	select {
+	case s.wakeCh <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Service) runSyncLoop(ctx context.Context) error {
+	ticker := time.NewTicker(s.syncInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-s.wakeCh:
+			_, _ = s.SyncNow(ctx)
+		case <-ticker.C:
+			_, _ = s.SyncNow(ctx)
+		}
+	}
+}
+
+func (s *Service) hydrateAllSnapshots(ctx context.Context) error {
+	s.snapMu.RLock()
+	namespaces := make([]string, 0, len(s.snapshots))
+	for ns := range s.snapshots {
+		namespaces = append(namespaces, ns)
+	}
+	s.snapMu.RUnlock()
+	for _, ns := range namespaces {
+		if err := s.refreshNamespaceSnapshot(ctx, ns); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) refreshNamespaceSnapshot(ctx context.Context, namespace string) error {
+	if s.settingsCache != nil {
+		s.settingsCache.Delete(namespace)
+	}
+	raw, ver, found, err := s.loadDecryptedRaw(ctx, namespace)
+	if err != nil {
+		return err
+	}
+	s.snapMu.RLock()
+	snap := s.snapshots[namespace]
+	s.snapMu.RUnlock()
+	if snap != nil {
+		if found {
+			snap.publish(raw, ver)
+		} else {
+			snap.publish(nil, 0)
+		}
+	}
+	return nil
+}
+
+// SyncNow drains all monotonic change_seq events newer than appliedSeq and converges
+// local snapshots & caches deterministically across stateless cluster replicas.
+func (s *Service) SyncNow(ctx context.Context) (runtimecfg.ClusterStatus, error) {
+	s.syncMu.Lock()
+	defer s.syncMu.Unlock()
+
+	for {
+		after := s.appliedSeq.Load()
+		events, err := s.backend.ListChangeEventsSince(ctx, after, 256)
+		if err != nil {
+			return s.ClusterStatus(), err
+		}
+		if len(events) == 0 {
+			return s.ClusterStatus(), nil
+		}
+		seenNS := map[string]bool{}
+		seenFlags := map[string]bool{}
+		maxSeq := after
+		for _, ev := range events {
+			if ev.Seq > maxSeq {
+				maxSeq = ev.Seq
+			}
+			if ev.ReloadMode == runtimecfg.ReloadRestartRequired {
+				s.restartRequired.Store(true)
+			}
+			switch ev.Kind {
+			case "namespace":
+				seenNS[ev.TargetKey] = true
+			case "flag":
+				seenFlags[ev.TargetKey] = true
+			}
+		}
+		for ns := range seenNS {
+			if err := s.refreshNamespaceSnapshot(ctx, ns); err != nil {
+				return s.ClusterStatus(), err
+			}
+		}
+		for key := range seenFlags {
+			if s.flagsCache != nil {
+				s.flagsCache.Delete(key)
+			}
+		}
+		s.appliedSeq.Store(maxSeq)
+		if len(events) < 256 {
+			return s.ClusterStatus(), nil
+		}
+	}
+}
+
+func (s *Service) notifyCluster(ctx context.Context, seq int64) {
+	if s.broker == nil {
+		return
+	}
+	if payload, err := json.Marshal(wakeupMessage{Seq: seq}); err == nil {
+		_ = s.broker.Publish(ctx, WakeupChannel, payload)
+	}
+}
+
+func (s *Service) nowMillis() int64 {
+	return clock.Now(s.clock).UTC().UnixMilli()
+}
+
+func (s *Service) ListSchemas() []runtimecfg.SchemaSpec {
+	return s.schemas.Snapshot(s.localPolicy)
+}
+
+func (s *Service) LookupSchema(namespace string) (runtimecfg.SchemaSpec, bool) {
+	return s.schemas.Lookup(namespace, s.localPolicy)
+}
+
+func (s *Service) ClusterStatus() runtimecfg.ClusterStatus {
+	return runtimecfg.ClusterStatus{
+		AppliedSeq:      s.appliedSeq.Load(),
+		RestartRequired: s.restartRequired.Load(),
+		StoreID:         s.endpoint.ID,
+		Driver:          s.endpoint.Driver,
+	}
+}
+
+func (s *Service) Reload(ctx context.Context) (runtimecfg.ClusterStatus, error) {
+	st, err := s.SyncNow(ctx)
+	if err != nil {
+		return st, err
+	}
+	s.notifyCluster(ctx, st.AppliedSeq)
+	return st, nil
+}
+
+// SubscribeNamespace returns a live lock-free RawSnapshot synchronized with ConfigStore updates.
+func (s *Service) SubscribeNamespace(namespace string) runtimecfg.RawSnapshot {
+	s.snapMu.Lock()
+	snap, ok := s.snapshots[namespace]
+	if !ok {
+		snap = newLiveRawSnapshot()
+		s.snapshots[namespace] = snap
+	}
+	s.snapMu.Unlock()
+	if s.readyOK.Load() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = s.refreshNamespaceSnapshot(ctx, namespace)
+	}
+	return snap
+}
+
+func (s *Service) loadDecryptedRaw(ctx context.Context, namespace string) ([]byte, int64, bool, error) {
+	rec, found, err := s.backend.GetNamespace(ctx, namespace)
+	if err != nil || !found {
+		return nil, 0, found, err
+	}
+	if spec, ok := s.schemas.Lookup(namespace, s.localPolicy); ok {
+		decrypted, err := schemas.DecryptValues(spec, rec.Values, s.box)
+		if err != nil {
+			return nil, 0, false, err
+		}
+		raw, err := json.Marshal(decrypted)
+		if err != nil {
+			return nil, 0, false, err
+		}
+		return raw, rec.Version, true, nil
+	}
+	if len(rec.RawJSON) > 0 {
+		return slices.Clone(rec.RawJSON), rec.Version, true, nil
+	}
+	raw, err := json.Marshal(rec.Values)
+	return raw, rec.Version, true, err
+}
+
+func (s *Service) GetRaw(ctx context.Context, namespace string) ([]byte, int64, bool, error) {
+	if !schemas.ValidNamespace(namespace) {
+		return nil, 0, false, runtimecfg.ErrInvalidInput
+	}
+	entry, err := hotcache.GetOrLoad(ctx, s.settingsCache, namespace, func(loadCtx context.Context) (cachedNamespace, error) {
+		raw, ver, found, loadErr := s.loadDecryptedRaw(loadCtx, namespace)
+		if loadErr != nil {
+			return cachedNamespace{}, loadErr
+		}
+		return cachedNamespace{found: found, version: ver, raw: raw}, nil
+	})
+	if err != nil {
+		return nil, 0, false, err
+	}
+	if !entry.found {
+		return nil, 0, false, nil
+	}
+	return slices.Clone(entry.raw), entry.version, true, nil
+}
+
+func (s *Service) Evaluate(ctx context.Context, key string, subject runtimecfg.FlagSubject) (runtimecfg.FlagResult, error) {
+	if !schemas.ValidFlagKey(key) {
+		return runtimecfg.FlagResult{Key: key, Enabled: false, Reason: "not_found"}, nil
+	}
+	entry, err := hotcache.GetOrLoad(ctx, s.flagsCache, key, func(loadCtx context.Context) (cachedFlag, error) {
+		flag, found, loadErr := s.backend.GetFlag(loadCtx, key)
+		if loadErr != nil {
+			return cachedFlag{}, loadErr
+		}
+		return cachedFlag{found: found, flag: flag}, nil
+	})
+	if err != nil {
+		return runtimecfg.FlagResult{}, err
+	}
+	if !entry.found {
+		return runtimecfg.FlagResult{Key: key, Enabled: false, Reason: "not_found"}, nil
+	}
+	return EvaluateFlag(entry.flag, subject), nil
+}
+
+func (s *Service) GetNamespace(ctx context.Context, namespace string) (runtimecfg.NamespaceRecord, bool, error) {
+	if !schemas.ValidNamespace(namespace) {
+		return runtimecfg.NamespaceRecord{}, false, runtimecfg.ErrInvalidInput
+	}
+	rec, found, err := s.backend.GetNamespace(ctx, namespace)
+	if err != nil || !found {
+		return rec, found, err
+	}
+	if spec, ok := s.schemas.Lookup(namespace, s.localPolicy); ok {
+		rec.Values = schemas.RedactSensitive(spec, rec.Values)
+	}
+	return rec, true, nil
+}
+
+func (s *Service) PutNamespace(ctx context.Context, namespace string, values map[string]any, opts runtimecfg.PutNamespaceOptions) (runtimecfg.NamespaceRecord, error) {
+	if !schemas.ValidNamespace(namespace) {
+		return runtimecfg.NamespaceRecord{}, runtimecfg.ErrInvalidInput
+	}
+	spec, ok := s.schemas.Lookup(namespace, s.localPolicy)
+	if !ok {
+		return runtimecfg.NamespaceRecord{}, runtimecfg.ErrNotFound
+	}
+	cur, found, err := s.backend.GetNamespace(ctx, namespace)
+	if err != nil {
+		return runtimecfg.NamespaceRecord{}, err
+	}
+	var existing map[string]any
+	nextVersion := int64(1)
+	if found {
+		existing = cur.Values
+		nextVersion = cur.Version + 1
+	}
+	sealedValues, reloadMode, issues, err := schemas.ValidateAndSeal(spec, values, existing, s.localPolicy, s.box)
+	if err != nil {
+		return runtimecfg.NamespaceRecord{}, err
+	}
+	if len(issues) > 0 {
+		return runtimecfg.NamespaceRecord{}, &runtimecfg.ValidationError{Issues: issues}
+	}
+	raw, err := json.Marshal(sealedValues)
+	if err != nil {
+		return runtimecfg.NamespaceRecord{}, runtimecfg.ErrInvalidInput
+	}
+	now := s.nowMillis()
+	note := strings.TrimSpace(opts.ChangeNote)
+	rec := runtimecfg.NamespaceRecord{
+		Namespace:      namespace,
+		Version:        nextVersion,
+		Values:         sealedValues,
+		RawJSON:        raw,
+		UpdatedBy:      opts.ActorAccountID,
+		ChangeNote:     note,
+		UpdatedAtMilli: now,
+	}
+	rev := runtimecfg.NamespaceRevision{
+		Namespace:      namespace,
+		Version:        nextVersion,
+		Values:         runtimecfg.CloneValues(sealedValues),
+		RawJSON:        slices.Clone(raw),
+		ActorAccountID: opts.ActorAccountID,
+		ChangeNote:     note,
+		Action:         "update",
+		CreatedAtMilli: now,
+	}
+	seq, err := s.backend.SaveNamespace(ctx, rec, rev, opts.ExpectedVersion, reloadMode)
+	if err != nil {
+		return runtimecfg.NamespaceRecord{}, err
+	}
+	if reloadMode == runtimecfg.ReloadRestartRequired {
+		s.restartRequired.Store(true)
+	}
+	_ = s.refreshNamespaceSnapshot(ctx, namespace)
+	if seq > s.appliedSeq.Load() {
+		s.appliedSeq.Store(seq)
+	}
+	s.notifyCluster(ctx, seq)
+	rec.Values = schemas.RedactSensitive(spec, rec.Values)
+	return rec, nil
+}
+
+func (s *Service) ListNamespaceRevisions(ctx context.Context, namespace string, page, pageSize int) ([]runtimecfg.NamespaceRevision, int64, error) {
+	if !schemas.ValidNamespace(namespace) {
+		return nil, 0, runtimecfg.ErrInvalidInput
+	}
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 || pageSize > 100 {
+		pageSize = 20
+	}
+	revs, total, err := s.backend.ListNamespaceRevisions(ctx, namespace, page, pageSize)
+	if err != nil {
+		return nil, 0, err
+	}
+	if spec, ok := s.schemas.Lookup(namespace, s.localPolicy); ok {
+		for i := range revs {
+			revs[i].Values = schemas.RedactSensitive(spec, revs[i].Values)
+		}
+	}
+	return revs, total, nil
+}
+
+func (s *Service) RollbackNamespace(ctx context.Context, namespace string, targetVersion int64, actorAccountID, changeNote string) (runtimecfg.NamespaceRecord, error) {
+	if !schemas.ValidNamespace(namespace) || targetVersion < 1 {
+		return runtimecfg.NamespaceRecord{}, runtimecfg.ErrInvalidInput
+	}
+	spec, ok := s.schemas.Lookup(namespace, s.localPolicy)
+	if !ok {
+		return runtimecfg.NamespaceRecord{}, runtimecfg.ErrNotFound
+	}
+	for _, f := range spec.Fields {
+		if f.LockedLocal {
+			return runtimecfg.NamespaceRecord{}, fmt.Errorf("%w: %s.%s", runtimecfg.ErrFieldLockedLocal, namespace, f.Key)
+		}
+	}
+	target, found, err := s.backend.GetNamespaceRevision(ctx, namespace, targetVersion)
+	if err != nil {
+		return runtimecfg.NamespaceRecord{}, err
+	}
+	if !found {
+		return runtimecfg.NamespaceRecord{}, runtimecfg.ErrRevisionNotFound
+	}
+	cur, hasCur, err := s.backend.GetNamespace(ctx, namespace)
+	if err != nil {
+		return runtimecfg.NamespaceRecord{}, err
+	}
+	nextVersion := target.Version + 1
+	if hasCur && cur.Version >= nextVersion {
+		nextVersion = cur.Version + 1
+	}
+	raw := target.RawJSON
+	if len(raw) == 0 {
+		raw, err = json.Marshal(target.Values)
+		if err != nil {
+			return runtimecfg.NamespaceRecord{}, err
+		}
+	}
+	now := s.nowMillis()
+	note := strings.TrimSpace(changeNote)
+	rec := runtimecfg.NamespaceRecord{
+		Namespace:      namespace,
+		Version:        nextVersion,
+		Values:         runtimecfg.CloneValues(target.Values),
+		RawJSON:        slices.Clone(raw),
+		UpdatedBy:      actorAccountID,
+		ChangeNote:     note,
+		UpdatedAtMilli: now,
+	}
+	rev := runtimecfg.NamespaceRevision{
+		Namespace:      namespace,
+		Version:        nextVersion,
+		Values:         runtimecfg.CloneValues(target.Values),
+		RawJSON:        slices.Clone(raw),
+		ActorAccountID: actorAccountID,
+		ChangeNote:     note,
+		Action:         "rollback",
+		RestoredFrom:   targetVersion,
+		CreatedAtMilli: now,
+	}
+	seq, err := s.backend.SaveNamespace(ctx, rec, rev, nil, runtimecfg.ReloadHot)
+	if err != nil {
+		return runtimecfg.NamespaceRecord{}, err
+	}
+	_ = s.refreshNamespaceSnapshot(ctx, namespace)
+	if seq > s.appliedSeq.Load() {
+		s.appliedSeq.Store(seq)
+	}
+	s.notifyCluster(ctx, seq)
+	rec.Values = schemas.RedactSensitive(spec, rec.Values)
+	return rec, nil
+}
+
+func (s *Service) ListFlags(ctx context.Context, page, pageSize int) ([]runtimecfg.FeatureFlag, int64, error) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 || pageSize > 100 {
+		pageSize = 20
+	}
+	return s.backend.ListFlags(ctx, page, pageSize)
+}
+
+func (s *Service) GetFlag(ctx context.Context, key string) (runtimecfg.FeatureFlag, bool, error) {
+	if !schemas.ValidFlagKey(key) {
+		return runtimecfg.FeatureFlag{}, false, runtimecfg.ErrInvalidInput
+	}
+	return s.backend.GetFlag(ctx, key)
+}
+
+func (s *Service) CreateFlag(ctx context.Context, in runtimecfg.CreateFlagInput) (runtimecfg.FeatureFlag, error) {
+	key := strings.TrimSpace(in.Key)
+	if !schemas.ValidFlagKey(key) || in.RolloutPercent < 0 || in.RolloutPercent > 100 {
+		return runtimecfg.FeatureFlag{}, runtimecfg.ErrInvalidInput
+	}
+	now := s.nowMillis()
+	flag := runtimecfg.FeatureFlag{
+		Key:            key,
+		Description:    strings.TrimSpace(in.Description),
+		Enabled:        in.Enabled,
+		KillSwitch:     in.KillSwitch,
+		RolloutPercent: in.RolloutPercent,
+		AllowRoles:     normalizeRoles(in.AllowRoles),
+		AllowUIDs:      normalizeUIDs(in.AllowUIDs),
+		DenyUIDs:       normalizeUIDs(in.DenyUIDs),
+		Variant:        strings.TrimSpace(in.Variant),
+		Version:        1,
+		UpdatedBy:      in.ActorAccountID,
+		CreatedAtMilli: now,
+		UpdatedAtMilli: now,
+	}
+	rev := runtimecfg.FeatureFlagRevision{
+		Key: key, Version: 1, Snapshot: flag, ActorAccountID: in.ActorAccountID,
+		Action: "create", Reason: strings.TrimSpace(in.Reason), CreatedAtMilli: now,
+	}
+	seq, err := s.backend.InsertFlag(ctx, flag, rev)
+	if err != nil {
+		return runtimecfg.FeatureFlag{}, err
+	}
+	if s.flagsCache != nil {
+		s.flagsCache.Delete(key)
+	}
+	if seq > s.appliedSeq.Load() {
+		s.appliedSeq.Store(seq)
+	}
+	s.notifyCluster(ctx, seq)
+	return flag, nil
+}
+
+func (s *Service) UpdateFlag(ctx context.Context, key string, in runtimecfg.PatchFlagInput) (runtimecfg.FeatureFlag, error) {
+	key = strings.TrimSpace(key)
+	if !schemas.ValidFlagKey(key) {
+		return runtimecfg.FeatureFlag{}, runtimecfg.ErrInvalidInput
+	}
+	cur, found, err := s.backend.GetFlag(ctx, key)
+	if err != nil {
+		return runtimecfg.FeatureFlag{}, err
+	}
+	if !found {
+		return runtimecfg.FeatureFlag{}, runtimecfg.ErrNotFound
+	}
+	prevVer := cur.Version
+	if in.Description != nil {
+		cur.Description = strings.TrimSpace(*in.Description)
+	}
+	if in.Enabled != nil {
+		cur.Enabled = *in.Enabled
+	}
+	if in.KillSwitch != nil {
+		cur.KillSwitch = *in.KillSwitch
+	}
+	if in.RolloutPercent != nil {
+		if *in.RolloutPercent < 0 || *in.RolloutPercent > 100 {
+			return runtimecfg.FeatureFlag{}, runtimecfg.ErrInvalidInput
+		}
+		cur.RolloutPercent = *in.RolloutPercent
+	}
+	if in.AllowRoles != nil {
+		cur.AllowRoles = normalizeRoles(*in.AllowRoles)
+	}
+	if in.AllowUIDs != nil {
+		cur.AllowUIDs = normalizeUIDs(*in.AllowUIDs)
+	}
+	if in.DenyUIDs != nil {
+		cur.DenyUIDs = normalizeUIDs(*in.DenyUIDs)
+	}
+	if in.Variant != nil {
+		cur.Variant = strings.TrimSpace(*in.Variant)
+	}
+	now := s.nowMillis()
+	cur.Version++
+	cur.UpdatedBy = in.ActorAccountID
+	cur.UpdatedAtMilli = now
+	rev := runtimecfg.FeatureFlagRevision{
+		Key: key, Version: cur.Version, Snapshot: cur, ActorAccountID: in.ActorAccountID,
+		Action: "update", Reason: strings.TrimSpace(in.Reason), CreatedAtMilli: now,
+	}
+	seq, err := s.backend.SaveFlag(ctx, cur, rev, &prevVer)
+	if err != nil {
+		return runtimecfg.FeatureFlag{}, err
+	}
+	if s.flagsCache != nil {
+		s.flagsCache.Delete(key)
+	}
+	if seq > s.appliedSeq.Load() {
+		s.appliedSeq.Store(seq)
+	}
+	s.notifyCluster(ctx, seq)
+	return cur, nil
+}
+
+func (s *Service) DeleteFlag(ctx context.Context, key, actorAccountID, reason string) error {
+	key = strings.TrimSpace(key)
+	if !schemas.ValidFlagKey(key) {
+		return runtimecfg.ErrInvalidInput
+	}
+	cur, found, err := s.backend.GetFlag(ctx, key)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return runtimecfg.ErrNotFound
+	}
+	now := s.nowMillis()
+	rev := runtimecfg.FeatureFlagRevision{
+		Key: key, Version: cur.Version + 1, Snapshot: cur, ActorAccountID: actorAccountID,
+		Action: "delete", Reason: strings.TrimSpace(reason), CreatedAtMilli: now,
+	}
+	seq, err := s.backend.DeleteFlag(ctx, key, rev)
+	if err != nil {
+		return err
+	}
+	if s.flagsCache != nil {
+		s.flagsCache.Delete(key)
+	}
+	if seq > s.appliedSeq.Load() {
+		s.appliedSeq.Store(seq)
+	}
+	s.notifyCluster(ctx, seq)
+	return nil
+}
+
+func (s *Service) SetKillSwitch(ctx context.Context, key string, active bool, actorAccountID, reason string) (runtimecfg.FeatureFlag, error) {
+	key = strings.TrimSpace(key)
+	if !schemas.ValidFlagKey(key) {
+		return runtimecfg.FeatureFlag{}, runtimecfg.ErrInvalidInput
+	}
+	cur, found, err := s.backend.GetFlag(ctx, key)
+	if err != nil {
+		return runtimecfg.FeatureFlag{}, err
+	}
+	if !found {
+		return runtimecfg.FeatureFlag{}, runtimecfg.ErrNotFound
+	}
+	prevVer := cur.Version
+	now := s.nowMillis()
+	cur.KillSwitch = active
+	cur.Version++
+	cur.UpdatedBy = actorAccountID
+	cur.UpdatedAtMilli = now
+	rev := runtimecfg.FeatureFlagRevision{
+		Key: key, Version: cur.Version, Snapshot: cur, ActorAccountID: actorAccountID,
+		Action: "kill_switch", Reason: strings.TrimSpace(reason), CreatedAtMilli: now,
+	}
+	seq, err := s.backend.SaveFlag(ctx, cur, rev, &prevVer)
+	if err != nil {
+		return runtimecfg.FeatureFlag{}, err
+	}
+	if s.flagsCache != nil {
+		s.flagsCache.Delete(key)
+	}
+	if seq > s.appliedSeq.Load() {
+		s.appliedSeq.Store(seq)
+	}
+	s.notifyCluster(ctx, seq)
+	return cur, nil
+}

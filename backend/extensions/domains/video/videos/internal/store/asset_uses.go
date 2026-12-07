@@ -6,7 +6,7 @@ import (
 	"strconv"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -28,7 +28,7 @@ func (s AssetReader) AssetUses(ctx context.Context, limit int, visit media.Visit
 func (s AssetReader) scanAssetSlots(ctx context.Context, name string, limit int, emit func(media.Use) error) error {
 	// Unwind on the database. A large historical video spans multiple wire batches.
 	// Preserve the original array offset even when a part has an empty locator.
-	cursor, err := dbconn.Database(s.Database).Collection(name).Aggregate(ctx, bson.A{
+	cursor, err := docconn.Database(s.Database).Collection(name).Aggregate(ctx, bson.A{
 		bson.M{"$sort": bson.D{{Key: "_id", Value: 1}}},
 		bson.M{"$project": bson.M{"videoUuid": 1, "videoId": 1, "image": 1, "parts": bson.M{"$cond": bson.A{bson.M{"$isArray": "$videoPart"}, "$videoPart", bson.A{}}}}},
 		bson.M{"$unwind": bson.M{"path": "$parts", "includeArrayIndex": "partIndex", "preserveNullAndEmptyArrays": true}},

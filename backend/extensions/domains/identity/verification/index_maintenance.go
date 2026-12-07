@@ -3,11 +3,11 @@ package verification
 import (
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
 	storage "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/maintenance"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type InspectionInputs struct {
-	Connection dbconn.Connection
+	Connection docconn.Connection
 	Out        port.InspectionSink
 }
 

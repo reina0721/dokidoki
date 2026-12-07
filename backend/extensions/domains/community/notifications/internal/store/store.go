@@ -12,7 +12,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/notifications/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -21,7 +21,7 @@ import (
 // NotificationStore implements api.Store on MongoDB across the six collections
 // strictly owned by domains.notifications.
 type NotificationStore struct {
-	DB     dbconn.Connection
+	DB     docconn.Connection
 	Tx     transaction.Transactor
 	Clock  clock.Source
 	Random io.Reader
@@ -31,7 +31,7 @@ func (s *NotificationStore) db() *mongo.Database {
 	if s == nil || s.DB == nil {
 		return nil
 	}
-	return dbconn.Database(s.DB)
+	return docconn.Database(s.DB)
 }
 
 func (s *NotificationStore) nowMillis(explicit int64) int64 {

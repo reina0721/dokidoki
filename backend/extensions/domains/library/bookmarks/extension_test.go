@@ -10,17 +10,17 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/bookmarks/internal/locales"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 	"go.yaml.in/yaml/v3"
 )
 
 type setupSink struct {
-	got dbconn.Preparation
+	got docconn.Preparation
 	err error
 }
 
-func (s *setupSink) AddSetup(v dbconn.Preparation) error { s.got = v; return s.err }
+func (s *setupSink) AddSetup(v docconn.Preparation) error { s.got = v; return s.err }
 
 type exportSink struct{ sources []content.ExportSource }
 

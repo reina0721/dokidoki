@@ -6,11 +6,11 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/progress"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type ProgressInputs struct {
-	Database dbconn.Connection
+	Database docconn.Connection
 	Observer telemetry.Observer
 	Units    spi.UnitSink
 }

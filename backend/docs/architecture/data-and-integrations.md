@@ -6,13 +6,14 @@
 
 ---
 
-## 一、数据库宿主与单叶私有仓储边界
+## 一、多库存储拓扑、异构存储宿主与单叶私有仓储边界
 
-### 1. 不透明连接与被动索引准备（`system/database` + `internal/dbconn`）
-- **单池宿主管理**：[`extensions/system/database`](../../extensions/system/database/extension.json) 独占管理 MongoDB 连接池生命周期、读写偏好（普通查询优先从节点，授权核验与多文档事务强制走主节点）及主库写就绪探针 `storage.write-readiness@1`。
-- **不透明连接传递**：数据库宿主不向公共契约暴露裸 `*mongo.Database` 句柄，而是通过 `database.connection@1` 将受控连接引用（[`extensions/internal/dbconn/connection.go`](../../extensions/internal/dbconn/connection.go)）传递给各持久化叶的根注册函数，再由各叶收口于私有 `internal/store/` 内访问本叶集合。
-- **确定性准备序（`database.setup@1`）**：各持久化叶向 `database.setup@1` 贡献无副作用的索引与序列准备描述（含 `Order` 与同级 `Suborder`）。`system.database.pool` 在自身 `Init` 阶段按确定性顺序在候选连接上执行全部准备项（验收见 [`tests/compat/setup_order_test.go`](../../tests/compat/setup_order_test.go)）；发现存量索引定义冲突或唯一键脏数据时立即返回集合与字段诊断，未全部通过前绝不对外发布就绪连接或打开 HTTP 监听。
-- **快照事务协议**：跨文档原子写入统一消费 [`contracts/infra/transaction.Transactor`](../../contracts/infra/transaction/transaction.go)（底层实现位于 [`system/database/internal/session/transaction.go`](../../extensions/system/database/internal/session/transaction.go)，固定 `snapshot` 读关注、`primary` 读偏好与 `majority` 写关注）。驱动在瞬态冲突下可能重放事务闭包，因此事务闭包内严禁夹杂无幂等保护的外部网络写调用。
+### 1. 引擎中立存储拓扑与异构多池宿主（`system/storage` + `system/docstore` + `system/sqlstore`）
+- **零驱动存储编排层（`system/storage`）**：[`extensions/system/storage`](../../extensions/system/storage/extension.json) 不链接任何数据库驱动 SDK，负责解析 Tier 0 拓扑（`CONFIG_FILE` / `STORAGE_TOPOLOGY_JSON` / 兼容 `DATABASE_*`）、提供 `storage.topology@1` 与 `config.local-policy@1`，并在 `CLUSTER_MODE=stateless_ha` 下阻止将 `storage.config` 或 `storage.jobs` 绑定到单机嵌入式文件库；`system.storage.readiness` 聚合全部活跃引擎宿主与控制面贡献的 `storage.probes@1`，统一暴露 `storage.write-readiness@1`。
+- **文档型多池宿主（`system/docstore` + `internal/docconn`）**：[`extensions/system/docstore`](../../extensions/system/docstore/extension.json) 按 `extcatalog` 编译期注入的 `spi.ConsumerScope{UnitID, ManifestID, Group}` 执行 `extensions[manifestID] -> groups[group] -> default` 层级路由，通过不透明句柄 [`extensions/internal/docconn/connection.go`](../../extensions/internal/docconn/connection.go) 分发 `docstore.connection@1`；同一集群 URI/TLS 下的不同逻辑库复用底层 `*mongo.Client`，并在 `Init` 阶段按 `Order`/`Suborder` 执行各叶贡献的 `docstore.setup@1`（验收见 [`tests/compat/setup_order_test.go`](../../tests/compat/setup_order_test.go)）。
+- **关系型多池宿主（`system/sqlstore` + `internal/sqlconn`）**：[`extensions/system/sqlstore`](../../extensions/system/sqlstore/extension.json) 基于纯 Go `modernc.org/sqlite`（WAL 模式、`CGO_ENABLED=0`）与 `github.com/jackc/pgx/v5` 管理按作用域路由的 SQL 连接池，通过 [`extensions/internal/sqlconn/connection.go`](../../extensions/internal/sqlconn/connection.go) 分发 `sqlstore.connection@1`、`sqlstore.transactions@1` 与 `sqlstore.setup@1`。
+- **单叶事务防火墙与跨叶事务禁令**：[`contracts/infra/transaction.Transactor`](../../contracts/infra/transaction/transaction.go) 在文档型（[`system/docstore/internal/session/transaction.go`](../../extensions/system/docstore/internal/session/transaction.go)）与关系型（[`system/sqlstore/internal/pool/registry.go`](../../extensions/system/sqlstore/internal/pool/registry.go)）宿主中均强制校验事务所有者标签，跨叶嵌套事务立即返回 `transaction.ErrCrossOwnerTransaction`。跨业务域写协作（如 `identity/accounts` 注册串联 `invitations` 与 `profiles`、`library/assets` 媒体引用挂载）统一采用单叶本地原子写 + 补偿 Saga / 最终一致对账，严禁跨叶共享底层数据库事务。
+- **象限 0 独立动态配置控制面（`system/controlconfig`）**：[`extensions/system/controlconfig`](../../extensions/system/controlconfig/extension.json) 独立于业务数据库运行，默认单文件 SQLite（`./data/control.db`），集群模式支持 PostgreSQL（事务内 `pg_notify` + 独立 `LISTEN`）或专用 MongoDB（`ChangeStream`），结合单调 `change_seq` 变更日志、可选 `integrations.pubsub.controlconfig-wakeup` 推送唤醒、断线水位追赶与无锁 `runtimecfg.Snapshot[T]` 为全站提供热配置与特性开关。
 
 ### 2. 跨叶零直读他叶集合原则
 - **核心红线**：每个 MongoDB 业务集合有且仅有一个所有者扩展叶（由 [`tests/arch/ownership_test.go`](../../tests/arch/ownership_test.go) 静态核验），**严禁业务叶跨过边界直接查询或 `$lookup` 其他叶的集合**（尤其是严禁任何外部叶直读 `accounts` 的安全凭据集合）。
@@ -69,7 +70,7 @@
    - 业务提交引用时，`Attach` 严格核验预留记录归属当前 `accountId` 且用途匹配，阻断跨用户冒用；本地存储直传与字节 Range 下载由 `library/mediaedge` 标记 `Route.Streaming: true` 绕过通用 1 MiB 限制与请求超时层。
    - 离线盘点采用反转贡献槽 `assets.uses@1`：`profiles`、`feedgroups`、`videos`、`collections`、`moments`、`articles`、`comments`、`subtitles` 各自贡献引用扫描器，由 `datamaintain` 汇总盘点。
 2. **持久异步任务队列与轻重分流（`system/jobs` + `cmd/media-worker`）**：
-   - [`system/jobs`](../../extensions/system/jobs/extension.json) 基于 MongoDB 服务端时钟 `$$NOW` 原子抢占租约、后台心跳续期、指数退避重试与 `manual` 死信归档，支持一次性投递（`jobs.enqueuer@1`）与多实例防重周期调度（`jobs.schedules@1`），关停 `Quiesce` 阶段先停止新领单再排空在途任务。
+   - [`system/jobs`](../../extensions/system/jobs/extension.json) 支持 SQLite / PostgreSQL（`FOR UPDATE SKIP LOCKED`）与 MongoDB（服务端时钟 `$$NOW`）多引擎原子抢占租约、后台心跳续期、指数退避重试与 `manual` 死信归档，支持一次性投递（`jobs.enqueuer@1`）与多实例防重周期调度（`jobs.schedules@1`），关停 `Quiesce` 阶段先停止新领单再排空在途任务。
    - 轻量任务（账号冷静期匿名化、数据导出打包、定时上架、快拍到期归档、外链核验与心情过期清理）由在线服务内置的 `system.jobs.general-worker` 消费；重型 FFmpeg 转码、衍生图与 ASR 任务隔离至独立无 HTTP 进程 [`cmd/media-worker`](../../cmd/media-worker/main.go)（`system.jobs.media-worker`）。
 3. **实例内有界 L1 热读缓存与单飞合并（`system/hotcache`）**：
    - [`system/hotcache`](../../extensions/system/hotcache/extension.json) 提供 `hotcache.factory@1`（通过 `HOTCACHE_ENABLED` 启停），在 `internal/store` 内封装自适应 **W-TinyLFU**（`otter/v2`）与 `golang.org/x/sync/singleflight`，对外保持纯标准库窄契约 [`contracts/infra/hotcache`](../../contracts/infra/hotcache/cache.go)。命名空间默认按条数上限（`Spec.MaxEntries > 0`、`GetOrLoad` / `GetOrLoadWithTTL` 免调用方手算字节）抗扫描限容，仅在显式配置 `Spec.MaxBytes > 0` 时启用字节加权限容并统计 `read_cache_evicted_bytes`；同时桥接宿主可控时钟、支持 `Delete`/`Purge` 世代防脏回填（`superseded`），并在停机 `Quiesce`/`Defer` 阶段取消在途回源、等待任务排空后清空缓存。

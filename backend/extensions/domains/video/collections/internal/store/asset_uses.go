@@ -4,18 +4,18 @@ import (
 	"context"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 type AssetReader struct {
-	Database dbconn.Connection
+	Database docconn.Connection
 }
 
 func (r AssetReader) AssetUses(ctx context.Context, limit int, visit media.Visit) error {
 	return media.ReadPages(ctx, limit, visit, func(emit func(media.Use) error) error {
-		cur, err := dbconn.Database(r.Database).Collection("video-collections").Find(
+		cur, err := docconn.Database(r.Database).Collection("video-collections").Find(
 			ctx,
 			bson.M{"cover": bson.M{"$nin": bson.A{"", nil}}},
 			options.Find().

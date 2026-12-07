@@ -34,7 +34,7 @@ func TestEffectiveRoleReadReplacesMongoWithoutCachingRevocations(t *testing.T) {
 		if alt {
 			chosen = append(chosen, "domains.rbacfixture.file")
 		} else {
-			chosen = append(chosen, "system.database.pool", "domains.rbac.effective-paths")
+			chosen = append(chosen, "system.storage.router", "system.storage.readiness", "system.docstore.pool", "domains.rbac.effective-paths")
 		}
 		writeRemovalProfile(f, shape, chosen)
 		for _, mode := range []string{"generate", "check"} {
@@ -116,11 +116,11 @@ func TestEffectiveRoleReadReplacesMongoWithoutCachingRevocations(t *testing.T) {
 	}
 	f.remove("extensions/domains/identity/rbac/internal/store")
 	f.remove("extensions/domains/identity/rbac/internal/maintenance")
-	f.remove("extensions/system/database")
+	f.remove("extensions/system/docstore")
 	file := build("file", true)
 	deps := string(f.command("file deps", "go", []string{"list", "-deps", "-test", "./cmd/" + shape}, 0))
 	binary := string(f.command("file modules", "go", []string{"version", "-m", file}, 0))
-	for _, term := range []string{"rbac/internal/store", "rbac/internal/maintenance", "go.mongodb.org/mongo-driver/", "extensions/system/database"} {
+	for _, term := range []string{"rbac/internal/store", "rbac/internal/maintenance", "go.mongodb.org/mongo-driver/", "extensions/system/docstore"} {
 		if strings.Contains(deps, term) || strings.Contains(binary, term) {
 			t.Fatal("retained native code", term)
 		}

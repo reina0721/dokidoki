@@ -3,11 +3,11 @@ package transcode
 import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/transcode/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/transcode/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type StoreInputs struct {
-	Database dbconn.Connection
+	Database docconn.Connection
 }
 
 type StoreOutputs struct {

@@ -5,13 +5,13 @@ import (
 	"encoding/json"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/favorites/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-func ExportAccountFavorites(ctx context.Context, conn dbconn.Connection, accountID string) ([]byte, error) {
-	db := dbconn.Database(conn)
+func ExportAccountFavorites(ctx context.Context, conn docconn.Connection, accountID string) ([]byte, error) {
+	db := docconn.Database(conn)
 	cur, err := db.Collection(collectionFavorites).Find(ctx, bson.M{"ownerAccountId": accountID})
 	if err != nil {
 		return nil, err

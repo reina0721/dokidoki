@@ -27,7 +27,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/studio/internal/registry"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/studio/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/studio/internal/worker"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Guard = httpapi.Guard
@@ -43,7 +43,7 @@ func NewPublishHooks() *PublishHooks {
 }
 
 type SetupInputs struct {
-	Setups dbconn.Preparations
+	Setups docconn.Preparations
 }
 
 func RegisterSetup(in SetupInputs) error {
@@ -59,7 +59,7 @@ func RegisterSchema(in SchemaInputs) error {
 }
 
 type StoreInputs struct {
-	Database     dbconn.Connection
+	Database     docconn.Connection
 	Transactions transaction.Transactor
 	Clock        clock.Source
 	Random       io.Reader
@@ -167,7 +167,7 @@ func RegisterExportWorker(in ExportWorkerInputs) error {
 }
 
 type AssetInputs struct {
-	Database dbconn.Connection
+	Database docconn.Connection
 	Out      media.SourceSink
 }
 

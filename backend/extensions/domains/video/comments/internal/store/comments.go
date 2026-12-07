@@ -12,7 +12,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/richparse"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -148,7 +148,7 @@ type DecorationReader interface {
 }
 
 type CommentStore struct {
-	DB                 dbconn.Connection
+	DB                 docconn.Connection
 	Tx                 transaction.Transactor
 	Targets            api.TargetRegistry
 	Resolver           VideoResolver
@@ -294,7 +294,7 @@ func toAPIComment(d commentDoc) api.Comment {
 }
 
 func (s *CommentStore) database() (*mongo.Database, error) {
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return nil, errors.New("comments database unavailable")
 	}

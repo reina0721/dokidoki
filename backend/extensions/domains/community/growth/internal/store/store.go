@@ -11,7 +11,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/internal/config"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
@@ -56,7 +56,7 @@ type Dependencies struct {
 
 // GrowthStore implements api.Store backed by private collections owned by domains.growth.
 type GrowthStore struct {
-	DB         dbconn.Connection
+	DB         docconn.Connection
 	Tx         transaction.Transactor
 	Accounts   AccountDirectory
 	RuntimeCfg runtimecfg.Reader
@@ -66,7 +66,7 @@ type GrowthStore struct {
 }
 
 // New constructs a GrowthStore and initializes its optional bounded hotcache namespaces.
-func New(conn dbconn.Connection, tx transaction.Transactor, deps Dependencies) (*GrowthStore, error) {
+func New(conn docconn.Connection, tx transaction.Transactor, deps Dependencies) (*GrowthStore, error) {
 	var levelNS, medalNS hotcache.Namespace
 	if deps.HotCache != nil {
 		var err error
@@ -99,7 +99,7 @@ func New(conn dbconn.Connection, tx transaction.Transactor, deps Dependencies) (
 }
 
 func (s *GrowthStore) database() (*mongo.Database, error) {
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return nil, api.ErrStorageUnavailable
 	}

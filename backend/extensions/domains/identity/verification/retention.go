@@ -6,7 +6,7 @@ import (
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
 	settings "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal"
 	storage "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/maintenance"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"time"
 )
 
@@ -24,7 +24,7 @@ func LoadRetention(ctx context.Context, section config.Section) (RetentionSettin
 }
 
 type RetentionInputs struct {
-	Connection dbconn.Connection
+	Connection docconn.Connection
 	Reports    port.RetentionSink
 	Settings   RetentionSettings
 }

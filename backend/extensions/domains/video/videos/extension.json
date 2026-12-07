@@ -23,7 +23,7 @@
       ],
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Connection"
         }
@@ -34,7 +34,7 @@
       "register": "RegisterSetup",
       "contributes": [
         {
-          "slot": "database.setup",
+          "slot": "docstore.setup",
           "major": 1,
           "ids": [
             "video-management"
@@ -51,12 +51,12 @@
       ],
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Connection"
         },
         {
-          "name": "transaction.within",
+          "name": "docstore.transactions",
           "range": "1.0",
           "to": "in.Transactions"
         },
@@ -143,7 +143,7 @@
       "unitSink": "in.Units",
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Connection"
         },
@@ -439,7 +439,7 @@
       "unitSink": "in.Units",
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Connection"
         },
@@ -711,7 +711,7 @@
       ],
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Connection"
         }
@@ -722,7 +722,7 @@
       "register": "RegisterRepair",
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Connection"
         }
@@ -751,7 +751,7 @@
       ],
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Connection"
         }
@@ -874,12 +874,12 @@
       "register": "BindRestorer",
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Connection"
         },
         {
-          "name": "transaction.within",
+          "name": "docstore.transactions",
           "range": "1.0",
           "to": "in.Transactions"
         },
@@ -909,7 +909,7 @@
       "register": "BindInventory",
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Connection"
         },
@@ -932,7 +932,7 @@
       "register": "BindAuthorFeed",
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "db"
         }
@@ -978,7 +978,7 @@
       "register": "RegisterAssetUses",
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Database"
         }

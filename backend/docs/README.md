@@ -6,10 +6,10 @@
 
 | 文档 | 内容 |
 |---|---|
-| [模块与发行架构](architecture/overview.md) | 三个本地 Go 模块单向依赖关系、四象限 97 个扩展叶职责划分、10 份静态发行 `profile` 与 9 个进程映射。 |
+| [模块与发行架构](architecture/overview.md) | 三个本地 Go 模块单向依赖关系、四象限 100 个扩展叶职责划分、10 份静态发行 `profile` 与 9 个进程映射。 |
 | [微内核与生命周期](architecture/kernel-and-lifecycle.md) | `graph` 拓扑排序与环诊断、`bind` 强类型短寿命绑定槽、`host` 状态机与 `Defer` 逆序资源回收、三类上下文边界与停机排空。 |
 | [单叶自治与绑定协议](architecture/extension-autonomy.md) | Manifest Format 2（`to`/`from` 具名绑定）、能力与集合贡献槽、单叶目录结构、单元拆分条件与隔离构建检查。 |
-| [数据存储与外部集成](architecture/data-and-integrations.md) | `system/database` 不透明连接与索引准备、单叶私有集合边界、持久安全审计与检索、十九路外部集成熔断隔离、异步任务队列与实时网关背板。 |
+| [数据存储与外部集成](architecture/data-and-integrations.md) | `system/storage` 多库路由与异构存储池（`docstore` / `sqlstore`）、`system/controlconfig` 独立控制面、单叶私有集合边界、多引擎审计与队列、十九路外部集成熔断隔离。 |
 
 ## 规范（`specs/`）
 
@@ -47,4 +47,6 @@
 | [ADR：通用自我更新、多代际切换与健康门禁自动回退](changelog/adr/2026-12-06-generic-self-update-and-health-rollback.md) | `Update Feed v1` 静态更新源契约、离线 Ed25519 多签、`system-updater` 不可变代际目录 `/readyz` 自动回退与源凭据隔离记录。 |
 | [ADR：异步任务队列、独立媒体进程与多体裁社区底座](changelog/adr/2026-12-06-media-worker-jobs-and-polymorphic-community-foundations.md) | `system/jobs` 原子租约队列与 `cmd/media-worker` 算力隔离、`objectstorage` + `mediaedge` 流式边缘、跨体裁反转槽与多态互动模型记录。 |
 | [ADR：动态控制台配置、独立实时网关、多副本扩容与开放平台](changelog/adr/2026-12-07-realtime-scaling-growth-governance-and-openplatform.md) | `site/runtimeconfig` 动态配置与特性开关、`cmd/realtime-gateway` 流式监听、`cmd/async-worker` 与多副本适配、5 语种门禁、成长治理与开放平台记录。 |
+| [ADR：多库存储拓扑与无状态集群动态配置控制面](changelog/adr/2026-12-07-multi-store-topology-and-dynamic-control-plane.md) | `system/storage` / `docstore` / `sqlstore` 存储主权拆分、作用域化静态 SPI、`system/controlconfig` 单文件 SQLite 与无状态集群追赶、多引擎队列/审计与跨叶事务解耦记录。 |
+| [升级指南：多库存储拓扑与控制面配置](changelog/upgrades/v1-multi-store-and-control-plane.md) | `system/database` 拆分、`system/controlconfig` 独立部署迁移与回切兼容说明。 |
 | [历史清退对照台账](changelog/legacy-retirement-ledger.md) | 旧环境变量、旧监控指标、旧 Cookie 与旧路由清退对照表。 |

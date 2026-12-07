@@ -13,7 +13,7 @@
       "register": "RegisterSetups",
       "contributes": [
         {
-          "slot": "database.setup",
+          "slot": "docstore.setup",
           "major": 1,
           "ids": [
             "bookmarks"
@@ -27,7 +27,7 @@
       "register": "BindStore",
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Database"
         },
@@ -123,7 +123,7 @@
       "register": "RegisterExport",
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Database"
         }
@@ -144,7 +144,7 @@
       "register": "RegisterCleanup",
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Database"
         }
@@ -189,7 +189,7 @@
       ],
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Connection"
         }

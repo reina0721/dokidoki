@@ -5,12 +5,12 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
-type setupSink struct{ item dbconn.Preparation }
+type setupSink struct{ item docconn.Preparation }
 
-func (s *setupSink) AddSetup(p dbconn.Preparation) error { s.item = p; return nil }
+func (s *setupSink) AddSetup(p docconn.Preparation) error { s.item = p; return nil }
 
 type workerSink struct {
 	handlers  []jobs.HandlerSpec

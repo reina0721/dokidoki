@@ -7,11 +7,11 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store/factor"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store/statement"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type AccountState = store.Accounts
-type Connection = dbconn.Connection
+type Connection = docconn.Connection
 
 type FactorStorageInputs struct {
 	Database     Connection

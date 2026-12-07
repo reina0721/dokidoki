@@ -9,7 +9,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -75,7 +75,7 @@ type ContentPolicy interface {
 }
 
 type Store struct {
-	DB            dbconn.Connection
+	DB            docconn.Connection
 	Accounts      AccountDirectory
 	Profiles      ProfileCards
 	Privacy       Privacy
@@ -133,7 +133,7 @@ func (s *Store) nowMillis() int64 {
 }
 
 func (s *Store) colWrite() (*mongo.Collection, error) {
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return nil, errors.New("relationships database unavailable")
 	}
@@ -141,7 +141,7 @@ func (s *Store) colWrite() (*mongo.Collection, error) {
 }
 
 func (s *Store) colRead() (*mongo.Collection, error) {
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return nil, errors.New("relationships database unavailable")
 	}
@@ -149,7 +149,7 @@ func (s *Store) colRead() (*mongo.Collection, error) {
 }
 
 func (s *Store) countersWrite() (*mongo.Collection, error) {
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return nil, errors.New("relationships database unavailable")
 	}
@@ -157,7 +157,7 @@ func (s *Store) countersWrite() (*mongo.Collection, error) {
 }
 
 func (s *Store) countersRead() (*mongo.Collection, error) {
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return nil, errors.New("relationships database unavailable")
 	}

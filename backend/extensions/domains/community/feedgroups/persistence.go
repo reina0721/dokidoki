@@ -10,7 +10,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/api"
 	storage "github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/internal/maintenance"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type AccountDirectory = store.AccountDirectory
@@ -38,14 +38,14 @@ type AuthorsOutputs struct {
 	Membership api.MembershipChecker
 }
 
-func BindAuthors(db dbconn.Connection) (out AuthorsOutputs, err error) {
+func BindAuthors(db docconn.Connection) (out AuthorsOutputs, err error) {
 	fg := &store.FeedGroups{Database: db}
 	return AuthorsOutputs{Authors: fg, Membership: fg}, nil
 }
 
 type StoreInputs struct {
 	Settings     RepositorySettings
-	Connection   dbconn.Connection
+	Connection   docconn.Connection
 	Transactions transaction.Transactor
 	Accounts     AccountDirectory
 	References   AssetReferences
@@ -63,14 +63,14 @@ func BindRepository(in StoreInputs) (result api.Repository, err error) {
 	}, nil
 }
 
-type SetupInputs struct{ Setups dbconn.Preparations }
+type SetupInputs struct{ Setups docconn.Preparations }
 
 func RegisterSetup(in SetupInputs) error {
 	return in.Setups.AddSetup(store.Preparation())
 }
 
 type InspectionInputs struct {
-	Connection dbconn.Connection
+	Connection docconn.Connection
 	Out        port.InspectionSink
 }
 

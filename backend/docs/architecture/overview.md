@@ -25,17 +25,18 @@ flowchart LR
 
 ---
 
-## 二、四象限扩展矩阵（97 个自治叶）
+## 二、四象限扩展矩阵（100 个自治叶）
 
 所有扩展叶位于 `backend/extensions/` 下，按职责划分为四个正交象限。**任何两个扩展叶之间严禁手写 `import`（包括禁止导入他叶的 `api/` 包）**，跨叶协作一律通过本叶声明窄接口并由 `extensions/catalog/<profile>/catalog_gen.go` 在静态生成层完成编译期类型赋值校验。
 
 ```text
 backend/extensions/
 ├── catalog/             # 10 个独立发行包，各含 profile.json（选集声明）与 catalog_gen.go（生成绑定）
-├── assemble/            # 将选集声明翻译为 kernel 执行计划，执行图预检与错误归属诊断
-├── internal/dbconn/     # 产品内不透明数据库连接句柄、索引准备与维护诊断辅助
-├── system/              # 【象限 1：系统宿主层 · 13 叶】进程配置、连接池、监听、缓存、异步任务、代际守护与遥测底座
-│   ├── config/          #   环境变量与 .env 读取、按扩展声明切片隔离只读配置段
+├── assemble/            # 将选集声明翻译为 kernel 执行计划，执行图预检、作用域派发与错误归属诊断
+├── internal/docconn/    # 文档型不透明连接句柄、索引准备与独立事务上下文辅助
+├── internal/sqlconn/    # 关系型不透明连接句柄（SQLite / PostgreSQL）、建表准备与单所有权事务执行器
+├── system/              # 【象限 1：系统宿主层 · 16 叶】进程配置、多库存储路由、异构存储池、动态控制面、监听、缓存与遥测底座
+│   ├── config/          #   环境变量、.env 与结构化引导文件（CONFIG_FILE：TOML/YAML/JSON）读取及按扩展切片隔离
 │   ├── primitives/      #   可控业务时钟、可取消等待与密码学安全随机源
 │   ├── telemetry/       #   结构化安全日志输出、多监听所有者操作白名单与操作上下文关联
 │   ├── observability/   #   实例级中立 Prometheus 指标注册表与 W3C/Zipkin 追踪导出
@@ -43,9 +44,12 @@ backend/extensions/
 │   ├── outboundhttp/    #   共享出站 HTTP 连接池、传输超时边界与防 SSRF 安全获取客户端
 │   ├── dependency/      #   所选外部集成通道的调用超时预算、并发上限与半开熔断器
 │   ├── http/            #   短连接 HTTP/TLS 监听器（system.http.accept）、流式长连接监听器（system.http.stream · 0 超时与反向 Quiesce）与 mTLS 动态调级监听
-│   ├── database/        #   MongoDB 主从连接池、被动索引准备调度、快照事务与写就绪探针
-│   ├── jobs/            #   基于 MongoDB 原子租约与心跳续期的持久异步任务队列（general / media / heavy 三队列与 cron/周期调度）
-│   ├── auditstore/      #   独立安全审计专库持久化、只读检索端口（audit.reader@1）与本机独占卷故障补投
+│   ├── storage/         #   零驱动顶层存储拓扑路由器（storage.topology@1）、local-keys 策略与跨引擎聚合写就绪探针（storage.write-readiness@1）
+│   ├── docstore/        #   文档型（MongoDB）按域多池宿主（docstore.connection@1 / docstore.transactions@1 / docstore.setup@1）与单叶事务所有者防火墙
+│   ├── sqlstore/        #   关系型（纯 Go SQLite / PostgreSQL）按域多池宿主（sqlstore.connection@1 / sqlstore.transactions@1 / sqlstore.setup@1）与单叶事务所有者防火墙
+│   ├── controlconfig/   #   象限 0 独立动态配置与特性开关控制面（默认 SQLite WAL，集群支持 PG LISTEN/NOTIFY 或 MongoDB ChangeStream + 无锁 Snapshot[T]）
+│   ├── jobs/            #   多引擎（SQLite / PostgreSQL / MongoDB）原子租约与心跳续期持久异步任务队列（general / media / heavy 三队列与 cron/周期调度）
+│   ├── auditstore/      #   多引擎（SQLite / PostgreSQL / MongoDB）安全审计专库持久化、只读检索端口（audit.reader@1）与本机独占卷故障补投
 │   ├── maintenance/     #   离线维护发行的索引检查、受控序列修复与数据保留报表执行器
 │   └── releasehost/     #   本机不可变版本代际目录暂存、切换意图与 /readyz 健康门禁自动回退守护
 ├── platform/            # 【象限 2：横切平台层 · 9 叶】跨业务共享的无业务语义协议策略
@@ -97,14 +101,14 @@ backend/extensions/
 
 | 发行选集（`extensions/catalog/`） | 选中单元数 | 对应进程入口（`cmd/`） | 部署角色与最小闭包特征 |
 |---|---:|---|---|
-| [`serverfull`](../../extensions/catalog/serverfull/profile.json) | 367 | [`cmd/server`](../../cmd/server/main.go) | 完整在线 API 服务：装配短连接 HTTP 监听、平台守卫、L1/L2 缓存、`general` 轻量异步任务工作器、可选单机流式实时监听、全部在线业务叶、数据库池、审计与在线外部集成（零离线维护扫描器）。 |
-| [`realtimegateway`](../../extensions/catalog/realtimegateway/profile.json) | 16 | [`cmd/realtime-gateway`](../../cmd/realtime-gateway/main.go) | 独立实时长连接网关：仅装载 `system.http.stream`、`platform/realtimehub`、`domains/realtime/gateway`、轻量会话校验与 `integrations/pubsub`，可按在线人数独立水平扩缩容。 |
-| [`asyncworker`](../../extensions/catalog/asyncworker/profile.json) | 54 | [`cmd/async-worker`](../../cmd/async-worker/main.go) | 独立异步重任务守护进程：仅装载 `system.jobs.heavy-worker` 与两轮零误判孤儿媒体回收、榜单衰减、邮件摘要、热搜防刷、报表导出、年度报告、反刷清洗与 BI 留存聚合工作单元，**零 HTTP 监听代码进入二进制**。 |
-| [`mediaworker`](../../extensions/catalog/mediaworker/profile.json) | 20 | [`cmd/media-worker`](../../cmd/media-worker/main.go) | 独立重型媒体处理守护进程：仅装载 `system.jobs.media-worker`、`objectstorage`、`mediaproc`、`speechasr` 及图片衍生/视频转码/ASR 字幕工作单元，**零 HTTP 监听代码进入二进制**。 |
-| [`datamaintain`](../../extensions/catalog/datamaintain/profile.json) | 46 | [`cmd/data-maintenance`](../../cmd/data-maintenance/main.go) | 一次性离线维护工具：仅装载数据库池与各域贡献的索引诊断、受控序列与预聚合计数对账、保留期与跨叶资产盘点动作，**零 HTTP 监听代码进入二进制**。 |
-| [`videoindexworker`](../../extensions/catalog/videoindexworker/profile.json) | 11 | [`cmd/video-index-worker`](../../cmd/video-index-worker/main.go) | 后台视频索引对账守护进程：仅装载数据库池、标签词典、`videosearch` 写端口与视频域持久索引意图恢复器，收到信号优雅排空。 |
-| [`videoindexops`](../../extensions/catalog/videoindexops/profile.json) | 5 | [`cmd/video-index-ops`](../../cmd/video-index-ops/main.go) | 视频索引单次运维命令：查询积压状态、登记库存或人工触发重放后立即退出。 |
-| [`maildeliveryops`](../../extensions/catalog/maildeliveryops/profile.json) | 5 | [`cmd/mail-delivery-ops`](../../cmd/mail-delivery-ops/main.go) | 邮件投递账本核查命令：分页核对未决投递收据并按版本人工确认，**不链接 SMTP 发送器与 HTTP 服务**。 |
+| [`serverfull`](../../extensions/catalog/serverfull/profile.json) | 370 | [`cmd/server`](../../cmd/server/main.go) | 完整在线 API 服务：装配短连接 HTTP 监听、平台守卫、L1/L2 缓存、`system/storage` + `docstore` + `sqlstore` + `controlconfig`、`general`/`heavy` 异步任务工作器、可选单机流式实时监听、全部在线业务叶、审计与在线外部集成（零离线维护扫描器）。 |
+| [`realtimegateway`](../../extensions/catalog/realtimegateway/profile.json) | 18 | [`cmd/realtime-gateway`](../../cmd/realtime-gateway/main.go) | 独立实时长连接网关：仅装载 `system.http.stream`、`platform/realtimehub`、`domains/realtime/gateway`、独立 `controlconfig`、轻量会话校验与 `integrations/pubsub`，可按在线人数独立水平扩缩容。 |
+| [`asyncworker`](../../extensions/catalog/asyncworker/profile.json) | 58 | [`cmd/async-worker`](../../cmd/async-worker/main.go) | 独立异步重任务守护进程：仅装载 `system.jobs.heavy-worker`、`controlconfig`、多引擎存储宿主与两轮零误判孤儿媒体回收、榜单衰减、邮件摘要、热搜防刷、报表导出、年度报告、反刷清洗与 BI 留存聚合工作单元，**零 HTTP 监听代码进入二进制**。 |
+| [`mediaworker`](../../extensions/catalog/mediaworker/profile.json) | 24 | [`cmd/media-worker`](../../cmd/media-worker/main.go) | 独立重型媒体处理守护进程：仅装载 `system.jobs.media-worker`、多引擎存储宿主、`objectstorage`、`mediaproc`、`speechasr` 及图片衍生/视频转码/ASR 字幕工作单元，**零 HTTP 监听代码进入二进制**。 |
+| [`datamaintain`](../../extensions/catalog/datamaintain/profile.json) | 48 | [`cmd/data-maintenance`](../../cmd/data-maintenance/main.go) | 一次性离线维护工具：仅装载 `system/storage` + `system/docstore` 与各域贡献的索引诊断、受控序列与预聚合计数对账、保留期与跨叶资产盘点动作，**零 HTTP 监听代码进入二进制**。 |
+| [`videoindexworker`](../../extensions/catalog/videoindexworker/profile.json) | 13 | [`cmd/video-index-worker`](../../cmd/video-index-worker/main.go) | 后台视频索引对账守护进程：仅装载存储宿主、标签词典、`videosearch` 写端口与视频域持久索引意图恢复器，收到信号优雅排空。 |
+| [`videoindexops`](../../extensions/catalog/videoindexops/profile.json) | 7 | [`cmd/video-index-ops`](../../cmd/video-index-ops/main.go) | 视频索引单次运维命令：查询积压状态、登记库存或人工触发重放后立即退出。 |
+| [`maildeliveryops`](../../extensions/catalog/maildeliveryops/profile.json) | 7 | [`cmd/mail-delivery-ops`](../../cmd/mail-delivery-ops/main.go) | 邮件投递账本核查命令：分页核对未决投递收据并按版本人工确认，**不链接 SMTP 发送器与 HTTP 服务**。 |
 | [`systemupdater`](../../extensions/catalog/systemupdater/profile.json) | 3 | [`cmd/system-updater`](../../cmd/system-updater/main.go) | 宿主机多代际切换与自愈守护进程：仅装载配置、时钟与本地代际监督器，独立验签、排空切换并轮询 `/readyz` 实现启动失败秒级自动回退，**零数据库驱动与零公网监听**。 |
 | [`minimal`](../../extensions/catalog/minimal/profile.json) | 0 | *（无独立进程，用于测试与门禁）* | 空选集基准：证明移除全部业务域、HTTP 与数据库后，微内核与装配骨架依然零依赖自足编译与启停。 |
 

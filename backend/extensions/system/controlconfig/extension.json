@@ -1,0 +1,106 @@
+{
+  "format": 2,
+  "id": "system.controlconfig",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "system.controlconfig.store",
+      "register": "BindStore",
+      "load": "LoadSettings",
+      "loadMode": "section",
+      "settings": "in.Settings",
+      "unitSink": "in.Units",
+      "config": [
+        "CONFIG_MASTER_KEY",
+        "CONFIG_MASTER_KEY_ID",
+        "CONFIG_SYNC_INTERVAL"
+      ],
+      "requires": [
+        {
+          "name": "storage.topology",
+          "range": "1.0",
+          "to": "in.Topology"
+        },
+        {
+          "name": "config.local-policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.LocalPolicy"
+        },
+        {
+          "name": "hotcache.factory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.HotCache"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "telemetry.logger",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Logger"
+        }
+      ],
+      "accepts": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "factory": "NewSchemas",
+          "method": "AddSchema",
+          "identity": "Namespace",
+          "to": "in.Schemas"
+        },
+        {
+          "slot": "controlconfig.wakeup-broker",
+          "major": 1,
+          "cardinality": "0..1",
+          "factory": "NewWakeupBrokers",
+          "method": "AddWakeupBroker",
+          "identity": "WakeupBrokerID",
+          "to": "in.WakeupBrokers"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "storage.probes",
+          "major": 1,
+          "ids": [
+            "controlconfig"
+          ],
+          "to": "in.Probes"
+        }
+      ],
+      "provides": [
+        {
+          "name": "runtimecfg.reader",
+          "version": "1.0.0",
+          "from": "out.Reader"
+        },
+        {
+          "name": "runtimecfg.flags",
+          "version": "1.0.0",
+          "from": "out.Flags"
+        },
+        {
+          "name": "runtimecfg.admin",
+          "version": "1.0.0",
+          "from": "out.Admin"
+        }
+      ]
+    }
+  ]
+}

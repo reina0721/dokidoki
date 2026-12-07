@@ -5,11 +5,11 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type ExportInputs struct {
-	Database dbconn.Connection
+	Database docconn.Connection
 	Out      content.ExportSink
 }
 

@@ -21,12 +21,19 @@ func syntheticTopology(t *testing.T) *Topology {
 				Accepts: []spi.Contribution{{Slot: "transport.http.routes", Major: 1, To: "Routes"}},
 			}},
 		},
-		"extensions/system/database": {
-			Format: 2, ID: "system.database", SPI: span1,
+		"extensions/system/docstore": {
+			Format: 2, ID: "system.docstore", SPI: span1,
 			Units: []spi.Declaration{{
-				ID: "system.database.pool", Register: "Register",
-				Provides: []spi.Capability{{Name: "database.connection", Version: ver1, From: "DB"}},
-				Accepts:  []spi.Contribution{{Slot: "database.setup", Major: 1, To: "Setups"}},
+				ID: "system.docstore.pool", Register: "Register",
+				Provides: []spi.Capability{{Name: "docstore.connection", Version: ver1, From: "DB", Scoped: true}},
+				Accepts:  []spi.Contribution{{Slot: "docstore.setup", Major: 1, To: "Setups"}},
+			}},
+		},
+		"extensions/system/controlconfig": {
+			Format: 2, ID: "system.controlconfig", SPI: span1,
+			Units: []spi.Declaration{{
+				ID: "system.controlconfig.store", Register: "Register",
+				Accepts: []spi.Contribution{{Slot: "runtimecfg.schemas", Major: 1, To: "Schemas"}},
 			}},
 		},
 		"extensions/system/maintenance": {
@@ -48,7 +55,7 @@ func syntheticTopology(t *testing.T) *Topology {
 			Units: []spi.Declaration{{
 				ID: "domains.accounts.http", Register: "Register",
 				Requires: []spi.Need{
-					{Name: "database.connection", Range: span1, To: "In.DB"},
+					{Name: "docstore.connection", Range: span1, To: "In.DB"},
 					{Name: "vanity.id-policy", Range: span1, Optional: true, Fallback: "empty", To: "In.Policy"},
 				},
 				Provides:    []spi.Capability{{Name: "accounts.directory", Version: ver1, From: "Out"}},
@@ -60,7 +67,7 @@ func syntheticTopology(t *testing.T) *Topology {
 			Units: []spi.Declaration{{
 				ID: "domains.videos.http", Register: "Register",
 				Requires: []spi.Need{
-					{Name: "database.connection", Range: span1, To: "In.DB"},
+					{Name: "docstore.connection", Range: span1, To: "In.DB"},
 					{Name: "vanity.id-policy", Range: span1, Optional: true, Fallback: "empty", To: "In.Policy"},
 				},
 				Contributes: []spi.Contribution{{Slot: "transport.http.routes", Major: 1, IDs: []string{"GET /api/v1/videos"}, To: "In.Routes"}},
@@ -75,8 +82,8 @@ func syntheticTopology(t *testing.T) *Topology {
 					Contributes: []spi.Contribution{{Slot: "transport.http.routes", Major: 1, IDs: []string{"GET /api/v1/atmosphere"}, To: "In.Routes"}},
 				},
 				{
-					ID: "domains.atmosphere.setup", Register: "RegisterSetup",
-					Contributes: []spi.Contribution{{Slot: "database.setup", Major: 1, IDs: []string{"atmosphere"}, To: "Setup"}},
+					ID: "domains.atmosphere.schemas", Register: "RegisterSchemas",
+					Contributes: []spi.Contribution{{Slot: "runtimecfg.schemas", Major: 1, IDs: []string{"atmosphere"}, To: "Schemas"}},
 				},
 			},
 		},
@@ -102,7 +109,7 @@ func syntheticTopology(t *testing.T) *Topology {
 			Units: []spi.Declaration{
 				{
 					ID: "domains.vanity.allocator-policy", Register: "RegisterPolicy",
-					Requires: []spi.Need{{Name: "database.connection", Range: span1, To: "DB"}},
+					Requires: []spi.Need{{Name: "docstore.connection", Range: span1, To: "DB"}},
 					Provides: []spi.Capability{{Name: "vanity.id-policy", Version: ver1, From: "Policy"}},
 				},
 				{
@@ -119,11 +126,12 @@ func syntheticTopology(t *testing.T) *Topology {
 			Format: 1, ID: "serverfull",
 			Selected: []string{
 				"system.http.accept",
-				"system.database.pool",
+				"system.docstore.pool",
+				"system.controlconfig.store",
 				"domains.accounts.http",
 				"domains.videos.http",
 				"domains.atmosphere.http",
-				"domains.atmosphere.setup",
+				"domains.atmosphere.schemas",
 				"domains.stickers.http",
 				"domains.vanity.allocator-policy",
 				"domains.vanity.http",
@@ -132,7 +140,7 @@ func syntheticTopology(t *testing.T) *Topology {
 		{
 			Format: 1, ID: "datamaintain",
 			Selected: []string{
-				"system.database.pool",
+				"system.docstore.pool",
 				"system.maintenance.run",
 				"domains.assets.inventory",
 				"domains.stickers.assets",
@@ -277,16 +285,31 @@ func TestContextRippleProjectionAcrossChangeScales(t *testing.T) {
 		}
 	})
 
-	t.Run("foundational transport refactor projects base protocol spec and openapi-base", func(t *testing.T) {
-		plan := top.Analyze([]string{"contracts/transport/envelope.go", "kernel/host/app.go"})
+	t.Run("foundational transport and multi-store control-plane refactors project coupled specs", func(t *testing.T) {
+		plan := top.Analyze([]string{
+			"contracts/transport/envelope.go",
+			"kernel/host/app.go",
+			"extensions/system/storage/extension.go",
+			"extensions/system/controlconfig/extension.go",
+		})
 		for _, want := range [][2]string{
 			{"base-architecture", "docs/specs/http-and-auth.md"},
 			{"base-architecture", "contracts/transport/openapi-base.yaml"},
 			{"base-architecture", "docs/architecture/kernel-and-lifecycle.md"},
+			{"base-architecture", "docs/architecture/data-and-integrations.md"},
+			{"base-architecture", "docs/specs/configuration.md"},
+			{"base-architecture", "extensions/domains/site/runtimeconfig/README.md"},
 		} {
 			if !hasRipple(plan.ContextRipples, want[0], want[1]) {
 				t.Errorf("missing ripple (%s -> %s) in %+v", want[0], want[1], plan.ContextRipples)
 			}
+		}
+	})
+
+	t.Run("dynamic config schema contributor projects storage-control-plane ripple", func(t *testing.T) {
+		plan := top.Analyze([]string{"extensions/domains/site/atmosphere/extension.go"})
+		if !hasRipple(plan.ContextRipples, "storage-control-plane", "docs/specs/configuration.md") {
+			t.Errorf("missing storage-control-plane ripple to configuration.md in %+v", plan.ContextRipples)
 		}
 	})
 }

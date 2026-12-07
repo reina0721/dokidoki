@@ -7,7 +7,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -44,13 +44,13 @@ type VoteCounts struct {
 }
 
 type VoteStore struct {
-	DB           dbconn.Connection
+	DB           docconn.Connection
 	Resolver     VideoResolver
 	Relations    BlockRelations
 	summaryCache hotcache.Namespace
 }
 
-func NewVoteStore(conn dbconn.Connection, resolver VideoResolver, relations BlockRelations, factory hotcache.Factory) (*VoteStore, error) {
+func NewVoteStore(conn docconn.Connection, resolver VideoResolver, relations BlockRelations, factory hotcache.Factory) (*VoteStore, error) {
 	var ns hotcache.Namespace
 	if factory != nil {
 		var err error
@@ -72,7 +72,7 @@ func NewVoteStore(conn dbconn.Connection, resolver VideoResolver, relations Bloc
 }
 
 func (s *VoteStore) database() (*mongo.Database, error) {
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return nil, errors.New("votes database unavailable")
 	}

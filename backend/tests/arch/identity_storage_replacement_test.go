@@ -36,7 +36,7 @@ func TestIdentityStorageReplacedAcrossProofRegistrationAndInvitation(t *testing.
 		"verification/persistence.go", "verification/setup.go", "verification/delivery_statements.go", "verification/index_maintenance.go", "verification/retention.go"} {
 		f.remove(base + p)
 	}
-	f.remove("extensions/system/database")
+	f.remove("extensions/system/docstore")
 
 	// A selected runtime with no storage owner must fail during assembly, before
 	// opening the durable replacement or running the first HTTP request.

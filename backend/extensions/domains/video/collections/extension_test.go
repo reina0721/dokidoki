@@ -6,13 +6,13 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/collections/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type stubStore struct{ api.Store }
-type captureSetup struct{ items []dbconn.Preparation }
+type captureSetup struct{ items []docconn.Preparation }
 
-func (c *captureSetup) AddSetup(p dbconn.Preparation) error { c.items = append(c.items, p); return nil }
+func (c *captureSetup) AddSetup(p docconn.Preparation) error { c.items = append(c.items, p); return nil }
 
 type captureAssets struct{ sources []media.Source }
 

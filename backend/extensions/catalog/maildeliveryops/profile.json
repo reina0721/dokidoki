@@ -1,11 +1,13 @@
 {
-  "format": 1,
-  "id": "maildeliveryops",
-  "selected": [
-    "domains.verification.delivery-ops",
-    "domains.verification.delivery-statements",
-    "system.config.source",
-    "system.database.pool",
-    "system.primitives.clock"
-  ]
+    "format":  1,
+    "id":  "maildeliveryops",
+    "selected":  [
+                     "domains.verification.delivery-ops",
+                     "domains.verification.delivery-statements",
+                     "system.config.source",
+                     "system.docstore.pool",
+                     "system.primitives.clock",
+                     "system.storage.readiness",
+                     "system.storage.router"
+                 ]
 }

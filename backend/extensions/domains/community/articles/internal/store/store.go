@@ -15,7 +15,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -31,7 +31,7 @@ type AssetReferences interface {
 
 // ArticleStore implements api.Store over MongoDB collections owned by domains.articles.
 type ArticleStore struct {
-	DB         dbconn.Connection
+	DB         docconn.Connection
 	Tx         transaction.Transactor
 	Clock      clock.Source
 	Random     io.Reader
@@ -42,7 +42,7 @@ func (s *ArticleStore) database() (*mongo.Database, error) {
 	if s == nil || s.DB == nil {
 		return nil, errors.New("articles database unavailable")
 	}
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return nil, errors.New("articles database unavailable")
 	}

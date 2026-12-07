@@ -23,7 +23,7 @@ type SessionLock interface {
 	LockSession(context.Context, string, string) (int64, func() error, error)
 }
 
-// InvitationIssuer serializes an issuer's weekly allowance on the same transaction session.
+// InvitationIssuer verifies an issuer's identity and creation timestamp in accounts' own store.
 type InvitationIssuer interface {
 	LockIssuer(context.Context, int64, string) (uuid string, created int64, restore func() error, err error)
 }

@@ -2,11 +2,11 @@ package systemupdate
 
 import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/systemupdate/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type SetupInputs struct {
-	Setups dbconn.Preparations
+	Setups docconn.Preparations
 }
 
 func RegisterSetups(in SetupInputs) error {

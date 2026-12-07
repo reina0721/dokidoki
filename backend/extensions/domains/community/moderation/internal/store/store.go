@@ -11,7 +11,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moderation/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
@@ -31,7 +31,7 @@ type cachedCapability struct {
 // ModerationStore implements api.Store and api.DemotionChecker over the 15 private
 // moderation & community governance collections.
 type ModerationStore struct {
-	DB       dbconn.Connection
+	DB       docconn.Connection
 	Tx       transaction.Transactor
 	Clock    clock.Source
 	Random   io.Reader
@@ -73,7 +73,7 @@ func (s *ModerationStore) database() (*mongo.Database, error) {
 	if s == nil || s.DB == nil {
 		return nil, api.ErrStorageUnavailable
 	}
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return nil, api.ErrStorageUnavailable
 	}

@@ -18,7 +18,7 @@ import (
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/internal/richtext"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Guard = httpapi.Guard
@@ -32,7 +32,7 @@ type EmbedLookup = httpapi.EmbedLookup
 type AssetReferences = store.AssetReferences
 
 type SetupInputs struct {
-	Setups dbconn.Preparations
+	Setups docconn.Preparations
 }
 
 func RegisterSetup(in SetupInputs) error {
@@ -40,7 +40,7 @@ func RegisterSetup(in SetupInputs) error {
 }
 
 type StoreInputs struct {
-	Database     dbconn.Connection
+	Database     docconn.Connection
 	Transactions transaction.Transactor
 	Clock        clock.Source
 	Random       io.Reader
@@ -123,7 +123,7 @@ func RegisterCommentTarget(in CommentTargetInputs) error {
 }
 
 type AssetInputs struct {
-	Database dbconn.Connection
+	Database docconn.Connection
 	Out      media.SourceSink
 }
 

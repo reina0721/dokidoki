@@ -13,7 +13,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 )
 
@@ -56,7 +56,7 @@ func TestThinEntryWiringTargetsAssetsAndExport(t *testing.T) {
 
 	// 2. RegisterAssetUses contributes "comments" to assets.uses@1
 	assetSink := &captureAssetSink{}
-	var db dbconn.Connection = mongoadapters.ForDatabase(nil).Connection()
+	var db docconn.Connection = mongoadapters.ForDatabase(nil).Connection()
 	if err := RegisterAssetUses(AssetUseInputs{Database: db, Out: assetSink}); err != nil {
 		t.Fatal(err)
 	}

@@ -12,19 +12,19 @@ import (
 )
 
 // TestServerfullDatabaseSetupContributionsAreCompleteAndUnique verifies open-ended
-// database.setup invariants without locking a closed-world list of domain names:
-//  1. Every selected database.setup contribution ID is unique and hosted by system.database.pool.
+// docstore.setup invariants without locking a closed-world list of domain names:
+//  1. Every selected docstore.setup contribution ID is unique and hosted by system.docstore.pool.
 //  2. Core baseline setups (accounts, assets, rbac, video-management) remain present.
 //  3. Any domain leaf on disk that has at least one unit selected in serverfull AND declares
-//     a database.setup contributor unit must also have that setup unit selected in serverfull.
+//     a docstore.setup contributor unit must also have that setup unit selected in serverfull.
 func TestServerfullDatabaseSetupContributionsAreCompleteAndUnique(t *testing.T) {
 	catalog := serverfull.Catalog()
 	graph, err := assemble.Resolve(catalog.Profile, catalog.Manifests)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := graph.Hosts["database.setup@1"]; got != "system.database.pool" {
-		t.Fatalf("database.setup@1 host = %q, want system.database.pool", got)
+	if got := graph.Hosts["docstore.setup@1"]; got != "system.docstore.pool" {
+		t.Fatalf("docstore.setup@1 host = %q, want system.docstore.pool", got)
 	}
 	selected := make(map[string]bool, len(catalog.Profile.Selected))
 	for _, id := range catalog.Profile.Selected {
@@ -35,12 +35,12 @@ func TestServerfullDatabaseSetupContributionsAreCompleteAndUnique(t *testing.T) 
 	var got []string
 	for id, u := range graph.Units {
 		for _, c := range u.Contributes {
-			if c.Slot != "database.setup" {
+			if c.Slot != "docstore.setup" {
 				continue
 			}
 			for _, setupID := range c.IDs {
 				if prev, dup := seen[setupID]; dup {
-					t.Errorf("duplicate database.setup contribution %q from both %s and %s", setupID, prev, id)
+					t.Errorf("duplicate docstore.setup contribution %q from both %s and %s", setupID, prev, id)
 				}
 				seen[setupID] = id
 				got = append(got, setupID)
@@ -49,7 +49,7 @@ func TestServerfullDatabaseSetupContributionsAreCompleteAndUnique(t *testing.T) 
 	}
 	for _, baseline := range []string{"accounts", "assets", "rbac", "video-management"} {
 		if seen[baseline] == "" {
-			t.Errorf("serverfull missing baseline database.setup contribution %q (got %v)", baseline, got)
+			t.Errorf("serverfull missing baseline docstore.setup contribution %q (got %v)", baseline, got)
 		}
 	}
 
@@ -69,7 +69,7 @@ func TestServerfullDatabaseSetupContributionsAreCompleteAndUnique(t *testing.T) 
 				leafSelected = true
 			}
 			for _, c := range u.Contributes {
-				if c.Slot == "database.setup" {
+				if c.Slot == "docstore.setup" {
 					setupUnits = append(setupUnits, u.ID)
 				}
 			}
@@ -79,10 +79,10 @@ func TestServerfullDatabaseSetupContributionsAreCompleteAndUnique(t *testing.T) 
 		}
 		for _, setupUnit := range setupUnits {
 			if !selected[setupUnit] {
-				t.Errorf("%s is selected in serverfull but omits its declared database.setup unit %s", filepath.ToSlash(path), setupUnit)
+				t.Errorf("%s is selected in serverfull but omits its declared docstore.setup unit %s", filepath.ToSlash(path), setupUnit)
 			}
 		}
 	}
 	slices.Sort(got)
-	t.Logf("verified %d unique database.setup contributions across selected serverfull domain leaves", len(got))
+	t.Logf("verified %d unique docstore.setup contributions across selected serverfull domain leaves", len(got))
 }

@@ -5,15 +5,15 @@ import (
 	"errors"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-type Writer struct{ conn dbconn.Connection }
+type Writer struct{ conn docconn.Connection }
 
-func NewWriter(conn dbconn.Connection) Writer { return Writer{conn: conn} }
+func NewWriter(conn docconn.Connection) Writer { return Writer{conn: conn} }
 
 type historyDoc struct {
 	AccountID  string `bson:"accountId"`
@@ -37,8 +37,8 @@ func toAPIEntry(d historyDoc) api.Entry {
 	}
 }
 
-func database(conn dbconn.Connection) (*mongo.Database, error) {
-	db := dbconn.Database(conn)
+func database(conn docconn.Connection) (*mongo.Database, error) {
+	db := docconn.Database(conn)
 	if db == nil {
 		return nil, errors.New("history database unavailable")
 	}

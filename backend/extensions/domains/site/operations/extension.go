@@ -26,7 +26,7 @@ import (
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/site/operations/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/operations/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/operations/internal/worker"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Guard = httpapi.Guard
@@ -34,7 +34,7 @@ type WorkLookup = httpapi.WorkLookup
 type CoinLedger = store.CoinLedger
 
 type SetupInputs struct {
-	Setups dbconn.Preparations
+	Setups docconn.Preparations
 }
 
 func RegisterSetup(in SetupInputs) error {
@@ -50,7 +50,7 @@ func RegisterSchema(in SchemaInputs) error {
 }
 
 type StoreInputs struct {
-	Database     dbconn.Connection
+	Database     docconn.Connection
 	Transactions transaction.Transactor
 	Coins        CoinLedger
 	RuntimeCfg   runtimecfg.Reader

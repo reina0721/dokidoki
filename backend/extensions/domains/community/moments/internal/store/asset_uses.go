@@ -6,7 +6,7 @@ import (
 	"strconv"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
@@ -14,7 +14,7 @@ import (
 // AssetReader implements contracts/infra/media.Reader for assets.uses@1,
 // scanning all image and motion-video slots across community-moments and removed-moments.
 type AssetReader struct {
-	Database dbconn.Connection
+	Database docconn.Connection
 }
 
 func (r AssetReader) AssetUses(ctx context.Context, limit int, visit media.Visit) error {
@@ -29,7 +29,7 @@ func (r AssetReader) AssetUses(ctx context.Context, limit int, visit media.Visit
 }
 
 func (r AssetReader) scanCollection(ctx context.Context, colName string, limit int, emit func(media.Use) error) error {
-	db := dbconn.Database(r.Database)
+	db := docconn.Database(r.Database)
 	if db == nil {
 		return errors.New("moments database unavailable")
 	}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/watch"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -45,7 +46,7 @@ func (w Writer) Write(ctx context.Context, o watch.Observation) error {
 	if err != nil {
 		return err
 	}
-	result, err := db.Collection("video-watch-records").UpdateOne(ctx, match, update, options.UpdateOne().SetUpsert(true))
+	result, err := db.Collection("video-watch-records").UpdateOne(docconn.Independent(ctx), match, update, options.UpdateOne().SetUpsert(true))
 	if err == nil && !result.Acknowledged {
 		return errors.New("watch write was not acknowledged")
 	}

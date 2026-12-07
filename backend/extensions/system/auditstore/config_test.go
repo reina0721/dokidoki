@@ -56,14 +56,24 @@ func TestManifestProvidesSinkAndReader(t *testing.T) {
 	if err := manifestfile.Read("extension.json", &manifest); err != nil {
 		t.Fatalf("read extension.json: %v", err)
 	}
-	dbManifest := spi.Manifest{
+	docManifest := spi.Manifest{
 		Format: spi.NamedFormat,
-		ID:     "system.database",
+		ID:     "system.docstore",
 		SPI:    spi.Span{Major: 1},
 		Units: []spi.Declaration{{
-			ID:       "system.database.pool",
+			ID:       "system.docstore.pool",
 			Register: "RegisterPool",
-			Provides: []spi.Capability{{Name: "database.connection", Version: spi.Version{Major: 1}, From: "conn"}},
+			Provides: []spi.Capability{{Name: "docstore.connection", Version: spi.Version{Major: 1}, From: "conn", Scoped: true}},
+		}},
+	}
+	sqlManifest := spi.Manifest{
+		Format: spi.NamedFormat,
+		ID:     "system.sqlstore",
+		SPI:    spi.Span{Major: 1},
+		Units: []spi.Declaration{{
+			ID:       "system.sqlstore.pool",
+			Register: "RegisterPool",
+			Provides: []spi.Capability{{Name: "sqlstore.connection", Version: spi.Version{Major: 1}, From: "conn", Scoped: true}},
 		}},
 	}
 	logManifest := spi.Manifest{
@@ -89,21 +99,36 @@ func TestManifestProvidesSinkAndReader(t *testing.T) {
 			},
 		}},
 	}
-	profile := spi.Profile{
+	docProfile := spi.Profile{
 		Format: spi.Format,
-		ID:     "audit-reader-check",
+		ID:     "audit-doc-check",
 		Selected: []string{
-			"system.database.pool",
+			"system.docstore.pool",
 			"system.logging.logger",
 			"system.auditstore.sink",
 			"platform.auditquery.service",
 		},
 	}
-	plan, err := assemble.Resolve(profile, []spi.Manifest{dbManifest, logManifest, manifest, consumerManifest})
+	plan, err := assemble.Resolve(docProfile, []spi.Manifest{docManifest, logManifest, manifest, consumerManifest})
 	if err != nil {
-		t.Fatalf("assemble.Resolve: %v", err)
+		t.Fatalf("assemble.Resolve(doc): %v", err)
 	}
 	if got := plan.Providers["platform.auditquery.service"]["audit.reader@1"]; got != "system.auditstore.sink" {
 		t.Fatalf("audit.reader@1 provider = %q, want system.auditstore.sink", got)
+	}
+
+	// Pure-SQL profile with zero docstore/MongoDB selected
+	sqlProfile := spi.Profile{
+		Format: spi.Format,
+		ID:     "audit-sql-check",
+		Selected: []string{
+			"system.sqlstore.pool",
+			"system.logging.logger",
+			"system.auditstore.sink",
+			"platform.auditquery.service",
+		},
+	}
+	if _, err := assemble.Resolve(sqlProfile, []spi.Manifest{sqlManifest, logManifest, manifest, consumerManifest}); err != nil {
+		t.Fatalf("assemble.Resolve(sql): %v", err)
 	}
 }

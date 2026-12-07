@@ -1,4 +1,4 @@
-// Package api describes reservation facts and transactional business references.
+// Package api describes reservation facts and decoupled media asset reference slots.
 package api
 
 import (
@@ -38,7 +38,8 @@ type Journal interface {
 	Finish(context.Context, string, bool) error
 }
 type References interface {
-	// Attach changes one logical slot in the same transaction as the business entity.
+	// Attach idempotently binds one logical asset slot in assets' own store
+	// (decoupled from the caller's database transaction and reconciled with orphan GC).
 	Attach(ctx context.Context, owner, purpose, entity, slot, name string) error
 	Mark(ctx context.Context, entity, stage string) error
 	Detach(ctx context.Context, owner, purpose, entity, slot string) error

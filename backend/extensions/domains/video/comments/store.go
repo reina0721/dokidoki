@@ -5,11 +5,11 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type StoreInputs struct {
-	Connection         dbconn.Connection
+	Connection         docconn.Connection
 	Transactions       transaction.Transactor
 	Targets            api.TargetRegistry
 	Resolver           store.VideoResolver

@@ -9,77 +9,20 @@
   },
   "units": [
     {
-      "id": "domains.runtimeconfig.setup",
-      "register": "RegisterSetup",
-      "contributes": [
-        {
-          "slot": "database.setup",
-          "major": 1,
-          "ids": [
-            "runtimeconfig"
-          ],
-          "to": "in.Setups"
-        }
-      ]
-    },
-    {
-      "id": "domains.runtimeconfig.store",
-      "register": "BindStore",
-      "unitSink": "in.Units",
-      "requires": [
-        {
-          "name": "database.connection",
-          "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "hotcache.factory",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.HotCache"
-        },
-        {
-          "name": "realtime.broker",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Broker"
-        },
-        {
-          "name": "time.clock",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "local",
-          "to": "in.Clock"
-        }
-      ],
-      "provides": [
-        {
-          "name": "runtimecfg.reader",
-          "version": "1.0.0",
-          "from": "out.Reader"
-        },
-        {
-          "name": "runtimecfg.flags",
-          "version": "1.0.0",
-          "from": "out.Flags"
-        },
-        {
-          "name": "runtimecfg.store",
-          "version": "1.0.0",
-          "from": "out.Store"
-        }
-      ]
-    },
-    {
       "id": "domains.runtimeconfig.http",
       "register": "RegisterHTTP",
       "requires": [
         {
-          "name": "runtimecfg.store",
+          "name": "runtimecfg.admin",
           "range": "1.0",
-          "to": "in.Store"
+          "to": "in.Admin"
+        },
+        {
+          "name": "storage.topology",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Topology"
         },
         {
           "name": "sessionguard.decisions",
@@ -113,23 +56,14 @@
           "to": "in.Clock"
         }
       ],
-      "accepts": [
-        {
-          "slot": "runtimecfg.schemas",
-          "major": 1,
-          "factory": "NewSchemas",
-          "method": "AddSchema",
-          "identity": "Namespace",
-          "afterContributors": true,
-          "to": "in.Schemas"
-        }
-      ],
       "contributes": [
         {
           "slot": "transport.http.routes",
           "major": 1,
           "ids": [
             "GET /api/v1/admin/runtime-config/schemas",
+            "GET /api/v1/admin/runtime-config/topology",
+            "POST /api/v1/admin/runtime-config/reload",
             "GET /api/v1/admin/runtime-config/{namespace}",
             "PUT /api/v1/admin/runtime-config/{namespace}",
             "GET /api/v1/admin/runtime-config/{namespace}/revisions",
@@ -156,6 +90,14 @@
         }
       ],
       "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "security.headers"
+          ],
+          "to": "in.Schemas"
+        },
         {
           "slot": "webpolicy.security-headers",
           "major": 1,

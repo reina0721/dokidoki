@@ -5,14 +5,14 @@ import (
 	"strconv"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // AssetReader scans circle icons, circle banners, and post media keys for assets.uses@1.
 type AssetReader struct {
-	Database dbconn.Connection
+	Database docconn.Connection
 }
 
 // AssetUses streams bounded pages of asset reference fingerprints owned by domains.circles.
@@ -31,7 +31,7 @@ func (r AssetReader) AssetUses(ctx context.Context, limit int, visit media.Visit
 }
 
 func (r AssetReader) scanCircles(ctx context.Context, limit int, emit func(media.Use) error) error {
-	cursor, err := dbconn.Database(r.Database).Collection(circlesCollection).Find(
+	cursor, err := docconn.Database(r.Database).Collection(circlesCollection).Find(
 		ctx,
 		bson.M{},
 		options.Find().
@@ -75,7 +75,7 @@ func (r AssetReader) scanCircles(ctx context.Context, limit int, emit func(media
 }
 
 func (r AssetReader) scanPosts(ctx context.Context, colName string, limit int, emit func(media.Use) error) error {
-	cursor, err := dbconn.Database(r.Database).Collection(colName).Find(
+	cursor, err := docconn.Database(r.Database).Collection(colName).Find(
 		ctx,
 		bson.M{},
 		options.Find().

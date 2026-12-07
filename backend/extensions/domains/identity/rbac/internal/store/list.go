@@ -7,7 +7,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
@@ -28,7 +28,7 @@ func safeSearchFilter(q api.SearchQuery, codeField, categoryField, descField str
 }
 
 func (r *RBAC) ListPermissions(ctx context.Context, q api.SearchQuery) ([]api.PermissionRecord, int64, error) {
-	col := dbconn.Database(r.DB).Collection(rbacPaths)
+	col := docconn.Database(r.DB).Collection(rbacPaths)
 	filter := safeSearchFilter(q, "apiPath", "apiPathType", "apiPathDescription")
 	start := time.Now()
 	total, err := col.CountDocuments(ctx, filter)
@@ -66,7 +66,7 @@ func (r *RBAC) ListPermissions(ctx context.Context, q api.SearchQuery) ([]api.Pe
 }
 
 func (r *RBAC) ListRoles(ctx context.Context, q api.SearchQuery) ([]api.RoleRecord, int64, error) {
-	col := dbconn.Database(r.DB).Collection(rbacRoles)
+	col := docconn.Database(r.DB).Collection(rbacRoles)
 	filter := safeSearchFilter(q, "roleName", "roleType", "roleDescription")
 	start := time.Now()
 	total, err := col.CountDocuments(ctx, filter)

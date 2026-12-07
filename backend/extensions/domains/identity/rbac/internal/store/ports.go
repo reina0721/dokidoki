@@ -6,7 +6,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
@@ -20,7 +20,7 @@ var (
 	ErrRBACReference = api.ErrRBACReference
 )
 
-type Database = dbconn.Connection
+type Database = docconn.Connection
 
 type AccountSummary = struct {
 	AccountID string

@@ -251,7 +251,7 @@ func build(ctx context.Context, c Catalog, r Resolution, load LoadConfig) (host.
 		if err != nil {
 			return host.Plan{}, err
 		}
-		views[id] = &Scope{state: &bindingState{owner: id, decl: d, providers: r.Providers[id], items: map[string]map[string]bool{}, reader: reader, writer: writer}}
+		views[id] = &Scope{state: &bindingState{owner: id, scope: r.Scopes[id], decl: d, providers: r.Providers[id], items: map[string]map[string]bool{}, reader: reader, writer: writer}}
 		if d.Load == "" || c.SectionLoaders[id] != nil {
 			for _, k := range d.Config {
 				keySet[k] = true

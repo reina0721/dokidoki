@@ -9,7 +9,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/collections/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 )
@@ -36,7 +36,7 @@ func (s *spyAssetRefs) Detach(_ context.Context, owner, purpose, entity, slot st
 func TestCollectionsStoreCRUDSubscriptionsAssetUsesEmbedsAndExport(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
 	src := mongoadapters.ForDatabase(db)
-	if err := EnsureIndexes(ctx, db, dbconn.Adapters{}); err != nil {
+	if err := EnsureIndexes(ctx, db, docconn.Adapters{}); err != nil {
 		t.Fatalf("EnsureIndexes: %v", err)
 	}
 	refs := &spyAssetRefs{}

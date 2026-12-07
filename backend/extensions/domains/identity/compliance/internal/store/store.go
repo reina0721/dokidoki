@@ -7,7 +7,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/compliance/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -82,12 +82,12 @@ func (d youthModeDoc) toAPI() api.YouthModeRecord {
 
 // Store implements api.Store over MongoDB collections with optional short-TTL hotcache.
 type Store struct {
-	database dbconn.Connection
+	database docconn.Connection
 	cache    hotcache.Namespace
 }
 
 // New opens a compliance store with an optional bounded 15s L1 cache namespace.
-func New(conn dbconn.Connection, cacheFactory hotcache.Factory) (*Store, error) {
+func New(conn docconn.Connection, cacheFactory hotcache.Factory) (*Store, error) {
 	var ns hotcache.Namespace
 	if cacheFactory != nil {
 		var err error
@@ -104,7 +104,7 @@ func New(conn dbconn.Connection, cacheFactory hotcache.Factory) (*Store, error) 
 }
 
 func (s *Store) db() (*mongo.Database, error) {
-	db := dbconn.Database(s.database)
+	db := docconn.Database(s.database)
 	if db == nil {
 		return nil, api.ErrStoreUnavailable
 	}

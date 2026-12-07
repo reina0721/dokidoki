@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -76,10 +76,10 @@ func Matched(result *mongo.UpdateResult, err error) error {
 	return nil
 }
 
-type Database = dbconn.Connection
+type Database = docconn.Connection
 
 func Primary(db Database, collection string) *mongo.Collection {
-	return dbconn.Database(db).Collection(collection, options.Collection().SetReadPreference(readpref.Primary()))
+	return docconn.Database(db).Collection(collection, options.Collection().SetReadPreference(readpref.Primary()))
 }
 
 // staleFactor marks a conditional write which no longer matched its proof.

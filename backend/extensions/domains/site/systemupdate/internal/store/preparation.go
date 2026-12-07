@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -14,10 +14,10 @@ const (
 	OperationsCollection = "system-update-operations"
 )
 
-func Preparation() dbconn.Preparation {
-	return dbconn.Preparation{ID: "system-update", Order: 160, Suborder: 0, Ensure: func(ctx context.Context, connection dbconn.Connection) error {
-		db := dbconn.Database(connection)
-		indexes := dbconn.Adapters{}
+func Preparation() docconn.Preparation {
+	return docconn.Preparation{ID: "system-update", Order: 160, Suborder: 0, Ensure: func(ctx context.Context, connection docconn.Connection) error {
+		db := docconn.Database(connection)
+		indexes := docconn.Adapters{}
 		cfgCol := db.Collection(ConfigCollection)
 		if err := indexes.EnsureUniqueFields(ctx, cfgCol, "configKey"); err != nil {
 			return err

@@ -11,7 +11,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/bookmarks/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -82,17 +82,17 @@ func toAPIBookmark(d bookmarkDoc) api.Bookmark {
 }
 
 type Store struct {
-	conn   dbconn.Connection
+	conn   docconn.Connection
 	clock  clock.Source
 	random io.Reader
 }
 
-func New(conn dbconn.Connection, clk clock.Source, rnd io.Reader) Store {
+func New(conn docconn.Connection, clk clock.Source, rnd io.Reader) Store {
 	return Store{conn: conn, clock: clk, random: rnd}
 }
 
-func database(conn dbconn.Connection) (*mongo.Database, error) {
-	db := dbconn.Database(conn)
+func database(conn docconn.Connection) (*mongo.Database, error) {
+	db := docconn.Database(conn)
 	if db == nil {
 		return nil, errors.New("bookmarks database unavailable")
 	}

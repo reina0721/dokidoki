@@ -26,6 +26,7 @@ var defaultRippleProjectors = []RippleProjector{
 	httpTransportRippleProjector{},
 	spiConsumerRippleProjector{},
 	topologyCatalogRippleProjector{},
+	controlPlaneStorageRippleProjector{},
 	baseFoundationRippleProjector{},
 }
 
@@ -213,6 +214,63 @@ func (topologyCatalogRippleProjector) Project(top *Topology, plan *ImpactPlan) [
 	return out
 }
 
+type controlPlaneStorageRippleProjector struct{}
+
+func (controlPlaneStorageRippleProjector) FacetName() string { return "storage-control-plane" }
+
+func (controlPlaneStorageRippleProjector) Project(top *Topology, plan *ImpactPlan) []ContextRipple {
+	var out []ContextRipple
+	for _, leaf := range plan.ChangedLeaves {
+		m, ok := top.LeafManifests[leaf]
+		if !ok {
+			continue
+		}
+		contributesSchema := false
+		contributesStorageProbe := false
+		contributesStoreSetup := false
+		for _, u := range m.Units {
+			for _, c := range u.Contributes {
+				switch c.Slot {
+				case "runtimecfg.schemas":
+					if len(c.IDs) > 0 {
+						contributesSchema = true
+					}
+				case "storage.probes":
+					if len(c.IDs) > 0 {
+						contributesStorageProbe = true
+					}
+				case "docstore.setup", "sqlstore.setup":
+					if len(c.IDs) > 0 {
+						contributesStoreSetup = true
+					}
+				}
+			}
+		}
+		if contributesSchema {
+			out = append(out, ContextRipple{
+				Facet:  "storage-control-plane",
+				Target: "docs/specs/configuration.md",
+				Reason: fmt.Sprintf("leaf %s contributes dynamic runtimecfg.schemas@1 namespaces; verify configuration dictionary and Console metadata", leaf),
+			})
+		}
+		if contributesStorageProbe {
+			out = append(out, ContextRipple{
+				Facet:  "storage-control-plane",
+				Target: "docs/architecture/data-and-integrations.md",
+				Reason: fmt.Sprintf("leaf %s contributes storage.probes@1; verify multi-store readiness topology documentation", leaf),
+			})
+		}
+		if contributesStoreSetup {
+			out = append(out, ContextRipple{
+				Facet:  "storage-control-plane",
+				Target: "docs/specs/surface-lock.json",
+				Reason: fmt.Sprintf("leaf %s contributes docstore.setup@1 or sqlstore.setup@1; verify persistence setup surface lock", leaf),
+			})
+		}
+	}
+	return out
+}
+
 type baseFoundationRippleProjector struct{}
 
 func (baseFoundationRippleProjector) FacetName() string { return "base-architecture" }
@@ -244,13 +302,23 @@ func (baseFoundationRippleProjector) Project(_ *Topology, plan *ImpactPlan) []Co
 			add("contracts/transport/openapi-base.yaml", "shared HTTP transport or auth scheme foundation changed")
 		case strings.HasPrefix(f, "contracts/expression/") || strings.HasPrefix(f, "extensions/platform/expression/"):
 			add("docs/specs/i18n-and-expression.md", "i18n negotiation or expression template foundation changed")
-		case strings.HasPrefix(f, "extensions/system/config/"):
-			add("docs/specs/configuration.md", "configuration loader foundation changed")
-		case strings.HasPrefix(f, "extensions/system/database/") ||
+		case strings.HasPrefix(f, "contracts/infra/config/") || strings.HasPrefix(f, "extensions/system/config/"):
+			add("docs/specs/configuration.md", "Tier 0 bootstrap configuration loader foundation changed")
+		case strings.HasPrefix(f, "contracts/infra/runtimecfg/") || strings.HasPrefix(f, "extensions/system/controlconfig/"):
+			add("docs/architecture/data-and-integrations.md", "Quadrant-0 dynamic configuration control plane changed")
+			add("docs/specs/configuration.md", "control-plane configuration contract changed")
+			add("extensions/domains/site/runtimeconfig/README.md", "control-plane admin contract changed; verify Console HTTP facade manual")
+		case strings.HasPrefix(f, "contracts/infra/storage/") ||
+			strings.HasPrefix(f, "contracts/infra/transaction/") ||
+			strings.HasPrefix(f, "extensions/system/storage/") ||
+			strings.HasPrefix(f, "extensions/system/docstore/") ||
+			strings.HasPrefix(f, "extensions/system/sqlstore/") ||
+			strings.HasPrefix(f, "extensions/system/auditstore/") ||
 			strings.HasPrefix(f, "extensions/system/jobs/") ||
 			strings.HasPrefix(f, "extensions/internal/") ||
 			strings.HasPrefix(f, "extensions/integrations/"):
-			add("docs/architecture/data-and-integrations.md", "persistence, job queue, or integration foundation changed")
+			add("docs/architecture/data-and-integrations.md", "multi-store router, storage engine host, job queue, or integration foundation changed")
+			add("docs/specs/configuration.md", "storage topology or backend connection configuration changed")
 		case strings.HasPrefix(f, "cmd/"):
 			add("docs/guides/operations-and-release.md", "deliverable process entrypoint changed")
 			add("docs/architecture/overview.md", "deliverable process mapping changed")

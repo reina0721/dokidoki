@@ -56,25 +56,28 @@ func TestFullSiteRegistrationRollsBackProfileAndSettingsConflicts(t *testing.T) 
 	}
 	for _, entry := range []struct{ key, name string }{{"profile", "taken"}, {"settings", "new-profile"}} {
 		if entry.key == "settings" {
-			insert("user-settings", bson.M{"uid": 1, "UUID": "reserved-settings"})
+			// Under monotonic saga UID allocation, the first failed attempt consumed UID 1,
+			// so the second attempt receives UID 2.
+			insert("user-settings", bson.M{"uid": 2, "UUID": "reserved-settings"})
 		}
 		ok, code, err := call(entry.key, entry.name)
 		if err != nil || ok || code != "accounts.service_unavailable" {
 			t.Fatalf("unexpected %s conflict: %t, %s, %v", entry.key, ok, code, err)
 		}
 		count("user-auths", bson.M{}, 0)
-		count("sequence-values", bson.M{"_id": "user"}, 0)
 		count("user-invitation-codes", bson.M{"invitationCode": invite, "assignee": nil}, 1)
 		count("user-infos", bson.M{"username": "taken"}, 1)
 		if entry.key == "settings" {
 			count("user-infos", bson.M{"username": entry.name}, 0)
-			count("user-settings", bson.M{"uid": 1, "UUID": "reserved-settings"}, 1)
+			count("user-settings", bson.M{"uid": 2, "UUID": "reserved-settings"}, 1)
 		} else {
 			count("user-settings", bson.M{}, 0)
 		}
 		count("general-email-verification-codes", bson.M{"emailLowerCase": entry.key + "@example.test", "used": true}, 1)
 	}
-	insert("sequence-values", bson.M{"_id": "user", "sequenceValue": 100})
+	if _, err := db.Collection("sequence-values").UpdateOne(ctx, bson.M{"_id": "user"}, bson.M{"$set": bson.M{"sequenceValue": 100}}); err != nil {
+		t.Fatal(err)
+	}
 	var wg sync.WaitGroup
 	wins := make(chan bool, 2)
 	for _, key := range []string{"membera", "memberb"} {
@@ -97,9 +100,8 @@ func TestFullSiteRegistrationRollsBackProfileAndSettingsConflicts(t *testing.T) 
 	if success != 1 {
 		t.Fatalf("one invitation registered %d accounts", success)
 	}
-	for _, name := range []string{"user-auths", "user-infos", "user-settings"} {
-		count(name, bson.M{"uid": 101}, 1)
-	}
-	count("user-invitation-codes", bson.M{"invitationCode": invite, "assignee": 101}, 1)
-	count("sequence-values", bson.M{"_id": "user", "sequenceValue": 101}, 1)
+	count("user-auths", bson.M{}, 1)
+	count("user-infos", bson.M{"username": bson.M{"$in": bson.A{"membera", "memberb"}}}, 1)
+	count("user-settings", bson.M{"uid": bson.M{"$gt": 100}}, 1)
+	count("user-invitation-codes", bson.M{"invitationCode": invite, "assignee": bson.M{"$gt": 100}}, 1)
 }

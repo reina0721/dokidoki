@@ -5,10 +5,10 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
-type Connection = dbconn.Connection
+type Connection = docconn.Connection
 type AccountDirectory = store.AccountDirectory
 type AccountRestrictions = store.AccountRestrictions
 type Blocking = store.Blocking

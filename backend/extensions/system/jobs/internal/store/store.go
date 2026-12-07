@@ -12,7 +12,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/extensions/system/jobs/internal/queue"
 	"github.com/robfig/cron/v3"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -71,13 +71,13 @@ type scheduleDocument struct {
 
 // Store implements durable MongoDB-backed job queuing, leasing, and scheduling.
 type Store struct {
-	conn               dbconn.Connection
+	conn               docconn.Connection
 	clock              clock.Source
 	defaultMaxAttempts int
 }
 
-// New creates a job store bound to the shared database connection publication.
-func New(conn dbconn.Connection, clk clock.Source) *Store {
+// New creates a job store bound to the routed document store connection publication.
+func New(conn docconn.Connection, clk clock.Source) *Store {
 	return &Store{
 		conn:               conn,
 		clock:              clk,
@@ -85,11 +85,11 @@ func New(conn dbconn.Connection, clk clock.Source) *Store {
 	}
 }
 
-func primaryMajorityDatabase(conn dbconn.Connection) (*mongo.Database, error) {
+func primaryMajorityDatabase(conn docconn.Connection) (*mongo.Database, error) {
 	if conn == nil {
 		return nil, jobs.ErrUnavailable
 	}
-	db := dbconn.Database(conn)
+	db := docconn.Database(conn)
 	if db == nil {
 		return nil, jobs.ErrUnavailable
 	}
@@ -102,10 +102,11 @@ func primaryMajorityDatabase(conn dbconn.Connection) (*mongo.Database, error) {
 	), nil
 }
 
-// independent forces an implicit session so background worker operations never
-// inherit an unrelated caller transaction session.
+// independent forces an implicit session and detaches foreign transaction owners
+// so cross-extension job enqueue and background worker operations never inherit
+// or collide with an unrelated caller's database transaction.
 func independent(ctx context.Context) context.Context {
-	return mongo.NewSessionContext(ctx, nil)
+	return docconn.Independent(ctx)
 }
 
 func (s *Store) database() (*mongo.Database, error) {
@@ -115,24 +116,14 @@ func (s *Store) database() (*mongo.Database, error) {
 	return primaryMajorityDatabase(s.conn)
 }
 
-// callerCollection respects an active transaction on the same client if present,
-// otherwise enforces Primary read preference and Majority read/write concern.
-func (s *Store) callerCollection(ctx context.Context, name string) (*mongo.Collection, error) {
-	if s == nil || s.conn == nil {
-		return nil, jobs.ErrUnavailable
-	}
-	base := dbconn.Database(s.conn)
-	if base == nil {
-		return nil, jobs.ErrUnavailable
-	}
-	if sess := mongo.SessionFromContext(ctx); sess != nil && sess.Client() == base.Client() && sess.TransactionRunning() {
-		return base.Collection(name), nil
-	}
-	db, err := primaryMajorityDatabase(s.conn)
+// isolatedCollection enforces Primary read preference and Majority read/write
+// concern on an independent context so jobs never share a caller's transaction.
+func (s *Store) isolatedCollection(ctx context.Context, name string) (context.Context, *mongo.Collection, error) {
+	db, err := s.database()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return db.Collection(name), nil
+	return independent(ctx), db.Collection(name), nil
 }
 
 func newRandomToken() string {
@@ -176,7 +167,7 @@ func (s *Store) Enqueue(ctx context.Context, req jobs.Request) (string, error) {
 		}
 	}
 
-	col, err := s.callerCollection(ctx, JobsCollection)
+	opCtx, col, err := s.isolatedCollection(ctx, JobsCollection)
 	if err != nil {
 		return "", err
 	}
@@ -203,7 +194,7 @@ func (s *Store) Enqueue(ctx context.Context, req jobs.Request) (string, error) {
 		UpdatedAt:   now,
 	}
 
-	if _, err := col.InsertOne(ctx, doc); err != nil {
+	if _, err := col.InsertOne(opCtx, doc); err != nil {
 		if mongo.IsDuplicateKeyError(err) && dedupeKey != "" {
 			return "", jobs.ErrDuplicateJob
 		}
@@ -224,7 +215,7 @@ func (s *Store) EnqueueIdempotent(ctx context.Context, req jobs.Request) (string
 		if !errors.Is(err, jobs.ErrDuplicateJob) || dedupeKey == "" {
 			return "", false, err
 		}
-		col, colErr := s.callerCollection(ctx, JobsCollection)
+		opCtx, col, colErr := s.isolatedCollection(ctx, JobsCollection)
 		if colErr != nil {
 			return "", false, colErr
 		}
@@ -235,7 +226,7 @@ func (s *Store) EnqueueIdempotent(ctx context.Context, req jobs.Request) (string
 			"dedupeKey": dedupeKey,
 			"status":    bson.M{"$in": bson.A{string(jobs.StatePending), string(jobs.StateRunning)}},
 		}
-		findErr := col.FindOne(ctx, filter, options.FindOne().SetProjection(bson.M{"jobId": 1})).Decode(&existing)
+		findErr := col.FindOne(opCtx, filter, options.FindOne().SetProjection(bson.M{"jobId": 1})).Decode(&existing)
 		if findErr == nil {
 			return existing.JobID, false, nil
 		}
@@ -255,7 +246,7 @@ func (s *Store) CancelByDedupe(ctx context.Context, dedupeKey string) error {
 	if dedupeKey == "" {
 		return errInvalidDedupeKey
 	}
-	col, err := s.callerCollection(ctx, JobsCollection)
+	opCtx, col, err := s.isolatedCollection(ctx, JobsCollection)
 	if err != nil {
 		return err
 	}
@@ -272,7 +263,7 @@ func (s *Store) CancelByDedupe(ctx context.Context, dedupeKey string) error {
 			"updatedAt":  "$$NOW",
 		}},
 	}
-	_, err = col.UpdateMany(ctx, filter, update)
+	_, err = col.UpdateMany(opCtx, filter, update)
 	return err
 }
 
@@ -282,12 +273,12 @@ func (s *Store) GetStatus(ctx context.Context, jobID string) (jobs.Record, bool,
 	if jobID == "" {
 		return jobs.Record{}, false, nil
 	}
-	col, err := s.callerCollection(ctx, JobsCollection)
+	opCtx, col, err := s.isolatedCollection(ctx, JobsCollection)
 	if err != nil {
 		return jobs.Record{}, false, err
 	}
 	var doc jobDocument
-	err = col.FindOne(ctx, bson.M{"jobId": jobID}).Decode(&doc)
+	err = col.FindOne(opCtx, bson.M{"jobId": jobID}).Decode(&doc)
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return jobs.Record{}, false, nil
 	}

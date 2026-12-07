@@ -1,15 +1,15 @@
 package invitations
 
 import (
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"testing"
 )
 
-type receiver struct{ item dbconn.Preparation }
+type receiver struct{ item docconn.Preparation }
 
-func (s *receiver) AddSetup(item dbconn.Preparation) error { s.item = item; return nil }
+func (s *receiver) AddSetup(item docconn.Preparation) error { s.item = item; return nil }
 
 func TestInvitationContributesOnlyItsUniqueKeyInLegacyGroup(t *testing.T) {
 	var out receiver
@@ -20,7 +20,7 @@ func TestInvitationContributesOnlyItsUniqueKeyInLegacyGroup(t *testing.T) {
 		t.Fatal(out.item)
 	}
 	ctx, db := mongotest.MongoDatabase(t, 0)
-	if err := out.item.Ensure(ctx, dbconn.New(func() *mongo.Database { return db })); err != nil {
+	if err := out.item.Ensure(ctx, docconn.New(func() *mongo.Database { return db })); err != nil {
 		t.Fatal(err)
 	}
 	coll := db.Collection("user-invitation-codes")

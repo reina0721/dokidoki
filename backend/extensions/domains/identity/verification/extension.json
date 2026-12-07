@@ -30,7 +30,7 @@
       ],
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Connection"
         }
@@ -262,7 +262,7 @@
       "contributes": [
         {
           "to": "in.Setups",
-          "slot": "database.setup",
+          "slot": "docstore.setup",
           "major": 1,
           "ids": [
             "factors"
@@ -285,7 +285,7 @@
       ],
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Connection"
         }
@@ -297,7 +297,7 @@
       "requires": [
         {
           "to": "db",
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0"
         }
       ],
@@ -343,12 +343,12 @@
       "requires": [
         {
           "to": "in.Database",
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0"
         },
         {
           "to": "in.Transactions",
-          "name": "transaction.within",
+          "name": "docstore.transactions",
           "range": "1.0"
         },
         {
@@ -378,12 +378,12 @@
       "requires": [
         {
           "to": "in.Database",
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0"
         },
         {
           "to": "in.Transactions",
-          "name": "transaction.within",
+          "name": "docstore.transactions",
           "range": "1.0"
         },
         {
@@ -408,7 +408,7 @@
       "requires": [
         {
           "to": "in.Database",
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0"
         }
       ],

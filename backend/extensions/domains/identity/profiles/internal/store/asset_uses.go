@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
@@ -19,7 +19,7 @@ func (s AssetReader) AssetUses(ctx context.Context, limit int, visit media.Visit
 				bson.M{"userBannerImage": bson.M{"$type": "string", "$ne": ""}},
 			},
 		}
-		cursor, err := dbconn.Database(s.Database).Collection("user-infos").Find(
+		cursor, err := docconn.Database(s.Database).Collection("user-infos").Find(
 			ctx,
 			filter,
 			options.Find().

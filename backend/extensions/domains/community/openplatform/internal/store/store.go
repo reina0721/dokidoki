@@ -11,7 +11,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/openplatform/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -20,14 +20,14 @@ import (
 
 // OpenPlatformStore implements api.Store on MongoDB collections owned by domains.openplatform.
 type OpenPlatformStore struct {
-	DB     dbconn.Connection
+	DB     docconn.Connection
 	Tx     transaction.Transactor
 	Clock  clock.Source
 	Random io.Reader
 }
 
 func (s *OpenPlatformStore) col(name string) *mongo.Collection {
-	return dbconn.Database(s.DB).Collection(name, options.Collection().SetReadPreference(readpref.Primary()))
+	return docconn.Database(s.DB).Collection(name, options.Collection().SetReadPreference(readpref.Primary()))
 }
 
 func (s *OpenPlatformStore) newID() (string, error) {

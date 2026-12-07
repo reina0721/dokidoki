@@ -4,11 +4,11 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	persistence "github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/store/indexrepair"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type InventoryInputs struct {
-	Connection dbconn.Connection
+	Connection docconn.Connection
 	Enrollment IndexEnrollment
 }
 
@@ -17,7 +17,7 @@ func BindInventory(in InventoryInputs) (out IndexInventory, err error) {
 }
 
 type RestoreInputs struct {
-	Connection   dbconn.Connection
+	Connection   docconn.Connection
 	Transactions transaction.Transactor
 	Index        persistence.SearchWriter
 	Tags         persistence.TagTerms

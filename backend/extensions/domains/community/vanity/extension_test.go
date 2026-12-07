@@ -15,14 +15,14 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/vanity"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 	"go.yaml.in/yaml/v3"
 )
 
-type captureSetups struct{ items []dbconn.Preparation }
+type captureSetups struct{ items []docconn.Preparation }
 
-func (c *captureSetups) AddSetup(p dbconn.Preparation) error { c.items = append(c.items, p); return nil }
+func (c *captureSetups) AddSetup(p docconn.Preparation) error { c.items = append(c.items, p); return nil }
 
 type captureSchemas struct{ items []runtimecfg.SchemaSpec }
 
@@ -142,7 +142,7 @@ func TestVanityExtensionRegistrationAcyclicSplitAndManifestParity(t *testing.T) 
 		if u.ID == "domains.vanity.allocator-policy" {
 			foundPolicyUnit = true
 			for _, req := range u.Requires {
-				if req.Name != "database.connection" && req.Name != "time.clock" {
+				if req.Name != "docstore.connection" && req.Name != "time.clock" {
 					t.Fatalf("allocator-policy must only require database.connection/time.clock; found forbidden require %q", req.Name)
 				}
 			}

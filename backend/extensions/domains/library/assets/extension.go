@@ -11,7 +11,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/internal/issue"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type ImageInputs struct {
@@ -75,7 +75,7 @@ func BindPurpose(in PurposeInputs) (purpose api.PurposeSigner, err error) {
 }
 
 type MultipartInputs struct {
-	Database dbconn.Connection
+	Database docconn.Connection
 	Objects  objectstore.Store
 	Enqueuer jobs.Enqueuer
 	Clock    clock.Source
@@ -93,7 +93,7 @@ func BindMultipart(in MultipartInputs) (mp api.MultipartManager, err error) {
 }
 
 type ImageWorkerInputs struct {
-	Database  dbconn.Connection
+	Database  docconn.Connection
 	Objects   objectstore.Store
 	Processor mediaproc.Processor
 	Clock     clock.Source

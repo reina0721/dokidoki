@@ -10,12 +10,12 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/analytics/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
-type setupSink struct{ items []dbconn.Preparation }
+type setupSink struct{ items []docconn.Preparation }
 
-func (s *setupSink) AddSetup(p dbconn.Preparation) error {
+func (s *setupSink) AddSetup(p docconn.Preparation) error {
 	s.items = append(s.items, p)
 	return nil
 }

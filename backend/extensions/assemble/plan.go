@@ -19,6 +19,8 @@ type Resolution struct {
 	Order []string
 	Edges []host.Edge
 	Units map[string]spi.Declaration
+	// Scopes indexes each selected unit's ConsumerScope (UnitID, ManifestID, Group).
+	Scopes map[string]spi.ConsumerScope
 	// Providers indexes each consumer's resolved name@major by provider unit.
 	Providers map[string]map[string]string
 	// Hosts indexes the sole selected receiver for each collection slot.
@@ -82,12 +84,15 @@ func validateDeclaration(format int, d spi.Declaration) error {
 			if s.Cardinality != "" && (i != 1 || format != spi.NamedFormat || s.Cardinality != "1" && s.Cardinality != "0..1") {
 				return fmt.Errorf("slot %s: cardinality %q requires a v2 receiver and 1 or 0..1", s.Slot, s.Cardinality)
 			}
-			if s.Factory != "" || s.Method != "" || s.Identity != "" || s.OwnedMethod != "" {
+			if s.Factory != "" || s.Method != "" || s.Identity != "" || s.OwnedMethod != "" || s.ScopedMethod != "" {
 				if i != 1 || !token.IsIdentifier(s.Factory) || !token.IsExported(s.Factory) || !token.IsIdentifier(s.Method) || !token.IsExported(s.Method) || !token.IsIdentifier(s.Identity) || !token.IsExported(s.Identity) {
 					return fmt.Errorf("slot %s has invalid receiver factory or methods", s.Slot)
 				}
 				if s.OwnedMethod != "" && (!token.IsIdentifier(s.OwnedMethod) || !token.IsExported(s.OwnedMethod) || s.OwnedMethod == s.Method) {
 					return fmt.Errorf("slot %s has invalid owned receiver method %q", s.Slot, s.OwnedMethod)
+				}
+				if s.ScopedMethod != "" && (!token.IsIdentifier(s.ScopedMethod) || !token.IsExported(s.ScopedMethod) || s.ScopedMethod == s.Method || s.OwnedMethod != "") {
+					return fmt.Errorf("slot %s has invalid scoped receiver method %q", s.Slot, s.ScopedMethod)
 				}
 			}
 			if !validName(s.Slot) || s.Major == 0 {
@@ -113,6 +118,7 @@ func validateDeclaration(format int, d spi.Declaration) error {
 
 type sourceUnit struct {
 	owner       string
+	group       string
 	protocol    spi.Span
 	declaration spi.Declaration
 }
@@ -174,14 +180,19 @@ func inventory(manifests []spi.Manifest) (map[string]sourceUnit, error) {
 			if d.ID != m.ID && !strings.HasPrefix(d.ID, m.ID+".") {
 				return nil, fmt.Errorf("unit %s outside extension owner %s", d.ID, m.ID)
 			}
-			available[d.ID] = sourceUnit{m.ID, m.SPI, d}
+			available[d.ID] = sourceUnit{m.ID, m.Group, m.SPI, d}
 		}
 	}
 	return available, nil
 }
 
 func selectUnits(p spi.Profile, available map[string]sourceUnit) (Resolution, error) {
-	r := Resolution{Units: map[string]spi.Declaration{}, Providers: map[string]map[string]string{}, Hosts: map[string]string{}}
+	r := Resolution{
+		Units:     map[string]spi.Declaration{},
+		Scopes:    map[string]spi.ConsumerScope{},
+		Providers: map[string]map[string]string{},
+		Hosts:     map[string]string{},
+	}
 	if err := unique(p.Selected); err != nil {
 		return r, fmt.Errorf("selection: %w", err)
 	}
@@ -202,6 +213,7 @@ func selectUnits(p spi.Profile, available map[string]sourceUnit) (Resolution, er
 		}
 		d := u.declaration
 		r.Units[id] = d
+		r.Scopes[id] = spi.ConsumerScope{UnitID: id, ManifestID: u.owner, Group: u.group}
 		r.Providers[id] = map[string]string{}
 		for _, c := range d.Provides {
 			k := key(c.Name, c.Version.Major)

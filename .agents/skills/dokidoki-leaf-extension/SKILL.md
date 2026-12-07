@@ -23,7 +23,8 @@ description: Use when adding or modifying a domain or integration extension leaf
 3. **传输适配层（`internal/http/` 或 `internal/httpapi/`）**：
    - 通过 `platform/webpolicy` 统一解码与写出标准响应信封，为写接口绑定静态权限码 `Route.Permission`。
 4. **持久化与准备项（`internal/store/`）**：
-   - 仅访问本叶拥有的集合；跨集合需求走提供者公开窄端口；事务回调内统一使用驱动派生的 `ctx`。
+   - 按需消费作用域路由的 `docstore.connection@1` / `docstore.transactions@1` 或 `sqlstore.connection@1` / `sqlstore.transactions@1`，仅访问本叶自有集合/表，并在 `docstore.setup@1` / `sqlstore.setup@1` 声明幂等建表/建索引准备项；
+   - **严禁跨扩展叶共享底层数据库事务**（连接与事务防火墙在运行期拒绝跨归属嵌套）；跨叶一致性统一通过单叶原子写 + 补偿 Saga / 幂等对账编排，动态业务开关通过 `runtimecfg.schemas@1` 向 `system/controlconfig` 声明。
 5. **薄入口、实心契约与就近调用说明书（`extension.go` + `extension.json` + `openapi.yaml` + `README.md`）**：
    - `extension.go` 只做声明、构造器委派与贡献提交，**禁止在注册期做任何 I/O、读环境变量或起协程**；
    - 凡贡献 `transport.http.routes` 或 `transport.stream.routes` 的扩展叶，按 [api-contract-and-usage-design](../api-contract-and-usage-design/SKILL.md) 与 [双资产骨架](references/http-leaf-readme-skeleton.md) 同步维护实心 `openapi.yaml`（完整请求/响应 DTO 字段与合规 `security`）及同目录颗粒化 `README.md`（含路由鉴权总表、分能力调用编排与源自真实拒绝分支的错误示范），由 `arch-static` 与 `doccheck` 双向对账守护。

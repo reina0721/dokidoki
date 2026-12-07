@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -43,13 +43,13 @@ func EnsureIndexes(ctx context.Context, db *mongo.Database, indexes Indexes) err
 	return nil
 }
 
-func Preparation() dbconn.Preparation {
-	return dbconn.Preparation{
+func Preparation() docconn.Preparation {
+	return docconn.Preparation{
 		ID:       "video-collections",
 		Order:    53,
 		Suborder: 0,
-		Ensure: func(ctx context.Context, connection dbconn.Connection) error {
-			return EnsureIndexes(ctx, dbconn.Database(connection), dbconn.Adapters{})
+		Ensure: func(ctx context.Context, connection docconn.Connection) error {
+			return EnsureIndexes(ctx, docconn.Database(connection), docconn.Adapters{})
 		},
 	}
 }

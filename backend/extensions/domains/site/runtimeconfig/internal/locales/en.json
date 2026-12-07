@@ -1,4 +1,5 @@
 {
+  "runtimeconfig.field_locked_local": "One or more fields are locked by local bootstrap configuration and cannot be modified via Console.",
   "runtimeconfig.flag_already_exists": "A feature flag with this key already exists.",
   "runtimeconfig.flag_not_found": "Feature flag was not found.",
   "runtimeconfig.invalid_flag": "Feature flag parameters are invalid.",
@@ -10,5 +11,6 @@
   "runtimeconfig.rate_limited": "Too many requests; please retry shortly.",
   "runtimeconfig.revision_not_found": "Requested configuration revision was not found.",
   "runtimeconfig.service_unavailable": "Runtime configuration service is temporarily unavailable.",
-  "runtimeconfig.too_many_keys": "At most {max} feature flag keys may be evaluated per request."
+  "runtimeconfig.too_many_keys": "At most {max} feature flag keys may be evaluated per request.",
+  "runtimeconfig.version_conflict": "Configuration version conflict; reload the latest version and retry."
 }

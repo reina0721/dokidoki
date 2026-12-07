@@ -17,7 +17,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/topics/internal/config"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/topics/internal/hashtag"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/topics/internal/hotscore"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -35,7 +35,7 @@ type AssetReferences interface {
 // TopicStore implements api.Store and api.Ensurer over the three MongoDB collections
 // owned by domains.topics.
 type TopicStore struct {
-	DB         dbconn.Connection
+	DB         docconn.Connection
 	Tx         transaction.Transactor
 	Clock      clock.Source
 	Random     io.Reader
@@ -47,7 +47,7 @@ func (s *TopicStore) database() (*mongo.Database, error) {
 	if s == nil || s.DB == nil {
 		return nil, errors.New("topics database unavailable")
 	}
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return nil, errors.New("topics database unavailable")
 	}

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -14,7 +14,7 @@ func TestFeedGroupsMembershipAndMultikeyIndex(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
 	conn := mongoadapters.ForDatabase(db).Connection()
 
-	if err := EnsureIndex(dbconn.Adapters{})(ctx, db); err != nil {
+	if err := EnsureIndex(docconn.Adapters{})(ctx, db); err != nil {
 		t.Fatalf("EnsureIndex: %v", err)
 	}
 	specs, err := db.Collection("feed-groups").Indexes().ListSpecifications(ctx)

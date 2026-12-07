@@ -183,6 +183,14 @@ func Discover(root, extensions, profile string, platforms Platforms, reverse boo
 				return fmt.Errorf("%s: missing register symbol", u.ID)
 			}
 		}
+		if spec.Manifest.Group == "" {
+			parts := strings.Split(filepath.ToSlash(rel), "/")
+			if category == "domains" && len(parts) >= 3 {
+				spec.Manifest.Group = parts[len(parts)-2]
+			} else {
+				spec.Manifest.Group = category
+			}
+		}
 		leaf := Leaf{Path: filepath.ToSlash(rel), Import: module + "/" + filepath.ToSlash(rel), Build: spec.Build, Manifest: spec.Manifest}
 		entries, e := directory(rel)
 		if e != nil {

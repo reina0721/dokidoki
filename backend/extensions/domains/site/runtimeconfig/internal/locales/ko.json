@@ -1,4 +1,5 @@
 {
+  "runtimeconfig.field_locked_local": "하나 이상의 필드가 로컬 부트스트랩 정책에 의해 잠겨 있어 콘솔에서 수정할 수 없습니다.",
   "runtimeconfig.flag_already_exists": "이미 동일한 키의 기능 플래그가 존재합니다.",
   "runtimeconfig.flag_not_found": "지정한 기능 플래그를 찾을 수 없습니다.",
   "runtimeconfig.invalid_flag": "기능 플래그 매개변수가 올바르지 않습니다.",
@@ -10,5 +11,6 @@
   "runtimeconfig.rate_limited": "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
   "runtimeconfig.revision_not_found": "요청한 설정 리비전을 찾을 수 없습니다.",
   "runtimeconfig.service_unavailable": "런타임 설정 서비스를 일시적으로 사용할 수 없습니다.",
-  "runtimeconfig.too_many_keys": "요청당 최대 {max}개의 기능 플래그 키만 평가할 수 있습니다."
+  "runtimeconfig.too_many_keys": "요청당 최대 {max}개의 기능 플래그 키만 평가할 수 있습니다.",
+  "runtimeconfig.version_conflict": "설정 버전 충돌이 발생했습니다. 최신 버전을 다시 불러온 후 재시도해 주세요."
 }

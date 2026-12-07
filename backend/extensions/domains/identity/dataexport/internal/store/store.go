@@ -6,7 +6,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/dataexport/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -51,16 +51,16 @@ func (d exportDoc) toAPI() api.ExportRecord {
 
 // Store implements api.Store over the user-data-exports MongoDB collection.
 type Store struct {
-	database dbconn.Connection
+	database docconn.Connection
 	clock    clock.Source
 }
 
-func New(conn dbconn.Connection, clk clock.Source) *Store {
+func New(conn docconn.Connection, clk clock.Source) *Store {
 	return &Store{database: conn, clock: clk}
 }
 
 func (s *Store) db() (*mongo.Database, error) {
-	db := dbconn.Database(s.database)
+	db := docconn.Database(s.database)
 	if db == nil {
 		return nil, api.ErrStoreUnavailable
 	}

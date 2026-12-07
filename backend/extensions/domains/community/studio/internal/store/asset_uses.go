@@ -5,7 +5,7 @@ import (
 	"strconv"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
@@ -13,7 +13,7 @@ import (
 // AssetReader scans studio-owned media references (drafts, cover experiments,
 // watermark images, DMCA evidence attachments, and exported reports) for assets.uses@1.
 type AssetReader struct {
-	Database dbconn.Connection
+	Database docconn.Connection
 }
 
 // AssetUses streams bounded pages of asset reference fingerprints owned by domains.studio.
@@ -36,7 +36,7 @@ func (r AssetReader) AssetUses(ctx context.Context, limit int, visit media.Visit
 }
 
 func (r AssetReader) scanDrafts(ctx context.Context, limit int, emit func(media.Use) error) error {
-	db := dbconn.Database(r.Database)
+	db := docconn.Database(r.Database)
 	if db == nil {
 		return nil
 	}
@@ -84,7 +84,7 @@ func (r AssetReader) scanDrafts(ctx context.Context, limit int, emit func(media.
 }
 
 func (r AssetReader) scanCoverExperiments(ctx context.Context, limit int, emit func(media.Use) error) error {
-	db := dbconn.Database(r.Database)
+	db := docconn.Database(r.Database)
 	if db == nil {
 		return nil
 	}
@@ -129,7 +129,7 @@ func (r AssetReader) scanCoverExperiments(ctx context.Context, limit int, emit f
 }
 
 func (r AssetReader) scanWatermarks(ctx context.Context, limit int, emit func(media.Use) error) error {
-	db := dbconn.Database(r.Database)
+	db := docconn.Database(r.Database)
 	if db == nil {
 		return nil
 	}
@@ -169,7 +169,7 @@ func (r AssetReader) scanWatermarks(ctx context.Context, limit int, emit func(me
 }
 
 func (r AssetReader) scanDMCAAttachments(ctx context.Context, limit int, emit func(media.Use) error) error {
-	db := dbconn.Database(r.Database)
+	db := docconn.Database(r.Database)
 	if db == nil {
 		return nil
 	}
@@ -211,7 +211,7 @@ func (r AssetReader) scanDMCAAttachments(ctx context.Context, limit int, emit fu
 }
 
 func (r AssetReader) scanReportExports(ctx context.Context, limit int, emit func(media.Use) error) error {
-	db := dbconn.Database(r.Database)
+	db := docconn.Database(r.Database)
 	if db == nil {
 		return nil
 	}

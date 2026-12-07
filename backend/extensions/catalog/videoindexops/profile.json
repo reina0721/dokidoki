@@ -1,11 +1,13 @@
 {
-  "format": 1,
-  "id": "videoindexops",
-  "selected": [
-    "domains.videos.index-intents",
-    "domains.videos.index-inventory",
-    "domains.videos.index-ops",
-    "system.config.source",
-    "system.database.pool"
-  ]
+    "format":  1,
+    "id":  "videoindexops",
+    "selected":  [
+                     "domains.videos.index-intents",
+                     "domains.videos.index-inventory",
+                     "domains.videos.index-ops",
+                     "system.config.source",
+                     "system.docstore.pool",
+                     "system.storage.readiness",
+                     "system.storage.router"
+                 ]
 }

@@ -20,7 +20,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/compliance"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/compliance/internal/locales"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
@@ -93,9 +93,9 @@ func (m *routeMux) AddRoute(rt transport.Route) error {
 	return nil
 }
 
-type setupSink struct{ items []dbconn.Preparation }
+type setupSink struct{ items []docconn.Preparation }
 
-func (s *setupSink) AddSetup(p dbconn.Preparation) error {
+func (s *setupSink) AddSetup(p docconn.Preparation) error {
 	s.items = append(s.items, p)
 	return nil
 }

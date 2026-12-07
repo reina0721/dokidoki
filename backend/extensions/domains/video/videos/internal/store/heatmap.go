@@ -6,7 +6,7 @@ import (
 	"strconv"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/heatmap"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -22,14 +22,14 @@ type heatmapDoc struct {
 }
 
 type HeatmapStore struct {
-	DB dbconn.Connection
+	DB docconn.Connection
 }
 
 func (s HeatmapStore) FlushHeatmap(ctx context.Context, deltas map[heatmap.Key][heatmap.BucketCount]int64, now int64) error {
 	if len(deltas) == 0 {
 		return nil
 	}
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return errors.New("videos database unavailable")
 	}
@@ -83,7 +83,7 @@ func (s HeatmapStore) FlushHeatmap(ctx context.Context, deltas map[heatmap.Key][
 }
 
 func (s HeatmapStore) GetHeatmap(ctx context.Context, videoUUID string, partID int) (heatmap.RecordData, error) {
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return heatmap.RecordData{}, errors.New("videos database unavailable")
 	}

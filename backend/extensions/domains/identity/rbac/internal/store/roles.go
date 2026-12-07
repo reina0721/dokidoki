@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -28,7 +28,7 @@ func (r *RBAC) CreateRole(ctx context.Context, rec api.RoleRecord) (api.RoleReco
 		Created:     rec.CreatedAt,
 		Edited:      rec.EditedAt,
 	}
-	_, err := dbconn.Database(r.DB).Collection(rbacRoles).InsertOne(ctx, doc)
+	_, err := docconn.Database(r.DB).Collection(rbacRoles).InsertOne(ctx, doc)
 	if mongo.IsDuplicateKeyError(err) {
 		return api.RoleRecord{}, api.ErrDuplicate
 	}
@@ -40,7 +40,7 @@ func (r *RBAC) CreateRole(ctx context.Context, rec api.RoleRecord) (api.RoleReco
 }
 
 func (r *RBAC) DeleteRole(ctx context.Context, roleID string) error {
-	res, err := dbconn.Database(r.DB).Collection(rbacRoles).DeleteOne(ctx, bson.M{"roleUuid": roleID})
+	res, err := docconn.Database(r.DB).Collection(rbacRoles).DeleteOne(ctx, bson.M{"roleUuid": roleID})
 	if err != nil {
 		return err
 	}
@@ -59,11 +59,11 @@ func (r *RBAC) SetRolePermissions(ctx context.Context, roleID, actorID string, c
 	}
 	var updated roleDoc
 	err := r.Tx.Within(ctx, func(tx context.Context) error {
-		if err := lockRBACReferences(tx, dbconn.Database(r.DB).Collection(rbacPaths), "apiPath", codes); err != nil {
+		if err := lockRBACReferences(tx, docconn.Database(r.DB).Collection(rbacPaths), "apiPath", codes); err != nil {
 			return err
 		}
 		update := bson.M{"$set": bson.M{"apiPathPermissions": codes, "lastEditorUuid": actorID, "editDateTime": now}}
-		err := dbconn.Database(r.DB).Collection(rbacRoles).FindOneAndUpdate(
+		err := docconn.Database(r.DB).Collection(rbacRoles).FindOneAndUpdate(
 			tx,
 			bson.M{"roleUuid": roleID},
 			update,

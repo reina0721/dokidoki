@@ -3,21 +3,21 @@ package store
 import (
 	"context"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // Preparation declares MongoDB collections and indexes exclusively owned by domains.decorations.
-func Preparation() dbconn.Preparation {
-	return dbconn.Preparation{
+func Preparation() docconn.Preparation {
+	return docconn.Preparation{
 		ID:       "decorations",
 		Order:    20,
 		Suborder: 16,
-		Ensure: func(ctx context.Context, connection dbconn.Connection) error {
-			db := dbconn.Database(connection)
-			indexes := dbconn.Adapters{}
+		Ensure: func(ctx context.Context, connection docconn.Connection) error {
+			db := docconn.Database(connection)
+			indexes := docconn.Adapters{}
 
 			catalogCol := db.Collection("decoration-catalog")
 			if err := indexes.EnsureUniqueFields(ctx, catalogCol, "itemId"); err != nil {

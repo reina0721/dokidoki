@@ -8,7 +8,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/api"
 	storage "github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/internal/maintenance"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type StoreOutputs struct {
@@ -17,19 +17,19 @@ type StoreOutputs struct {
 	Metadata   api.MetadataStore
 }
 
-func BindStore(db dbconn.Connection) (out StoreOutputs, err error) {
+func BindStore(db docconn.Connection) (out StoreOutputs, err error) {
 	repository := store.New(db)
 	return StoreOutputs{repository, repository, repository}, nil
 }
 
-type SetupInputs struct{ Setups dbconn.Preparations }
+type SetupInputs struct{ Setups docconn.Preparations }
 
 func RegisterSetups(in SetupInputs) error {
 	return in.Setups.AddSetup(store.Preparation())
 }
 
 type InspectionInputs struct {
-	Connection dbconn.Connection
+	Connection docconn.Connection
 	Out        port.InspectionSink
 }
 
@@ -63,7 +63,7 @@ func (r *SourceRegistry) AddSource(src media.Source) error {
 
 type ReportInputs struct {
 	Sources *SourceRegistry
-	Pool    dbconn.Connection
+	Pool    docconn.Connection
 	Reports port.RetentionSink
 }
 

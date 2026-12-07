@@ -15,14 +15,14 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/pats"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 	"go.yaml.in/yaml/v3"
 )
 
-type captureSetups struct{ items []dbconn.Preparation }
+type captureSetups struct{ items []docconn.Preparation }
 
-func (c *captureSetups) AddSetup(p dbconn.Preparation) error { c.items = append(c.items, p); return nil }
+func (c *captureSetups) AddSetup(p docconn.Preparation) error { c.items = append(c.items, p); return nil }
 
 type captureSchemas struct{ items []runtimecfg.SchemaSpec }
 

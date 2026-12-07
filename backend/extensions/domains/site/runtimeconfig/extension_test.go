@@ -1,6 +1,7 @@
 package runtimeconfig_test
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"strings"
@@ -8,18 +9,26 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/runtimeconfig"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
 	"go.yaml.in/yaml/v3"
 )
 
-type setupSink struct{ items []dbconn.Preparation }
+type schemaSink struct{ specs []runtimecfg.SchemaSpec }
 
-func (s *setupSink) AddSetup(p dbconn.Preparation) error {
-	s.items = append(s.items, p)
+func (s *schemaSink) AddSchema(spec runtimecfg.SchemaSpec) error {
+	s.specs = append(s.specs, spec)
 	return nil
 }
 
-func TestManifestOpenAPIParityAndSetupBinding(t *testing.T) {
+type headerSink struct {
+	providers []runtimeconfig.SecurityHeaderProvider
+}
+
+func (s *headerSink) AddSecurityHeaderProvider(p runtimeconfig.SecurityHeaderProvider) error {
+	s.providers = append(s.providers, p)
+	return nil
+}
+
+func TestManifestOpenAPIParityAndSecurityHeadersBinding(t *testing.T) {
 	manifestBytes, err := os.ReadFile("extension.json")
 	if err != nil {
 		t.Fatalf("read extension.json: %v", err)
@@ -72,20 +81,22 @@ func TestManifestOpenAPIParityAndSetupBinding(t *testing.T) {
 		}
 	}
 
-	sink := &setupSink{}
-	if err := runtimeconfig.RegisterSetup(runtimeconfig.SetupInputs{Setups: sink}); err != nil {
-		t.Fatalf("RegisterSetup: %v", err)
+	schemas := &schemaSink{}
+	headers := &headerSink{}
+	if err := runtimeconfig.RegisterSecurityHeaders(runtimeconfig.SecurityHeadersInputs{
+		Schemas: schemas,
+		Out:     headers,
+	}); err != nil {
+		t.Fatalf("RegisterSecurityHeaders: %v", err)
 	}
-	if len(sink.items) != 1 || sink.items[0].ID != "runtimeconfig" {
-		t.Fatalf("unexpected setup items: %+v", sink.items)
+	if len(schemas.specs) != 1 || schemas.specs[0].Namespace != "security.headers" {
+		t.Fatalf("unexpected contributed schemas: %+v", schemas.specs)
 	}
-
-	schemas := runtimeconfig.NewSchemas()
-	spec := runtimecfg.SchemaSpec{Namespace: "custom.demo", Owner: "domains.demo", Fields: []runtimecfg.FieldSpec{{Key: "on", Type: runtimecfg.TypeBool, Default: true, HotReload: true}}}
-	if schemas.Namespace(spec) != "custom.demo" {
-		t.Fatal("unexpected schema identity")
+	if len(headers.providers) != 1 {
+		t.Fatalf("expected 1 security header provider, got %d", len(headers.providers))
 	}
-	if err := schemas.AddSchema(spec); err != nil {
-		t.Fatalf("AddSchema: %v", err)
+	vals := headers.providers[0](context.Background())
+	if vals.FrameOptions != "DENY" {
+		t.Fatalf("default FrameOptions = %q, want DENY", vals.FrameOptions)
 	}
 }

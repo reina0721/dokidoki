@@ -11,7 +11,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/rules"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -63,7 +63,7 @@ type MutualUnfollower interface {
 }
 
 type BlockStore struct {
-	DB       dbconn.Connection
+	DB       docconn.Connection
 	Tx       transaction.Transactor
 	Accounts AccountDirectory
 	Profiles ProfileCards
@@ -160,7 +160,7 @@ func (s *BlockStore) Create(ctx context.Context, in api.CreateRuleInput) (api.Ru
 	if err != nil {
 		return api.Rule{}, err
 	}
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return api.Rule{}, errors.New("blocking database unavailable")
 	}
@@ -213,7 +213,7 @@ func (s *BlockStore) Create(ctx context.Context, in api.CreateRuleInput) (api.Ru
 }
 
 func (s *BlockStore) Delete(ctx context.Context, actorAccountID, ruleID string) error {
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return errors.New("blocking database unavailable")
 	}
@@ -238,7 +238,7 @@ func (s *BlockStore) List(ctx context.Context, q api.ListQuery) (items []api.Rul
 		start := time.Now()
 		defer func() { telemetry.RecordQueryWork(ctx, s.Observer, start, err) }()
 	}
-	db := dbconn.Database(s.DB)
+	db := docconn.Database(s.DB)
 	if db == nil {
 		return nil, 0, errors.New("blocking database unavailable")
 	}

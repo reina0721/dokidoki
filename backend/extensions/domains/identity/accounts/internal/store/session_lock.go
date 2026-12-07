@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -27,28 +27,23 @@ func (e lockFailure) Is(other error) bool {
 const ErrAccountLockUser lockFailure = "user"
 const ErrAccountLockSession lockFailure = "session"
 
-// The owner write serializes mutations across server instances and conflicts
-// with concurrent credential rotations. The transaction restores its preimage.
+// LockSession verifies the account and active session token in accounts' own routed store.
 func (s *Store) LockSession(ctx context.Context, uuid, token string) (int64, func() error, error) {
-	if err := s.requireTransaction(ctx); err != nil {
-		return 0, nil, err
-	}
-	accounts := dbconn.Database(s.db).Collection("user-auths")
+	opCtx := docconn.Independent(ctx)
+	accounts := docconn.Database(s.db).Collection("user-auths")
 	filter := bson.M{"UUID": uuid, "token": token}
 	var previous struct {
-		UID  int64         `bson:"uid"`
-		Lock bson.RawValue `bson:"_blockWriteLock"`
+		UID int64 `bson:"uid"`
 	}
 	err := mongo.ErrNoDocuments
 	if token != "" {
-		err = accounts.FindOneAndUpdate(ctx, filter, bson.M{"$set": bson.M{"_blockWriteLock": bson.NewObjectID()}},
-			options.FindOneAndUpdate().SetProjection(bson.M{"uid": 1, "_blockWriteLock": 1})).Decode(&previous)
+		err = accounts.FindOne(opCtx, filter, options.FindOne().SetProjection(bson.M{"uid": 1})).Decode(&previous)
 	}
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		var owner struct {
 			UID int64 `bson:"uid"`
 		}
-		err = accounts.FindOne(ctx, bson.M{"UUID": uuid}, options.FindOne().SetProjection(bson.M{"uid": 1})).Decode(&owner)
+		err = accounts.FindOne(opCtx, bson.M{"UUID": uuid}, options.FindOne().SetProjection(bson.M{"uid": 1})).Decode(&owner)
 		if errors.Is(err, mongo.ErrNoDocuments) || (err == nil && owner.UID == 0) {
 			return 0, nil, ErrAccountLockUser
 		}
@@ -62,13 +57,5 @@ func (s *Store) LockSession(ctx context.Context, uuid, token string) (int64, fun
 	if previous.UID == 0 {
 		return 0, nil, ErrAccountLockUser
 	}
-	restore := func() error {
-		update := bson.M{"$unset": bson.M{"_blockWriteLock": ""}}
-		if previous.Lock.Type != 0 {
-			update = bson.M{"$set": bson.M{"_blockWriteLock": previous.Lock}}
-		}
-		_, err := accounts.UpdateOne(ctx, filter, update)
-		return err
-	}
-	return previous.UID, restore, nil
+	return previous.UID, func() error { return nil }, nil
 }

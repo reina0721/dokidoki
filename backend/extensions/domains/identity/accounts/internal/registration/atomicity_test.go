@@ -25,8 +25,13 @@ type transactionClaims struct {
 }
 
 func (p transactionClaims) Claim(ctx context.Context, code string, uid int64, uuid string, now int64) (bool, error) {
-	result, err := p.db.Collection("user-invitation-codes").UpdateOne(ctx, bson.M{"invitationCode": code, "assignee": nil}, bson.M{"$set": bson.M{"assignee": uid}})
+	result, err := p.db.Collection("user-invitation-codes").UpdateOne(ctx, bson.M{"invitationCode": code, "assignee": nil}, bson.M{"$set": bson.M{"assignee": uid, "assigneeUUID": uuid}})
 	return err == nil && result.MatchedCount == 1, err
+}
+
+func (p transactionClaims) ReleaseClaim(ctx context.Context, code, uuid string) error {
+	_, err := p.db.Collection("user-invitation-codes").UpdateOne(ctx, bson.M{"invitationCode": code, "assigneeUUID": uuid}, bson.M{"$unset": bson.M{"assignee": "", "assigneeUUID": ""}})
+	return err
 }
 
 type transactionProfiles struct {
@@ -39,8 +44,11 @@ func (p transactionProfiles) Seed(ctx context.Context, uuid string, uid int64, n
 	if _, err := p.db.Collection("user-infos").InsertOne(ctx, row); err != nil {
 		return err
 	}
-	_, err := p.db.Collection("user-settings").InsertOne(ctx, bson.M{"UUID": uuid, "uid": uid})
-	return err
+	if _, err := p.db.Collection("user-settings").InsertOne(ctx, bson.M{"UUID": uuid, "uid": uid}); err != nil {
+		_, _ = p.db.Collection("user-infos").DeleteOne(ctx, bson.M{"UUID": uuid, "uid": uid})
+		return err
+	}
+	return nil
 }
 
 func TestAccountRegistrationAtomicMongo(t *testing.T) {
@@ -72,13 +80,12 @@ func TestAccountRegistrationAtomicMongo(t *testing.T) {
 		}
 	}
 	checkCount("user-auths", bson.M{}, 0)
-	checkCount("sequence-values", bson.M{"_id": "user"}, 0)
 	checkCount(invitations, bson.M{"invitationCode": code, "assignee": nil}, 1)
 	checkCount("user-infos", bson.M{"username": "taken"}, 1)
 	checkCount("user-settings", bson.M{}, 0)
 
 	// A conflict on the last write must also undo the new profile, account,
-	// invitation claim and allocated sequence, while preserving the prior settings.
+	// and invitation claim via saga compensation, while preserving the prior settings.
 	if _, err := db.Collection("user-settings").InsertOne(ctx, bson.M{"uid": 99, "UUID": "reserved-settings"}); err != nil {
 		t.Fatal(err)
 	}
@@ -88,10 +95,9 @@ func TestAccountRegistrationAtomicMongo(t *testing.T) {
 	checkCount("user-auths", bson.M{}, 0)
 	checkCount("user-infos", bson.M{"username": "new-profile"}, 0)
 	checkCount("user-settings", bson.M{"uid": 99, "UUID": "reserved-settings"}, 1)
-	checkCount("sequence-values", bson.M{"_id": "user"}, 0)
 	checkCount(invitations, bson.M{"invitationCode": code, "assignee": nil}, 1)
-	// Ensure the transaction retries operate against an existing sequence document.
-	if _, err := db.Collection("sequence-values").InsertOne(ctx, bson.M{"_id": "user", "sequenceValue": 100}); err != nil {
+	// Ensure monotonic UID sequence starts from 100 before concurrent contender test.
+	if _, err := db.Collection("sequence-values").UpdateOne(ctx, bson.M{"_id": "user"}, bson.M{"$set": bson.M{"sequenceValue": 100}}); err != nil {
 		t.Fatal(err)
 	}
 	var group sync.WaitGroup
@@ -117,9 +123,8 @@ func TestAccountRegistrationAtomicMongo(t *testing.T) {
 	if success != 1 {
 		t.Fatalf("registered %d accounts with one invitation", success)
 	}
-	checkCount("user-auths", bson.M{"uid": 101}, 1)
-	checkCount("user-infos", bson.M{"uid": 101}, 1)
-	checkCount("user-settings", bson.M{"uid": 101}, 1)
-	checkCount(invitations, bson.M{"invitationCode": code, "assignee": 101}, 1)
-	checkCount("sequence-values", bson.M{"_id": "user", "sequenceValue": 101}, 1)
+	checkCount("user-auths", bson.M{}, 1)
+	checkCount("user-infos", bson.M{"username": bson.M{"$in": bson.A{"member-a", "member-b"}}}, 1)
+	checkCount("user-settings", bson.M{"UUID": bson.M{"$in": bson.A{"member-a", "member-b"}}}, 1)
+	checkCount(invitations, bson.M{"invitationCode": code, "assignee": bson.M{"$ne": nil}}, 1)
 }

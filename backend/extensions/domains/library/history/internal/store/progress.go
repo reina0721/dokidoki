@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -14,10 +14,10 @@ import (
 const collectionPlaybackProgress = "playback-progress"
 
 type ProgressRepo struct {
-	conn dbconn.Connection
+	conn docconn.Connection
 }
 
-func NewProgressRepo(conn dbconn.Connection) ProgressRepo {
+func NewProgressRepo(conn docconn.Connection) ProgressRepo {
 	return ProgressRepo{conn: conn}
 }
 

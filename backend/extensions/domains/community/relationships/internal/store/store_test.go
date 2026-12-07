@@ -11,7 +11,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 )
@@ -142,7 +142,7 @@ func (n *fakeHotCacheNamespace) Purge() {
 func TestRelationshipsMutualFollowedSinceBatchFollowAndExport(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
 	conn := mongoadapters.ForDatabase(db).Connection()
-	if err := EnsureIndex(dbconn.Adapters{})(ctx, db); err != nil {
+	if err := EnsureIndex(docconn.Adapters{})(ctx, db); err != nil {
 		t.Fatalf("EnsureIndex: %v", err)
 	}
 
@@ -217,7 +217,7 @@ func TestRelationshipsMutualFollowedSinceBatchFollowAndExport(t *testing.T) {
 func TestRelationshipsWhisperSpecialAliasesRemoveFollowerAndGraph(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
 	conn := mongoadapters.ForDatabase(db).Connection()
-	if err := EnsureIndex(dbconn.Adapters{})(ctx, db); err != nil {
+	if err := EnsureIndex(docconn.Adapters{})(ctx, db); err != nil {
 		t.Fatalf("EnsureIndex: %v", err)
 	}
 

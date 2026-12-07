@@ -8,7 +8,7 @@ import (
 	"time"
 
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -16,7 +16,7 @@ import (
 
 const repairDefinition = "relationships.counters.v1:reconcile-followings-into-relationship-counters"
 
-func Repair(conn dbconn.Connection) (port.Repair, error) {
+func Repair(conn docconn.Connection) (port.Repair, error) {
 	sum := sha256.Sum256([]byte(repairDefinition))
 	def := hex.EncodeToString(sum[:])
 	return port.NewRepair(
@@ -25,7 +25,7 @@ func Repair(conn dbconn.Connection) (port.Repair, error) {
 		def,
 		func(cp port.Checkpoint) bool { return cp.Phase == 0 || cp.Phase == 1 },
 		func(ctx context.Context, cp port.Checkpoint, batch port.Batch) (port.Checkpoint, bool, error) {
-			db := dbconn.Database(conn)
+			db := docconn.Database(conn)
 			if db == nil {
 				return cp, false, errors.New("relationships database unavailable")
 			}

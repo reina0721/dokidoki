@@ -8,7 +8,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/api"
 	persistence "github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/internal/visibility"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type AssetReferences = persistence.AssetReferences
@@ -19,7 +19,7 @@ type FeedGroups = visibility.FeedGroups
 type BlockRelations = visibility.BlockRelations
 
 type StoreInputs struct {
-	Connection   dbconn.Connection
+	Connection   docconn.Connection
 	Transactions transaction.Transactor
 	Clock        clock.Source
 	Random       io.Reader

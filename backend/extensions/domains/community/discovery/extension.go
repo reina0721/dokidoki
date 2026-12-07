@@ -24,7 +24,7 @@ import (
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/community/discovery/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/discovery/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/discovery/internal/worker"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Guard = httpapi.Guard
@@ -34,7 +34,7 @@ type AccountDirectory = httpapi.AccountDirectory
 type ProfileCards = httpapi.ProfileCards
 
 type SetupInputs struct {
-	Setups dbconn.Preparations
+	Setups docconn.Preparations
 }
 
 func RegisterSetup(in SetupInputs) error {
@@ -42,7 +42,7 @@ func RegisterSetup(in SetupInputs) error {
 }
 
 type StoreInputs struct {
-	Database     dbconn.Connection
+	Database     docconn.Connection
 	Transactions transaction.Transactor
 	Clock        clock.Source
 	Random       io.Reader

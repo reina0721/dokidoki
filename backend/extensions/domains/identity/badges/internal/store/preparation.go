@@ -3,21 +3,21 @@ package store
 import (
 	"context"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // Preparation declares MongoDB collections and indexes exclusively owned by domains.badges.
-func Preparation() dbconn.Preparation {
-	return dbconn.Preparation{
+func Preparation() docconn.Preparation {
+	return docconn.Preparation{
 		ID:       "badges",
 		Order:    20,
 		Suborder: 15,
-		Ensure: func(ctx context.Context, connection dbconn.Connection) error {
-			db := dbconn.Database(connection)
-			indexes := dbconn.Adapters{}
+		Ensure: func(ctx context.Context, connection docconn.Connection) error {
+			db := docconn.Database(connection)
+			indexes := docconn.Adapters{}
 
 			verifCol := db.Collection("official-verifications")
 			if err := indexes.EnsureUniqueFields(ctx, verifCol, "accountId"); err != nil {

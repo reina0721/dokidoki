@@ -1,6 +1,6 @@
 ---
 name: dokidoki-contract-and-adr
-description: Use when changing HTTP routes, OpenAPI specs, configuration keys, or MongoDB BSON persistence schemas in dokidoki, or when authoring, promoting, superseding, or closing proposals and ADRs in backend/docs/.
+description: Use when changing HTTP routes, OpenAPI specs, configuration keys, dynamic runtimecfg schemas, storage topology bindings, or persistence schemas (BSON/SQL) in dokidoki, or when authoring, promoting, superseding, or closing proposals and ADRs in backend/docs/.
 ---
 
 # DokiDoki 契约表面演进与五维文档决策闭环工作流
@@ -9,7 +9,7 @@ description: Use when changing HTTP routes, OpenAPI specs, configuration keys, o
 
 ## 1. 契约、说明书、配置与 BSON 表面锁核验闭环
 
-凡修改了 `extension.json`（路由、能力、配置键、`database.setup`）、HTTP 传输层 DTO / 鉴权 / 错误码、`openapi.yaml` 或含 `bson` 标签的持久化结构体，按 [context-ripple-and-sync](../context-ripple-and-sync/SKILL.md) 穿透同步：
+凡修改了 `extension.json`（路由、能力、配置键、`docstore.setup`、`sqlstore.setup`、`storage.probes`、`runtimecfg.schemas`）、HTTP 传输层 DTO / 鉴权 / 错误码、`openapi.yaml` 或持久化结构体（BSON / SQL DDL），按 [context-ripple-and-sync](../context-ripple-and-sync/SKILL.md) 穿透同步：
 
 1. 若触碰 HTTP 或流式接口行为、字段、权限码或错误码，按 [api-contract-and-usage-design](../api-contract-and-usage-design/SKILL.md) 同步更新本叶实心 `openapi.yaml`、同目录 `README.md` 与 [`domain-catalog.md`](../../../backend/docs/specs/domain-catalog.md)（当拓扑或公开能力变化时）。
 2. 在 `backend/` 下运行表面检查（详情见 [surfacecheck README](../../../backend/tools/surfacecheck/README.md)）：

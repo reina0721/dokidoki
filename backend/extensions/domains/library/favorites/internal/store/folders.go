@@ -13,7 +13,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/favorites/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -113,12 +113,12 @@ type Dependencies struct {
 }
 
 type Store struct {
-	conn dbconn.Connection
+	conn docconn.Connection
 	tx   transaction.Transactor
 	deps Dependencies
 }
 
-func New(conn dbconn.Connection, tx transaction.Transactor, deps ...Dependencies) Store {
+func New(conn docconn.Connection, tx transaction.Transactor, deps ...Dependencies) Store {
 	var d Dependencies
 	if len(deps) > 0 {
 		d = deps[0]
@@ -265,7 +265,7 @@ func toAPIFolder(d folderDoc) api.Folder {
 }
 
 func (s Store) database() (*mongo.Database, error) {
-	db := dbconn.Database(s.conn)
+	db := docconn.Database(s.conn)
 	if db == nil {
 		return nil, errors.New("favorites database unavailable")
 	}

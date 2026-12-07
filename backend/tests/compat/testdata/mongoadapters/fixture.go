@@ -2,7 +2,7 @@ package mongoadapters
 
 import (
 	"context"
-	"github.com/reina0721/dokidoki/backend/extensions/system/database/testdata/binding"
+	"github.com/reina0721/dokidoki/backend/extensions/system/docstore/testdata/binding"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 

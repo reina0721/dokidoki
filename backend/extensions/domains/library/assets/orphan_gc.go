@@ -11,11 +11,11 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/internal/gc"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type OrphanGCInputs struct {
-	Database   dbconn.Connection
+	Database   docconn.Connection
 	Objects    objectstore.Store
 	RuntimeCfg runtimecfg.Reader
 	Clock      clock.Source

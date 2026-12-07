@@ -1,4 +1,5 @@
 {
+  "runtimeconfig.field_locked_local": "1つ以上のフィールドがローカル起動ポリシーによってロックされており、コンソールから変更できません。",
   "runtimeconfig.flag_already_exists": "このキーの機能フラグは既に存在します。",
   "runtimeconfig.flag_not_found": "指定された機能フラグが見つかりません。",
   "runtimeconfig.invalid_flag": "機能フラグのパラメータが無効です。",
@@ -10,5 +11,6 @@
   "runtimeconfig.rate_limited": "リクエストが多すぎます。しばらくしてから再試行してください。",
   "runtimeconfig.revision_not_found": "指定された設定リビジョンが見つかりません。",
   "runtimeconfig.service_unavailable": "ランタイム設定サービスは現在利用できません。",
-  "runtimeconfig.too_many_keys": "1回のリクエストで評価できる機能フラグは最大 {max} 件です。"
+  "runtimeconfig.too_many_keys": "1回のリクエストで評価できる機能フラグは最大 {max} 件です。",
+  "runtimeconfig.version_conflict": "設定バージョンが競合しています。最新バージョンを再読み込みして再試行してください。"
 }

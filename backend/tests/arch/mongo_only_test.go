@@ -12,7 +12,7 @@ import (
 func TestMongoPoolWithoutHTTPReceiver(t *testing.T) {
 	f := productCheckout(t, "mongo-only", true)
 	f.remove("extensions/system/http")
-	writeRemovalProfile(f, "mongoonly", []string{"system.database.pool"})
+	writeRemovalProfile(f, "mongoonly", []string{"system.storage.router", "system.storage.readiness", "system.docstore.pool"})
 	f.catalog("generate", "mongoonly", 0)
 	f.catalog("check", "mongoonly", 0)
 	fixture := filepath.Join(f.root, "tests/arch/testdata/mongo-only")

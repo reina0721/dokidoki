@@ -8,7 +8,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
@@ -45,13 +45,13 @@ type VideoCards interface {
 }
 
 type Filter struct {
-	conn     dbconn.Connection
+	conn     docconn.Connection
 	observer telemetry.Observer
 	profiles ProfileCards
 	videos   VideoCards
 }
 
-func NewFilter(conn dbconn.Connection, observer telemetry.Observer, profiles ProfileCards, videos VideoCards) Filter {
+func NewFilter(conn docconn.Connection, observer telemetry.Observer, profiles ProfileCards, videos VideoCards) Filter {
 	return Filter{conn: conn, observer: observer, profiles: profiles, videos: videos}
 }
 

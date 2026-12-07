@@ -22,7 +22,7 @@ func TestNeutralPortExamples(t *testing.T) {
 import(
  "context"
  "database/sql"
- private "` + product + `/extensions/internal/dbconn"
+ private "` + product + `/extensions/internal/docconn"
  native "go.mongodb.org/mongo-driver/v2/mongo"
  doc "go.mongodb.org/mongo-driver/v2/bson"
 )
@@ -71,7 +71,7 @@ func pass(input string) string {return input}
 		t.Fatal(err)
 	}
 	input := []*ast.File{f, helpers}
-	data := goOutput(t, projectRoot(t), "list", "-deps", "-export", "-json=ImportPath,Export", "context", "database/sql", product+"/extensions/internal/dbconn", "go.mongodb.org/mongo-driver/v2/mongo", "go.mongodb.org/mongo-driver/v2/bson")
+	data := goOutput(t, projectRoot(t), "list", "-deps", "-export", "-json=ImportPath,Export", "context", "database/sql", product+"/extensions/internal/docconn", "go.mongodb.org/mongo-driver/v2/mongo", "go.mongodb.org/mongo-driver/v2/bson")
 	var pkgs []listedPackage
 	dec := json.NewDecoder(bytes.NewReader(data))
 	for dec.More() {
@@ -155,9 +155,9 @@ func TestVendorCapabilitiesAndHTTPNativeNeeds(t *testing.T) {
 	if len(issues) != 3 {
 		t.Fatalf("expected separate vendor key and raw HTTP needs, got %v", issues)
 	}
-	u.Contributes = []spi.Contribution{{Slot: "database.setup"}}
+	u.Contributes = []spi.Contribution{{Slot: "docstore.setup"}}
 	u.Provides = nil
-	u.Requires = []spi.Need{{Name: "database.connection"}}
+	u.Requires = []spi.Need{{Name: "docstore.connection"}}
 	v.units[u.ID] = u
 	if r := graphNeutralPorts(v); len(r) != 0 {
 		t.Fatalf("private native setup: %v", r)

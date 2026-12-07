@@ -11,7 +11,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/extlink"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -142,7 +142,7 @@ func (f fakeDNS) LookupTXT(_ context.Context, name string) ([]string, error) {
 func TestProfilesWave2StoreEndToEnd(t *testing.T) {
 	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
 	conn := mongoadapters.ForDatabase(db).Connection()
-	if err := Ensure(dbconn.Adapters{})(ctx, db); err != nil {
+	if err := Ensure(docconn.Adapters{})(ctx, db); err != nil {
 		t.Fatalf("Ensure: %v", err)
 	}
 

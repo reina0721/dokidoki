@@ -14,7 +14,7 @@
       "contributes": [
         {
           "to": "in.Setups",
-          "slot": "database.setup",
+          "slot": "docstore.setup",
           "major": 1,
           "ids": [
             "profiles"
@@ -35,7 +35,7 @@
       "requires": [
         {
           "to": "database",
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0"
         }
       ]
@@ -58,7 +58,7 @@
       "requires": [
         {
           "to": "database",
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0"
         }
       ]
@@ -69,7 +69,7 @@
       "requires": [
         {
           "to": "database",
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0"
         }
       ],
@@ -229,7 +229,7 @@
       ],
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Connection"
         }
@@ -252,7 +252,7 @@
       ],
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Database"
         },
@@ -296,7 +296,7 @@
           "to": "in.References"
         },
         {
-          "name": "transaction.within",
+          "name": "docstore.transactions",
           "range": "1.0",
           "to": "in.Transactions"
         },
@@ -376,7 +376,7 @@
       ],
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Database"
         },
@@ -401,7 +401,7 @@
       "register": "RegisterAssetUses",
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Database"
         }
@@ -428,7 +428,7 @@
       ],
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Database"
         },
@@ -479,7 +479,7 @@
       "register": "RegisterDataExport",
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Database"
         }
@@ -500,7 +500,7 @@
       "register": "RegisterCleanup",
       "requires": [
         {
-          "name": "database.connection",
+          "name": "docstore.connection",
           "range": "1.0",
           "to": "in.Database"
         },

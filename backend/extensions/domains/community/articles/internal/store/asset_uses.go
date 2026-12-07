@@ -5,14 +5,14 @@ import (
 	"strconv"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // AssetReader scans article covers, inline article images, and anthology covers for assets.uses@1.
 type AssetReader struct {
-	Database dbconn.Connection
+	Database docconn.Connection
 }
 
 // AssetUses streams bounded pages of asset reference fingerprints owned by domains.articles.
@@ -28,7 +28,7 @@ func (r AssetReader) AssetUses(ctx context.Context, limit int, visit media.Visit
 }
 
 func (r AssetReader) scanArticles(ctx context.Context, colName string, limit int, emit func(media.Use) error) error {
-	cursor, err := dbconn.Database(r.Database).Collection(colName).Find(
+	cursor, err := docconn.Database(r.Database).Collection(colName).Find(
 		ctx,
 		bson.M{},
 		options.Find().
@@ -98,7 +98,7 @@ func (r AssetReader) scanArticles(ctx context.Context, colName string, limit int
 }
 
 func (r AssetReader) scanAnthologies(ctx context.Context, limit int, emit func(media.Use) error) error {
-	cursor, err := dbconn.Database(r.Database).Collection(anthologiesCollection).Find(
+	cursor, err := docconn.Database(r.Database).Collection(anthologiesCollection).Find(
 		ctx,
 		bson.M{"cover": bson.M{"$ne": ""}},
 		options.Find().

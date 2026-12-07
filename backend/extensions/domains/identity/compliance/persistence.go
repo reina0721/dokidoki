@@ -7,7 +7,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/compliance/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/compliance/internal/service"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/compliance/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type ComplianceEvaluatorSink interface {
@@ -15,7 +15,7 @@ type ComplianceEvaluatorSink interface {
 }
 
 type StoreInputs struct {
-	Database   dbconn.Connection
+	Database   docconn.Connection
 	Cache      hotcache.Factory
 	Clock      clock.Source
 	Evaluators ComplianceEvaluatorSink

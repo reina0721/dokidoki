@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/systemupdate/internal/control"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -41,15 +41,15 @@ type operationDocument struct {
 }
 
 type Repository struct {
-	conn dbconn.Connection
+	conn docconn.Connection
 }
 
-func NewRepository(conn dbconn.Connection) *Repository {
+func NewRepository(conn docconn.Connection) *Repository {
 	return &Repository{conn: conn}
 }
 
 func (r *Repository) primaryCollection(name string) (*mongo.Collection, error) {
-	db := dbconn.Database(r.conn)
+	db := docconn.Database(r.conn)
 	if db == nil {
 		return nil, errors.New("database unavailable")
 	}
@@ -187,7 +187,7 @@ func (r *Repository) ReconcilePendingOperations(ctx context.Context, activeVersi
 }
 
 func (r *Repository) ListOperations(ctx context.Context, page, pageSize int) ([]control.OperationRecord, int64, error) {
-	db := dbconn.Database(r.conn)
+	db := docconn.Database(r.conn)
 	if db == nil {
 		return nil, 0, errors.New("database unavailable")
 	}

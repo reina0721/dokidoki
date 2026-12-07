@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Invitation struct {
@@ -23,7 +23,7 @@ type Invitation struct {
 
 const invitations = "user-invitation-codes"
 
-type Database = dbconn.Connection
+type Database = docconn.Connection
 type Issuer interface {
 	LockIssuer(context.Context, int64, string) (string, int64, func() error, error)
 }

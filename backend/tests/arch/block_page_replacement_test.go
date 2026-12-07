@@ -33,7 +33,7 @@ func TestBlockPageSharesNativeEmbeddingAndBuildsIndependent(t *testing.T) {
 		if alt {
 			selected = append(selected, "domains.feedfixture.block-pages")
 		} else {
-			selected = append(selected, "domains.blocking.list", "system.database.pool")
+			selected = append(selected, "domains.blocking.list", "system.storage.router", "system.storage.readiness", "system.docstore.pool")
 		}
 		slices.Sort(selected)
 		b, err := json.Marshal(spi.Profile{Format: 1, ID: "blockreader", Selected: selected})
@@ -101,7 +101,7 @@ func TestBlockPageSharesNativeEmbeddingAndBuildsIndependent(t *testing.T) {
 	for _, rel := range []string{"persistence.go", "index_maintenance.go", "setup.go", "internal/store", "internal/maintenance"} {
 		f.remove("extensions/domains/community/blocking/" + rel)
 	}
-	f.remove("extensions/system/database")
+	f.remove("extensions/system/docstore")
 	catalog(true)
 	poison := filepath.Join(f.dir, "extensions/domains/community/blocking/old_store.go")
 	writeRemovalFile(t, poison, []byte("package blocking\nimport _ \""+product+"/extensions/domains/community/blocking/internal/store\"\n"))

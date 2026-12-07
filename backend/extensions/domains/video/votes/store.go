@@ -6,11 +6,11 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/internal/maintenance"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/dbconn"
+	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type StoreInputs struct {
-	Connection dbconn.Connection
+	Connection docconn.Connection
 	Resolver   store.VideoResolver
 	Relations  store.BlockRelations
 	HotCache   hotcache.Factory
@@ -32,7 +32,7 @@ func BindStore(in StoreInputs) (out StoreOutputs, err error) {
 type RepairSink interface{ AddRepair(port.Repair) error }
 
 type RepairInputs struct {
-	Connection dbconn.Connection
+	Connection docconn.Connection
 	Out        RepairSink
 }
 
