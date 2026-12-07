@@ -35,6 +35,7 @@
 
 - **工程内务自主拍板（禁抛晦涩选择题）**：用户只决策产品方向与功能取舍；凡受管落位、配套规范/索引同步、拆包边界与底座适配等有更优工程解的事项，Agent 必须自行查证一步到位做好，**严禁拿工程实现细节或内部术语反问用户做选择**。
 - **人机文档语态物理分离**：面向人类读者的 `README.md` 与 `backend/docs/` 严格保持纯名词标题、零自我解说旁白、零宣传虚词与零训话腔；内部刚性口令仅限 `.agents/` 使用。
+- **变更涟漪与就近契约同步**：任何微调、新增/下线扩展或底座重构均须沿依赖图同步受牵连的机器契约、扩展叶颗粒化说明书与拓扑目录，通过全部 `SyncFacet`、`surface-check` 与 `doccheck` 门禁。
 - **三端独立勾选与防速成硬熔断**：功能清单按 `backend` / `web` / `console` 物理分卷于 `backend/docs/plans/*-features-*.md`，单次只推进被勾选端；`web/` 或 `console/` 在未完成正式架构骨架与静态守卫立项前，**绝对禁止临时跑脚手架拼凑速成页面**。
 
 ## 五、分层验证命令（在 `backend/` 下执行）
@@ -56,6 +57,8 @@
 | 场景 | 必读 Skill |
 |---|---|
 | 架构承载力判定、强制升维、全栈一致性审查、边界切分与防降格交付 | `.agents/skills/architect-design-mindset/SKILL.md` |
+| 任意代码微调、模块增删或架构重构的五环上下文涟漪追踪与可插拔探针同步 | `.agents/skills/context-ripple-and-sync/SKILL.md` |
+| 对外接口机器契约完备性与颗粒化调用说明书、多步编排及真实反面错误示范设计 | `.agents/skills/api-contract-and-usage-design/SKILL.md` |
 | 编写或修改任何面向人类的 `.md` 文档（纯名词标题、去旁白、去虚词与训话腔） | `.agents/skills/direct-technical-writing/SKILL.md` |
 | 设计或修改根 `README.md`、子工程 `README.md` 或调整顶层物理目录布局 | `.agents/skills/repo-facade-design/SKILL.md` |
 | 新增/修改 `Makefile`、`backend/tools/*`、`cmd/*` 或同步全仓 CLI 命令存活 | `.agents/skills/dokidoki-tooling-governance/SKILL.md` |

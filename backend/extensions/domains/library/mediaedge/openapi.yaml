@@ -1,119 +1,485 @@
 paths:
   /api/v1/media/multipart-uploads:
     post:
-      operationId: initMultipartUpload
-      tags: [Media]
-      summary: Initialize a multipart direct upload session (S3/R2/MinIO or local disk)
+      operationId: mediaEdgeInitMultipartUpload
+      tags: [library, mediaedge]
+      summary: Initialize a multipart direct upload session for S3-compatible or local object storage
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MediaEdgeInitMultipartRequest'
       responses:
-        '201':
-          description: Multipart session initialized
-        '422':
-          description: Invalid request
-        '429':
-          description: Signing rate limit exceeded
+        "201":
+          description: Multipart upload session initialized
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MediaEdgeInitMultipartData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/media/multipart-uploads/{uploadId}/parts:
     post:
-      operationId: presignMultipartPart
-      tags: [Media]
-      summary: Issue a presigned URL for one multipart chunk
+      operationId: mediaEdgePresignMultipartPart
+      tags: [library, mediaedge]
+      summary: Issue a presigned upload grant for a single multipart chunk
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: uploadId
           in: path
           required: true
+          description: Multipart upload session UUIDv7 returned by session initialization.
           schema:
             type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MediaEdgePresignPartRequest'
       responses:
-        '201':
-          description: Part upload URL issued
-        '403':
-          description: Session ownership mismatch
-        '404':
-          description: Session not found
+        "201":
+          description: Presigned part upload grant issued
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MediaEdgePartGrantData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/media/multipart-uploads/{uploadId}/complete:
     post:
-      operationId: completeMultipartUpload
-      tags: [Media]
-      summary: Complete a multipart upload and trigger derivative processing
+      operationId: mediaEdgeCompleteMultipartUpload
+      tags: [library, mediaedge]
+      summary: Complete an open multipart upload session and enqueue image derivative processing when applicable
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: uploadId
           in: path
           required: true
+          description: Multipart upload session UUIDv7 returned by session initialization.
           schema:
             type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MediaEdgeCompleteMultipartRequest'
       responses:
-        '200':
-          description: Upload completed
-        '403':
-          description: Session ownership mismatch
-        '404':
-          description: Session not found
+        "200":
+          description: Multipart upload finalized
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MediaEdgeCompleteMultipartData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/media/multipart-uploads/{uploadId}:
     delete:
-      operationId: abortMultipartUpload
-      tags: [Media]
-      summary: Abort an open multipart upload session
+      operationId: mediaEdgeAbortMultipartUpload
+      tags: [library, mediaedge]
+      summary: Abort an open multipart upload session and release staged parts
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: uploadId
           in: path
           required: true
+          description: Multipart upload session UUIDv7 returned by session initialization.
           schema:
             type: string
+            format: uuid
       responses:
-        '204':
-          description: Upload aborted
-        '403':
-          description: Session ownership mismatch
-        '404':
-          description: Session not found
+        "204":
+          description: Multipart upload session aborted
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/media/direct/{token}:
     put:
-      operationId: directLocalUpload
-      tags: [Media]
-      summary: Signed direct single-part or multipart chunk upload endpoint for local storage driver
+      operationId: mediaEdgeDirectUpload
+      tags: [library, mediaedge]
+      summary: Stream raw object or chunk bytes to the local storage driver using a signed upload token
       parameters:
         - name: token
           in: path
           required: true
+          description: Opaque signed local upload token embedded in a presigned uploadUrl.
           schema:
             type: string
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
       responses:
-        '200':
-          description: Upload accepted
-        '401':
-          description: Invalid or expired token
+        "200":
+          description: Object or part stream written and verified
+          headers:
+            ETag:
+              description: Computed entity tag required when completing multipart uploads.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MediaEdgeDirectUploadData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/media/objects/{token}:
     get:
-      operationId: signedLocalObjectDownload
-      tags: [Media]
-      summary: Signed Range-capable media download endpoint for local storage driver
+      operationId: mediaEdgeDownloadObject
+      tags: [library, mediaedge]
+      summary: Stream an object or single byte range from the local storage driver using a signed download token
       parameters:
         - name: token
           in: path
           required: true
+          description: Opaque signed local download token.
+          schema:
+            type: string
+            minLength: 1
+        - name: Range
+          in: header
+          required: false
+          description: Optional single byte range such as bytes=0-1048575. Multi-range specs with commas fall back to 200 full stream.
           schema:
             type: string
       responses:
-        '200':
-          description: Full media stream
-        '206':
-          description: Partial byte-range media stream
-        '401':
-          description: Invalid or expired token
-        '404':
-          description: Object not found
+        "200":
+          description: Full media byte stream
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+                enum: [bytes]
+            ETag:
+              schema:
+                type: string
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: Partial media byte-range stream
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+                enum: [bytes]
+            Content-Range:
+              schema:
+                type: string
+            ETag:
+              schema:
+                type: string
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/media/assets/{assetKey}:
     get:
-      operationId: getAssetMetadata
-      tags: [Media]
-      summary: Fetch processed image dimensions, BlurHash, and AVIF/WebP derivative variants
+      operationId: mediaEdgeGetAssetMetadata
+      tags: [library, mediaedge]
+      summary: Fetch processed image dimensions, BlurHash, and WebP/AVIF derivative variants by assetKey
       parameters:
         - name: assetKey
           in: path
           required: true
+          description: Reserved media asset key produced by direct or multipart upload initialization.
           schema:
             type: string
+            minLength: 1
       responses:
-        '200':
-          description: Asset metadata
-        '404':
-          description: Metadata not found
+        "200":
+          description: Processed media asset metadata and derivative variants
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MediaEdgeAssetMetadataData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    MediaEdgeInitMultipartRequest:
+      type: object
+      required: [purpose, fileSizeBytes]
+      additionalProperties: false
+      properties:
+        purpose:
+          type: string
+          enum:
+            - avatar
+            - profile-banner
+            - video-cover
+            - group-cover
+            - favorite-cover
+            - circle-icon
+            - circle-banner
+            - circle-image
+            - topic-cover
+            - banner-image
+            - watermark-image
+            - moment-image
+            - moment-live-video
+            - article-cover
+            - article-image
+            - comment-image
+            - collection-cover
+            - subtitle-file
+            - video-stream
+            - data-export
+            - studio-report
+            - appeal-evidence
+            - copyright-evidence
+        contentType:
+          type: string
+          description: Declared MIME type for the target object (for example video/mp4 or image/jpeg).
+        fileSizeBytes:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Total byte size of the object to be uploaded across all parts.
+    MediaEdgeInitMultipartData:
+      type: object
+      required: [uploadId, assetKey, purpose, expiresAt]
+      properties:
+        uploadId:
+          type: string
+          format: uuid
+        assetKey:
+          type: string
+        purpose:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+    MediaEdgePresignPartRequest:
+      type: object
+      required: [partNumber]
+      additionalProperties: false
+      properties:
+        partNumber:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 10000
+    MediaEdgePartGrantData:
+      type: object
+      required: [partNumber, uploadUrl, method, expiresAt]
+      properties:
+        partNumber:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 10000
+        uploadUrl:
+          type: string
+          format: uri
+        method:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        expiresAt:
+          type: string
+          format: date-time
+    MediaEdgeCompletedPartInput:
+      type: object
+      required: [partNumber, etag]
+      additionalProperties: false
+      properties:
+        partNumber:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 10000
+        etag:
+          type: string
+          minLength: 1
+    MediaEdgeCompleteMultipartRequest:
+      type: object
+      required: [parts]
+      additionalProperties: false
+      properties:
+        parts:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/MediaEdgeCompletedPartInput'
+    MediaEdgeCompleteMultipartData:
+      type: object
+      required: [uploadId, assetKey, etag, sizeBytes]
+      properties:
+        uploadId:
+          type: string
+          format: uuid
+        assetKey:
+          type: string
+        etag:
+          type: string
+        sizeBytes:
+          type: integer
+          format: int64
+    MediaEdgeDirectUploadData:
+      type: object
+      required: [etag, sizeBytes]
+      properties:
+        etag:
+          type: string
+        sizeBytes:
+          type: integer
+          format: int64
+    MediaEdgeAssetVariant:
+      type: object
+      required: [preset, format, width, height, key, bytes]
+      properties:
+        preset:
+          type: string
+          enum: [thumb, medium, large]
+        format:
+          type: string
+          enum: [webp, avif]
+        width:
+          type: integer
+        height:
+          type: integer
+        key:
+          type: string
+        bytes:
+          type: integer
+          format: int64
+    MediaEdgeAssetMetadataData:
+      type: object
+      required: [assetKey, purpose, width, height, blurhash, status, variants, updatedAt]
+      properties:
+        assetKey:
+          type: string
+        purpose:
+          type: string
+        width:
+          type: integer
+        height:
+          type: integer
+        blurhash:
+          type: string
+        status:
+          type: string
+        variants:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaEdgeAssetVariant'
+        updatedAt:
+          type: string
+          format: date-time

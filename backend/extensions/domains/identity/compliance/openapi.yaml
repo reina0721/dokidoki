@@ -1,7 +1,7 @@
 paths:
   /api/v1/me/realname-verification:
     get:
-      operationId: getMyRealnameVerification
+      operationId: complianceGetMyRealnameVerification
       summary: Get the authenticated user's masked real-name verification status
       tags: [identity, compliance]
       security:
@@ -10,9 +10,21 @@ paths:
       responses:
         "200":
           description: Masked real-name verification status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ComplianceRealnameVerificationData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      operationId: submitMyRealnameVerification
-      summary: Submit identity document details for real-name KYC verification
+      operationId: complianceSubmitMyRealnameVerification
+      summary: Submit identity document details for one-time real-name KYC verification
       tags: [identity, compliance]
       security:
         - sessionCookie: []
@@ -22,41 +34,68 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [fullName, documentType, documentNumber]
-              properties:
-                fullName:
-                  type: string
-                documentType:
-                  type: string
-                  enum: [national_id, passport]
-                documentNumber:
-                  type: string
+              $ref: '#/components/schemas/ComplianceVerifyRealnameRequest'
       responses:
         "201":
-          description: Real-name verification completed
+          description: Real-name verification approved and masked record persisted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ComplianceRealnameVerificationData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          description: Real-name verification rejected
+          $ref: '#/components/responses/Error'
         "409":
-          description: Account already verified or document already associated with another account
+          $ref: '#/components/responses/Error'
         "422":
-          description: Invalid identity document or input
+          $ref: '#/components/responses/Error'
         "429":
-          description: Verification rate limit exceeded
+          description: Real-name verification attempt rate limited (includes Retry-After header)
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/youth-mode:
     get:
-      operationId: getMyYouthMode
-      summary: Get the authenticated user's Youth Mode settings and daily quota status
+      operationId: complianceGetMyYouthMode
+      summary: Get the authenticated user's Youth Mode configuration, daily quota, and active lock status
       tags: [identity, compliance]
       security:
         - sessionCookie: []
         - bearerAuth: []
       responses:
         "200":
-          description: Current Youth Mode settings and remaining quota
+          description: Current Youth Mode settings, remaining daily seconds, and curfew/quota lock state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ComplianceYouthModeData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     put:
-      operationId: updateMyYouthMode
-      summary: Enable, update, or disable Youth Mode with guardian PIN protection
+      operationId: complianceUpdateMyYouthMode
+      summary: Enable, update, or disable Youth Mode with Argon2id guardian PIN protection
       tags: [identity, compliance]
       security:
         - sessionCookie: []
@@ -66,42 +105,44 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [enabled]
-              properties:
-                enabled:
-                  type: boolean
-                pin:
-                  type: string
-                newPin:
-                  type: string
-                curfewStartHour:
-                  type: integer
-                  minimum: 0
-                  maximum: 23
-                curfewEndHour:
-                  type: integer
-                  minimum: 0
-                  maximum: 23
-                dailyLimitMinutes:
-                  type: integer
-                  minimum: 1
-                  maximum: 1440
-                timezone:
-                  type: string
+              $ref: '#/components/schemas/ComplianceUpdateYouthModeRequest'
       responses:
         "200":
           description: Updated Youth Mode status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ComplianceYouthModeData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          description: Invalid guardian PIN
+          $ref: '#/components/responses/Error'
         "422":
-          description: Invalid Youth Mode parameters
+          $ref: '#/components/responses/Error'
         "429":
-          description: Guardian PIN verification rate limited
+          description: Guardian PIN verification rate limited (includes Retry-After header)
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/youth-mode/heartbeat:
     post:
-      operationId: reportYouthModeHeartbeat
-      summary: Record active Youth Mode usage seconds and query remaining quota
+      operationId: complianceReportYouthModeHeartbeat
+      summary: Record active Youth Mode usage seconds for today and evaluate remaining quota and lock state
       tags: [identity, compliance]
       security:
         - sessionCookie: []
@@ -111,22 +152,33 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [deltaSeconds]
-              properties:
-                deltaSeconds:
-                  type: integer
-                  minimum: 1
-                  maximum: 300
+              $ref: '#/components/schemas/ComplianceHeartbeatRequest'
       responses:
         "200":
-          description: Updated remaining quota and lock state
+          description: Updated Youth Mode daily usage and lock state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ComplianceYouthModeData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "422":
-          description: Invalid heartbeat delta
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/youth-mode/extend:
     post:
-      operationId: extendYouthModeSession
-      summary: Temporarily extend a Youth Mode session with the guardian PIN
+      operationId: complianceExtendYouthModeSession
+      summary: Temporarily bypass curfew and daily quota locks for 1 to 120 minutes using the guardian PIN
       tags: [identity, compliance]
       security:
         - sessionCookie: []
@@ -136,23 +188,175 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [pin, extendMinutes]
-              properties:
-                pin:
-                  type: string
-                extendMinutes:
-                  type: integer
-                  minimum: 1
-                  maximum: 120
+              $ref: '#/components/schemas/ComplianceExtendYouthModeRequest'
       responses:
         "200":
           description: Youth Mode session temporarily extended
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ComplianceYouthModeData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          description: Invalid guardian PIN
+          $ref: '#/components/responses/Error'
         "409":
-          description: Youth Mode is not currently enabled
+          $ref: '#/components/responses/Error'
         "422":
-          description: Invalid extension parameters
+          $ref: '#/components/responses/Error'
         "429":
-          description: Guardian PIN verification rate limited
+          description: Guardian PIN verification rate limited (includes Retry-After header)
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    ComplianceVerifyRealnameRequest:
+      type: object
+      required: [fullName, documentType, documentNumber]
+      additionalProperties: false
+      properties:
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 64
+          description: Legal full name (2 to 64 Unicode characters, no control characters).
+        documentType:
+          type: string
+          minLength: 1
+          maxLength: 32
+          description: Lowercase document type identifier (e.g., national_id, passport).
+        documentNumber:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Identity document number (no whitespace or control characters; raw value is never persisted).
+    ComplianceRealnameVerificationData:
+      type: object
+      required: [verified, adult]
+      properties:
+        verified:
+          type: boolean
+        adult:
+          type: boolean
+        birthYearMonth:
+          type: string
+        maskedName:
+          type: string
+        maskedDocument:
+          type: string
+        verifiedAt:
+          type: string
+          format: date-time
+    ComplianceUpdateYouthModeRequest:
+      type: object
+      required: [enabled]
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+        pin:
+          type: string
+          pattern: '^[0-9]{4,6}$'
+          description: 4 to 6 digit ASCII guardian PIN (required when enabling Youth Mode or when Youth Mode is already enabled).
+        newPin:
+          type: string
+          pattern: '^[0-9]{4,6}$'
+          description: Optional replacement 4 to 6 digit ASCII guardian PIN when Youth Mode remains enabled.
+        curfewStartHour:
+          type: integer
+          minimum: 0
+          maximum: 23
+          description: Local hour (0..23) when curfew begins (default 22).
+        curfewEndHour:
+          type: integer
+          minimum: 0
+          maximum: 23
+          description: Local hour (0..23) when curfew ends (default 6). Equal start and end hours disable curfew.
+        dailyLimitMinutes:
+          type: integer
+          minimum: 1
+          maximum: 1440
+          description: Daily usage quota in minutes (default 40).
+        timezone:
+          type: string
+          maxLength: 64
+          description: Valid IANA timezone identifier excluding Local (default Asia/Shanghai).
+    ComplianceHeartbeatRequest:
+      type: object
+      required: [deltaSeconds]
+      additionalProperties: false
+      properties:
+        deltaSeconds:
+          type: integer
+          minimum: 1
+          maximum: 300
+    ComplianceExtendYouthModeRequest:
+      type: object
+      required: [pin, extendMinutes]
+      additionalProperties: false
+      properties:
+        pin:
+          type: string
+          pattern: '^[0-9]{4,6}$'
+        extendMinutes:
+          type: integer
+          minimum: 1
+          maximum: 120
+    ComplianceYouthModeData:
+      type: object
+      required:
+        - enabled
+        - curfewStartHour
+        - curfewEndHour
+        - dailyLimitMinutes
+        - usedSecondsToday
+        - remainingSeconds
+        - timezone
+        - locked
+      properties:
+        enabled:
+          type: boolean
+        curfewStartHour:
+          type: integer
+          minimum: 0
+          maximum: 23
+        curfewEndHour:
+          type: integer
+          minimum: 0
+          maximum: 23
+        dailyLimitMinutes:
+          type: integer
+          minimum: 1
+          maximum: 1440
+        usedSecondsToday:
+          type: integer
+          minimum: 0
+        remainingSeconds:
+          type: integer
+          minimum: 0
+        timezone:
+          type: string
+        extendedUntil:
+          type: string
+          format: date-time
+        locked:
+          type: boolean
+        lockReason:
+          type: string
+          enum: [youth_curfew, youth_quota_exceeded]

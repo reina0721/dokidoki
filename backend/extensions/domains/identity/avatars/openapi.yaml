@@ -1,15 +1,15 @@
 paths:
   /api/v1/avatars/upload-sessions:
     post:
-      operationId: createAvatarUploadSession
-      summary: Create a signed direct-upload session for the authenticated user's avatar
+      operationId: avatarsCreateUploadSession
       tags: [identity, avatars]
+      summary: Create a signed direct-upload session for the authenticated user's avatar
       security:
         - sessionCookie: []
         - bearerAuth: []
       responses:
         "201":
-          description: Signed avatar upload grant
+          description: Signed avatar direct-upload grant
           content:
             application/json:
               schema:
@@ -17,29 +17,24 @@ paths:
                 required: [data]
                 properties:
                   data:
-                    type: object
-                    required: [uploadUrl, assetKey]
-                    properties:
-                      uploadUrl:
-                        type: string
-                        format: uri
-                      assetKey:
-                        type: string
+                    $ref: '#/components/schemas/AvatarsUploadGrantData'
         "401":
-          description: Unauthenticated
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "429":
-          description: Signing rate or origin limit exceeded
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+          $ref: '#/components/responses/Error'
         "503":
-          description: Upload provider unavailable
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    AvatarsUploadGrantData:
+      type: object
+      required: [uploadUrl, assetKey]
+      properties:
+        uploadUrl:
+          type: string
+          format: uri
+        assetKey:
+          type: string

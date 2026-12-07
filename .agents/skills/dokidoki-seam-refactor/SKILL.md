@@ -36,6 +36,6 @@ description: Use when refactoring dokidoki architecture (kernel, contracts, asse
 2. **同链上下游重构**（如同时重构 `kernel` 生命周期与 `assemble` 装配器）：严禁从同一旧 `main` 双分叉（会导致状态机与资源释放序产生无文本冲突的语义死锁）；必须按 `kernel <- contracts <- assemble <- system/platform <- domains` 建立堆叠分支链，参见 [dokidoki-stacked-integration](../dokidoki-stacked-integration/SKILL.md)。
 3. **全仓横切重构**（需遍历修改多个 `domains/*` 叶）：同一时间全仓只允许一个活跃横切重构写分支，采用 [dokidoki-domain-fanout](../dokidoki-domain-fanout/SKILL.md) 单主控分片扇出；第二个横切主题必须先保持 `-mode survey` 只读方案态，待前一横切合入后再实施。
 
-## 5. 最小验证闭环
+## 5. 上下文涟漪收敛与最小验证闭环
 
-实施期使用 [dokidoki-scoped-gates](../dokidoki-scoped-gates/SKILL.md) 跑增量检查；若触碰了 `BaseL3` 共享底座（`kernel/`、`contracts/`、`assemble/`、`system/`、`platform/`），合流前必须补齐三模块 `vet`、独立消费实验与 L3 `verify`。
+实施期结合 [context-ripple-and-sync](../context-ripple-and-sync/SKILL.md) 与 [dokidoki-scoped-gates](../dokidoki-scoped-gates/SKILL.md) 运行增量检查与 `contextRipples` 涟漪核对，同步刷新受波及的公共规范、扩展叶就近契约/说明书或可插拔 `SyncFacet` 探针；若触碰了 `BaseL3` 共享底座（`kernel/`、`contracts/`、`assemble/`、`system/`、`platform/`），合流前必须补齐三模块 `vet`、独立消费实验与 L3 `verify`。

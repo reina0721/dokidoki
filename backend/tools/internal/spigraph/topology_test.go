@@ -236,3 +236,57 @@ func TestLiveRepositoryTopology(t *testing.T) {
 		t.Fatalf("expected live accounts to be Class-III with consumers: %+v", accounts)
 	}
 }
+
+func TestContextRippleProjectionAcrossChangeScales(t *testing.T) {
+	top := syntheticTopology(t)
+
+	hasRipple := func(ripples []ContextRipple, facet, target string) bool {
+		for _, r := range ripples {
+			if r.Facet == facet && r.Target == target {
+				return true
+			}
+		}
+		return false
+	}
+
+	t.Run("micro HTTP leaf change projects colocated openapi, README, and surface lock", func(t *testing.T) {
+		plan := top.Analyze([]string{"extensions/domains/site/atmosphere/internal/http/handler.go"})
+		for _, want := range [][2]string{
+			{"http-contract-usage", "extensions/domains/site/atmosphere/openapi.yaml"},
+			{"http-contract-usage", "extensions/domains/site/atmosphere/README.md"},
+			{"http-contract-usage", "docs/specs/surface-lock.json"},
+		} {
+			if !hasRipple(plan.ContextRipples, want[0], want[1]) {
+				t.Errorf("missing ripple (%s -> %s) in %+v", want[0], want[1], plan.ContextRipples)
+			}
+		}
+	})
+
+	t.Run("provider leaf manifest change projects downstream consumers and domain catalog", func(t *testing.T) {
+		plan := top.Analyze([]string{"extensions/domains/identity/accounts/extension.json"})
+		for _, want := range [][2]string{
+			{"http-contract-usage", "extensions/domains/identity/accounts/openapi.yaml"},
+			{"http-contract-usage", "extensions/domains/identity/accounts/README.md"},
+			{"domain-topology", "docs/specs/domain-catalog.md"},
+			{"spi-consumers", "extensions/domains/site/atmosphere"},
+			{"spi-consumers", "extensions/domains/community/vanity"},
+		} {
+			if !hasRipple(plan.ContextRipples, want[0], want[1]) {
+				t.Errorf("missing ripple (%s -> %s) in %+v", want[0], want[1], plan.ContextRipples)
+			}
+		}
+	})
+
+	t.Run("foundational transport refactor projects base protocol spec and openapi-base", func(t *testing.T) {
+		plan := top.Analyze([]string{"contracts/transport/envelope.go", "kernel/host/app.go"})
+		for _, want := range [][2]string{
+			{"base-architecture", "docs/specs/http-and-auth.md"},
+			{"base-architecture", "contracts/transport/openapi-base.yaml"},
+			{"base-architecture", "docs/architecture/kernel-and-lifecycle.md"},
+		} {
+			if !hasRipple(plan.ContextRipples, want[0], want[1]) {
+				t.Errorf("missing ripple (%s -> %s) in %+v", want[0], want[1], plan.ContextRipples)
+			}
+		}
+	})
+}

@@ -1,73 +1,205 @@
 paths:
   /api/v1/embed/metadata:
     get:
-      tags: [oembed]
+      operationId: oembedGetEmbedMetadataByQuery
       summary: Resolve OpenGraph and Twitter Card metadata by URL or kind and reference
+      tags: [site, oembed]
       parameters:
         - name: url
           in: query
-          schema: { type: string }
+          description: Target canonical or embed URL (takes precedence over kind and ref when non-empty)
+          schema:
+            type: string
         - name: kind
           in: query
-          schema: { type: string }
+          description: Resource kind (for example video, moment, article, collection, user) when url is omitted
+          schema:
+            type: string
+            pattern: '^[a-zA-Z][a-zA-Z0-9_-]{0,31}$'
         - name: ref
           in: query
-          schema: { type: string }
+          description: Public short ID, short code, or UUID reference when url is omitted
+          schema:
+            type: string
+            maxLength: 128
+            pattern: '^[a-zA-Z0-9._:@-]{1,128}$'
       responses:
         "200":
           description: Structured OpenGraph, Twitter Card, canonical URL, and oEmbed discovery link
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OEmbedMetadataEnvelope'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/embed/{kind}/{ref}:
     get:
-      tags: [oembed]
+      operationId: oembedGetEmbedMetadataByPath
       summary: Resolve OpenGraph and Twitter Card metadata by path kind and reference
+      tags: [site, oembed]
       parameters:
         - name: kind
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            pattern: '^[a-zA-Z][a-zA-Z0-9_-]{0,31}$'
         - name: ref
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            maxLength: 128
+            pattern: '^[a-zA-Z0-9._:@-]{1,128}$'
       responses:
         "200":
           description: Structured OpenGraph, Twitter Card, canonical URL, and oEmbed discovery link
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OEmbedMetadataEnvelope'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/oembed:
     get:
-      tags: [oembed]
-      summary: Standard oEmbed 1.0 JSON discovery endpoint with clamped iframe HTML
+      operationId: oembedDiscoverResource
+      summary: Standard oEmbed 1.0 JSON discovery endpoint with aspect-clamped iframe HTML
+      tags: [site, oembed]
       parameters:
         - name: url
           in: query
           required: true
-          schema: { type: string }
+          schema:
+            type: string
         - name: format
           in: query
-          schema: { type: string, enum: [json], default: json }
+          schema:
+            type: string
+            enum: [json]
+            default: json
         - name: maxwidth
           in: query
-          schema: { type: integer, minimum: 1, maximum: 16384 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 16384
         - name: maxheight
           in: query
-          schema: { type: integer, minimum: 1, maximum: 16384 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 16384
       responses:
         "200":
-          description: Standard oEmbed 1.0 JSON payload
+          description: Top-level oEmbed 1.0 JSON document (unwrapped per oEmbed 1.0 specification)
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OEmbedDiscoveryDocument'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
         "501":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    OEmbedMetadataEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/OEmbedMetadata'
+    OEmbedMetadata:
+      type: object
+      required: [kind, id, canonicalUrl, oembedUrl, openGraph, twitterCard]
+      properties:
+        kind:
+          type: string
+        id:
+          type: string
+        canonicalUrl:
+          type: string
+          format: uri
+        oembedUrl:
+          type: string
+          format: uri
+        publishedAt:
+          type: string
+          format: date-time
+        openGraph:
+          type: object
+          additionalProperties:
+            type: string
+        twitterCard:
+          type: object
+          additionalProperties:
+            type: string
+    OEmbedDiscoveryDocument:
+      type: object
+      required: [version, type, title, provider_name, provider_url, width, height, html]
+      properties:
+        version:
+          type: string
+          enum: ["1.0"]
+        type:
+          type: string
+          enum: [video, rich, link]
+        title:
+          type: string
+        author_name:
+          type: string
+        author_url:
+          type: string
+          format: uri
+        provider_name:
+          type: string
+        provider_url:
+          type: string
+          format: uri
+        cache_age:
+          type: integer
+        thumbnail_url:
+          type: string
+          format: uri
+        width:
+          type: integer
+        height:
+          type: integer
+        html:
+          type: string

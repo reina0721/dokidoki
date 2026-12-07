@@ -1,529 +1,1958 @@
 paths:
   /api/v1/articles:
     get:
-      operationId: listPublicArticles
+      operationId: articlesListPublic
       tags: [community, articles]
       summary: List public published articles with search, tag, author, and youth-mode filters
       parameters:
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
         - name: sortBy
           in: query
-          schema: { type: string, enum: [createdAt, viewCount, updatedAt], default: createdAt }
+          schema:
+            type: string
+            enum: [createdAt, viewCount, updatedAt]
+            default: createdAt
         - name: sortOrder
           in: query
-          schema: { type: string, enum: [asc, desc], default: desc }
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
         - name: tag
           in: query
-          schema: { type: string, maxLength: 40 }
+          schema:
+            type: string
+            maxLength: 40
         - name: authorUid
           in: query
-          schema: { type: integer, format: int64 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
         - name: q
           in: query
-          schema: { type: string, maxLength: 100 }
+          schema:
+            type: string
+            maxLength: 100
       responses:
         "200":
           description: Paginated public articles
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesSummaryListEnvelope'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      operationId: createArticle
+      operationId: articlesCreate
       tags: [community, articles]
       summary: Create a Markdown or structured AST article with server XSS sanitization, TOC, paragraph hashes, and embed verification
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArticlesCreateRequest'
       responses:
         "201":
-          description: Article created with initial revision #1
+          description: Article created with initial revision 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesDetailEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/articles:
     get:
-      operationId: listMyArticles
+      operationId: articlesListMine
       tags: [community, articles]
       summary: List current author's articles across draft, pending, published, rejected, and archived states
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: status
           in: query
-          schema: { type: string, enum: [all, draft, pending, published, rejected, archived] }
+          schema:
+            type: string
+            enum: [all, draft, pending, published, rejected, archived]
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated author articles
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesSummaryListEnvelope'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/articles/image-upload-sessions:
     post:
-      operationId: createArticleImageUploadSession
+      operationId: articlesCreateImageUploadSession
       tags: [community, articles]
       summary: Create a direct upload session for an article cover or inline image
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArticlesImageUploadSessionRequest'
       responses:
         "201":
           description: Direct upload grant issued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ArticlesImageUploadGrant'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/articles/{articleId}:
     get:
-      operationId: getArticle
+      operationId: articlesGet
       tags: [community, articles]
       summary: Get an article with sanitized HTML, TOC, paragraph anchors, hydrated embeds, and X-Robots-Tag headers
       parameters:
         - name: articleId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
           description: Article detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesDetailEnvelope'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     patch:
-      operationId: updateArticle
+      operationId: articlesUpdate
       tags: [community, articles]
       summary: Update an owned article and record an immutable revision snapshot on content changes
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: articleId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArticlesUpdateRequest'
       responses:
         "200":
           description: Article updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesDetailEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: deleteArticle
+      operationId: articlesDelete
       tags: [community, articles]
       summary: Archive and delete an owned article
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: articleId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "204":
           description: Article deleted
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/articles/{articleId}/revisions:
     get:
-      operationId: listArticleRevisions
+      operationId: articlesListRevisions
       tags: [community, articles]
       summary: List immutable revision snapshots for an article
       parameters:
         - name: articleId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated revision metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ArticlesRevisionSummary'
+                  meta:
+                    $ref: '#/components/schemas/ArticlesPageEnvelopeMeta'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/articles/{articleId}/revisions/{revision}:
     get:
-      operationId: getArticleRevision
+      operationId: articlesGetRevision
       tags: [community, articles]
       summary: Fetch a specific historical revision snapshot for an article
       parameters:
         - name: articleId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
         - name: revision
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            minimum: 1
       responses:
         "200":
           description: Full revision snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ArticlesRevisionDetail'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/articles/{articleId}/revisions/{fromRev}/diff/{toRev}:
     get:
-      operationId: diffArticleRevisions
+      operationId: articlesDiffRevisions
       tags: [community, articles]
       summary: Compute a structured diff between two article revisions
       parameters:
         - name: articleId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
         - name: fromRev
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            minimum: 1
         - name: toRev
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            minimum: 1
       responses:
         "200":
           description: Structured diff segments and summary statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ArticlesRevisionDiff'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/articles/{articleId}/errata:
     post:
-      operationId: createArticleErrata
+      operationId: articlesCreateErrata
       tags: [community, articles]
       summary: Submit a reader errata correction proposal targeting an article revision or paragraph anchor
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: articleId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArticlesCreateErrataRequest'
       responses:
         "201":
           description: Errata proposal submitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesErrataEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     get:
-      operationId: listArticleErrata
+      operationId: articlesListErrata
       tags: [community, articles]
       summary: List errata proposals (all statuses for author; accepted and self-submitted for readers)
       parameters:
         - name: articleId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
         - name: status
           in: query
-          schema: { type: string, enum: [all, pending, accepted, rejected] }
+          schema:
+            type: string
+            enum: [all, pending, accepted, rejected]
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated errata list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ArticlesErrata'
+                  meta:
+                    $ref: '#/components/schemas/ArticlesPageEnvelopeMeta'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/articles/{articleId}/errata/{errataId}/accept:
     post:
-      operationId: acceptArticleErrata
+      operationId: articlesAcceptErrata
       tags: [community, articles]
       summary: Accept a pending errata proposal, optionally applying the fix and recording an attributed revision
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: articleId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
         - name: errataId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArticlesAcceptErrataRequest'
       responses:
         "200":
           description: Errata accepted with updated article and attributed revision
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ArticlesAcceptErrataResponse'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/articles/{articleId}/errata/{errataId}/reject:
     post:
-      operationId: rejectArticleErrata
+      operationId: articlesRejectErrata
       tags: [community, articles]
       summary: Reject a pending errata proposal with an optional review note
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: articleId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
         - name: errataId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArticlesRejectErrataRequest'
       responses:
         "200":
           description: Errata rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesErrataEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/anthologies:
     post:
-      operationId: createAnthology
+      operationId: articlesCreateAnthology
       tags: [community, articles]
       summary: Create a serialized article anthology
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArticlesCreateAnthologyRequest'
       responses:
         "201":
           description: Anthology created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesAnthologyEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     get:
-      operationId: listAnthologies
+      operationId: articlesListAnthologies
       tags: [community, articles]
       summary: List public anthologies with optional search and completion filter
       parameters:
         - name: q
           in: query
-          schema: { type: string, maxLength: 100 }
+          schema:
+            type: string
+            maxLength: 100
         - name: completed
           in: query
-          schema: { type: boolean }
+          schema:
+            type: boolean
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated anthologies
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesAnthologyListEnvelope'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/anthologies/{anthologyId}:
     get:
-      operationId: getAnthology
+      operationId: articlesGetAnthology
       tags: [community, articles]
       summary: Get an anthology with ordered chapters and viewer subscription status
       parameters:
         - name: anthologyId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
           description: Anthology detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesAnthologyEnvelope'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     patch:
-      operationId: updateAnthology
+      operationId: articlesUpdateAnthology
       tags: [community, articles]
       summary: Update anthology metadata and completion status
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: anthologyId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArticlesUpdateAnthologyRequest'
       responses:
         "200":
           description: Anthology updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesAnthologyEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: deleteAnthology
+      operationId: articlesDeleteAnthology
       tags: [community, articles]
       summary: Delete an owned anthology and its subscriptions
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: anthologyId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "204":
           description: Anthology deleted
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/anthologies/{anthologyId}/articles:
     put:
-      operationId: setAnthologyArticles
+      operationId: articlesSetAnthologyArticles
       tags: [community, articles]
       summary: Replace ordered chapter articles in an owned anthology after verifying author ownership
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: anthologyId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArticlesSetAnthologyArticlesRequest'
       responses:
         "200":
           description: Anthology chapter order updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesAnthologyEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/anthologies/{anthologyId}/subscription:
     put:
-      operationId: subscribeAnthology
+      operationId: articlesSubscribeAnthology
       tags: [community, articles]
       summary: Subscribe to an anthology with atomic subscriber count increment
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: anthologyId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
           description: Subscribed status and updated subscriber count
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesSubscriptionStatusEnvelope'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: unsubscribeAnthology
+      operationId: articlesUnsubscribeAnthology
       tags: [community, articles]
       summary: Unsubscribe from an anthology with atomic subscriber count decrement
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: anthologyId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
           description: Unsubscribed status and updated subscriber count
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesSubscriptionStatusEnvelope'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/anthology-subscriptions:
     get:
-      operationId: listMyAnthologySubscriptions
+      operationId: articlesListMyAnthologySubscriptions
       tags: [community, articles]
       summary: List anthologies subscribed by the current user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated subscribed anthologies
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesAnthologyListEnvelope'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/users/{uid}/anthologies:
     get:
-      operationId: listUserAnthologies
+      operationId: articlesListUserAnthologies
       tags: [community, articles]
       summary: List anthologies created by a specific user
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: integer, format: int64 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated user anthologies
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesAnthologyListEnvelope'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/articles/pending:
     get:
-      operationId: adminListPendingArticles
+      operationId: articlesAdminListPending
       tags: [community, articles, admin]
-      summary: List articles awaiting moderation review (admin)
+      summary: List articles awaiting moderation review
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated pending articles
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesSummaryListEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/articles/{articleId}/approve:
     post:
-      operationId: adminApproveArticle
+      operationId: articlesAdminApprove
       tags: [community, articles, admin]
-      summary: Approve and publish a pending or rejected article (admin)
+      summary: Approve and publish a pending or rejected article
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: articleId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArticlesAdminApproveRequest'
       responses:
         "200":
           description: Article approved and published
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ArticlesSummary'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/articles/{articleId}/reject:
     post:
-      operationId: adminRejectArticle
+      operationId: articlesAdminReject
       tags: [community, articles, admin]
-      summary: Reject a pending article with a moderation reason (admin)
+      summary: Reject a pending article with a moderation reason
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: articleId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArticlesAdminRejectRequest'
       responses:
         "200":
           description: Article rejected
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ArticlesSummary'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/articles/{articleId}:
     delete:
-      operationId: adminDeleteArticle
+      operationId: articlesAdminDelete
       tags: [community, articles, admin]
-      summary: Archive and delete an article (admin)
+      summary: Archive and delete an article
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: articleId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "204":
           description: Article archived and deleted
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    ArticlesPageEnvelopeMeta:
+      type: object
+      properties:
+        requestId:
+          type: string
+        page:
+          $ref: '#/components/schemas/PageMeta'
+        pagination:
+          $ref: '#/components/schemas/PageMeta'
+
+    ArticlesASTBlock:
+      type: object
+      required: [type]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          enum: [heading, paragraph, code, quote, list, image, embed, divider]
+        level:
+          type: integer
+          minimum: 1
+          maximum: 6
+        text:
+          type: string
+        language:
+          type: string
+          maxLength: 40
+        items:
+          type: array
+          items:
+            type: string
+        imageKey:
+          type: string
+        embedKind:
+          type: string
+          enum: [video, moment, article, collection]
+        embedId:
+          type: string
+          maxLength: 128
+
+    ArticlesTOCEntry:
+      type: object
+      required: [id, level, text]
+      properties:
+        id:
+          type: string
+        level:
+          type: integer
+          minimum: 1
+          maximum: 6
+        text:
+          type: string
+
+    ArticlesParagraphAnchor:
+      type: object
+      required: [index, hash, preview]
+      properties:
+        index:
+          type: integer
+          minimum: 0
+        hash:
+          type: string
+        preview:
+          type: string
+
+    ArticlesEmbedRef:
+      type: object
+      required: [kind, id]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [video, moment, article, collection]
+        id:
+          type: string
+          maxLength: 128
+
+    ArticlesCommentPolicy:
+      type: object
+      required: [mode]
+      additionalProperties: false
+      properties:
+        mode:
+          type: string
+          enum: [open, followers_only, followers_min_days, pre_moderation, closed]
+        minFollowDays:
+          type: integer
+          minimum: 0
+          maximum: 3650
+
+    ArticlesIPRegion:
+      type: object
+      properties:
+        countryCode:
+          type: string
+        regionName:
+          type: string
+
+    ArticlesAuthorCard:
+      type: object
+      required: [uid]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+
+    ArticlesEmbeddedCard:
+      type: object
+      required: [kind, id, available]
+      properties:
+        kind:
+          type: string
+          enum: [video, moment, article, collection]
+        id:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        coverUrl:
+          type: string
+        authorUid:
+          type: integer
+          format: int64
+        authorName:
+          type: string
+        available:
+          type: boolean
+        reason:
+          type: string
+
+    ArticlesSummary:
+      type: object
+      required:
+        - articleId
+        - authorUid
+        - title
+        - summary
+        - format
+        - wordCount
+        - readingTimeSeconds
+        - tags
+        - visibility
+        - status
+        - ageRating
+        - youthPoolApproved
+        - commentPolicy
+        - currentRevision
+        - viewCount
+        - createdAt
+        - updatedAt
+      properties:
+        articleId:
+          type: string
+          format: uuid
+        authorUid:
+          type: integer
+          format: int64
+        author:
+          $ref: '#/components/schemas/ArticlesAuthorCard'
+        title:
+          type: string
+        summary:
+          type: string
+        cover:
+          type: string
+        format:
+          type: string
+          enum: [markdown, ast]
+        wordCount:
+          type: integer
+        readingTimeSeconds:
+          type: integer
+        tags:
+          type: array
+          items:
+            type: string
+        visibility:
+          type: string
+          enum: [public, followers_only, unlisted, private]
+        status:
+          type: string
+          enum: [draft, pending, published, rejected, archived]
+        rejectReason:
+          type: string
+        ageRating:
+          type: string
+          enum: [all, teen, mature, adult]
+        youthPoolApproved:
+          type: boolean
+        commentPolicy:
+          $ref: '#/components/schemas/ArticlesCommentPolicy'
+        ipRegion:
+          $ref: '#/components/schemas/ArticlesIPRegion'
+        currentRevision:
+          type: integer
+          minimum: 1
+        viewCount:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ArticlesDetail:
+      type: object
+      required:
+        - articleId
+        - authorUid
+        - title
+        - summary
+        - format
+        - wordCount
+        - readingTimeSeconds
+        - tags
+        - visibility
+        - status
+        - ageRating
+        - youthPoolApproved
+        - commentPolicy
+        - currentRevision
+        - viewCount
+        - createdAt
+        - updatedAt
+        - markdown
+        - sanitizedHtml
+        - toc
+        - paragraphs
+        - embeddedRefs
+        - embeddedCards
+      properties:
+        articleId:
+          type: string
+          format: uuid
+        authorUid:
+          type: integer
+          format: int64
+        author:
+          $ref: '#/components/schemas/ArticlesAuthorCard'
+        title:
+          type: string
+        summary:
+          type: string
+        cover:
+          type: string
+        format:
+          type: string
+          enum: [markdown, ast]
+        wordCount:
+          type: integer
+        readingTimeSeconds:
+          type: integer
+        tags:
+          type: array
+          items:
+            type: string
+        visibility:
+          type: string
+          enum: [public, followers_only, unlisted, private]
+        status:
+          type: string
+          enum: [draft, pending, published, rejected, archived]
+        rejectReason:
+          type: string
+        ageRating:
+          type: string
+          enum: [all, teen, mature, adult]
+        youthPoolApproved:
+          type: boolean
+        commentPolicy:
+          $ref: '#/components/schemas/ArticlesCommentPolicy'
+        ipRegion:
+          $ref: '#/components/schemas/ArticlesIPRegion'
+        currentRevision:
+          type: integer
+          minimum: 1
+        viewCount:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        markdown:
+          type: string
+        astBlocks:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArticlesASTBlock'
+        sanitizedHtml:
+          type: string
+        toc:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArticlesTOCEntry'
+        paragraphs:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArticlesParagraphAnchor'
+        embeddedRefs:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArticlesEmbedRef'
+        embeddedCards:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArticlesEmbeddedCard'
+
+    ArticlesCreateRequest:
+      type: object
+      required: [title]
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        summary:
+          type: string
+          maxLength: 500
+        cover:
+          type: string
+        format:
+          type: string
+          enum: [markdown, ast]
+        markdown:
+          type: string
+        astBlocks:
+          type: array
+          maxItems: 2000
+          items:
+            $ref: '#/components/schemas/ArticlesASTBlock'
+        embeddedRefs:
+          type: array
+          maxItems: 32
+          items:
+            $ref: '#/components/schemas/ArticlesEmbedRef'
+        tags:
+          type: array
+          maxItems: 16
+          items:
+            type: string
+            maxLength: 40
+        visibility:
+          type: string
+          enum: [public, followers_only, unlisted, private]
+        status:
+          type: string
+          enum: [draft, pending, published]
+        ageRating:
+          type: string
+          enum: [all, teen, mature, adult]
+        commentPolicy:
+          $ref: '#/components/schemas/ArticlesCommentPolicy'
+        changeSummary:
+          type: string
+          maxLength: 300
+
+    ArticlesUpdateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        summary:
+          type: string
+          maxLength: 500
+        cover:
+          type: string
+        format:
+          type: string
+          enum: [markdown, ast]
+        markdown:
+          type: string
+        astBlocks:
+          type: array
+          maxItems: 2000
+          items:
+            $ref: '#/components/schemas/ArticlesASTBlock'
+        embeddedRefs:
+          type: array
+          maxItems: 32
+          items:
+            $ref: '#/components/schemas/ArticlesEmbedRef'
+        tags:
+          type: array
+          maxItems: 16
+          items:
+            type: string
+            maxLength: 40
+        visibility:
+          type: string
+          enum: [public, followers_only, unlisted, private]
+        status:
+          type: string
+          enum: [draft, pending, published, archived]
+        ageRating:
+          type: string
+          enum: [all, teen, mature, adult]
+        commentPolicy:
+          $ref: '#/components/schemas/ArticlesCommentPolicy'
+        changeSummary:
+          type: string
+          maxLength: 300
+
+    ArticlesImageUploadSessionRequest:
+      type: object
+      required: [purpose]
+      additionalProperties: false
+      properties:
+        purpose:
+          type: string
+          enum: [article-cover, article-image]
+        contentType:
+          type: string
+        maxBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 20971520
+
+    ArticlesImageUploadGrant:
+      type: object
+      required: [assetKey, uploadUrl, method, expiresAt, purpose]
+      properties:
+        assetKey:
+          type: string
+        uploadUrl:
+          type: string
+          format: uri
+        method:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        expiresAt:
+          type: string
+          format: date-time
+        purpose:
+          type: string
+          enum: [article-cover, article-image]
+
+    ArticlesRevisionSummary:
+      type: object
+      required: [articleId, revisionNumber, title, summary, format, createdAt]
+      properties:
+        articleId:
+          type: string
+          format: uuid
+        revisionNumber:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+        summary:
+          type: string
+        format:
+          type: string
+          enum: [markdown, ast]
+        changeSummary:
+          type: string
+        errataId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+
+    ArticlesRevisionDetail:
+      type: object
+      required: [articleId, revisionNumber, title, summary, format, createdAt, markdown]
+      properties:
+        articleId:
+          type: string
+          format: uuid
+        revisionNumber:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+        summary:
+          type: string
+        format:
+          type: string
+          enum: [markdown, ast]
+        changeSummary:
+          type: string
+        errataId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        markdown:
+          type: string
+        astBlocks:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArticlesASTBlock'
+
+    ArticlesDiffSegment:
+      type: object
+      required: [op, text]
+      properties:
+        op:
+          type: string
+          enum: [equal, insert, delete]
+        text:
+          type: string
+
+    ArticlesDiffSummary:
+      type: object
+      required: [addedChars, removedChars, unchangedChars, addedLines, removedLines, changeCount]
+      properties:
+        addedChars:
+          type: integer
+        removedChars:
+          type: integer
+        unchangedChars:
+          type: integer
+        addedLines:
+          type: integer
+        removedLines:
+          type: integer
+        changeCount:
+          type: integer
+
+    ArticlesRevisionDiff:
+      type: object
+      required: [articleId, fromRevision, toRevision, titleChanged, summaryChanged, segments, summary]
+      properties:
+        articleId:
+          type: string
+          format: uuid
+        fromRevision:
+          type: integer
+          minimum: 1
+        toRevision:
+          type: integer
+          minimum: 1
+        titleChanged:
+          type: boolean
+        summaryChanged:
+          type: boolean
+        segments:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArticlesDiffSegment'
+        summary:
+          $ref: '#/components/schemas/ArticlesDiffSummary'
+
+    ArticlesCreateErrataRequest:
+      type: object
+      required: [originalExcerpt, suggestedExcerpt]
+      additionalProperties: false
+      properties:
+        paragraphHash:
+          type: string
+        originalExcerpt:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        suggestedExcerpt:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        reason:
+          type: string
+          maxLength: 1000
+
+    ArticlesAcceptErrataRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        apply:
+          type: boolean
+        reviewNote:
+          type: string
+          maxLength: 500
+        changeSummary:
+          type: string
+          maxLength: 300
+
+    ArticlesRejectErrataRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reviewNote:
+          type: string
+          maxLength: 500
+
+    ArticlesErrata:
+      type: object
+      required:
+        - errataId
+        - articleId
+        - revisionNumber
+        - proposerUid
+        - originalExcerpt
+        - suggestedExcerpt
+        - reason
+        - status
+        - createdAt
+      properties:
+        errataId:
+          type: string
+          format: uuid
+        articleId:
+          type: string
+          format: uuid
+        revisionNumber:
+          type: integer
+          minimum: 1
+        proposerUid:
+          type: integer
+          format: int64
+        proposer:
+          $ref: '#/components/schemas/ArticlesAuthorCard'
+        paragraphHash:
+          type: string
+        originalExcerpt:
+          type: string
+        suggestedExcerpt:
+          type: string
+        reason:
+          type: string
+        status:
+          type: string
+          enum: [pending, accepted, rejected]
+        reviewNote:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        reviewedAt:
+          type: string
+          format: date-time
+
+    ArticlesAcceptErrataResponse:
+      type: object
+      required: [errata, article]
+      properties:
+        errata:
+          $ref: '#/components/schemas/ArticlesErrata'
+        article:
+          $ref: '#/components/schemas/ArticlesDetail'
+        revision:
+          $ref: '#/components/schemas/ArticlesRevisionDetail'
+
+    ArticlesCreateAnthologyRequest:
+      type: object
+      required: [title]
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 1000
+        cover:
+          type: string
+        completed:
+          type: boolean
+
+    ArticlesUpdateAnthologyRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 1000
+        cover:
+          type: string
+        completed:
+          type: boolean
+
+    ArticlesAnthologyItemInput:
+      type: object
+      required: [articleId]
+      additionalProperties: false
+      properties:
+        articleId:
+          type: string
+          format: uuid
+        order:
+          type: integer
+          minimum: 0
+        chapterTitle:
+          type: string
+          maxLength: 120
+
+    ArticlesSetAnthologyArticlesRequest:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/ArticlesAnthologyItemInput'
+
+    ArticlesAnthologyItem:
+      type: object
+      required: [articleId, order]
+      properties:
+        articleId:
+          type: string
+          format: uuid
+        order:
+          type: integer
+          minimum: 1
+        chapterTitle:
+          type: string
+        article:
+          $ref: '#/components/schemas/ArticlesSummary'
+
+    ArticlesAnthology:
+      type: object
+      required:
+        - anthologyId
+        - ownerUid
+        - title
+        - description
+        - completed
+        - itemCount
+        - items
+        - subscriberCount
+        - subscribed
+        - createdAt
+        - updatedAt
+      properties:
+        anthologyId:
+          type: string
+          format: uuid
+        ownerUid:
+          type: integer
+          format: int64
+        owner:
+          $ref: '#/components/schemas/ArticlesAuthorCard'
+        title:
+          type: string
+        description:
+          type: string
+        cover:
+          type: string
+        completed:
+          type: boolean
+        itemCount:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArticlesAnthologyItem'
+        subscriberCount:
+          type: integer
+          format: int64
+        subscribed:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ArticlesSubscriptionStatus:
+      type: object
+      required: [anthologyId, subscribed, subscriberCount]
+      properties:
+        anthologyId:
+          type: string
+          format: uuid
+        subscribed:
+          type: boolean
+        subscriberCount:
+          type: integer
+          format: int64
+
+    ArticlesAdminApproveRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        youthPoolApproved:
+          type: boolean
+
+    ArticlesAdminRejectRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+
+    ArticlesSummaryListEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArticlesSummary'
+        meta:
+          $ref: '#/components/schemas/ArticlesPageEnvelopeMeta'
+
+    ArticlesDetailEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/ArticlesDetail'
+
+    ArticlesErrataEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/ArticlesErrata'
+
+    ArticlesAnthologyEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/ArticlesAnthology'
+
+    ArticlesAnthologyListEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArticlesAnthology'
+        meta:
+          $ref: '#/components/schemas/ArticlesPageEnvelopeMeta'
+
+    ArticlesSubscriptionStatusEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/ArticlesSubscriptionStatus'

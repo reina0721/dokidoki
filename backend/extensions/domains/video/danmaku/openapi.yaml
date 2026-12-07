@@ -1,343 +1,1122 @@
 paths:
   /api/v1/videos/{videoRef}/danmaku:
     get:
-      tags: [danmaku]
-      summary: List danmaku for a video within an optional time range and part
+      operationId: danmakuListVideo
+      tags: [video, danmaku]
+      summary: List time-ordered danmaku for a published video within an optional time window and part
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          description: Video shortCode (DK1...), positive numeric videoId, or UUIDv7 videoUuid.
+          schema:
+            type: string
+            minLength: 1
         - name: partId
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10000
+            default: 1
         - name: pool
           in: query
-          schema: { type: string, enum: [standard, advanced_script, subtitle_protected] }
+          required: false
+          schema:
+            type: string
+            enum: [standard, advanced_script, subtitle_protected]
         - name: fromSeconds
           in: query
-          schema: { type: number, minimum: 0 }
+          required: false
+          schema:
+            type: number
+            format: double
+            minimum: 0
         - name: toSeconds
           in: query
-          schema: { type: number, minimum: 0 }
+          required: false
+          schema:
+            type: number
+            format: double
+            minimum: 0
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, maximum: 2000 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 2000
+            default: 500
       responses:
         "200":
-          description: Time-ordered danmaku list
+          description: Time-ordered danmaku list filtered by viewer block rules
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DanmakuListResponse'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      tags: [danmaku]
-      summary: Emit a danmaku comment on a video (defaults to part 1)
+      operationId: danmakuEmitVideo
+      tags: [video, danmaku]
+      summary: Emit a danmaku item on a published video (defaults to partId 1) and broadcast to realtime room
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DanmakuEmitRequest'
       responses:
         "201":
-          description: Danmaku created
+          description: Danmaku persisted and broadcast
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DanmakuItem'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoRef}/parts/{partId}/danmaku:
     get:
-      tags: [danmaku]
-      summary: List danmaku isolated to a specific multi-P video part
+      operationId: danmakuListByPart
+      tags: [video, danmaku]
+      summary: List time-ordered danmaku isolated to a specific multi-part video partId
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            minLength: 1
         - name: partId
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10000
         - name: pool
           in: query
-          schema: { type: string, enum: [standard, advanced_script, subtitle_protected] }
+          required: false
+          schema:
+            type: string
+            enum: [standard, advanced_script, subtitle_protected]
         - name: fromSeconds
           in: query
-          schema: { type: number, minimum: 0 }
+          required: false
+          schema:
+            type: number
+            format: double
+            minimum: 0
         - name: toSeconds
           in: query
-          schema: { type: number, minimum: 0 }
+          required: false
+          schema:
+            type: number
+            format: double
+            minimum: 0
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, maximum: 2000 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 2000
+            default: 500
       responses:
         "200":
           description: Time-ordered danmaku list for the requested part
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DanmakuListResponse'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      tags: [danmaku]
-      summary: Emit a danmaku comment into a specific multi-P video part pool
+      operationId: danmakuEmitByPart
+      tags: [video, danmaku]
+      summary: Emit a danmaku item into a specific multi-part video partId pool
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            minLength: 1
         - name: partId
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10000
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DanmakuEmitRequest'
       responses:
         "201":
-          description: Danmaku created in the specified part pool
+          description: Danmaku persisted in the target part pool
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DanmakuItem'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/danmaku/{danmakuId}:
     delete:
-      tags: [danmaku]
-      summary: Withdraw own danmaku or delete danmaku on own video
+      operationId: danmakuDelete
+      tags: [video, danmaku]
+      summary: Withdraw own danmaku or delete danmaku on a creator-owned video
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: danmakuId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "204":
-          description: Danmaku deleted
+          description: Danmaku deleted and archived
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/danmaku/{danmakuId}:
     delete:
-      tags: [danmaku]
-      summary: Delete a danmaku (admin)
+      operationId: danmakuAdminDelete
+      tags: [video, danmaku, admin]
+      summary: Delete any danmaku item (requires admin.danmaku.moderate)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: danmakuId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "204":
-          description: Danmaku deleted
+          description: Danmaku deleted and archived
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/danmaku/migrate-parts:
     post:
-      tags: [danmaku, admin]
-      summary: Backfill legacy danmaku documents missing partId with partId 1
+      operationId: danmakuAdminMigrateParts
+      tags: [video, danmaku, admin]
+      summary: Backfill legacy danmaku documents missing partId to partId 1 (requires admin.danmaku.moderate)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DanmakuMigratePartsRequest'
       responses:
         "200":
           description: Migration batch statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DanmakuMigratePartsResult'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/danmaku/{danmakuId}/upvote:
     put:
-      tags: [danmaku]
-      summary: Idempotently upvote (+1) a danmaku comment
+      operationId: danmakuSetUpvote
+      tags: [video, danmaku]
+      summary: Idempotently add a +1 upvote to a danmaku item
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: danmakuId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
-          description: Updated upvote state and high-weight flag
-        "404":
-          $ref: "#/components/responses/Error"
-    delete:
-      tags: [danmaku]
-      summary: Idempotently remove an upvote (-1) from a danmaku comment
-      parameters:
-        - name: danmakuId
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
-      responses:
-        "200":
-          description: Updated upvote state and high-weight flag
-        "404":
-          $ref: "#/components/responses/Error"
-  /api/v1/videos/{videoRef}/parts/{partId}/danmaku-masks:
-    put:
-      tags: [danmaku]
-      summary: Upload or upsert sanitized SVG/WebMask anti-occlusion keyframe segments
-      parameters:
-        - name: videoRef
-          in: path
-          required: true
-          schema: { type: string }
-        - name: partId
-          in: path
-          required: true
-          schema: { type: integer, minimum: 1 }
-      responses:
-        "200":
-          description: Mask segments stored with new version and ETag
+          description: Updated danmaku upvote count and highWeight flag
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DanmakuUpvoteState'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: danmakuRemoveUpvote
+      tags: [video, danmaku]
+      summary: Idempotently retract the authenticated user's +1 upvote from a danmaku item
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: danmakuId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Updated danmaku upvote count and highWeight flag after retraction
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DanmakuUpvoteState'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/videos/{videoRef}/parts/{partId}/danmaku-masks:
     get:
-      tags: [danmaku]
-      summary: Fetch segmented anti-occlusion mask keyframes for a time range with ETag
+      operationId: danmakuGetMasks
+      tags: [video, danmaku]
+      summary: Fetch segmented SVG/WebMask anti-occlusion keyframes for a part time window with ETag
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            minLength: 1
         - name: partId
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10000
         - name: fromMs
           in: query
-          schema: { type: integer, minimum: 0 }
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
         - name: toMs
           in: query
-          schema: { type: integer, minimum: 0 }
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, maximum: 200 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 200
       responses:
         "200":
-          description: Time-range mask segments and ETag
+          description: Sanitized anti-occlusion mask segments and strong ETag
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DanmakuMaskList'
         "304":
-          description: Not modified (matching ETag)
+          description: Not Modified (If-None-Match matched current ETag)
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: danmakuUpsertMasks
+      tags: [video, danmaku]
+      summary: Upload or replace strictly sanitized geometric SVG/WebMask keyframe segments
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: partId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10000
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DanmakuUpsertMasksRequest'
+      responses:
+        "200":
+          description: Mask segments saved with incremented version and ETag
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DanmakuUpsertMasksResult'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoRef}/parts/{partId}/danmaku-masks/generate:
     post:
-      tags: [danmaku]
-      summary: Enqueue asynchronous baseline subtitle/portrait mask generation job
+      operationId: danmakuGenerateMasks
+      tags: [video, danmaku]
+      summary: Enqueue an asynchronous baseline portrait/subtitle SVG mask generation job
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            minLength: 1
         - name: partId
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10000
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DanmakuGenerateMaskRequest'
       responses:
         "201":
-          description: Mask generation job queued
+          description: Deduplicated mask generation job queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DanmakuGenerateMaskResult'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoRef}/danmaku/history/dates:
     get:
-      tags: [danmaku]
-      summary: List available natural-day danmaku snapshot dates and counts
+      operationId: danmakuListHistoryDates
+      tags: [video, danmaku]
+      summary: List descending UTC natural-day danmaku snapshot dates and counts
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            minLength: 1
         - name: partId
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10000
+            default: 1
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, maximum: 366 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 366
+            default: 90
       responses:
         "200":
-          description: Descending natural-day snapshot dates with counts
+          description: Available UTC natural-day snapshot dates with counts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DanmakuHistoryDate'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoRef}/danmaku/history:
     get:
-      tags: [danmaku]
-      summary: Load historical danmaku snapshot up to end of a natural UTC day
+      operationId: danmakuListHistorySnapshot
+      tags: [video, danmaku]
+      summary: Load historical danmaku snapshot up to the end of a natural UTC day (YYYY-MM-DD)
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            minLength: 1
         - name: date
           in: query
           required: true
-          schema: { type: string, format: date }
+          description: UTC calendar date in YYYY-MM-DD format.
+          schema:
+            type: string
+            format: date
         - name: partId
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10000
+            default: 1
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, maximum: 2000 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 2000
+            default: 500
       responses:
         "200":
-          description: Historical danmaku list up to the requested date
+          description: Historical danmaku list up to the requested UTC date
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DanmakuListResponse'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/studio/danmaku:
     get:
-      tags: [danmaku, studio]
-      summary: Search danmaku across creator-owned videos
+      operationId: danmakuStudioSearch
+      tags: [video, danmaku, studio]
+      summary: Search and filter danmaku across videos owned by the authenticated creator
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoRef
           in: query
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
         - name: partId
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10000
         - name: q
           in: query
-          schema: { type: string, maxLength: 100 }
+          required: false
+          schema:
+            type: string
+            maxLength: 100
         - name: pool
           in: query
-          schema: { type: string, enum: [standard, advanced_script, subtitle_protected] }
+          required: false
+          schema:
+            type: string
+            enum: [standard, advanced_script, subtitle_protected]
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
-          description: Paginated danmaku list across owned videos
+          description: Paginated danmaku across creator-owned videos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DanmakuItem'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/studio/danmaku/batch-action:
     post:
-      tags: [danmaku, studio]
-      summary: Perform bounded batch delete, protect, or unprotect on owned videos' danmaku
+      operationId: danmakuStudioBatchAction
+      tags: [video, danmaku, studio]
+      summary: Execute batch delete, protect, or unprotect across up to 100 danmaku on creator-owned videos
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DanmakuStudioBatchActionRequest'
       responses:
         "200":
-          description: Batch action outcome summary
+          description: Batch moderation outcome summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DanmakuStudioBatchActionResult'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    DanmakuScript:
+      type: object
+      required: [x, y, endX, endY, durationMs]
+      additionalProperties: false
+      properties:
+        x:
+          type: number
+          format: double
+          minimum: -100
+          maximum: 200
+        y:
+          type: number
+          format: double
+          minimum: -100
+          maximum: 200
+        endX:
+          type: number
+          format: double
+          minimum: -100
+          maximum: 200
+        endY:
+          type: number
+          format: double
+          minimum: -100
+          maximum: 200
+        durationMs:
+          type: integer
+          minimum: 100
+          maximum: 30000
+        opacity:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        fontFamily:
+          type: string
+          maxLength: 64
+        zIndex:
+          type: integer
+          minimum: 0
+          maximum: 1000
+        anchor:
+          type: string
+          enum: [top_left, top_center, top_right, center, bottom_left, bottom_center, bottom_right]
+          default: top_left
+        rotationDeg:
+          type: number
+          format: double
+          minimum: -360
+          maximum: 360
+    DanmakuEmitRequest:
+      type: object
+      required: [timeSeconds, text]
+      additionalProperties: false
+      properties:
+        partId:
+          type: integer
+          minimum: 1
+          maximum: 10000
+          default: 1
+        timeSeconds:
+          type: number
+          format: double
+          minimum: 0
+        text:
+          type: string
+          minLength: 1
+          maxLength: 200
+        color:
+          type: string
+          pattern: '^#[0-9a-fA-F]{6}$'
+          default: '#FFFFFF'
+        mode:
+          type: string
+          enum: [scroll, top, bottom]
+          default: scroll
+        fontSize:
+          type: string
+          enum: [small, medium, large]
+          default: medium
+        enableRainbow:
+          type: boolean
+          default: false
+        pool:
+          type: string
+          enum: [standard, advanced_script, subtitle_protected]
+          default: standard
+        script:
+          $ref: '#/components/schemas/DanmakuScript'
+    DanmakuItem:
+      type: object
+      required: [danmakuId, partId, timeSeconds, text, color, mode, fontSize, pool, upvoteCount]
+      properties:
+        danmakuId:
+          type: string
+          format: uuid
+        videoUuid:
+          type: string
+          format: uuid
+        partId:
+          type: integer
+          minimum: 1
+          maximum: 10000
+        timeSeconds:
+          type: number
+          format: double
+        text:
+          type: string
+        color:
+          type: string
+        mode:
+          type: string
+          enum: [scroll, top, bottom]
+        fontSize:
+          type: string
+          enum: [small, medium, large]
+        enableRainbow:
+          type: boolean
+        pool:
+          type: string
+          enum: [standard, advanced_script, subtitle_protected]
+        script:
+          $ref: '#/components/schemas/DanmakuScript'
+        upvoteCount:
+          type: integer
+          format: int64
+          minimum: 0
+        viewerUpvoted:
+          type: boolean
+        highWeight:
+          type: boolean
+        dayKey:
+          type: string
+          format: date
+        createdAt:
+          type: string
+          format: date-time
+    DanmakuListResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/DanmakuItem'
+    DanmakuMigratePartsRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50000
+          default: 1000
+    DanmakuMigratePartsResult:
+      type: object
+      required: [matchedCount, modifiedCount, remainingCount]
+      properties:
+        matchedCount:
+          type: integer
+          format: int64
+        modifiedCount:
+          type: integer
+          format: int64
+        remainingCount:
+          type: integer
+          format: int64
+    DanmakuUpvoteState:
+      type: object
+      required: [danmakuId, upvoteCount, viewerUpvoted, highWeight]
+      properties:
+        danmakuId:
+          type: string
+          format: uuid
+        upvoteCount:
+          type: integer
+          format: int64
+        viewerUpvoted:
+          type: boolean
+        highWeight:
+          type: boolean
+    DanmakuMaskKeyframe:
+      type: object
+      required: [timeMs, svg]
+      additionalProperties: false
+      properties:
+        timeMs:
+          type: integer
+          format: int64
+          minimum: 0
+        svg:
+          type: string
+          maxLength: 65536
+    DanmakuMaskSegment:
+      type: object
+      required: [segmentIndex, startMs, endMs, keyframes]
+      additionalProperties: false
+      properties:
+        segmentIndex:
+          type: integer
+          minimum: 0
+        format:
+          type: string
+          enum: [svg, webmask]
+        startMs:
+          type: integer
+          format: int64
+          minimum: 0
+        endMs:
+          type: integer
+          format: int64
+          minimum: 1
+        version:
+          type: integer
+          format: int64
+        keyframes:
+          type: array
+          minItems: 1
+          maxItems: 240
+          items:
+            $ref: '#/components/schemas/DanmakuMaskKeyframe'
+    DanmakuUpsertMasksRequest:
+      type: object
+      required: [segments]
+      additionalProperties: false
+      properties:
+        format:
+          type: string
+          enum: [svg, webmask]
+          default: svg
+        replaceAll:
+          type: boolean
+          default: false
+        segments:
+          type: array
+          minItems: 1
+          maxItems: 120
+          items:
+            $ref: '#/components/schemas/DanmakuMaskSegment'
+    DanmakuUpsertMasksResult:
+      type: object
+      required: [videoUuid, partId, version, etag, segmentCount]
+      properties:
+        videoUuid:
+          type: string
+          format: uuid
+        partId:
+          type: integer
+        version:
+          type: integer
+          format: int64
+        etag:
+          type: string
+        segmentCount:
+          type: integer
+    DanmakuMaskList:
+      type: object
+      required: [videoUuid, partId, version, etag, segments]
+      properties:
+        videoUuid:
+          type: string
+          format: uuid
+        partId:
+          type: integer
+        version:
+          type: integer
+          format: int64
+        etag:
+          type: string
+        segments:
+          type: array
+          items:
+            $ref: '#/components/schemas/DanmakuMaskSegment'
+    DanmakuGenerateMaskRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        durationMs:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 86400000
+          default: 60000
+        mode:
+          type: string
+          enum: [subtitle_safe, center_portrait, combined]
+          default: combined
+    DanmakuGenerateMaskResult:
+      type: object
+      required: [jobId, status, videoUuid, partId, mode]
+      properties:
+        jobId:
+          type: string
+        status:
+          type: string
+        videoUuid:
+          type: string
+          format: uuid
+        partId:
+          type: integer
+        mode:
+          type: string
+          enum: [subtitle_safe, center_portrait, combined]
+    DanmakuHistoryDate:
+      type: object
+      required: [date, count]
+      properties:
+        date:
+          type: string
+          format: date
+        count:
+          type: integer
+          format: int64
+    DanmakuStudioBatchActionRequest:
+      type: object
+      required: [action, danmakuIds]
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+          enum: [delete, protect, unprotect]
+        danmakuIds:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: string
+            format: uuid
+    DanmakuStudioBatchActionResult:
+      type: object
+      required: [action, requestedCount, affectedCount]
+      properties:
+        action:
+          type: string
+          enum: [delete, protect, unprotect]
+        requestedCount:
+          type: integer
+        affectedCount:
+          type: integer
+          format: int64
+        notFoundIds:
+          type: array
+          items:
+            type: string
+            format: uuid

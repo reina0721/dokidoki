@@ -1,128 +1,529 @@
 paths:
   /api/v1/videos/{videoUuid}/parts/{partId}/transcode:
     post:
-      tags: [transcode]
-      summary: Trigger asynchronous adaptive video transcode for a video part
+      operationId: transcodeTriggerJob
+      tags: [video, transcode]
+      summary: Trigger asynchronous adaptive CMAF HLS/DASH video transcode for a video part
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoUuid
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            maxLength: 128
         - name: partId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TranscodeTriggerRequest'
       responses:
         "201":
-          description: Transcode job queued
+          description: Transcode job queued on media worker queue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TranscodeJobEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoUuid}/transcode-jobs:
     get:
-      tags: [transcode]
-      summary: List transcode jobs and progress for a video
+      operationId: transcodeListJobs
+      tags: [video, transcode]
+      summary: List transcode jobs, stages, and progress percentages for an owned or co-created video
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoUuid
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            maxLength: 128
         - name: partId
           in: query
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
+            maxLength: 64
         - name: page
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated transcode job history
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TranscodeJobListEnvelope'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoRef}/playback-manifest:
     get:
-      tags: [transcode]
-      summary: Retrieve signed adaptive HLS/DASH/audio-only playback manifest metadata
+      operationId: transcodeGetPlaybackManifest
+      tags: [video, transcode]
+      summary: Retrieve presigned adaptive HLS, DASH, and audio-only playback manifests and rendition ladder metadata
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          description: Sequential positive integer videoId, DK1... shortcode, or UUIDv7 videoUuid.
+          schema:
+            type: string
+            maxLength: 128
         - name: partId
           in: query
-          schema: { type: string }
+          required: false
+          description: Target video part identifier; defaults to the first part when omitted.
+          schema:
+            type: string
+            maxLength: 64
         - name: X-Video-Access-Token
           in: header
-          schema: { type: string }
+          required: false
+          description: Signed 24-hour unlock token when the video visibility is password.
+          schema:
+            type: string
       responses:
         "200":
-          description: Signed playback manifest URLs and rendition ladder metadata
+          description: Presigned adaptive playback manifest URLs and rendition ladder metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TranscodePlaybackManifestEnvelope'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoUuid}/candidate-covers:
     get:
-      tags: [transcode]
-      summary: List auto-extracted candidate cover keyframes with signed preview URLs and BlurHash
+      operationId: transcodeListCandidateCovers
+      tags: [video, transcode]
+      summary: List auto-extracted candidate cover keyframes with presigned preview URLs and BlurHash strings
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoUuid
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            maxLength: 128
         - name: partId
           in: query
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
+            maxLength: 64
       responses:
         "200":
-          description: Candidate cover list
+          description: Candidate cover keyframe list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TranscodeCandidateCoverListEnvelope'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoRef}/parts/{partId}/sprites:
     get:
-      tags: [transcode]
-      summary: Retrieve signed WebVTT sprite manifest and tiled thumbnail sprite sheets for scrubbing preview
+      operationId: transcodeGetSprites
+      tags: [video, transcode]
+      summary: Retrieve presigned WebVTT sprite manifest and tiled thumbnail sprite sheets for timeline scrubbing
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            maxLength: 128
         - name: partId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
         - name: X-Video-Access-Token
           in: header
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
       responses:
         "200":
-          description: Signed WebVTT sprite manifest and tile sheet metadata
+          description: Presigned WebVTT sprite manifest and tile sheet metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TranscodeSpritesEnvelope'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    TranscodeTriggerRequest:
+      type: object
+      required: [sourceObjectKey]
+      additionalProperties: false
+      properties:
+        sourceObjectKey:
+          type: string
+          minLength: 1
+        codecs:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items:
+            type: string
+            enum: [h264, hevc, av1]
+          description: Defaults to ["h264"] when omitted.
+        maxHeight:
+          type: integer
+          minimum: 360
+          maximum: 2160
+          description: Maximum rendition vertical resolution ceiling; defaults to 2160 when omitted or 0.
+        preserveHdr:
+          type: boolean
+          default: true
+        normalizeLoudness:
+          type: boolean
+          default: true
+        emitAudioOnly:
+          type: boolean
+          default: true
+
+    TranscodeJobData:
+      type: object
+      required:
+        - jobId
+        - videoUuid
+        - partId
+        - sourceObjectKey
+        - codecs
+        - maxHeight
+        - preserveHdr
+        - normalizeLoudness
+        - emitAudioOnly
+        - status
+        - progressPct
+        - stage
+        - createdAt
+        - updatedAt
+      properties:
+        jobId:
+          type: string
+          format: uuid
+        videoUuid:
+          type: string
+          format: uuid
+        partId:
+          type: string
+        sourceObjectKey:
+          type: string
+        codecs:
+          type: array
+          items:
+            type: string
+            enum: [h264, hevc, av1]
+        maxHeight:
+          type: integer
+        preserveHdr:
+          type: boolean
+        normalizeLoudness:
+          type: boolean
+        emitAudioOnly:
+          type: boolean
+        status:
+          type: string
+          enum: [queued, processing, ready, failed]
+        progressPct:
+          type: integer
+          minimum: 0
+          maximum: 100
+        stage:
+          type: string
+        errorCode:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+
+    TranscodeAudioTrackData:
+      type: object
+      required: [index, language, title, codec, channels]
+      properties:
+        index:
+          type: integer
+          minimum: 0
+        language:
+          type: string
+        title:
+          type: string
+        codec:
+          type: string
+        channels:
+          type: integer
+          minimum: 1
+
+    TranscodeRenditionData:
+      type: object
+      required: [name, codec, width, height, maxFps, videoKbps, audioKbps, hdr]
+      properties:
+        name:
+          type: string
+        codec:
+          type: string
+          enum: [h264, hevc, av1]
+        width:
+          type: integer
+        height:
+          type: integer
+        maxFps:
+          type: integer
+        videoKbps:
+          type: integer
+        audioKbps:
+          type: integer
+        hdr:
+          type: boolean
+
+    TranscodePlaybackManifestData:
+      type: object
+      required:
+        - videoUuid
+        - partId
+        - hdrPreserved
+        - loudnessNormalized
+        - durationSeconds
+        - audioTracks
+        - renditions
+      properties:
+        videoUuid:
+          type: string
+          format: uuid
+        partId:
+          type: string
+        hlsMasterUrl:
+          type: string
+          format: uri
+        dashManifestUrl:
+          type: string
+          format: uri
+        audioOnlyUrl:
+          type: string
+          format: uri
+        hdrPreserved:
+          type: boolean
+        loudnessNormalized:
+          type: boolean
+        durationSeconds:
+          type: number
+          format: double
+        audioTracks:
+          type: array
+          items:
+            $ref: '#/components/schemas/TranscodeAudioTrackData'
+        renditions:
+          type: array
+          items:
+            $ref: '#/components/schemas/TranscodeRenditionData'
+        expiresAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    TranscodeCandidateCoverData:
+      type: object
+      required: [index, partId, assetKey, previewUrl, blurhash, width, height]
+      properties:
+        index:
+          type: integer
+          minimum: 0
+        partId:
+          type: string
+        assetKey:
+          type: string
+        previewUrl:
+          type: string
+          format: uri
+        blurhash:
+          type: string
+        width:
+          type: integer
+        height:
+          type: integer
+        expiresAt:
+          type: string
+          format: date-time
+
+    TranscodeSpritesData:
+      type: object
+      required:
+        - videoUuid
+        - partId
+        - webvttUrl
+        - spriteUrls
+        - thumbWidth
+        - thumbHeight
+        - intervalSec
+        - cueCount
+      properties:
+        videoUuid:
+          type: string
+          format: uuid
+        partId:
+          type: string
+        webvttUrl:
+          type: string
+          format: uri
+        spriteUrls:
+          type: array
+          items:
+            type: string
+            format: uri
+        thumbWidth:
+          type: integer
+        thumbHeight:
+          type: integer
+        intervalSec:
+          type: number
+          format: double
+        cueCount:
+          type: integer
+        expiresAt:
+          type: string
+          format: date-time
+
+    TranscodePaginationMeta:
+      type: object
+      required: [hasMore]
+      properties:
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+          format: int64
+        hasMore:
+          type: boolean
+
+    TranscodeResponseMeta:
+      type: object
+      properties:
+        page:
+          $ref: '#/components/schemas/TranscodePaginationMeta'
+
+    TranscodeJobEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/TranscodeJobData'
+
+    TranscodeJobListEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/TranscodeJobData'
+        meta:
+          $ref: '#/components/schemas/TranscodeResponseMeta'
+
+    TranscodePlaybackManifestEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/TranscodePlaybackManifestData'
+
+    TranscodeCandidateCoverListEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/TranscodeCandidateCoverData'
+
+    TranscodeSpritesEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/TranscodeSpritesData'

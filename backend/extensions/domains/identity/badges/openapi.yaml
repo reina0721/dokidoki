@@ -1,24 +1,55 @@
 paths:
   /api/v1/me/official-verification:
     post:
-      operationId: submitOfficialVerificationApplication
-      summary: Submit an official verification badge application
+      operationId: badgesSubmitMyApplication
+      summary: Submit an official verification badge application for moderation
       tags: [identity, badges]
       security:
         - sessionCookie: []
         - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BadgesSubmitApplicationRequest'
       responses:
         "201":
-          description: Verification application submitted
+          description: Official verification application submitted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BadgesApplicationData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          description: Verification application rate limited (includes Retry-After header)
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        "503":
+          $ref: '#/components/responses/Error'
     get:
-      operationId: getMyOfficialVerification
-      summary: Get the authenticated user's active official verification badge and applications
+      operationId: badgesGetMyOfficialVerification
+      summary: Get the authenticated user's active official verification badge and application history
       tags: [identity, badges]
       security:
         - sessionCookie: []
@@ -26,12 +57,23 @@ paths:
       responses:
         "200":
           description: Active official verification badge and application history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BadgesMyVerificationData'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/official-verifications/applications:
     get:
-      operationId: adminListOfficialVerificationApplications
-      summary: List official verification applications for moderation
+      operationId: badgesAdminListApplications
+      summary: List official verification applications for moderation with optional status filter
       tags: [identity, badges, admin]
       security:
         - sessionCookie: []
@@ -39,33 +81,56 @@ paths:
       parameters:
         - name: status
           in: query
+          required: false
           schema:
             type: string
             enum: [pending, approved, rejected]
         - name: page
           in: query
+          required: false
           schema:
             type: integer
             minimum: 1
+            default: 1
         - name: pageSize
           in: query
+          required: false
           schema:
             type: integer
             minimum: 1
             maximum: 100
+            default: 20
       responses:
         "200":
-          description: Paginated official verification applications
+          description: Paginated official verification applications ordered oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BadgesApplicationData'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/official-verifications/applications/{applicationId}/approve:
     post:
-      operationId: adminApproveOfficialVerificationApplication
-      summary: Approve a pending official verification application and grant the badge
+      operationId: badgesAdminApproveApplication
+      summary: Approve a pending official verification application and grant the badge atomically
       tags: [identity, badges, admin]
       security:
         - sessionCookie: []
@@ -77,22 +142,42 @@ paths:
           schema:
             type: string
             format: uuid
+            maxLength: 128
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BadgesApproveApplicationRequest'
       responses:
         "200":
-          description: Application approved and official verification granted
+          description: Application approved and official verification badge granted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BadgesApprovalResultData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/official-verifications/applications/{applicationId}/reject:
     post:
-      operationId: adminRejectOfficialVerificationApplication
+      operationId: badgesAdminRejectApplication
       summary: Reject a pending official verification application
       tags: [identity, badges, admin]
       security:
@@ -105,23 +190,43 @@ paths:
           schema:
             type: string
             format: uuid
+            maxLength: 128
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BadgesRejectApplicationRequest'
       responses:
         "200":
           description: Application rejected
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BadgesApplicationData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/users/{uid}/official-verification:
     put:
-      operationId: adminGrantOfficialVerification
-      summary: Directly grant or update a user's official verification badge
+      operationId: badgesAdminGrantVerification
+      summary: Directly grant or update a user's official verification badge by UID
       tags: [identity, badges, admin]
       security:
         - sessionCookie: []
@@ -133,20 +238,39 @@ paths:
           schema:
             type: integer
             format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BadgesGrantVerificationRequest'
       responses:
         "200":
-          description: Official verification badge granted
+          description: Official verification badge granted or updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BadgesVerificationData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: adminRevokeOfficialVerification
-      summary: Revoke a user's active official verification badge
+      operationId: badgesAdminRevokeVerification
+      summary: Revoke a user's active official verification badge by UID
       tags: [identity, badges, admin]
       security:
         - sessionCookie: []
@@ -158,14 +282,184 @@ paths:
           schema:
             type: integer
             format: int64
+            minimum: 1
       responses:
         "204":
           description: Official verification badge revoked
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    BadgesOptionalTimestamp:
+      description: Future expiry timestamp supplied as an RFC3339 string or positive Unix millisecond integer; null, empty string, or 0 means permanent.
+      oneOf:
+        - type: string
+          format: date-time
+        - type: string
+          maxLength: 0
+        - type: integer
+          format: int64
+          minimum: 0
+        - type: "null"
+    BadgesSubmitApplicationRequest:
+      type: object
+      required: [tier, title, evidenceNote]
+      additionalProperties: false
+      properties:
+        tier:
+          type: string
+          enum: [creator_yellow, organization_blue, domain_expert]
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+        category:
+          type: string
+          maxLength: 64
+        evidenceNote:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        evidenceAssetKeys:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            minLength: 1
+            maxLength: 512
+    BadgesApproveApplicationRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reviewNote:
+          type: string
+          maxLength: 1000
+        expiresAt:
+          $ref: '#/components/schemas/BadgesOptionalTimestamp'
+    BadgesRejectApplicationRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reviewNote:
+          type: string
+          maxLength: 1000
+    BadgesGrantVerificationRequest:
+      type: object
+      required: [tier, title]
+      additionalProperties: false
+      properties:
+        tier:
+          type: string
+          enum: [creator_yellow, organization_blue, domain_expert]
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+        category:
+          type: string
+          maxLength: 64
+        expiresAt:
+          $ref: '#/components/schemas/BadgesOptionalTimestamp'
+    BadgesVerificationData:
+      type: object
+      required: [accountId, uid, tier, title, grantedAt]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        uid:
+          type: integer
+          format: int64
+        tier:
+          type: string
+          enum: [creator_yellow, organization_blue, domain_expert]
+        title:
+          type: string
+        category:
+          type: string
+        grantedBy:
+          type: string
+        grantedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+    BadgesApplicationData:
+      type: object
+      required:
+        - applicationId
+        - accountId
+        - uid
+        - tier
+        - title
+        - evidenceNote
+        - evidenceAssetKeys
+        - status
+        - createdAt
+      properties:
+        applicationId:
+          type: string
+          format: uuid
+        accountId:
+          type: string
+          format: uuid
+        uid:
+          type: integer
+          format: int64
+        tier:
+          type: string
+          enum: [creator_yellow, organization_blue, domain_expert]
+        title:
+          type: string
+        category:
+          type: string
+        evidenceNote:
+          type: string
+        evidenceAssetKeys:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+          enum: [pending, approved, rejected]
+        reviewNote:
+          type: string
+        reviewerAccountId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        reviewedAt:
+          type: string
+          format: date-time
+    BadgesMyVerificationData:
+      type: object
+      required: [active, applications]
+      properties:
+        active:
+          anyOf:
+            - $ref: '#/components/schemas/BadgesVerificationData'
+            - type: "null"
+        applications:
+          type: array
+          items:
+            $ref: '#/components/schemas/BadgesApplicationData'
+    BadgesApprovalResultData:
+      type: object
+      required: [application, verification]
+      properties:
+        application:
+          $ref: '#/components/schemas/BadgesApplicationData'
+        verification:
+          $ref: '#/components/schemas/BadgesVerificationData'

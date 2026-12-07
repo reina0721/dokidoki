@@ -1,417 +1,1850 @@
 paths:
   /api/v1/videos:
     get:
-      tags: [videos]
-      summary: List or search published public videos with optional partition, subPartition, category, tag, and author filters
+      operationId: videosListPublished
+      tags: [video, videos]
+      summary: List or search published public videos with optional partition, category, tag, and author filters
       parameters:
         - name: partition
           in: query
-          schema: { type: string, maxLength: 64 }
+          required: false
+          schema:
+            type: string
+            maxLength: 64
         - name: subPartition
           in: query
-          schema: { type: string, maxLength: 64 }
+          required: false
+          schema:
+            type: string
+            maxLength: 64
         - name: category
           in: query
-          schema: { type: string, maxLength: 64 }
+          required: false
+          schema:
+            type: string
+            maxLength: 64
         - name: authorUid
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
         - name: tagIds
           in: query
-          schema: { type: string }
+          required: false
+          description: Comma-separated positive integer tag IDs (up to 20 tags).
+          schema:
+            type: string
         - name: query
           in: query
-          schema: { type: string, maxLength: 100 }
+          required: false
+          schema:
+            type: string
+            maxLength: 100
         - name: page
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
         - name: sortBy
           in: query
-          schema: { type: string, enum: [uploadedAt, watchedCount, relevance] }
+          required: false
+          schema:
+            type: string
+            enum: [uploadedAt, watchedCount, relevance]
+            default: uploadedAt
         - name: sortOrder
           in: query
-          schema: { type: string, enum: [asc, desc] }
+          required: false
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
       responses:
         "200":
           description: Paginated published public videos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosVideoListEnvelope'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      tags: [videos]
-      summary: Create a private draft or pending video submission bound to a UUIDv7 videoUuid
+      operationId: videosCreate
+      tags: [video, videos]
+      summary: Create a private video draft or submit a new video bound to a UUIDv7 videoUuid
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VideosCreateRequest'
       responses:
         "201":
-          description: Video draft or submission created
+          description: Video draft or pending submission created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosVideoEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/videos:
     get:
-      tags: [videos]
-      summary: List current user's own videos across draft, pending, rejected, scheduled, and published states
+      operationId: videosListMine
+      tags: [video, videos]
+      summary: List authenticated creator's own videos across draft, pending, rejected, scheduled, and published states
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: status
           in: query
-          schema: { type: string, enum: [all, draft, pending, rejected, scheduled, published] }
+          required: false
+          schema:
+            type: string
+            enum: [all, draft, pending, rejected, scheduled, published]
+            default: all
         - name: page
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated creator videos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosVideoListEnvelope'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoRef}:
     get:
-      tags: [videos]
-      summary: Get video details by videoId, DK1 shortcode, or videoUuid with visibility and compliance enforcement (pure read)
+      operationId: videosGetDetail
+      tags: [video, videos]
+      summary: Get video details by videoId, DK1 shortcode, or videoUuid with visibility and compliance checks
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          description: Sequential positive integer videoId, 12-char DK1... shortcode, or UUIDv7 videoUuid.
+          schema:
+            type: string
         - name: X-Video-Access-Token
           in: header
           required: false
-          schema: { type: string }
+          description: Signed 24-hour token issued by POST /api/v1/videos/{videoRef}/unlock for password-protected videos.
+          schema:
+            type: string
       responses:
         "200":
-          description: Video detail
+          description: Hydrated video detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosVideoEnvelope'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoRef}/views:
     post:
-      tags: [videos]
-      summary: Record a video view and browsing history entry
+      operationId: videosRecordView
+      tags: [video, videos]
+      summary: Record a deduplicated video view increment and logged-in watch history entry
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+        - name: X-Video-Access-Token
+          in: header
+          required: false
+          schema:
+            type: string
       responses:
         "204":
           description: View recorded
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoRef}/unlock:
     post:
-      tags: [videos]
-      summary: Verify a password-protected video's password and issue a short-lived signed access token
+      operationId: videosUnlockWithPassword
+      tags: [video, videos]
+      summary: Verify a password-protected video's password and issue a 24-hour signed access token
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VideosUnlockRequest'
       responses:
         "200":
           description: Signed 24-hour unlock access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosUnlockEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoUuid}:
     patch:
-      tags: [videos]
-      summary: Update an owned video draft, rejected submission, scheduled video, or published video metadata
+      operationId: videosUpdate
+      tags: [video, videos]
+      summary: Partially update an owned video draft, rejected submission, scheduled video, or published metadata
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoUuid
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VideosUpdateRequest'
       responses:
         "200":
-          description: Video updated
+          description: Updated video detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosVideoEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      tags: [videos]
-      summary: Delete an owned video draft or published video
+      operationId: videosDelete
+      tags: [video, videos]
+      summary: Delete an owned video draft or published video by videoUuid
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoUuid
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "204":
           description: Video deleted
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoUuid}/submit:
     post:
-      tags: [videos]
-      summary: Validate and submit a private draft for moderation review
+      operationId: videosSubmitDraft
+      tags: [video, videos]
+      summary: Validate metadata and parts on a draft or rejected video and submit it for moderation review
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoUuid
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
-          description: Video submitted for review
+          description: Video transitioned to pending review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosVideoEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoUuid}/schedule:
     post:
-      tags: [videos]
-      summary: Schedule a video for future automatic publication
+      operationId: videosSchedulePublish
+      tags: [video, videos]
+      summary: Set or update a future automatic publication timestamp on an unpublished owned video
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoUuid
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VideosScheduleRequest'
       responses:
         "200":
           description: Publication schedule saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosVideoEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      tags: [videos]
-      summary: Cancel a scheduled future publication
+      operationId: videosCancelSchedule
+      tags: [video, videos]
+      summary: Cancel a scheduled future publication on an owned video
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoUuid
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
           description: Publication schedule cleared
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosVideoEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/shorts:
     get:
-      tags: [videos]
-      summary: Cursor-paginated feed of published public vertical short videos
+      operationId: videosListShorts
+      tags: [video, videos]
+      summary: List published public vertical short videos with cursor pagination
       parameters:
         - name: cursor
           in: query
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, maximum: 50 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
       responses:
         "200":
-          description: Cursor-paginated vertical shorts
+          description: Cursor-paginated vertical shorts feed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosVideoListEnvelope'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/stories:
     get:
-      tags: [videos]
+      operationId: videosListStories
+      tags: [video, videos]
       summary: List active unexpired public timed stories
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
-          description: Paginated active stories
+          description: Paginated active public stories
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosVideoListEnvelope'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/users/{uid}/stories:
     get:
-      tags: [videos]
+      operationId: videosListUserStories
+      tags: [video, videos]
       summary: List active unexpired timed stories for a specific creator
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
-          description: Paginated user active stories
+          description: Paginated active stories for the target creator
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosVideoListEnvelope'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/stories/archive:
     get:
-      tags: [videos]
-      summary: List the authenticated creator's expired archived private stories
+      operationId: videosListMyArchivedStories
+      tags: [video, videos]
+      summary: List authenticated creator's expired archived private stories
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
-          description: Paginated archived stories
+          description: Paginated archived stories owned by the authenticated creator
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosVideoListEnvelope'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoUuid}/collaborators:
     post:
-      tags: [videos]
-      summary: Invite a co-creator to a joint video submission
+      operationId: videosInviteCollaborator
+      tags: [video, videos]
+      summary: Invite a co-creator with a named role to a joint video submission
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoUuid
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VideosInviteCollaboratorRequest'
       responses:
         "201":
           description: Collaborator invited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosVideoEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoUuid}/collaborators/{uid}:
     delete:
-      tags: [videos]
-      summary: Revoke or leave a co-creator collaboration on a video
+      operationId: videosRemoveCollaborator
+      tags: [video, videos]
+      summary: Revoke a co-creator invitation or leave a joint video collaboration
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoUuid
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
         - name: uid
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       responses:
         "204":
-          description: Collaborator removed
+          description: Collaborator revoked
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/video-collaborations:
     get:
-      tags: [videos]
-      summary: List video collaboration invitations and memberships for the current user
+      operationId: videosListMyCollaborations
+      tags: [video, videos]
+      summary: List video collaboration invitations and memberships for the authenticated user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: status
           in: query
-          schema: { type: string, enum: [all, pending, accepted, declined, revoked] }
+          required: false
+          schema:
+            type: string
+            enum: [all, pending, accepted, declined, revoked]
+            default: all
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated collaboration entries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosCollaborationListEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/video-collaborations/{videoUuid}/accept:
     post:
-      tags: [videos]
+      operationId: videosAcceptCollaboration
+      tags: [video, videos]
       summary: Accept a pending co-creator video collaboration invitation
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoUuid
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
-          description: Collaboration accepted
+          description: Collaboration invitation accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosVideoEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/video-collaborations/{videoUuid}/decline:
     post:
-      tags: [videos]
+      operationId: videosDeclineCollaboration
+      tags: [video, videos]
       summary: Decline a pending co-creator video collaboration invitation
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoUuid
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
-          description: Collaboration declined
+          description: Collaboration invitation declined
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosVideoEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoRef}/parts/{partId}/chapters:
     get:
-      tags: [videos]
+      operationId: videosGetPartChapters
+      tags: [video, videos]
       summary: Get chapter markers and intro/outro skip segments for a video part
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
         - name: partId
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            minimum: 1
+        - name: X-Video-Access-Token
+          in: header
+          required: false
+          schema:
+            type: string
       responses:
         "200":
-          description: Part chapters and OP/ED segments
+          description: Part chapters and intro/outro skip segments
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosPartChaptersEnvelope'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     put:
-      tags: [videos]
+      operationId: videosReplacePartChapters
+      tags: [video, videos]
       summary: Replace chapter markers and intro/outro skip segments for a video part
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
         - name: partId
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VideosUpdatePartChaptersRequest'
       responses:
         "200":
-          description: Part chapters and segments updated
+          description: Updated part chapters and skip segments
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosPartChaptersEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoRef}/parts/{partId}/heatmap-events:
     post:
-      tags: [videos]
-      summary: Submit batched replay/seek heatmap bucketing events for a video part
+      operationId: videosRecordHeatmapEvents
+      tags: [video, videos]
+      summary: Submit batched replay and seek heatmap bucket events for a video part
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
         - name: partId
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            minimum: 1
+        - name: X-Video-Access-Token
+          in: header
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VideosRecordHeatmapEventsRequest'
       responses:
         "204":
           description: Heatmap events accepted into coalescing buffer
+        "400":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoRef}/parts/{partId}/heatmap:
     get:
-      tags: [videos]
-      summary: Get normalized 100-bucket high-energy replay/seek curve and peak buckets for a video part
+      operationId: videosGetPartHeatmap
+      tags: [video, videos]
+      summary: Get normalized 100-bucket high-energy replay/seek curve and peak bucket indices for a video part
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
         - name: partId
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            minimum: 1
+        - name: X-Video-Access-Token
+          in: header
+          required: false
+          schema:
+            type: string
       responses:
         "200":
-          description: Normalized heatmap curve and peak bucket indices
+          description: Normalized 100-bucket heatmap curve and up to 5 local peak indices
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosHeatmapEnvelope'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/upload-sessions:
     post:
-      tags: [videos]
-      summary: Create a TUS 1.0.0 resumable video upload session
+      operationId: videosCreateUploadSession
+      tags: [video, videos]
+      summary: Create a TUS 1.0.0 resumable video stream upload session
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VideosCreateUploadSessionRequest'
       responses:
         "201":
-          description: Resumable upload grant with Location header
+          description: Resumable stream upload grant with Location header
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosUploadGrantEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/cover-upload-sessions:
     post:
-      tags: [videos]
-      summary: Create a direct upload session for a video cover image
+      operationId: videosCreateCoverUploadSession
+      tags: [video, videos]
+      summary: Create a direct upload grant for a video cover image
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "201":
-          description: Direct upload grant
+          description: Direct cover upload grant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosUploadGrantEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/videos/pending:
     get:
-      tags: [videos]
-      summary: List videos pending moderation review (admin)
+      operationId: videosAdminListPending
+      tags: [video, videos, admin]
+      summary: List videos pending moderation review
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
-          description: Paginated pending drafts
+          description: Paginated pending video submissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosVideoListEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/videos/{videoUuid}/approve:
     post:
-      tags: [videos]
-      summary: Approve a pending submission and allocate its sequential videoId and DK1 shortcode (admin)
+      operationId: videosAdminApprove
+      tags: [video, videos, admin]
+      summary: Approve a pending video submission and allocate its sequential videoId and DK1 shortcode
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoUuid
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VideosApproveRequest'
       responses:
         "200":
-          description: Video published or scheduled
+          description: Video approved and published or scheduled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosVideoEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/videos/{videoUuid}/reject:
     post:
-      tags: [videos]
-      summary: Reject a pending video submission with a moderation reason (admin)
+      operationId: videosAdminReject
+      tags: [video, videos, admin]
+      summary: Reject a pending video submission with an optional moderation reason
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoUuid
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VideosRejectRequest'
       responses:
         "200":
-          description: Video rejected
+          description: Video submission rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideosVideoEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/videos/{videoUuid}:
     delete:
-      tags: [videos]
-      summary: Archive and delete a video (admin)
+      operationId: videosAdminDelete
+      tags: [video, videos, admin]
+      summary: Force-delete a video record as moderator
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoUuid
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "204":
           description: Video deleted
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    VideosChapter:
+      type: object
+      required: [title, startSeconds, endSeconds]
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        startSeconds:
+          type: number
+          format: double
+          minimum: 0
+        endSeconds:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+
+    VideosPartSegments:
+      type: object
+      additionalProperties: false
+      properties:
+        introStartSeconds:
+          type: number
+          format: double
+          minimum: 0
+        introEndSeconds:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+        outroStartSeconds:
+          type: number
+          format: double
+          minimum: 0
+        outroEndSeconds:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+
+    VideosPart:
+      type: object
+      required: [title, link]
+      additionalProperties: false
+      properties:
+        partId:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        link:
+          type: string
+          minLength: 1
+        duration:
+          type: number
+          format: double
+          minimum: 0
+        chapters:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/VideosChapter'
+        segments:
+          $ref: '#/components/schemas/VideosPartSegments'
+
+    VideosCommentPolicy:
+      type: object
+      required: [mode]
+      additionalProperties: false
+      properties:
+        mode:
+          type: string
+          enum: [open, followers_only, followers_min_days, pre_moderation, closed]
+        minFollowDays:
+          type: integer
+          minimum: 1
+          maximum: 3650
+
+    VideosIPRegion:
+      type: object
+      properties:
+        countryCode:
+          type: string
+        regionName:
+          type: string
+
+    VideosCollaboratorData:
+      type: object
+      required: [uid, role, status]
+      properties:
+        uid:
+          type: integer
+          format: int64
+          minimum: 1
+        role:
+          type: string
+          maxLength: 40
+        status:
+          type: string
+          enum: [pending, accepted, declined, revoked]
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+        invitedAt:
+          type: string
+          format: date-time
+        respondedAt:
+          type: string
+          format: date-time
+
+    VideosCreateRequest:
+      type: object
+      required: [title]
+      additionalProperties: false
+      properties:
+        saveAsDraft:
+          type: boolean
+        scheduledPublishAt:
+          type: string
+          format: date-time
+        visibility:
+          type: string
+          enum: [public, followers_only, unlisted, password, private]
+        password:
+          type: string
+          minLength: 4
+          maxLength: 128
+        ageRating:
+          type: string
+          enum: [all, teen, mature, adult]
+        youthPoolApproved:
+          type: boolean
+        commentPolicy:
+          $ref: '#/components/schemas/VideosCommentPolicy'
+        format:
+          type: string
+          enum: [standard, short_vertical, story]
+        aspectWidth:
+          type: integer
+          minimum: 0
+        aspectHeight:
+          type: integer
+          minimum: 0
+        storyTtlHours:
+          type: integer
+          minimum: 1
+          maximum: 72
+        expiresAt:
+          type: string
+          format: date-time
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 5000
+        cover:
+          type: string
+          maxLength: 256
+        category:
+          type: string
+          maxLength: 64
+        partition:
+          type: string
+          maxLength: 64
+        subPartition:
+          type: string
+          maxLength: 64
+        copyright:
+          type: string
+          maxLength: 64
+        originalAuthor:
+          type: string
+          maxLength: 120
+        originalLink:
+          type: string
+          maxLength: 512
+        duration:
+          type: number
+          format: double
+          minimum: 0
+        tagIds:
+          type: array
+          maxItems: 20
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+        parts:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/VideosPart'
+
+    VideosUpdateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        visibility:
+          type: string
+          enum: [public, followers_only, unlisted, password, private]
+        password:
+          type: [string, "null"]
+          minLength: 4
+          maxLength: 128
+        ageRating:
+          type: string
+          enum: [all, teen, mature, adult]
+        youthPoolApproved:
+          type: [boolean, "null"]
+        commentPolicy:
+          anyOf:
+            - $ref: '#/components/schemas/VideosCommentPolicy'
+            - type: "null"
+        format:
+          type: string
+          enum: [standard, short_vertical, story]
+        aspectWidth:
+          type: [integer, "null"]
+          minimum: 0
+        aspectHeight:
+          type: [integer, "null"]
+          minimum: 0
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: [string, "null"]
+          maxLength: 5000
+        cover:
+          type: [string, "null"]
+          maxLength: 256
+        category:
+          type: [string, "null"]
+          maxLength: 64
+        partition:
+          type: [string, "null"]
+          maxLength: 64
+        subPartition:
+          type: [string, "null"]
+          maxLength: 64
+        copyright:
+          type: [string, "null"]
+          maxLength: 64
+        originalAuthor:
+          type: [string, "null"]
+          maxLength: 120
+        originalLink:
+          type: [string, "null"]
+          maxLength: 512
+        duration:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+        tagIds:
+          type: [array, "null"]
+          maxItems: 20
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+        parts:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/VideosPart'
+
+    VideosScheduleRequest:
+      type: object
+      required: [scheduledPublishAt]
+      additionalProperties: false
+      properties:
+        scheduledPublishAt:
+          type: string
+          format: date-time
+
+    VideosUnlockRequest:
+      type: object
+      required: [password]
+      additionalProperties: false
+      properties:
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+
+    VideosUnlockData:
+      type: object
+      required: [accessToken, expiresAt]
+      properties:
+        accessToken:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+
+    VideosInviteCollaboratorRequest:
+      type: object
+      required: [uid, role]
+      additionalProperties: false
+      properties:
+        uid:
+          type: integer
+          format: int64
+          minimum: 1
+        role:
+          type: string
+          minLength: 1
+          maxLength: 40
+
+    VideosCollaborationItemData:
+      type: object
+      required: [video, collaborator]
+      properties:
+        video:
+          $ref: '#/components/schemas/VideosVideoData'
+        collaborator:
+          $ref: '#/components/schemas/VideosCollaboratorData'
+
+    VideosUpdatePartChaptersRequest:
+      type: object
+      required: [chapters]
+      additionalProperties: false
+      properties:
+        chapters:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/VideosChapter'
+        segments:
+          $ref: '#/components/schemas/VideosPartSegments'
+
+    VideosPartChaptersData:
+      type: object
+      required: [videoUuid, partId, duration, chapters]
+      properties:
+        videoUuid:
+          type: string
+        partId:
+          type: integer
+          minimum: 1
+        duration:
+          type: number
+          format: double
+        chapters:
+          type: array
+          items:
+            $ref: '#/components/schemas/VideosChapter'
+        segments:
+          $ref: '#/components/schemas/VideosPartSegments'
+
+    VideosHeatmapEvent:
+      type: object
+      required: [bucket, kind]
+      additionalProperties: false
+      properties:
+        bucket:
+          type: integer
+          minimum: 0
+          maximum: 99
+        kind:
+          type: string
+          enum: [replay, seek]
+
+    VideosRecordHeatmapEventsRequest:
+      type: object
+      required: [events]
+      additionalProperties: false
+      properties:
+        events:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/VideosHeatmapEvent'
+
+    VideosHeatmapData:
+      type: object
+      required: [videoUuid, partId, curve, peakBuckets, totalSamples]
+      properties:
+        videoUuid:
+          type: string
+          format: uuid
+        partId:
+          type: integer
+          minimum: 1
+        curve:
+          type: array
+          minItems: 100
+          maxItems: 100
+          items:
+            type: number
+            format: double
+            minimum: 0
+            maximum: 1
+        peakBuckets:
+          type: array
+          maxItems: 5
+          items:
+            type: integer
+            minimum: 0
+            maximum: 99
+        totalSamples:
+          type: integer
+          format: int64
+          minimum: 0
+        updatedAt:
+          type: string
+          format: date-time
+
+    VideosApproveRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        assignVideoId:
+          type: integer
+          format: int64
+          minimum: 1
+
+    VideosRejectRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+
+    VideosCreateUploadSessionRequest:
+      type: object
+      required: [fileSizeBytes]
+      additionalProperties: false
+      properties:
+        fileSizeBytes:
+          type: integer
+          format: int64
+          minimum: 1
+        metadata:
+          type: string
+
+    VideosUploadGrantData:
+      type: object
+      required: [uploadUrl, expiresAt]
+      properties:
+        uploadUrl:
+          type: string
+          format: uri
+        assetKey:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+
+    VideosAuthorData:
+      type: object
+      required: [uid]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+
+    VideosVoteSummaryData:
+      type: object
+      required: [upvotes, downvotes]
+      properties:
+        upvotes:
+          type: integer
+          format: int64
+        downvotes:
+          type: integer
+          format: int64
+        viewerVote:
+          type: string
+
+    VideosVideoData:
+      type: object
+      required: [videoUuid, status, title, duration, tagIds, author, watchedCount]
+      properties:
+        videoUuid:
+          type: string
+          format: uuid
+        videoId:
+          type: integer
+          format: int64
+        shortCode:
+          type: string
+        status:
+          type: string
+          enum: [draft, pending, rejected, scheduled, published]
+        rejectReason:
+          type: string
+        scheduledPublishAt:
+          type: string
+          format: date-time
+        visibility:
+          type: string
+          enum: [public, followers_only, unlisted, password, private]
+        hasPassword:
+          type: boolean
+        ageRating:
+          type: string
+          enum: [all, teen, mature, adult]
+        youthPoolApproved:
+          type: boolean
+        commentPolicy:
+          $ref: '#/components/schemas/VideosCommentPolicy'
+        ipRegion:
+          $ref: '#/components/schemas/VideosIPRegion'
+        format:
+          type: string
+          enum: [standard, short_vertical, story]
+        aspectWidth:
+          type: integer
+        aspectHeight:
+          type: integer
+        expiresAt:
+          type: string
+          format: date-time
+        storyArchivedAt:
+          type: string
+          format: date-time
+        collaborators:
+          type: array
+          items:
+            $ref: '#/components/schemas/VideosCollaboratorData'
+        title:
+          type: string
+        description:
+          type: string
+        cover:
+          type: string
+        category:
+          type: string
+        partition:
+          type: string
+        subPartition:
+          type: string
+        copyright:
+          type: string
+        originalAuthor:
+          type: string
+        originalLink:
+          type: string
+        duration:
+          type: number
+          format: double
+        tagIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/VideosPart'
+        author:
+          $ref: '#/components/schemas/VideosAuthorData'
+        watchedCount:
+          type: integer
+          format: int64
+        votes:
+          $ref: '#/components/schemas/VideosVoteSummaryData'
+        isFollowing:
+          type: boolean
+        isBlocked:
+          type: boolean
+        uploadedAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    VideosPaginationMeta:
+      type: object
+      required: [hasMore]
+      properties:
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+          format: int64
+        hasMore:
+          type: boolean
+        nextCursor:
+          type: string
+
+    VideosResponseMeta:
+      type: object
+      properties:
+        page:
+          $ref: '#/components/schemas/VideosPaginationMeta'
+
+    VideosVideoEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/VideosVideoData'
+
+    VideosVideoListEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/VideosVideoData'
+        meta:
+          $ref: '#/components/schemas/VideosResponseMeta'
+
+    VideosCollaborationListEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/VideosCollaborationItemData'
+        meta:
+          $ref: '#/components/schemas/VideosResponseMeta'
+
+    VideosUnlockEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/VideosUnlockData'
+
+    VideosPartChaptersEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/VideosPartChaptersData'
+
+    VideosHeatmapEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/VideosHeatmapData'
+
+    VideosUploadGrantEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/VideosUploadGrantData'

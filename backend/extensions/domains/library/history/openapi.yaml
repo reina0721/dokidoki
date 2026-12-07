@@ -1,273 +1,940 @@
 paths:
   /api/v1/me/history/{targetType}/{targetId}:
     put:
-      tags: [history]
-      summary: Upsert a browsing history entry
+      operationId: historyUpsertEntry
+      tags: [library, history]
+      summary: Upsert a video or photo browsing history entry for the authenticated user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: targetType
           in: path
           required: true
-          schema: { type: string, enum: [video, photo] }
+          schema:
+            type: string
+            enum: [video, photo]
         - name: targetId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HistoryUpsertEntryRequest'
       responses:
         "200":
-          description: Browsing history entry saved
+          description: Browsing history entry created or updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/HistoryEntryData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      tags: [history]
-      summary: Delete a single browsing history entry
+      operationId: historyDeleteEntry
+      tags: [library, history]
+      summary: Remove a single browsing history entry
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: targetType
           in: path
           required: true
-          schema: { type: string, enum: [video, photo] }
+          schema:
+            type: string
+            enum: [video, photo]
         - name: targetId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
       responses:
         "204":
           description: Browsing history entry deleted
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/history:
+    get:
+      operationId: historyListEntries
+      tags: [library, history]
+      summary: List and search the authenticated user's browsing history
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: targetType
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [video, photo]
+        - name: query
+          in: query
+          required: false
+          description: Optional keyword search string (<= 100 Unicode runes).
+          schema:
+            type: string
+            maxLength: 100
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated browsing history entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/HistoryEntryData'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      tags: [history]
-      summary: Clear all browsing history for current user
+      operationId: historyClearAllEntries
+      tags: [library, history]
+      summary: Clear all browsing history entries owned by the authenticated user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "204":
           description: Browsing history cleared
         "401":
-          $ref: "#/components/responses/Error"
-    get:
-      tags: [history]
-      summary: List current user's browsing history
-      parameters:
-        - name: targetType
-          in: query
-          schema: { type: string, enum: [video, photo] }
-        - name: query
-          in: query
-          schema: { type: string, maxLength: 100 }
-        - name: page
-          in: query
-          schema: { type: integer, minimum: 1 }
-        - name: pageSize
-          in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
-      responses:
-        "200":
-          description: Paginated browsing history
-        "401":
-          $ref: "#/components/responses/Error"
-        "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/playback-progress/{videoRef}:
     put:
-      tags: [history]
-      summary: Sync per-part float-second playback resume progress with idempotent coalescing
+      operationId: historySyncPlaybackProgress
+      tags: [library, history]
+      summary: Sync per-part float-second video playback progress with monotonic coalescing and watch-later auto-removal
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          description: Video identifier (public videoId, DK1 short code, or videoUuid).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HistorySyncPlaybackProgressRequest'
       responses:
         "200":
-          description: Playback progress acknowledged
+          description: Playback progress processed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/HistorySyncPlaybackProgressData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     get:
-      tags: [history]
-      summary: Retrieve per-part float-second playback resume progress for a video
+      operationId: historyGetPlaybackProgress
+      tags: [library, history]
+      summary: Retrieve coalesced per-part playback resume progress for a video
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          description: Video identifier (public videoId, DK1 short code, or videoUuid).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
       responses:
         "200":
-          description: Video playback resume state
+          description: Video playback resume state across all recorded parts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/HistoryPlaybackProgressData'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/playback-progress:
     get:
-      tags: [history]
-      summary: List current user's recent video playback resume entries
+      operationId: historyListPlaybackProgress
+      tags: [library, history]
+      summary: List recent video playback resume records for the authenticated user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: page
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
-          description: Paginated recent playback resume entries
+          description: Paginated playback resume records
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/HistoryPlaybackProgressData'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/watch-later:
     get:
-      tags: [history]
-      summary: List current user's watch-later and read-later bounded queue
+      operationId: historyListWatchLater
+      tags: [library, history]
+      summary: List items in the authenticated user's bounded watch-later and read-later queue
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: targetType
           in: query
-          schema: { type: string, enum: [video, article, qa, post, podcast, live, moment, illustration, answer] }
-        - name: sort
+          required: false
+          schema:
+            type: string
+            enum: [video, article, qa, post, podcast, live, moment, illustration, answer]
+        - name: sortBy
           in: query
-          schema: { type: string, enum: [position, addedAt] }
+          required: false
+          schema:
+            type: string
+            enum: [position, addedAt]
+            default: position
         - name: page
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated watch-later queue items
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/HistoryWatchLaterItemData'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      tags: [history]
-      summary: Clear all items from current user's watch-later queue
+      operationId: historyClearWatchLater
+      tags: [library, history]
+      summary: Clear all items from the authenticated user's watch-later queue
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "204":
           description: Watch-later queue cleared
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/watch-later/{targetType}/{targetId}:
     put:
-      tags: [history]
-      summary: Idempotently enqueue an item into the bounded watch-later queue
+      operationId: historyEnqueueWatchLater
+      tags: [library, history]
+      summary: Idempotently enqueue or update an item inside the bounded watch-later queue
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: targetType
           in: path
           required: true
-          schema: { type: string, enum: [video, article, qa, post, podcast, live, moment, illustration, answer] }
+          schema:
+            type: string
+            enum: [video, article, qa, post, podcast, live, moment, illustration, answer]
         - name: targetId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HistoryEnqueueWatchLaterRequest'
       responses:
         "200":
           description: Item added or updated in watch-later queue
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/HistoryWatchLaterItemData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      tags: [history]
-      summary: Remove a single item from current user's watch-later queue
+      operationId: historyRemoveWatchLater
+      tags: [library, history]
+      summary: Idempotently remove an item from the watch-later queue
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: targetType
           in: path
           required: true
-          schema: { type: string, enum: [video, article, qa, post, podcast, live, moment, illustration, answer] }
+          schema:
+            type: string
+            enum: [video, article, qa, post, podcast, live, moment, illustration, answer]
         - name: targetId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
       responses:
         "204":
           description: Item removed from watch-later queue
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/watch-later/reorder:
     patch:
-      tags: [history]
-      summary: Reorder positions inside current user's watch-later queue
+      operationId: historyReorderWatchLater
+      tags: [library, history]
+      summary: Batch-update queue positions for up to 500 watch-later items
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HistoryReorderWatchLaterRequest'
       responses:
         "200":
           description: Watch-later queue positions updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/HistoryReorderWatchLaterData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/consumption-progress/{targetType}/{targetId}:
     put:
-      tags: [history]
-      summary: Monotonically upsert cross-genre consumption progress
+      operationId: historySyncConsumptionProgress
+      tags: [library, history]
+      summary: Monotonically upsert cross-genre reading/listening/watching progress and trigger watch-later auto-removal
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: targetType
           in: path
           required: true
-          schema: { type: string, enum: [video, article, qa, post, podcast, live, moment] }
+          schema:
+            type: string
+            enum: [video, article, qa, post, podcast, live, moment]
         - name: targetId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HistorySyncConsumptionProgressRequest'
       responses:
         "200":
-          description: Consumption progress acknowledged
+          description: Consumption progress processed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/HistorySyncConsumptionProgressData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     get:
-      tags: [history]
-      summary: Retrieve cross-genre consumption progress for a specific target
+      operationId: historyGetConsumptionProgress
+      tags: [library, history]
+      summary: Retrieve cross-genre consumption progress for a specific work
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: targetType
           in: path
           required: true
-          schema: { type: string, enum: [video, article, qa, post, podcast, live, moment] }
+          schema:
+            type: string
+            enum: [video, article, qa, post, podcast, live, moment]
         - name: targetId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
       responses:
         "200":
           description: Consumption progress record
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/HistoryConsumptionProgressData'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/consumption-progress:
     get:
-      tags: [history]
-      summary: List current user's unified cross-genre consumption progress
+      operationId: historyListConsumptionProgress
+      tags: [library, history]
+      summary: List unified cross-genre consumption progress records for the authenticated user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: targetType
           in: query
-          schema: { type: string, enum: [video, article, qa, post, podcast, live, moment] }
+          required: false
+          schema:
+            type: string
+            enum: [video, article, qa, post, podcast, live, moment]
         - name: page
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
-          description: Paginated consumption progress records
+          description: Paginated cross-genre consumption progress records
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/HistoryConsumptionProgressData'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    HistoryUpsertEntryRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        anchor:
+          type: [string, "null"]
+          maxLength: 128
+          description: Optional resume anchor or sub-part locator (<= 128 Unicode runes).
+        title:
+          type: [string, "null"]
+          maxLength: 200
+    HistoryEntryData:
+      type: object
+      required: [targetType, targetId]
+      properties:
+        targetType:
+          type: string
+          enum: [video, photo]
+        targetId:
+          type: string
+        anchor:
+          type: string
+        title:
+          type: string
+        image:
+          type: string
+        duration:
+          type: number
+          format: double
+        uploader:
+          type: string
+        uploaderUid:
+          type: integer
+          format: int64
+        updatedAt:
+          type: string
+          format: date-time
+    HistorySyncPlaybackProgressRequest:
+      type: object
+      required: [partId]
+      additionalProperties: false
+      properties:
+        partId:
+          type: string
+          pattern: '^[a-zA-Z0-9_-]{1,64}$'
+        positionSeconds:
+          type: number
+          format: double
+          minimum: 0
+        durationSeconds:
+          type: number
+          format: double
+          minimum: 0
+        completed:
+          type: boolean
+        deviceId:
+          type: string
+          maxLength: 128
+        clientUpdatedAt:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Monotonic client timestamp in Unix milliseconds (0 falls back to server clock).
+    HistoryPartProgressData:
+      type: object
+      required: [partId, positionSeconds, durationSeconds, completed, clientUpdatedAt]
+      properties:
+        partId:
+          type: string
+        positionSeconds:
+          type: number
+          format: double
+        durationSeconds:
+          type: number
+          format: double
+        completed:
+          type: boolean
+        deviceId:
+          type: string
+        clientUpdatedAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: string
+          format: date-time
+    HistorySyncPlaybackProgressData:
+      type: object
+      required: [videoUuid, part, accepted, persisted]
+      properties:
+        videoUuid:
+          type: string
+        videoId:
+          type: integer
+          format: int64
+        part:
+          $ref: '#/components/schemas/HistoryPartProgressData'
+        accepted:
+          type: boolean
+        persisted:
+          type: boolean
+        watchLaterRemoved:
+          type: boolean
+    HistoryPlaybackProgressData:
+      type: object
+      required: [videoUuid, lastPartId, parts]
+      properties:
+        videoUuid:
+          type: string
+        videoId:
+          type: integer
+          format: int64
+        lastPartId:
+          type: string
+        parts:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/HistoryPartProgressData'
+        updatedAt:
+          type: string
+          format: date-time
+    HistoryEnqueueWatchLaterRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: [string, "null"]
+          maxLength: 200
+        cover:
+          type: [string, "null"]
+          maxLength: 256
+        note:
+          type: [string, "null"]
+          maxLength: 500
+    HistoryWatchLaterItemData:
+      type: object
+      required: [targetType, targetId, position]
+      properties:
+        targetType:
+          type: string
+          enum: [video, article, qa, post, podcast, live, moment, illustration, answer]
+        targetId:
+          type: string
+        position:
+          type: integer
+          format: int64
+        title:
+          type: string
+        cover:
+          type: string
+        note:
+          type: string
+        addedAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    HistoryReorderWatchLaterItemInput:
+      type: object
+      required: [targetType, targetId]
+      additionalProperties: false
+      properties:
+        targetType:
+          type: string
+          enum: [video, article, qa, post, podcast, live, moment, illustration, answer]
+        targetId:
+          type: string
+          minLength: 1
+          maxLength: 128
+        position:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Target queue position; defaults to 1-based array index when omitted.
+    HistoryReorderWatchLaterRequest:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/HistoryReorderWatchLaterItemInput'
+    HistoryReorderWatchLaterData:
+      type: object
+      required: [updatedCount]
+      properties:
+        updatedCount:
+          type: integer
+    HistorySyncConsumptionProgressRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        readPercent:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100
+        paragraphHash:
+          type: string
+          maxLength: 128
+        positionSeconds:
+          type: number
+          format: double
+          minimum: 0
+        durationSeconds:
+          type: number
+          format: double
+          minimum: 0
+        watchedDurationSeconds:
+          type: number
+          format: double
+          minimum: 0
+        completed:
+          type: boolean
+        title:
+          type: string
+          maxLength: 200
+        deviceId:
+          type: string
+          maxLength: 128
+        clientUpdatedAt:
+          type: integer
+          format: int64
+          minimum: 0
+    HistoryConsumptionProgressData:
+      type: object
+      required: [targetType, targetId, completed, clientUpdatedAt]
+      properties:
+        targetType:
+          type: string
+          enum: [video, article, qa, post, podcast, live, moment]
+        targetId:
+          type: string
+        readPercent:
+          type: number
+          format: double
+        paragraphHash:
+          type: string
+        positionSeconds:
+          type: number
+          format: double
+        durationSeconds:
+          type: number
+          format: double
+        watchedDurationSeconds:
+          type: number
+          format: double
+        completed:
+          type: boolean
+        title:
+          type: string
+        deviceId:
+          type: string
+        clientUpdatedAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: string
+          format: date-time
+    HistorySyncConsumptionProgressData:
+      type: object
+      required: [progress, accepted, persisted]
+      properties:
+        progress:
+          $ref: '#/components/schemas/HistoryConsumptionProgressData'
+        accepted:
+          type: boolean
+        persisted:
+          type: boolean
+        watchLaterRemoved:
+          type: boolean
+    HistoryAutoRemovePolicy:
+      type: object
+      description: Runtime policy governing automatic watch-later dequeue on completion threshold.
+      properties:
+        autoRemovePercent:
+          type: number
+          format: double
+          default: 90
+        autoRemoveFromWatchLater:
+          type: boolean
+          default: true

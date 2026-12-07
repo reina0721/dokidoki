@@ -1,20 +1,46 @@
 paths:
   /api/v1/me/invitations:
     post:
-      operationId: createMyInvitation
-      summary: Generate a new invitation code subject to account age and weekly cooldown
+      operationId: invitationsCreateMine
+      summary: Generate a new 12-character grouped invitation code subject to 7-day account age and 7-day issuance cooldown
       tags: [identity, invitations]
       security:
         - sessionCookie: []
         - bearerAuth: []
       responses:
         "201":
-          description: Invitation code created
+          description: Invitation code generated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/InvitationsIssuedData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
         "429":
-          description: Cooldown active (with Retry-After header)
+          description: Rate limited or 7-day invitation cooldown active (includes Retry-After header in seconds)
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying invitation generation.
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        "503":
+          $ref: '#/components/responses/Error'
     get:
-      operationId: listMyInvitations
-      summary: List invitation codes created by the authenticated user
+      operationId: invitationsListMine
+      summary: List invitation codes created by the authenticated user with claim status
       tags: [identity, invitations]
       security:
         - sessionCookie: []
@@ -22,22 +48,48 @@ paths:
       parameters:
         - name: page
           in: query
+          required: false
           schema:
             type: integer
             minimum: 1
+            default: 1
         - name: pageSize
           in: query
+          required: false
           schema:
             type: integer
             minimum: 1
             maximum: 100
+            default: 20
       responses:
         "200":
-          description: Paginated invitation list
+          description: Paginated list of invitation codes issued by the current user
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/InvitationsListItemData'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/invitations/{code}/availability:
     get:
-      operationId: checkInvitationAvailability
-      summary: Check whether an invitation code is available for registration
+      operationId: invitationsCheckAvailability
+      summary: Check whether an invitation code is currently valid and unclaimed for registration
       tags: [identity, invitations]
       parameters:
         - name: code
@@ -45,13 +97,27 @@ paths:
           required: true
           schema:
             type: string
+            pattern: '^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$'
       responses:
         "200":
-          description: Availability result
+          description: Invitation code availability check result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/InvitationsAvailabilityData'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/invitations/{code}:
     get:
-      operationId: adminInspectInvitation
-      summary: Inspect invitation code assignee details
+      operationId: invitationsAdminInspect
+      summary: Inspect the account that claimed a specific invitation code
       tags: [identity, invitations, admin]
       security:
         - sessionCookie: []
@@ -62,11 +128,32 @@ paths:
           required: true
           schema:
             type: string
+            pattern: '^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$'
       responses:
         "200":
-          description: Assignee summary
+          description: Invitation assignee details
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/InvitationsAdminAssigneeData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: adminDisableInvitation
+      operationId: invitationsAdminDisable
       summary: Disable an invitation code so it can no longer be claimed
       tags: [identity, invitations, admin]
       security:
@@ -78,6 +165,82 @@ paths:
           required: true
           schema:
             type: string
+            pattern: '^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$'
       responses:
         "204":
           description: Invitation code disabled
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    InvitationsIssuedData:
+      type: object
+      required: [invitationId, code, createdAt]
+      properties:
+        invitationId:
+          type: string
+          format: uuid
+        code:
+          type: string
+          pattern: '^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$'
+        createdAt:
+          type: string
+          format: date-time
+    InvitationsListItemData:
+      type: object
+      required: [invitationId, code, createdAt, disabled]
+      properties:
+        invitationId:
+          type: string
+          format: uuid
+        code:
+          type: string
+          pattern: '^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$'
+        createdAt:
+          type: string
+          format: date-time
+        disabled:
+          type: boolean
+        assigneeUid:
+          type: integer
+          format: int64
+        assigneeAccountId:
+          type: string
+          format: uuid
+        usedAt:
+          type: string
+          format: date-time
+    InvitationsAvailabilityData:
+      type: object
+      required: [code, available]
+      properties:
+        code:
+          type: string
+          pattern: '^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$'
+        available:
+          type: boolean
+    InvitationsAdminAssigneeData:
+      type: object
+      required: [code, assigneeAccountId, assigneeUid]
+      properties:
+        code:
+          type: string
+          pattern: '^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$'
+        assigneeAccountId:
+          type: string
+          format: uuid
+        assigneeUid:
+          type: integer
+          format: int64
+        usedAt:
+          type: string
+          format: date-time

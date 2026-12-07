@@ -1,684 +1,2707 @@
 paths:
   /api/v1/admin/moderation/sensitive-words:
     get:
-      operationId: adminListSensitiveWords
+      operationId: moderationAdminListSensitiveWords
       tags: [community, moderation, admin]
       summary: List site-wide tiered sensitive word rules with filtering and pagination
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: tier
           in: query
-          schema: { type: string, enum: [reject, mask, post_then_review, silent_queue] }
+          required: false
+          schema:
+            type: string
+            enum: [reject, mask, post_then_review, silent_queue]
         - name: category
           in: query
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
         - name: q
           in: query
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
         - name: enabled
           in: query
-          schema: { type: boolean }
+          required: false
+          schema:
+            type: boolean
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated sensitive word rules
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ModerationSensitiveWord'
+                  meta:
+                    $ref: '#/components/schemas/ModerationPageEnvelopeMeta'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      operationId: adminCreateSensitiveWord
+      operationId: moderationAdminCreateSensitiveWord
       tags: [community, moderation, admin]
       summary: Add one sensitive word rule (or batch items) and atomically hot-reload contentfilter
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModerationCreateSensitiveWordRequest'
       responses:
         "201":
-          description: Sensitive word rule created and hot-reloaded
+          description: Sensitive word rule created (or batch imported when items is provided) and hot-reloaded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    oneOf:
+                      - $ref: '#/components/schemas/ModerationSensitiveWord'
+                      - $ref: '#/components/schemas/ModerationImportSensitiveWordsResult'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/moderation/sensitive-words/import:
     post:
-      operationId: adminImportSensitiveWords
+      operationId: moderationAdminImportSensitiveWords
       tags: [community, moderation, admin]
       summary: Bulk-upsert tiered sensitive word rules and trigger atomic cross-replica hot-reload
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModerationImportSensitiveWordsRequest'
       responses:
         "200":
           description: Sensitive words imported and hot-reloaded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationImportSensitiveWordsResult'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/moderation/sensitive-words/{wordId}:
     patch:
-      operationId: adminUpdateSensitiveWord
+      operationId: moderationAdminUpdateSensitiveWord
       tags: [community, moderation, admin]
       summary: Update a tiered sensitive word rule and atomically hot-reload contentfilter
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: wordId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModerationUpdateSensitiveWordRequest'
       responses:
         "200":
           description: Sensitive word rule updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationSensitiveWord'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: adminDeleteSensitiveWord
+      operationId: moderationAdminDeleteSensitiveWord
       tags: [community, moderation, admin]
       summary: Delete a sensitive word rule and atomically hot-reload contentfilter
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: wordId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "204":
           description: Sensitive word rule deleted
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/moderation/sensitive-words/test:
     post:
-      operationId: adminTestSensitiveWords
+      operationId: moderationAdminTestSensitiveWords
       tags: [community, moderation, admin]
       summary: Live dry-run preview showing matched words, variant normalization, sanitized preview, and effective tier
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModerationTestSensitiveWordsRequest'
       responses:
         "200":
           description: Dry-run matching result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationSensitiveWordDryRun'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/moderation/cases:
     get:
-      operationId: adminListModerationCases
+      operationId: moderationAdminListCases
       tags: [community, moderation, admin]
       summary: List moderation priority dispatch queue filtered by status, targetType, and minimum priority
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: status
           in: query
-          schema: { type: string, enum: [open, in_review, resolved, dismissed] }
+          required: false
+          schema:
+            type: string
+            enum: [open, in_review, resolved, dismissed]
         - name: targetType
           in: query
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
         - name: minPriority
           in: query
-          schema: { type: integer, minimum: 0 }
+          required: false
+          schema:
+            type: integer
+            minimum: 0
         - name: sort
           in: query
-          schema: { type: string, enum: [priority, latest], default: priority }
+          required: false
+          schema:
+            type: string
+            enum: [priority, latest]
+            default: priority
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated moderation cases
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ModerationCase'
+                  meta:
+                    $ref: '#/components/schemas/ModerationPageEnvelopeMeta'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/moderation/cases/{caseId}:
     get:
-      operationId: adminGetModerationCaseDetail
+      operationId: moderationAdminGetCaseDetail
       tags: [community, moderation, admin]
       summary: Fetch full case detail including frozen snapshot, merged reports, and action history
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: caseId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "200":
           description: Moderation case detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationCaseDetail'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/moderation/cases/{caseId}/claim:
     post:
-      operationId: adminClaimModerationCase
+      operationId: moderationAdminClaimCase
       tags: [community, moderation, admin]
       summary: Acquire an atomic exclusive reviewer lease lock on an open or expired-lease moderation case
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: caseId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "200":
           description: Lease lock acquired
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationCase'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/moderation/cases/{caseId}/release:
     post:
-      operationId: adminReleaseModerationCase
+      operationId: moderationAdminReleaseCase
       tags: [community, moderation, admin]
       summary: Release an active reviewer lease lock back to the open queue
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: caseId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "200":
           description: Lease lock released
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationCase'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/moderation/cases/{caseId}/resolve:
     post:
-      operationId: adminResolveModerationCase
+      operationId: moderationAdminResolveCase
       tags: [community, moderation, admin]
       summary: Adjudicate a moderation case, execute target removal or sanctions, record immutable actions, and notify parties
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: caseId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModerationResolveCaseRequest'
       responses:
         "200":
           description: Case resolved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationCase'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/moderation/cases/batch-resolve:
     post:
-      operationId: adminBatchResolveModerationCases
+      operationId: moderationAdminBatchResolveCases
       tags: [community, moderation, admin]
       summary: Resolve a bounded batch of moderation cases with per-case status reporting
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModerationBatchResolveCasesRequest'
       responses:
         "200":
           description: Batch resolution outcome
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationBatchResolveResult'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/moderation/qa-samples/draw:
     post:
-      operationId: adminDrawQASamples
+      operationId: moderationAdminDrawQASamples
       tags: [community, moderation, admin]
       summary: Randomly draw unsampled resolved moderation cases for post-resolution QA audit
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModerationDrawQASamplesRequest'
       responses:
         "201":
           description: QA samples drawn
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ModerationQASample'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/moderation/qa-samples:
     get:
-      operationId: adminListQASamples
+      operationId: moderationAdminListQASamples
       tags: [community, moderation, admin]
       summary: List moderation QA audit samples with reviewer accuracy metrics
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: status
           in: query
-          schema: { type: string, enum: [pending, reviewed] }
+          required: false
+          schema:
+            type: string
+            enum: [pending, reviewed]
         - name: reviewerAccountId
           in: query
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
         - name: verdict
           in: query
-          schema: { type: string, enum: [accurate, overturned] }
+          required: false
+          schema:
+            type: string
+            enum: [accurate, overturned]
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: QA samples and reviewer accuracy statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationQASamplesList'
+                  meta:
+                    $ref: '#/components/schemas/ModerationPageEnvelopeMeta'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/moderation/qa-samples/{sampleId}/review:
     post:
-      operationId: adminReviewQASample
+      operationId: moderationAdminReviewQASample
       tags: [community, moderation, admin]
       summary: Submit a QA review verdict (accurate or overturned) and update reviewer accuracy metrics
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: sampleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModerationReviewQASampleRequest'
       responses:
         "200":
           description: QA sample reviewed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationReviewQASampleResult'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/reports:
     post:
-      operationId: submitUserReport
+      operationId: moderationSubmitUserReport
       tags: [community, moderation]
       summary: Submit a full-scenario user report with immutable snapshot freeze, deduplicated case merging, and auto-escalation
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModerationSubmitReportRequest'
       responses:
         "201":
           description: Report recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationSubmitReportResult'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/reports:
     get:
-      operationId: listMyReports
+      operationId: moderationListMyReports
       tags: [community, moderation]
       summary: Track the current user's submitted reports and case resolution receipts
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: status
           in: query
-          schema: { type: string, enum: [open, in_review, resolved, dismissed] }
+          required: false
+          schema:
+            type: string
+            enum: [open, in_review, resolved, dismissed]
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated reporter submissions with receipts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ModerationMyReport'
+                  meta:
+                    $ref: '#/components/schemas/ModerationPageEnvelopeMeta'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/users/{uid}/capability-restrictions:
     get:
-      operationId: adminListUserCapabilityRestrictions
+      operationId: moderationAdminListUserCapabilityRestrictions
       tags: [community, moderation, admin]
       summary: List active (or historical) single-capability restrictions for a user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: integer, format: int64 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: accountId
+          in: query
+          required: false
+          schema:
+            type: string
         - name: includeExpired
           in: query
-          schema: { type: boolean, default: false }
+          required: false
+          schema:
+            type: boolean
+            default: false
       responses:
         "200":
           description: User capability restrictions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ModerationCapabilityRestriction'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     put:
-      operationId: adminSetUserCapabilityRestriction
+      operationId: moderationAdminSetUserCapabilityRestriction
       tags: [community, moderation, admin]
       summary: Issue or update a timed or permanent single-capability restriction with optional credit deduction and penalty notice
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: integer, format: int64 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModerationSetCapabilityRestrictionRequest'
       responses:
         "200":
           description: Capability restriction applied
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationSetCapabilityRestrictionResult'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/users/{uid}/capability-restrictions/{capability}:
     delete:
-      operationId: adminRevokeUserCapabilityRestriction
+      operationId: moderationAdminRevokeUserCapabilityRestriction
       tags: [community, moderation, admin]
       summary: Lift an active single-capability restriction for a user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: integer, format: int64 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
         - name: capability
           in: path
           required: true
-          schema: { type: string, enum: [danmaku, profile_edit, dm, comment, post, recommend_demote, upload, report] }
+          schema:
+            type: string
+            enum: [danmaku, profile_edit, dm, comment, post, recommend_demote, upload, report]
+        - name: accountId
+          in: query
+          required: false
+          schema:
+            type: string
       responses:
         "204":
           description: Capability restriction revoked
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/restrictions:
     get:
-      operationId: listMyCapabilityRestrictions
+      operationId: moderationListMyCapabilityRestrictions
       tags: [community, moderation]
       summary: View active single-capability restrictions and expiry timestamps for the current user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "200":
           description: Active capability restrictions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ModerationCapabilityRestriction'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/credit-score:
     get:
-      operationId: getMyCreditScore
+      operationId: moderationGetMyCreditScore
       tags: [community, moderation]
       summary: Retrieve current community credit score, configured bounds, standing, and clean recovery schedule
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "200":
           description: Credit score summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationCreditScoreStatus'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/credit-score/ledger:
     get:
-      operationId: listMyCreditScoreLedger
+      operationId: moderationListMyCreditScoreLedger
       tags: [community, moderation]
       summary: List immutable community credit score ledger entries for the current user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated credit score ledger entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ModerationCreditLedgerEntry'
+                  meta:
+                    $ref: '#/components/schemas/ModerationPageEnvelopeMeta'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/users/{uid}/credit-score/adjust:
     post:
-      operationId: adminAdjustUserCreditScore
+      operationId: moderationAdminAdjustUserCreditScore
       tags: [community, moderation, admin]
       summary: Adjust a user's community credit score within configured bounds and append an immutable ledger entry
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: integer, format: int64 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModerationAdjustCreditScoreRequest'
       responses:
         "200":
           description: Credit score adjusted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationAdjustCreditScoreResult'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/penalties:
     get:
-      operationId: listMyPenalties
+      operationId: moderationListMyPenalties
       tags: [community, moderation]
       summary: List formal penalty notices including violation clause, credit delta, and appeal deadline
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated penalty notices
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ModerationPenaltyNotice'
+                  meta:
+                    $ref: '#/components/schemas/ModerationPageEnvelopeMeta'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/appeals:
     post:
-      operationId: submitModerationAppeal
+      operationId: moderationSubmitAppeal
       tags: [community, moderation]
       summary: Submit an evidence-backed appeal against an active penalty notice before its appeal deadline
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModerationSubmitAppealRequest'
       responses:
         "201":
           description: Appeal submitted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationAppeal'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     get:
-      operationId: listMyModerationAppeals
+      operationId: moderationListMyAppeals
       tags: [community, moderation]
       summary: List the current user's submitted moderation appeals and resolution outcomes
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated user appeals
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ModerationAppeal'
+                  meta:
+                    $ref: '#/components/schemas/ModerationPageEnvelopeMeta'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/appeals:
     get:
-      operationId: adminListModerationAppeals
+      operationId: moderationAdminListAppeals
       tags: [community, moderation, admin]
       summary: List moderation appeals for administrative review
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: status
           in: query
-          schema: { type: string, enum: [pending, approved, rejected] }
+          required: false
+          schema:
+            type: string
+            enum: [pending, approved, rejected]
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated admin appeals queue
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ModerationAppeal'
+                  meta:
+                    $ref: '#/components/schemas/ModerationPageEnvelopeMeta'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/appeals/{appealId}/resolve:
     post:
-      operationId: adminResolveModerationAppeal
+      operationId: moderationAdminResolveAppeal
       tags: [community, moderation, admin]
       summary: Approve or reject an appeal; approval restores credit score, lifts capability restriction, and restores target content
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: appealId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModerationResolveAppealRequest'
       responses:
         "200":
           description: Appeal resolved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationAppeal'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/governance/transparency/{month}:
     get:
-      operationId: getMonthlyGovernanceTransparency
+      operationId: moderationGetMonthlyTransparency
       tags: [community, moderation]
       summary: Public non-PII monthly governance transparency report for YYYY-MM
       parameters:
         - name: month
           in: path
           required: true
-          schema: { type: string, pattern: "^20[0-9]{2}-(0[1-9]|1[0-2])$" }
+          schema:
+            type: string
+            pattern: '^20[0-9]{2}-(0[1-9]|1[0-2])$'
       responses:
         "200":
           description: Aggregated public governance report
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationTransparencyReport'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/jury/apply:
     post:
-      operationId: applyDisciplineJury
+      operationId: moderationApplyDisciplineJury
       tags: [community, moderation, jury]
       summary: Apply to join the crowdsourced Discipline Jury (requires high credit score and zero active penalties)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "201":
           description: Jury membership activated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationJuryStatus'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/jury/status:
     get:
-      operationId: getMyJuryStatus
+      operationId: moderationGetMyJuryStatus
       tags: [community, moderation, jury]
       summary: Inspect current Discipline Jury membership, eligibility, and consensus alignment stats
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "200":
           description: Discipline Jury status summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationJuryStatus'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/jury/cases:
     post:
-      operationId: adminCreateJuryCase
+      operationId: moderationAdminCreateJuryCase
       tags: [community, moderation, jury, admin]
       summary: Escalate a disputed comment or danmaku case to the Discipline Jury with author identity scrubbing
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModerationCreateJuryCaseRequest'
       responses:
         "201":
           description: Anonymized jury case created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationJuryCasePublic'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/jury/cases/next:
     get:
-      operationId: getNextJuryCase
+      operationId: moderationGetNextJuryCase
       tags: [community, moderation, jury]
       summary: Dispatch a randomized scrubbed anonymous jury case to an eligible juror excluding self-authored and voted cases
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "200":
           description: Scrubbed anonymous jury case or null when queue is empty
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    oneOf:
+                      - $ref: '#/components/schemas/ModerationJuryCasePublic'
+                      - type: 'null'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/jury/cases/{juryCaseId}/vote:
     post:
-      operationId: voteJuryCase
+      operationId: moderationVoteJuryCase
       tags: [community, moderation, jury]
       summary: Cast one juror verdict vote and trigger automatic quorum supermajority settlement
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: juryCaseId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModerationCastJuryVoteRequest'
       responses:
         "201":
           description: Vote recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationCastJuryVoteResult'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/community-notes:
     post:
-      operationId: createCommunityNote
+      operationId: moderationCreateCommunityNote
       tags: [community, moderation, community-notes]
       summary: Author a contextual Community Note with validated citation URLs
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModerationCreateCommunityNoteRequest'
       responses:
         "201":
           description: Community Note created in needs_more_ratings status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationCommunityNote'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/community-notes/{targetType}/{targetRef}:
     get:
-      operationId: listCommunityNotes
+      operationId: moderationListCommunityNotes
       tags: [community, moderation, community-notes]
       summary: Retrieve published helpful Community Notes for a target (and optionally pending notes for authenticated raters)
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: targetType
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
         - name: targetRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
         - name: includePending
           in: query
-          schema: { type: boolean, default: false }
+          required: false
+          schema:
+            type: boolean
+            default: false
       responses:
         "200":
           description: Matching Community Notes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ModerationCommunityNote'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/community-notes/{noteId}/rate:
     post:
-      operationId: rateCommunityNote
+      operationId: moderationRateCommunityNote
       tags: [community, moderation, community-notes]
       summary: Rate a Community Note and recompute Cross-Perspective Bridging Consensus status
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: noteId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModerationRateCommunityNoteRequest'
       responses:
         "201":
           description: Rating recorded and bridging consensus updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModerationRateCommunityNoteResult'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    ModerationPageEnvelopeMeta:
+      type: object
+      properties:
+        requestId:
+          type: string
+        page:
+          $ref: '#/components/schemas/PageMeta'
+
+    ModerationSensitiveWordItemInput:
+      type: object
+      required: [word, tier]
+      additionalProperties: false
+      properties:
+        word:
+          type: string
+          minLength: 1
+          maxLength: 128
+        tier:
+          type: string
+          enum: [reject, mask, post_then_review, silent_queue]
+        category:
+          type: string
+        replacement:
+          type: string
+        enabled:
+          type: boolean
+
+    ModerationCreateSensitiveWordRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        word:
+          type: string
+          maxLength: 128
+        tier:
+          type: string
+          enum: [reject, mask, post_then_review, silent_queue]
+        category:
+          type: string
+        replacement:
+          type: string
+        enabled:
+          type: boolean
+        items:
+          type: array
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/ModerationSensitiveWordItemInput'
+
+    ModerationImportSensitiveWordsRequest:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/ModerationSensitiveWordItemInput'
+
+    ModerationUpdateSensitiveWordRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        word:
+          type: string
+          maxLength: 128
+        tier:
+          type: string
+          enum: [reject, mask, post_then_review, silent_queue]
+        category:
+          type: string
+        replacement:
+          type: string
+        enabled:
+          type: boolean
+
+    ModerationTestSensitiveWordsRequest:
+      type: object
+      required: [text]
+      additionalProperties: false
+      properties:
+        text:
+          type: string
+
+    ModerationSensitiveWord:
+      type: object
+      required: [wordId, word, tier, category, replacement, enabled, createdBy, updatedBy, createdAt, updatedAt]
+      properties:
+        wordId:
+          type: string
+        word:
+          type: string
+        tier:
+          type: string
+          enum: [reject, mask, post_then_review, silent_queue]
+        category:
+          type: string
+        replacement:
+          type: string
+        enabled:
+          type: boolean
+        createdBy:
+          type: string
+        updatedBy:
+          type: string
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+
+    ModerationImportSensitiveWordsResult:
+      type: object
+      required: [created, updated]
+      properties:
+        created:
+          type: integer
+        updated:
+          type: integer
+
+    ModerationSensitiveWordDryRun:
+      type: object
+      required: [original, normalized, effectiveTier, sanitized, matchedWords, categories]
+      properties:
+        original:
+          type: string
+        normalized:
+          type: string
+        effectiveTier:
+          type: string
+          enum: [allow, silent_queue, post_then_review, mask, reject]
+        sanitized:
+          type: string
+        matchedWords:
+          type: array
+          items:
+            type: string
+        categories:
+          type: array
+          items:
+            type: string
+
+    ModerationSubmitReportRequest:
+      type: object
+      required: [targetType, targetId, reasonCategory]
+      additionalProperties: false
+      properties:
+        targetType:
+          type: string
+        targetId:
+          type: string
+        reasonCategory:
+          type: string
+          enum: [spam, harassment, hate_speech, violence, pornography, illegal, misinformation, copyright, privacy, impersonation, other]
+        description:
+          type: string
+          maxLength: 1000
+        evidenceKeys:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+
+    ModerationSnapshot:
+      type: object
+      required: [targetType, targetId, mediaKeys]
+      properties:
+        targetType:
+          type: string
+        targetId:
+          type: string
+        authorAccountId:
+          type: string
+        authorUid:
+          type: integer
+          format: int64
+        title:
+          type: string
+        body:
+          type: string
+        mediaKeys:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+        createdAt:
+          type: integer
+          format: int64
+
+    ModerationCase:
+      type: object
+      required: [caseId, targetType, targetId, status, priorityScore, escalated, reportCount, reasonCounts, snapshot, createdAt, updatedAt]
+      properties:
+        caseId:
+          type: string
+        targetType:
+          type: string
+        targetId:
+          type: string
+        subjectAccountId:
+          type: string
+        subjectUid:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum: [open, in_review, resolved, dismissed]
+        priorityScore:
+          type: integer
+        escalated:
+          type: boolean
+        escalatedAt:
+          type: integer
+          format: int64
+        reportCount:
+          type: integer
+          format: int64
+        reasonCounts:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+        snapshot:
+          $ref: '#/components/schemas/ModerationSnapshot'
+        leasedBy:
+          type: string
+        leasedAt:
+          type: integer
+          format: int64
+        leaseExpiresAt:
+          type: integer
+          format: int64
+        decision:
+          type: string
+          enum: [dismiss, remove_content, restrict_capability, deduct_credit]
+        resolutionNote:
+          type: string
+        violationClause:
+          type: string
+        resolvedBy:
+          type: string
+        resolvedAt:
+          type: integer
+          format: int64
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+
+    ModerationUserReport:
+      type: object
+      required: [reportId, caseId, targetType, targetId, reasonCategory, description, evidenceKeys, createdAt]
+      properties:
+        reportId:
+          type: string
+        caseId:
+          type: string
+        reporterAccountId:
+          type: string
+        reporterUid:
+          type: integer
+          format: int64
+        targetType:
+          type: string
+        targetId:
+          type: string
+        reasonCategory:
+          type: string
+        description:
+          type: string
+        evidenceKeys:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: integer
+          format: int64
+
+    ModerationSubmitReportResult:
+      type: object
+      required: [report, caseId, status, escalated]
+      properties:
+        report:
+          $ref: '#/components/schemas/ModerationUserReport'
+        caseId:
+          type: string
+        status:
+          type: string
+          enum: [open, in_review, resolved, dismissed]
+        escalated:
+          type: boolean
+
+    ModerationMyReport:
+      type: object
+      required: [report, caseStatus]
+      properties:
+        report:
+          $ref: '#/components/schemas/ModerationUserReport'
+        caseStatus:
+          type: string
+          enum: [open, in_review, resolved, dismissed]
+        caseDecision:
+          type: string
+        resolutionNote:
+          type: string
+        resolvedAt:
+          type: integer
+          format: int64
+
+    ModerationAction:
+      type: object
+      required: [actionId, caseId, targetType, targetId, actorAccountId, decision, reason, createdAt]
+      properties:
+        actionId:
+          type: string
+        caseId:
+          type: string
+        targetType:
+          type: string
+        targetId:
+          type: string
+        subjectAccountId:
+          type: string
+        actorAccountId:
+          type: string
+        decision:
+          type: string
+        reason:
+          type: string
+        violationClause:
+          type: string
+        capability:
+          type: string
+        durationSeconds:
+          type: integer
+          format: int64
+        creditDelta:
+          type: integer
+        createdAt:
+          type: integer
+          format: int64
+
+    ModerationCaseDetail:
+      type: object
+      required: [case, reports, actions]
+      properties:
+        case:
+          $ref: '#/components/schemas/ModerationCase'
+        reports:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModerationUserReport'
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModerationAction'
+
+    ModerationResolveCaseRequest:
+      type: object
+      required: [decision]
+      additionalProperties: false
+      properties:
+        decision:
+          type: string
+          enum: [dismiss, remove_content, restrict_capability, deduct_credit]
+        reason:
+          type: string
+        violationClause:
+          type: string
+        capability:
+          type: string
+          enum: [danmaku, profile_edit, dm, comment, post, recommend_demote, upload, report]
+        durationSeconds:
+          type: integer
+          format: int64
+          minimum: 0
+        creditDelta:
+          type: integer
+
+    ModerationBatchResolveCasesRequest:
+      type: object
+      required: [caseIds, decision]
+      additionalProperties: false
+      properties:
+        caseIds:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: string
+        decision:
+          type: string
+          enum: [dismiss, remove_content, restrict_capability, deduct_credit]
+        reason:
+          type: string
+        violationClause:
+          type: string
+        capability:
+          type: string
+          enum: [danmaku, profile_edit, dm, comment, post, recommend_demote, upload, report]
+        durationSeconds:
+          type: integer
+          format: int64
+          minimum: 0
+        creditDelta:
+          type: integer
+
+    ModerationBatchResolveFailure:
+      type: object
+      required: [caseId, code]
+      properties:
+        caseId:
+          type: string
+        code:
+          type: string
+
+    ModerationBatchResolveResult:
+      type: object
+      required: [succeeded, failed]
+      properties:
+        succeeded:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModerationCase'
+        failed:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModerationBatchResolveFailure'
+
+    ModerationDrawQASamplesRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reviewerAccountId:
+          type: string
+        rate:
+          type: number
+          format: double
+          minimum: 0.01
+          maximum: 1.0
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+
+    ModerationReviewQASampleRequest:
+      type: object
+      required: [verdict]
+      additionalProperties: false
+      properties:
+        verdict:
+          type: string
+          enum: [accurate, overturned]
+        note:
+          type: string
+
+    ModerationQASample:
+      type: object
+      required: [sampleId, caseId, originalReviewer, originalDecision, targetType, targetId, status, drawnAt]
+      properties:
+        sampleId:
+          type: string
+        caseId:
+          type: string
+        originalReviewer:
+          type: string
+        originalDecision:
+          type: string
+        targetType:
+          type: string
+        targetId:
+          type: string
+        status:
+          type: string
+          enum: [pending, reviewed]
+        verdict:
+          type: string
+          enum: [accurate, overturned]
+        qaReviewerId:
+          type: string
+        note:
+          type: string
+        drawnAt:
+          type: integer
+          format: int64
+        reviewedAt:
+          type: integer
+          format: int64
+
+    ModerationReviewerQAStats:
+      type: object
+      required: [totalSamples, reviewedCount, accurateCount, overturnedCount, accuracyRate]
+      properties:
+        reviewerAccountId:
+          type: string
+        totalSamples:
+          type: integer
+          format: int64
+        reviewedCount:
+          type: integer
+          format: int64
+        accurateCount:
+          type: integer
+          format: int64
+        overturnedCount:
+          type: integer
+          format: int64
+        accuracyRate:
+          type: number
+          format: double
+
+    ModerationQASamplesList:
+      type: object
+      required: [items, stats]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModerationQASample'
+        stats:
+          $ref: '#/components/schemas/ModerationReviewerQAStats'
+
+    ModerationReviewQASampleResult:
+      type: object
+      required: [sample, stats]
+      properties:
+        sample:
+          $ref: '#/components/schemas/ModerationQASample'
+        stats:
+          $ref: '#/components/schemas/ModerationReviewerQAStats'
+
+    ModerationSetCapabilityRestrictionRequest:
+      type: object
+      required: [capability, reason]
+      additionalProperties: false
+      properties:
+        accountId:
+          type: string
+        capability:
+          type: string
+          enum: [danmaku, profile_edit, dm, comment, post, recommend_demote, upload, report]
+        reason:
+          type: string
+          minLength: 1
+        violationClause:
+          type: string
+        durationSeconds:
+          type: integer
+          format: int64
+          minimum: 0
+        creditDelta:
+          type: integer
+
+    ModerationCapabilityRestriction:
+      type: object
+      required: [restrictionId, capability, reason, issuedAt, permanent]
+      properties:
+        restrictionId:
+          type: string
+        accountId:
+          type: string
+        uid:
+          type: integer
+          format: int64
+        capability:
+          type: string
+          enum: [danmaku, profile_edit, dm, comment, post, recommend_demote, upload, report]
+        reason:
+          type: string
+        violationClause:
+          type: string
+        issuedBy:
+          type: string
+        issuedAt:
+          type: integer
+          format: int64
+        expiresAt:
+          type: integer
+          format: int64
+        revokedAt:
+          type: integer
+          format: int64
+        permanent:
+          type: boolean
+
+    ModerationSetCapabilityRestrictionResult:
+      type: object
+      required: [restriction]
+      properties:
+        restriction:
+          $ref: '#/components/schemas/ModerationCapabilityRestriction'
+        penalty:
+          $ref: '#/components/schemas/ModerationPenaltyNotice'
+
+    ModerationCreditScoreStatus:
+      type: object
+      required: [score, minScore, maxScore, standing, activeRestrictionsCount]
+      properties:
+        score:
+          type: integer
+        minScore:
+          type: integer
+        maxScore:
+          type: integer
+        standing:
+          type: string
+          enum: [excellent, good, warning, restricted]
+        activeRestrictionsCount:
+          type: integer
+        lastPenaltyAt:
+          type: integer
+          format: int64
+        lastRecoveryAt:
+          type: integer
+          format: int64
+        nextRecoveryAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+
+    ModerationCreditLedgerEntry:
+      type: object
+      required: [ledgerId, delta, balanceAfter, reason, refType, createdAt]
+      properties:
+        ledgerId:
+          type: string
+        delta:
+          type: integer
+        balanceAfter:
+          type: integer
+        reason:
+          type: string
+        refType:
+          type: string
+          enum: [case, restriction, admin_adjust, appeal, clean_recovery]
+        refId:
+          type: string
+        actorAccountId:
+          type: string
+        createdAt:
+          type: integer
+          format: int64
+
+    ModerationAdjustCreditScoreRequest:
+      type: object
+      required: [delta, reason]
+      additionalProperties: false
+      properties:
+        accountId:
+          type: string
+        delta:
+          type: integer
+        reason:
+          type: string
+          minLength: 1
+        violationClause:
+          type: string
+        issuePenaltyNotice:
+          type: boolean
+
+    ModerationAdjustCreditScoreResult:
+      type: object
+      required: [accountId, uid, score, ledger]
+      properties:
+        accountId:
+          type: string
+        uid:
+          type: integer
+          format: int64
+        score:
+          type: integer
+        ledger:
+          $ref: '#/components/schemas/ModerationCreditLedgerEntry'
+        penalty:
+          $ref: '#/components/schemas/ModerationPenaltyNotice'
+
+    ModerationPenaltyNotice:
+      type: object
+      required: [penaltyId, reason, appealDeadline, status, createdAt]
+      properties:
+        penaltyId:
+          type: string
+        caseId:
+          type: string
+        targetType:
+          type: string
+        targetId:
+          type: string
+        violationClause:
+          type: string
+        reason:
+          type: string
+        capability:
+          type: string
+        restrictionExpiresAt:
+          type: integer
+          format: int64
+        creditDelta:
+          type: integer
+        appealDeadline:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum: [active, overturned, expired]
+        createdAt:
+          type: integer
+          format: int64
+
+    ModerationSubmitAppealRequest:
+      type: object
+      required: [penaltyId, statement]
+      additionalProperties: false
+      properties:
+        penaltyId:
+          type: string
+        statement:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        evidenceAssetKeys:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+
+    ModerationResolveAppealRequest:
+      type: object
+      required: [decision]
+      additionalProperties: false
+      properties:
+        decision:
+          type: string
+          enum: [approve, reject]
+        resolutionNote:
+          type: string
+
+    ModerationAppeal:
+      type: object
+      required: [appealId, penaltyId, statement, evidenceAssetKeys, status, createdAt]
+      properties:
+        appealId:
+          type: string
+        penaltyId:
+          type: string
+        accountId:
+          type: string
+        uid:
+          type: integer
+          format: int64
+        statement:
+          type: string
+        evidenceAssetKeys:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+          enum: [pending, approved, rejected]
+        reviewerId:
+          type: string
+        resolutionNote:
+          type: string
+        createdAt:
+          type: integer
+          format: int64
+        reviewedAt:
+          type: integer
+          format: int64
+
+    ModerationTransparencyReport:
+      type: object
+      required:
+        - month
+        - totalReports
+        - resolvedCases
+        - dismissedCases
+        - resolvedByCategory
+        - resolvedByDecision
+        - capabilityRestrictionsIssued
+        - capabilityRestrictionsByCapability
+        - juryCasesSettled
+        - juryViolationCount
+        - juryNoViolationCount
+        - appealsReviewed
+        - appealsApproved
+        - appealOverturnRate
+        - communityNotesPublished
+      properties:
+        month:
+          type: string
+        totalReports:
+          type: integer
+          format: int64
+        resolvedCases:
+          type: integer
+          format: int64
+        dismissedCases:
+          type: integer
+          format: int64
+        resolvedByCategory:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+        resolvedByDecision:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+        capabilityRestrictionsIssued:
+          type: integer
+          format: int64
+        capabilityRestrictionsByCapability:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+        juryCasesSettled:
+          type: integer
+          format: int64
+        juryViolationCount:
+          type: integer
+          format: int64
+        juryNoViolationCount:
+          type: integer
+          format: int64
+        appealsReviewed:
+          type: integer
+          format: int64
+        appealsApproved:
+          type: integer
+          format: int64
+        appealOverturnRate:
+          type: number
+          format: double
+        communityNotesPublished:
+          type: integer
+          format: int64
+
+    ModerationJuryMember:
+      type: object
+      required: [status, totalVotes, consensusVotes, consensusRate, joinedAt]
+      properties:
+        status:
+          type: string
+          enum: [active, suspended]
+        totalVotes:
+          type: integer
+          format: int64
+        consensusVotes:
+          type: integer
+          format: int64
+        consensusRate:
+          type: number
+          format: double
+        joinedAt:
+          type: integer
+          format: int64
+
+    ModerationJuryStatus:
+      type: object
+      required: [eligible, currentCreditScore, minCreditScore, activePenaltyCount]
+      properties:
+        member:
+          $ref: '#/components/schemas/ModerationJuryMember'
+        eligible:
+          type: boolean
+        ineligibleReason:
+          type: string
+        currentCreditScore:
+          type: integer
+        minCreditScore:
+          type: integer
+        activePenaltyCount:
+          type: integer
+
+    ModerationCreateJuryCaseRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        caseId:
+          type: string
+        targetType:
+          type: string
+        targetId:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+          maxLength: 4000
+        contextText:
+          type: string
+          maxLength: 4000
+        reasonCategory:
+          type: string
+          enum: [spam, harassment, hate_speech, violence, pornography, illegal, misinformation, copyright, privacy, impersonation, other]
+
+    ModerationJuryCasePublic:
+      type: object
+      required: [juryCaseId, targetType, reasonCategory, scrubbedBody, status, violationVotes, noViolationVotes, abstainVotes, totalVotes, createdAt]
+      properties:
+        juryCaseId:
+          type: string
+        targetType:
+          type: string
+        reasonCategory:
+          type: string
+        scrubbedTitle:
+          type: string
+        scrubbedBody:
+          type: string
+        scrubbedContext:
+          type: string
+        status:
+          type: string
+          enum: [open, settled]
+        finalVerdict:
+          type: string
+          enum: [violation, no_violation, inconclusive]
+        violationVotes:
+          type: integer
+        noViolationVotes:
+          type: integer
+        abstainVotes:
+          type: integer
+        totalVotes:
+          type: integer
+        createdAt:
+          type: integer
+          format: int64
+        settledAt:
+          type: integer
+          format: int64
+
+    ModerationCastJuryVoteRequest:
+      type: object
+      required: [verdict]
+      additionalProperties: false
+      properties:
+        verdict:
+          type: string
+          enum: [violation, no_violation, abstain]
+        reasonTag:
+          type: string
+          maxLength: 128
+
+    ModerationCastJuryVoteResult:
+      type: object
+      required: [voteId, verdict, settled, case]
+      properties:
+        voteId:
+          type: string
+        verdict:
+          type: string
+          enum: [violation, no_violation, abstain]
+        settled:
+          type: boolean
+        case:
+          $ref: '#/components/schemas/ModerationJuryCasePublic'
+
+    ModerationCreateCommunityNoteRequest:
+      type: object
+      required: [targetType, targetRef, summary, classification, sources]
+      additionalProperties: false
+      properties:
+        targetType:
+          type: string
+        targetRef:
+          type: string
+        summary:
+          type: string
+          minLength: 10
+          maxLength: 2000
+        classification:
+          type: string
+          enum: [misleading_or_missing_context, not_misleading]
+        sources:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: string
+            format: uri
+
+    ModerationRateCommunityNoteRequest:
+      type: object
+      required: [helpfulness]
+      additionalProperties: false
+      properties:
+        helpfulness:
+          type: string
+          enum: [helpful, somewhat_helpful, not_helpful]
+        tags:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+
+    ModerationCommunityNote:
+      type: object
+      required:
+        - noteId
+        - targetType
+        - targetRef
+        - summary
+        - classification
+        - sources
+        - status
+        - totalRaters
+        - helpfulCount
+        - somewhatCount
+        - notHelpfulCount
+        - totalHelpfulRatio
+        - groupACount
+        - groupAHelpfulRatio
+        - groupBCount
+        - groupBHelpfulRatio
+        - createdAt
+        - updatedAt
+      properties:
+        noteId:
+          type: string
+        targetType:
+          type: string
+        targetRef:
+          type: string
+        summary:
+          type: string
+        classification:
+          type: string
+          enum: [misleading_or_missing_context, not_misleading]
+        sources:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+          enum: [needs_more_ratings, helpful, not_helpful]
+        totalRaters:
+          type: integer
+        helpfulCount:
+          type: integer
+        somewhatCount:
+          type: integer
+        notHelpfulCount:
+          type: integer
+        totalHelpfulRatio:
+          type: number
+          format: double
+        groupACount:
+          type: integer
+        groupAHelpfulRatio:
+          type: number
+          format: double
+        groupBCount:
+          type: integer
+        groupBHelpfulRatio:
+          type: number
+          format: double
+        publishedAt:
+          type: integer
+          format: int64
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+
+    ModerationRateCommunityNoteResult:
+      type: object
+      required: [ratingId, helpfulness, note]
+      properties:
+        ratingId:
+          type: string
+        helpfulness:
+          type: string
+          enum: [helpful, somewhat_helpful, not_helpful]
+        note:
+          $ref: '#/components/schemas/ModerationCommunityNote'

@@ -16,10 +16,11 @@ git status --short --branch
 ./tools/go --fast run ./tools/testgate -tier=auto -plan-only -git-base <verified-base-ref>
 ```
 
-命令输出的 `ImpactPlan` JSON 会精确给出：
+命令输出的 `ImpactPlan` JSON 会精确给出（配合 [context-ripple-and-sync](../context-ripple-and-sync/SKILL.md) 核查关联上下文）：
 - `class`：`none` | `class-1`（纯叶子自治）| `class-2`（跨叶被动插槽或多发行）| `class-3`（向其他叶提供能力）| `base-l3`（触碰微内核/共享契约/平台底座）
 - `changedLeaves` 与反向传播算出的传递消费叶 `downstreamLeaves`
 - `affectedProfiles`、`needOpenAPICheck` 与最小测试包集合 `unitTestPkgs`
+- `contextRipples`：由依赖图投射出的受牵连机器契约、扩展就近说明书、全局目录索引与底座规范目标
 
 ## 2. 按耦合等级选择必跑门禁
 

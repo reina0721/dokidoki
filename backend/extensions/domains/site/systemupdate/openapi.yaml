@@ -1,11 +1,11 @@
 paths:
   /api/v1/admin/system-update/status:
     get:
-      operationId: getAdminSystemUpdateStatus
+      operationId: systemUpdateGetStatus
       summary: Read host update runtime mode, active version, and cached rollback generations
       tags: [admin, system-update]
       security:
-        - cookieAuth: []
+        - sessionCookie: []
         - bearerAuth: []
       responses:
         "200":
@@ -19,31 +19,19 @@ paths:
                   data:
                     $ref: '#/components/schemas/SystemUpdateStatus'
         "401":
-          description: Unauthenticated
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+          $ref: '#/components/responses/Error'
         "403":
-          description: Missing admin.system_update.read permission
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+          $ref: '#/components/responses/Error'
         "503":
-          description: System update service unavailable
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/system-update/source:
     get:
-      operationId: getAdminSystemUpdateSource
+      operationId: systemUpdateGetSource
       summary: Read sanitized update feed source configuration and trusted public key IDs
       tags: [admin, system-update]
       security:
-        - cookieAuth: []
+        - sessionCookie: []
         - bearerAuth: []
       responses:
         "200":
@@ -57,19 +45,13 @@ paths:
                   data:
                     $ref: '#/components/schemas/SystemUpdateSource'
         "401":
-          description: Unauthenticated
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+          $ref: '#/components/responses/Error'
         "403":
-          description: Missing admin.system_update.read permission
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     put:
-      operationId: putAdminSystemUpdateSource
+      operationId: systemUpdateSaveSource
       summary: Save custom update feed URL, channel, and optional private mirror credentials
       tags: [admin, system-update]
       security:
@@ -91,29 +73,21 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/SystemUpdateSource'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          description: Missing Bearer token or cookie-only request rejected
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+          $ref: '#/components/responses/Error'
         "403":
-          description: Missing admin.system_update.manage permission
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+          $ref: '#/components/responses/Error'
         "422":
-          description: Invalid source settings
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/system-update/source/verify:
     post:
-      operationId: verifyAdminSystemUpdateSource
-      summary: Dry-run validate a candidate custom update feed URL against the Update Feed v1 contract
+      operationId: systemUpdateVerifySource
+      summary: Dry-run validate a candidate update feed URL against the Update Feed v1 contract
       tags: [admin, system-update]
       security:
         - bearerAuth: []
@@ -134,44 +108,28 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/SystemUpdateSourceVerification'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          description: Missing Bearer token or cookie-only request rejected
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+          $ref: '#/components/responses/Error'
         "403":
-          description: Missing admin.system_update.manage permission
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
         "422":
-          description: Invalid or SSRF-blocked feed URL
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+          $ref: '#/components/responses/Error'
         "502":
-          description: Untrusted signature, expired channel, or contract mismatch
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+          $ref: '#/components/responses/Error'
         "503":
-          description: Remote feed unreachable
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/system-update/check:
     post:
-      operationId: checkAdminSystemUpdates
+      operationId: systemUpdateCheckReleases
       summary: Fetch signed channel index and evaluate upgrade and rollback compatibility
       tags: [admin, system-update]
       security:
-        - cookieAuth: []
+        - sessionCookie: []
         - bearerAuth: []
       responses:
         "200":
@@ -184,28 +142,22 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/SystemUpdateCheckResult'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "409":
-          description: Update source not configured
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
         "502":
-          description: Feed signature or contract error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+          $ref: '#/components/responses/Error'
         "503":
-          description: Feed unreachable
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/system-update/stage:
     post:
-      operationId: stageAdminSystemUpdate
+      operationId: systemUpdateStageRelease
       summary: Download, verify, and unpack a release generation into local staging without restarting
       tags: [admin, system-update]
       security:
@@ -215,11 +167,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [version]
-              properties:
-                version:
-                  type: string
+              $ref: '#/components/schemas/SystemUpdateStageInput'
       responses:
         "200":
           description: Release staged and verified on local disk
@@ -231,22 +179,26 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/SystemUpdateStagedRelease'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          description: Target version not found in channel
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+          $ref: '#/components/responses/Error'
         "409":
-          description: Host not in managed mode, busy, or transition disallowed
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "502":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/system-update/apply:
     post:
-      operationId: applyAdminSystemUpdate
+      operationId: systemUpdateApplyRelease
       summary: Trigger atomic generation switch for an upgrade or rollback with readiness auto-recovery
       tags: [admin, system-update]
       security:
@@ -256,14 +208,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [action, version]
-              properties:
-                action:
-                  type: string
-                  enum: [upgrade, rollback]
-                version:
-                  type: string
+              $ref: '#/components/schemas/SystemUpdateApplyInput'
       responses:
         "201":
           description: Generation switch scheduled with host supervisor
@@ -275,20 +220,30 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/SystemUpdateOperation'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
         "409":
-          description: Host not managed, schema rollback blocked, or switch already pending
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "502":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/system-update/operations:
     get:
-      operationId: listAdminSystemUpdateOperations
+      operationId: systemUpdateListOperations
       summary: List historical upgrade and rollback operations
       tags: [admin, system-update]
       security:
-        - cookieAuth: []
+        - sessionCookie: []
         - bearerAuth: []
       parameters:
         - name: page
@@ -296,12 +251,14 @@ paths:
           schema:
             type: integer
             minimum: 1
+            default: 1
         - name: pageSize
           in: query
           schema:
             type: integer
             minimum: 1
             maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated system update operation history
@@ -309,15 +266,41 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [data]
+                required: [data, meta]
                 properties:
                   data:
                     type: array
                     items:
                       $ref: '#/components/schemas/SystemUpdateOperation'
+                  meta:
+                    $ref: '#/components/schemas/SystemUpdateOffsetMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
 components:
   schemas:
+    SystemUpdateOffsetMeta:
+      type: object
+      required: [page]
+      properties:
+        page:
+          type: object
+          required: [page, pageSize, hasMore]
+          properties:
+            page:
+              type: integer
+            pageSize:
+              type: integer
+            total:
+              type: integer
+            hasMore:
+              type: boolean
     SystemUpdateStatus:
       type: object
       required: [mode, stamp, activeVersion, phase, cachedVersions]
@@ -395,22 +378,27 @@ components:
           format: date-time
     SystemUpdateSourceInput:
       type: object
-      required: [mode, channel]
+      required: [mode]
       properties:
         mode:
           type: string
           enum: [default, custom, disabled]
         customFeedUrl:
           type: string
+          maxLength: 512
         channel:
           type: string
+          default: stable
         authMode:
           type: string
           enum: [none, bearer, secret_ref]
+          default: none
         bearerToken:
           type: string
         secretResource:
           type: string
+          maxLength: 128
+          pattern: '^[a-z0-9][a-z0-9._-]{0,127}$'
     SystemUpdateSourceVerification:
       type: object
       required: [channel, sequence, latestVersion, matchedKeyId, targetPlatform, targetPresent, releaseCount]
@@ -458,10 +446,12 @@ components:
           format: date-time
         action:
           type: string
+          enum: [none, upgrade, rollback]
         allowed:
           type: boolean
         blockReason:
           type: string
+          enum: [already_active, upgrade_base_too_old, rollback_blocked_by_schema, target_missing, host_not_managed]
         minUpgradeFrom:
           type: string
         minRollbackVersion:
@@ -474,6 +464,12 @@ components:
           type: boolean
         locallyCached:
           type: boolean
+    SystemUpdateStageInput:
+      type: object
+      required: [version]
+      properties:
+        version:
+          type: string
     SystemUpdateStagedRelease:
       type: object
       required: [version, channel, targetPlatform, archiveSha256, archiveBytes, binaryCount]
@@ -490,14 +486,25 @@ components:
           type: integer
         binaryCount:
           type: integer
+    SystemUpdateApplyInput:
+      type: object
+      required: [action, version]
+      properties:
+        action:
+          type: string
+          enum: [upgrade, rollback]
+        version:
+          type: string
     SystemUpdateOperation:
       type: object
       required: [operationId, action, fromVersion, targetVersion, status, actorAccountId, createdAt]
       properties:
         operationId:
           type: string
+          format: uuid
         action:
           type: string
+          enum: [upgrade, rollback]
         fromVersion:
           type: string
         targetVersion:
@@ -508,6 +515,7 @@ components:
           type: string
         actorAccountId:
           type: string
+          format: uuid
         createdAt:
           type: string
           format: date-time

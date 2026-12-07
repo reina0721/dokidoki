@@ -1,287 +1,741 @@
 paths:
   /api/v1/me/following/{uid}:
     put:
-      tags: [relationships]
-      summary: Follow a user with optional relation type (idempotent)
+      operationId: relationshipsFollowUser
+      tags: [community, relationships]
+      summary: Follow a target user with an optional relation tier (idempotent)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       requestBody:
         required: false
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                relationType:
-                  type: string
-                  enum: [normal, special, whisper]
+              $ref: '#/components/schemas/RelationshipsFollowRequest'
       responses:
         "200":
-          description: Following user
+          description: Current follow edge state for the target user
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RelationshipsFollowState'
         "400":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      tags: [relationships]
-      summary: Unfollow a user (idempotent)
+      operationId: relationshipsUnfollowUser
+      tags: [community, relationships]
+      summary: Unfollow a target user and remove any private follow alias (idempotent)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       responses:
         "204":
-          description: Unfollowed user
+          description: Unfollowed target user
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/following/{uid}/type:
     patch:
-      tags: [relationships]
-      summary: Switch follow relation type between normal, special, and whisper
+      operationId: relationshipsSwitchFollowType
+      tags: [community, relationships]
+      summary: Switch an existing follow edge between normal, special, and whisper tiers
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [relationType]
-              properties:
-                relationType:
-                  type: string
-                  enum: [normal, special, whisper]
+              $ref: '#/components/schemas/RelationshipsSwitchTypeRequest'
       responses:
         "200":
-          description: Updated follow relation type
+          description: Updated follow edge state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RelationshipsFollowState'
         "400":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/following/{uid}/alias:
     put:
-      tags: [relationships]
-      summary: Set or update a private alias for a followed user
+      operationId: relationshipsSetFollowAlias
+      tags: [community, relationships]
+      summary: Set or update a private alias for an already-followed user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [alias]
-              properties:
-                alias:
-                  type: string
-                  minLength: 1
-                  maxLength: 30
+              $ref: '#/components/schemas/RelationshipsSetAliasRequest'
       responses:
         "200":
-          description: Saved private alias
+          description: Saved private alias entry
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RelationshipsAliasEntry'
         "400":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      tags: [relationships]
-      summary: Delete a private alias for a followed user (idempotent)
+      operationId: relationshipsDeleteFollowAlias
+      tags: [community, relationships]
+      summary: Remove a private alias for a target user (idempotent)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       responses:
         "204":
-          description: Deleted private alias
+          description: Alias deleted
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/aliases:
     get:
-      tags: [relationships]
-      summary: List all private follow aliases owned by the current user
+      operationId: relationshipsListMyAliases
+      tags: [community, relationships]
+      summary: List paginated private follow aliases owned by the authenticated user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: page
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
       responses:
         "200":
-          description: Paginated alias list
+          description: Paginated private follow aliases
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RelationshipsAliasEntry'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "401":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/friends:
     get:
-      tags: [relationships]
-      summary: List mutual non-whisper friends of the current user
+      operationId: relationshipsListMyFriends
+      tags: [community, relationships]
+      summary: List mutual non-whisper friends of the authenticated user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: page
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
-          description: Paginated mutual friends list
+          description: Paginated mutual non-whisper friends
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RelationshipsUserCard'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "401":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/followers/{uid}:
     delete:
-      tags: [relationships]
-      summary: Remove a non-whisper follower (idempotent; never reveals whisper followers)
+      operationId: relationshipsRemoveMyFollower
+      tags: [community, relationships]
+      summary: Remove a public non-whisper follower without exposing whisper edges (idempotent)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       responses:
         "204":
-          description: Follower removed or not following
+          description: Public follower removed or not publicly following
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/users/{uid}/relationship-stats:
     get:
-      tags: [relationships]
-      summary: Get public follower and following counts for a user
+      operationId: relationshipsGetUserStats
+      tags: [community, relationships]
+      summary: Get public follower/following counters and viewer-relative relationship state
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       responses:
         "200":
-          description: Relationship stats
+          description: Public relationship counters and viewer edge flags
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RelationshipsStats'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/users/{uid}/following:
     get:
-      tags: [relationships]
-      summary: List users followed by target user (whisper follows visible only to self)
+      operationId: relationshipsListUserFollowing
+      tags: [community, relationships]
+      summary: List accounts followed by target user (whisper follows restricted to self)
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
         - name: page
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
         - name: relationType
           in: query
-          schema: { type: string, enum: [normal, special, whisper] }
+          required: false
+          schema:
+            type: string
+            enum: [normal, special, whisper]
         - name: includeWhisper
           in: query
-          schema: { type: boolean }
+          required: false
+          schema:
+            type: boolean
       responses:
         "200":
-          description: Paginated following list
+          description: Paginated following user cards
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RelationshipsUserCard'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/users/{uid}/followers:
     get:
-      tags: [relationships]
-      summary: List public (non-whisper) followers of target user
+      operationId: relationshipsListUserFollowers
+      tags: [community, relationships]
+      summary: List public non-whisper followers of target user
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
         - name: page
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
-          description: Paginated followers list
+          description: Paginated public followers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RelationshipsUserCard'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/users/{uid}/mutual-follows:
     get:
-      tags: [relationships]
-      summary: List accounts followed by viewer who also follow target user
+      operationId: relationshipsListMutualFollows
+      tags: [community, relationships]
+      summary: List accounts publicly followed by viewer that also publicly follow target user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
         - name: page
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
-          description: Mutual follows intersection count and paginated preview cards
+          description: Mutual follow intersection summary and paginated user cards
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RelationshipsMutualFollows'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/recommendations/people:
     get:
-      tags: [relationships]
-      summary: Recommend peers based on 2-hop co-follow social graph overlap
+      operationId: relationshipsRecommendPeople
+      tags: [community, relationships]
+      summary: Recommend peers ranked by 2-hop co-follow and mutual-friend graph overlap
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, maximum: 50 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
       responses:
         "200":
-          description: Ranked peer recommendations
+          description: Ranked peer recommendations with sample co-following accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RelationshipsRecommendedPerson'
+        "401":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    RelationshipsFollowRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        relationType:
+          type: string
+          enum: [normal, special, whisper]
+          description: Optional initial tier; defaults to normal on new edges and preserves existing tier when omitted.
+    RelationshipsSwitchTypeRequest:
+      type: object
+      required: [relationType]
+      additionalProperties: false
+      properties:
+        relationType:
+          type: string
+          enum: [normal, special, whisper]
+    RelationshipsSetAliasRequest:
+      type: object
+      required: [alias]
+      additionalProperties: false
+      properties:
+        alias:
+          type: string
+          minLength: 1
+          maxLength: 30
+          description: Trimmed private alias (1-30 Unicode runes, no control characters).
+    RelationshipsFollowState:
+      type: object
+      required: [uid, following]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        following:
+          type: boolean
+        relationType:
+          type: string
+          enum: [normal, special, whisper]
+    RelationshipsStats:
+      type: object
+      required: [uid, followingCount, followersCount, isFollowing, isFollowedBy, isMutual]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        followingCount:
+          type: integer
+          format: int64
+        followersCount:
+          type: integer
+          format: int64
+        isFollowing:
+          type: boolean
+        isFollowedBy:
+          type: boolean
+        relationType:
+          type: string
+          enum: [normal, special, whisper]
+        isMutual:
+          type: boolean
+    RelationshipsUserCard:
+      type: object
+      required: [uid]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+        signature:
+          type: string
+        followedAt:
+          type: string
+          format: date-time
+        relationType:
+          type: string
+          enum: [normal, special, whisper]
+        alias:
+          type: string
+        isMutual:
+          type: boolean
+    RelationshipsAliasEntry:
+      type: object
+      required: [uid, alias]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+        signature:
+          type: string
+        alias:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+    RelationshipsMutualFollows:
+      type: object
+      required: [targetUid, totalCount, items]
+      properties:
+        targetUid:
+          type: integer
+          format: int64
+        totalCount:
+          type: integer
+          format: int64
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RelationshipsUserCard'
+    RelationshipsRecommendedPerson:
+      type: object
+      required: [uid, score, coFollowCount, mutualCount]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+        signature:
+          type: string
+        score:
+          type: number
+          format: double
+        coFollowCount:
+          type: integer
+        mutualCount:
+          type: integer
+        sampleFollowers:
+          type: array
+          items:
+            $ref: '#/components/schemas/RelationshipsUserCard'

@@ -1,9 +1,13 @@
 paths:
   /api/v1/users/{uid}/works:
     get:
-      operationId: listUserSpaceWorks
-      summary: Search and browse a user's published works across genres with tabbed aggregation
+      operationId: spaceListUserWorks
       tags: [community, space]
+      summary: Browse and search a user's published works across video, moment, and article tabs
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: uid
           in: path
@@ -11,29 +15,36 @@ paths:
           schema:
             type: integer
             format: int64
+            minimum: 1
         - name: tab
           in: query
+          required: false
           schema:
             type: string
             enum: [all, video, moment, article]
             default: all
         - name: q
           in: query
+          required: false
           schema:
             type: string
             maxLength: 100
+          description: Optional keyword filter (up to 100 Unicode runes).
         - name: sort
           in: query
+          required: false
           schema:
             type: string
             enum: [latest, popular]
             default: latest
         - name: cursor
           in: query
+          required: false
           schema:
             type: string
         - name: limit
           in: query
+          required: false
           schema:
             type: integer
             minimum: 1
@@ -41,10 +52,82 @@ paths:
             default: 20
       responses:
         "200":
-          description: Cross-genre works list with per-tab counts and cursor pagination
+          description: Per-tab work totals and cursor-paginated cross-genre work summaries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SpaceWorksResponseData'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    SpaceWorksResponseData:
+      type: object
+      required: [tabCounts, items]
+      properties:
+        tabCounts:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+          description: Work counts keyed by all, video, moment, and article under active visibility, timeline-range, and search filters.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SpaceWorkSummary'
+    SpaceWorkSummary:
+      type: object
+      required: [kind, id, title, authorAccountId, authorUid, youthApproved, popularity, createdAt]
+      properties:
+        kind:
+          type: string
+          enum: [video, moment, article]
+        id:
+          type: string
+        shortCode:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        coverUrl:
+          type: string
+        authorAccountId:
+          type: string
+          format: uuid
+        authorUid:
+          type: integer
+          format: int64
+        visibility:
+          type: string
+        ageRating:
+          type: string
+        youthApproved:
+          type: boolean
+        popularity:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time

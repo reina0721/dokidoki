@@ -1,567 +1,2267 @@
 paths:
   /api/v1/me/growth:
     get:
-      operationId: getMyGrowth
+      operationId: growthGetMyAccount
       tags: [community, growth]
       summary: Get current user EXP, LV0-LV6 level, membership status, streaks, and daily EXP caps
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "200":
           description: Current user growth account summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GrowthAccountData'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/me/growth/exp-ledger:
     get:
-      operationId: listMyExpLedger
+      operationId: growthListMyExpLedger
       tags: [community, growth]
       summary: List paginated immutable EXP ledger entries for the authenticated user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: action
           in: query
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated EXP ledger
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GrowthExpLedgerEntryData'
+                  meta:
+                    $ref: '#/components/schemas/GrowthResponseMeta'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/users/{uid}/level:
     get:
-      operationId: getUserLevel
+      operationId: growthGetUserLevel
       tags: [community, growth]
       summary: Get public LV0-LV6 level badge, unlocked partitions, and equipped fan medal for a user
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: integer, format: int64, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       responses:
         "200":
           description: Public user level badge
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GrowthPublicLevelData'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/users/{uid}/exp/adjust:
     post:
-      operationId: adminAdjustUserExp
+      operationId: growthAdminAdjustUserExp
       tags: [community, growth, admin]
-      summary: Administratively adjust a user's EXP and recompute LV0-LV6 level (audited)
+      summary: Administratively adjust a user's EXP and recompute LV0-LV6 level (admin.growth.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: integer, format: int64, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrowthAdminAdjustExpRequest'
       responses:
         "200":
           description: EXP adjustment committed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GrowthAdminAdjustExpData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/quizzes/sessions:
     post:
-      operationId: createQuizSession
-      tags: [community, growth, quiz]
+      operationId: growthCreateQuizSession
+      tags: [community, growth]
       summary: Assemble a random time-limited membership or partition quiz session
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrowthCreateQuizSessionRequest'
       responses:
         "201":
           description: Quiz session created with randomized questions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GrowthQuizSessionData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/quizzes/sessions/{sessionId}/submit:
     post:
-      operationId: submitQuizSession
-      tags: [community, growth, quiz]
+      operationId: growthSubmitQuizSession
+      tags: [community, growth]
       summary: Submit answers for an active quiz session (single-use CAS, promotes membership or unlocks partition)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: sessionId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrowthSubmitQuizRequest'
       responses:
         "200":
           description: Quiz graded and promotion/unlock applied if passed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GrowthSubmitQuizData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/me/quizzes/history:
     get:
-      operationId: listMyQuizHistory
-      tags: [community, growth, quiz]
+      operationId: growthListMyQuizHistory
+      tags: [community, growth]
       summary: List paginated past quiz attempts for the authenticated user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: category
           in: query
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated quiz attempt history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GrowthQuizSessionData'
+                  meta:
+                    $ref: '#/components/schemas/GrowthResponseMeta'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/quizzes/questions:
     get:
-      operationId: adminListQuizQuestions
-      tags: [community, growth, quiz, admin]
-      summary: List quiz bank questions with answers for administrators
+      operationId: growthAdminListQuizQuestions
+      tags: [community, growth, admin]
+      summary: List quiz bank questions with answers for administrators (admin.growth.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: category
           in: query
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
         - name: active
           in: query
-          schema: { type: boolean }
+          required: false
+          schema:
+            type: boolean
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated quiz bank questions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GrowthAdminQuizQuestionData'
+                  meta:
+                    $ref: '#/components/schemas/GrowthResponseMeta'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      operationId: adminCreateQuizQuestion
-      tags: [community, growth, quiz, admin]
-      summary: Create a new quiz question in the quiz bank (audited)
+      operationId: growthAdminCreateQuizQuestion
+      tags: [community, growth, admin]
+      summary: Create a new quiz question in the quiz bank (admin.growth.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrowthCreateQuizQuestionRequest'
       responses:
         "201":
           description: Quiz question created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GrowthAdminQuizQuestionData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/quizzes/questions/{questionId}:
     patch:
-      operationId: adminUpdateQuizQuestion
-      tags: [community, growth, quiz, admin]
-      summary: Update an existing quiz bank question (audited)
+      operationId: growthAdminUpdateQuizQuestion
+      tags: [community, growth, admin]
+      summary: Update an existing quiz bank question (admin.growth.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: questionId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrowthUpdateQuizQuestionRequest'
       responses:
         "200":
           description: Quiz question updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GrowthAdminQuizQuestionData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: adminDeleteQuizQuestion
-      tags: [community, growth, quiz, admin]
-      summary: Delete a quiz bank question (audited)
+      operationId: growthAdminDeleteQuizQuestion
+      tags: [community, growth, admin]
+      summary: Delete a quiz bank question (admin.growth.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: questionId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "204":
           description: Quiz question deleted
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/me/check-in:
     post:
-      operationId: dailyCheckIn
-      tags: [community, growth, checkin]
+      operationId: growthDailyCheckIn
+      tags: [community, growth]
       summary: Perform idempotent daily check-in, update streak, and grant EXP and coin rewards
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "200":
           description: Check-in recorded or idempotently returned
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GrowthCheckinData'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/me/check-in/retroactive:
     post:
-      operationId: retroactiveCheckIn
-      tags: [community, growth, checkin]
+      operationId: growthRetroactiveCheckIn
+      tags: [community, growth]
       summary: Consume a retroactive check-in card or configured virtual coins to fill a missed day within the lookback window
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrowthRetroactiveCheckinRequest'
       responses:
         "200":
           description: Retroactive check-in applied and streak repaired
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GrowthRetroactiveCheckinData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/me/check-in/calendar:
     get:
-      operationId: getMyCheckinCalendar
-      tags: [community, growth, checkin]
+      operationId: growthGetMyCheckinCalendar
+      tags: [community, growth]
       summary: Retrieve monthly check-in calendar and streak summary
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: month
           in: query
-          schema: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$" }
+          required: false
+          schema:
+            type: string
+            pattern: '^[0-9]{4}-[0-9]{2}$'
       responses:
         "200":
           description: Monthly check-in calendar
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GrowthCheckinCalendarData'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/me/tasks:
     get:
-      operationId: listMyTasks
-      tags: [community, growth, tasks]
+      operationId: growthListMyTasks
+      tags: [community, growth]
       summary: List active novice and daily tasks merged with user progress and claim status
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: kind
           in: query
-          schema: { type: string, enum: [novice, daily] }
+          required: false
+          schema:
+            type: string
+            enum: [novice, daily]
       responses:
         "200":
           description: Task center list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GrowthTaskProgressData'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/me/tasks/{taskId}/claim:
     post:
-      operationId: claimMyTaskReward
-      tags: [community, growth, tasks]
+      operationId: growthClaimMyTaskReward
+      tags: [community, growth]
       summary: Atomically claim EXP and coin rewards for a completed novice or daily task
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: taskId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "200":
           description: Task reward settled
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GrowthClaimTaskData'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/me/tasks/progress:
     post:
-      operationId: recordMyTaskProgress
-      tags: [community, growth, tasks]
+      operationId: growthRecordMyTaskProgress
+      tags: [community, growth]
       summary: Record step progress toward matching active novice or daily tasks
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrowthRecordTaskProgressRequest'
       responses:
         "200":
           description: Updated task progress records
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GrowthTaskProgressData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/tasks:
     get:
-      operationId: adminListTasks
-      tags: [community, growth, tasks, admin]
-      summary: List all configured novice and daily task definitions
+      operationId: growthAdminListTasks
+      tags: [community, growth, admin]
+      summary: List all configured novice and daily task definitions (admin.growth.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: kind
           in: query
-          schema: { type: string, enum: [novice, daily] }
+          required: false
+          schema:
+            type: string
+            enum: [novice, daily]
       responses:
         "200":
           description: Task definitions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GrowthTaskDefData'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      operationId: adminCreateTask
-      tags: [community, growth, tasks, admin]
-      summary: Create a novice or daily task definition (audited)
+      operationId: growthAdminCreateTask
+      tags: [community, growth, admin]
+      summary: Create a novice or daily task definition (admin.growth.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrowthCreateTaskDefRequest'
       responses:
         "201":
           description: Task definition created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GrowthTaskDefData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/tasks/{taskId}:
     patch:
-      operationId: adminUpdateTask
-      tags: [community, growth, tasks, admin]
-      summary: Update a task definition (audited)
+      operationId: growthAdminUpdateTask
+      tags: [community, growth, admin]
+      summary: Update a task definition (admin.growth.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: taskId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrowthUpdateTaskDefRequest'
       responses:
         "200":
           description: Task definition updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GrowthTaskDefData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: adminDeleteTask
-      tags: [community, growth, tasks, admin]
-      summary: Delete a task definition (audited)
+      operationId: growthAdminDeleteTask
+      tags: [community, growth, admin]
+      summary: Delete a task definition (admin.growth.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: taskId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "204":
           description: Task definition deleted
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/me/coins/ledger:
     get:
-      operationId: listMyCoinLedger
-      tags: [community, growth, coins]
+      operationId: growthListMyCoinLedger
+      tags: [community, growth]
       summary: Get unified virtual coin balance and paginated double-entry coin journal
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: reason
           in: query
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
+            enum:
+              - daily_active
+              - checkin
+              - task_reward
+              - tip
+              - bounty
+              - rename
+              - retroactive_card
+              - admin_grant
+              - contest_reward
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Unified coin wallet and double-entry journal
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GrowthCoinLedgerPageData'
+                  meta:
+                    $ref: '#/components/schemas/GrowthResponseMeta'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/me/coins/spend:
     post:
-      operationId: spendMyCoins
-      tags: [community, growth, coins]
+      operationId: growthSpendMyCoins
+      tags: [community, growth]
       summary: Atomically debit virtual coins for rename, bounty, or retroactive_card with idempotency protection
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrowthSpendCoinsRequest'
       responses:
         "200":
           description: Virtual coin spend settled
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GrowthSpendCoinsData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/me/fanclub:
     post:
-      operationId: createMyFanclub
-      tags: [community, growth, fanclub]
+      operationId: growthCreateMyFanclub
+      tags: [community, growth]
       summary: Activate the authenticated creator's exclusive fanclub and medal name
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrowthCreateFanclubRequest'
       responses:
         "201":
           description: Creator fanclub created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GrowthFanclubData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     patch:
-      operationId: updateMyFanclub
-      tags: [community, growth, fanclub]
+      operationId: growthUpdateMyFanclub
+      tags: [community, growth]
       summary: Update the authenticated creator's fanclub medal name, description, or active status
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrowthUpdateFanclubRequest'
       responses:
         "200":
           description: Creator fanclub updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GrowthFanclubData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/users/{uid}/fanclub:
     get:
-      operationId: getUserFanclub
-      tags: [community, growth, fanclub]
+      operationId: growthGetUserFanclub
+      tags: [community, growth]
       summary: Fetch a creator's public fanclub info and the viewer's membership state
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: integer, format: int64, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       responses:
         "200":
           description: Creator fanclub details
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GrowthPublicFanclubData'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/fanclubs/{creatorUid}/join:
     post:
-      operationId: joinCreatorFanclub
-      tags: [community, growth, fanclub]
+      operationId: growthJoinCreatorFanclub
+      tags: [community, growth]
       summary: Join a creator's active fanclub
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: creatorUid
           in: path
           required: true
-          schema: { type: integer, format: int64, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       responses:
         "200":
           description: Fanclub membership active
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GrowthJoinFanclubData'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: leaveCreatorFanclub
-      tags: [community, growth, fanclub]
+      operationId: growthLeaveCreatorFanclub
+      tags: [community, growth]
       summary: Leave a creator's fanclub
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: creatorUid
           in: path
           required: true
-          schema: { type: integer, format: int64, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       responses:
         "204":
           description: Fanclub membership removed
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/fanclubs/{creatorUid}/intimacy:
     post:
-      operationId: recordFanclubIntimacy
-      tags: [community, growth, fanclub]
+      operationId: growthRecordFanclubIntimacy
+      tags: [community, growth]
       summary: Record daily capped interaction intimacy and compute fan medal level progression
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: creatorUid
           in: path
           required: true
-          schema: { type: integer, format: int64, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrowthRecordIntimacyRequest'
       responses:
         "200":
           description: Intimacy recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GrowthRecordIntimacyData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/me/fanclubs:
     get:
-      operationId: listMyFanclubs
-      tags: [community, growth, fanclub]
+      operationId: growthListMyFanclubs
+      tags: [community, growth]
       summary: List all fanclubs joined by the authenticated user with live intimacy decay applied
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "200":
           description: Joined fanclub memberships
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GrowthFanclubMemberData'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/me/fanclubs/{creatorUid}/equip:
     put:
-      operationId: equipMyFanMedal
-      tags: [community, growth, fanclub]
+      operationId: growthEquipMyFanMedal
+      tags: [community, growth]
       summary: Equip a joined creator's fan medal as the active site-wide medal
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: creatorUid
           in: path
           required: true
-          schema: { type: integer, format: int64, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       responses:
         "200":
           description: Fan medal equipped
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GrowthFanclubMemberData'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/me/annual-reports/{year}:
     get:
-      operationId: getMyAnnualReport
-      tags: [community, growth, annual]
+      operationId: growthGetMyAnnualReport
+      tags: [community, growth]
       summary: Retrieve or compute on-demand the authenticated user's immutable annual community footprint snapshot
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: year
           in: path
           required: true
-          schema: { type: integer, minimum: 2020, maximum: 2100 }
+          schema:
+            type: integer
+            minimum: 2020
+            maximum: 2100
       responses:
         "200":
           description: Personal annual community footprint snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GrowthAnnualReportData'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/annual-reports/{year}/generate:
     post:
-      operationId: adminGenerateAnnualReports
-      tags: [community, growth, annual, admin]
-      summary: Enqueue a heavy background batch job to aggregate annual community footprint snapshots (audited)
+      operationId: growthAdminGenerateAnnualReports
+      tags: [community, growth, admin]
+      summary: Enqueue a heavy background batch job to aggregate annual community footprint snapshots (admin.growth.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: year
           in: path
           required: true
-          schema: { type: integer, minimum: 2020, maximum: 2100 }
+          schema:
+            type: integer
+            minimum: 2020
+            maximum: 2100
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrowthGenerateAnnualReportRequest'
       responses:
         "200":
           description: Heavy annual report generation job queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GrowthEnqueueAnnualReportData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    GrowthPageMeta:
+      type: object
+      required: [hasMore]
+      properties:
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+          format: int64
+        hasMore:
+          type: boolean
+        nextCursor:
+          type: string
+    GrowthResponseMeta:
+      type: object
+      properties:
+        page:
+          $ref: '#/components/schemas/GrowthPageMeta'
+    GrowthAccountData:
+      type: object
+      required:
+        - accountId
+        - uid
+        - totalExp
+        - level
+        - nextLevelExp
+        - expToNextLevel
+        - isFormalMember
+        - unlockedPartitions
+        - retroactiveCards
+        - currentStreak
+        - longestStreak
+        - dailyEarnedToday
+        - dailyCaps
+        - updatedAt
+      properties:
+        accountId:
+          type: string
+        uid:
+          type: integer
+          format: int64
+        totalExp:
+          type: integer
+          format: int64
+        level:
+          type: integer
+          minimum: 0
+          maximum: 6
+        nextLevelExp:
+          type: integer
+          format: int64
+        expToNextLevel:
+          type: integer
+          format: int64
+        isFormalMember:
+          type: boolean
+        unlockedPartitions:
+          type: array
+          items:
+            type: string
+        retroactiveCards:
+          type: integer
+          format: int64
+        currentStreak:
+          type: integer
+        longestStreak:
+          type: integer
+        lastCheckinDay:
+          type: string
+        dailyEarnedToday:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+        dailyCaps:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+        updatedAt:
+          type: integer
+          format: int64
+    GrowthExpLedgerEntryData:
+      type: object
+      required: [eventId, action, amount, dayKey, balanceAfter, levelAfter, createdAt]
+      properties:
+        eventId:
+          type: string
+        action:
+          type: string
+        amount:
+          type: integer
+          format: int64
+        dayKey:
+          type: string
+        refId:
+          type: string
+        balanceAfter:
+          type: integer
+          format: int64
+        levelAfter:
+          type: integer
+        reason:
+          type: string
+        createdAt:
+          type: integer
+          format: int64
+    GrowthEquippedMedalData:
+      type: object
+      required: [creatorAccountId, creatorUid, medalName, level, intimacy, active]
+      properties:
+        creatorAccountId:
+          type: string
+        creatorUid:
+          type: integer
+          format: int64
+        medalName:
+          type: string
+        level:
+          type: integer
+        intimacy:
+          type: integer
+          format: int64
+        active:
+          type: boolean
+    GrowthPublicLevelData:
+      type: object
+      required: [uid, level, totalExp, isFormalMember, unlockedPartitions]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        level:
+          type: integer
+          minimum: 0
+          maximum: 6
+        totalExp:
+          type: integer
+          format: int64
+        isFormalMember:
+          type: boolean
+        unlockedPartitions:
+          type: array
+          items:
+            type: string
+        equippedMedal:
+          $ref: '#/components/schemas/GrowthEquippedMedalData'
+    GrowthAdminAdjustExpRequest:
+      type: object
+      required: [delta]
+      additionalProperties: false
+      properties:
+        delta:
+          type: integer
+          format: int64
+          minimum: -1000000
+          maximum: 1000000
+        reason:
+          type: string
+          maxLength: 200
+    GrowthAdminAdjustExpData:
+      type: object
+      required: [accountId, uid, delta, totalExp, previousLevel, level, eventId, adjustedAt]
+      properties:
+        accountId:
+          type: string
+        uid:
+          type: integer
+          format: int64
+        delta:
+          type: integer
+          format: int64
+        totalExp:
+          type: integer
+          format: int64
+        previousLevel:
+          type: integer
+        level:
+          type: integer
+        eventId:
+          type: string
+        reason:
+          type: string
+        adjustedAt:
+          type: integer
+          format: int64
+    GrowthCreateQuizSessionRequest:
+      type: object
+      required: [category]
+      additionalProperties: false
+      properties:
+        category:
+          type: string
+          description: Either formal_member or a normalized partition slug.
+    GrowthPublicQuizQuestionData:
+      type: object
+      required: [questionId, prompt, options, difficulty]
+      properties:
+        questionId:
+          type: string
+        prompt:
+          type: string
+        options:
+          type: array
+          items:
+            type: string
+        difficulty:
+          type: string
+          enum: [easy, medium, hard]
+    GrowthQuizSessionData:
+      type: object
+      required: [sessionId, category, startedAt, expiresAt, score, correctCount, totalCount, passScore, passed, status]
+      properties:
+        sessionId:
+          type: string
+        category:
+          type: string
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/GrowthPublicQuizQuestionData'
+        startedAt:
+          type: integer
+          format: int64
+        expiresAt:
+          type: integer
+          format: int64
+        submittedAt:
+          type: integer
+          format: int64
+        score:
+          type: integer
+        correctCount:
+          type: integer
+        totalCount:
+          type: integer
+        passScore:
+          type: integer
+        passed:
+          type: boolean
+        status:
+          type: string
+          enum: [in_progress, submitted, expired]
+    GrowthQuizAnswerRequest:
+      type: object
+      required: [questionId, selectedIndex]
+      additionalProperties: false
+      properties:
+        questionId:
+          type: string
+        selectedIndex:
+          type: integer
+          minimum: 0
+    GrowthSubmitQuizRequest:
+      type: object
+      required: [answers]
+      additionalProperties: false
+      properties:
+        answers:
+          type: array
+          items:
+            $ref: '#/components/schemas/GrowthQuizAnswerRequest'
+    GrowthSubmitQuizData:
+      type: object
+      required: [session, promotedFormal, expAwarded, totalExp, level]
+      properties:
+        session:
+          $ref: '#/components/schemas/GrowthQuizSessionData'
+        promotedFormal:
+          type: boolean
+        unlockedPartition:
+          type: string
+        expAwarded:
+          type: integer
+          format: int64
+        totalExp:
+          type: integer
+          format: int64
+        level:
+          type: integer
+    GrowthAdminQuizQuestionData:
+      type: object
+      required: [questionId, category, prompt, options, correctIndex, difficulty, active, createdAt, updatedAt]
+      properties:
+        questionId:
+          type: string
+        category:
+          type: string
+        prompt:
+          type: string
+        options:
+          type: array
+          items:
+            type: string
+        correctIndex:
+          type: integer
+        difficulty:
+          type: string
+          enum: [easy, medium, hard]
+        active:
+          type: boolean
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+    GrowthCreateQuizQuestionRequest:
+      type: object
+      required: [category, prompt, options, correctIndex, difficulty]
+      additionalProperties: false
+      properties:
+        category:
+          type: string
+        prompt:
+          type: string
+          maxLength: 500
+        options:
+          type: array
+          minItems: 2
+          maxItems: 6
+          items:
+            type: string
+            maxLength: 200
+        correctIndex:
+          type: integer
+          minimum: 0
+        difficulty:
+          type: string
+          enum: [easy, medium, hard]
+        active:
+          type: boolean
+    GrowthUpdateQuizQuestionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        category:
+          type: string
+        prompt:
+          type: string
+          maxLength: 500
+        options:
+          type: array
+          minItems: 2
+          maxItems: 6
+          items:
+            type: string
+            maxLength: 200
+        correctIndex:
+          type: integer
+          minimum: 0
+        difficulty:
+          type: string
+          enum: [easy, medium, hard]
+        active:
+          type: boolean
+    GrowthCheckinData:
+      type: object
+      required:
+        - dayKey
+        - alreadyCheckedIn
+        - currentStreak
+        - longestStreak
+        - expAwarded
+        - milestoneExp
+        - coinsAwarded
+        - milestoneCoins
+        - totalExp
+        - level
+        - coinBalance
+      properties:
+        dayKey:
+          type: string
+        alreadyCheckedIn:
+          type: boolean
+        currentStreak:
+          type: integer
+        longestStreak:
+          type: integer
+        expAwarded:
+          type: integer
+          format: int64
+        milestoneExp:
+          type: integer
+          format: int64
+        coinsAwarded:
+          type: integer
+          format: int64
+        milestoneCoins:
+          type: integer
+          format: int64
+        totalExp:
+          type: integer
+          format: int64
+        level:
+          type: integer
+        coinBalance:
+          type: integer
+          format: int64
+    GrowthRetroactiveCheckinRequest:
+      type: object
+      required: [dayKey]
+      additionalProperties: false
+      properties:
+        dayKey:
+          type: string
+          pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+        paymentMethod:
+          type: string
+          enum: [auto, card, coins]
+          default: auto
+    GrowthRetroactiveCheckinData:
+      type: object
+      required:
+        - dayKey
+        - paidWith
+        - coinsSpent
+        - retroactiveCards
+        - currentStreak
+        - longestStreak
+        - expAwarded
+        - totalExp
+        - level
+        - coinBalance
+      properties:
+        dayKey:
+          type: string
+        paidWith:
+          type: string
+          enum: [card, coins]
+        coinsSpent:
+          type: integer
+          format: int64
+        retroactiveCards:
+          type: integer
+          format: int64
+        currentStreak:
+          type: integer
+        longestStreak:
+          type: integer
+        expAwarded:
+          type: integer
+          format: int64
+        totalExp:
+          type: integer
+          format: int64
+        level:
+          type: integer
+        coinBalance:
+          type: integer
+          format: int64
+    GrowthCheckinCalendarRecordData:
+      type: object
+      required: [dayKey, retroactive, streakAfter, expAwarded, coinsAwarded, createdAt]
+      properties:
+        dayKey:
+          type: string
+        retroactive:
+          type: boolean
+        streakAfter:
+          type: integer
+        expAwarded:
+          type: integer
+          format: int64
+        coinsAwarded:
+          type: integer
+          format: int64
+        createdAt:
+          type: integer
+          format: int64
+    GrowthCheckinCalendarData:
+      type: object
+      required: [month, records, currentStreak, longestStreak, retroactiveCards, checkedInToday]
+      properties:
+        month:
+          type: string
+        records:
+          type: array
+          items:
+            $ref: '#/components/schemas/GrowthCheckinCalendarRecordData'
+        currentStreak:
+          type: integer
+        longestStreak:
+          type: integer
+        retroactiveCards:
+          type: integer
+          format: int64
+        checkedInToday:
+          type: boolean
+    GrowthTaskDefData:
+      type: object
+      required: [taskId, kind, title, actionKey, targetCount, expReward, coinReward, active, createdAt, updatedAt]
+      properties:
+        taskId:
+          type: string
+        kind:
+          type: string
+          enum: [novice, daily]
+        title:
+          type: string
+        description:
+          type: string
+        actionKey:
+          type: string
+        targetCount:
+          type: integer
+          format: int64
+        expReward:
+          type: integer
+          format: int64
+        coinReward:
+          type: integer
+          format: int64
+        active:
+          type: boolean
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+    GrowthTaskProgressData:
+      type: object
+      required: [task, periodKey, progress, completed, claimed]
+      properties:
+        task:
+          $ref: '#/components/schemas/GrowthTaskDefData'
+        periodKey:
+          type: string
+        progress:
+          type: integer
+          format: int64
+        completed:
+          type: boolean
+        completedAt:
+          type: integer
+          format: int64
+        claimed:
+          type: boolean
+        claimedAt:
+          type: integer
+          format: int64
+    GrowthRecordTaskProgressRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        actionKey:
+          type: string
+        taskId:
+          type: string
+        delta:
+          type: integer
+          format: int64
+          minimum: 1
+    GrowthClaimTaskData:
+      type: object
+      required: [taskId, periodKey, expAwarded, coinsAwarded, totalExp, level, coinBalance]
+      properties:
+        taskId:
+          type: string
+        periodKey:
+          type: string
+        expAwarded:
+          type: integer
+          format: int64
+        coinsAwarded:
+          type: integer
+          format: int64
+        totalExp:
+          type: integer
+          format: int64
+        level:
+          type: integer
+        coinBalance:
+          type: integer
+          format: int64
+    GrowthCreateTaskDefRequest:
+      type: object
+      required: [kind, title, actionKey, targetCount]
+      additionalProperties: false
+      properties:
+        taskId:
+          type: string
+        kind:
+          type: string
+          enum: [novice, daily]
+        title:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 300
+        actionKey:
+          type: string
+        targetCount:
+          type: integer
+          format: int64
+          minimum: 1
+        expReward:
+          type: integer
+          format: int64
+          minimum: 0
+        coinReward:
+          type: integer
+          format: int64
+          minimum: 0
+        active:
+          type: boolean
+    GrowthUpdateTaskDefRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 300
+        actionKey:
+          type: string
+        targetCount:
+          type: integer
+          format: int64
+          minimum: 1
+        expReward:
+          type: integer
+          format: int64
+          minimum: 0
+        coinReward:
+          type: integer
+          format: int64
+          minimum: 0
+        active:
+          type: boolean
+    GrowthCoinBalanceData:
+      type: object
+      required: [accountId, balance, totalCredited, totalDebited, version, updatedAt]
+      properties:
+        accountId:
+          type: string
+        balance:
+          type: integer
+          format: int64
+        totalCredited:
+          type: integer
+          format: int64
+        totalDebited:
+          type: integer
+          format: int64
+        version:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+    GrowthCoinJournalEntryData:
+      type: object
+      required: [entryId, txId, debitAccount, creditAccount, direction, amount, reason, balanceAfter, createdAt]
+      properties:
+        entryId:
+          type: string
+        txId:
+          type: string
+        debitAccount:
+          type: string
+        creditAccount:
+          type: string
+        direction:
+          type: string
+          enum: [credit, debit]
+        amount:
+          type: integer
+          format: int64
+        reason:
+          type: string
+        refKind:
+          type: string
+        refId:
+          type: string
+        balanceAfter:
+          type: integer
+          format: int64
+        idempotencyKey:
+          type: string
+        createdAt:
+          type: integer
+          format: int64
+    GrowthCoinLedgerPageData:
+      type: object
+      required: [wallet, entries]
+      properties:
+        wallet:
+          $ref: '#/components/schemas/GrowthCoinBalanceData'
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/GrowthCoinJournalEntryData'
+    GrowthSpendCoinsRequest:
+      type: object
+      required: [reason, idempotencyKey]
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          enum: [rename, bounty, retroactive_card]
+        amount:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 100000
+        refKind:
+          type: string
+        refId:
+          type: string
+        idempotencyKey:
+          type: string
+    GrowthSpendCoinsData:
+      type: object
+      required: [entryId, txId, amount, reason, balanceAfter, idempotent, retroactiveCards]
+      properties:
+        entryId:
+          type: string
+        txId:
+          type: string
+        amount:
+          type: integer
+          format: int64
+        reason:
+          type: string
+        balanceAfter:
+          type: integer
+          format: int64
+        idempotent:
+          type: boolean
+        retroactiveCards:
+          type: integer
+          format: int64
+    GrowthCreateFanclubRequest:
+      type: object
+      required: [medalName]
+      additionalProperties: false
+      properties:
+        medalName:
+          type: string
+          minLength: 2
+          maxLength: 6
+        description:
+          type: string
+          maxLength: 200
+    GrowthUpdateFanclubRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        medalName:
+          type: string
+          minLength: 2
+          maxLength: 6
+        description:
+          type: string
+          maxLength: 200
+        active:
+          type: boolean
+    GrowthFanclubData:
+      type: object
+      required: [creatorAccountId, creatorUid, medalName, memberCount, active, createdAt, updatedAt]
+      properties:
+        creatorAccountId:
+          type: string
+        creatorUid:
+          type: integer
+          format: int64
+        medalName:
+          type: string
+        description:
+          type: string
+        memberCount:
+          type: integer
+          format: int64
+        active:
+          type: boolean
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+    GrowthFanclubMemberData:
+      type: object
+      required: [creatorAccountId, creatorUid, medalName, intimacy, dailyIntimacy, level, equipped, active, joinedAt]
+      properties:
+        creatorAccountId:
+          type: string
+        creatorUid:
+          type: integer
+          format: int64
+        medalName:
+          type: string
+        intimacy:
+          type: integer
+          format: int64
+        dailyIntimacy:
+          type: integer
+          format: int64
+        lastIntimacyDay:
+          type: string
+        level:
+          type: integer
+          minimum: 1
+          maximum: 30
+        equipped:
+          type: boolean
+        active:
+          type: boolean
+        joinedAt:
+          type: integer
+          format: int64
+    GrowthPublicFanclubData:
+      type: object
+      required: [fanclub]
+      properties:
+        fanclub:
+          $ref: '#/components/schemas/GrowthFanclubData'
+        viewerMembership:
+          $ref: '#/components/schemas/GrowthFanclubMemberData'
+    GrowthJoinFanclubData:
+      type: object
+      required: [joined, membership]
+      properties:
+        joined:
+          type: boolean
+        membership:
+          $ref: '#/components/schemas/GrowthFanclubMemberData'
+    GrowthRecordIntimacyRequest:
+      type: object
+      required: [amount]
+      additionalProperties: false
+      properties:
+        amount:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 10000
+        source:
+          type: string
+    GrowthRecordIntimacyData:
+      type: object
+      required:
+        - creatorAccountId
+        - creatorUid
+        - medalName
+        - intimacy
+        - added
+        - decayed
+        - dailyIntimacy
+        - dailyCap
+        - dailyRemaining
+        - capped
+        - level
+        - previousLevel
+        - leveledUp
+      properties:
+        creatorAccountId:
+          type: string
+        creatorUid:
+          type: integer
+          format: int64
+        medalName:
+          type: string
+        intimacy:
+          type: integer
+          format: int64
+        added:
+          type: integer
+          format: int64
+        decayed:
+          type: integer
+          format: int64
+        dailyIntimacy:
+          type: integer
+          format: int64
+        dailyCap:
+          type: integer
+          format: int64
+        dailyRemaining:
+          type: integer
+          format: int64
+        capped:
+          type: boolean
+        level:
+          type: integer
+        previousLevel:
+          type: integer
+        leveledUp:
+          type: boolean
+    GrowthAnnualReportData:
+      type: object
+      required:
+        - accountId
+        - uid
+        - year
+        - totalExpEarned
+        - levelReached
+        - checkinDays
+        - longestStreak
+        - coinsEarned
+        - coinsSpent
+        - fanclubsJoined
+        - quizzesPassed
+        - topTags
+        - highlights
+        - generatedAt
+      properties:
+        accountId:
+          type: string
+        uid:
+          type: integer
+          format: int64
+        year:
+          type: integer
+        totalExpEarned:
+          type: integer
+          format: int64
+        levelReached:
+          type: integer
+        checkinDays:
+          type: integer
+        longestStreak:
+          type: integer
+        coinsEarned:
+          type: integer
+          format: int64
+        coinsSpent:
+          type: integer
+          format: int64
+        fanclubsJoined:
+          type: integer
+        quizzesPassed:
+          type: integer
+        topTags:
+          type: array
+          items:
+            type: string
+        highlights:
+          type: array
+          items:
+            type: string
+        generatedAt:
+          type: integer
+          format: int64
+    GrowthGenerateAnnualReportRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        accountId:
+          type: string
+        uid:
+          type: integer
+          format: int64
+          minimum: 1
+    GrowthEnqueueAnnualReportData:
+      type: object
+      required: [jobId, year, queue, status]
+      properties:
+        jobId:
+          type: string
+        year:
+          type: integer
+        queue:
+          type: string
+        status:
+          type: string
+          enum: [queued, already_queued]

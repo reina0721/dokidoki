@@ -1,382 +1,1547 @@
 paths:
   /api/v1/achievements:
     get:
-      operationId: listAchievements
+      operationId: playgroundsListAchievements
       tags: [community, playgrounds]
       summary: List public achievements with unlock counts and unlock rates
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "200":
           description: Achievement catalog
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PlaygroundsAchievementCatalog'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+
   /api/v1/users/{uid}/achievements:
     get:
-      operationId: listUserAchievements
+      operationId: playgroundsListUserAchievements
       tags: [community, playgrounds]
       summary: List a user's unlocked achievement wall with globally unique monotonic certificate numbers
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       responses:
         "200":
           description: User achievement certificate wall
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PlaygroundsAchievementUnlock'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/achievements/{achievementId}/claim:
     post:
-      operationId: claimAchievement
+      operationId: playgroundsClaimAchievement
       tags: [community, playgrounds]
       summary: Verify unlock criteria and atomically issue the next globally unique certificate number
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: achievementId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaygroundsClaimAchievementRequest'
       responses:
         "201":
           description: Achievement unlocked with global certificate number
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PlaygroundsAchievementUnlock'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/achievements:
     post:
-      operationId: adminCreateAchievement
-      tags: [admin, playgrounds]
-      summary: Create a new achievement definition
+      operationId: playgroundsAdminCreateAchievement
+      tags: [community, playgrounds, admin]
+      summary: Create a new achievement definition (admin.playgrounds.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaygroundsCreateAchievementRequest'
       responses:
         "201":
           description: Achievement created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PlaygroundsAchievementCatalog'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/achievements/{achievementId}:
     patch:
-      operationId: adminPatchAchievement
-      tags: [admin, playgrounds]
-      summary: Update an existing achievement definition
+      operationId: playgroundsAdminPatchAchievement
+      tags: [community, playgrounds, admin]
+      summary: Update an existing achievement definition (admin.playgrounds.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: achievementId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaygroundsPatchAchievementRequest'
       responses:
         "200":
           description: Achievement updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PlaygroundsAchievementCatalog'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: adminDeleteAchievement
-      tags: [admin, playgrounds]
-      summary: Delete an achievement definition
+      operationId: playgroundsAdminDeleteAchievement
+      tags: [community, playgrounds, admin]
+      summary: Delete an achievement definition (admin.playgrounds.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: achievementId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "204":
           description: Achievement deleted
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/users/{uid}/achievements/{achievementId}/grant:
     post:
-      operationId: adminGrantAchievement
-      tags: [admin, playgrounds]
-      summary: Directly grant an achievement certificate to a specific user UID
+      operationId: playgroundsAdminGrantAchievement
+      tags: [community, playgrounds, admin]
+      summary: Directly grant an achievement certificate to a specific user UID (admin.playgrounds.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
         - name: achievementId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaygroundsGrantAchievementRequest'
       responses:
         "201":
           description: Achievement certificate granted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PlaygroundsAchievementUnlock'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/raffles:
     post:
-      operationId: createFloorRaffle
+      operationId: playgroundsCreateFloorRaffle
       tags: [community, playgrounds]
       summary: Create a verifiable comment floor raffle bound to a content target
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaygroundsCreateRaffleRequest'
       responses:
         "201":
           description: Floor raffle created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PlaygroundsFloorRaffle'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/raffles/{raffleId}:
     get:
-      operationId: getFloorRaffle
+      operationId: playgroundsGetFloorRaffle
       tags: [community, playgrounds]
       summary: Retrieve comment floor raffle rules, status, immutable winners, and SHA-256 verification proof
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: raffleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "200":
           description: Floor raffle detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PlaygroundsFloorRaffle'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/raffles/{raffleId}/draw:
     post:
-      operationId: drawFloorRaffle
+      operationId: playgroundsDrawFloorRaffle
       tags: [community, playgrounds]
       summary: Execute deterministic comment floor raffle draw with anti-alt filtering and freeze immutable proof
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: raffleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaygroundsDrawRaffleRequest'
       responses:
         "200":
           description: Immutable raffle draw completed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PlaygroundsFloorRaffle'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/site/festival-theme:
     get:
-      operationId: getActiveFestivalTheme
+      operationId: playgroundsGetActiveFestivalTheme
       tags: [community, playgrounds]
-      summary: Fetch the currently active scheduled festival theme with ETag/304 and kill-switch support
+      summary: Fetch the currently active scheduled festival theme with ETag/304, preview whitelist, and kill-switch support
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
       responses:
         "200":
           description: Active festival theme state
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PlaygroundsActiveFestivalThemeReply'
         "304":
           description: Not Modified
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/site/festival-themes:
     get:
-      operationId: adminListFestivalThemes
-      tags: [admin, playgrounds]
-      summary: List all scheduled festival themes
+      operationId: playgroundsAdminListFestivalThemes
+      tags: [community, playgrounds, admin]
+      summary: List all scheduled festival themes (admin.playgrounds.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "200":
           description: Festival theme list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PlaygroundsFestivalTheme'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      operationId: adminCreateFestivalTheme
-      tags: [admin, playgrounds]
-      summary: Create a scheduled festival theme
+      operationId: playgroundsAdminCreateFestivalTheme
+      tags: [community, playgrounds, admin]
+      summary: Create a scheduled festival theme (admin.playgrounds.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaygroundsCreateFestivalThemeRequest'
       responses:
         "201":
           description: Festival theme created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PlaygroundsFestivalTheme'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/site/festival-themes/{themeId}:
     patch:
-      operationId: adminPatchFestivalTheme
-      tags: [admin, playgrounds]
-      summary: Update a scheduled festival theme or toggle its kill-switch
+      operationId: playgroundsAdminPatchFestivalTheme
+      tags: [community, playgrounds, admin]
+      summary: Update a scheduled festival theme or toggle its kill-switch (admin.playgrounds.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: themeId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaygroundsPatchFestivalThemeRequest'
       responses:
         "200":
           description: Festival theme updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PlaygroundsFestivalTheme'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: adminDeleteFestivalTheme
-      tags: [admin, playgrounds]
-      summary: Delete a scheduled festival theme
+      operationId: playgroundsAdminDeleteFestivalTheme
+      tags: [community, playgrounds, admin]
+      summary: Delete a scheduled festival theme (admin.playgrounds.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: themeId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "204":
           description: Festival theme deleted
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/airdrops/claim:
     post:
-      operationId: claimPassphraseAirdrop
+      operationId: playgroundsClaimPassphraseAirdrop
       tags: [community, playgrounds]
       summary: Claim a limited-quota passphrase airdrop atomically with zero oversell
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaygroundsClaimAirdropRequest'
       responses:
         "201":
           description: Airdrop claimed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PlaygroundsAirdropClaimReply'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "410":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/airdrops:
     get:
-      operationId: adminListAirdrops
-      tags: [admin, playgrounds]
-      summary: List all passphrase airdrops
+      operationId: playgroundsAdminListAirdrops
+      tags: [community, playgrounds, admin]
+      summary: List all passphrase airdrops (admin.playgrounds.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "200":
           description: Airdrop list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PlaygroundsAirdropAdmin'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      operationId: adminCreateAirdrop
-      tags: [admin, playgrounds]
-      summary: Create a limited-quota passphrase airdrop
+      operationId: playgroundsAdminCreateAirdrop
+      tags: [community, playgrounds, admin]
+      summary: Create a limited-quota passphrase airdrop (admin.playgrounds.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaygroundsCreateAirdropRequest'
       responses:
         "201":
           description: Airdrop created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PlaygroundsAirdropAdmin'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/airdrops/{airdropId}:
     patch:
-      operationId: adminPatchAirdrop
-      tags: [admin, playgrounds]
-      summary: Update a passphrase airdrop configuration
+      operationId: playgroundsAdminPatchAirdrop
+      tags: [community, playgrounds, admin]
+      summary: Update a passphrase airdrop configuration (admin.playgrounds.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: airdropId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaygroundsPatchAirdropRequest'
       responses:
         "200":
           description: Airdrop updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PlaygroundsAirdropAdmin'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: adminDeleteAirdrop
-      tags: [admin, playgrounds]
-      summary: Delete a passphrase airdrop
+      operationId: playgroundsAdminDeleteAirdrop
+      tags: [community, playgrounds, admin]
+      summary: Delete a passphrase airdrop (admin.playgrounds.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: airdropId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "204":
           description: Airdrop deleted
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/time-capsules:
     post:
-      operationId: createTimeCapsule
+      operationId: playgroundsCreateTimeCapsule
       tags: [community, playgrounds]
       summary: Seal a new scheduled time capsule that remains redacted until unlockAt
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaygroundsCreateTimeCapsuleRequest'
       responses:
         "201":
           description: Time capsule created and sealed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PlaygroundsTimeCapsule'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/time-capsules:
     get:
-      operationId: listMyTimeCapsules
+      operationId: playgroundsListMyTimeCapsules
       tags: [community, playgrounds]
       summary: List the authenticated user's time capsules with sealed content redacted until unlockAt
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "200":
           description: User time capsules
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PlaygroundsTimeCapsule'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/time-capsules/{capsuleId}:
     get:
-      operationId: getTimeCapsule
+      operationId: playgroundsGetTimeCapsule
       tags: [community, playgrounds]
       summary: Retrieve a time capsule, exposing sealed content only once unlockAt is reached
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: capsuleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "200":
           description: Time capsule detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PlaygroundsTimeCapsule'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    PlaygroundsAchievementCatalog:
+      type: object
+      required: [achievementId, title, criteriaType, unlockCount, unlockRate, hidden, enabled, createdAt, updatedAt]
+      properties:
+        achievementId:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        clueText:
+          type: string
+        iconKey:
+          type: string
+        category:
+          type: string
+        certPrefix:
+          type: string
+        criteriaType:
+          type: string
+          enum: [open, manual, account_age_days, uid_range, claim_code]
+        minAccountAgeDays:
+          type: integer
+        maxUid:
+          type: integer
+          format: int64
+        maxSupply:
+          type: integer
+          format: int64
+        unlockCount:
+          type: integer
+          format: int64
+        unlockRate:
+          type: number
+          format: double
+        hidden:
+          type: boolean
+        enabled:
+          type: boolean
+        sortOrder:
+          type: integer
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+    PlaygroundsAchievementUnlock:
+      type: object
+      required: [unlockId, achievementId, accountId, uid, certNumber, certLabel, certCode, unlockedAt]
+      properties:
+        unlockId:
+          type: string
+        achievementId:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        iconKey:
+          type: string
+        category:
+          type: string
+        accountId:
+          type: string
+        uid:
+          type: integer
+          format: int64
+        certNumber:
+          type: integer
+          format: int64
+        certLabel:
+          type: string
+        certCode:
+          type: string
+        grantedBy:
+          type: string
+        reason:
+          type: string
+        unlockedAt:
+          type: integer
+          format: int64
+    PlaygroundsClaimAchievementRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        claimCode:
+          type: string
+    PlaygroundsCreateAchievementRequest:
+      type: object
+      required: [achievementId, title]
+      additionalProperties: false
+      properties:
+        achievementId:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        clueText:
+          type: string
+        iconKey:
+          type: string
+        category:
+          type: string
+        certPrefix:
+          type: string
+        criteriaType:
+          type: string
+          enum: [open, manual, account_age_days, uid_range, claim_code]
+          default: open
+        minAccountAgeDays:
+          type: integer
+          minimum: 0
+        maxUid:
+          type: integer
+          format: int64
+          minimum: 0
+        claimCode:
+          type: string
+        maxSupply:
+          type: integer
+          format: int64
+          minimum: 0
+        hidden:
+          type: boolean
+        enabled:
+          type: boolean
+        sortOrder:
+          type: integer
+    PlaygroundsPatchAchievementRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        clueText:
+          type: string
+        iconKey:
+          type: string
+        category:
+          type: string
+        certPrefix:
+          type: string
+        criteriaType:
+          type: string
+          enum: [open, manual, account_age_days, uid_range, claim_code]
+        minAccountAgeDays:
+          type: integer
+          minimum: 0
+        maxUid:
+          type: integer
+          format: int64
+          minimum: 0
+        claimCode:
+          type: string
+        maxSupply:
+          type: integer
+          format: int64
+          minimum: 0
+        hidden:
+          type: boolean
+        enabled:
+          type: boolean
+        sortOrder:
+          type: integer
+    PlaygroundsGrantAchievementRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        accountId:
+          type: string
+        reason:
+          type: string
+    PlaygroundsCreateRaffleRequest:
+      type: object
+      required: [targetType, targetRef, title, drawMode, winnerCount]
+      additionalProperties: false
+      properties:
+        targetType:
+          type: string
+          enum: [video, moment, article, topic]
+        targetRef:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        drawMode:
+          type: string
+          enum: [tail_number, verifiable_random]
+        tailNumbers:
+          type: array
+          items:
+            type: integer
+        winnerCount:
+          type: integer
+          minimum: 1
+        drawAt:
+          type: integer
+          format: int64
+        minAccountAgeDays:
+          type: integer
+          minimum: 0
+        minLevel:
+          type: integer
+          minimum: 0
+        dedupeByAccount:
+          type: boolean
+        publicSeed:
+          type: string
+    PlaygroundsFloorCandidateRequest:
+      type: object
+      required: [floor, accountId, uid]
+      additionalProperties: false
+      properties:
+        floor:
+          type: integer
+          format: int64
+        commentId:
+          type: string
+        accountId:
+          type: string
+        uid:
+          type: integer
+          format: int64
+        accountCreatedAt:
+          type: integer
+          format: int64
+        userLevel:
+          type: integer
+        deleted:
+          type: boolean
+    PlaygroundsDrawRaffleRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlaygroundsFloorCandidateRequest'
+    PlaygroundsRaffleWinner:
+      type: object
+      required: [rank, floor, accountId, uid, proofHash]
+      properties:
+        rank:
+          type: integer
+        floor:
+          type: integer
+          format: int64
+        commentId:
+          type: string
+        accountId:
+          type: string
+        uid:
+          type: integer
+          format: int64
+        proofHash:
+          type: string
+    PlaygroundsRaffleOutcome:
+      type: object
+      required:
+        - raffleId
+        - drawMode
+        - effectiveSeed
+        - verificationAlgorithm
+        - resultDigest
+        - totalCandidates
+        - eligibleCandidates
+        - filteredAltCount
+        - winners
+        - drawnByAccountId
+        - drawnAt
+      properties:
+        raffleId:
+          type: string
+        drawMode:
+          type: string
+          enum: [tail_number, verifiable_random]
+        publicSeed:
+          type: string
+        effectiveSeed:
+          type: string
+        verificationAlgorithm:
+          type: string
+        resultDigest:
+          type: string
+        totalCandidates:
+          type: integer
+        eligibleCandidates:
+          type: integer
+        filteredAltCount:
+          type: integer
+        winners:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlaygroundsRaffleWinner'
+        drawnByAccountId:
+          type: string
+        drawnAt:
+          type: integer
+          format: int64
+    PlaygroundsFloorRaffle:
+      type: object
+      required:
+        - raffleId
+        - creatorAccountId
+        - creatorUid
+        - targetType
+        - targetRef
+        - title
+        - drawMode
+        - winnerCount
+        - drawAt
+        - minAccountAgeDays
+        - minLevel
+        - dedupeByAccount
+        - status
+        - createdAt
+        - updatedAt
+      properties:
+        raffleId:
+          type: string
+        creatorAccountId:
+          type: string
+        creatorUid:
+          type: integer
+          format: int64
+        targetType:
+          type: string
+          enum: [video, moment, article, topic]
+        targetRef:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        drawMode:
+          type: string
+          enum: [tail_number, verifiable_random]
+        tailNumbers:
+          type: array
+          items:
+            type: integer
+        winnerCount:
+          type: integer
+        drawAt:
+          type: integer
+          format: int64
+        minAccountAgeDays:
+          type: integer
+        minLevel:
+          type: integer
+        dedupeByAccount:
+          type: boolean
+        publicSeed:
+          type: string
+        status:
+          type: string
+          enum: [open, drawn, canceled]
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+        drawnAt:
+          type: integer
+          format: int64
+        result:
+          $ref: '#/components/schemas/PlaygroundsRaffleOutcome'
+    PlaygroundsFestivalTheme:
+      type: object
+      required: [themeId, name, priority, startAt, endAt, enabled, killSwitch, previewOnly, version, createdAt, updatedAt]
+      properties:
+        themeId:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        logoUrl:
+          type: string
+        particlePreset:
+          type: string
+        progressIconUrl:
+          type: string
+        skinKey:
+          type: string
+        accentColor:
+          type: string
+        bannerText:
+          type: string
+        priority:
+          type: integer
+        startAt:
+          type: integer
+          format: int64
+        endAt:
+          type: integer
+          format: int64
+        enabled:
+          type: boolean
+        killSwitch:
+          type: boolean
+        previewOnly:
+          type: boolean
+        previewAllowUids:
+          type: array
+          items:
+            type: integer
+            format: int64
+        version:
+          type: integer
+          format: int64
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+    PlaygroundsActiveFestivalThemeReply:
+      type: object
+      required: [active]
+      properties:
+        active:
+          type: boolean
+        killSwitched:
+          type: boolean
+        theme:
+          $ref: '#/components/schemas/PlaygroundsFestivalTheme'
+    PlaygroundsCreateFestivalThemeRequest:
+      type: object
+      required: [themeId, name, startAt, endAt]
+      additionalProperties: false
+      properties:
+        themeId:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        logoUrl:
+          type: string
+        particlePreset:
+          type: string
+        progressIconUrl:
+          type: string
+        skinKey:
+          type: string
+        accentColor:
+          type: string
+        bannerText:
+          type: string
+        priority:
+          type: integer
+        startAt:
+          type: integer
+          format: int64
+        endAt:
+          type: integer
+          format: int64
+        enabled:
+          type: boolean
+        killSwitch:
+          type: boolean
+        previewOnly:
+          type: boolean
+        previewAllowUids:
+          type: array
+          items:
+            type: integer
+            format: int64
+    PlaygroundsPatchFestivalThemeRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        logoUrl:
+          type: string
+        particlePreset:
+          type: string
+        progressIconUrl:
+          type: string
+        skinKey:
+          type: string
+        accentColor:
+          type: string
+        bannerText:
+          type: string
+        priority:
+          type: integer
+        startAt:
+          type: integer
+          format: int64
+        endAt:
+          type: integer
+          format: int64
+        enabled:
+          type: boolean
+        killSwitch:
+          type: boolean
+        previewOnly:
+          type: boolean
+        previewAllowUids:
+          type: array
+          items:
+            type: integer
+            format: int64
+    PlaygroundsAirdropAdmin:
+      type: object
+      required:
+        - airdropId
+        - title
+        - rewardType
+        - rewardRef
+        - totalQuota
+        - remainingQuota
+        - minAccountAgeDays
+        - enabled
+        - startAt
+        - endAt
+        - createdAt
+        - updatedAt
+      properties:
+        airdropId:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        passphraseHint:
+          type: string
+        rewardType:
+          type: string
+        rewardRef:
+          type: string
+        totalQuota:
+          type: integer
+          format: int64
+        remainingQuota:
+          type: integer
+          format: int64
+        minAccountAgeDays:
+          type: integer
+        enabled:
+          type: boolean
+        startAt:
+          type: integer
+          format: int64
+        endAt:
+          type: integer
+          format: int64
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+    PlaygroundsCreateAirdropRequest:
+      type: object
+      required: [title, passphrase, rewardType, totalQuota, startAt, endAt]
+      additionalProperties: false
+      properties:
+        airdropId:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        passphrase:
+          type: string
+        passphraseHint:
+          type: string
+        rewardType:
+          type: string
+        rewardRef:
+          type: string
+        totalQuota:
+          type: integer
+          format: int64
+          minimum: 1
+        minAccountAgeDays:
+          type: integer
+          minimum: 0
+        enabled:
+          type: boolean
+        startAt:
+          type: integer
+          format: int64
+        endAt:
+          type: integer
+          format: int64
+    PlaygroundsPatchAirdropRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        passphrase:
+          type: string
+        passphraseHint:
+          type: string
+        rewardType:
+          type: string
+        rewardRef:
+          type: string
+        remainingQuota:
+          type: integer
+          format: int64
+          minimum: 0
+        minAccountAgeDays:
+          type: integer
+          minimum: 0
+        enabled:
+          type: boolean
+        startAt:
+          type: integer
+          format: int64
+        endAt:
+          type: integer
+          format: int64
+    PlaygroundsClaimAirdropRequest:
+      type: object
+      required: [passphrase]
+      additionalProperties: false
+      properties:
+        passphrase:
+          type: string
+    PlaygroundsAirdropClaimReply:
+      type: object
+      required: [claimId, airdropId, title, rewardType, rewardRef, remainingQuota, claimedAt]
+      properties:
+        claimId:
+          type: string
+        airdropId:
+          type: string
+        title:
+          type: string
+        rewardType:
+          type: string
+        rewardRef:
+          type: string
+        remainingQuota:
+          type: integer
+          format: int64
+        claimedAt:
+          type: integer
+          format: int64
+    PlaygroundsCreateTimeCapsuleRequest:
+      type: object
+      required: [title, unlockAt, content]
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+        visibility:
+          type: string
+          enum: [private, public]
+          default: private
+        unlockAt:
+          type: integer
+          format: int64
+        content:
+          type: string
+        sealedSummary:
+          type: string
+    PlaygroundsTimeCapsule:
+      type: object
+      required: [capsuleId, uid, title, visibility, unlockAt, unlocked, remainingSeconds, createdAt, updatedAt]
+      properties:
+        capsuleId:
+          type: string
+        uid:
+          type: integer
+          format: int64
+        title:
+          type: string
+        visibility:
+          type: string
+          enum: [private, public]
+        unlockAt:
+          type: integer
+          format: int64
+        unlocked:
+          type: boolean
+        remainingSeconds:
+          type: integer
+          format: int64
+        sealedSummary:
+          type: string
+        content:
+          type: string
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64

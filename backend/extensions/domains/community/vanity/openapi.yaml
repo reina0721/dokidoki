@@ -1,220 +1,742 @@
 paths:
   /api/v1/handles/{handle}:
     get:
-      operationId: resolveVanityHandle
+      operationId: vanityResolveHandle
       tags: [community, vanity]
       summary: Resolve a personal @handle to its canonical UID and profile card (hotcache backed)
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: handle
           in: path
           required: true
-          schema: { type: string, minLength: 2, maxLength: 64 }
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 64
       responses:
         "200":
           description: Resolved handle card
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VanityHandleProfile'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   "/@{handle}":
     get:
-      operationId: resolveVanityShortLink
+      operationId: vanityResolveShortLink
       tags: [community, vanity]
       summary: Resolve a /@handle personal short-link to its canonical UID and profile card
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: handle
           in: path
           required: true
-          schema: { type: string, minLength: 2, maxLength: 64 }
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 64
       responses:
         "200":
           description: Resolved short-link card
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VanityHandleProfile'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/handle:
     get:
-      operationId: getMyVanityHandle
+      operationId: vanityGetMyHandle
       tags: [community, vanity]
       summary: Fetch the authenticated user's current @handle short-link
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "200":
           description: Current handle status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VanityMyHandle'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     put:
-      operationId: upsertMyVanityHandle
+      operationId: vanityUpsertMyHandle
       tags: [community, vanity]
       summary: Claim or update the authenticated user's personal @handle short-link
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VanityPutHandleRequest'
       responses:
         "200":
           description: Handle claimed or updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VanityMyHandle'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: deleteMyVanityHandle
+      operationId: vanityDeleteMyHandle
       tags: [community, vanity]
       summary: Release the authenticated user's personal @handle short-link
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "204":
           description: Handle released
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/vanity/vouchers:
     get:
-      operationId: listMyVanityVouchers
+      operationId: vanityListMyVouchers
       tags: [community, vanity]
       summary: List vanity UID claim vouchers owned or redeemed by the current user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "200":
           description: Voucher list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VanityVoucher'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/vanity/vouchers/redeem:
     post:
-      operationId: redeemVanityVoucher
+      operationId: vanityRedeemVoucher
       tags: [community, vanity]
       summary: Atomically redeem a vanity UID voucher and swap the user's public UID while keeping accountId immutable
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VanityRedeemVoucherRequest'
       responses:
         "200":
           description: Voucher redeemed and UID swapped
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VanityRedeemVoucherReply'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "410":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/vanity/vault:
     get:
-      operationId: adminListVanityVault
-      tags: [admin, vanity]
-      summary: List vanity UID/videoId vault entries with filters
+      operationId: vanityAdminListVault
+      tags: [community, vanity, admin]
+      summary: List vanity UID and videoId vault entries with filters (admin.vanity.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: kind
           in: query
-          schema: { type: string, enum: [uid, video_id] }
+          required: false
+          schema:
+            type: string
+            enum: [uid, video_id]
         - name: status
           in: query
-          schema: { type: string, enum: [reserved, available, claimed] }
+          required: false
+          schema:
+            type: string
+            enum: [reserved, available, claimed]
         - name: tier
           in: query
-          schema: { type: string, enum: [legendary, epic, rare, memorial, standard] }
+          required: false
+          schema:
+            type: string
+            enum: [legendary, epic, rare, memorial, standard]
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Vault entries page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VanityVaultEntry'
+                  meta:
+                    $ref: '#/components/schemas/VanityResponseMeta'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      operationId: adminCreateVanityVaultEntry
-      tags: [admin, vanity]
-      summary: Reserve or publish a vanity number in the vault and refresh the jump snapshot
+      operationId: vanityAdminCreateVaultEntry
+      tags: [community, vanity, admin]
+      summary: Reserve or publish a vanity number in the vault and refresh the jump snapshot (admin.vanity.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VanityCreateVaultEntryRequest'
       responses:
         "201":
           description: Vault entry created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VanityVaultEntry'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/vanity/vault/{entryId}:
     delete:
-      operationId: adminDeleteVanityVaultEntry
-      tags: [admin, vanity]
-      summary: Remove an unclaimed vanity number from the vault and refresh the jump snapshot
+      operationId: vanityAdminDeleteVaultEntry
+      tags: [community, vanity, admin]
+      summary: Remove an unclaimed vanity number from the vault and refresh the jump snapshot (admin.vanity.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: entryId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "204":
           description: Vault entry deleted
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/vanity/skip-rules:
     get:
-      operationId: adminListVanitySkipRules
-      tags: [admin, vanity]
-      summary: List configured allocator skip rules
+      operationId: vanityAdminListSkipRules
+      tags: [community, vanity, admin]
+      summary: List configured allocator skip rules (admin.vanity.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: kind
           in: query
-          schema: { type: string, enum: [uid, video_id] }
+          required: false
+          schema:
+            type: string
+            enum: [uid, video_id]
       responses:
         "200":
           description: Skip rules list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VanitySkipRule'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     put:
-      operationId: adminReplaceVanitySkipRules
-      tags: [admin, vanity]
-      summary: Persist allocator skip rules and hot-reload the atomic.Pointer O(1) jump snapshot immediately
+      operationId: vanityAdminReplaceSkipRules
+      tags: [community, vanity, admin]
+      summary: Persist allocator skip rules and hot-reload the atomic.Pointer O(1) jump snapshot immediately (admin.vanity.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VanityPutSkipRulesRequest'
       responses:
         "200":
           description: Skip rules replaced and hot-reloaded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VanitySkipRule'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/vanity/vouchers:
     post:
-      operationId: adminIssueVanityVoucher
-      tags: [admin, vanity]
-      summary: Issue a targeted or open vanity UID claim voucher
+      operationId: vanityAdminIssueVoucher
+      tags: [community, vanity, admin]
+      summary: Issue a targeted or open vanity UID claim voucher (admin.vanity.manage)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VanityIssueVoucherRequest'
       responses:
         "201":
           description: Voucher issued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VanityVoucher'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    VanityPageMeta:
+      type: object
+      required: [hasMore]
+      properties:
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+          format: int64
+        hasMore:
+          type: boolean
+        nextCursor:
+          type: string
+    VanityResponseMeta:
+      type: object
+      properties:
+        page:
+          $ref: '#/components/schemas/VanityPageMeta'
+    VanityHandleProfile:
+      type: object
+      required: [handle, normalizedHandle, uid, canonicalPath, updatedAt]
+      properties:
+        handle:
+          type: string
+        normalizedHandle:
+          type: string
+        uid:
+          type: integer
+          format: int64
+        canonicalPath:
+          type: string
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+        signature:
+          type: string
+        updatedAt:
+          type: integer
+          format: int64
+    VanityMyHandle:
+      type: object
+      required: [hasHandle]
+      properties:
+        hasHandle:
+          type: boolean
+        handle:
+          type: string
+        normalizedHandle:
+          type: string
+        uid:
+          type: integer
+          format: int64
+        shortPath:
+          type: string
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+    VanityPutHandleRequest:
+      type: object
+      required: [handle]
+      additionalProperties: false
+      properties:
+        handle:
+          type: string
+          minLength: 2
+          maxLength: 64
+    VanityVaultEntry:
+      type: object
+      required: [entryId, kind, number, status, tier, createdAt, updatedAt]
+      properties:
+        entryId:
+          type: string
+        kind:
+          type: string
+          enum: [uid, video_id]
+        number:
+          type: integer
+          format: int64
+          minimum: 1
+        status:
+          type: string
+          enum: [reserved, available, claimed]
+        tier:
+          type: string
+          enum: [legendary, epic, rare, memorial, standard]
+        assignedAccountId:
+          type: string
+        note:
+          type: string
+        createdBy:
+          type: string
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+        claimedAt:
+          type: integer
+          format: int64
+    VanityCreateVaultEntryRequest:
+      type: object
+      required: [number]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [uid, video_id]
+          default: uid
+        number:
+          type: integer
+          format: int64
+          minimum: 1
+        status:
+          type: string
+          enum: [reserved, available, claimed]
+        tier:
+          type: string
+          enum: [legendary, epic, rare, memorial, standard]
+        note:
+          type: string
+    VanitySkipRule:
+      type: object
+      required: [patternType, enabled]
+      additionalProperties: false
+      properties:
+        ruleId:
+          type: string
+        kind:
+          type: string
+          enum: [uid, video_id]
+        patternType:
+          type: string
+          enum: [range, repeating, sequential, palindrome, suffix, memorial]
+        start:
+          type: integer
+          format: int64
+        end:
+          type: integer
+          format: int64
+        suffix:
+          type: string
+        minDigits:
+          type: integer
+        numbers:
+          type: array
+          items:
+            type: integer
+            format: int64
+        enabled:
+          type: boolean
+        note:
+          type: string
+        updatedBy:
+          type: string
+        updatedAt:
+          type: integer
+          format: int64
+    VanityPutSkipRulesRequest:
+      type: object
+      required: [rules]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [uid, video_id]
+          default: uid
+        rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/VanitySkipRule'
+    VanityVoucher:
+      type: object
+      required: [voucherId, voucherCode, status, createdAt]
+      properties:
+        voucherId:
+          type: string
+        voucherCode:
+          type: string
+        targetUid:
+          type: integer
+          format: int64
+        allowedTiers:
+          type: array
+          items:
+            type: string
+            enum: [legendary, epic, rare, memorial, standard]
+        ownerAccountId:
+          type: string
+        status:
+          type: string
+          enum: [active, redeemed, revoked]
+        redeemedUid:
+          type: integer
+          format: int64
+        previousUid:
+          type: integer
+          format: int64
+        note:
+          type: string
+        expiresAt:
+          type: integer
+          format: int64
+        createdAt:
+          type: integer
+          format: int64
+        redeemedAt:
+          type: integer
+          format: int64
+    VanityIssueVoucherRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        voucherCode:
+          type: string
+        targetUid:
+          type: integer
+          format: int64
+          minimum: 1
+        allowedTiers:
+          type: array
+          items:
+            type: string
+            enum: [legendary, epic, rare, memorial, standard]
+        ownerUid:
+          type: integer
+          format: int64
+          minimum: 1
+        ownerAccountId:
+          type: string
+        note:
+          type: string
+        expiresInDays:
+          type: integer
+          minimum: 1
+          maximum: 3650
+        expiresAt:
+          type: integer
+          format: int64
+    VanityRedeemVoucherRequest:
+      type: object
+      required: [voucherCode]
+      additionalProperties: false
+      properties:
+        voucherCode:
+          type: string
+        targetUid:
+          type: integer
+          format: int64
+          minimum: 1
+    VanityRedeemVoucherReply:
+      type: object
+      required: [voucher, previousUid, newUid]
+      properties:
+        voucher:
+          $ref: '#/components/schemas/VanityVoucher'
+        previousUid:
+          type: integer
+          format: int64
+        newUid:
+          type: integer
+          format: int64

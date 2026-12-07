@@ -181,4 +181,69 @@ test('governance validates controlled locations, SKILL.md frontmatter, ADR/Plan 
     '',
   ].join('\n');
   assert.deepEqual(checkGov(root, 'README.md', cleanRootReadme), []);
+
+  // 8. Colocated HTTP domain leaf README positive & negative controls.
+  const leafDir = path.join(root, 'backend/extensions/domains/community/blocking');
+  fs.mkdirSync(leafDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(leafDir, 'extension.json'),
+    JSON.stringify({
+      format: 2,
+      id: 'domains.blocking',
+      units: [
+        {
+          id: 'domains.blocking.http',
+          contributes: [{ slot: 'transport.http.routes', major: 1, ids: ['GET /api/v1/me/blocks'] }],
+        },
+      ],
+    })
+  );
+  assert.deepEqual(
+    checkGov(root, 'backend/extensions/domains/community/blocking/NOTES.md', '# Notes\n').map(i => i.reason),
+    ['ungoverned-doc-location']
+  );
+  const validLeafReadme = [
+    '# 屏蔽规则（`domains.blocking`）',
+    '',
+    '[OpenAPI 契约](openapi.yaml)',
+    '',
+    '管理用户与关键词屏蔽规则。',
+    '',
+    '## 接口与鉴权',
+    '',
+    '| 方法与路径 | 鉴权 |',
+    '|---|---|',
+    '| `GET /api/v1/me/blocks` | `RequireSession` |',
+    '',
+    '## 能力详解与调用示例',
+    '',
+    '分页查询屏蔽规则。',
+    '',
+    '## 错误示范与排障',
+    '',
+    '避免拉黑自身账号。',
+    '',
+  ].join('\n');
+  assert.deepEqual(
+    checkGov(root, 'backend/extensions/domains/community/blocking/README.md', validLeafReadme),
+    []
+  );
+  const brokenLeafReadme = [
+    '# 屏蔽规则',
+    '',
+    '没有链接也没有错误示范章节。',
+    '',
+    '## 接口与鉴权',
+    '',
+    'x',
+    '',
+    '## 能力详解与调用示例',
+    '',
+    'x',
+    '',
+  ].join('\n');
+  assert.deepEqual(
+    checkGov(root, 'backend/extensions/domains/community/blocking/README.md', brokenLeafReadme).map(i => i.reason),
+    ['missing-api-doc-section', 'missing-openapi-link']
+  );
 });

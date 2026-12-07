@@ -1,73 +1,147 @@
 paths:
   /api/v1/decorations/catalog:
     get:
-      operationId: listDecorationCatalog
+      operationId: decorationsListCatalog
       summary: List active digital decorations and stickers in the catalog
       tags: [identity, decorations]
       parameters:
         - name: slot
           in: query
+          required: false
           schema:
             type: string
             enum: [avatar_frame, space_bg, comment_bubble, nickname_color, fan_badge, sticker]
       responses:
         "200":
-          description: Active decoration catalog items
+          description: Active decoration and sticker catalog items
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DecorationsCatalogItemData'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/decorations:
     get:
-      operationId: getMyDecorations
-      summary: Get the authenticated user's decoration backpack and currently equipped slots
+      operationId: decorationsGetMine
+      summary: Get the authenticated user's decoration backpack and currently active equipped slots
       tags: [identity, decorations]
       security:
         - sessionCookie: []
         - bearerAuth: []
       responses:
         "200":
-          description: User decoration backpack and equipped state
+          description: User decoration backpack items (including expiry status) and active equipped map
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DecorationsMineData'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/decorations/equipped:
     put:
-      operationId: updateMyEquippedDecorations
-      summary: Update the authenticated user's equipped digital decorations
+      operationId: decorationsUpdateMyEquipped
+      summary: Atomically replace the authenticated user's five equipped decoration slots
       tags: [identity, decorations]
       security:
         - sessionCookie: []
         - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecorationsUpdateEquippedRequest'
       responses:
         "200":
-          description: Equipped decorations updated
+          description: Updated equipped decoration slots
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DecorationsEquippedData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          description: Equip update rate limited (includes Retry-After header)
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/decorations/catalog:
     post:
-      operationId: adminUpsertDecorationCatalogItem
+      operationId: decorationsAdminUpsertCatalogItem
       summary: Create or update a decoration or sticker catalog item
       tags: [identity, decorations, admin]
       security:
         - sessionCookie: []
         - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecorationsUpsertCatalogRequest'
       responses:
         "200":
-          description: Decoration catalog item saved
+          description: Saved decoration catalog item
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DecorationsCatalogItemData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/decorations/catalog/{itemId}:
     delete:
-      operationId: adminDeleteDecorationCatalogItem
-      summary: Delete a decoration or sticker catalog item
+      operationId: decorationsAdminDeleteCatalogItem
+      summary: Delete a decoration or sticker catalog item by itemId
       tags: [identity, decorations, admin]
       security:
         - sessionCookie: []
@@ -78,21 +152,25 @@ paths:
           required: true
           schema:
             type: string
+            pattern: '^[A-Za-z0-9_-]{1,64}$'
       responses:
         "204":
           description: Decoration catalog item deleted
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/users/{uid}/decorations:
     post:
-      operationId: adminGrantUserDecoration
-      summary: Grant a decoration or sticker item to a user with optional expiry
+      operationId: decorationsAdminGrantUserItem
+      summary: Grant or refresh a decoration or sticker item for a user by UID
       tags: [identity, decorations, admin]
       security:
         - sessionCookie: []
@@ -104,21 +182,41 @@ paths:
           schema:
             type: integer
             format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecorationsGrantRequest'
       responses:
         "200":
-          description: Decoration granted to user
+          description: Decoration granted or refreshed for user
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DecorationsUserItemData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/users/{uid}/decorations/{itemId}:
     delete:
-      operationId: adminRevokeUserDecoration
-      summary: Revoke a decoration item from a user and unequip it if equipped
+      operationId: decorationsAdminRevokeUserItem
+      summary: Revoke a decoration item from a user by UID and unequip it if currently equipped
       tags: [identity, decorations, admin]
       security:
         - sessionCookie: []
@@ -130,19 +228,185 @@ paths:
           schema:
             type: integer
             format: int64
+            minimum: 1
         - name: itemId
           in: path
           required: true
           schema:
             type: string
+            pattern: '^[A-Za-z0-9_-]{1,64}$'
       responses:
         "204":
           description: Decoration revoked from user
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    DecorationsOptionalTimestamp:
+      description: Future expiry timestamp supplied as an RFC3339 string or positive Unix millisecond integer; null, empty string, or 0 means permanent.
+      oneOf:
+        - type: string
+          format: date-time
+        - type: string
+          maxLength: 0
+        - type: integer
+          format: int64
+          minimum: 0
+        - type: "null"
+    DecorationsUpdateEquippedRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        avatarFrameItemId:
+          type: string
+          pattern: '^$|^[A-Za-z0-9_-]{1,64}$'
+          description: Item ID for avatar_frame slot (empty or omitted unequips slot).
+        spaceBgItemId:
+          type: string
+          pattern: '^$|^[A-Za-z0-9_-]{1,64}$'
+          description: Item ID for space_bg slot (empty or omitted unequips slot).
+        commentBubbleItemId:
+          type: string
+          pattern: '^$|^[A-Za-z0-9_-]{1,64}$'
+          description: Item ID for comment_bubble slot (empty or omitted unequips slot).
+        nicknameColorItemId:
+          type: string
+          pattern: '^$|^[A-Za-z0-9_-]{1,64}$'
+          description: Item ID for nickname_color slot (empty or omitted unequips slot).
+        fanBadgeItemId:
+          type: string
+          pattern: '^$|^[A-Za-z0-9_-]{1,64}$'
+          description: Item ID for fan_badge slot (empty or omitted unequips slot).
+    DecorationsUpsertCatalogRequest:
+      type: object
+      required: [slot, name]
+      additionalProperties: false
+      properties:
+        itemId:
+          type: string
+          pattern: '^$|^[A-Za-z0-9_-]{1,64}$'
+          description: Optional custom item ID (1 to 64 ASCII letters, digits, underscores, or hyphens); auto-generates UUIDv7 when omitted.
+        slot:
+          type: string
+          enum: [avatar_frame, space_bg, comment_bubble, nickname_color, fan_badge, sticker]
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 500
+        assetKey:
+          type: string
+          maxLength: 512
+        colorHex:
+          type: string
+          pattern: '^$|^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$'
+        freeForAll:
+          type: boolean
+          default: false
+        active:
+          type: boolean
+          default: true
+    DecorationsGrantRequest:
+      type: object
+      required: [itemId]
+      additionalProperties: false
+      properties:
+        itemId:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{1,64}$'
+        expiresAt:
+          $ref: '#/components/schemas/DecorationsOptionalTimestamp'
+        source:
+          type: string
+          description: Optional grant source tag (defaults to admin_grant).
+    DecorationsCatalogItemData:
+      type: object
+      required: [itemId, slot, name, freeForAll, active, createdAt, updatedAt]
+      properties:
+        itemId:
+          type: string
+        slot:
+          type: string
+          enum: [avatar_frame, space_bg, comment_bubble, nickname_color, fan_badge, sticker]
+        name:
+          type: string
+        description:
+          type: string
+        assetKey:
+          type: string
+        colorHex:
+          type: string
+        freeForAll:
+          type: boolean
+        active:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    DecorationsUserItemData:
+      type: object
+      required: [itemId, slot, grantedAt, expired]
+      properties:
+        itemId:
+          type: string
+        slot:
+          type: string
+          enum: [avatar_frame, space_bg, comment_bubble, nickname_color, fan_badge, sticker]
+        name:
+          type: string
+        description:
+          type: string
+        assetKey:
+          type: string
+        colorHex:
+          type: string
+        grantedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        expired:
+          type: boolean
+        source:
+          type: string
+    DecorationsEquippedData:
+      type: object
+      properties:
+        avatarFrameItemId:
+          type: string
+        spaceBgItemId:
+          type: string
+        commentBubbleItemId:
+          type: string
+        nicknameColorItemId:
+          type: string
+        fanBadgeItemId:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+    DecorationsMineData:
+      type: object
+      required: [items, equipped]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DecorationsUserItemData'
+        equipped:
+          $ref: '#/components/schemas/DecorationsEquippedData'

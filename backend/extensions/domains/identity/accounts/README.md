@@ -1,0 +1,279 @@
+# 账号身份、会话与生命周期（`domains.accounts`）
+
+[← 业务域目录](../../../../docs/specs/domain-catalog.md) · [HTTP 协议与认证规范](../../../../docs/specs/http-and-auth.md) · [OpenAPI 契约](openapi.yaml)
+
+管理用户账号注册准入（邀请码、开放注册、入站答题通行证）、Argon2id 密码与二步验证/魔法链接登录、多设备活跃会话与设备信任、邮箱与密码变更、冷静期注销自动匿名化，以及管理端禁言封禁与永久纪念态保护，对外提供 `accounts.directory@1`、`accounts.lifecycle@1`、`accounts.restrictions@1`、`account.factor@1` 与会话解析端口。
+
+## 接口与鉴权
+
+| 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
+|---|---|---|---|
+| `GET /api/v1/auth/registration-policy` | 匿名公开 | 只读 | 读取当前平台注册准入模式（`invite_only`、`open`、`quiz_pass`） |
+| `PUT /api/v1/admin/auth/registration-policy` | `RequirePermission` + `admin.accounts.moderate`（Cookie 写校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 切换平台注册准入模式并记录审计日志 |
+| `GET /api/v1/auth/entrance-quiz` | 匿名公开 | 只读 | 随机乱序获取当前启用的入站答题题目（剥离标准答案） |
+| `POST /api/v1/auth/entrance-quiz/submit` | 匿名公开 | 非幂等 · `Cache-Control: no-store` | 判卷入站答卷，得分率不少于 `80%` 时签发 `30` 分钟单次注册通行证 |
+| `PUT /api/v1/admin/auth/entrance-quiz` | `RequirePermission` + `admin.accounts.moderate`（Cookie 写校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 整体替换入站答题题库（`1–100` 题） |
+| `GET /api/v1/accounts/availability` | 匿名公开 | 只读 · `admission.Lookup` 限流 | 检查邮箱地址是否尚未被注册 |
+| `POST /api/v1/auth/register` | 匿名公开（校验同源 `Origin`） | 非幂等 · `admission.Register` + Argon2id 并发槽保护 | 原子完成账号创建、资料初始化、准入凭证核销并下发 `dokidoki_session` Cookie |
+| `POST /api/v1/auth/login` | 匿名公开（校验同源 `Origin`） | 非幂等 · `admission.Login` 限流 | 支持邮箱、公开 `uid` 或 `username` 加密码与可选二步验证登录 |
+| `POST /api/v1/auth/magic-link/verify` | 匿名公开（校验同源 `Origin`） | 非幂等（单次核销）· `admission.Login` 限流 | 核销邮箱免密登录魔法链接令牌并签发登录会话 |
+| `GET /api/v1/auth/session` | `Optional`（匿名与已登录均可调用） | 只读 · `Cache-Control: no-store` | 探测当前请求凭据对应的认证态、主体标识与认证方式 |
+| `POST /api/v1/auth/logout` | `RequireSession`（Cookie 写校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 吊销当前会话并清除 `dokidoki_session` Cookie |
+| `POST /api/v1/auth/logout-all` | `RequireSession`（Cookie 写校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 吊销当前账号全部活跃设备会话（可选 `keepCurrent=true` 保留本机） |
+| `GET /api/v1/me/sessions` | `RequireSession` | 只读 · `Cache-Control: no-store` | 列出当前账号全部未过期的活跃设备会话、脱敏 IP、离线属地与信任标记 |
+| `DELETE /api/v1/me/sessions/{sessionId}` | `RequireSession`（Cookie 写校验 `Origin`） | 非幂等（重复吊销返回 `404`） | 按 `sessionId` 吊销本人名下的指定设备会话 |
+| `PUT /api/v1/me/sessions/{sessionId}/trust` | `RequireSession`（Cookie 写校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 将本人名下的指定活跃设备会话标记为受信任设备 |
+| `DELETE /api/v1/me/sessions/{sessionId}/trust` | `RequireSession`（Cookie 写校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 移除本人名下指定活跃会话的受信任设备标记 |
+| `PATCH /api/v1/me/email` | `RequireSession`（非纪念态/非注销冻结；校验 `Origin`） | 非幂等 · `admission.Credentials` 限流 | 校验当前密码及新旧双邮箱验证码后更换绑定邮箱 |
+| `PATCH /api/v1/me/password` | `RequireSession`（非纪念态/非注销冻结；校验 `Origin`） | 非幂等 · `admission.Credentials` + Argon2id 槽保护 | 校验旧密码与邮箱验证码后轮换密码，自动吊销除本机外的其余会话 |
+| `POST /api/v1/auth/password-reset` | 匿名公开（校验同源 `Origin`） | 非幂等 · `admission.Credentials` + Argon2id 槽保护 | 凭 `forgot-password` 邮箱验证码重置密码并吊销该账号全部活跃会话 |
+| `POST /api/v1/me/deactivation` | `RequireSession`（校验当前密码；Cookie 写校验 `Origin`） | 非幂等 · `Cache-Control: no-store` | 冻结账号进入 `7–30` 天注销冷静期，立即吊销全部会话并排期自动匿名化 |
+| `POST /api/v1/auth/deactivation/cancel` | 匿名公开（校验同源 `Origin`） | 非幂等 · `admission.Login` 限流 | 在冷静期内凭账号密码撤销注销申请、恢复为 `active` 并签发新会话 |
+| `PUT /api/v1/admin/users/{uid}/restriction` | `RequirePermission` + `admin.accounts.moderate`（Cookie 写校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 按公开 `uid` 对目标账号施加限时或永久禁言（`muted`）或封禁（`banned`） |
+| `DELETE /api/v1/admin/users/{uid}/restriction` | `RequirePermission` + `admin.accounts.moderate`（Cookie 写校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 按公开 `uid` 解除目标账号的禁言或封禁限制 |
+| `POST /api/v1/admin/users/{uid}/memorialize` | `RequirePermission` + `admin.accounts.moderate`（Cookie 写校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 将指定 `uid` 账号转为永久纪念保护状态并立即吊销全部活跃会话 |
+| `DELETE /api/v1/admin/users/{uid}/memorialize` | `RequirePermission` + `admin.accounts.moderate`（Cookie 写校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 解除指定 `uid` 账号的纪念保护状态并恢复为 `active` |
+
+## 能力详解与调用示例
+
+### 注册准入策略、入站答题与账号注册编排
+
+- **前置条件与多步调用时序**：
+  1. 客户端先调用 `GET /api/v1/auth/registration-policy` 读取当前准入模式 `mode`：
+     - `invite_only`（默认）：注册请求体须携带有效未核销的 `invitationCode`；
+     - `quiz_pass`：先调用 `GET /api/v1/auth/entrance-quiz` 拉取随机题目，用户作答后调用 `POST /api/v1/auth/entrance-quiz/submit` 提交 `{"answers": {"<questionId>": <optionIndex>}}`；正确率达到 `80%`（`passed: true`）时获得有效期 `30` 分钟的单次 `quizPassToken`；
+     - `open`：无需邀请码或答题通行证。
+  2. 可选调用 `GET /api/v1/accounts/availability?email=alice@example.com` 预检邮箱占用状态。
+  3. 调用 `domains.verification` 的 `POST /api/v1/verification/email-codes`（`purpose: "registration"`）向注册邮箱发送 6 位验证码。
+  4. 调用 `POST /api/v1/auth/register` 提交注册。服务端在单事务内完成准入凭证核销、邮箱验证码核销、账号与递增公开 `uid` 分配、`profiles.seed` 初始资料落库，并通过 `Set-Cookie` 写入有效期 `30` 天的 `dokidoki_session` 会话 Cookie。
+- **字段与配额约束**：
+  - `password` 原始 UTF-8 字节长度上限为 `1024` 字节（超出返回 `422 accounts.password_too_long`，绝不静默截断）。
+  - 管理端调用 `PUT /api/v1/admin/auth/entrance-quiz` 更新题库时，题目总数为 `1–100` 题，单题 `questionId` 唯一且不超过 `64` 字节，`prompt` 不超过 `500` 个 Unicode 字符，`options` 为 `2–10` 个非空选项（每项不超过 `300` 字符），`correctIndex` 须落在 `[0, len(options)-1]` 范围内。
+
+请求示例（答题准入模式下提交注册）：
+
+```http
+POST /api/v1/auth/register HTTP/1.1
+Content-Type: application/json
+Origin: https://dokidoki.example
+
+{
+  "email": "alice@example.com",
+  "verificationCode": "482910",
+  "password": "correct-horse-battery-staple",
+  "username": "alice_0721",
+  "nickname": "Alice",
+  "quizPassToken": "v8QmK2xL9pR4nT7wY1zC5bF3hJ6mN0qS8uV2xA4dG7k",
+  "deviceFingerprint": "web-fp-91c4e2"
+}
+```
+
+响应示例（`201 Created`）：
+
+```json
+{
+  "data": {
+    "accountId": "0194a1b0-7c42-7000-8a10-3d2e1f004b12",
+    "uid": 10042,
+    "sessionId": "s_9f82c1a0b4d24e7f",
+    "expiresAt": "2027-01-06T12:00:00Z"
+  },
+  "meta": {
+    "requestId": "9f82c1a0b4d24e7f9102c88e1d4a7b03"
+  }
+}
+```
+
+### 多标识登录、二步验证与魔法链接编排
+
+- **统一标识寻址**：`POST /api/v1/auth/login` 的 `identifier` 字段同时接受三种格式（含 `@` 按邮箱解析、纯正整数按公开 `uid` 解析、其余非空白 `1–64` 字节按 `username` 解析）；未传 `identifier` 时回退读取 `email` 字段。账号不存在与密码错误固定走等时虚拟哈希比对后统一返回 `401 accounts.invalid_credentials`，防止枚举探测。
+- **二步验证两阶段握手**：
+  - 当账号已开启 `totp` 二步验证且首次请求未携带 `totpCode` 时，返回 `401 accounts.totp_required`；客户端弹出输入框后携带同一账号密码与 `totpCode`（支持 6 位动态码、6 位单次备用码或 24 位紧急恢复码）重发请求。
+  - 当账号开启 `email` 二步验证且首次请求未携带 `verificationCode` 时，返回 `401 accounts.email_code_required`；客户端引导用户调用 `POST /api/v1/verification/email-codes`（`purpose: "login"`）获取 6 位邮件验证码后填入 `verificationCode` 完成登录。
+- **魔法链接免密登录**：用户通过 `POST /api/v1/auth/magic-link` 收到邮件后，前端提取单次 `token` 调用 `POST /api/v1/auth/magic-link/verify` 核销并建立 `30` 天会话（响应 `data.factor` 为 `"magic_link"`）。
+- **异地/新设备告警与属地刷新**：登录签发会话时自动比对最近 `50` 条会话指纹与离线 GeoIP 省市记录；若检测到全新 `deviceFingerprint` 或新省市登录，异步触发安全告警邮件（最佳努力投递，不阻塞登录成功）并刷新用户主页活跃 IP 属地。
+
+请求示例（携带 TOTP 动态码登录）：
+
+```http
+POST /api/v1/auth/login HTTP/1.1
+Content-Type: application/json
+Origin: https://dokidoki.example
+
+{
+  "identifier": "alice_0721",
+  "password": "correct-horse-battery-staple",
+  "totpCode": "739204",
+  "deviceFingerprint": "web-fp-91c4e2"
+}
+```
+
+响应示例（`200 OK`）：
+
+```json
+{
+  "data": {
+    "accountId": "0194a1b0-7c42-7000-8a10-3d2e1f004b12",
+    "uid": 10042,
+    "sessionId": "s_3b18d7e4a9c0412e",
+    "factor": "totp",
+    "expiresAt": "2027-01-06T12:05:00Z"
+  },
+  "meta": {
+    "requestId": "3b18d7e4a9c0412e8015a72c9f114d08"
+  }
+}
+```
+
+### 设备会话管理、邮箱换绑与密码轮换
+
+- **多设备会话查看、信任与踢下线**：
+  - `GET /api/v1/me/sessions` 返回当前账号全部活跃会话，其中 `current: true` 标识当前请求所属设备，`maskedIp` 为掩码脱敏后的客户端地址。
+  - `PUT /api/v1/me/sessions/{sessionId}/trust` 与 `DELETE /api/v1/me/sessions/{sessionId}/trust` 切换本人指定会话的信任状态；`DELETE /api/v1/me/sessions/{sessionId}` 立即吊销目标会话（若吊销当前会话则同步清空浏览器 Cookie）。
+  - `POST /api/v1/auth/logout-all?keepCurrent=true` 一键踢出除当前设备外的全部其他终端。
+- **邮箱换绑与密码变更时序**：
+  - `PATCH /api/v1/me/email` 的 `oldVerificationCode` 按当前账号二步验证方式校验：未启用或启用邮件 2FA 时先调用 `POST /api/v1/me/2fa/email-codes`（`purpose: "update-email"`）向原绑定邮箱发码，已启用 TOTP 时直接填当前 6 位 TOTP 动态码；`newVerificationCode` 则固定通过公开接口 `POST /api/v1/verification/email-codes`（`purpose: "update-email"`）向新邮箱发码，连同当前 `password` 一并提交。
+  - `PATCH /api/v1/me/password` 的 `verificationCode` 在未启用或启用邮件 2FA 时先调用 `POST /api/v1/me/2fa/email-codes`（`purpose: "update-password"`）获取 6 位验证码（已启用 TOTP 时填 6 位 TOTP 动态码）；修改成功后保留当前 `sessionId`，自动吊销其余全部历史会话。
+  - `POST /api/v1/auth/password-reset` 面向忘记密码场景，先调用 `POST /api/v1/verification/email-codes`（`purpose: "forgot-password"`），核验通过后轮换密码并吊销该账号名下所有活跃会话。
+
+### 冷静期注销、纪念账号保护与管理端禁言封禁
+
+- **冷静期注销与恢复（`deactivating`）**：
+  - 调用 `POST /api/v1/me/deactivation` 提交当前 `password` 与可选 `coolingOffDays`（取值范围 `7–30` 天，省略或传 `0` 时默认 `14` 天）。成功后账号生命周期转为 `deactivating`，**所有活跃会话当场全部吊销并清除当前 Cookie**，同时入队延迟匿名化任务。
+  - 冷静期届满前，用户既可调用专用的 `POST /api/v1/auth/deactivation/cancel` 凭账号密码恢复并直接建连新会话，也可在 `POST /api/v1/auth/login` 或 `POST /api/v1/auth/magic-link/verify` 请求体中显式传入 `"cancelDeactivation": true` 在登录同时原子撤销注销排期。
+  - 冷静期届满后，后台工作协程执行跨叶清理钩子并对身份字段做不可逆匿名化擦除，原账号不可再恢复。
+- **管理端封禁禁言与纪念保护**：
+  - `PUT /api/v1/admin/users/{uid}/restriction`（路径 `{uid}` 为正整数公开 `uid`）支持 `state: "muted"`（禁止发表互动但保留会话登录）与 `state: "banned"`（禁止登录，若不传 `until` 与 `durationSeconds` 则为永久封禁；`reason` 上限 `300` 个 Unicode 字符）。
+  - `POST /api/v1/admin/users/{uid}/memorialize` 将账号永久锁定为 `memorialized` 状态、立即吊销全部活跃会话并设置空间留言策略 `commentPolicy`（`closed` 默认、`followers_only`、`open`）。处于纪念态的账号拒绝一切登录、密码重置、资料篡改或注销请求。
+
+请求示例（申请 14 天冷静期注销）：
+
+```http
+POST /api/v1/me/deactivation HTTP/1.1
+Content-Type: application/json
+Origin: https://dokidoki.example
+Cookie: dokidoki_session=<opaque-session>
+
+{
+  "password": "correct-horse-battery-staple",
+  "coolingOffDays": 14
+}
+```
+
+响应示例（`200 OK`）：
+
+```json
+{
+  "data": {
+    "accountId": "0194a1b0-7c42-7000-8a10-3d2e1f004b12",
+    "uid": 10042,
+    "lifecycleState": "deactivating",
+    "deactivationRequestedAt": "2026-12-07T12:00:00Z",
+    "coolingOffDays": 14,
+    "scheduledDeletionAt": "2026-12-21T12:00:00Z"
+  },
+  "meta": {
+    "requestId": "7e110c4a2b884d309c17e5a04d21b609"
+  }
+}
+```
+
+## 错误示范与排障
+
+### 冷静期冻结中的账号未携带恢复确认直接登录
+
+- **错误写法**：账号已提交注销申请处于冷静期内，客户端调用 `POST /api/v1/auth/login` 时未传 `cancelDeactivation: true`：
+  ```http
+  POST /api/v1/auth/login HTTP/1.1
+  Content-Type: application/json
+  Origin: https://dokidoki.example
+
+  {
+    "identifier": "alice@example.com",
+    "password": "correct-horse-battery-staple"
+  }
+  ```
+- **错误响应（`403 Forbidden`）**：
+  ```json
+  {
+    "error": {
+      "code": "accounts.account_deactivating",
+      "message": "This account is currently frozen pending deactivation.",
+      "requestId": "5a90c2e14f88412cb9021d7e3c4410a2"
+    }
+  }
+  ```
+- **原因与正确写法**：为避免用户在不知情状态下误触登录导致注销排期被静默取消，服务端默认拦截冻结期登录。前端捕获 `accounts.account_deactivating` 后应弹窗提示用户“账号正处于注销冷静期，是否撤销注销并继续登录？”，用户确认后携带 `"cancelDeactivation": true` 重试登录，或调用 `POST /api/v1/auth/deactivation/cancel`（注意：对并未处于冷静期的正常账号调用 `POST /api/v1/auth/deactivation/cancel` 会返回 `409 accounts.not_deactivating`）。
+
+### 平台处于 `quiz_pass` 或 `invite_only` 模式时跳过前置准入凭证直接注册
+
+- **错误写法**：未先读取 `GET /api/v1/auth/registration-policy`，在 `quiz_pass` 模式下漏传 `quizPassToken`（或复用已被核销/过期的通行证）：
+  ```http
+  POST /api/v1/auth/register HTTP/1.1
+  Content-Type: application/json
+  Origin: https://dokidoki.example
+
+  {
+    "email": "bob@example.com",
+    "verificationCode": "193847",
+    "password": "correct-horse-battery-staple",
+    "username": "bob_2026"
+  }
+  ```
+- **错误响应（`422 Unprocessable Entity`）**：
+  ```json
+  {
+    "error": {
+      "code": "accounts.quiz_pass_unavailable",
+      "message": "The entrance quiz pass is invalid, expired, or has already been used.",
+      "requestId": "8c14d9f20a334e6bb1084a92f7e03c15"
+    }
+  }
+  ```
+- **原因与正确写法**：`quizPassToken` 为单次有效且仅保留 `30` 分钟；`invite_only` 模式下则强制核验 `invitationCode`（缺失或已耗尽返回 `422 accounts.invitation_unavailable`）。注册页初始化时须先查询准入策略并按当前 `mode` 动态渲染邀请码输入框或入站测验步骤。
+
+### 管理端接口误传内部 `accountId`（UUID）替代路径 `{uid}`
+
+- **错误写法**：调用 `PUT /api/v1/admin/users/0194a1b0-7c42-7000-8a10-3d2e1f004b12/restriction` 传入 UUID 字符串。
+- **错误响应（`422 Unprocessable Entity`）**：
+  ```json
+  {
+    "error": {
+      "code": "accounts.invalid_input",
+      "message": "The submitted account information is invalid.",
+      "requestId": "1d40a8b72c914f3ea6120b88d3c90e44"
+    }
+  }
+  ```
+- **原因与正确写法**：`/api/v1/admin/users/{uid}/restriction` 与 `/api/v1/admin/users/{uid}/memorialize` 的路径参数 `{uid}` 均只接受正整数公开 `uid`（如 `10042`），且调用者会话必须具备 `admin.accounts.moderate` 权限码。
+
+### 业务错误码对照
+
+| 错误码 | HTTP 状态码 | 触发条件 | 客户端处理建议 |
+|---|---|---|---|
+| `accounts.invalid_input` | `422` | 必填字段缺失、邮箱/用户名/标识格式非法、验证码长度不符、`coolingOffDays` 超出 `[7, 30]`、题库或处罚参数越界 | 按字段约束高亮校验表单输入后重提 |
+| `accounts.password_too_long` | `422` | 提交的密码原始长度超过 `1024` 字节（`params.maxBytes` 回传上限） | 提示用户缩短密码至 1024 字节以内 |
+| `accounts.origin_denied` | `403` | 认证、注册或凭据变更写请求未通过同源 `Origin` 准入策略校验 | 确保浏览器端携带受信任站点 `Origin` 请求头 |
+| `accounts.rate_limited` | `429` | 注册、登录、邮箱查重或凭据变更触发频控，或 Argon2id 哈希并发槽满载（附 `Retry-After` 头） | 读取 `Retry-After` 秒数倒计时退避，避免立即重放 |
+| `accounts.invitation_unavailable` | `422` | `invite_only` 注册模式下未传邀请码、邀请码不存在或已被耗尽 | 提示更换有效邀请码 |
+| `accounts.quiz_pass_unavailable` | `422` | `quiz_pass` 注册模式下未传 `quizPassToken`、通行证已超过 30 分钟有效期或已被消费 | 引导用户重新完成入站答题获取新通行证 |
+| `accounts.email_taken` | `409` | 注册提交的邮箱地址已被现有账号绑定 | 引导用户直接登录、找回密码或更换邮箱 |
+| `accounts.verification_failed` | `422` | 注册、改邮箱、改密码或重置密码提交的验证码错误、`purpose` 不匹配或已过期 | 提示重新获取对应 `purpose` 的 6 位验证码 |
+| `accounts.invalid_credentials` | `401` | 登录或撤销注销提交的账号标识不存在、已匿名化或密码不匹配 | 提示账号或密码错误，提供忘记密码与魔法链接入口 |
+| `accounts.totp_required` | `401` | 目标账号已开启 TOTP 二步验证，但本次登录未携带 `totpCode` | 切换到二步验证步骤，收集 6 位动态码、6 位备用码或 24 位恢复码后重提 |
+| `accounts.totp_invalid` | `401` | 登录提交的 `totpCode` 动态码、备用码或恢复码校验失败 | 提示检查设备系统时间同步或改用备用码/紧急恢复码 |
+| `accounts.email_code_required` | `401` | 目标账号已开启邮件二步验证，但本次登录未携带 `verificationCode` | 引导发送 `purpose="login"` 邮件验证码并补充提交 |
+| `accounts.email_code_invalid` | `401` | 登录二步验证的 `verificationCode` 非 6 位或校验未通过 | 提示核对或重新发送登录邮件验证码 |
+| `accounts.magic_link_invalid` | `401` | 魔法登录链接 `token` 不存在、已超过 15 分钟有效期或已被单次消费 | 引导用户重新发起免密登录邮件申请 |
+| `accounts.account_banned` | `403` | 账号处于永久封禁状态，禁止建立登录会话 | 展示封禁提示与申诉联系渠道 |
+| `accounts.account_banned_until` | `403` | 账号处于限时封禁状态（`params.until` 返回解封 RFC3339 时间戳） | 向用户展示具体解封时间 |
+| `accounts.account_memorialized` | `403` | 账号处于永久纪念保护态，拒绝登录、改密、改邮箱或申请注销 | 提示该账号已转为纪念保护状态，不可登录或变更 |
+| `accounts.account_deactivating` | `403` | 账号正处于注销冷静期冻结态，禁止改密/改邮箱，且登录未显式传 `cancelDeactivation: true` | 询问用户是否撤销注销，确认后携带 `cancelDeactivation: true` 重登 |
+| `accounts.already_deactivating` | `409` | 当前账号已有进行中的冷静期注销申请，重复调用 `POST /api/v1/me/deactivation` | 刷新账号状态页展示既有计划清理时间 |
+| `accounts.not_deactivating` | `409` | 对未处于注销冷静期（或冷静期已过）的账号调用 `POST /api/v1/auth/deactivation/cancel` | 直接跳转常规登录流程 |
+| `accounts.email_unchanged` | `422` | `PATCH /api/v1/me/email` 的 `newEmail` 与 `oldEmail` 忽略大小写后相同 | 提示输入不同于当前绑定邮箱的新地址 |
+| `accounts.old_email_mismatch` | `422` | `PATCH /api/v1/me/email` 提交的 `oldEmail` 与当前登录账号实际绑定邮箱不一致 | 提示核对当前账号原绑定邮箱 |
+| `accounts.old_password_invalid` | `401` | 改邮箱、改密码或申请注销时提交的当前密码不正确 | 提示重新输入当前密码 |
+| `accounts.account_not_found` | `404` | 管理端处罚或纪念态接口指定的目标 `{uid}` 不存在 | 核对目标公开 `uid` 并刷新管理列表 |
+| `accounts.session_not_found` | `404` | 待吊销或调整信任状态的 `{sessionId}` 不存在、已过期或不属于当前账号 | 刷新 `GET /api/v1/me/sessions` 设备会话列表 |
+| `accounts.service_unavailable` | `503` | 存储层、事务或下游验证服务暂时不可用 | 保留当前界面状态并提示稍后重试 |

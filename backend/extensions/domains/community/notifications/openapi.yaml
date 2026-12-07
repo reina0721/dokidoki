@@ -1,331 +1,897 @@
 paths:
   /api/v1/me/notifications:
     get:
-      operationId: listMyNotifications
+      operationId: notificationsListMine
       tags: [community, notifications]
-      summary: List cursor-paginated notifications for the authenticated user with category, unread filters, and hydrated recent actor cards
+      summary: List cursor-paginated inbox notifications with category filter, unread filter, and folded recent actor cards
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: category
           in: query
+          required: false
           schema:
             type: string
             enum: [reply, mention, interaction, follow, subscription, system]
         - name: unreadOnly
           in: query
-          schema: { type: boolean, default: false }
+          required: false
+          schema:
+            type: boolean
+            default: false
         - name: cursor
           in: query
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Cursor-paginated inbox notifications
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/NotificationsItem'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/notifications/unread-count:
     get:
-      operationId: getMyNotificationUnreadCount
+      operationId: notificationsGetUnreadCount
       tags: [community, notifications]
       summary: Get atomic total and per-category unread notification counts
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "200":
           description: Total and per-category unread counts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NotificationsUnreadCounts'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/notifications/{notificationId}/read:
     post:
-      operationId: markMyNotificationRead
+      operationId: notificationsMarkRead
       tags: [community, notifications]
-      summary: Mark a single notification as read and atomically decrement unread counters
+      summary: Mark a single notification as read and reconcile unread counters (idempotent)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: notificationId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
-          description: Notification marked read with updated unread counts
+          description: Updated notification and unread counters
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NotificationsMarkReadData'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/notifications/read-all:
     post:
-      operationId: markAllMyNotificationsRead
+      operationId: notificationsMarkAllRead
       tags: [community, notifications]
-      summary: Mark all notifications (or a single category) as read
+      summary: Mark all unread notifications (or a single category) as read
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       requestBody:
         required: false
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                category:
-                  type: string
-                  enum: [reply, mention, interaction, follow, subscription, system]
+              $ref: '#/components/schemas/NotificationsReadAllRequest'
       responses:
         "200":
-          description: Count of marked notifications and reconciled unread counters
+          description: Number of marked rows and reconciled unread counters
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NotificationsReadAllData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/notifications/{notificationId}:
     delete:
-      operationId: deleteMyNotification
+      operationId: notificationsDelete
       tags: [community, notifications]
       summary: Delete a single notification owned by the authenticated user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: notificationId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "204":
           description: Notification deleted
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/notification-settings:
     get:
-      operationId: getMyNotificationSettings
+      operationId: notificationsGetSettings
       tags: [community, notifications]
-      summary: Get the authenticated user's Type x Channel preference matrix, digest schedule, and DND quiet hours
+      summary: Get the authenticated user's Type x Channel preference matrix, email digest schedule, and DND quiet hours
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "200":
           description: Notification preference matrix and DND configuration
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NotificationsSettings'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     put:
-      operationId: updateMyNotificationSettings
+      operationId: notificationsUpdateSettings
       tags: [community, notifications]
-      summary: Update the authenticated user's Type x Channel matrix, digest schedule, and local-timezone DND quiet hours
+      summary: Update the authenticated user's Type x Channel matrix, email digest schedule, and DND quiet hours
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                matrix:
-                  type: object
-                  additionalProperties:
-                    type: object
-                    properties:
-                      inApp: { type: boolean }
-                      realtime: { type: boolean }
-                      webPush: { type: boolean }
-                      mobilePush: { type: boolean }
-                      emailDigest: { type: boolean }
-                digestFrequency:
-                  type: string
-                  enum: [off, daily, weekly]
-                digestLocalHour:
-                  type: integer
-                  minimum: 0
-                  maximum: 23
-                dndEnabled:
-                  type: boolean
-                dndStartHour:
-                  type: integer
-                  minimum: 0
-                  maximum: 23
-                dndEndHour:
-                  type: integer
-                  minimum: 0
-                  maximum: 23
+              $ref: '#/components/schemas/NotificationsUpdateSettingsRequest'
       responses:
         "200":
           description: Updated notification preferences
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NotificationsSettings'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/notifications/digest/preview:
     post:
-      operationId: previewMyNotificationDigest
+      operationId: notificationsPreviewDigest
       tags: [community, notifications]
-      summary: Preview localized offline unread email digest HTML and plain-text output without mutating digest state
+      summary: Render a localized email digest HTML and plain-text preview without advancing digest state
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       requestBody:
         required: false
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                locale: { type: string }
-                timezone: { type: string }
-                includeAllUnread: { type: boolean }
-                limit: { type: integer, minimum: 1, maximum: 100 }
+              $ref: '#/components/schemas/NotificationsDigestPreviewRequest'
       responses:
         "200":
           description: Rendered localized digest preview
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NotificationsDigestPreview'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/push/vapid-public-key:
     get:
-      operationId: getPushVAPIDPublicKey
+      operationId: notificationsGetVAPIDPublicKey
       tags: [community, notifications]
-      summary: Retrieve Web Push VAPID public key and configured push transport status
+      summary: Retrieve Web Push VAPID public key and configured push transport availability
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "200":
-          description: VAPID public key and enabled push channel flags
+          description: VAPID public key and push provider flags
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NotificationsVAPIDPublicKey'
+
   /api/v1/me/push-subscriptions/web:
     get:
-      operationId: listMyWebPushSubscriptions
+      operationId: notificationsListWebPushSubscriptions
       tags: [community, notifications]
-      summary: List registered browser Web Push subscriptions for the authenticated user
+      summary: List registered browser Web Push subscriptions owned by the authenticated user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "200":
-          description: List of Web Push subscriptions
+          description: Registered browser Web Push subscriptions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/NotificationsWebPushSubscription'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      operationId: registerMyWebPushSubscription
+      operationId: notificationsRegisterWebPushSubscription
       tags: [community, notifications]
-      summary: Register or update a browser Web Push subscription endpoint and keys
+      summary: Register or update a browser Web Push subscription endpoint and ECDH/auth keys
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [endpoint]
-              properties:
-                endpoint: { type: string, format: uri }
-                p256dh: { type: string }
-                auth: { type: string }
-                keys:
-                  type: object
-                  properties:
-                    p256dh: { type: string }
-                    auth: { type: string }
-                userAgent: { type: string }
+              $ref: '#/components/schemas/NotificationsRegisterWebPushRequest'
       responses:
         "201":
-          description: Web Push subscription stored
+          description: Registered Web Push subscription
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NotificationsWebPushSubscription'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: deleteMyWebPushSubscription
+      operationId: notificationsDeleteWebPushSubscription
       tags: [community, notifications]
-      summary: Unregister a browser Web Push subscription by subscriptionId or endpoint
+      summary: Unregister a browser Web Push subscription by subscriptionId or HTTPS endpoint
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: subscriptionId
           in: query
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
         - name: endpoint
           in: query
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
+            format: uri
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationsDeleteWebPushRequest'
       responses:
         "204":
-          description: Web Push subscription removed
+          description: Web Push subscription deleted
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/push-subscriptions/device:
     get:
-      operationId: listMyDevicePushTokens
+      operationId: notificationsListDevicePushTokens
       tags: [community, notifications]
-      summary: List registered mobile iOS (APNs) and Android (FCM) push tokens for the authenticated user
+      summary: List registered iOS (APNs) and Android (FCM) push tokens owned by the authenticated user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "200":
-          description: List of mobile device push tokens
+          description: Registered mobile device push tokens
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/NotificationsDevicePushToken'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      operationId: registerMyDevicePushToken
+      operationId: notificationsRegisterDevicePushToken
       tags: [community, notifications]
-      summary: Register or update an iOS or Android mobile push device token
+      summary: Register or update a mobile iOS (APNs) or Android (FCM) device push token
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [platform, token]
-              properties:
-                platform:
-                  type: string
-                  enum: [ios, android]
-                token: { type: string }
-                deviceName: { type: string }
+              $ref: '#/components/schemas/NotificationsRegisterDevicePushRequest'
       responses:
         "201":
-          description: Device push token stored
+          description: Registered mobile device push token
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NotificationsDevicePushToken'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: deleteMyDevicePushToken
+      operationId: notificationsDeleteDevicePushToken
       tags: [community, notifications]
-      summary: Unregister a mobile push device token by deviceId or token
+      summary: Unregister a mobile push device token by deviceId or raw token
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: deviceId
           in: query
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
         - name: token
           in: query
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationsDeleteDevicePushRequest'
       responses:
         "204":
-          description: Device push token removed
+          description: Mobile device push token deleted
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/notifications/system:
     post:
-      operationId: adminSendSystemNotification
+      operationId: notificationsAdminSendSystemNotice
       tags: [community, notifications, admin]
-      summary: Send a durable critical system notice to targeted accounts or broadcast to known accounts
+      summary: Dispatch a durable critical system notice to targeted recipients or broadcast across known accounts
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [title]
-              properties:
-                eventType:
-                  type: string
-                  enum: [review_result, badge_grant, security_alert, report_receipt, penalty, appeal_result, system_notice]
-                title: { type: string, maxLength: 200 }
-                summary: { type: string, maxLength: 1000 }
-                linkPath: { type: string, maxLength: 512 }
-                targetKind: { type: string }
-                targetId: { type: string }
-                recipientAccountIds:
-                  type: array
-                  items: { type: string }
-                recipientUids:
-                  type: array
-                  items: { type: integer, format: int64 }
-                broadcast: { type: boolean }
+              $ref: '#/components/schemas/NotificationsAdminSendSystemNoticeRequest'
       responses:
         "201":
-          description: System notice delivered
+          description: System notice delivery count
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NotificationsAdminSendSystemNoticeData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    NotificationsActorCard:
+      type: object
+      required: [accountId]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        uid:
+          type: integer
+          format: int64
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+    NotificationsItem:
+      type: object
+      required: [notificationId, category, eventType, recentActors, actorCount, title, priority, read, createdAt, updatedAt]
+      properties:
+        notificationId:
+          type: string
+          format: uuid
+        category:
+          type: string
+          enum: [reply, mention, interaction, follow, subscription, system]
+        eventType:
+          type: string
+        actor:
+          $ref: '#/components/schemas/NotificationsActorCard'
+        recentActors:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationsActorCard'
+        actorCount:
+          type: integer
+          format: int64
+        targetKind:
+          type: string
+        targetId:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        linkPath:
+          type: string
+        priority:
+          type: string
+          enum: [normal, critical]
+        read:
+          type: boolean
+        readAt:
+          type: integer
+          format: int64
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+    NotificationsUnreadCounts:
+      type: object
+      required: [total, byCategory]
+      properties:
+        total:
+          type: integer
+          format: int64
+        byCategory:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+    NotificationsMarkReadData:
+      type: object
+      required: [notification, unreadCounts]
+      properties:
+        notification:
+          $ref: '#/components/schemas/NotificationsItem'
+        unreadCounts:
+          $ref: '#/components/schemas/NotificationsUnreadCounts'
+    NotificationsReadAllRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        category:
+          type: string
+          enum: [reply, mention, interaction, follow, subscription, system]
+    NotificationsReadAllData:
+      type: object
+      required: [markedCount, unreadCounts]
+      properties:
+        markedCount:
+          type: integer
+          format: int64
+        unreadCounts:
+          $ref: '#/components/schemas/NotificationsUnreadCounts'
+    NotificationsChannelPrefs:
+      type: object
+      required: [inApp, realtime, webPush, mobilePush, emailDigest]
+      additionalProperties: false
+      properties:
+        inApp:
+          type: boolean
+        realtime:
+          type: boolean
+        webPush:
+          type: boolean
+        mobilePush:
+          type: boolean
+        emailDigest:
+          type: boolean
+    NotificationsSettings:
+      type: object
+      required: [matrix, digestFrequency, digestLocalHour, dndEnabled, dndStartHour, dndEndHour, timezone]
+      properties:
+        matrix:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/NotificationsChannelPrefs'
+        digestFrequency:
+          type: string
+          enum: [off, daily, weekly]
+        digestLocalHour:
+          type: integer
+          minimum: 0
+          maximum: 23
+        dndEnabled:
+          type: boolean
+        dndStartHour:
+          type: integer
+          minimum: 0
+          maximum: 23
+        dndEndHour:
+          type: integer
+          minimum: 0
+          maximum: 23
+        timezone:
+          type: string
+        updatedAt:
+          type: integer
+          format: int64
+    NotificationsUpdateSettingsRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        matrix:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/NotificationsChannelPrefs'
+        digestFrequency:
+          type: [string, "null"]
+          enum: [off, daily, weekly, null]
+        digestLocalHour:
+          type: [integer, "null"]
+          minimum: 0
+          maximum: 23
+        dndEnabled:
+          type: [boolean, "null"]
+        dndStartHour:
+          type: [integer, "null"]
+          minimum: 0
+          maximum: 23
+        dndEndHour:
+          type: [integer, "null"]
+          minimum: 0
+          maximum: 23
+    NotificationsDigestPreviewRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        locale:
+          type: string
+        timezone:
+          type: string
+        includeAllUnread:
+          type: boolean
+        limit:
+          type: integer
+          minimum: 0
+          maximum: 100
+    NotificationsDigestPreview:
+      type: object
+      required: [locale, timezone, subject, text, html, unreadCount, items]
+      properties:
+        locale:
+          type: string
+        timezone:
+          type: string
+        subject:
+          type: string
+        text:
+          type: string
+        html:
+          type: string
+        unreadCount:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationsItem'
+    NotificationsPushChannelStatus:
+      type: object
+      required: [webPush, apns, fcm]
+      properties:
+        webPush:
+          type: boolean
+        apns:
+          type: boolean
+        fcm:
+          type: boolean
+    NotificationsVAPIDPublicKey:
+      type: object
+      required: [publicKey, channels]
+      properties:
+        publicKey:
+          type: string
+        channels:
+          $ref: '#/components/schemas/NotificationsPushChannelStatus'
+    NotificationsWebPushKeysInput:
+      type: object
+      required: [p256dh, auth]
+      additionalProperties: false
+      properties:
+        p256dh:
+          type: string
+        auth:
+          type: string
+    NotificationsRegisterWebPushRequest:
+      type: object
+      required: [endpoint]
+      additionalProperties: false
+      properties:
+        endpoint:
+          type: string
+          format: uri
+          maxLength: 2048
+        p256dh:
+          type: string
+          maxLength: 512
+        auth:
+          type: string
+          maxLength: 512
+        keys:
+          $ref: '#/components/schemas/NotificationsWebPushKeysInput'
+        userAgent:
+          type: string
+          maxLength: 256
+    NotificationsDeleteWebPushRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        subscriptionId:
+          type: string
+        endpoint:
+          type: string
+          format: uri
+    NotificationsWebPushSubscription:
+      type: object
+      required: [subscriptionId, endpoint, createdAt, updatedAt]
+      properties:
+        subscriptionId:
+          type: string
+        endpoint:
+          type: string
+          format: uri
+        userAgent:
+          type: string
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+    NotificationsRegisterDevicePushRequest:
+      type: object
+      required: [platform, token]
+      additionalProperties: false
+      properties:
+        platform:
+          type: string
+          enum: [ios, android]
+        token:
+          type: string
+          maxLength: 512
+        deviceName:
+          type: string
+          maxLength: 128
+    NotificationsDeleteDevicePushRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        deviceId:
+          type: string
+        token:
+          type: string
+    NotificationsDevicePushToken:
+      type: object
+      required: [deviceId, platform, token, createdAt, updatedAt]
+      properties:
+        deviceId:
+          type: string
+        platform:
+          type: string
+          enum: [ios, android]
+        token:
+          type: string
+        deviceName:
+          type: string
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+    NotificationsAdminSendSystemNoticeRequest:
+      type: object
+      required: [title]
+      additionalProperties: false
+      properties:
+        eventType:
+          type: string
+          enum: [review_result, badge_grant, security_alert, report_receipt, penalty, appeal_result, system_notice]
+          default: system_notice
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        summary:
+          type: string
+          maxLength: 1000
+        linkPath:
+          type: string
+          maxLength: 512
+        targetKind:
+          type: string
+        targetId:
+          type: string
+        recipientAccountIds:
+          type: array
+          maxItems: 1000
+          items:
+            type: string
+            format: uuid
+        recipientUids:
+          type: array
+          maxItems: 1000
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+        broadcast:
+          type: boolean
+    NotificationsAdminSendSystemNoticeData:
+      type: object
+      required: [delivered, broadcast]
+      properties:
+        delivered:
+          type: integer
+        broadcast:
+          type: boolean

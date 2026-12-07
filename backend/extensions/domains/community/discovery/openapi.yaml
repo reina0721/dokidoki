@@ -1,417 +1,1638 @@
 paths:
   /api/v1/partitions:
     get:
-      operationId: listChannelPartitions
+      operationId: discoveryListPartitions
       tags: [community, discovery]
-      summary: List nested two-level channel partitions with ETag and hotcache caching
+      summary: List nested two-level channel partitions with weak ETag and L1 hotcache caching
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: includeHidden
           in: query
-          schema: { type: boolean, default: false }
+          required: false
+          description: Requires admin.partitions.write permission when set to true.
+          schema:
+            type: boolean
+            default: false
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
       responses:
         "200":
           description: Nested two-level channel partition tree
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DiscoveryPartition'
         "304":
-          description: Partition tree unmodified (ETag matched)
+          description: Partition tree unmodified (If-None-Match matched current ETag)
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/partitions/{slug}:
     get:
-      operationId: getChannelPartition
+      operationId: discoveryGetPartition
       tags: [community, discovery]
       summary: Fetch a single channel partition and its level-2 sub-partitions
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: slug
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            pattern: '^[a-z0-9][a-z0-9_-]{0,63}$'
       responses:
         "200":
           description: Channel partition detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DiscoveryPartition'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/partitions:
     post:
-      operationId: adminCreatePartition
+      operationId: discoveryAdminCreatePartition
       tags: [community, discovery, admin]
       summary: Create a level-1 or level-2 channel partition (admin.partitions.write)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiscoveryCreatePartitionRequest'
       responses:
         "201":
           description: Channel partition created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DiscoveryPartition'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/partitions/{slug}:
     patch:
-      operationId: adminUpdatePartition
+      operationId: discoveryAdminUpdatePartition
       tags: [community, discovery, admin]
       summary: Update channel partition metadata, sortOrder, or visibility (admin.partitions.write)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: slug
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            pattern: '^[a-z0-9][a-z0-9_-]{0,63}$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiscoveryUpdatePartitionRequest'
       responses:
         "200":
           description: Channel partition updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DiscoveryPartition'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: adminDeletePartition
+      operationId: discoveryAdminDeletePartition
       tags: [community, discovery, admin]
       summary: Delete a channel partition with no remaining child sub-partitions (admin.partitions.write)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: slug
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            pattern: '^[a-z0-9][a-z0-9_-]{0,63}$'
       responses:
         "204":
           description: Channel partition deleted
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/discovery/for-you:
     get:
-      operationId: getDiscoveryForYouFeed
+      operationId: discoveryGetForYouFeed
       tags: [community, discovery]
-      summary: Personalized multi-way For-You feed with CF, tag affinity, hot backfill, cold-start injection, exposure dedupe, and author scattering
+      summary: Personalized multi-way For-You feed with collaborative filtering, tag affinity, hot backfill, newbie cold-start injection, exposure dedupe, and author scattering
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: kind
           in: query
-          schema: { type: string, enum: [video, article, moment, circle_post, activity] }
+          required: false
+          schema:
+            type: string
+            enum: [video, article, moment, circle_post, activity]
         - name: partition
           in: query
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
         - name: cursor
           in: query
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
       responses:
         "200":
           description: Ranked personalized discovery feed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DiscoveryForYouEntry'
+                  meta:
+                    $ref: '#/components/schemas/DiscoveryResponseMeta'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/discovery/signals:
     post:
-      operationId: recordDiscoverySignal
+      operationId: discoveryRecordSignal
       tags: [community, discovery]
-      summary: Record an engagement signal (impression, click, like, coin, favorite, complete) to update CF history and hourly surging velocity
+      summary: Record an engagement signal (impression, click, like, coin, favorite, complete) to update collaborative filtering history
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiscoveryRecordSignalRequest'
       responses:
         "200":
           description: Signal recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DiscoveryRecordSignalResponse'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/discovery/items/upsert:
     post:
-      operationId: adminUpsertDiscoveryItem
+      operationId: discoveryAdminUpsertItem
       tags: [community, discovery, admin]
       summary: Index or update a work in the discovery candidate catalog (admin.discovery.curate)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiscoveryUpsertItemRequest'
       responses:
         "200":
           description: Discovery catalog item upserted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DiscoveryItem'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/discovery/related/{kind}/{ref}:
     get:
-      operationId: getRelatedDiscoveryItems
+      operationId: discoveryGetRelatedItems
       tags: [community, discovery]
       summary: Recall similar content via Jaccard tag similarity, partition boost, and co-consumption overlap while respecting noRelatedVideos
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: kind
           in: path
           required: true
-          schema: { type: string, enum: [video, article, moment, circle_post, activity] }
+          schema:
+            type: string
+            enum: [video, article, moment, circle_post, activity]
         - name: ref
           in: path
           required: true
-          schema: { type: string }
+          description: Canonical targetId or public shortCode (e.g. DK1...) of the seed work.
+          schema:
+            type: string
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, maximum: 50, default: 12 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 12
       responses:
         "200":
           description: Similar works or empty opted-out response
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DiscoveryRelatedResponse'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/discovery/feedback:
     post:
-      operationId: submitDiscoveryNegativeFeedback
+      operationId: discoverySubmitNegativeFeedback
       tags: [community, discovery]
       summary: Record real-time negative feedback (not_interested, less_from_author, block_tag, block_topic) and immediately evict recall cache
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiscoveryNegativeFeedbackRequest'
       responses:
         "201":
           description: Negative feedback recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DiscoveryNegativeFeedback'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/discovery-feedback:
     get:
-      operationId: listMyDiscoveryNegativeFeedback
+      operationId: discoveryListMyNegativeFeedback
       tags: [community, discovery]
       summary: List current user's active discovery negative feedback rules
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated negative feedback list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DiscoveryNegativeFeedback'
+                  meta:
+                    $ref: '#/components/schemas/DiscoveryResponseMeta'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/discovery-feedback/{feedbackId}:
     delete:
-      operationId: deleteMyDiscoveryNegativeFeedback
+      operationId: discoveryDeleteMyNegativeFeedback
       tags: [community, discovery]
       summary: Undo a discovery negative feedback rule and evict cached recall set
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: feedbackId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "204":
           description: Negative feedback undone
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/rankings:
     get:
-      operationId: getDiscoveryRankings
+      operationId: discoveryGetRankings
       tags: [community, discovery]
       summary: Fetch precomputed time-decay leaderboards (daily, 3day, weekly, partition, moments_hot, articles_hot)
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: board
           in: query
-          schema: { type: string, enum: [daily, 3day, weekly, partition, moments_hot, articles_hot], default: daily }
+          required: false
+          schema:
+            type: string
+            enum: [daily, 3day, weekly, partition, moments_hot, articles_hot]
+            default: daily
         - name: partition
           in: query
-          schema: { type: string }
+          required: false
+          description: Required when board is partition.
+          schema:
+            type: string
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated precomputed leaderboard
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DiscoveryRankingEntry'
+                  meta:
+                    $ref: '#/components/schemas/DiscoveryResponseMeta'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/rankings/surging:
     get:
-      operationId: getDiscoverySurgingChart
+      operationId: discoveryGetSurgingChart
       tags: [community, discovery]
       summary: Fetch hourly surging chart ranked by highest 1-hour engagement velocity
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: kind
           in: query
-          schema: { type: string, enum: [video, article, moment, circle_post, activity] }
+          required: false
+          schema:
+            type: string
+            enum: [video, article, moment, circle_post, activity]
         - name: partition
           in: query
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
       responses:
         "200":
           description: Hourly surging works ranked by 1-hour velocity
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DiscoverySurgingEntry'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/discovery/newbies:
     get:
-      operationId: listDiscoveryNewbiePool
+      operationId: discoveryListNewbiePool
       tags: [community, discovery]
       summary: Browse curated low-follower newbie cold-start creator pool
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: kind
           in: query
-          schema: { type: string, enum: [video, article, moment, circle_post, activity] }
+          required: false
+          schema:
+            type: string
+            enum: [video, article, moment, circle_post, activity]
         - name: partition
           in: query
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated newbie cold-start works
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DiscoveryItem'
+                  meta:
+                    $ref: '#/components/schemas/DiscoveryResponseMeta'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/discovery/weekly-picks:
     get:
-      operationId: listDiscoveryWeeklyPicks
+      operationId: discoveryListWeeklyPicks
       tags: [community, discovery]
       summary: List published editorial Weekly Picks issues
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
+        - name: includeDraft
+          in: query
+          required: false
+          description: Honored only when the caller holds an admin role.
+          schema:
+            type: boolean
+            default: false
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated Weekly Picks issues
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DiscoveryWeeklyPickIssue'
+                  meta:
+                    $ref: '#/components/schemas/DiscoveryResponseMeta'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/discovery/weekly-picks/{issueNumber}:
     get:
-      operationId: getDiscoveryWeeklyPickIssue
+      operationId: discoveryGetWeeklyPickIssue
       tags: [community, discovery]
       summary: Fetch one editorial Weekly Picks issue with curated blurbs and hydrated works
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: issueNumber
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            minimum: 1
       responses:
         "200":
           description: Weekly Picks issue detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DiscoveryWeeklyPickIssue'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/discovery/weekly-picks:
     post:
-      operationId: adminCreateWeeklyPickIssue
+      operationId: discoveryAdminCreateWeeklyPickIssue
       tags: [community, discovery, admin]
       summary: Create an editorial Weekly Picks issue (admin.discovery.curate)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiscoveryCreateWeeklyPickRequest'
       responses:
         "201":
           description: Weekly Picks issue created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DiscoveryWeeklyPickIssue'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/discovery/weekly-picks/{issueNumber}:
     patch:
-      operationId: adminUpdateWeeklyPickIssue
+      operationId: discoveryAdminUpdateWeeklyPickIssue
       tags: [community, discovery, admin]
       summary: Update an editorial Weekly Picks issue (admin.discovery.curate)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: issueNumber
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiscoveryUpdateWeeklyPickRequest'
       responses:
         "200":
           description: Weekly Picks issue updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DiscoveryWeeklyPickIssue'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: adminDeleteWeeklyPickIssue
+      operationId: discoveryAdminDeleteWeeklyPickIssue
       tags: [community, discovery, admin]
       summary: Delete an editorial Weekly Picks issue (admin.discovery.curate)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: issueNumber
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            minimum: 1
       responses:
         "204":
           description: Weekly Picks issue deleted
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/discovery/nearby/check-in:
     post:
-      operationId: createDiscoveryNearbyCheckIn
+      operationId: discoveryCreateNearbyCheckIn
       tags: [community, discovery]
       summary: Attach a geo-tagged moment, activity, or work with automatic GeoHash precisions 4, 5, 6, and 9
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiscoveryNearbyCheckInRequest'
       responses:
         "201":
           description: Geo-tagged item created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DiscoveryGeoItem'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/discovery/nearby:
     get:
-      operationId: queryDiscoveryNearby
+      operationId: discoveryQueryNearby
       tags: [community, discovery]
-      summary: Query nearby geo-tagged works across center + 8 GeoHash neighbor cells or by cityCode with Haversine distance sorting
+      summary: Query nearby geo-tagged works across center plus 8 GeoHash neighbor cells or by cityCode with Haversine distance sorting
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: lat
           in: query
-          schema: { type: number, minimum: -90, maximum: 90 }
+          required: false
+          schema:
+            type: number
+            minimum: -90
+            maximum: 90
         - name: lng
           in: query
-          schema: { type: number, minimum: -180, maximum: 180 }
+          required: false
+          schema:
+            type: number
+            minimum: -180
+            maximum: 180
         - name: cityCode
           in: query
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
+            maxLength: 32
         - name: precision
           in: query
-          schema: { type: integer, minimum: 4, maximum: 9, default: 5 }
+          required: false
+          schema:
+            type: integer
+            minimum: 4
+            maximum: 9
+            default: 5
         - name: kind
           in: query
-          schema: { type: string, enum: [video, article, moment, circle_post, activity] }
+          required: false
+          schema:
+            type: string
+            enum: [video, article, moment, circle_post, activity]
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Nearby discovery feed sorted by proximity and recency
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DiscoveryGeoItem'
+                  meta:
+                    $ref: '#/components/schemas/DiscoveryResponseMeta'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    DiscoveryPageMeta:
+      type: object
+      required: [hasMore]
+      properties:
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+          format: int64
+        hasMore:
+          type: boolean
+        nextCursor:
+          type: string
+    DiscoveryResponseMeta:
+      type: object
+      properties:
+        page:
+          $ref: '#/components/schemas/DiscoveryPageMeta'
+    DiscoveryAuthorCard:
+      type: object
+      required: [uid]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+    DiscoveryPartition:
+      type: object
+      required: [slug, level, titles, sortOrder, visible, ageRating, createdAt, updatedAt]
+      properties:
+        slug:
+          type: string
+        parentSlug:
+          type: string
+        level:
+          type: integer
+          enum: [1, 2]
+        titles:
+          type: object
+          additionalProperties:
+            type: string
+        description:
+          type: string
+        icon:
+          type: string
+        sortOrder:
+          type: integer
+        visible:
+          type: boolean
+        ageRating:
+          type: string
+          enum: [all, teen, mature, adult]
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiscoveryPartition'
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+    DiscoveryCreatePartitionRequest:
+      type: object
+      required: [slug, titles]
+      additionalProperties: false
+      properties:
+        slug:
+          type: string
+          maxLength: 64
+          pattern: '^[a-z0-9][a-z0-9_-]{0,63}$'
+        parentSlug:
+          type: string
+        level:
+          type: integer
+          enum: [0, 1, 2]
+        titles:
+          type: object
+          additionalProperties:
+            type: string
+        description:
+          type: string
+          maxLength: 500
+        icon:
+          type: string
+        sortOrder:
+          type: integer
+        visible:
+          type: boolean
+        ageRating:
+          type: string
+          enum: [all, teen, mature, adult]
+    DiscoveryUpdatePartitionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        parentSlug:
+          type: string
+        titles:
+          type: object
+          additionalProperties:
+            type: string
+        description:
+          type: string
+          maxLength: 500
+        icon:
+          type: string
+        sortOrder:
+          type: integer
+        visible:
+          type: boolean
+        ageRating:
+          type: string
+          enum: [all, teen, mature, adult]
+    DiscoveryItem:
+      type: object
+      required:
+        - itemKey
+        - kind
+        - targetId
+        - title
+        - authorUid
+        - authorFollowers
+        - tags
+        - topics
+        - ageRating
+        - youthApproved
+        - views
+        - likes
+        - coins
+        - favorites
+        - comments
+        - reposts
+        - hotScore
+        - publishedAt
+      properties:
+        itemKey:
+          type: string
+        kind:
+          type: string
+          enum: [video, article, moment, circle_post, activity]
+        targetId:
+          type: string
+        shortCode:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        coverUrl:
+          type: string
+        authorUid:
+          type: integer
+          format: int64
+        author:
+          $ref: '#/components/schemas/DiscoveryAuthorCard'
+        authorFollowers:
+          type: integer
+          format: int64
+        partition:
+          type: string
+        subPartition:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        topics:
+          type: array
+          items:
+            type: string
+        ageRating:
+          type: string
+          enum: [all, teen, mature, adult]
+        youthApproved:
+          type: boolean
+        views:
+          type: integer
+          format: int64
+        likes:
+          type: integer
+          format: int64
+        coins:
+          type: integer
+          format: int64
+        favorites:
+          type: integer
+          format: int64
+        comments:
+          type: integer
+          format: int64
+        reposts:
+          type: integer
+          format: int64
+        hotScore:
+          type: number
+          format: double
+        publishedAt:
+          type: string
+    DiscoveryForYouEntry:
+      allOf:
+        - $ref: '#/components/schemas/DiscoveryItem'
+        - type: object
+          required: [score, recallSources, coldStart]
+          properties:
+            score:
+              type: number
+              format: double
+            recallSources:
+              type: array
+              items:
+                type: string
+            coldStart:
+              type: boolean
+    DiscoveryRelatedEntry:
+      allOf:
+        - $ref: '#/components/schemas/DiscoveryItem'
+        - type: object
+          required: [score, jaccardSimilarity, samePartition, coConsumptionCount]
+          properties:
+            score:
+              type: number
+              format: double
+            jaccardSimilarity:
+              type: number
+              format: double
+            samePartition:
+              type: boolean
+            coConsumptionCount:
+              type: integer
+    DiscoveryRelatedResponse:
+      type: object
+      required: [items, optedOut]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiscoveryRelatedEntry'
+        optedOut:
+          type: boolean
+    DiscoveryRecordSignalRequest:
+      type: object
+      required: [kind, targetId, signal]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [video, article, moment, circle_post, activity]
+        targetId:
+          type: string
+        signal:
+          type: string
+          enum: [impression, click, like, coin, favorite, complete]
+        partition:
+          type: string
+        subPartition:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+    DiscoveryRecordSignalResponse:
+      type: object
+      required: [recorded, itemKey, signal, weight]
+      properties:
+        recorded:
+          type: boolean
+        itemKey:
+          type: string
+        signal:
+          type: string
+        weight:
+          type: number
+          format: double
+    DiscoveryUpsertItemRequest:
+      type: object
+      required: [kind, targetId, title]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [video, article, moment, circle_post, activity]
+        targetId:
+          type: string
+        shortCode:
+          type: string
+        title:
+          type: string
+          maxLength: 200
+        summary:
+          type: string
+        coverUrl:
+          type: string
+        authorAccountId:
+          type: string
+        authorUid:
+          type: integer
+          format: int64
+        authorFollowers:
+          type: integer
+          format: int64
+        partition:
+          type: string
+        subPartition:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        topics:
+          type: array
+          items:
+            type: string
+        ageRating:
+          type: string
+          enum: [all, teen, mature, adult]
+        youthApproved:
+          type: boolean
+        status:
+          type: string
+          enum: [active, hidden, archived]
+        views:
+          type: integer
+          format: int64
+        likes:
+          type: integer
+          format: int64
+        coins:
+          type: integer
+          format: int64
+        favorites:
+          type: integer
+          format: int64
+        comments:
+          type: integer
+          format: int64
+        reposts:
+          type: integer
+          format: int64
+        demotionFactor:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        publishedAt:
+          type: integer
+          format: int64
+    DiscoveryNegativeFeedbackRequest:
+      type: object
+      required: [action]
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+          enum: [not_interested, less_from_author, block_tag, block_topic]
+        targetKind:
+          type: string
+          enum: [video, article, moment, circle_post, activity]
+        targetId:
+          type: string
+        authorAccountId:
+          type: string
+        authorUid:
+          type: integer
+          format: int64
+        tag:
+          type: string
+          maxLength: 40
+        topic:
+          type: string
+          maxLength: 40
+    DiscoveryNegativeFeedback:
+      type: object
+      required: [feedbackId, action, createdAt]
+      properties:
+        feedbackId:
+          type: string
+        action:
+          type: string
+          enum: [not_interested, less_from_author, block_tag, block_topic]
+        targetKind:
+          type: string
+        targetId:
+          type: string
+        authorAccountId:
+          type: string
+        authorUid:
+          type: integer
+          format: int64
+        tag:
+          type: string
+        topic:
+          type: string
+        createdAt:
+          type: string
+    DiscoveryRankingEntry:
+      type: object
+      required: [rank, board, score, item]
+      properties:
+        rank:
+          type: integer
+        board:
+          type: string
+          enum: [daily, 3day, weekly, partition, moments_hot, articles_hot]
+        score:
+          type: number
+          format: double
+        item:
+          $ref: '#/components/schemas/DiscoveryItem'
+    DiscoverySurgingEntry:
+      type: object
+      required:
+        - rank
+        - velocityScore
+        - deltaViews
+        - deltaLikes
+        - deltaCoins
+        - deltaFavorites
+        - deltaComments
+        - deltaReposts
+        - hourBucket
+        - item
+      properties:
+        rank:
+          type: integer
+        velocityScore:
+          type: number
+          format: double
+        deltaViews:
+          type: integer
+          format: int64
+        deltaLikes:
+          type: integer
+          format: int64
+        deltaCoins:
+          type: integer
+          format: int64
+        deltaFavorites:
+          type: integer
+          format: int64
+        deltaComments:
+          type: integer
+          format: int64
+        deltaReposts:
+          type: integer
+          format: int64
+        hourBucket:
+          type: string
+        item:
+          $ref: '#/components/schemas/DiscoveryItem'
+    DiscoveryWeeklyPickItemInput:
+      type: object
+      required: [kind, targetId]
+      properties:
+        kind:
+          type: string
+          enum: [video, article, moment, circle_post, activity]
+        targetId:
+          type: string
+        editorialBlurb:
+          type: string
+          maxLength: 600
+        badge:
+          type: string
+        sortOrder:
+          type: integer
+    DiscoveryCreateWeeklyPickRequest:
+      type: object
+      required: [issueNumber, title]
+      additionalProperties: false
+      properties:
+        issueNumber:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+          maxLength: 200
+        subtitle:
+          type: string
+          maxLength: 500
+        coverUrl:
+          type: string
+        status:
+          type: string
+          enum: [draft, published]
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/DiscoveryWeeklyPickItemInput'
+    DiscoveryUpdateWeeklyPickRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        subtitle:
+          type: string
+          maxLength: 500
+        coverUrl:
+          type: string
+        status:
+          type: string
+          enum: [draft, published]
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/DiscoveryWeeklyPickItemInput'
+    DiscoveryWeeklyPickItem:
+      type: object
+      required: [kind, targetId, editorialBlurb, sortOrder]
+      properties:
+        kind:
+          type: string
+        targetId:
+          type: string
+        editorialBlurb:
+          type: string
+        badge:
+          type: string
+        sortOrder:
+          type: integer
+        item:
+          $ref: '#/components/schemas/DiscoveryItem'
+    DiscoveryWeeklyPickIssue:
+      type: object
+      required: [issueNumber, title, status, items, createdAt, updatedAt]
+      properties:
+        issueNumber:
+          type: integer
+        title:
+          type: string
+        subtitle:
+          type: string
+        coverUrl:
+          type: string
+        status:
+          type: string
+          enum: [draft, published]
+        publishedAt:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiscoveryWeeklyPickItem'
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+    DiscoveryNearbyCheckInRequest:
+      type: object
+      required: [targetId, title, lat, lng]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [video, article, moment, circle_post, activity]
+          default: moment
+        targetId:
+          type: string
+        title:
+          type: string
+          maxLength: 200
+        summary:
+          type: string
+          maxLength: 500
+        coverUrl:
+          type: string
+        lat:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+        lng:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+        cityCode:
+          type: string
+          maxLength: 32
+        placeName:
+          type: string
+          maxLength: 120
+        tags:
+          type: array
+          items:
+            type: string
+        topics:
+          type: array
+          items:
+            type: string
+        ageRating:
+          type: string
+          enum: [all, teen, mature, adult]
+        youthApproved:
+          type: boolean
+    DiscoveryGeoItem:
+      type: object
+      required:
+        - geoItemId
+        - kind
+        - targetId
+        - title
+        - authorUid
+        - lat
+        - lng
+        - geohash4
+        - geohash5
+        - geohash6
+        - geohash9
+        - tags
+        - topics
+        - createdAt
+      properties:
+        geoItemId:
+          type: string
+        kind:
+          type: string
+        targetId:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        coverUrl:
+          type: string
+        authorUid:
+          type: integer
+          format: int64
+        author:
+          $ref: '#/components/schemas/DiscoveryAuthorCard'
+        cityCode:
+          type: string
+        placeName:
+          type: string
+        lat:
+          type: number
+          format: double
+        lng:
+          type: number
+          format: double
+        geohash4:
+          type: string
+        geohash5:
+          type: string
+        geohash6:
+          type: string
+        geohash9:
+          type: string
+        distanceKm:
+          type: number
+          format: double
+        tags:
+          type: array
+          items:
+            type: string
+        topics:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string

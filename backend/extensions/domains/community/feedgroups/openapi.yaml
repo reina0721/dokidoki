@@ -1,120 +1,489 @@
 paths:
   /api/v1/me/feed-groups:
     get:
-      tags: [feedgroups]
-      summary: List current user's feed groups
-      responses:
-        "200":
-          description: Paginated feed groups
-    post:
-      tags: [feedgroups]
-      summary: Create a feed group
-      responses:
-        "201":
-          description: Feed group created
-  /api/v1/me/feed-groups/{groupId}:
-    patch:
-      tags: [feedgroups]
-      summary: Update a feed group
-      parameters:
-        - name: groupId
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
-      responses:
-        "200":
-          description: Feed group updated
-        "404":
-          $ref: "#/components/responses/Error"
-    delete:
-      tags: [feedgroups]
-      summary: Delete a feed group
-      parameters:
-        - name: groupId
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
-      responses:
-        "204":
-          description: Feed group deleted
-        "404":
-          $ref: "#/components/responses/Error"
-  /api/v1/me/feed-groups/{groupId}/members:
-    post:
-      tags: [feedgroups]
-      summary: Add members to a feed group
-      parameters:
-        - name: groupId
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
-      responses:
-        "200":
-          description: Updated feed group
-  /api/v1/me/feed-groups/{groupId}/members/{uid}:
-    delete:
-      tags: [feedgroups]
-      summary: Remove a member from a feed group
-      parameters:
-        - name: groupId
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
-        - name: uid
-          in: path
-          required: true
-          schema: { type: integer, minimum: 1 }
-      responses:
-        "204":
-          description: Member removed
-  /api/v1/feed-groups/cover-upload-sessions:
-    post:
-      tags: [feedgroups]
-      summary: Create a direct upload session for a feed group cover
-      responses:
-        "201":
-          description: Direct upload grant
-  /api/v1/admin/feed-groups/pending:
-    get:
-      tags: [feedgroups]
-      summary: List feed groups pending review (admin)
+      operationId: feedGroupsListMine
+      tags: [community, feedgroups]
+      summary: List paginated custom feed groups owned by the authenticated user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: page
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
-          description: Paginated pending feed groups
-        "403":
-          $ref: "#/components/responses/Error"
-  /api/v1/admin/feed-groups/{groupId}/approve:
+          description: Paginated feed groups owned by the authenticated user
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FeedGroupsGroup'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      tags: [feedgroups]
-      summary: Approve pending feed group review (admin)
+      operationId: feedGroupsCreate
+      tags: [community, feedgroups]
+      summary: Create a custom feed group with optional cover asset key and initial member UIDs
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedGroupsCreateRequest'
+      responses:
+        "201":
+          description: Feed group created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FeedGroupsGroup'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/me/feed-groups/{groupId}:
+    patch:
+      operationId: feedGroupsUpdate
+      tags: [community, feedgroups]
+      summary: Partially update a feed group name or cover asset key
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: groupId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedGroupsUpdateRequest'
       responses:
         "200":
-          description: Feed group approved
+          description: Updated feed group
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FeedGroupsGroup'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
-  /api/v1/admin/feed-groups/{groupId}:
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      tags: [feedgroups]
-      summary: Delete a feed group (admin)
+      operationId: feedGroupsDelete
+      tags: [community, feedgroups]
+      summary: Delete a feed group owned by the authenticated user and detach its cover asset
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: groupId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "204":
           description: Feed group deleted
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/me/feed-groups/{groupId}/members:
+    post:
+      operationId: feedGroupsAddMembers
+      tags: [community, feedgroups]
+      summary: Add one or more member UIDs into an owned feed group (deduplicated union)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: groupId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedGroupsAddMembersRequest'
+      responses:
+        "200":
+          description: Updated feed group after merging members
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FeedGroupsGroup'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/me/feed-groups/{groupId}/members/{uid}:
+    delete:
+      operationId: feedGroupsRemoveMember
+      tags: [community, feedgroups]
+      summary: Remove a member UID from an owned feed group (idempotent when target user exists)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: groupId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "204":
+          description: Member removed from feed group
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/feed-groups/cover-upload-sessions:
+    post:
+      operationId: feedGroupsCreateCoverUploadSession
+      tags: [community, feedgroups]
+      summary: Issue a pre-signed direct upload grant for a feed group custom cover
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "201":
+          description: Pre-signed direct upload URL and asset key
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FeedGroupsUploadGrant'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/feed-groups/pending:
+    get:
+      operationId: feedGroupsAdminListPending
+      tags: [community, feedgroups, admin]
+      summary: List feed groups flagged as pending review after creation or metadata edit
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated feed groups awaiting moderation approval
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FeedGroupsGroup'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/feed-groups/{groupId}/approve:
+    post:
+      operationId: feedGroupsAdminApprove
+      tags: [community, feedgroups, admin]
+      summary: Approve a feed group pending review and record an audit trail
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: groupId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Feed group approved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FeedGroupsApproval'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/feed-groups/{groupId}:
+    delete:
+      operationId: feedGroupsAdminDelete
+      tags: [community, feedgroups, admin]
+      summary: Force-delete a feed group as an administrator and detach its cover asset
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: groupId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Feed group deleted by administrator
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    FeedGroupsCreateRequest:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: Trimmed group display name (1-40 Unicode runes).
+        cover:
+          type: string
+          maxLength: 256
+          description: Optional assetKey issued by cover-upload-sessions.
+        memberUids:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+    FeedGroupsUpdateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: Omit to keep unchanged; non-null 1-40 Unicode runes when present.
+        cover:
+          type: [string, "null"]
+          maxLength: 256
+          description: Omit to keep unchanged; null or empty string clears the custom cover.
+    FeedGroupsAddMembersRequest:
+      type: object
+      required: [uids]
+      additionalProperties: false
+      properties:
+        uids:
+          type: array
+          minItems: 1
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+    FeedGroupsGroup:
+      type: object
+      required: [groupId, name, memberIds]
+      properties:
+        groupId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        cover:
+          type: string
+        memberIds:
+          type: array
+          description: Deduplicated member account UUIDs stored in the group.
+          items:
+            type: string
+            format: uuid
+        pendingReview:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    FeedGroupsUploadGrant:
+      type: object
+      required: [uploadUrl, assetKey, expiresAt]
+      properties:
+        uploadUrl:
+          type: string
+          format: uri
+        assetKey:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+    FeedGroupsApproval:
+      type: object
+      required: [groupId, approved]
+      properties:
+        groupId:
+          type: string
+          format: uuid
+        approved:
+          type: boolean

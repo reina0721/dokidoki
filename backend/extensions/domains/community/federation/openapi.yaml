@@ -1,224 +1,654 @@
 paths:
   /.well-known/webfinger:
     get:
-      operationId: getWebFingerResource
+      operationId: federationGetWebFingerResource
       tags: [community, federation]
       summary: Resolve an ActivityPub acct:handle@domain resource via WebFinger JRD
+      parameters:
+        - name: resource
+          in: query
+          required: true
+          description: Account URI in acct:<handle>@<instanceDomain> form.
+          schema:
+            type: string
       responses:
         "200":
           description: WebFinger JRD document
+          content:
+            application/jrd+json:
+              schema:
+                $ref: '#/components/schemas/FederationWebFingerJRD'
         "400":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+
   /.well-known/atproto-did:
     get:
-      operationId: getAtprotoWellKnownDID
+      operationId: federationGetAtprotoWellKnownDID
       tags: [community, federation]
       summary: Resolve instance or actor did:web identifier for AT Protocol
+      parameters:
+        - name: handle
+          in: query
+          required: false
+          schema:
+            type: string
       responses:
         "200":
           description: Plaintext did:web identifier
+          content:
+            text/plain:
+              schema:
+                type: string
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+
   /xrpc/com.atproto.identity.resolveHandle:
     get:
-      operationId: resolveAtprotoHandle
+      operationId: federationResolveAtprotoHandle
       tags: [community, federation]
       summary: Resolve an opted-in local handle to its AT Protocol did:web identifier
+      parameters:
+        - name: handle
+          in: query
+          required: true
+          schema:
+            type: string
       responses:
         "200":
           description: Resolved DID document
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FederationAtprotoResolveHandleResponse'
         "400":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+
   /api/v1/federation/actors/{handle}:
     get:
-      operationId: getActivityPubActor
+      operationId: federationGetActivityPubActor
       tags: [community, federation]
       summary: Retrieve an opted-in local user's ActivityPub Person Actor JSON-LD document
       parameters:
         - name: handle
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "200":
           description: ActivityPub Person Actor
+          content:
+            application/activity+json:
+              schema:
+                $ref: '#/components/schemas/FederationActivityPubPerson'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+
   /api/v1/federation/actors/{handle}/outbox:
     get:
-      operationId: getActivityPubOutbox
+      operationId: federationGetActivityPubOutbox
       tags: [community, federation]
       summary: Retrieve a local actor's ActivityPub OrderedCollection outbox
       parameters:
         - name: handle
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "200":
           description: ActivityPub Outbox OrderedCollection
+          content:
+            application/activity+json:
+              schema:
+                $ref: '#/components/schemas/FederationOrderedCollection'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+
   /api/v1/federation/actors/{handle}/followers:
     get:
-      operationId: getActivityPubFollowers
+      operationId: federationGetActivityPubFollowers
       tags: [community, federation]
       summary: Retrieve a local actor's ActivityPub followers OrderedCollection
       parameters:
         - name: handle
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "200":
           description: ActivityPub Followers OrderedCollection
+          content:
+            application/activity+json:
+              schema:
+                $ref: '#/components/schemas/FederationOrderedCollection'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+
   /api/v1/federation/actors/{handle}/following:
     get:
-      operationId: getActivityPubFollowing
+      operationId: federationGetActivityPubFollowing
       tags: [community, federation]
       summary: Retrieve a local actor's ActivityPub following OrderedCollection
       parameters:
         - name: handle
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "200":
           description: ActivityPub Following OrderedCollection
+          content:
+            application/activity+json:
+              schema:
+                $ref: '#/components/schemas/FederationOrderedCollection'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+
   /api/v1/federation/actors/{handle}/inbox:
     post:
-      operationId: postActivityPubInbox
+      operationId: federationPostActivityPubInbox
       tags: [community, federation]
       summary: Receive a signed ActivityPub activity into a local actor's inbox
       parameters:
         - name: handle
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+        - name: Signature
+          in: header
+          required: false
+          description: RSA-SHA256 HTTP Signature header covering (request-target), host, date, and digest when requireHTTPSignature is true.
+          schema:
+            type: string
+        - name: Digest
+          in: header
+          required: false
+          description: SHA-256=<base64> payload digest required when requireHTTPSignature is true.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/activity+json:
+            schema:
+              $ref: '#/components/schemas/FederationInboxActivityPayload'
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FederationInboxActivityPayload'
       responses:
         "202":
           description: Activity accepted
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "413":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/federation:
     get:
-      operationId: getMyFederationSettings
+      operationId: federationGetMySettings
       tags: [community, federation]
       summary: Fetch the authenticated user's federation opt-in status and public actor metadata
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "200":
           description: User federation status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FederationMySettings'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     put:
-      operationId: updateMyFederationSettings
+      operationId: federationUpdateMySettings
       tags: [community, federation]
       summary: Opt in or update the authenticated user's local federation actor and RSA keypair
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FederationUpdateMySettingsRequest'
       responses:
         "200":
           description: User federation actor updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FederationMySettings'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/federation/activities:
     post:
-      operationId: publishFederatedActivity
+      operationId: federationPublishActivity
       tags: [community, federation]
       summary: Publish a federated Create/Note activity to the user's outbox and remote followers
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FederationPublishActivityRequest'
       responses:
         "201":
           description: Federated activity published and queued for signed delivery
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FederationPublishActivityResponse'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/federation/domains:
     get:
-      operationId: adminListFederationDomains
+      operationId: federationAdminListDomainPolicies
       tags: [admin, federation]
       summary: List instance-level remote federation domain policies
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "200":
           description: Domain policy list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FederationDomainPolicyListResponse'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/federation/domains/{domain}:
     put:
-      operationId: adminUpsertFederationDomain
+      operationId: federationAdminUpsertDomainPolicy
       tags: [admin, federation]
       summary: Allow, silence, or defederate (block) a remote instance domain
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: domain
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FederationUpsertDomainPolicyRequest'
       responses:
         "200":
           description: Domain policy updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FederationDomainPolicy'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: adminDeleteFederationDomain
+      operationId: federationAdminDeleteDomainPolicy
       tags: [admin, federation]
       summary: Delete a domain federation policy override
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: domain
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "204":
           description: Domain policy removed
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    FederationWebFingerLink:
+      type: object
+      required: [rel, href]
+      properties:
+        rel:
+          type: string
+        type:
+          type: string
+        href:
+          type: string
+          format: uri
+
+    FederationWebFingerJRD:
+      type: object
+      required: [subject, links]
+      properties:
+        subject:
+          type: string
+        aliases:
+          type: array
+          items:
+            type: string
+            format: uri
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/FederationWebFingerLink'
+
+    FederationAtprotoResolveHandleResponse:
+      type: object
+      required: [did]
+      properties:
+        did:
+          type: string
+
+    FederationActivityPubPublicKey:
+      type: object
+      required: [id, owner, publicKeyPem]
+      properties:
+        id:
+          type: string
+          format: uri
+        owner:
+          type: string
+          format: uri
+        publicKeyPem:
+          type: string
+
+    FederationActivityPubPerson:
+      type: object
+      required:
+        - '@context'
+        - id
+        - type
+        - preferredUsername
+        - name
+        - inbox
+        - outbox
+        - followers
+        - following
+        - publicKey
+      properties:
+        '@context':
+          type: array
+          items:
+            type: string
+        id:
+          type: string
+          format: uri
+        type:
+          type: string
+          enum: [Person]
+        preferredUsername:
+          type: string
+        name:
+          type: string
+        summary:
+          type: string
+        inbox:
+          type: string
+          format: uri
+        outbox:
+          type: string
+          format: uri
+        followers:
+          type: string
+          format: uri
+        following:
+          type: string
+          format: uri
+        publicKey:
+          $ref: '#/components/schemas/FederationActivityPubPublicKey'
+
+    FederationOrderedCollection:
+      type: object
+      required: ['@context', id, type, totalItems, orderedItems]
+      properties:
+        '@context':
+          type: string
+        id:
+          type: string
+          format: uri
+        type:
+          type: string
+          enum: [OrderedCollection]
+        totalItems:
+          type: integer
+          format: int64
+        orderedItems:
+          type: array
+          items: {}
+
+    FederationInboxActivityPayload:
+      type: object
+      required: [type, actor]
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          enum: [Follow, Undo, Create, Delete, Like, Announce]
+        actor:
+          type: string
+          format: uri
+        object: {}
+        summary:
+          type: string
+        content:
+          type: string
+
+    FederationUpdateMySettingsRequest:
+      type: object
+      required: [enabled]
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+        handle:
+          type: string
+          pattern: '^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,39}$'
+        displayName:
+          type: string
+        summary:
+          type: string
+          maxLength: 500
+
+    FederationMySettings:
+      type: object
+      required: [enabled, instanceDomain]
+      properties:
+        enabled:
+          type: boolean
+        instanceDomain:
+          type: string
+        handle:
+          type: string
+        displayName:
+          type: string
+        summary:
+          type: string
+        actorUri:
+          type: string
+          format: uri
+        did:
+          type: string
+        publicKeyPem:
+          type: string
+        updatedAt:
+          type: integer
+          format: int64
+
+    FederationPublishActivityRequest:
+      type: object
+      required: [content]
+      additionalProperties: false
+      properties:
+        content:
+          type: string
+          minLength: 1
+          maxLength: 5000
+        summary:
+          type: string
+          maxLength: 500
+        inReplyTo:
+          type: string
+
+    FederationPublishActivityResponse:
+      type: object
+      required: [activityId, objectId, type, queuedDeliveries, createdAt]
+      properties:
+        activityId:
+          type: string
+        objectId:
+          type: string
+        type:
+          type: string
+        queuedDeliveries:
+          type: integer
+        createdAt:
+          type: integer
+          format: int64
+
+    FederationUpsertDomainPolicyRequest:
+      type: object
+      required: [action]
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+          enum: [allow, silence, block]
+        reason:
+          type: string
+          maxLength: 500
+
+    FederationDomainPolicy:
+      type: object
+      required: [domain, action, updatedAt]
+      properties:
+        domain:
+          type: string
+        action:
+          type: string
+          enum: [allow, silence, block]
+        reason:
+          type: string
+        updatedBy:
+          type: string
+        updatedAt:
+          type: integer
+          format: int64
+
+    FederationDomainPolicyListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FederationDomainPolicy'

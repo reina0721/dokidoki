@@ -28,8 +28,9 @@ make prepare
 3. **HTTP 路由与 DTO（`internal/http/` 或 `internal/httpapi/`）**：
    - 使用 `platform/webpolicy` 的 `Responder` 解码请求并写出 `Envelope[T]` 或 `ErrorEnvelope`；
    - 对写操作按需附加 `transport.CookieMutation` 与逻辑权限码 `Route.Permission`（详见[HTTP 协议与认证权限](../specs/http-and-auth.md)）。
-4. **契约与清单（`openapi.yaml` + `extension.json` + `extension.go`）**：
-   - 在本叶 `openapi.yaml` 同步更新路径、组件与错误码说明（[`tools/extcatalog/openapi.go`](../../tools/extcatalog/openapi.go) 基于 YAML 1.2 AST 拼装并静态校验组件冲突与本地 `$ref` 引用）；
+4. **契约、调用说明与清单（`openapi.yaml` + `README.md` + `extension.json` + `extension.go`）**：
+   - 在本叶 `openapi.yaml` 完整声明请求/响应 DTO Schema、操作标识与 `security` 方案（[`tools/extcatalog/openapi.go`](../../tools/extcatalog/openapi.go) 基于 YAML 1.2 AST 拼装并静态校验组件冲突、安全方案与本地 `$ref` 引用）；
+   - 在本叶 `README.md` 同步维护 `接口与鉴权`、`能力详解与调用示例` 与 `错误示范与排障` 三节调用说明，由 [`context_sync_facets_test.go`](../../tests/arch/context_sync_facets_test.go) 对路由、权限码、传输 DTO 字段与业务错误码执行静态双向对账；
    - 若新增跨叶依赖或新单元，在 `extension.json`（manifest format 2）补齐具名 `to` / `from` 映射，并在 `extension.go` 中完成构造委派。
 5. **生成静态绑定（仅在改动 `extension.json` 或 `profile.json` 时执行）**：
    ```sh
@@ -81,6 +82,7 @@ make verify
 | `tooling_governance_test.go` | 新增了未受管脚本，或修改工具/参数后未同步更新文档与 Skill 中的命令 | 将脚本逻辑收口进 `tools/devgo` 或 `tools/*`，并同步更新报错指出的命令引用。 |
 | `localrelease`（`licenses.go`） | 引入了非白名单许可证依赖或无法自动识别的 `LICENSE` | 更换为符合宽松 SPDX 白名单的替代库。 |
 | `thin_entry_test.go` | 在 `extension.go` 注册函数中执行了 I/O 或 JSON 解析，或业务代码调用了 `context.WithValue` | 将运行时初始化移入 `Unit.Init` 或使用 `LazyCatalog`；上下文槽仅由 `contracts` 封装。 |
+| `context_sync_facets_test.go` | 扩展叶 HTTP 路由、权限码、传输 DTO `json` 字段或业务错误码与同目录 `openapi.yaml` / `README.md` 或 `domain-catalog.md` 失步 | 按报错指出的字段名、错误码或路由项同步更新所属叶 `openapi.yaml`、`README.md` 或业务域目录索引。 |
 | `doccheck` | Markdown 链接、锚点或源码行号失效，文档落位不合规，或标题含旁白口号词汇 | 按报错输出的 `file:line reason` 修正链接、位置或标题表述。 |
 
 ---

@@ -1,59 +1,197 @@
 paths:
   /api/v1/translate/languages:
     get:
-      operationId: listTranslationLanguages
+      operationId: translationListLanguages
       tags: [community, translation]
       summary: Retrieve translation availability, max text length, and supported BCP-47 target languages
       responses:
         "200":
           description: Public translation capability and supported languages
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TranslationLanguagesResponse'
+
   /api/v1/translate:
     post:
-      operationId: translateCommunityText
+      operationId: translationTranslateText
       tags: [community, translation]
       summary: Translate community UGC text on demand with SHA-256 content-keyed L1/L2 caching and daily quota enforcement
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TranslationTranslateRequest'
       responses:
         "200":
           description: Translated text and provider/cache metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TranslationTranslateResponse'
         "400":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/translate/cache/stats:
     get:
-      operationId: adminGetTranslationCacheStats
+      operationId: translationAdminGetCacheStats
       tags: [community, translation, admin]
-      summary: Inspect cached translation entry counts and hit statistics (requires admin.translation.manage permission)
+      summary: Inspect cached translation entry counts and hit statistics
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "200":
           description: Translation cache statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TranslationCacheStatsResponse'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/translate/cache:
     delete:
-      operationId: adminPurgeTranslationCache
+      operationId: translationAdminPurgeCache
       tags: [community, translation, admin]
-      summary: Purge expired or all cached translations and emit a durable audit event (requires admin.translation.manage permission)
+      summary: Purge expired or all cached translations and emit a durable audit event
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: scope
           in: query
-          schema: { type: string, enum: [expired, all], default: expired }
+          required: false
+          schema:
+            type: string
+            enum: [expired, all]
+            default: expired
       responses:
         "200":
           description: Translation cache purge summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TranslationPurgeCacheResponse'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    TranslationLanguagesResponse:
+      type: object
+      required: [enabled, maxTextLength, supportedLanguages]
+      properties:
+        enabled:
+          type: boolean
+        maxTextLength:
+          type: integer
+          minimum: 100
+          maximum: 20000
+        supportedLanguages:
+          type: array
+          items:
+            type: string
+
+    TranslationTranslateRequest:
+      type: object
+      required: [text, targetLang]
+      additionalProperties: false
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 20000
+        sourceLang:
+          type: string
+          description: Optional canonical BCP-47 source tag or "auto" for automatic language detection.
+        targetLang:
+          type: string
+          description: Canonical BCP-47 target language tag present in supportedLanguages.
+        targetType:
+          type: string
+          maxLength: 32
+          pattern: '^[A-Za-z0-9_-]{1,32}$'
+        targetId:
+          type: string
+          maxLength: 128
+
+    TranslationTranslateResponse:
+      type: object
+      required: [translatedText, detectedSourceLang, targetLang, provider, cached]
+      properties:
+        translatedText:
+          type: string
+        detectedSourceLang:
+          type: string
+        targetLang:
+          type: string
+        provider:
+          type: string
+        cached:
+          type: boolean
+
+    TranslationCacheStatsResponse:
+      type: object
+      required: [totalEntries, activeEntries, expiredEntries, totalHits]
+      properties:
+        totalEntries:
+          type: integer
+          format: int64
+        activeEntries:
+          type: integer
+          format: int64
+        expiredEntries:
+          type: integer
+          format: int64
+        totalHits:
+          type: integer
+          format: int64
+
+    TranslationPurgeCacheResponse:
+      type: object
+      required: [scope, deletedCount]
+      properties:
+        scope:
+          type: string
+          enum: [expired, all]
+        deletedCount:
+          type: integer
+          format: int64

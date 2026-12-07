@@ -19,7 +19,10 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
-      description: Opaque session bearer token. Required exclusively on non-cookie admin endpoints.
+      description: >-
+        Opaque session bearer token or Personal Access Token (dk_pat_). Endpoints guarded
+        by RequireBearerOnly accept direct-primary session bearer tokens exclusively and
+        reject cookies or PATs with 401 auth.bearer_required / auth.unauthenticated.
   schemas:
     FieldError:
       type: object

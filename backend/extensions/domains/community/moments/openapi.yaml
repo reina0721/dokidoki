@@ -1,397 +1,1174 @@
 paths:
   /api/v1/moments/media-upload-sessions:
     post:
-      operationId: createMomentMediaUploadSession
-      tags: [moments]
-      summary: Sign direct upload grant(s) for a moment image or live photo pair
+      operationId: momentsCreateMediaUploadSession
+      tags: [community, moments]
+      summary: Issue pre-signed direct upload grant(s) for a moment image or Live Photo image/motion-video pair
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       requestBody:
         required: false
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                kind:
-                  type: string
-                  enum: [image, live_photo]
-                  default: image
-                contentType:
-                  type: string
-                imageContentType:
-                  type: string
-                imageMaxBytes:
-                  type: integer
-                  format: int64
-                motionContentType:
-                  type: string
-                motionMaxBytes:
-                  type: integer
-                  format: int64
+              $ref: '#/components/schemas/MomentsCreateMediaUploadSessionRequest'
       responses:
         "201":
-          description: Direct upload grant(s) issued for moment image or live photo pair
+          description: Pre-signed direct upload grants for image and optional Live Photo motion video
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MomentsMediaUploadSessionData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
 
   /api/v1/moments:
     post:
-      operationId: createMoment
-      tags: [moments]
-      summary: Publish a short text moment, long-form photo note, or repost
+      operationId: momentsCreate
+      tags: [community, moments]
+      summary: Publish a short moment, long-form photo note, or repost with media, anchors, attachments, and 5-tier visibility
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                kind:
-                  type: string
-                  enum: [short, note]
-                  default: short
-                title:
-                  type: string
-                  maxLength: 120
-                body:
-                  type: string
-                  maxLength: 20000
-                topics:
-                  type: array
-                  maxItems: 10
-                  items:
-                    type: string
-                media:
-                  type: array
-                  maxItems: 18
-                  items:
-                    type: object
-                attachments:
-                  type: array
-                  maxItems: 5
-                  items:
-                    type: object
-                repost:
-                  type: object
-                  properties:
-                    mode:
-                      type: string
-                      enum: [fast, quote]
-                    parentMomentId:
-                      type: string
-                visibility:
-                  type: string
-                  enum: [public, followers_only, mutual_only, groups_only, private]
-                  default: public
-                allowedGroupIds:
-                  type: array
-                  items:
-                    type: string
-                status:
-                  type: string
-                  enum: [published, pending]
-                  default: published
-                ageRating:
-                  type: string
-                  enum: [all, teen, mature, adult]
-                commentPolicy:
-                  type: object
+              $ref: '#/components/schemas/MomentsCreateRequest'
       responses:
         "201":
-          description: Created moment
+          description: Hydrated newly created moment
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MomentsMoment'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     get:
-      operationId: listMoments
-      tags: [moments]
-      summary: Browse public moments with cursor pagination and topic or kind filters
+      operationId: momentsListPublic
+      tags: [community, moments]
+      summary: Browse public moments with cursor pagination and optional topic or kind filter
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: topic
           in: query
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
+          description: Optional hashtag topic name (leading # stripped automatically).
         - name: kind
           in: query
-          schema: { type: string, enum: [short, note] }
+          required: false
+          schema:
+            type: string
+            enum: [short, note]
         - name: cursor
           in: query
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
-          description: Cursor-paginated list of public moments
+          description: Cursor-paginated public moments
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MomentsMoment'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/moments/{momentId}:
     get:
-      operationId: getMoment
-      tags: [moments]
-      summary: Get moment detail with visibility guard, hydrated anchors, embeds, and repost targets
+      operationId: momentsGetDetail
+      tags: [community, moments]
+      summary: Get a single moment enforcing 5-tier visibility, blocking, and age-rating compliance
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: momentId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
           description: Hydrated moment detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MomentsMoment'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     patch:
-      operationId: updateMoment
-      tags: [moments]
-      summary: Update an author-owned moment
+      operationId: momentsUpdate
+      tags: [community, moments]
+      summary: Partially update an author-owned moment's text, topics, media, attachments, visibility, or comment policy
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: momentId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/MomentsUpdateRequest'
       responses:
         "200":
-          description: Updated moment
+          description: Hydrated updated moment
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MomentsMoment'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: deleteMoment
-      tags: [moments]
+      operationId: momentsDelete
+      tags: [community, moments]
       summary: Soft-delete and archive an author-owned moment
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: momentId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "204":
-          description: Moment soft-deleted and archived
+          description: Moment archived
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/moments/{momentId}/like:
     put:
-      operationId: likeMoment
-      tags: [moments]
+      operationId: momentsLike
+      tags: [community, moments]
       summary: Like a visible moment (idempotent)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: momentId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
-          description: Like state and updated count
+          description: Current viewer like flag and total like count
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MomentsLikeData'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: unlikeMoment
-      tags: [moments]
+      operationId: momentsUnlike
+      tags: [community, moments]
       summary: Remove a like from a moment (idempotent)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: momentId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
-          description: Like state and updated count
+          description: Current viewer like flag and total like count
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MomentsLikeData'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/moments/{momentId}/repost:
     post:
-      operationId: repostMoment
-      tags: [moments]
-      summary: Fast repost or quote repost an accessible moment
+      operationId: momentsRepost
+      tags: [community, moments]
+      summary: Fast-repost or quote-repost an accessible target moment
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: momentId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       requestBody:
         required: false
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                mode:
-                  type: string
-                  enum: [fast, quote]
-                body:
-                  type: string
-                topics:
-                  type: array
-                  items:
-                    type: string
-                visibility:
-                  type: string
-                  enum: [public, followers_only, mutual_only, groups_only, private]
-                allowedGroupIds:
-                  type: array
-                  items:
-                    type: string
+              $ref: '#/components/schemas/MomentsRepostRequest'
       responses:
         "201":
-          description: Created repost moment
+          description: Newly created repost moment
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MomentsMoment'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/moments/pending:
     get:
-      operationId: adminListPendingMoments
-      tags: [moments, admin]
-      summary: List moments awaiting moderation review (admin)
+      operationId: momentsAdminListPending
+      tags: [community, moments, admin]
+      summary: List moments awaiting moderation review
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: page
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated pending moments
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MomentsMoment'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/moments/{momentId}/approve:
     post:
-      operationId: adminApproveMoment
-      tags: [moments, admin]
-      summary: Approve a pending moment for publication (admin)
+      operationId: momentsAdminApprove
+      tags: [community, moments, admin]
+      summary: Approve a pending moment for publication with optional age rating and youth-pool overrides
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: momentId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       requestBody:
         required: false
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                ageRating:
-                  type: string
-                  enum: [all, teen, mature, adult]
-                youthPoolApproved:
-                  type: boolean
+              $ref: '#/components/schemas/MomentsApproveRequest'
       responses:
         "200":
-          description: Approved moment
+          description: Approved published moment
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MomentsMoment'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/moments/{momentId}/reject:
     post:
-      operationId: adminRejectMoment
-      tags: [moments, admin]
-      summary: Reject a pending moment with a moderation reason (admin)
+      operationId: momentsAdminReject
+      tags: [community, moments, admin]
+      summary: Reject a pending moment with an optional moderation reason
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: momentId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       requestBody:
         required: false
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                reason:
-                  type: string
-                  maxLength: 500
+              $ref: '#/components/schemas/MomentsRejectRequest'
       responses:
         "200":
           description: Rejected moment
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MomentsMoment'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/moments/{momentId}:
     delete:
-      operationId: adminDeleteMoment
-      tags: [moments, admin]
-      summary: Moderatively soft-delete and archive a moment (admin)
+      operationId: momentsAdminDelete
+      tags: [community, moments, admin]
+      summary: Force-delete and archive a moment as an administrator
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: momentId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "204":
-          description: Moment archived by moderator
+          description: Moment archived by administrator
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    MomentsCreateMediaUploadSessionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [image, live_photo]
+          default: image
+        contentType:
+          type: string
+          description: Fallback image MIME type when imageContentType is omitted.
+        imageContentType:
+          type: string
+          enum: [image/jpeg, image/jpg, image/png, image/webp, image/gif, image/avif, image/heic, image/heif]
+        imageMaxBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 52428800
+        motionContentType:
+          type: string
+          enum: [video/mp4, video/quicktime, video/webm]
+        motionMaxBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 52428800
+    MomentsUploadGrant:
+      type: object
+      required: [assetKey, uploadUrl, method]
+      properties:
+        assetKey:
+          type: string
+        uploadUrl:
+          type: string
+          format: uri
+        method:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        expiresAt:
+          type: string
+          format: date-time
+    MomentsMediaUploadSessionData:
+      type: object
+      required: [kind, image]
+      properties:
+        kind:
+          type: string
+          enum: [image, live_photo]
+        image:
+          $ref: '#/components/schemas/MomentsUploadGrant'
+        motionVideo:
+          $ref: '#/components/schemas/MomentsUploadGrant'
+    MomentsMediaAnchorInput:
+      type: object
+      required: [x, y, kind]
+      additionalProperties: false
+      properties:
+        anchorId:
+          type: string
+        x:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        y:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        kind:
+          type: string
+          enum: [user, item, location, text]
+        targetUid:
+          type: integer
+          format: int64
+        label:
+          type: string
+          maxLength: 120
+        refId:
+          type: string
+          maxLength: 128
+        metadata:
+          type: object
+          additionalProperties: true
+    MomentsMediaItemInput:
+      type: object
+      required: [imageKey]
+      additionalProperties: false
+      properties:
+        mediaId:
+          type: string
+        kind:
+          type: string
+          enum: [image, live_photo]
+          default: image
+        imageKey:
+          type: string
+        motionVideoKey:
+          type: string
+        width:
+          type: integer
+          minimum: 0
+        height:
+          type: integer
+          minimum: 0
+        aspectRatio:
+          type: number
+          format: double
+          minimum: 0
+        blurhash:
+          type: string
+        anchors:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/MomentsMediaAnchorInput'
+    MomentsPOIInput:
+      type: object
+      required: [name, lat, lng]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        address:
+          type: string
+          maxLength: 200
+        lat:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+        lng:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+    MomentsAttachmentInput:
+      type: object
+      required: [kind]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [video, article, moment, collection, poi]
+        refId:
+          type: string
+          maxLength: 128
+        poi:
+          $ref: '#/components/schemas/MomentsPOIInput'
+    MomentsRepostInput:
+      type: object
+      required: [mode, parentMomentId]
+      additionalProperties: false
+      properties:
+        mode:
+          type: string
+          enum: [fast, quote]
+        parentMomentId:
+          type: string
+          format: uuid
+    MomentsCommentPolicyInput:
+      type: object
+      additionalProperties: false
+      properties:
+        mode:
+          type: string
+          enum: [open, followers_only, followers_min_days, pre_moderation, closed]
+          default: open
+        minFollowDays:
+          type: integer
+          minimum: 1
+          maximum: 3650
+    MomentsCreateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [short, note]
+          default: short
+        title:
+          type: string
+          maxLength: 120
+        body:
+          type: string
+          maxLength: 20000
+        topics:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            maxLength: 40
+        media:
+          type: array
+          maxItems: 18
+          items:
+            $ref: '#/components/schemas/MomentsMediaItemInput'
+        attachments:
+          type: array
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/MomentsAttachmentInput'
+        repost:
+          $ref: '#/components/schemas/MomentsRepostInput'
+        visibility:
+          type: string
+          enum: [public, followers_only, mutual_only, groups_only, private]
+          default: public
+        allowedGroupIds:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            format: uuid
+        status:
+          type: string
+          enum: [published, pending]
+          default: published
+        ageRating:
+          type: string
+          enum: [all, teen, mature, adult]
+          default: all
+        commentPolicy:
+          $ref: '#/components/schemas/MomentsCommentPolicyInput'
+    MomentsRepostRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        mode:
+          type: string
+          enum: [fast, quote]
+        body:
+          type: string
+          maxLength: 2000
+        topics:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            maxLength: 40
+        media:
+          type: array
+          maxItems: 18
+          items:
+            $ref: '#/components/schemas/MomentsMediaItemInput'
+        attachments:
+          type: array
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/MomentsAttachmentInput'
+        visibility:
+          type: string
+          enum: [public, followers_only, mutual_only, groups_only, private]
+          default: public
+        allowedGroupIds:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            format: uuid
+        ageRating:
+          type: string
+          enum: [all, teen, mature, adult]
+        commentPolicy:
+          $ref: '#/components/schemas/MomentsCommentPolicyInput'
+    MomentsUpdateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          maxLength: 120
+        body:
+          type: string
+          maxLength: 20000
+        topics:
+          type: [array, "null"]
+          maxItems: 10
+          items:
+            type: string
+            maxLength: 40
+        media:
+          type: [array, "null"]
+          maxItems: 18
+          items:
+            $ref: '#/components/schemas/MomentsMediaItemInput'
+        attachments:
+          type: [array, "null"]
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/MomentsAttachmentInput'
+        visibility:
+          type: string
+          enum: [public, followers_only, mutual_only, groups_only, private]
+        allowedGroupIds:
+          type: [array, "null"]
+          maxItems: 20
+          items:
+            type: string
+            format: uuid
+        ageRating:
+          type: string
+          enum: [all, teen, mature, adult]
+        commentPolicy:
+          $ref: '#/components/schemas/MomentsCommentPolicyInput'
+    MomentsApproveRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        ageRating:
+          type: [string, "null"]
+          enum: [all, teen, mature, adult, null]
+        youthPoolApproved:
+          type: [boolean, "null"]
+    MomentsRejectRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+    MomentsUserSummary:
+      type: object
+      required: [uid]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+    MomentsMediaVariant:
+      type: object
+      required: [preset, format, width, height, key, bytes]
+      properties:
+        preset:
+          type: string
+        format:
+          type: string
+        width:
+          type: integer
+        height:
+          type: integer
+        key:
+          type: string
+        bytes:
+          type: integer
+          format: int64
+    MomentsMediaAnchor:
+      type: object
+      required: [anchorId, x, y, kind]
+      properties:
+        anchorId:
+          type: string
+        x:
+          type: number
+          format: double
+        y:
+          type: number
+          format: double
+        kind:
+          type: string
+          enum: [user, item, location, text]
+        targetUid:
+          type: integer
+          format: int64
+        targetUser:
+          $ref: '#/components/schemas/MomentsUserSummary'
+        mentionRestricted:
+          type: boolean
+        label:
+          type: string
+        refId:
+          type: string
+        metadata:
+          type: object
+          additionalProperties: true
+    MomentsMediaItem:
+      type: object
+      required: [mediaId, kind, imageKey]
+      properties:
+        mediaId:
+          type: string
+        kind:
+          type: string
+          enum: [image, live_photo]
+        imageKey:
+          type: string
+        motionVideoKey:
+          type: string
+        width:
+          type: integer
+        height:
+          type: integer
+        aspectRatio:
+          type: number
+          format: double
+        blurhash:
+          type: string
+        variants:
+          type: array
+          items:
+            $ref: '#/components/schemas/MomentsMediaVariant'
+        anchors:
+          type: array
+          items:
+            $ref: '#/components/schemas/MomentsMediaAnchor'
+    MomentsPOI:
+      type: object
+      required: [name, lat, lng]
+      properties:
+        name:
+          type: string
+        address:
+          type: string
+        lat:
+          type: number
+          format: double
+        lng:
+          type: number
+          format: double
+    MomentsEmbedCard:
+      type: object
+      required: [kind, available]
+      properties:
+        kind:
+          type: string
+        id:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        coverUrl:
+          type: string
+        authorUid:
+          type: integer
+          format: int64
+        authorName:
+          type: string
+        available:
+          type: boolean
+        reason:
+          type: string
+    MomentsAttachment:
+      type: object
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [video, article, moment, collection, poi]
+        refId:
+          type: string
+        poi:
+          $ref: '#/components/schemas/MomentsPOI'
+        card:
+          $ref: '#/components/schemas/MomentsEmbedCard'
+    MomentsRepostTombstone:
+      type: object
+      required: [unavailable, reason]
+      properties:
+        unavailable:
+          type: boolean
+        reason:
+          type: string
+    MomentsRepostSummary:
+      type: object
+      required: [momentId, authorUid, kind, mediaCount, visibility]
+      properties:
+        momentId:
+          type: string
+          format: uuid
+        authorUid:
+          type: integer
+          format: int64
+        authorUsername:
+          type: string
+        authorNickname:
+          type: string
+        authorAvatar:
+          type: string
+        kind:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+        coverUrl:
+          type: string
+        mediaCount:
+          type: integer
+        visibility:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    MomentsRepost:
+      type: object
+      required: [mode, parentMomentId, rootMomentId]
+      properties:
+        mode:
+          type: string
+          enum: [fast, quote]
+        parentMomentId:
+          type: string
+          format: uuid
+        rootMomentId:
+          type: string
+          format: uuid
+        parent:
+          $ref: '#/components/schemas/MomentsRepostSummary'
+        root:
+          $ref: '#/components/schemas/MomentsRepostSummary'
+        tombstone:
+          $ref: '#/components/schemas/MomentsRepostTombstone'
+    MomentsCommentPolicy:
+      type: object
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          enum: [open, followers_only, followers_min_days, pre_moderation, closed]
+        minFollowDays:
+          type: integer
+    MomentsIPRegion:
+      type: object
+      properties:
+        countryCode:
+          type: string
+        regionName:
+          type: string
+    MomentsMoment:
+      type: object
+      required: [momentId, authorUid, kind, topics, media, attachments, visibility, status, ageRating, youthPoolApproved, commentPolicy, repostCount, likeCount, commentCount, viewerLiked]
+      properties:
+        momentId:
+          type: string
+          format: uuid
+        authorUid:
+          type: integer
+          format: int64
+        authorUsername:
+          type: string
+        authorNickname:
+          type: string
+        authorAvatar:
+          type: string
+        kind:
+          type: string
+          enum: [short, note]
+        title:
+          type: string
+        body:
+          type: string
+        topics:
+          type: array
+          items:
+            type: string
+        media:
+          type: array
+          items:
+            $ref: '#/components/schemas/MomentsMediaItem'
+        attachments:
+          type: array
+          items:
+            $ref: '#/components/schemas/MomentsAttachment'
+        repost:
+          $ref: '#/components/schemas/MomentsRepost'
+        visibility:
+          type: string
+          enum: [public, followers_only, mutual_only, groups_only, private]
+        allowedGroupIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        status:
+          type: string
+          enum: [published, pending, rejected, archived]
+        rejectReason:
+          type: string
+        ageRating:
+          type: string
+          enum: [all, teen, mature, adult]
+        youthPoolApproved:
+          type: boolean
+        commentPolicy:
+          $ref: '#/components/schemas/MomentsCommentPolicy'
+        ipRegion:
+          $ref: '#/components/schemas/MomentsIPRegion'
+        repostCount:
+          type: integer
+          format: int64
+        likeCount:
+          type: integer
+          format: int64
+        commentCount:
+          type: integer
+          format: int64
+        viewerLiked:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    MomentsLikeData:
+      type: object
+      required: [liked, likeCount]
+      properties:
+        liked:
+          type: boolean
+        likeCount:
+          type: integer
+          format: int64

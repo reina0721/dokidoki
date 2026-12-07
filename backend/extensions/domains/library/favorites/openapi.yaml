@@ -1,433 +1,1421 @@
 paths:
   /api/v1/me/favorites:
     get:
-      tags: [favorites]
-      summary: List current user's favorite folders
+      operationId: favoritesListMyFolders
+      tags: [library, favorites]
+      summary: List favorite folders owned by the authenticated user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: page
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
-        - name: sort
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: sortBy
           in: query
-          schema: { type: string, enum: [createdAt, updatedAt, favoriteId] }
-        - name: order
+          required: false
+          schema:
+            type: string
+            enum: [createdAt, updatedAt, favoriteId]
+            default: createdAt
+        - name: sortOrder
           in: query
-          schema: { type: string, enum: [asc, desc] }
+          required: false
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
       responses:
         "200":
-          description: Paginated favorite folders
+          description: Paginated favorite folders owned by the current user
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FavoritesFolderData'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      tags: [favorites]
-      summary: Create a favorite folder
+      operationId: favoritesCreateFolder
+      tags: [library, favorites]
+      summary: Create a new favorite folder
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FavoritesCreateFolderRequest'
       responses:
         "201":
           description: Favorite folder created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FavoritesFolderData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/favorites/{favoriteId}:
     patch:
-      tags: [favorites]
-      summary: Update a favorite folder
+      operationId: favoritesUpdateFolder
+      tags: [library, favorites]
+      summary: Partially update metadata, cover asset, or visibility of an owned favorite folder
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: favoriteId
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FavoritesUpdateFolderRequest'
       responses:
         "200":
           description: Favorite folder updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FavoritesFolderData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      tags: [favorites]
-      summary: Delete a favorite folder
+      operationId: favoritesDeleteFolder
+      tags: [library, favorites]
+      summary: Delete an owned favorite folder together with its items, subscriptions, collaborators, and activity logs
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: favoriteId
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       responses:
         "204":
           description: Favorite folder deleted
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/favorites/{favoriteId}/videos/{videoRef}:
     put:
-      tags: [favorites]
-      summary: Add a published video to a favorite folder (idempotent)
+      operationId: favoritesAddVideo
+      tags: [library, favorites]
+      summary: Idempotently save a published video into an editable favorite folder
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: favoriteId
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          description: Video identifier (public videoId, DK1 short code, or videoUuid).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
       responses:
         "200":
           description: Video saved to favorite folder
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FavoritesVideoData'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      tags: [favorites]
-      summary: Remove a video from a favorite folder (idempotent)
+      operationId: favoritesRemoveVideo
+      tags: [library, favorites]
+      summary: Idempotently remove a video from an editable favorite folder
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: favoriteId
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          description: Video identifier (public videoId, DK1 short code, or videoUuid).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
       responses:
         "204":
           description: Video removed from favorite folder
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/favorites/{favoriteId}/videos:
     get:
-      tags: [favorites]
-      summary: List videos saved in a favorite folder
+      operationId: favoritesListFolderVideos
+      tags: [library, favorites]
+      summary: List video items saved inside an accessible favorite folder
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: favoriteId
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
         - name: page
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated favorite videos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FavoritesVideoData'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/users/{uid}/favorites:
     get:
-      tags: [favorites]
-      summary: List a user's public favorite folders
+      operationId: favoritesListUserPublicFolders
+      tags: [library, favorites]
+      summary: List a user's visible favorite folders subject to relationship privacy and block rules
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
         - name: page
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: sortBy
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [createdAt, updatedAt, favoriteId]
+            default: createdAt
+        - name: sortOrder
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
       responses:
         "200":
-          description: Paginated public favorite folders
+          description: Paginated visible favorite folders for target user
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FavoritesFolderData'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/favorites/cover-upload-sessions:
     post:
-      tags: [favorites]
-      summary: Issue a signed direct-upload session for a favorite folder cover
+      operationId: favoritesCreateCoverUploadSession
+      tags: [library, favorites]
+      summary: Issue a signed direct-upload session for a favorite folder cover image
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FavoritesCoverUploadSessionRequest'
       responses:
         "201":
-          description: Direct upload grant issued
+          description: Direct upload grant issued for favorite-cover purpose
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FavoritesCoverUploadGrantData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/favorites/{favoriteId}/items/{targetType}/{targetRef}:
     put:
-      tags: [favorites]
-      summary: Add or update a polymorphic item in a favorite folder
+      operationId: favoritesUpsertItem
+      tags: [library, favorites]
+      summary: Idempotently add or update a polymorphic work item inside an editable favorite folder
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: favoriteId
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
         - name: targetType
           in: path
           required: true
-          schema: { type: string, enum: [video, moment, illustration, article, post, answer, podcast] }
+          schema:
+            type: string
+            enum: [video, moment, illustration, article, post, answer, podcast]
         - name: targetRef
           in: path
           required: true
-          schema: { type: string }
+          description: Target work identifier (<= 128 Unicode runes; videos accept videoId, DK1 short code, or videoUuid).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FavoritesUpsertItemRequest'
       responses:
         "200":
-          description: Item saved in favorite folder
+          description: Polymorphic item saved or updated in favorite folder
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FavoritesItemData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      tags: [favorites]
-      summary: Remove a polymorphic item from a favorite folder
+      operationId: favoritesRemoveItem
+      tags: [library, favorites]
+      summary: Idempotently remove a polymorphic item from an editable favorite folder
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: favoriteId
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
         - name: targetType
           in: path
           required: true
-          schema: { type: string, enum: [video, moment, illustration, article, post, answer, podcast] }
+          schema:
+            type: string
+            enum: [video, moment, illustration, article, post, answer, podcast]
         - name: targetRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
       responses:
         "204":
-          description: Item removed from favorite folder
+          description: Polymorphic item removed from favorite folder
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/favorites/{favoriteId}/items:
     get:
-      tags: [favorites]
-      summary: List and search polymorphic items inside a favorite folder
+      operationId: favoritesListFolderItems
+      tags: [library, favorites]
+      summary: List, filter, and search polymorphic items inside an accessible favorite folder
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: favoriteId
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
         - name: targetType
           in: query
-          schema: { type: string, enum: [video, moment, illustration, article, post, answer, podcast] }
+          required: false
+          schema:
+            type: string
+            enum: [video, moment, illustration, article, post, answer, podcast]
         - name: q
           in: query
-          schema: { type: string, maxLength: 100 }
-        - name: sort
+          required: false
+          description: Case-insensitive substring search across item title and note (<= 100 Unicode runes).
+          schema:
+            type: string
+            maxLength: 100
+        - name: sortBy
           in: query
-          schema: { type: string, enum: [custom, added_desc, added_asc] }
+          required: false
+          schema:
+            type: string
+            enum: [custom, added_desc, added_asc]
+            default: added_desc
         - name: page
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
-          description: Paginated polymorphic favorite items
+          description: Paginated polymorphic items inside the favorite folder
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FavoritesItemData'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/favorites/{favoriteId}/items/reorder:
     patch:
-      tags: [favorites]
-      summary: Update custom sort weights for items inside a favorite folder
+      operationId: favoritesReorderFolderItems
+      tags: [library, favorites]
+      summary: Batch-update custom sort weights for items inside an editable favorite folder
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: favoriteId
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FavoritesReorderItemsRequest'
       responses:
         "200":
           description: Item sort weights updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FavoritesReorderItemsData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/favorites/items/batch-transfer:
     post:
-      tags: [favorites]
-      summary: Atomically move or copy favorite items between folders
+      operationId: favoritesBatchTransferItems
+      tags: [library, favorites]
+      summary: Atomically move or copy up to 100 polymorphic items between two editable favorite folders
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FavoritesBatchTransferRequest'
       responses:
         "200":
-          description: Batch transfer completed
+          description: Cross-folder batch transfer completed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FavoritesBatchTransferData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/favorites/{favoriteId}:
     get:
-      tags: [favorites]
-      summary: Retrieve a public or collaborative favorite folder detail with items preview
+      operationId: favoritesGetFolderDetail
+      tags: [library, favorites]
+      summary: Fetch public or collaborative favorite folder details, viewer role, subscription state, and top-10 preview items
       parameters:
         - name: favoriteId
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       responses:
         "200":
           description: Favorite folder detail and items preview
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FavoritesFolderDetailData'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/favorites/{favoriteId}/subscribe:
     put:
-      tags: [favorites]
-      summary: Subscribe to a public or accessible favorite playlist
+      operationId: favoritesSubscribeFolder
+      tags: [library, favorites]
+      summary: Idempotently subscribe to another user's accessible favorite playlist
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: favoriteId
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       responses:
         "200":
-          description: Subscribed to favorite folder
+          description: Subscribed to favorite playlist
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FavoritesSubscriptionStatusData'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      tags: [favorites]
-      summary: Unsubscribe from a favorite playlist
+      operationId: favoritesUnsubscribeFolder
+      tags: [library, favorites]
+      summary: Idempotently unsubscribe from a favorite playlist
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: favoriteId
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       responses:
         "204":
-          description: Unsubscribed from favorite folder
+          description: Unsubscribed from favorite playlist
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/favorite-subscriptions:
     get:
-      tags: [favorites]
-      summary: List favorite folders subscribed by the current user
+      operationId: favoritesListMySubscriptions
+      tags: [library, favorites]
+      summary: List favorite playlists subscribed by the authenticated user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: page
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated subscribed favorite folders
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FavoritesFolderSubscriptionData'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/favorites/{favoriteId}/collaborators:
     get:
-      tags: [favorites]
-      summary: List collaborators for a favorite folder
+      operationId: favoritesListCollaborators
+      tags: [library, favorites]
+      summary: List collaborators of a favorite folder where the caller holds owner, editor, or viewer role
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: favoriteId
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       responses:
         "200":
-          description: Folder collaborators
+          description: Folder collaborators ordered by creation time
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FavoritesCollaboratorData'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/favorites/{favoriteId}/collaborators/{uid}:
     put:
-      tags: [favorites]
-      summary: Add or update a collaborator role on a favorite folder
+      operationId: favoritesUpsertCollaborator
+      tags: [library, favorites]
+      summary: Grant or update editor/viewer collaboration role for a user on an owned favorite folder
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: favoriteId
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
         - name: uid
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FavoritesUpsertCollaboratorRequest'
       responses:
         "200":
-          description: Collaborator added or updated
+          description: Collaborator role granted or updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FavoritesCollaboratorData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      tags: [favorites]
-      summary: Remove a collaborator from a favorite folder
+      operationId: favoritesRemoveCollaborator
+      tags: [library, favorites]
+      summary: Revoke a collaborator from an owned favorite folder or leave a collaborative folder
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: favoriteId
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
         - name: uid
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       responses:
         "204":
           description: Collaborator removed
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/favorites/{favoriteId}/activity-logs:
     get:
-      tags: [favorites]
-      summary: List immutable collaboration activity logs for a favorite folder
+      operationId: favoritesListActivityLogs
+      tags: [library, favorites]
+      summary: List immutable collaboration activity logs for a visible favorite folder
       parameters:
         - name: favoriteId
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
         - name: page
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
-          description: Paginated folder collaboration activity logs
+          description: Paginated collaboration activity logs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FavoritesActivityLogData'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    FavoritesCreateFolderRequest:
+      type: object
+      required: [title]
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 80
+        description:
+          type: string
+          maxLength: 500
+        cover:
+          type: string
+          maxLength: 256
+          description: Reserved favorite-cover assetKey owned by the caller.
+        visibility:
+          type: string
+          enum: [public, private]
+          default: public
+    FavoritesUpdateFolderRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Omit to keep unchanged; explicit null is rejected with 422.
+        description:
+          type: [string, "null"]
+          maxLength: 500
+          description: Omit to keep unchanged; pass null or empty string to clear.
+        cover:
+          type: [string, "null"]
+          maxLength: 256
+          description: Omit to keep unchanged; pass null or empty string to detach cover asset.
+        visibility:
+          type: string
+          enum: [public, private]
+          description: Omit to keep unchanged; explicit null is rejected with 422.
+    FavoritesCoverUploadSessionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        contentType:
+          type: string
+          enum: ["image/*", image/jpeg, image/png, image/webp, image/avif, image/gif]
+          default: "image/*"
+    FavoritesCoverUploadGrantData:
+      type: object
+      required: [assetKey, uploadUrl, method, expiresAt]
+      properties:
+        assetKey:
+          type: string
+        uploadUrl:
+          type: string
+          format: uri
+        method:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        expiresAt:
+          type: string
+          format: date-time
+    FavoritesFolderData:
+      type: object
+      required: [favoriteId, ownerUid, title, visibility]
+      properties:
+        favoriteId:
+          type: integer
+          format: int64
+        ownerUid:
+          type: integer
+          format: int64
+        title:
+          type: string
+        description:
+          type: string
+        cover:
+          type: string
+        visibility:
+          type: string
+          enum: [public, private]
+        subscriberCount:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    FavoritesVideoData:
+      type: object
+      required: [favoriteId, videoUuid, videoId]
+      properties:
+        favoriteId:
+          type: integer
+          format: int64
+        videoUuid:
+          type: string
+          format: uuid
+        videoId:
+          type: integer
+          format: int64
+        title:
+          type: string
+        cover:
+          type: string
+        duration:
+          type: number
+          format: double
+        authorAccountId:
+          type: string
+        authorUid:
+          type: integer
+          format: int64
+        addedAt:
+          type: string
+          format: date-time
+    FavoritesUpsertItemRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: [string, "null"]
+          maxLength: 200
+        note:
+          type: [string, "null"]
+          maxLength: 500
+        sortWeight:
+          type: integer
+          format: int64
+    FavoritesItemData:
+      type: object
+      required: [favoriteId, targetType, targetRef, sortWeight, available]
+      properties:
+        favoriteId:
+          type: integer
+          format: int64
+        targetType:
+          type: string
+          enum: [video, moment, illustration, article, post, answer, podcast]
+        targetRef:
+          type: string
+        videoId:
+          type: integer
+          format: int64
+        title:
+          type: string
+        summary:
+          type: string
+        cover:
+          type: string
+        duration:
+          type: number
+          format: double
+        authorAccountId:
+          type: string
+        authorUid:
+          type: integer
+          format: int64
+        note:
+          type: string
+        sortWeight:
+          type: integer
+          format: int64
+        addedByAccountId:
+          type: string
+        addedAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        available:
+          type: boolean
+    FavoritesReorderItemInput:
+      type: object
+      required: [targetType, targetRef]
+      additionalProperties: false
+      properties:
+        targetType:
+          type: string
+          enum: [video, moment, illustration, article, post, answer, podcast]
+        targetRef:
+          type: string
+          minLength: 1
+          maxLength: 128
+        sortWeight:
+          type: integer
+          format: int64
+          description: Explicit sort weight; defaults to 1-based array index when omitted.
+    FavoritesReorderItemsRequest:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/FavoritesReorderItemInput'
+    FavoritesReorderItemsData:
+      type: object
+      required: [favoriteId, updatedCount]
+      properties:
+        favoriteId:
+          type: integer
+          format: int64
+        updatedCount:
+          type: integer
+    FavoritesTransferItemRef:
+      type: object
+      required: [targetType, targetRef]
+      additionalProperties: false
+      properties:
+        targetType:
+          type: string
+          enum: [video, moment, illustration, article, post, answer, podcast]
+        targetRef:
+          type: string
+          minLength: 1
+          maxLength: 128
+    FavoritesBatchTransferRequest:
+      type: object
+      required: [mode, sourceFavoriteId, targetFavoriteId, items]
+      additionalProperties: false
+      properties:
+        mode:
+          type: string
+          enum: [move, copy]
+        sourceFavoriteId:
+          type: integer
+          format: int64
+          minimum: 1
+        targetFavoriteId:
+          type: integer
+          format: int64
+          minimum: 1
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/FavoritesTransferItemRef'
+    FavoritesBatchTransferData:
+      type: object
+      required: [mode, sourceFavoriteId, targetFavoriteId, transferredCount, skippedCount]
+      properties:
+        mode:
+          type: string
+          enum: [move, copy]
+        sourceFavoriteId:
+          type: integer
+          format: int64
+        targetFavoriteId:
+          type: integer
+          format: int64
+        transferredCount:
+          type: integer
+        skippedCount:
+          type: integer
+    FavoritesFolderDetailData:
+      allOf:
+        - $ref: '#/components/schemas/FavoritesFolderData'
+        - type: object
+          required: [itemCount, subscribed, itemsPreview]
+          properties:
+            itemCount:
+              type: integer
+              format: int64
+            viewerRole:
+              type: string
+              enum: [owner, editor, viewer]
+            subscribed:
+              type: boolean
+            itemsPreview:
+              type: array
+              items:
+                $ref: '#/components/schemas/FavoritesItemData'
+    FavoritesSubscriptionStatusData:
+      type: object
+      required: [favoriteId, subscribed, subscriberCount]
+      properties:
+        favoriteId:
+          type: integer
+          format: int64
+        subscribed:
+          type: boolean
+        subscriberCount:
+          type: integer
+          format: int64
+    FavoritesFolderSubscriptionData:
+      type: object
+      required: [folder]
+      properties:
+        folder:
+          $ref: '#/components/schemas/FavoritesFolderData'
+        subscribedAt:
+          type: string
+          format: date-time
+    FavoritesUpsertCollaboratorRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        role:
+          type: string
+          enum: [editor, viewer]
+          default: editor
+    FavoritesCollaboratorData:
+      type: object
+      required: [favoriteId, collaboratorUid, role]
+      properties:
+        favoriteId:
+          type: integer
+          format: int64
+        collaboratorUid:
+          type: integer
+          format: int64
+        role:
+          type: string
+          enum: [editor, viewer]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    FavoritesActivityLogData:
+      type: object
+      required: [logId, favoriteId, action]
+      properties:
+        logId:
+          type: string
+        favoriteId:
+          type: integer
+          format: int64
+        actorUid:
+          type: integer
+          format: int64
+        action:
+          type: string
+          enum:
+            - add_item
+            - remove_item
+            - reorder
+            - transfer_in
+            - transfer_out
+            - add_collaborator
+            - remove_collaborator
+        targetType:
+          type: string
+        targetRef:
+          type: string
+        targetUid:
+          type: integer
+          format: int64
+        detail:
+          type: string
+        createdAt:
+          type: string
+          format: date-time

@@ -1,7 +1,7 @@
 paths:
   /api/v1/admin/bi/overview:
     get:
-      operationId: getAdminBIOverview
+      operationId: siteAnalyticsGetOverview
       summary: Read site-wide DAU, MAU, DAU/MAU stickiness, new users, time-series, and period deltas
       tags: [admin, analytics]
       security:
@@ -30,10 +30,12 @@ paths:
                 required: [data]
                 properties:
                   data:
-                    $ref: '#/components/schemas/BIOverviewPayload'
+                    $ref: '#/components/schemas/SiteAnalyticsOverviewPayload'
         "401":
           $ref: '#/components/responses/Error'
         "403":
+          $ref: '#/components/responses/Error'
+        "409":
           $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'
@@ -44,7 +46,7 @@ paths:
 
   /api/v1/admin/bi/retention:
     get:
-      operationId: getAdminBIRetention
+      operationId: siteAnalyticsGetRetention
       summary: Read D1/D7/D30 cohort retention matrix and cohort-size-weighted averages
       tags: [admin, analytics]
       security:
@@ -73,10 +75,12 @@ paths:
                 required: [data]
                 properties:
                   data:
-                    $ref: '#/components/schemas/BIRetentionPayload'
+                    $ref: '#/components/schemas/SiteAnalyticsRetentionPayload'
         "401":
           $ref: '#/components/responses/Error'
         "403":
+          $ref: '#/components/responses/Error'
+        "409":
           $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'
@@ -87,7 +91,7 @@ paths:
 
   /api/v1/admin/bi/content-flow:
     get:
-      operationId: getAdminBIContentFlow
+      operationId: siteAnalyticsGetContentFlow
       summary: Read daily content creation vs consumption volume and active creator breakdown
       tags: [admin, analytics]
       security:
@@ -114,10 +118,12 @@ paths:
                 required: [data]
                 properties:
                   data:
-                    $ref: '#/components/schemas/BIContentFlowPayload'
+                    $ref: '#/components/schemas/SiteAnalyticsContentFlowPayload'
         "401":
           $ref: '#/components/responses/Error'
         "403":
+          $ref: '#/components/responses/Error'
+        "409":
           $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'
@@ -128,7 +134,7 @@ paths:
 
   /api/v1/admin/bi/moderation-sla:
     get:
-      operationId: getAdminBIModerationSLA
+      operationId: siteAnalyticsGetModerationSLA
       summary: Read moderation queue backlog, resolved volume, average SLA latency, and SLA breach rate
       tags: [admin, analytics]
       security:
@@ -155,10 +161,12 @@ paths:
                 required: [data]
                 properties:
                   data:
-                    $ref: '#/components/schemas/BIModerationSLAPayload'
+                    $ref: '#/components/schemas/SiteAnalyticsModerationSLAPayload'
         "401":
           $ref: '#/components/responses/Error'
         "403":
+          $ref: '#/components/responses/Error'
+        "409":
           $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'
@@ -169,7 +177,7 @@ paths:
 
   /api/v1/admin/bi/revenue:
     get:
-      operationId: getAdminBIRevenue
+      operationId: siteAnalyticsGetRevenue
       summary: Read gross revenue cents, virtual coin issuance/spend, net delta, and coin velocity
       tags: [admin, analytics]
       security:
@@ -196,10 +204,12 @@ paths:
                 required: [data]
                 properties:
                   data:
-                    $ref: '#/components/schemas/BIRevenuePayload'
+                    $ref: '#/components/schemas/SiteAnalyticsRevenuePayload'
         "401":
           $ref: '#/components/responses/Error'
         "403":
+          $ref: '#/components/responses/Error'
+        "409":
           $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'
@@ -210,7 +220,7 @@ paths:
 
   /api/v1/admin/bi/events:
     post:
-      operationId: ingestAdminBIEvents
+      operationId: siteAnalyticsIngestEvents
       summary: Ingest a batch of operational BI telemetry events (automatically hashing actor identifiers)
       tags: [admin, analytics]
       security:
@@ -221,7 +231,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/BIIngestEventsRequest'
+              $ref: '#/components/schemas/SiteAnalyticsIngestEventsRequest'
       responses:
         "201":
           description: Batch of operational BI events accepted
@@ -232,11 +242,7 @@ paths:
                 required: [data]
                 properties:
                   data:
-                    type: object
-                    required: [accepted]
-                    properties:
-                      accepted:
-                        type: integer
+                    $ref: '#/components/schemas/SiteAnalyticsIngestEventsPayload'
         "400":
           $ref: '#/components/responses/Error'
         "401":
@@ -252,7 +258,7 @@ paths:
 
   /api/v1/admin/bi/rollup:
     post:
-      operationId: triggerAdminBIRollup
+      operationId: siteAnalyticsTriggerRollup
       summary: Trigger synchronous single-day or date-range BI rollup and cohort recomputation (self-audited)
       tags: [admin, analytics]
       security:
@@ -263,7 +269,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/BITriggerRollupRequest'
+              $ref: '#/components/schemas/SiteAnalyticsTriggerRollupRequest'
       responses:
         "200":
           description: Completed rollup summary with computed daily and cohort snapshots
@@ -274,7 +280,7 @@ paths:
                 required: [data]
                 properties:
                   data:
-                    $ref: '#/components/schemas/BITriggerRollupPayload'
+                    $ref: '#/components/schemas/SiteAnalyticsTriggerRollupPayload'
         "400":
           $ref: '#/components/responses/Error'
         "401":
@@ -292,7 +298,7 @@ paths:
 
 components:
   schemas:
-    BIDateRange:
+    SiteAnalyticsDateRange:
       type: object
       required: [from, to, days]
       properties:
@@ -304,7 +310,7 @@ components:
           format: date
         days:
           type: integer
-    BIPeriodDelta:
+    SiteAnalyticsPeriodDelta:
       type: object
       required: [current, previous, change, changeRate]
       properties:
@@ -319,7 +325,7 @@ components:
           format: int64
         changeRate:
           type: number
-    BIOverviewPoint:
+    SiteAnalyticsOverviewPoint:
       type: object
       required: [dayKey, dau, mau, stickiness, newUsers, activeCreators]
       properties:
@@ -340,14 +346,14 @@ components:
         activeCreators:
           type: integer
           format: int64
-    BIOverviewPayload:
+    SiteAnalyticsOverviewPayload:
       type: object
       required: [range, latest, totals, deltas, series]
       properties:
         range:
-          $ref: '#/components/schemas/BIDateRange'
+          $ref: '#/components/schemas/SiteAnalyticsDateRange'
         latest:
-          $ref: '#/components/schemas/BIOverviewPoint'
+          $ref: '#/components/schemas/SiteAnalyticsOverviewPoint'
         totals:
           type: object
           required: [newUsers, interactions, contentCreated, contentConsumed]
@@ -369,18 +375,18 @@ components:
           required: [dau, mau, newUsers, interactions]
           properties:
             dau:
-              $ref: '#/components/schemas/BIPeriodDelta'
+              $ref: '#/components/schemas/SiteAnalyticsPeriodDelta'
             mau:
-              $ref: '#/components/schemas/BIPeriodDelta'
+              $ref: '#/components/schemas/SiteAnalyticsPeriodDelta'
             newUsers:
-              $ref: '#/components/schemas/BIPeriodDelta'
+              $ref: '#/components/schemas/SiteAnalyticsPeriodDelta'
             interactions:
-              $ref: '#/components/schemas/BIPeriodDelta'
+              $ref: '#/components/schemas/SiteAnalyticsPeriodDelta'
         series:
           type: array
           items:
-            $ref: '#/components/schemas/BIOverviewPoint'
-    BICohortRow:
+            $ref: '#/components/schemas/SiteAnalyticsOverviewPoint'
+    SiteAnalyticsCohortRow:
       type: object
       required: [cohortDay, cohortSize, d1Retained, d7Retained, d30Retained, d1Rate, d7Rate, d30Rate]
       properties:
@@ -408,12 +414,12 @@ components:
         computedAt:
           type: string
           format: date-time
-    BIRetentionPayload:
+    SiteAnalyticsRetentionPayload:
       type: object
       required: [range, weightedAverage, cohorts]
       properties:
         range:
-          $ref: '#/components/schemas/BIDateRange'
+          $ref: '#/components/schemas/SiteAnalyticsDateRange'
         weightedAverage:
           type: object
           required: [totalCohortSize, d1Rate, d7Rate, d30Rate]
@@ -430,8 +436,8 @@ components:
         cohorts:
           type: array
           items:
-            $ref: '#/components/schemas/BICohortRow'
-    BIContentFlowPoint:
+            $ref: '#/components/schemas/SiteAnalyticsCohortRow'
+    SiteAnalyticsContentFlowPoint:
       type: object
       required: [dayKey, activeCreators, createdTotal, createdByGenre, consumedViews, consumedPlays, consumedReads, consumedTotal, interactions]
       properties:
@@ -464,12 +470,12 @@ components:
         interactions:
           type: integer
           format: int64
-    BIContentFlowPayload:
+    SiteAnalyticsContentFlowPayload:
       type: object
       required: [range, totals, series]
       properties:
         range:
-          $ref: '#/components/schemas/BIDateRange'
+          $ref: '#/components/schemas/SiteAnalyticsDateRange'
         totals:
           type: object
           required: [createdTotal, createdByGenre, consumedViews, consumedPlays, consumedReads, consumedTotal, interactions, avgDailyActiveCreators]
@@ -502,8 +508,8 @@ components:
         series:
           type: array
           items:
-            $ref: '#/components/schemas/BIContentFlowPoint'
-    BIModerationSLAPoint:
+            $ref: '#/components/schemas/SiteAnalyticsContentFlowPoint'
+    SiteAnalyticsModerationSLAPoint:
       type: object
       required: [dayKey, backlog, resolved, avgSlaSeconds, breachedSla, breachRate]
       properties:
@@ -523,12 +529,12 @@ components:
           format: int64
         breachRate:
           type: number
-    BIModerationSLAPayload:
+    SiteAnalyticsModerationSLAPayload:
       type: object
       required: [range, slaTargetSeconds, summary, series]
       properties:
         range:
-          $ref: '#/components/schemas/BIDateRange'
+          $ref: '#/components/schemas/SiteAnalyticsDateRange'
         slaTargetSeconds:
           type: integer
         summary:
@@ -551,8 +557,8 @@ components:
         series:
           type: array
           items:
-            $ref: '#/components/schemas/BIModerationSLAPoint'
-    BIRevenuePoint:
+            $ref: '#/components/schemas/SiteAnalyticsModerationSLAPoint'
+    SiteAnalyticsRevenuePoint:
       type: object
       required: [dayKey, grossCents, coinIssued, coinSpent, netCoinDelta, coinVelocity]
       properties:
@@ -573,12 +579,12 @@ components:
           format: int64
         coinVelocity:
           type: number
-    BIRevenuePayload:
+    SiteAnalyticsRevenuePayload:
       type: object
       required: [range, summary, series]
       properties:
         range:
-          $ref: '#/components/schemas/BIDateRange'
+          $ref: '#/components/schemas/SiteAnalyticsDateRange'
         summary:
           type: object
           required: [grossCents, coinIssued, coinSpent, netCoinDelta, coinVelocity]
@@ -600,8 +606,8 @@ components:
         series:
           type: array
           items:
-            $ref: '#/components/schemas/BIRevenuePoint'
-    BIIngestEventItem:
+            $ref: '#/components/schemas/SiteAnalyticsRevenuePoint'
+    SiteAnalyticsIngestEventItem:
       type: object
       required: [category, metric]
       properties:
@@ -631,7 +637,7 @@ components:
         occurredAt:
           type: string
           format: date-time
-    BIIngestEventsRequest:
+    SiteAnalyticsIngestEventsRequest:
       type: object
       required: [events]
       properties:
@@ -640,8 +646,14 @@ components:
           minItems: 1
           maxItems: 500
           items:
-            $ref: '#/components/schemas/BIIngestEventItem'
-    BITriggerRollupRequest:
+            $ref: '#/components/schemas/SiteAnalyticsIngestEventItem'
+    SiteAnalyticsIngestEventsPayload:
+      type: object
+      required: [accepted]
+      properties:
+        accepted:
+          type: integer
+    SiteAnalyticsTriggerRollupRequest:
       type: object
       properties:
         dayKey:
@@ -653,7 +665,7 @@ components:
         to:
           type: string
           format: date
-    BIDailySnapshotRecord:
+    SiteAnalyticsDailySnapshotRecord:
       type: object
       required: [dayKey, dau, mau, stickiness, newUsers, activeCreators, contentCreated, contentCreatedTotal, contentConsumedViews, contentConsumedPlays, contentConsumedReads, contentConsumedTotal, interactions, moderationBacklog, moderationResolved, moderationAvgSlaSeconds, moderationBreachedSla, revenueGrossCents, coinIssued, coinSpent]
       properties:
@@ -720,7 +732,7 @@ components:
         computedAt:
           type: string
           format: date-time
-    BITriggerRollupPayload:
+    SiteAnalyticsTriggerRollupPayload:
       type: object
       required: [from, to, daysComputed, cohortsUpdated, daily, cohorts]
       properties:
@@ -737,8 +749,8 @@ components:
         daily:
           type: array
           items:
-            $ref: '#/components/schemas/BIDailySnapshotRecord'
+            $ref: '#/components/schemas/SiteAnalyticsDailySnapshotRecord'
         cohorts:
           type: array
           items:
-            $ref: '#/components/schemas/BICohortRow'
+            $ref: '#/components/schemas/SiteAnalyticsCohortRow'

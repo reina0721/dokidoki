@@ -1,88 +1,345 @@
 paths:
   /api/v1/feed:
     get:
-      tags: [feed]
-      summary: Get personalized hybrid push/pull following timeline across videos, moments, articles, circle posts, or a unified N-way merged stream
+      operationId: feedListTimeline
+      tags: [community, feed]
+      summary: Query personalized hybrid push/pull following timeline across single or N-way merged content kinds
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: kind
           in: query
+          required: false
           schema:
             type: string
             enum: [all, video, videos, moment, moments, article, articles, post, posts, repost, live, answer]
             default: videos
         - name: groupId
           in: query
-          schema: { type: string, format: uuid }
-        - name: page
-          in: query
-          schema: { type: integer, minimum: 1 }
-        - name: pageSize
-          in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: Optional feed group UUID owned by the authenticated viewer to scope authors.
         - name: cursor
           in: query
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
+          description: Opaque keyset pagination cursor returned in meta.page.nextCursor.
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+          description: Offset page number supported only when kind is video/videos and cursor is omitted.
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
-          description: Paginated feed items (flat videos/moments for legacy kinds or unified N-way cursor-merged stream)
+          description: Timeline items ordered by descending publish timestamp with viewer alias hydration and block filtering
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      oneOf:
+                        - $ref: '#/components/schemas/FeedUnifiedItem'
+                        - $ref: '#/components/schemas/FeedVideoItem'
+                        - $ref: '#/components/schemas/FeedMomentItem'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/feed/watermark:
     put:
-      tags: [feed]
-      summary: Update the authenticated viewer's reading watermark for a feed kind
+      operationId: feedUpsertWatermark
+      tags: [community, feed]
+      summary: Upsert the authenticated viewer's reading watermark for a specific feed kind
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                kind:
-                  type: string
-                  enum: [all, video, videos, moment, moments, article, articles, post, posts, repost, live, answer]
-                  default: all
-                lastReadAt:
-                  type: integer
-                  format: int64
-                  minimum: 0
-                lastItemId:
-                  type: string
-                  maxLength: 128
+              $ref: '#/components/schemas/FeedUpdateWatermarkRequest'
       responses:
         "200":
-          description: Updated reading watermark
+          description: Persisted feed reading watermark
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FeedWatermark'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/feed/unread-count:
     get:
-      tags: [feed]
-      summary: Count new unread timeline items published after the viewer's reading watermark
+      operationId: feedGetUnreadCount
+      tags: [community, feed]
+      summary: Count deduplicated new feed items published strictly after the viewer's saved watermark
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: kind
           in: query
+          required: false
           schema:
             type: string
             enum: [all, video, videos, moment, moments, article, articles, post, posts, repost, live, answer]
             default: all
         - name: groupId
           in: query
-          schema: { type: string, format: uuid }
+          required: false
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
-          description: Unread delta count with capped flag and watermark timestamp
+          description: Unread delta count with upper-bound cap indicator
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FeedUnreadCount'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    FeedVideoItem:
+      type: object
+      required: [videoId, title, duration, watchedCount, uploaderUid]
+      properties:
+        videoUuid:
+          type: string
+          format: uuid
+        videoId:
+          type: integer
+          format: int64
+        title:
+          type: string
+        cover:
+          type: string
+        description:
+          type: string
+        duration:
+          type: number
+          format: double
+        watchedCount:
+          type: integer
+          format: int64
+        partition:
+          type: string
+        uploaderUid:
+          type: integer
+          format: int64
+        uploaderUsername:
+          type: string
+        uploaderNickname:
+          type: string
+        uploaderAvatar:
+          type: string
+        uploaderAlias:
+          type: string
+        uploadedAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    FeedMomentItem:
+      type: object
+      required: [momentId, authorUid, kind, mediaCount, visibility, repostCount, commentCount]
+      properties:
+        momentId:
+          type: string
+          format: uuid
+        authorUid:
+          type: integer
+          format: int64
+        authorUsername:
+          type: string
+        authorNickname:
+          type: string
+        authorAvatar:
+          type: string
+        authorAlias:
+          type: string
+        kind:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+        coverUrl:
+          type: string
+        mediaCount:
+          type: integer
+        visibility:
+          type: string
+        repostCount:
+          type: integer
+          format: int64
+        commentCount:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+    FeedContentItem:
+      type: object
+      required: [kind, itemId, authorUid]
+      properties:
+        kind:
+          type: string
+        itemId:
+          type: string
+        shortCode:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        coverUrl:
+          type: string
+        authorUid:
+          type: integer
+          format: int64
+        authorUsername:
+          type: string
+        authorNickname:
+          type: string
+        authorAvatar:
+          type: string
+        authorAlias:
+          type: string
+        partition:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+        extra:
+          type: object
+          additionalProperties: true
+    FeedUnifiedItem:
+      type: object
+      required: [itemType, id]
+      properties:
+        itemType:
+          type: string
+          enum: [video, moment, article, post, repost, live, answer]
+        id:
+          type: string
+          description: Prefixed merge identifier (e.g. v:<videoId>, m:<momentId>, article:<id>).
+        createdAt:
+          type: string
+          format: date-time
+        video:
+          $ref: '#/components/schemas/FeedVideoItem'
+        moment:
+          $ref: '#/components/schemas/FeedMomentItem'
+        content:
+          $ref: '#/components/schemas/FeedContentItem'
+    FeedUpdateWatermarkRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [all, video, videos, moment, moments, article, articles, post, posts, repost, live, answer]
+          default: all
+        lastReadAt:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Unix epoch milliseconds; 0 defaults to server current timestamp.
+        lastItemId:
+          type: string
+          maxLength: 128
+    FeedWatermark:
+      type: object
+      required: [kind, lastReadAt]
+      properties:
+        kind:
+          type: string
+        lastReadAt:
+          type: integer
+          format: int64
+        lastItemId:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+    FeedUnreadCount:
+      type: object
+      required: [kind, unreadCount, capped, lastReadAt]
+      properties:
+        kind:
+          type: string
+        unreadCount:
+          type: integer
+        capped:
+          type: boolean
+        lastReadAt:
+          type: integer
+          format: int64

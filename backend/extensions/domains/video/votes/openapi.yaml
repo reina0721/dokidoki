@@ -1,26 +1,113 @@
 paths:
   /api/v1/videos/{videoRef}/vote:
     put:
-      tags: [votes]
-      summary: Cast or change an upvote/downvote on a video (idempotent)
+      operationId: votesSetVideoVote
+      tags: [video, votes]
+      summary: Cast or switch an idempotent upvote or downvote on a published video
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          description: Video shortCode (DK1...), positive numeric videoId, or UUIDv7 videoUuid of a published video.
+          schema:
+            type: string
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VotesCastRequest'
       responses:
         "200":
-          description: Updated vote summary
+          description: Authoritative vote summary after applying the idempotent vote state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VotesSummary'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      tags: [votes]
-      summary: Remove current user's vote on a video (idempotent)
+      operationId: votesRemoveVideoVote
+      tags: [video, votes]
+      summary: Idempotently retract the authenticated user's vote on a published video
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          description: Video shortCode (DK1...), positive numeric videoId, or UUIDv7 videoUuid of a published video.
+          schema:
+            type: string
+            minLength: 1
       responses:
         "204":
-          description: Vote removed
+          description: Vote removed (or already absent)
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    VotesCastRequest:
+      type: object
+      required: [direction]
+      additionalProperties: false
+      properties:
+        direction:
+          type: string
+          enum: [up, down]
+          description: Target vote state for the authenticated user on this video.
+    VotesSummary:
+      type: object
+      required: [videoUuid, videoId, upvotes, downvotes]
+      properties:
+        videoUuid:
+          type: string
+          format: uuid
+        videoId:
+          type: integer
+          format: int64
+          minimum: 1
+        upvotes:
+          type: integer
+          format: int64
+          minimum: 0
+        downvotes:
+          type: integer
+          format: int64
+          minimum: 0
+        viewerVote:
+          type: string
+          enum: [up, down]
+          description: Present when the authenticated viewer holds an active vote on the video.

@@ -1,807 +1,2659 @@
 paths:
   /api/v1/circles/media-upload-sessions:
     post:
-      operationId: createCircleMediaUploadSession
+      operationId: circlesCreateMediaUploadSession
       tags: [community, circles]
       summary: Issue a direct upload session for a circle icon, banner, or post image
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CirclesMediaUploadSessionRequest'
       responses:
         "201":
           description: Direct upload grant issued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CirclesMediaUploadGrant'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/circles:
     post:
-      operationId: createCircle
+      operationId: circlesCreate
       tags: [community, circles]
       summary: Create an interest circle honoring dynamic creation approval mode and user limits
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CirclesCreateRequest'
       responses:
         "201":
           description: Circle created (active or pending approval)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CirclesDetailEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     get:
-      operationId: listCircles
+      operationId: circlesList
       tags: [community, circles]
       summary: Browse active public circles by category, search query, and popularity or recency
       parameters:
         - name: category
           in: query
-          schema: { type: string, maxLength: 40 }
+          schema:
+            type: string
+            maxLength: 40
         - name: q
           in: query
-          schema: { type: string, maxLength: 100 }
+          schema:
+            type: string
+            maxLength: 100
         - name: sort
           in: query
-          schema: { type: string, enum: [popular, latest], default: popular }
+          schema:
+            type: string
+            enum: [popular, latest]
+            default: popular
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated circle directory
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CirclesSummaryListEnvelope'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/circles:
     get:
-      operationId: listMyCircles
+      operationId: circlesListMine
       tags: [community, circles]
       summary: List circles joined by the current authenticated user with membership and EXP standing
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated joined circles
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CirclesMyCircle'
+                  meta:
+                    $ref: '#/components/schemas/CirclesPageEnvelopeMeta'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/circles/{circleId}:
     get:
-      operationId: getCircle
+      operationId: circlesGet
       tags: [community, circles]
       summary: Get circle profile, rules, join mode requirements, rank ladder, and viewer membership
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          description: Circle UUIDv7 or lowercase URL slug.
+          schema:
+            type: string
       responses:
         "200":
           description: Circle profile detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CirclesDetailEnvelope'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     patch:
-      operationId: updateCircle
+      operationId: circlesUpdate
       tags: [community, circles]
-      summary: Update circle metadata, rules, or join mode configuration (owner or admin)
+      summary: Update circle metadata, rules, or join mode configuration
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CirclesUpdateRequest'
       responses:
         "200":
           description: Circle updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CirclesDetailEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/circles/{circleId}/join:
     post:
-      operationId: joinCircle
+      operationId: circlesJoin
       tags: [community, circles]
       summary: Join a circle via open admission, entrance quiz grading, join application, or invite code redemption
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CirclesJoinCircleRequest'
       responses:
         "200":
           description: Joined circle immediately
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CirclesJoinResultEnvelope'
         "201":
           description: Join application submitted for review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CirclesJoinResultEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: leaveCircle
+      operationId: circlesLeave
       tags: [community, circles]
       summary: Leave a joined circle (non-owner members)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "204":
           description: Left circle
+        "401":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/circles/{circleId}/join-requests:
     get:
-      operationId: listCircleJoinRequests
+      operationId: circlesListJoinRequests
       tags: [community, circles]
-      summary: List join applications for an application-mode circle (moderator or higher)
+      summary: List join applications for an application-mode circle
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
         - name: status
           in: query
-          schema: { type: string, enum: [all, pending, approved, rejected] }
+          schema:
+            type: string
+            enum: [all, pending, approved, rejected]
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated join requests
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CirclesJoinRequest'
+                  meta:
+                    $ref: '#/components/schemas/CirclesPageEnvelopeMeta'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/circles/{circleId}/join-requests/{requestId}/approve:
     post:
-      operationId: approveCircleJoinRequest
+      operationId: circlesApproveJoinRequest
       tags: [community, circles]
-      summary: Approve a pending circle join application (moderator or higher)
+      summary: Approve a pending circle join application
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
         - name: requestId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CirclesReviewNoteRequest'
       responses:
         "200":
           description: Join request approved and membership granted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CirclesJoinResultEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/circles/{circleId}/join-requests/{requestId}/reject:
     post:
-      operationId: rejectCircleJoinRequest
+      operationId: circlesRejectJoinRequest
       tags: [community, circles]
-      summary: Reject a pending circle join application (moderator or higher)
+      summary: Reject a pending circle join application
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
         - name: requestId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CirclesReviewNoteRequest'
       responses:
         "200":
           description: Join request rejected
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CirclesJoinRequest'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/circles/{circleId}/invites:
     post:
-      operationId: createCircleInvite
+      operationId: circlesCreateInvite
       tags: [community, circles]
-      summary: Generate a bounded-use private invite code for a circle (owner or admin)
+      summary: Generate a bounded-use private invite code for a circle
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CirclesCreateInviteRequest'
       responses:
         "201":
           description: Invite code created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CirclesInvite'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/circles/{circleId}/flairs:
     get:
-      operationId: listCircleFlairs
+      operationId: circlesListFlairs
       tags: [community, circles]
       summary: List ordered sub-flairs and structured post template schemas for a circle
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "200":
           description: Circle flair definitions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CirclesFlair'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      operationId: createCircleFlair
+      operationId: circlesCreateFlair
       tags: [community, circles]
-      summary: Create a circle sub-flair with optional structured templateFields schema (owner or admin)
+      summary: Create a circle sub-flair with optional structured templateFields schema
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CirclesCreateFlairRequest'
       responses:
         "201":
           description: Flair created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CirclesFlairEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/circles/{circleId}/flairs/{flairId}:
     patch:
-      operationId: updateCircleFlair
+      operationId: circlesUpdateFlair
       tags: [community, circles]
-      summary: Update a circle sub-flair metadata or templateFields schema (owner or admin)
+      summary: Update a circle sub-flair metadata or templateFields schema
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
         - name: flairId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CirclesUpdateFlairRequest'
       responses:
         "200":
           description: Flair updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CirclesFlairEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: deleteCircleFlair
+      operationId: circlesDeleteFlair
       tags: [community, circles]
-      summary: Delete a circle sub-flair (owner or admin)
+      summary: Delete a circle sub-flair
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
         - name: flairId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            format: uuid
       responses:
         "204":
           description: Flair deleted
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/circles/{circleId}/posts:
     post:
-      operationId: createCirclePost
+      operationId: circlesCreatePost
       tags: [community, circles]
       summary: Publish a circle post validated against flair templateFields, circle membership, bans, and content filter
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CirclesCreatePostRequest'
       responses:
         "201":
           description: Circle post created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CirclesPostEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     get:
-      operationId: listCirclePosts
+      operationId: circlesListPosts
       tags: [community, circles]
       summary: List circle posts supporting dual-mode forum sorting (last_replied, latest, hot), flair, and essence filters
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
         - name: sort
           in: query
-          schema: { type: string, enum: [last_replied, latest, hot], default: last_replied }
+          schema:
+            type: string
+            enum: [last_replied, latest, hot]
+            default: last_replied
         - name: flairId
           in: query
-          schema: { type: string }
+          schema:
+            type: string
         - name: essenceOnly
           in: query
-          schema: { type: boolean }
+          schema:
+            type: boolean
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated circle posts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CirclesPostListEnvelope'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/circle-posts/{postId}:
     get:
-      operationId: getCirclePost
+      operationId: circlesGetPost
       tags: [community, circles]
       summary: Retrieve a single circle post with structured template values and author card
       parameters:
         - name: postId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
           description: Circle post detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CirclesPostEnvelope'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     patch:
-      operationId: updateCirclePost
+      operationId: circlesUpdatePost
       tags: [community, circles]
       summary: Edit an owned unlocked circle post and revalidate flair template fields
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: postId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CirclesUpdatePostRequest'
       responses:
         "200":
           description: Circle post updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CirclesPostEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: deleteCirclePost
+      operationId: circlesDeletePost
       tags: [community, circles]
       summary: Archive and delete an owned circle post
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: postId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            format: uuid
       responses:
         "204":
           description: Circle post deleted
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/circle-posts/{postId}/bump:
     post:
-      operationId: bumpCirclePost
+      operationId: circlesBumpPost
       tags: [community, circles]
       summary: Record a reply bump advancing lastRepliedAt and recomputing hotScore for dual-mode forum listing
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: postId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CirclesBumpPostRequest'
       responses:
         "200":
           description: Post reply timestamp and hot score updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CirclesPostEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/circles/{circleId}/members/{uid}/role:
     put:
-      operationId: updateCircleMemberRole
+      operationId: circlesUpdateMemberRole
       tags: [community, circles]
       summary: Appoint or demote a circle member role respecting owner > admin > moderator > member hierarchy
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
         - name: uid
           in: path
           required: true
-          schema: { type: integer, format: int64 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CirclesUpdateRoleRequest'
       responses:
         "200":
           description: Member role updated and logged
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CirclesMember'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/circle-posts/{postId}/pin:
     put:
-      operationId: pinCirclePost
+      operationId: circlesPinPost
       tags: [community, circles]
-      summary: Pin a circle post to the top of forum listings (moderator or higher)
+      summary: Pin a circle post to the top of forum listings
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: postId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CirclesPostModActionRequest'
       responses:
         "200":
           description: Post pinned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CirclesPostEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: unpinCirclePost
+      operationId: circlesUnpinPost
       tags: [community, circles]
-      summary: Unpin a circle post (moderator or higher)
+      summary: Unpin a circle post
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: postId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CirclesPostModActionRequest'
       responses:
         "200":
           description: Post unpinned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CirclesPostEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/circle-posts/{postId}/essence:
     put:
-      operationId: markCirclePostEssence
+      operationId: circlesMarkPostEssence
       tags: [community, circles]
-      summary: Curate a circle post into the essence knowledge base (moderator or higher)
+      summary: Curate a circle post into the essence knowledge base
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: postId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CirclesPostModActionRequest'
       responses:
         "200":
           description: Post marked as essence
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CirclesPostEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: unmarkCirclePostEssence
+      operationId: circlesUnmarkPostEssence
       tags: [community, circles]
-      summary: Remove a circle post from the essence knowledge base (moderator or higher)
+      summary: Remove a circle post from the essence knowledge base
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: postId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CirclesPostModActionRequest'
       responses:
         "200":
           description: Post removed from essence
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CirclesPostEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/circle-posts/{postId}/lock:
     put:
-      operationId: lockCirclePost
+      operationId: circlesLockPost
       tags: [community, circles]
-      summary: Lock a circle post preventing edits, bumps, and comments (moderator or higher)
+      summary: Lock a circle post preventing edits, bumps, and comments
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: postId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CirclesPostModActionRequest'
       responses:
         "200":
           description: Post locked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CirclesPostEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: unlockCirclePost
+      operationId: circlesUnlockPost
       tags: [community, circles]
-      summary: Unlock a locked circle post (moderator or higher)
+      summary: Unlock a locked circle post
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: postId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CirclesPostModActionRequest'
       responses:
         "200":
           description: Post unlocked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CirclesPostEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/circle-posts/{postId}/remove:
     post:
-      operationId: removeCirclePostByModerator
+      operationId: circlesRemovePost
       tags: [community, circles]
-      summary: Remove a circle post into archive and append an immutable public moderation log (moderator or higher)
+      summary: Remove a circle post into archive and append an immutable public moderation log
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: postId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CirclesPostModActionRequest'
       responses:
         "204":
           description: Post removed and archived
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/circles/{circleId}/bans:
     post:
-      operationId: createCircleBan
+      operationId: circlesCreateBan
       tags: [community, circles]
-      summary: Issue a circle-local mute or ban targeting a lower-ranked user (moderator or higher)
+      summary: Issue a circle-local mute or ban targeting a lower-ranked user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CirclesCreateBanRequest'
       responses:
         "201":
           description: Circle ban or mute created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CirclesBan'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     get:
-      operationId: listCircleBans
+      operationId: circlesListBans
       tags: [community, circles]
-      summary: List active circle-local bans and mutes (moderator or higher)
+      summary: List active circle-local bans and mutes
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated active circle bans
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CirclesBan'
+                  meta:
+                    $ref: '#/components/schemas/CirclesPageEnvelopeMeta'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/circles/{circleId}/bans/{uid}:
     delete:
-      operationId: liftCircleBan
+      operationId: circlesLiftBan
       tags: [community, circles]
-      summary: Lift an active circle-local ban or mute (moderator or higher)
+      summary: Lift an active circle-local ban or mute
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
         - name: uid
           in: path
           required: true
-          schema: { type: integer, format: int64 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CirclesReviewNoteRequest'
       responses:
         "204":
           description: Circle ban lifted
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/circles/{circleId}/mod-logs:
     get:
-      operationId: listCircleModLogs
+      operationId: circlesListModLogs
       tags: [community, circles]
       summary: List the immutable public moderation audit log for a circle
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated public moderation logs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CirclesModLog'
+                  meta:
+                    $ref: '#/components/schemas/CirclesPageEnvelopeMeta'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/circles/{circleId}/check-in:
     post:
-      operationId: circleDailyCheckIn
+      operationId: circlesDailyCheckIn
       tags: [community, circles]
       summary: Perform an idempotent daily check-in earning streak-bonused circle EXP and automatic rank promotion
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "200":
           description: Daily check-in outcome and updated rank standing
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CirclesCheckinResult'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/circles/{circleId}/ranks:
     get:
-      operationId: getCircleRanks
+      operationId: circlesGetRanks
       tags: [community, circles]
       summary: Get the effective circle EXP rank title ladder (custom or site default)
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "200":
           description: Circle rank title ladder
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CirclesRankLadderEnvelope'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     put:
-      operationId: updateCircleRanks
+      operationId: circlesUpdateRanks
       tags: [community, circles]
-      summary: Customize the circle EXP rank title ladder (owner or admin)
+      summary: Customize the circle EXP rank title ladder
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CirclesUpdateRankLadderRequest'
       responses:
         "200":
           description: Rank ladder updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CirclesRankLadderEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/circles/{circleId}/essence:
     get:
-      operationId: listCircleEssence
+      operationId: circlesListEssence
       tags: [community, circles]
       summary: Browse the curated circle essence knowledge base filterable by flair, category, and keyword
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
         - name: flairId
           in: query
-          schema: { type: string }
+          schema:
+            type: string
         - name: category
           in: query
-          schema: { type: string, maxLength: 40 }
+          schema:
+            type: string
+            maxLength: 40
         - name: q
           in: query
-          schema: { type: string, maxLength: 100 }
+          schema:
+            type: string
+            maxLength: 100
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Curated essence posts, categories, and flairs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CirclesEssenceLibrary'
+                  meta:
+                    $ref: '#/components/schemas/CirclesPageEnvelopeMeta'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/circles/pending:
     get:
-      operationId: adminListPendingCircles
+      operationId: circlesAdminListPending
       tags: [community, circles, admin]
-      summary: List newly created circles awaiting site moderator approval (admin)
+      summary: List newly created circles awaiting site moderator approval
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated pending circles
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CirclesSummaryListEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/circles/{circleId}/approve:
     post:
-      operationId: adminApproveCircle
+      operationId: circlesAdminApprove
       tags: [community, circles, admin]
-      summary: Approve and activate a pending or rejected circle (admin)
+      summary: Approve and activate a pending or rejected circle
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "200":
           description: Circle approved and activated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CirclesSummary'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/circles/{circleId}/reject:
     post:
-      operationId: adminRejectCircle
+      operationId: circlesAdminReject
       tags: [community, circles, admin]
-      summary: Reject a pending circle creation request with an optional reason (admin)
+      summary: Reject a pending circle creation request with an optional reason
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CirclesAdminRejectRequest'
       responses:
         "200":
           description: Circle rejected
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CirclesSummary'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    CirclesPageEnvelopeMeta:
+      type: object
+      properties:
+        requestId:
+          type: string
+        page:
+          $ref: '#/components/schemas/PageMeta'
+        pagination:
+          $ref: '#/components/schemas/PageMeta'
+
+    CirclesAuthorCard:
+      type: object
+      required: [uid]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+
+    CirclesIPRegion:
+      type: object
+      properties:
+        countryCode:
+          type: string
+        regionName:
+          type: string
+
+    CirclesQuizQuestion:
+      type: object
+      required: [prompt, options]
+      additionalProperties: false
+      properties:
+        prompt:
+          type: string
+          minLength: 1
+          maxLength: 500
+        options:
+          type: array
+          minItems: 2
+          maxItems: 6
+          items:
+            type: string
+            minLength: 1
+            maxLength: 500
+        correctIndex:
+          type: integer
+          minimum: 0
+          description: Required when defining quiz questions; omitted for non-admin circle viewers.
+
+    CirclesRankTier:
+      type: object
+      required: [level, title, minExp]
+      additionalProperties: false
+      properties:
+        level:
+          type: integer
+          minimum: 1
+          maximum: 20
+        title:
+          type: string
+          minLength: 1
+          maxLength: 32
+        minExp:
+          type: integer
+          format: int64
+          minimum: 0
+
+    CirclesTemplateField:
+      type: object
+      required: [key, label, type, required]
+      additionalProperties: false
+      properties:
+        key:
+          type: string
+          minLength: 1
+          maxLength: 40
+        label:
+          type: string
+          minLength: 1
+          maxLength: 80
+        type:
+          type: string
+          enum: [text, number, select, url]
+        required:
+          type: boolean
+        options:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            maxLength: 80
+        pattern:
+          type: string
+          maxLength: 160
+
+    CirclesMediaUploadSessionRequest:
+      type: object
+      required: [purpose]
+      additionalProperties: false
+      properties:
+        purpose:
+          type: string
+          enum: [icon, circle-icon, banner, circle-banner, post-image, circle-post-image]
+        contentType:
+          type: string
+        maxBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 20971520
+
+    CirclesMediaUploadGrant:
+      type: object
+      required: [assetKey, uploadUrl, method, expiresAt, purpose]
+      properties:
+        assetKey:
+          type: string
+        uploadUrl:
+          type: string
+          format: uri
+        method:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        expiresAt:
+          type: string
+          format: date-time
+        purpose:
+          type: string
+
+    CirclesCreateRequest:
+      type: object
+      required: [name, category]
+      additionalProperties: false
+      properties:
+        slug:
+          type: string
+          minLength: 2
+          maxLength: 48
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        description:
+          type: string
+          maxLength: 500
+        category:
+          type: string
+          minLength: 1
+          maxLength: 40
+        icon:
+          type: string
+        banner:
+          type: string
+        rules:
+          type: string
+          maxLength: 4000
+        joinMode:
+          type: string
+          enum: [open, quiz, application, invite_private]
+        quizQuestions:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/CirclesQuizQuestion'
+        quizPassScore:
+          type: integer
+          minimum: 0
+          maximum: 20
+        applicationPrompt:
+          type: string
+          maxLength: 500
+
+    CirclesUpdateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        description:
+          type: string
+          maxLength: 500
+        category:
+          type: string
+          minLength: 1
+          maxLength: 40
+        icon:
+          type: string
+        banner:
+          type: string
+        rules:
+          type: string
+          maxLength: 4000
+        joinMode:
+          type: string
+          enum: [open, quiz, application, invite_private]
+        quizQuestions:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/CirclesQuizQuestion'
+        quizPassScore:
+          type: integer
+          minimum: 0
+          maximum: 20
+        applicationPrompt:
+          type: string
+          maxLength: 500
+
+    CirclesSummary:
+      type: object
+      required:
+        - circleId
+        - slug
+        - name
+        - description
+        - category
+        - joinMode
+        - status
+        - ownerUid
+        - memberCount
+        - postCount
+        - createdAt
+        - updatedAt
+      properties:
+        circleId:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+        icon:
+          type: string
+        banner:
+          type: string
+        joinMode:
+          type: string
+          enum: [open, quiz, application, invite_private]
+        status:
+          type: string
+          enum: [pending, active, rejected, archived]
+        ownerUid:
+          type: integer
+          format: int64
+        memberCount:
+          type: integer
+          format: int64
+        postCount:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CirclesMember:
+      type: object
+      required:
+        - circleId
+        - uid
+        - role
+        - exp
+        - rankLevel
+        - rankTitle
+        - streakDays
+        - totalCheckins
+        - joinedAt
+      properties:
+        circleId:
+          type: string
+          format: uuid
+        uid:
+          type: integer
+          format: int64
+        user:
+          $ref: '#/components/schemas/CirclesAuthorCard'
+        role:
+          type: string
+          enum: [owner, admin, moderator, member]
+        exp:
+          type: integer
+          format: int64
+        rankLevel:
+          type: integer
+        rankTitle:
+          type: string
+        streakDays:
+          type: integer
+        totalCheckins:
+          type: integer
+          format: int64
+        lastCheckinDay:
+          type: string
+        joinedAt:
+          type: string
+          format: date-time
+
+    CirclesDetail:
+      type: object
+      required:
+        - circleId
+        - slug
+        - name
+        - description
+        - category
+        - joinMode
+        - status
+        - ownerUid
+        - memberCount
+        - postCount
+        - createdAt
+        - updatedAt
+        - rankLadder
+      properties:
+        circleId:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+        icon:
+          type: string
+        banner:
+          type: string
+        joinMode:
+          type: string
+          enum: [open, quiz, application, invite_private]
+        status:
+          type: string
+          enum: [pending, active, rejected, archived]
+        ownerUid:
+          type: integer
+          format: int64
+        memberCount:
+          type: integer
+          format: int64
+        postCount:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        rules:
+          type: string
+        quizQuestions:
+          type: array
+          items:
+            $ref: '#/components/schemas/CirclesQuizQuestion'
+        quizPassScore:
+          type: integer
+        applicationPrompt:
+          type: string
+        rejectReason:
+          type: string
+        rankLadder:
+          type: array
+          items:
+            $ref: '#/components/schemas/CirclesRankTier'
+        viewerMembership:
+          $ref: '#/components/schemas/CirclesMember'
+
+    CirclesMyCircle:
+      type: object
+      required: [circle, membership]
+      properties:
+        circle:
+          $ref: '#/components/schemas/CirclesSummary'
+        membership:
+          $ref: '#/components/schemas/CirclesMember'
+
+    CirclesJoinCircleRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        answers:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+        message:
+          type: string
+          maxLength: 500
+        inviteCode:
+          type: string
+
+    CirclesJoinRequest:
+      type: object
+      required: [requestId, circleId, uid, message, status, createdAt]
+      properties:
+        requestId:
+          type: string
+          format: uuid
+        circleId:
+          type: string
+          format: uuid
+        uid:
+          type: integer
+          format: int64
+        user:
+          $ref: '#/components/schemas/CirclesAuthorCard'
+        message:
+          type: string
+        status:
+          type: string
+          enum: [pending, approved, rejected]
+        reviewNote:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        reviewedAt:
+          type: string
+          format: date-time
+
+    CirclesJoinResult:
+      type: object
+      required: [joined, status]
+      properties:
+        joined:
+          type: boolean
+        status:
+          type: string
+        membership:
+          $ref: '#/components/schemas/CirclesMember'
+        joinRequest:
+          $ref: '#/components/schemas/CirclesJoinRequest'
+
+    CirclesReviewNoteRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        note:
+          type: string
+          maxLength: 500
+        reason:
+          type: string
+          maxLength: 500
+
+    CirclesCreateInviteRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        note:
+          type: string
+          maxLength: 500
+        maxUses:
+          type: integer
+          minimum: 0
+          maximum: 10000
+        expiresInHours:
+          type: integer
+          minimum: 0
+          maximum: 8760
+
+    CirclesInvite:
+      type: object
+      required: [inviteId, circleId, code, creatorUid, maxUses, usedCount, revoked, createdAt]
+      properties:
+        inviteId:
+          type: string
+          format: uuid
+        circleId:
+          type: string
+          format: uuid
+        code:
+          type: string
+        creatorUid:
+          type: integer
+          format: int64
+        note:
+          type: string
+        maxUses:
+          type: integer
+        usedCount:
+          type: integer
+        expiresAt:
+          type: string
+          format: date-time
+        revoked:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+
+    CirclesUpdateRoleRequest:
+      type: object
+      required: [role]
+      additionalProperties: false
+      properties:
+        role:
+          type: string
+          enum: [owner, admin, moderator, member]
+        reason:
+          type: string
+          maxLength: 500
+
+    CirclesCreateFlairRequest:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 40
+        description:
+          type: string
+          maxLength: 500
+        color:
+          type: string
+          maxLength: 24
+        sortOrder:
+          type: integer
+        templateFields:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/CirclesTemplateField'
+
+    CirclesUpdateFlairRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 40
+        description:
+          type: string
+          maxLength: 500
+        color:
+          type: string
+          maxLength: 24
+        sortOrder:
+          type: integer
+        templateFields:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/CirclesTemplateField'
+
+    CirclesFlair:
+      type: object
+      required: [flairId, circleId, name, sortOrder, templateFields, createdAt, updatedAt]
+      properties:
+        flairId:
+          type: string
+          format: uuid
+        circleId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        color:
+          type: string
+        sortOrder:
+          type: integer
+        templateFields:
+          type: array
+          items:
+            $ref: '#/components/schemas/CirclesTemplateField'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CirclesCreatePostRequest:
+      type: object
+      required: [title, body]
+      additionalProperties: false
+      properties:
+        flairId:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        body:
+          type: string
+          minLength: 1
+          maxLength: 40000
+        templateValues:
+          type: object
+          additionalProperties:
+            type: string
+            maxLength: 500
+        mediaKeys:
+          type: array
+          maxItems: 16
+          items:
+            type: string
+            maxLength: 512
+
+    CirclesUpdatePostRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        flairId:
+          type: string
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        body:
+          type: string
+          minLength: 1
+          maxLength: 40000
+        templateValues:
+          type: object
+          additionalProperties:
+            type: string
+            maxLength: 500
+        mediaKeys:
+          type: array
+          maxItems: 16
+          items:
+            type: string
+            maxLength: 512
+
+    CirclesBumpPostRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        replyDelta:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 10
+
+    CirclesPostModActionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+        category:
+          type: string
+          maxLength: 40
+
+    CirclesPost:
+      type: object
+      required:
+        - postId
+        - circleId
+        - authorUid
+        - title
+        - body
+        - templateValues
+        - mediaKeys
+        - status
+        - pinned
+        - essence
+        - locked
+        - replyCount
+        - likeCount
+        - viewCount
+        - hotScore
+        - lastRepliedAt
+        - createdAt
+        - updatedAt
+      properties:
+        postId:
+          type: string
+          format: uuid
+        circleId:
+          type: string
+          format: uuid
+        flairId:
+          type: string
+          format: uuid
+        authorUid:
+          type: integer
+          format: int64
+        author:
+          $ref: '#/components/schemas/CirclesAuthorCard'
+        title:
+          type: string
+        body:
+          type: string
+        templateValues:
+          type: object
+          additionalProperties:
+            type: string
+        mediaKeys:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+          enum: [active, pending, removed]
+        pinned:
+          type: boolean
+        essence:
+          type: boolean
+        essenceCategory:
+          type: string
+        locked:
+          type: boolean
+        flagged:
+          type: boolean
+        replyCount:
+          type: integer
+          format: int64
+        likeCount:
+          type: integer
+          format: int64
+        viewCount:
+          type: integer
+          format: int64
+        hotScore:
+          type: number
+          format: double
+        ipRegion:
+          $ref: '#/components/schemas/CirclesIPRegion'
+        lastRepliedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CirclesCreateBanRequest:
+      type: object
+      required: [targetUid, kind]
+      additionalProperties: false
+      properties:
+        targetUid:
+          type: integer
+          format: int64
+          minimum: 1
+        kind:
+          type: string
+          enum: [mute, ban]
+        reason:
+          type: string
+          maxLength: 500
+        durationHours:
+          type: integer
+          minimum: 0
+          maximum: 87600
+
+    CirclesBan:
+      type: object
+      required: [banId, circleId, targetUid, kind, actorUid, createdAt]
+      properties:
+        banId:
+          type: string
+          format: uuid
+        circleId:
+          type: string
+          format: uuid
+        targetUid:
+          type: integer
+          format: int64
+        target:
+          $ref: '#/components/schemas/CirclesAuthorCard'
+        kind:
+          type: string
+          enum: [mute, ban]
+        reason:
+          type: string
+        actorUid:
+          type: integer
+          format: int64
+        expiresAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+
+    CirclesModLog:
+      type: object
+      required: [logId, circleId, actorUid, action, targetType, targetId, createdAt]
+      properties:
+        logId:
+          type: string
+          format: uuid
+        circleId:
+          type: string
+          format: uuid
+        actorUid:
+          type: integer
+          format: int64
+        actor:
+          $ref: '#/components/schemas/CirclesAuthorCard'
+        action:
+          type: string
+        targetType:
+          type: string
+        targetId:
+          type: string
+        targetUid:
+          type: integer
+          format: int64
+        reason:
+          type: string
+        detail:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    CirclesCheckinResult:
+      type: object
+      required:
+        - circleId
+        - dayKey
+        - alreadyCheckedIn
+        - expAwarded
+        - totalExp
+        - streakDays
+        - totalCheckins
+        - rankLevel
+        - rankTitle
+        - promoted
+        - checkedInAt
+      properties:
+        circleId:
+          type: string
+          format: uuid
+        dayKey:
+          type: string
+        alreadyCheckedIn:
+          type: boolean
+        expAwarded:
+          type: integer
+          format: int64
+        totalExp:
+          type: integer
+          format: int64
+        streakDays:
+          type: integer
+        totalCheckins:
+          type: integer
+          format: int64
+        rankLevel:
+          type: integer
+        rankTitle:
+          type: string
+        promoted:
+          type: boolean
+        checkedInAt:
+          type: string
+          format: date-time
+
+    CirclesRankLadder:
+      type: object
+      required: [circleId, customized, ranks]
+      properties:
+        circleId:
+          type: string
+          format: uuid
+        customized:
+          type: boolean
+        ranks:
+          type: array
+          items:
+            $ref: '#/components/schemas/CirclesRankTier'
+
+    CirclesUpdateRankLadderRequest:
+      type: object
+      required: [ranks]
+      additionalProperties: false
+      properties:
+        ranks:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/CirclesRankTier'
+
+    CirclesEssenceLibrary:
+      type: object
+      required: [items, categories, flairs]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CirclesPost'
+        categories:
+          type: array
+          items:
+            type: string
+        flairs:
+          type: array
+          items:
+            $ref: '#/components/schemas/CirclesFlair'
+
+    CirclesAdminRejectRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+
+    CirclesSummaryListEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/CirclesSummary'
+        meta:
+          $ref: '#/components/schemas/CirclesPageEnvelopeMeta'
+
+    CirclesDetailEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/CirclesDetail'
+
+    CirclesJoinResultEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/CirclesJoinResult'
+
+    CirclesFlairEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/CirclesFlair'
+
+    CirclesPostEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/CirclesPost'
+
+    CirclesPostListEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/CirclesPost'
+        meta:
+          $ref: '#/components/schemas/CirclesPageEnvelopeMeta'
+
+    CirclesRankLadderEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/CirclesRankLadder'

@@ -1,215 +1,666 @@
 paths:
   /api/v1/videos/{videoRef}/parts/{partId}/subtitles:
     get:
-      tags: [subtitles]
-      summary: List active subtitle tracks with signed raw and normalized WebVTT URLs
+      operationId: subtitlesListTracks
+      tags: [video, subtitles]
+      summary: List active subtitle tracks for a video part with presigned raw and normalized WebVTT URLs
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          description: Sequential positive integer videoId, DK1... shortcode, or UUIDv7 videoUuid.
+          schema:
+            type: string
+            maxLength: 128
         - name: partId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
         - name: X-Video-Access-Token
           in: header
-          schema: { type: string }
+          required: false
+          description: Signed 24-hour unlock token when the video visibility is password.
+          schema:
+            type: string
       responses:
         "200":
           description: Active subtitle tracks for this video part
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubtitlesTrackListEnvelope'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      tags: [subtitles]
-      summary: Upload an SRT, ASS/SSA, or WebVTT subtitle track as video author or co-creator
+      operationId: subtitlesUploadTrack
+      tags: [video, subtitles]
+      summary: Upload, sanitize, and convert an SRT, ASS/SSA, or WebVTT subtitle track as video author or co-creator
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            maxLength: 128
         - name: partId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubtitlesUploadRequest'
       responses:
         "201":
           description: Subtitle track validated, converted to WebVTT, and persisted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubtitlesTrackEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "413":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoRef}/subtitles/{subtitleId}:
     delete:
-      tags: [subtitles]
-      summary: Delete a subtitle track as video owner, co-creator, or subtitle moderator
+      operationId: subtitlesDeleteTrack
+      tags: [video, subtitles]
+      summary: Delete an active subtitle track as video author, co-creator, or subtitle moderator
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            maxLength: 128
         - name: subtitleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            maxLength: 128
       responses:
         "204":
           description: Subtitle track deleted
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoRef}/parts/{partId}/subtitle-submissions:
     post:
-      tags: [subtitles]
+      operationId: subtitlesCreateSubmission
+      tags: [video, subtitles]
       summary: Submit a crowd-sourced subtitle track for creator review
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            maxLength: 128
         - name: partId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
         - name: X-Video-Access-Token
           in: header
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubtitlesSubmitRequest'
       responses:
         "201":
           description: Crowd-sourced subtitle submission created in pending state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubtitlesSubmissionEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "413":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoUuid}/subtitle-submissions:
     get:
-      tags: [subtitles]
-      summary: List crowd-sourced subtitle submissions for a video
+      operationId: subtitlesListSubmissions
+      tags: [video, subtitles]
+      summary: List crowd-sourced subtitle submissions for an owned or co-created video
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoUuid
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            maxLength: 128
         - name: status
           in: query
-          schema: { type: string, enum: [all, pending, approved, rejected] }
+          required: false
+          schema:
+            type: string
+            enum: [all, pending, approved, rejected]
+            default: all
         - name: page
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated crowd-sourced subtitle submissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubtitlesSubmissionListEnvelope'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoUuid}/subtitle-submissions/{submissionId}/approve:
     post:
-      tags: [subtitles]
-      summary: Approve a pending crowd-sourced subtitle submission and promote it transactionally
+      operationId: subtitlesApproveSubmission
+      tags: [video, subtitles]
+      summary: Approve a pending crowd-sourced subtitle submission and promote it transactionally to active tracks
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoUuid
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            maxLength: 128
         - name: submissionId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubtitlesReviewSubmissionRequest'
       responses:
         "200":
-          description: Submission approved and promoted to active subtitles
+          description: Submission approved and promoted to active subtitle tracks
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubtitlesApproveSubmissionEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoUuid}/subtitle-submissions/{submissionId}/reject:
     post:
-      tags: [subtitles]
-      summary: Reject a pending crowd-sourced subtitle submission with a review note
+      operationId: subtitlesRejectSubmission
+      tags: [video, subtitles]
+      summary: Reject a pending crowd-sourced subtitle submission with an optional review note
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoUuid
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            maxLength: 128
         - name: submissionId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubtitlesReviewSubmissionRequest'
       responses:
         "200":
           description: Submission marked rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubtitlesSubmissionEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoUuid}/parts/{partId}/asr-subtitles:
     post:
-      tags: [subtitles]
-      summary: Enqueue an asynchronous ASR subtitle transcription job for a video part
+      operationId: subtitlesTriggerASR
+      tags: [video, subtitles]
+      summary: Enqueue an asynchronous automatic speech recognition subtitle generation job for a video part
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoUuid
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            maxLength: 128
         - name: partId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubtitlesTriggerASRRequest'
       responses:
         "201":
-          description: Async ASR job enqueued on the media queue
+          description: Async ASR job enqueued on media worker queue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubtitlesTriggerASREnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    SubtitlesUploadRequest:
+      type: object
+      required: [language, label, format, content]
+      additionalProperties: false
+      properties:
+        language:
+          type: string
+          pattern: '^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,3}$'
+          description: BCP-47 language tag (e.g. zh-Hans, en-US, ja).
+        label:
+          type: string
+          minLength: 1
+          maxLength: 64
+        format:
+          type: string
+          enum: [srt, ass, ssa, vtt, webvtt]
+        content:
+          type: string
+          minLength: 1
+          description: UTF-8 subtitle file content (up to 5 MiB).
+
+    SubtitlesSubmitRequest:
+      type: object
+      required: [language, label, format, content]
+      additionalProperties: false
+      properties:
+        language:
+          type: string
+          pattern: '^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,3}$'
+        label:
+          type: string
+          minLength: 1
+          maxLength: 64
+        format:
+          type: string
+          enum: [srt, ass, ssa, vtt, webvtt]
+        content:
+          type: string
+          minLength: 1
+        note:
+          type: string
+          maxLength: 500
+
+    SubtitlesReviewSubmissionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reviewNote:
+          type: string
+          maxLength: 500
+
+    SubtitlesTriggerASRRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        languageHint:
+          type: string
+          pattern: '^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,3}$'
+        label:
+          type: string
+          maxLength: 64
+        sourceObjectKey:
+          type: string
+
+    SubtitlesTrackData:
+      type: object
+      required:
+        - subtitleId
+        - videoUuid
+        - partId
+        - language
+        - label
+        - format
+        - source
+        - cueCount
+        - createdAt
+        - updatedAt
+      properties:
+        subtitleId:
+          type: string
+          format: uuid
+        videoUuid:
+          type: string
+          format: uuid
+        partId:
+          type: string
+        language:
+          type: string
+        label:
+          type: string
+        format:
+          type: string
+          enum: [srt, ass, vtt]
+        source:
+          type: string
+          enum: [author, crowd, asr]
+        contributorAccountId:
+          type: string
+        contributorUid:
+          type: integer
+          format: int64
+        rawUrl:
+          type: string
+          format: uri
+        vttUrl:
+          type: string
+          format: uri
+        cueCount:
+          type: integer
+          minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    SubtitlesSubmissionData:
+      type: object
+      required:
+        - submissionId
+        - videoUuid
+        - partId
+        - language
+        - label
+        - format
+        - contributorAccountId
+        - contributorUid
+        - cueCount
+        - status
+        - createdAt
+      properties:
+        submissionId:
+          type: string
+          format: uuid
+        videoUuid:
+          type: string
+          format: uuid
+        partId:
+          type: string
+        language:
+          type: string
+        label:
+          type: string
+        format:
+          type: string
+          enum: [srt, ass, vtt]
+        contributorAccountId:
+          type: string
+        contributorUid:
+          type: integer
+          format: int64
+        rawUrl:
+          type: string
+          format: uri
+        vttUrl:
+          type: string
+          format: uri
+        cueCount:
+          type: integer
+          minimum: 1
+        note:
+          type: string
+        status:
+          type: string
+          enum: [pending, approved, rejected]
+        reviewNote:
+          type: string
+        reviewerAccountId:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        reviewedAt:
+          type: string
+          format: date-time
+
+    SubtitlesApproveSubmissionData:
+      type: object
+      required: [submission, subtitle]
+      properties:
+        submission:
+          $ref: '#/components/schemas/SubtitlesSubmissionData'
+        subtitle:
+          $ref: '#/components/schemas/SubtitlesTrackData'
+
+    SubtitlesTriggerASRData:
+      type: object
+      required: [jobId, videoUuid, partId, status]
+      properties:
+        jobId:
+          type: string
+        videoUuid:
+          type: string
+          format: uuid
+        partId:
+          type: string
+        languageHint:
+          type: string
+        status:
+          type: string
+          enum: [queued]
+
+    SubtitlesPaginationMeta:
+      type: object
+      required: [hasMore]
+      properties:
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+          format: int64
+        hasMore:
+          type: boolean
+
+    SubtitlesResponseMeta:
+      type: object
+      properties:
+        page:
+          $ref: '#/components/schemas/SubtitlesPaginationMeta'
+
+    SubtitlesTrackEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/SubtitlesTrackData'
+
+    SubtitlesTrackListEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubtitlesTrackData'
+
+    SubtitlesSubmissionEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/SubtitlesSubmissionData'
+
+    SubtitlesSubmissionListEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubtitlesSubmissionData'
+        meta:
+          $ref: '#/components/schemas/SubtitlesResponseMeta'
+
+    SubtitlesApproveSubmissionEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/SubtitlesApproveSubmissionData'
+
+    SubtitlesTriggerASREnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/SubtitlesTriggerASRData'

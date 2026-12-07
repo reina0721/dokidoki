@@ -1,78 +1,281 @@
 paths:
   /api/v1/tags:
     get:
-      tags: [tags]
-      summary: Search or batch-fetch multilingual video tags
+      operationId: tagsSearch
+      tags: [video, tags]
+      summary: Search or batch-fetch multilingual video tags with locale-negotiated display names
       parameters:
         - name: query
           in: query
-          schema: { type: string, maxLength: 64 }
+          required: false
+          description: Case-insensitive substring filter matched against localized primaryName and aliases (<= 64 Unicode runes).
+          schema:
+            type: string
+            maxLength: 64
         - name: ids
           in: query
-          schema: { type: string }
+          required: false
+          description: Comma-separated positive integer tagId list (at most 100 IDs).
+          schema:
+            type: string
         - name: page
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
-          description: Paginated multilingual tags
+          description: Paginated multilingual video tags
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TagsItem'
+                  meta:
+                    $ref: '#/components/schemas/TagsPageEnvelopeMeta'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      tags: [tags]
-      summary: Create a multilingual video tag
+      operationId: tagsCreate
+      tags: [video, tags]
+      summary: Create a multilingual UGC video tag
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TagsCreateRequest'
       responses:
         "201":
           description: Tag created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TagsItem'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/tags/{tagId}:
     get:
-      tags: [tags]
-      summary: Get a video tag by ID
+      operationId: tagsGetById
+      tags: [video, tags]
+      summary: Fetch a single multilingual video tag by numeric tagId
       parameters:
         - name: tagId
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       responses:
         "200":
-          description: Tag details
+          description: Tag details with negotiated displayName
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TagsItem'
         "404":
-          $ref: "#/components/responses/Error"
-    patch:
-      tags: [tags]
-      summary: Update localized names or aliases of a video tag
-      parameters:
-        - name: tagId
-          in: path
-          required: true
-          schema: { type: integer, minimum: 1 }
-      responses:
-        "200":
-          description: Tag updated
-        "404":
-          $ref: "#/components/responses/Error"
-        "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: tagsUpdate
+      tags: [video, tags]
+      summary: Replace localized name entries or update defaultLocale of a video tag
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: tagId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TagsUpdateRequest'
+      responses:
+        "200":
+          description: Updated tag details
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TagsItem'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/tags/{tagId}:
     delete:
-      tags: [tags]
-      summary: Delete a video tag (admin)
+      operationId: tagsAdminDelete
+      tags: [video, tags, admin]
+      summary: Delete a video tag by tagId (requires admin.tags.moderate)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: tagId
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       responses:
         "204":
           description: Tag deleted
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    TagsLocalizedName:
+      type: object
+      required: [locale, primaryName]
+      additionalProperties: false
+      properties:
+        locale:
+          type: string
+          description: Canonical BCP-47 language tag (for example zh-Hans, ja, en).
+        primaryName:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: Globally unique primary label within this locale entry (1-40 Unicode runes).
+        aliases:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 40
+          description: Optional search synonyms under the same locale (each <= 40 Unicode runes).
+    TagsCreateRequest:
+      type: object
+      required: [names]
+      additionalProperties: false
+      properties:
+        defaultLocale:
+          type: string
+          description: Canonical BCP-47 fallback locale; defaults to names[0].locale when omitted or blank.
+        names:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            $ref: '#/components/schemas/TagsLocalizedName'
+    TagsUpdateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        defaultLocale:
+          type: string
+          description: Optional canonical BCP-47 fallback locale to update.
+        names:
+          type: array
+          minItems: 1
+          maxItems: 32
+          description: Optional full replacement list of localized name entries (1-32 unique BCP-47 locales).
+          items:
+            $ref: '#/components/schemas/TagsLocalizedName'
+    TagsItem:
+      type: object
+      required: [tagId, defaultLocale, displayName, displayLocale, names]
+      properties:
+        tagId:
+          type: integer
+          format: int64
+          minimum: 1
+        defaultLocale:
+          type: string
+        displayName:
+          type: string
+        displayLocale:
+          type: string
+        names:
+          type: array
+          items:
+            $ref: '#/components/schemas/TagsLocalizedName'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    TagsPageEnvelopeMeta:
+      type: object
+      properties:
+        page:
+          $ref: '#/components/schemas/PageMeta'

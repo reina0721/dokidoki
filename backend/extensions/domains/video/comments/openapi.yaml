@@ -1,268 +1,1159 @@
 paths:
   /api/v1/videos/{videoRef}/comments:
     get:
-      tags: [comments]
-      summary: List paginated root comments for a video ordered by hot score, immutable floor, or creation time
+      operationId: commentsListVideo
+      tags: [video, comments]
+      summary: List paginated top-level comments for a published video
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          description: Video shortCode (DK1...), positive numeric videoId, or UUIDv7 videoUuid.
+          schema:
+            type: string
+            minLength: 1
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
         - name: sortBy
           in: query
-          schema: { type: string, enum: [hot, floor, createdAt] }
+          required: false
+          schema:
+            type: string
+            enum: [hot, floor, createdAt]
+            default: floor
         - name: sortOrder
           in: query
-          schema: { type: string, enum: [asc, desc] }
+          required: false
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
         - name: authorOnly
           in: query
-          schema: { type: boolean }
+          required: false
+          description: Filter root comments authored by the target work owner.
+          schema:
+            type: boolean
+            default: false
         - name: previewReplies
           in: query
-          schema: { type: integer, minimum: 0, maximum: 5 }
-      responses:
-        "200":
-          description: Paginated video comments
-    post:
-      tags: [comments]
-      summary: Post a new root comment or nested reply on a video
-      parameters:
-        - name: videoRef
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        "201":
-          description: Comment created
-  /api/v1/comments/{targetType}/{targetRef}:
-    get:
-      tags: [comments]
-      summary: List paginated root comments for any polymorphic content target
-      parameters:
-        - name: targetType
-          in: path
-          required: true
-          schema: { type: string }
-        - name: targetRef
-          in: path
-          required: true
-          schema: { type: string }
-        - name: sortBy
-          in: query
-          schema: { type: string, enum: [hot, floor, createdAt] }
-        - name: sortOrder
-          in: query
-          schema: { type: string, enum: [asc, desc] }
-        - name: authorOnly
-          in: query
-          schema: { type: boolean }
+          required: false
+          description: Number of chronological preview replies embedded per root comment (0-5).
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 5
+            default: 3
         - name: paragraphHash
           in: query
-          schema: { type: string }
-        - name: previewReplies
+          required: false
+          schema:
+            type: string
+            maxLength: 128
+        - name: unlockToken
           in: query
-          schema: { type: integer, minimum: 0, maximum: 5 }
+          required: false
+          schema:
+            type: string
       responses:
         "200":
-          description: Paginated polymorphic comments
+          description: Paginated root video comments (pinned comment sorted first)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentsOffsetPageResponse'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      tags: [comments]
-      summary: Post a rich-media root comment, nested reply, or paragraph annotation on a polymorphic target
+      operationId: commentsCreateVideo
+      tags: [video, comments]
+      summary: Post a root comment or 2-level nested reply on a published video
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: videoRef
+          in: path
+          required: true
+          description: Video shortCode (DK1...), positive numeric videoId, or UUIDv7 videoUuid.
+          schema:
+            type: string
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentsCreateRequest'
+      responses:
+        "201":
+          description: Comment created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentsSingleResponse'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/comments/{targetType}/{targetRef}:
+    get:
+      operationId: commentsListPolymorphic
+      tags: [video, comments]
+      summary: List paginated top-level comments for any registered polymorphic content target
       parameters:
         - name: targetType
           in: path
           required: true
-          schema: { type: string }
+          description: Registered content target type (for example video, article, post).
+          schema:
+            type: string
+            pattern: '^[a-z][a-z0-9_-]{0,31}$'
         - name: targetRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            minLength: 1
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: sortBy
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [hot, floor, createdAt]
+            default: hot
+        - name: sortOrder
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+        - name: authorOnly
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+        - name: previewReplies
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 5
+            default: 3
+        - name: paragraphHash
+          in: query
+          required: false
+          description: Optional paragraph anchor hash filter for inline article annotations.
+          schema:
+            type: string
+            maxLength: 128
+        - name: unlockToken
+          in: query
+          required: false
+          description: Optional access token for password-unlocked or restricted works.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Paginated polymorphic root comments
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentsOffsetPageResponse'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: commentsCreatePolymorphic
+      tags: [video, comments]
+      summary: Post a rich-media root comment, nested reply, or paragraph annotation on a polymorphic target
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: targetType
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[a-z][a-z0-9_-]{0,31}$'
+        - name: targetRef
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentsCreateRequest'
       responses:
         "201":
           description: Comment created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentsSingleResponse'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/comments/image-upload-sessions:
     post:
-      tags: [comments]
-      summary: Create a signed direct-upload grant for attaching an image to a comment
+      operationId: commentsCreateImageUploadSession
+      tags: [video, comments]
+      summary: Issue a signed direct-upload grant (<= 10 MiB) for a comment image attachment
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentsImageUploadSessionRequest'
       responses:
         "201":
           description: Signed comment image upload grant
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CommentsImageUploadGrant'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/comments/{commentId}/replies:
     get:
-      tags: [comments]
-      summary: List cursor-paginated chronological replies under a root comment
+      operationId: commentsListReplies
+      tags: [video, comments]
+      summary: List cursor-paginated chronological replies flattened under a root comment
       parameters:
         - name: commentId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          description: UUIDv7 of a top-level root comment.
+          schema:
+            type: string
+            format: uuid
         - name: cursor
           in: query
-          schema: { type: string }
+          required: false
+          schema:
+            type: string
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: unlockToken
+          in: query
+          required: false
+          schema:
+            type: string
       responses:
         "200":
-          description: Cursor-paginated comment replies
+          description: Cursor-paginated chronological replies
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentsCursorPageResponse'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/comments/{commentId}/thread:
     get:
-      tags: [comments]
-      summary: Trace the ordered conversation chain leading to and from a comment
+      operationId: commentsGetThread
+      tags: [video, comments]
+      summary: Reconstruct the ancestor and descendant conversation chain around a focus comment
       parameters:
         - name: commentId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
+        - name: unlockToken
+          in: query
+          required: false
+          schema:
+            type: string
       responses:
         "200":
-          description: Ordered conversation thread trace
+          description: Ordered conversation thread chain
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CommentsThread'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/comments/{commentId}:
     delete:
-      tags: [comments]
-      summary: Delete an owned comment (or tombstone root comment with active replies)
+      operationId: commentsDelete
+      tags: [video, comments]
+      summary: Delete a comment as its author or target work owner (tombstones roots with active replies)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: commentId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "204":
           description: Comment deleted or tombstoned
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/comments/{commentId}:
     delete:
-      tags: [comments]
-      summary: Delete or tombstone a comment (admin)
+      operationId: commentsAdminDelete
+      tags: [video, comments, admin]
+      summary: Delete or tombstone any comment (requires admin.comments.moderate)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: commentId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "204":
           description: Comment deleted or tombstoned
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/comments/{commentId}/vote:
     put:
-      tags: [comments]
-      summary: Vote on a comment (idempotent, updates hot score and authorLiked)
+      operationId: commentsSetVote
+      tags: [video, comments]
+      summary: Cast or switch an idempotent upvote or downvote on a comment
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: commentId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentsVoteRequest'
       responses:
         "200":
-          description: Updated vote counts
+          description: Updated comment vote counters and authorLiked flag
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CommentsVoteResult'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      tags: [comments]
-      summary: Remove current user's vote on a comment
+      operationId: commentsRemoveVote
+      tags: [video, comments]
+      summary: Idempotently retract the authenticated user's vote on a comment
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: commentId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "204":
-          description: Vote removed
+          description: Comment vote removed
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/comments/{commentId}/pin:
     put:
-      tags: [comments]
-      summary: Pin a root comment to the top of its target thread (target owner or admin)
+      operationId: commentsPin
+      tags: [video, comments]
+      summary: Pin an approved root comment to the top of its work (unpinning any prior pinned comment)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: commentId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
-          description: Comment pinned
+          description: Pinned root comment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentsSingleResponse'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      tags: [comments]
-      summary: Unpin a root comment (target owner or admin)
+      operationId: commentsUnpin
+      tags: [video, comments]
+      summary: Unpin a root comment as target work owner or comment moderator
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: commentId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "204":
           description: Comment unpinned
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/comments/{commentId}/feature:
     put:
-      tags: [comments]
-      summary: Mark a comment as featured (target owner or admin)
+      operationId: commentsFeature
+      tags: [video, comments]
+      summary: Mark an approved comment as featured by the work owner or moderator
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: commentId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
-          description: Comment featured
+          description: Featured comment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentsSingleResponse'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      tags: [comments]
-      summary: Remove featured mark from a comment (target owner or admin)
+      operationId: commentsUnfeature
+      tags: [video, comments]
+      summary: Remove featured mark from a comment
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: commentId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "204":
-          description: Comment unfeatured
+          description: Featured mark removed
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/comments/{targetType}/{targetRef}/pending:
     get:
-      tags: [comments]
-      summary: List pre-moderation pending comments for a target (target owner or admin)
+      operationId: commentsListPending
+      tags: [video, comments]
+      summary: List pre-moderation pending comments for a target work (owner or moderator)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: targetType
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            pattern: '^[a-z][a-z0-9_-]{0,31}$'
         - name: targetRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            minLength: 1
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: sortBy
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [createdAt]
+            default: createdAt
+        - name: sortOrder
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+        - name: unlockToken
+          in: query
+          required: false
+          schema:
+            type: string
       responses:
         "200":
-          description: Paginated pending comments
+          description: Paginated pre-moderation pending comments
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentsOffsetPageResponse'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/comments/{commentId}/approve:
     post:
-      tags: [comments]
-      summary: Approve a pending pre-moderation comment (target owner or admin)
+      operationId: commentsApprovePending
+      tags: [video, comments]
+      summary: Approve a pending pre-moderation comment (owner or moderator)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: commentId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
-          description: Comment approved
+          description: Approved comment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentsSingleResponse'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/comments/{commentId}/reject:
     post:
-      tags: [comments]
-      summary: Reject a pending pre-moderation comment (target owner or admin)
+      operationId: commentsRejectPending
+      tags: [video, comments]
+      summary: Reject a pending pre-moderation comment and detach its image assets (owner or moderator)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: commentId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "204":
-          description: Comment rejected
+          description: Pending comment rejected
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/comments/{targetType}/{targetRef}/paragraph-counts:
     get:
-      tags: [comments]
-      summary: Count active approved comments grouped by paragraphHash for an article or target
+      operationId: commentsGetParagraphCounts
+      tags: [video, comments]
+      summary: Aggregate approved active comment counts grouped by paragraphHash
       parameters:
         - name: targetType
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            pattern: '^[a-z][a-z0-9_-]{0,31}$'
         - name: targetRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            minLength: 1
+        - name: unlockToken
+          in: query
+          required: false
+          schema:
+            type: string
       responses:
         "200":
-          description: Paragraph annotation counts map
+          description: Active comment count per paragraphHash
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CommentsParagraphCounts'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    CommentsCreateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        text:
+          type: string
+          maxLength: 2000
+          description: Comment text (<= 2000 Unicode runes). May be empty only when stickerId or images is non-empty.
+        parentCommentId:
+          type: string
+          format: uuid
+          description: Optional parent comment UUIDv7; replies flatten under the root comment while preserving replyTo.
+        images:
+          type: array
+          maxItems: 4
+          items:
+            type: string
+            minLength: 1
+            maxLength: 256
+          description: Up to 4 deduplicated assetKeys issued by POST /api/v1/comments/image-upload-sessions.
+        stickerId:
+          type: string
+          maxLength: 128
+        mentionUids:
+          type: array
+          maxItems: 10
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+        paragraphHash:
+          type: string
+          maxLength: 128
+          description: Optional article paragraph anchor hash; replies inherit parent paragraphHash automatically.
+        unlockToken:
+          type: string
+    CommentsVoteRequest:
+      type: object
+      required: [direction]
+      additionalProperties: false
+      properties:
+        direction:
+          type: string
+          enum: [up, down]
+    CommentsImageUploadSessionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        contentType:
+          type: string
+          maxLength: 64
+          default: 'image/*'
+          description: Image MIME type starting with image/ (no parameters or whitespace).
+    CommentsImageUploadGrant:
+      type: object
+      required: [assetKey, uploadUrl, method, expiresAt]
+      properties:
+        assetKey:
+          type: string
+        uploadUrl:
+          type: string
+          format: uri
+        method:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        expiresAt:
+          type: string
+          format: date-time
+    CommentsBadge:
+      type: object
+      properties:
+        tier:
+          type: string
+        title:
+          type: string
+        category:
+          type: string
+    CommentsDecorations:
+      type: object
+      properties:
+        avatarFrame:
+          type: string
+        spaceBg:
+          type: string
+        commentBubble:
+          type: string
+        nicknameColor:
+          type: string
+        fanBadge:
+          type: string
+    CommentsAuthor:
+      type: object
+      required: [uid]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+        officialBadge:
+          $ref: '#/components/schemas/CommentsBadge'
+        equippedDecorations:
+          $ref: '#/components/schemas/CommentsDecorations'
+    CommentsReplyTo:
+      type: object
+      required: [uid]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        username:
+          type: string
+        nickname:
+          type: string
+    CommentsTimestamp:
+      type: object
+      required: [raw, seconds, offset, length]
+      properties:
+        raw:
+          type: string
+        seconds:
+          type: number
+          format: double
+        offset:
+          type: integer
+        length:
+          type: integer
+    CommentsIPRegion:
+      type: object
+      properties:
+        countryCode:
+          type: string
+        regionName:
+          type: string
+    CommentsItem:
+      type: object
+      required: [commentId, author, text, upvotes, downvotes]
+      properties:
+        commentId:
+          type: string
+          format: uuid
+        targetType:
+          type: string
+        targetId:
+          type: string
+        videoUuid:
+          type: string
+          format: uuid
+        videoId:
+          type: integer
+          format: int64
+        floor:
+          type: integer
+          format: int64
+        rootCommentId:
+          type: string
+          format: uuid
+        parentCommentId:
+          type: string
+          format: uuid
+        replyTo:
+          $ref: '#/components/schemas/CommentsReplyTo'
+        replyCount:
+          type: integer
+          format: int64
+        tombstoned:
+          type: boolean
+        hotScore:
+          type: number
+          format: double
+        isTargetAuthor:
+          type: boolean
+        pinned:
+          type: boolean
+        featured:
+          type: boolean
+        authorLiked:
+          type: boolean
+        authorReplied:
+          type: boolean
+        author:
+          $ref: '#/components/schemas/CommentsAuthor'
+        text:
+          type: string
+        images:
+          type: array
+          items:
+            type: string
+        stickerId:
+          type: string
+        timestamps:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommentsTimestamp'
+        mentionUids:
+          type: array
+          items:
+            type: integer
+            format: int64
+        moderationStatus:
+          type: string
+          enum: [approved, pending, rejected]
+        paragraphHash:
+          type: string
+        ipRegion:
+          $ref: '#/components/schemas/CommentsIPRegion'
+        upvotes:
+          type: integer
+          format: int64
+        downvotes:
+          type: integer
+          format: int64
+        viewerVote:
+          type: string
+          enum: [up, down]
+        previewReplies:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommentsItem'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CommentsVoteResult:
+      type: object
+      required: [commentId, upvotes, downvotes]
+      properties:
+        commentId:
+          type: string
+          format: uuid
+        upvotes:
+          type: integer
+          format: int64
+        downvotes:
+          type: integer
+          format: int64
+        viewerVote:
+          type: string
+          enum: [up, down]
+        authorLiked:
+          type: boolean
+    CommentsThread:
+      type: object
+      required: [focusCommentId, rootCommentId, comments]
+      properties:
+        focusCommentId:
+          type: string
+          format: uuid
+        rootCommentId:
+          type: string
+          format: uuid
+        comments:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommentsItem'
+    CommentsParagraphCounts:
+      type: object
+      required: [targetType, targetId, counts]
+      properties:
+        targetType:
+          type: string
+        targetId:
+          type: string
+        counts:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+    CommentsSingleResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/CommentsItem'
+    CommentsOffsetPageResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommentsItem'
+        meta:
+          type: object
+          properties:
+            page:
+              $ref: '#/components/schemas/PageMeta'
+    CommentsCursorPageMeta:
+      type: object
+      required: [hasMore]
+      properties:
+        pageSize:
+          type: integer
+        hasMore:
+          type: boolean
+        nextCursor:
+          type: string
+    CommentsCursorPageResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommentsItem'
+        meta:
+          type: object
+          properties:
+            page:
+              $ref: '#/components/schemas/CommentsCursorPageMeta'

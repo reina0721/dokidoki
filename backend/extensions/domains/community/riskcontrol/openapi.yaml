@@ -1,161 +1,598 @@
 paths:
   /api/v1/risk/captcha/challenge:
     post:
-      operationId: issueCaptchaChallenge
+      operationId: riskControlIssueCaptchaChallenge
       tags: [community, riskcontrol]
       summary: Evaluate adaptive risk score for an action and issue human-verification challenge nonce and expiry parameters
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RiskControlCaptchaChallengeRequest'
       responses:
         "200":
           description: Adaptive risk evaluation and challenge parameters
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RiskControlCaptchaChallenge'
+        "400":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+
   /api/v1/risk/captcha/verify:
     post:
-      operationId: verifyCaptchaToken
+      operationId: riskControlVerifyCaptchaToken
       tags: [community, riskcontrol]
       summary: Verify a client-submitted human-verification token and issue a short-lived single-use pass ticket
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RiskControlCaptchaVerifyRequest'
       responses:
         "200":
           description: Human verification succeeded with short-lived pass ticket
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RiskControlCaptchaVerifyResult'
+        "400":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+
   /api/v1/risk/events:
     post:
-      operationId: ingestRiskTelemetryEvents
+      operationId: riskControlIngestTelemetryEvents
       tags: [community, riskcontrol]
       summary: Ingest single or batched view, like, follow, login, register, or comment risk telemetry signals
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RiskControlIngestEventsRequest'
       responses:
         "201":
           description: Risk telemetry events persisted and fed into velocity tracking
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RiskControlIngestEventsResult'
+        "400":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/risk/incidents:
     get:
-      operationId: adminListRiskIncidents
+      operationId: riskControlAdminListIncidents
       tags: [community, riskcontrol, admin]
-      summary: List detected, rolled-back, or dismissed anti-fraud incidents with pagination (admin.risk.read)
+      summary: List detected, rolled-back, or dismissed anti-fraud incidents with pagination
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: status
           in: query
-          schema: { type: string, enum: [detected, rolled_back, dismissed] }
+          required: false
+          schema:
+            type: string
+            enum: [detected, rolled_back, dismissed]
         - name: kind
           in: query
-          schema: { type: string, enum: [fake_views, fake_likes, fake_follows] }
+          required: false
+          schema:
+            type: string
+            enum: [fake_views, fake_likes, fake_follows]
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated list of anti-fraud incidents
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RiskControlIncident'
+                  meta:
+                    $ref: '#/components/schemas/RiskControlPageEnvelopeMeta'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/risk/incidents/{incidentId}/rollback:
     post:
-      operationId: adminRollbackRiskIncident
+      operationId: riskControlAdminRollbackIncident
       tags: [community, riskcontrol, admin]
-      summary: Idempotently execute the matching counter rollback hook for an anti-fraud incident (admin.risk.manage)
+      summary: Idempotently execute the matching counter rollback hook for an anti-fraud incident
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: incidentId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RiskControlIncidentActionRequest'
       responses:
         "200":
           description: Counter rollback applied or replayed idempotently
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RiskControlRollbackIncidentResult'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/risk/incidents/{incidentId}/dismiss:
     post:
-      operationId: adminDismissRiskIncident
+      operationId: riskControlAdminDismissIncident
       tags: [community, riskcontrol, admin]
-      summary: Dismiss a detected anti-fraud incident as a false positive (admin.risk.manage)
+      summary: Dismiss a detected anti-fraud incident as a false positive
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: incidentId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RiskControlIncidentActionRequest'
       responses:
         "200":
           description: Anti-fraud incident dismissed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RiskControlIncident'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/risk/quarantined:
     get:
-      operationId: adminListQuarantinedActors
+      operationId: riskControlAdminListQuarantinedActors
       tags: [community, riskcontrol, admin]
-      summary: List quarantined bot accounts, peers, or subnet prefixes with pagination (admin.risk.manage)
+      summary: List quarantined bot accounts, peers, or subnet prefixes with pagination
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: actorKind
           in: query
-          schema: { type: string, enum: [account, peer, prefix] }
+          required: false
+          schema:
+            type: string
+            enum: [account, peer, prefix]
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated list of quarantined actors
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RiskControlQuarantinedActor'
+                  meta:
+                    $ref: '#/components/schemas/RiskControlPageEnvelopeMeta'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/risk/quarantined/{actorKey}:
     delete:
-      operationId: adminReleaseQuarantinedActor
+      operationId: riskControlAdminReleaseQuarantinedActor
       tags: [community, riskcontrol, admin]
-      summary: Release a quarantined actor by actorKey (admin.risk.manage)
+      summary: Release a quarantined actor by actorKey
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: actorKey
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "204":
           description: Quarantined actor released
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    RiskControlPageEnvelopeMeta:
+      type: object
+      properties:
+        requestId:
+          type: string
+        page:
+          $ref: '#/components/schemas/PageMeta'
+
+    RiskControlCaptchaChallengeRequest:
+      type: object
+      required: [action]
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+          minLength: 1
+          maxLength: 64
+
+    RiskControlCaptchaChallenge:
+      type: object
+      required: [action, required, riskScore, reasons, nonce, expiresAt, expiresUnix, ttlSeconds]
+      properties:
+        action:
+          type: string
+        required:
+          type: boolean
+        riskScore:
+          type: number
+          format: double
+        reasons:
+          type: array
+          items:
+            type: string
+        nonce:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        expiresUnix:
+          type: integer
+          format: int64
+        ttlSeconds:
+          type: integer
+
+    RiskControlCaptchaVerifyRequest:
+      type: object
+      required: [token]
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+          maxLength: 64
+        token:
+          type: string
+          minLength: 1
+        nonce:
+          type: string
+
+    RiskControlCaptchaVerifyResult:
+      type: object
+      required: [verified, action, provider, score, passTicket, expiresAt, ttlSeconds]
+      properties:
+        verified:
+          type: boolean
+        action:
+          type: string
+        provider:
+          type: string
+        score:
+          type: number
+          format: double
+        passTicket:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        ttlSeconds:
+          type: integer
+
+    RiskControlTelemetryEventInput:
+      type: object
+      required: [kind]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [view, like, follow, login, login_fail, register, comment]
+        targetKind:
+          type: string
+        targetId:
+          type: string
+        sessionId:
+          type: string
+        userAgent:
+          type: string
+          maxLength: 512
+        occurredAt:
+          type: string
+
+    RiskControlIngestEventsRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [view, like, follow, login, login_fail, register, comment]
+        targetKind:
+          type: string
+        targetId:
+          type: string
+        sessionId:
+          type: string
+        userAgent:
+          type: string
+          maxLength: 512
+        occurredAt:
+          type: string
+        events:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/RiskControlTelemetryEventInput'
+
+    RiskControlIngestEventsResult:
+      type: object
+      required: [accepted, eventIds]
+      properties:
+        accepted:
+          type: integer
+        eventIds:
+          type: array
+          items:
+            type: string
+
+    RiskControlIncidentActionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          maxLength: 512
+
+    RiskControlIncident:
+      type: object
+      required:
+        - incidentId
+        - kind
+        - targetKind
+        - targetId
+        - estimatedFakeDelta
+        - suspectAccountIds
+        - suspectPeerPrefixes
+        - confidence
+        - status
+        - windowStart
+        - windowEnd
+        - detectedAt
+        - updatedAt
+        - rollbackApplied
+      properties:
+        incidentId:
+          type: string
+        kind:
+          type: string
+          enum: [fake_views, fake_likes, fake_follows]
+        targetKind:
+          type: string
+        targetId:
+          type: string
+        estimatedFakeDelta:
+          type: integer
+          format: int64
+        suspectAccountIds:
+          type: array
+          items:
+            type: string
+        suspectPeerPrefixes:
+          type: array
+          items:
+            type: string
+        confidence:
+          type: number
+          format: double
+        reason:
+          type: string
+        status:
+          type: string
+          enum: [detected, rolled_back, dismissed]
+        windowStart:
+          type: string
+          format: date-time
+        windowEnd:
+          type: string
+          format: date-time
+        detectedAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        resolvedAt:
+          type: string
+          format: date-time
+        resolvedBy:
+          type: string
+        resolutionNote:
+          type: string
+        rollbackApplied:
+          type: boolean
+        rollbackDelta:
+          type: integer
+          format: int64
+        rollbackHookKind:
+          type: string
+
+    RiskControlRollbackIncidentResult:
+      type: object
+      required: [incident, applied, alreadyRolledBack]
+      properties:
+        incident:
+          $ref: '#/components/schemas/RiskControlIncident'
+        applied:
+          type: boolean
+        alreadyRolledBack:
+          type: boolean
+
+    RiskControlQuarantinedActor:
+      type: object
+      required: [actorKey, actorKind, riskScore, quarantinedAt, updatedAt]
+      properties:
+        actorKey:
+          type: string
+        actorKind:
+          type: string
+          enum: [account, peer, prefix]
+        accountId:
+          type: string
+        remotePeer:
+          type: string
+        reason:
+          type: string
+        incidentId:
+          type: string
+        riskScore:
+          type: number
+          format: double
+        quarantinedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time

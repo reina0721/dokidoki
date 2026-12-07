@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const colocatedDocRe = /^(?:README\.md|AGENTS\.md|(?:web|console)\/README\.md|backend\/README\.md|backend\/(?:cmd|extensions)\/README\.md|backend\/(?:tools|tests)\/(?:[^/]+\/)*README\.md)$/;
+const colocatedDocRe = /^(?:README\.md|AGENTS\.md|(?:web|console)\/README\.md|backend\/README\.md|backend\/(?:cmd|extensions)\/README\.md|backend\/extensions\/(?:(?:system|platform|integrations)\/[a-z0-9-]+|domains\/[a-z0-9-]+\/[a-z0-9-]+)\/README\.md|backend\/(?:tools|tests)\/(?:[^/]+\/)*README\.md)$/;
+const domainLeafReadmeRe = /^backend\/extensions\/domains\/[a-z0-9-]+\/[a-z0-9-]+\/README\.md$/;
 const backendDocRe = /^backend\/docs\/(?:README\.md|(?:architecture|specs|guides|plans|changelog)\/[a-z0-9][a-z0-9-]*\.md|changelog\/(?:adr|upgrades|postmortem)\/[a-z0-9][a-z0-9-]*\.md)$/;
 const agentAssetRe = /^\.agents\/(?:templates\/AGENTS\.md|skills\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(?:SKILL\.md|(?:references|templates)\/[a-z0-9][a-z0-9-]*\.md))$/;
 
@@ -190,6 +191,41 @@ export function validateGovernance(root, relPath, rawSource, budgets = {}, optio
     for (const req of ['执行摘要', '根因与逃逸路径', '永久防护措施']) {
       if (!headings.includes(req)) {
         issues.push({ from: relPath, line: 1, reason: 'missing-postmortem-section', fragment: req });
+      }
+    }
+  }
+
+  // 7b. HTTP/stream domain extension leaf usage manual skeleton check.
+  if (domainLeafReadmeRe.test(relPath)) {
+    const manifestPath = path.join(root, path.dirname(relPath), 'extension.json');
+    let hasExternalRoutes = false;
+    let hasHTTPRoutes = false;
+    if (fs.existsSync(manifestPath)) {
+      try {
+        const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+        for (const u of manifest.units || []) {
+          for (const c of u.contributes || []) {
+            if (c.slot === 'transport.http.routes' && Array.isArray(c.ids) && c.ids.length > 0) {
+              hasExternalRoutes = true;
+              hasHTTPRoutes = true;
+            }
+            if (c.slot === 'transport.stream.routes' && Array.isArray(c.ids) && c.ids.length > 0) {
+              hasExternalRoutes = true;
+            }
+          }
+        }
+      } catch {
+        issues.push({ from: relPath, line: 1, reason: 'invalid-leaf-manifest' });
+      }
+    }
+    if (hasExternalRoutes) {
+      for (const req of ['接口与鉴权', '能力详解与调用示例', '错误示范与排障']) {
+        if (!headings.includes(req)) {
+          issues.push({ from: relPath, line: 1, reason: 'missing-api-doc-section', fragment: req });
+        }
+      }
+      if (hasHTTPRoutes && !/\((?:\.\/)?openapi\.yaml(?:#[^)]+)?\)/.test(text)) {
+        issues.push({ from: relPath, line: 1, reason: 'missing-openapi-link', fragment: 'openapi.yaml' });
       }
     }
   }

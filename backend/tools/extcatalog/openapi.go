@@ -209,6 +209,10 @@ func assembleOpenAPIFromLeaves(root string, leafOrder []string, leafRoutes map[s
 		slices.Sort(refErrs)
 		return "", fmt.Errorf("OpenAPI $ref validation failed (%d issues):\n  %s", len(refErrs), strings.Join(refErrs, "\n  "))
 	}
+	if opErrs := validateSecurityAndOperationIDs(assembledRoot, mergedComponents["securitySchemes"], mergedOps); len(opErrs) > 0 {
+		slices.Sort(opErrs)
+		return "", fmt.Errorf("OpenAPI operation/security validation failed (%d issues):\n  %s", len(opErrs), strings.Join(opErrs, "\n  "))
+	}
 
 	return encodeYAMLDocument(assembledRoot)
 }
@@ -698,6 +702,60 @@ func validateLocalRefs(root *yaml.Node) []string {
 		}
 	}
 	walk(root, "#")
+	return errs
+}
+
+func validateSecurityAndOperationIDs(
+	assembledRoot *yaml.Node,
+	schemes map[string]componentRecord,
+	ops map[string]map[string]*yaml.Node,
+) []string {
+	var errs []string
+	checkSecSeq := func(secNode *yaml.Node, ctx string) {
+		if secNode == nil {
+			return
+		}
+		if secNode.Kind != yaml.SequenceNode {
+			errs = append(errs, fmt.Sprintf("%s: 'security' must be a sequence", ctx))
+			return
+		}
+		for idx, item := range secNode.Content {
+			if item.Kind != yaml.MappingNode {
+				errs = append(errs, fmt.Sprintf("%s: security[%d] must be a mapping", ctx, idx))
+				continue
+			}
+			for i := 0; i+1 < len(item.Content); i += 2 {
+				schemeName := item.Content[i].Value
+				if _, ok := schemes[schemeName]; !ok {
+					errs = append(errs, fmt.Sprintf("%s: undefined security scheme %q (not in components.securitySchemes)", ctx, schemeName))
+				}
+			}
+		}
+	}
+
+	if topSec := mappingLookup(assembledRoot, "security"); topSec != nil {
+		checkSecSeq(topSec, "top-level")
+	}
+
+	seenOpIDs := map[string]string{}
+	for p, methods := range ops {
+		for m, opNode := range methods {
+			opCtx := strings.ToUpper(m) + " " + p
+			if opIDNode := mappingLookup(opNode, "operationId"); opIDNode != nil {
+				opID := strings.TrimSpace(opIDNode.Value)
+				if opID != "" {
+					if prev, dup := seenOpIDs[opID]; dup {
+						errs = append(errs, fmt.Sprintf("%s: duplicate operationId %q (already used by %s)", opCtx, opID, prev))
+					} else {
+						seenOpIDs[opID] = opCtx
+					}
+				}
+			}
+			if secNode := mappingLookup(opNode, "security"); secNode != nil {
+				checkSecSeq(secNode, opCtx)
+			}
+		}
+	}
 	return errs
 }
 

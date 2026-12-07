@@ -1,19 +1,65 @@
 paths:
   /healthz:
     get:
-      operationId: getLivenessProbe
-      summary: Process liveness probe
+      operationId: probesGetLiveness
+      summary: Check process liveness without external dependency probes
       tags: [site, probes]
       responses:
         "200":
-          description: Process is alive
+          description: Process HTTP loop is alive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProbesLivenessResponse'
   /readyz:
     get:
-      operationId: getReadinessProbe
-      summary: Service readiness probe verifying storage and host readiness
+      operationId: probesGetReadiness
+      summary: Verify coalesced dependency write-readiness and host drain state
       tags: [site, probes]
       responses:
         "200":
-          description: Service is ready to accept traffic
+          description: Host and contributed dependency checks are ready to serve traffic
+          headers:
+            Cache-Control:
+              description: Always set to no-store
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProbesReadinessReadyResponse'
         "503":
-          description: Service or backing storage is unavailable
+          description: Host is draining, a contributed dependency probe failed, or the 2s readiness budget expired
+          headers:
+            Cache-Control:
+              description: Always set to no-store
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProbesReadinessUnavailableResponse'
+
+components:
+  schemas:
+    ProbesLivenessResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+    ProbesReadinessReadyResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ready]
+    ProbesReadinessUnavailableResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [unavailable]

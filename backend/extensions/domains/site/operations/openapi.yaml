@@ -1,775 +1,2637 @@
 paths:
   /api/v1/site/placements:
     get:
-      operationId: listPublicSitePlacements
+      operationId: operationsListPublicPlacements
       tags: [site, operations, placements]
-      summary: List currently active homepage banners, partition featured placements, and site-wide popups with strong ETag/304 and hotcache
+      summary: List currently active homepage banners, partition featured placements, and site-wide popups with strong ETag/304
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: kind
           in: query
-          schema: { type: string, enum: [banner, partition_featured, popup_notice] }
+          schema:
+            type: string
+            enum: [banner, partition_featured, popup_notice]
         - name: partitionId
           in: query
-          schema: { type: string }
+          schema:
+            type: string
         - name: locale
           in: query
-          schema: { type: string }
+          schema:
+            type: string
+            maxLength: 32
+        - name: If-None-Match
+          in: header
+          schema:
+            type: string
       responses:
         "200":
           description: Active site placements matching the current schedule window
+          headers:
+            ETag:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SiteOperationsPlacement'
         "304":
           description: Not modified (strong ETag matched)
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/site/placements:
     get:
-      operationId: adminListSitePlacements
+      operationId: operationsAdminListPlacements
       tags: [site, operations, placements, admin]
       summary: List all site placement configurations with administrative filters
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: kind
           in: query
-          schema: { type: string, enum: [banner, partition_featured, popup_notice] }
+          schema:
+            type: string
+            enum: [banner, partition_featured, popup_notice]
         - name: partitionId
           in: query
-          schema: { type: string }
+          schema:
+            type: string
         - name: locale
           in: query
-          schema: { type: string }
+          schema:
+            type: string
+            maxLength: 32
         - name: enabled
           in: query
-          schema: { type: boolean }
+          schema:
+            type: boolean
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated placement configurations
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SiteOperationsPlacement'
+                  meta:
+                    $ref: '#/components/schemas/SiteOperationsOffsetMeta'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      operationId: adminCreateSitePlacement
+      operationId: operationsAdminCreatePlacement
       tags: [site, operations, placements, admin]
       summary: Create a homepage banner, partition featured slot, or site-wide popup notice (audited)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteOperationsCreatePlacementInput'
       responses:
         "201":
           description: Placement created and public cache purged
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteOperationsPlacement'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/site/placements/{placementId}:
     patch:
-      operationId: adminUpdateSitePlacement
+      operationId: operationsAdminUpdatePlacement
       tags: [site, operations, placements, admin]
       summary: Update an existing site placement configuration (audited)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: placementId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteOperationsUpdatePlacementInput'
       responses:
         "200":
           description: Placement updated and public cache purged
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteOperationsPlacement'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: adminDeleteSitePlacement
+      operationId: operationsAdminDeletePlacement
       tags: [site, operations, placements, admin]
       summary: Delete a site placement configuration (audited)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: placementId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "204":
           description: Placement deleted and public cache purged
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/contests:
     get:
-      operationId: listContests
+      operationId: operationsListContests
       tags: [site, operations, contests]
       summary: List themed submission contests and incentive campaigns
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: status
           in: query
-          schema: { type: string, enum: [draft, open, judging, settled, archived] }
+          schema:
+            type: string
+            enum: [draft, open, judging, settled, archived]
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated contests list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SiteOperationsContest'
+                  meta:
+                    $ref: '#/components/schemas/SiteOperationsOffsetMeta'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/contests/{contestId}:
     get:
-      operationId: getContest
+      operationId: operationsGetContest
       tags: [site, operations, contests]
-      summary: Get themed contest details and top leaderboard summary
+      summary: Get themed contest details and top-10 leaderboard summary by contest UUID or slug
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: contestId
           in: path
           required: true
-          schema: { type: string }
+          description: Contest UUIDv7 id or URL slug
+          schema:
+            type: string
       responses:
         "200":
           description: Contest detail and leaderboard summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteOperationsContestDetail'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/contests/{contestId}/entries:
     get:
-      operationId: listContestEntries
+      operationId: operationsListContestEntries
       tags: [site, operations, contests]
       summary: List ranked contest entries ordered by weighted composite final score
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: contestId
           in: path
           required: true
-          schema: { type: string }
+          description: Contest UUIDv7 id or URL slug
+          schema:
+            type: string
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated ranked contest entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SiteOperationsContestEntry'
+                  meta:
+                    $ref: '#/components/schemas/SiteOperationsOffsetMeta'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      operationId: submitContestEntry
+      operationId: operationsSubmitContestEntry
       tags: [site, operations, contests]
-      summary: Submit an eligible user work to an open submission contest
+      summary: Submit an eligible user-authored work to an open submission contest
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: contestId
           in: path
           required: true
-          schema: { type: string }
+          description: Contest UUIDv7 id (slug not accepted on write routes)
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteOperationsSubmitContestEntryInput'
       responses:
         "201":
           description: Contest entry enrolled
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteOperationsContestEntry'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/contests:
     post:
-      operationId: adminCreateContest
+      operationId: operationsAdminCreateContest
       tags: [site, operations, contests, admin]
       summary: Create a themed submission contest with reward tiers and judge/popularity weights (audited)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteOperationsCreateContestInput'
       responses:
         "201":
           description: Contest created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteOperationsContest'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/contests/{contestId}:
     patch:
-      operationId: adminUpdateContest
+      operationId: operationsAdminUpdateContest
       tags: [site, operations, contests, admin]
       summary: Update contest metadata, schedule, status, weights, or reward tiers (audited)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: contestId
           in: path
           required: true
-          schema: { type: string }
+          description: Contest UUIDv7 id
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteOperationsUpdateContestInput'
       responses:
         "200":
           description: Contest updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteOperationsContest'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/contests/{contestId}/sync-entries:
     post:
-      operationId: adminSyncContestEntries
+      operationId: operationsAdminSyncContestEntries
       tags: [site, operations, contests, admin]
       summary: Batch-enroll or tag-match auto-enroll candidate works into a contest (audited)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: contestId
           in: path
           required: true
-          schema: { type: string }
+          description: Contest UUIDv7 id
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteOperationsSyncContestEntriesInput'
       responses:
         "200":
           description: Batch sync summary and enrolled/updated entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteOperationsSyncContestEntriesResult'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/contests/{contestId}/entries/{entryId}/score:
     post:
-      operationId: adminScoreContestEntry
+      operationId: operationsAdminScoreContestEntry
       tags: [site, operations, contests, admin]
       summary: Record judge score for a contest entry and recompute weighted final score (audited)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: contestId
           in: path
           required: true
-          schema: { type: string }
+          description: Contest UUIDv7 id
+          schema:
+            type: string
         - name: entryId
           in: path
           required: true
-          schema: { type: string }
+          description: Contest entry UUIDv7 id
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteOperationsScoreContestEntryInput'
       responses:
         "200":
           description: Entry judge score and recomputed weighted final score
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteOperationsContestEntry'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/contests/{contestId}/settle:
     post:
-      operationId: adminSettleContest
+      operationId: operationsAdminSettleContest
       tags: [site, operations, contests, admin]
       summary: Deterministically rank entries, write idempotent reward ledger rows, and credit optional growth coins (audited)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: contestId
           in: path
           required: true
-          schema: { type: string }
+          description: Contest UUIDv7 id
+          schema:
+            type: string
       responses:
         "200":
           description: Contest settlement summary and reward ledger entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteOperationsSettleContestResult'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/contests/{contestId}/rewards:
     get:
-      operationId: adminListContestRewards
+      operationId: operationsAdminListContestRewards
       tags: [site, operations, contests, admin]
       summary: List immutable contest reward ledger records for a contest
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: contestId
           in: path
           required: true
-          schema: { type: string }
+          description: Contest UUIDv7 id
+          schema:
+            type: string
       responses:
         "200":
           description: Contest reward ledger entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SiteOperationsContestReward'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/site/announcements:
     get:
-      operationId: listSiteAnnouncements
+      operationId: operationsListAnnouncements
       tags: [site, operations, editorial]
       summary: List published official site announcements with strong ETag/304 and hotcache
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: category
           in: query
-          schema: { type: string }
+          schema:
+            type: string
+            maxLength: 64
         - name: locale
           in: query
-          schema: { type: string }
+          schema:
+            type: string
+            maxLength: 32
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: If-None-Match
+          in: header
+          schema:
+            type: string
       responses:
         "200":
           description: Paginated published announcements
+          headers:
+            ETag:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SiteOperationsEditorialDoc'
+                  meta:
+                    $ref: '#/components/schemas/SiteOperationsOffsetMeta'
         "304":
           description: Not modified (strong ETag matched)
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/site/announcements/{docId}:
     get:
-      operationId: getSiteAnnouncement
+      operationId: operationsGetAnnouncement
       tags: [site, operations, editorial]
       summary: Fetch one published official site announcement with strong ETag/304
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: docId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+        - name: If-None-Match
+          in: header
+          schema:
+            type: string
       responses:
         "200":
           description: Published official announcement
+          headers:
+            ETag:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteOperationsEditorialDoc'
         "304":
           description: Not modified (strong ETag matched)
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/site/changelogs:
     get:
-      operationId: listSiteChangelogs
+      operationId: operationsListChangelogs
       tags: [site, operations, editorial]
       summary: List published user-facing product changelogs with strong ETag/304 and hotcache
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: locale
           in: query
-          schema: { type: string }
+          schema:
+            type: string
+            maxLength: 32
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: If-None-Match
+          in: header
+          schema:
+            type: string
       responses:
         "200":
           description: Paginated published changelogs
+          headers:
+            ETag:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SiteOperationsEditorialDoc'
+                  meta:
+                    $ref: '#/components/schemas/SiteOperationsOffsetMeta'
         "304":
           description: Not modified (strong ETag matched)
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/site/help-docs:
     get:
-      operationId: listSiteHelpDocs
+      operationId: operationsListHelpDocs
       tags: [site, operations, editorial]
       summary: List and search published help center articles with strong ETag/304 and hotcache
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: category
           in: query
-          schema: { type: string }
+          schema:
+            type: string
+            maxLength: 64
         - name: q
           in: query
-          schema: { type: string }
+          schema:
+            type: string
         - name: locale
           in: query
-          schema: { type: string }
+          schema:
+            type: string
+            maxLength: 32
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: If-None-Match
+          in: header
+          schema:
+            type: string
       responses:
         "200":
           description: Paginated published help docs
+          headers:
+            ETag:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SiteOperationsEditorialDoc'
+                  meta:
+                    $ref: '#/components/schemas/SiteOperationsOffsetMeta'
         "304":
           description: Not modified (strong ETag matched)
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/site/help-docs/{slug}:
     get:
-      operationId: getSiteHelpDocBySlug
+      operationId: operationsGetHelpDocBySlug
       tags: [site, operations, editorial]
       summary: Fetch one published help center article by slug with locale fallback and strong ETag/304
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: slug
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            maxLength: 64
         - name: locale
           in: query
-          schema: { type: string }
+          schema:
+            type: string
+            maxLength: 32
+        - name: If-None-Match
+          in: header
+          schema:
+            type: string
       responses:
         "200":
           description: Published help center document
+          headers:
+            ETag:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteOperationsEditorialDoc'
         "304":
           description: Not modified (strong ETag matched)
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/site/docs:
     get:
-      operationId: adminListEditorialDocs
+      operationId: operationsAdminListDocs
       tags: [site, operations, editorial, admin]
       summary: List all official announcements, changelogs, and help center docs including drafts
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: docType
           in: query
-          schema: { type: string, enum: [announcement, changelog, help_doc] }
+          schema:
+            type: string
+            enum: [announcement, changelog, help_doc]
         - name: published
           in: query
-          schema: { type: boolean }
+          schema:
+            type: boolean
         - name: category
           in: query
-          schema: { type: string }
+          schema:
+            type: string
         - name: locale
           in: query
-          schema: { type: string }
+          schema:
+            type: string
         - name: q
           in: query
-          schema: { type: string }
+          schema:
+            type: string
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated editorial docs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SiteOperationsEditorialDoc'
+                  meta:
+                    $ref: '#/components/schemas/SiteOperationsOffsetMeta'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      operationId: adminCreateEditorialDoc
+      operationId: operationsAdminCreateDoc
       tags: [site, operations, editorial, admin]
       summary: Create an announcement, changelog entry, or help center document (audited)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteOperationsCreateEditorialDocInput'
       responses:
         "201":
           description: Editorial document created and cache purged
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteOperationsEditorialDoc'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/site/docs/{docId}:
     patch:
-      operationId: adminUpdateEditorialDoc
+      operationId: operationsAdminUpdateDoc
       tags: [site, operations, editorial, admin]
       summary: Update an editorial document (audited)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: docId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteOperationsUpdateEditorialDocInput'
       responses:
         "200":
           description: Editorial document updated and cache purged
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteOperationsEditorialDoc'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: adminDeleteEditorialDoc
+      operationId: operationsAdminDeleteDoc
       tags: [site, operations, editorial, admin]
       summary: Delete an editorial document (audited)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: docId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "204":
           description: Editorial document deleted and cache purged
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/me/support-tickets:
     post:
-      operationId: createMySupportTicket
+      operationId: operationsCreateMySupportTicket
       tags: [site, operations, support]
       summary: Open a new user feedback or support ticket subject to daily per-user quota
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteOperationsCreateSupportTicketInput'
       responses:
         "201":
           description: Support ticket created with initial message
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteOperationsSupportTicketDetail'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     get:
-      operationId: listMySupportTickets
+      operationId: operationsListMySupportTickets
       tags: [site, operations, support]
       summary: List paginated support tickets opened by the authenticated user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: status
           in: query
-          schema: { type: string, enum: [open, in_progress, waiting_user, resolved, closed] }
+          schema:
+            type: string
+            enum: [open, in_progress, waiting_user, resolved, closed]
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated user support tickets
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SiteOperationsSupportTicket'
+                  meta:
+                    $ref: '#/components/schemas/SiteOperationsOffsetMeta'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/me/support-tickets/{ticketId}:
     get:
-      operationId: getMySupportTicket
+      operationId: operationsGetMySupportTicket
       tags: [site, operations, support]
       summary: Get support ticket details and visible conversation messages for the ticket owner (internal staff notes redacted)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: ticketId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "200":
           description: Support ticket and user-visible messages
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteOperationsSupportTicketDetail'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/me/support-tickets/{ticketId}/messages:
     post:
-      operationId: replyMySupportTicket
+      operationId: operationsReplyMySupportTicket
       tags: [site, operations, support]
       summary: Post a follow-up user reply to an owned support ticket (reopens ticket if waiting_user)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: ticketId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteOperationsUserTicketReplyInput'
       responses:
         "201":
           description: Follow-up reply added and updated ticket state returned
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteOperationsSupportTicketDetail'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/support-tickets:
     get:
-      operationId: adminListSupportTickets
+      operationId: operationsAdminListSupportTickets
       tags: [site, operations, support, admin]
       summary: List support tickets across all users with status, category, priority, and assignee filters
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: status
           in: query
-          schema: { type: string, enum: [open, in_progress, waiting_user, resolved, closed] }
+          schema:
+            type: string
+            enum: [open, in_progress, waiting_user, resolved, closed]
         - name: category
           in: query
-          schema: { type: string, enum: [bug, account, content, billing, suggestion, other] }
+          schema:
+            type: string
+            enum: [bug, account, content, billing, suggestion, other]
         - name: priority
           in: query
-          schema: { type: string, enum: [low, normal, high, urgent] }
+          schema:
+            type: string
+            enum: [low, normal, high, urgent]
         - name: assignee
           in: query
-          schema: { type: string }
+          schema:
+            type: string
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated support ticket queue
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SiteOperationsSupportTicket'
+                  meta:
+                    $ref: '#/components/schemas/SiteOperationsOffsetMeta'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/support-tickets/{ticketId}:
     get:
-      operationId: adminGetSupportTicket
+      operationId: operationsAdminGetSupportTicket
       tags: [site, operations, support, admin]
       summary: Get full support ticket conversation including internal staff notes
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: ticketId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "200":
           description: Support ticket with all messages including internal notes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteOperationsSupportTicketDetail'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     patch:
-      operationId: adminUpdateSupportTicket
+      operationId: operationsAdminUpdateSupportTicket
       tags: [site, operations, support, admin]
       summary: Assign or update status and priority of a support ticket (audited)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: ticketId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteOperationsAdminUpdateTicketInput'
       responses:
         "200":
           description: Support ticket updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteOperationsSupportTicket'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/support-tickets/{ticketId}/messages:
     post:
-      operationId: adminReplySupportTicket
+      operationId: operationsAdminReplySupportTicket
       tags: [site, operations, support, admin]
       summary: Post a staff reply or private internal note on a support ticket (audited)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: ticketId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteOperationsAdminTicketReplyInput'
       responses:
         "201":
           description: Staff message or internal note recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteOperationsSupportTicketDetail'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/status:
     get:
-      operationId: getPublicSiteStatus
+      operationId: operationsGetStatusSummary
       tags: [site, operations, status]
       summary: Get external status page summary with overall health, 24h per-component uptime, recent probe samples, and active incidents (ETag/304)
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: If-None-Match
+          in: header
+          schema:
+            type: string
       responses:
         "200":
           description: Current site status page summary
+          headers:
+            ETag:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteOperationsStatusSummary'
         "304":
           description: Not modified (strong ETag matched)
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/status/incidents:
     get:
-      operationId: listPublicStatusIncidents
+      operationId: operationsListStatusIncidents
       tags: [site, operations, status]
       summary: List public status page incident history with strong ETag/304
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: status
           in: query
-          schema: { type: string, enum: [investigating, identified, monitoring, resolved] }
+          schema:
+            type: string
+            enum: [investigating, identified, monitoring, resolved]
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: If-None-Match
+          in: header
+          schema:
+            type: string
       responses:
         "200":
           description: Paginated status incidents
+          headers:
+            ETag:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SiteOperationsStatusIncident'
+                  meta:
+                    $ref: '#/components/schemas/SiteOperationsOffsetMeta'
         "304":
           description: Not modified (strong ETag matched)
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/status/incidents:
     post:
-      operationId: adminCreateStatusIncident
+      operationId: operationsAdminCreateStatusIncident
       tags: [site, operations, status, admin]
       summary: Publish a new status page incident or maintenance notice (audited)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteOperationsCreateIncidentInput'
       responses:
         "201":
           description: Incident published and status cache purged
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteOperationsStatusIncident'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/status/incidents/{incidentId}/updates:
     post:
-      operationId: adminAddStatusIncidentUpdate
+      operationId: operationsAdminAddStatusIncidentUpdate
       tags: [site, operations, status, admin]
       summary: Append a timeline update and transition status on an existing incident (audited)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: incidentId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteOperationsAddIncidentUpdateInput'
       responses:
         "201":
           description: Incident update appended and status cache purged
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteOperationsStatusIncident'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/status/incidents/{incidentId}:
     patch:
-      operationId: adminUpdateStatusIncident
+      operationId: operationsAdminUpdateStatusIncident
       tags: [site, operations, status, admin]
       summary: Edit metadata, severity, affected components, or status of an incident (audited)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: incidentId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteOperationsUpdateIncidentInput'
       responses:
         "200":
           description: Incident updated and status cache purged
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiteOperationsStatusIncident'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/status/sample:
     post:
-      operationId: adminTriggerHealthSample
+      operationId: operationsAdminTriggerHealthSample
       tags: [site, operations, status, admin]
       summary: Trigger an immediate synchronous subsystem health probe across all monitored components (audited)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "201":
           description: Fresh subsystem health samples recorded and status cache purged
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SiteOperationsHealthSample'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    SiteOperationsOffsetMeta:
+      type: object
+      required: [page]
+      properties:
+        page:
+          type: object
+          required: [page, pageSize, hasMore]
+          properties:
+            page:
+              type: integer
+            pageSize:
+              type: integer
+            total:
+              type: integer
+              format: int64
+            hasMore:
+              type: boolean
+
+    SiteOperationsPlacement:
+      type: object
+      required: [id, kind, title, priority, locale, enabled, startAt, endAt, dismissible, frequencyCapHours, updatedAt]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [banner, partition_featured, popup_notice]
+        partitionId:
+          type: string
+        title:
+          type: string
+        subtitle:
+          type: string
+        imageUrl:
+          type: string
+        linkUrl:
+          type: string
+        priority:
+          type: integer
+        locale:
+          type: string
+        enabled:
+          type: boolean
+        startAt:
+          type: integer
+          format: int64
+        endAt:
+          type: integer
+          format: int64
+        dismissible:
+          type: boolean
+        frequencyCapHours:
+          type: integer
+          minimum: 0
+          maximum: 8760
+        updatedAt:
+          type: integer
+          format: int64
+        updatedBy:
+          type: string
+
+    SiteOperationsCreatePlacementInput:
+      type: object
+      required: [kind, title]
+      properties:
+        kind:
+          type: string
+          enum: [banner, partition_featured, popup_notice]
+        partitionId:
+          type: string
+        title:
+          type: string
+          maxLength: 200
+        subtitle:
+          type: string
+          maxLength: 400
+        imageUrl:
+          type: string
+          maxLength: 1024
+        linkUrl:
+          type: string
+          maxLength: 1024
+        priority:
+          type: integer
+        locale:
+          type: string
+          maxLength: 32
+        enabled:
+          type: boolean
+        startAt:
+          type: integer
+          format: int64
+        endAt:
+          type: integer
+          format: int64
+        dismissible:
+          type: boolean
+        frequencyCapHours:
+          type: integer
+          minimum: 0
+          maximum: 8760
+
+    SiteOperationsUpdatePlacementInput:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum: [banner, partition_featured, popup_notice]
+        partitionId:
+          type: string
+        title:
+          type: string
+          maxLength: 200
+        subtitle:
+          type: string
+          maxLength: 400
+        imageUrl:
+          type: string
+          maxLength: 1024
+        linkUrl:
+          type: string
+          maxLength: 1024
+        priority:
+          type: integer
+        locale:
+          type: string
+          maxLength: 32
+        enabled:
+          type: boolean
+        startAt:
+          type: integer
+          format: int64
+        endAt:
+          type: integer
+          format: int64
+        dismissible:
+          type: boolean
+        frequencyCapHours:
+          type: integer
+          minimum: 0
+          maximum: 8760
+
+    SiteOperationsRewardTier:
+      type: object
+      required: [rankFrom, rankTo, coins]
+      properties:
+        rankFrom:
+          type: integer
+          minimum: 1
+        rankTo:
+          type: integer
+          minimum: 1
+        coins:
+          type: integer
+          format: int64
+          minimum: 0
+        badgeCode:
+          type: string
+        title:
+          type: string
+
+    SiteOperationsContest:
+      type: object
+      required: [id, slug, title, description, tagNames, status, startAt, endAt, judgeWeightPercent, popularityWeightPercent, prizePoolCoins, rewardTiers, entryCount, updatedAt]
+      properties:
+        id:
+          type: string
+        slug:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        coverUrl:
+          type: string
+        tagNames:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+          enum: [draft, open, judging, settled, archived]
+        startAt:
+          type: integer
+          format: int64
+        endAt:
+          type: integer
+          format: int64
+        judgeWeightPercent:
+          type: integer
+          minimum: 0
+          maximum: 100
+        popularityWeightPercent:
+          type: integer
+          minimum: 0
+          maximum: 100
+        prizePoolCoins:
+          type: integer
+          format: int64
+        rewardTiers:
+          type: array
+          items:
+            $ref: '#/components/schemas/SiteOperationsRewardTier'
+        entryCount:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+        settledAt:
+          type: integer
+          format: int64
+
+    SiteOperationsContestDetail:
+      type: object
+      required: [contest, leaderboard]
+      properties:
+        contest:
+          $ref: '#/components/schemas/SiteOperationsContest'
+        leaderboard:
+          type: array
+          items:
+            $ref: '#/components/schemas/SiteOperationsContestEntry'
+
+    SiteOperationsContestEntry:
+      type: object
+      required: [id, contestId, workType, workRef, matchedTags, authorAccountId, authorUid, enrollmentSource, popularityScore, judgeScore, finalScore, rank, rewardStatus, submittedAt, updatedAt]
+      properties:
+        id:
+          type: string
+        contestId:
+          type: string
+        workType:
+          type: string
+        workRef:
+          type: string
+        workTitle:
+          type: string
+        matchedTags:
+          type: array
+          items:
+            type: string
+        authorAccountId:
+          type: string
+        authorUid:
+          type: integer
+          format: int64
+        enrollmentSource:
+          type: string
+          enum: [manual, tag_sync]
+        popularityScore:
+          type: number
+        judgeScore:
+          type: number
+        finalScore:
+          type: number
+        rank:
+          type: integer
+        rewardStatus:
+          type: string
+          enum: [pending, issued]
+        submittedAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+
+    SiteOperationsCreateContestInput:
+      type: object
+      required: [slug, title]
+      properties:
+        slug:
+          type: string
+          maxLength: 64
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 5000
+        coverUrl:
+          type: string
+          maxLength: 1024
+        tagNames:
+          type: array
+          maxItems: 32
+          items:
+            type: string
+            maxLength: 48
+        status:
+          type: string
+          enum: [draft, open, judging, settled, archived]
+        startAt:
+          type: integer
+          format: int64
+        endAt:
+          type: integer
+          format: int64
+        judgeWeightPercent:
+          type: integer
+          minimum: 0
+          maximum: 100
+        prizePoolCoins:
+          type: integer
+          format: int64
+          minimum: 0
+        rewardTiers:
+          type: array
+          maxItems: 32
+          items:
+            $ref: '#/components/schemas/SiteOperationsRewardTier'
+
+    SiteOperationsUpdateContestInput:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 5000
+        coverUrl:
+          type: string
+          maxLength: 1024
+        tagNames:
+          type: array
+          maxItems: 32
+          items:
+            type: string
+            maxLength: 48
+        status:
+          type: string
+          enum: [draft, open, judging, settled, archived]
+        startAt:
+          type: integer
+          format: int64
+        endAt:
+          type: integer
+          format: int64
+        judgeWeightPercent:
+          type: integer
+          minimum: 0
+          maximum: 100
+        prizePoolCoins:
+          type: integer
+          format: int64
+          minimum: 0
+        rewardTiers:
+          type: array
+          maxItems: 32
+          items:
+            $ref: '#/components/schemas/SiteOperationsRewardTier'
+
+    SiteOperationsSubmitContestEntryInput:
+      type: object
+      required: [workType, workRef]
+      properties:
+        workType:
+          type: string
+          maxLength: 32
+        workRef:
+          type: string
+          maxLength: 128
+        workTitle:
+          type: string
+          maxLength: 200
+        tags:
+          type: array
+          items:
+            type: string
+        popularityScore:
+          type: number
+          minimum: 0
+
+    SiteOperationsSyncContestCandidateInput:
+      type: object
+      required: [workType, workRef, authorAccountId]
+      properties:
+        workType:
+          type: string
+          maxLength: 32
+        workRef:
+          type: string
+          maxLength: 128
+        workTitle:
+          type: string
+          maxLength: 200
+        authorAccountId:
+          type: string
+        authorUid:
+          type: integer
+          format: int64
+        tags:
+          type: array
+          items:
+            type: string
+        popularityScore:
+          type: number
+          minimum: 0
+
+    SiteOperationsSyncContestEntriesInput:
+      type: object
+      required: [candidates]
+      properties:
+        candidates:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/SiteOperationsSyncContestCandidateInput'
+        requireTagMatch:
+          type: boolean
+        updatePopularity:
+          type: boolean
+
+    SiteOperationsSyncContestEntriesResult:
+      type: object
+      required: [contestId, enrolled, updated, skipped, entries]
+      properties:
+        contestId:
+          type: string
+        enrolled:
+          type: integer
+        updated:
+          type: integer
+        skipped:
+          type: integer
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/SiteOperationsContestEntry'
+
+    SiteOperationsScoreContestEntryInput:
+      type: object
+      required: [judgeScore]
+      properties:
+        judgeScore:
+          type: number
+          minimum: 0
+        popularityScore:
+          type: number
+          minimum: 0
+
+    SiteOperationsContestReward:
+      type: object
+      required: [id, contestId, entryId, accountId, uid, rank, coins, creditStatus, issuedAt]
+      properties:
+        id:
+          type: string
+        contestId:
+          type: string
+        entryId:
+          type: string
+        accountId:
+          type: string
+        uid:
+          type: integer
+          format: int64
+        rank:
+          type: integer
+        tierTitle:
+          type: string
+        coins:
+          type: integer
+          format: int64
+        badgeCode:
+          type: string
+        coinTxId:
+          type: string
+        coinEntryId:
+          type: string
+        creditStatus:
+          type: string
+          enum: [credited, skipped_no_ledger, not_applicable, failed]
+        issuedAt:
+          type: integer
+          format: int64
+        issuedBy:
+          type: string
+
+    SiteOperationsSettleContestResult:
+      type: object
+      required: [contestId, status, rankedCount, newlyIssued, alreadyIssued, totalCoinsIssued, settledAt, rewards]
+      properties:
+        contestId:
+          type: string
+        status:
+          type: string
+          enum: [settled]
+        rankedCount:
+          type: integer
+        newlyIssued:
+          type: integer
+        alreadyIssued:
+          type: integer
+        totalCoinsIssued:
+          type: integer
+          format: int64
+        settledAt:
+          type: integer
+          format: int64
+        rewards:
+          type: array
+          items:
+            $ref: '#/components/schemas/SiteOperationsContestReward'
+
+    SiteOperationsEditorialDoc:
+      type: object
+      required: [id, docType, title, bodyMarkdown, pinned, published, publishedAt, locale, updatedAt]
+      properties:
+        id:
+          type: string
+        docType:
+          type: string
+          enum: [announcement, changelog, help_doc]
+        slug:
+          type: string
+        category:
+          type: string
+        versionTag:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        bodyMarkdown:
+          type: string
+        pinned:
+          type: boolean
+        published:
+          type: boolean
+        publishedAt:
+          type: integer
+          format: int64
+        locale:
+          type: string
+        updatedAt:
+          type: integer
+          format: int64
+        updatedBy:
+          type: string
+
+    SiteOperationsCreateEditorialDocInput:
+      type: object
+      required: [docType, title, bodyMarkdown]
+      properties:
+        docType:
+          type: string
+          enum: [announcement, changelog, help_doc]
+        slug:
+          type: string
+          maxLength: 64
+        category:
+          type: string
+          maxLength: 64
+        versionTag:
+          type: string
+          maxLength: 64
+        title:
+          type: string
+          maxLength: 200
+        summary:
+          type: string
+          maxLength: 600
+        bodyMarkdown:
+          type: string
+          maxLength: 100000
+        pinned:
+          type: boolean
+        published:
+          type: boolean
+        publishedAt:
+          type: integer
+          format: int64
+        locale:
+          type: string
+          maxLength: 32
+
+    SiteOperationsUpdateEditorialDocInput:
+      type: object
+      properties:
+        docType:
+          type: string
+          enum: [announcement, changelog, help_doc]
+        slug:
+          type: string
+          maxLength: 64
+        category:
+          type: string
+          maxLength: 64
+        versionTag:
+          type: string
+          maxLength: 64
+        title:
+          type: string
+          maxLength: 200
+        summary:
+          type: string
+          maxLength: 600
+        bodyMarkdown:
+          type: string
+          maxLength: 100000
+        pinned:
+          type: boolean
+        published:
+          type: boolean
+        publishedAt:
+          type: integer
+          format: int64
+        locale:
+          type: string
+          maxLength: 32
+
+    SiteOperationsSupportTicket:
+      type: object
+      required: [id, category, subject, status, priority, messageCount, lastReplyAt, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        accountId:
+          type: string
+        uid:
+          type: integer
+          format: int64
+        category:
+          type: string
+          enum: [bug, account, content, billing, suggestion, other]
+        subject:
+          type: string
+        status:
+          type: string
+          enum: [open, in_progress, waiting_user, resolved, closed]
+        priority:
+          type: string
+          enum: [low, normal, high, urgent]
+        assignee:
+          type: string
+        messageCount:
+          type: integer
+        lastReplyAt:
+          type: integer
+          format: int64
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+        closedAt:
+          type: integer
+          format: int64
+
+    SiteOperationsSupportTicketMessage:
+      type: object
+      required: [id, ticketId, authorRole, body, createdAt]
+      properties:
+        id:
+          type: string
+        ticketId:
+          type: string
+        authorAccountId:
+          type: string
+        authorUid:
+          type: integer
+          format: int64
+        authorRole:
+          type: string
+          enum: [user, staff]
+        body:
+          type: string
+        internalNote:
+          type: boolean
+        createdAt:
+          type: integer
+          format: int64
+
+    SiteOperationsSupportTicketDetail:
+      type: object
+      required: [ticket, messages]
+      properties:
+        ticket:
+          $ref: '#/components/schemas/SiteOperationsSupportTicket'
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/SiteOperationsSupportTicketMessage'
+
+    SiteOperationsCreateSupportTicketInput:
+      type: object
+      required: [category, subject, body]
+      properties:
+        category:
+          type: string
+          enum: [bug, account, content, billing, suggestion, other]
+        subject:
+          type: string
+          maxLength: 200
+        priority:
+          type: string
+          enum: [low, normal, high, urgent]
+        body:
+          type: string
+          maxLength: 10000
+
+    SiteOperationsUserTicketReplyInput:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+          maxLength: 10000
+
+    SiteOperationsAdminUpdateTicketInput:
+      type: object
+      properties:
+        assignee:
+          type: string
+        status:
+          type: string
+          enum: [open, in_progress, waiting_user, resolved, closed]
+        priority:
+          type: string
+          enum: [low, normal, high, urgent]
+
+    SiteOperationsAdminTicketReplyInput:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+          maxLength: 10000
+        internalNote:
+          type: boolean
+        status:
+          type: string
+          enum: [open, in_progress, waiting_user, resolved, closed]
+
+    SiteOperationsHealthSample:
+      type: object
+      required: [component, status, latencyMs, sampledAt]
+      properties:
+        id:
+          type: string
+        component:
+          type: string
+          enum: [database, object_storage, search, jobs, realtime, overall]
+        status:
+          type: string
+          enum: [operational, degraded, outage]
+        latencyMs:
+          type: integer
+          format: int64
+        message:
+          type: string
+        sampledAt:
+          type: integer
+          format: int64
+
+    SiteOperationsComponentStatus:
+      type: object
+      required: [component, status, uptime24hPercent, avgLatencyMs, latestLatencyMs, latestSampledAt, totalSamples, degradedCount, outageCount, recentSamples]
+      properties:
+        component:
+          type: string
+          enum: [database, object_storage, search, jobs, realtime]
+        status:
+          type: string
+          enum: [operational, degraded, outage]
+        uptime24hPercent:
+          type: number
+        avgLatencyMs:
+          type: number
+        latestLatencyMs:
+          type: integer
+          format: int64
+        latestSampledAt:
+          type: integer
+          format: int64
+        totalSamples:
+          type: integer
+        degradedCount:
+          type: integer
+        outageCount:
+          type: integer
+        recentSamples:
+          type: array
+          items:
+            $ref: '#/components/schemas/SiteOperationsHealthSample'
+
+    SiteOperationsIncidentUpdate:
+      type: object
+      required: [id, status, message, createdAt]
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum: [investigating, identified, monitoring, resolved]
+        message:
+          type: string
+        createdAt:
+          type: integer
+          format: int64
+        author:
+          type: string
+
+    SiteOperationsStatusIncident:
+      type: object
+      required: [id, title, severity, status, affectedComponents, updates, startedAt, updatedAt]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        severity:
+          type: string
+          enum: [minor, major, critical, maintenance]
+        status:
+          type: string
+          enum: [investigating, identified, monitoring, resolved]
+        affectedComponents:
+          type: array
+          items:
+            type: string
+            enum: [database, object_storage, search, jobs, realtime, overall]
+        updates:
+          type: array
+          items:
+            $ref: '#/components/schemas/SiteOperationsIncidentUpdate'
+        startedAt:
+          type: integer
+          format: int64
+        resolvedAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+
+    SiteOperationsStatusSummary:
+      type: object
+      required: [overallStatus, updatedAt, components, activeIncidents]
+      properties:
+        overallStatus:
+          type: string
+          enum: [operational, degraded, outage]
+        updatedAt:
+          type: integer
+          format: int64
+        components:
+          type: array
+          items:
+            $ref: '#/components/schemas/SiteOperationsComponentStatus'
+        activeIncidents:
+          type: array
+          items:
+            $ref: '#/components/schemas/SiteOperationsStatusIncident'
+
+    SiteOperationsCreateIncidentInput:
+      type: object
+      required: [title, severity, status, message]
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        severity:
+          type: string
+          enum: [minor, major, critical, maintenance]
+        status:
+          type: string
+          enum: [investigating, identified, monitoring, resolved]
+        affectedComponents:
+          type: array
+          items:
+            type: string
+            enum: [database, object_storage, search, jobs, realtime, overall]
+        message:
+          type: string
+          maxLength: 4000
+        startedAt:
+          type: integer
+          format: int64
+
+    SiteOperationsAddIncidentUpdateInput:
+      type: object
+      required: [status, message]
+      properties:
+        status:
+          type: string
+          enum: [investigating, identified, monitoring, resolved]
+        message:
+          type: string
+          maxLength: 4000
+
+    SiteOperationsUpdateIncidentInput:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        severity:
+          type: string
+          enum: [minor, major, critical, maintenance]
+        status:
+          type: string
+          enum: [investigating, identified, monitoring, resolved]
+        affectedComponents:
+          type: array
+          items:
+            type: string
+            enum: [database, object_storage, search, jobs, realtime, overall]

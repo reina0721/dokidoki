@@ -1,9 +1,9 @@
 paths:
   /api/v1/auth/2fa/status:
     get:
-      operationId: getTwoFactorStatusByEmail
-      summary: Check whether an account email has 2FA enabled
+      operationId: verificationGetTwoFactorStatusByEmail
       tags: [identity, verification]
+      summary: Check whether an account email has two-factor authentication enabled
       parameters:
         - name: email
           in: query
@@ -13,97 +13,522 @@ paths:
             format: email
       responses:
         "200":
-          description: Account 2FA status
+          description: Account two-factor authentication status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationTwoFactorStatusEnvelope'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/2fa:
     get:
-      operationId: getMyTwoFactorStatus
-      summary: Get current authenticated user's 2FA status
+      operationId: verificationGetMyTwoFactorStatus
       tags: [identity, verification]
+      summary: Get the authenticated user's two-factor authentication status
       security:
         - sessionCookie: []
         - bearerAuth: []
       responses:
         "200":
-          description: Authenticated user 2FA status
+          description: Authenticated user two-factor authentication status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationTwoFactorStatusEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/2fa/totp:
     post:
-      operationId: initiateTOTPSetup
-      summary: Provision a pending TOTP secret and otpauth URI
+      operationId: verificationInitiateTOTPSetup
       tags: [identity, verification]
+      summary: Provision a pending TOTP secret and otpauth URI for the authenticated user
       security:
         - sessionCookie: []
         - bearerAuth: []
       responses:
         "201":
           description: Pending TOTP authenticator provisioned
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VerificationTOTPProvisionData'
+                  meta:
+                    $ref: '#/components/schemas/VerificationResponseMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/2fa/totp/confirm:
     post:
-      operationId: confirmTOTPSetup
-      summary: Confirm pending TOTP setup and return one-time backup and recovery codes
+      operationId: verificationConfirmTOTPSetup
       tags: [identity, verification]
+      summary: Confirm pending TOTP setup and return one-time backup and emergency recovery codes
       security:
         - sessionCookie: []
         - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerificationConfirmTOTPRequest'
       responses:
         "200":
-          description: TOTP enabled and recovery credentials issued
+          description: TOTP enabled and one-time backup and recovery codes issued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VerificationTOTPConfirmedData'
+                  meta:
+                    $ref: '#/components/schemas/VerificationResponseMeta'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/2fa/totp/disable:
     post:
-      operationId: disableTOTP
-      summary: Disable TOTP 2FA using password and TOTP or backup code
+      operationId: verificationDisableTOTP
       tags: [identity, verification]
+      summary: Disable TOTP two-factor authentication using password and TOTP or backup code
       security:
         - sessionCookie: []
         - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerificationDisableTOTPRequest'
       responses:
         "200":
           description: TOTP disabled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationTwoFactorDisabledEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/2fa/email:
     post:
-      operationId: enableEmailTwoFactor
-      summary: Enable email-based 2FA for the authenticated user
+      operationId: verificationEnableEmailTwoFactor
       tags: [identity, verification]
+      summary: Enable email-based two-factor authentication for the authenticated user
       security:
         - sessionCookie: []
         - bearerAuth: []
       responses:
         "201":
-          description: Email 2FA enabled
+          description: Email two-factor authentication enabled
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VerificationEmail2FAEnabledData'
+                  meta:
+                    $ref: '#/components/schemas/VerificationResponseMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/2fa/email/disable:
     post:
-      operationId: disableEmailTwoFactor
-      summary: Disable email-based 2FA using password and verification code
+      operationId: verificationDisableEmailTwoFactor
       tags: [identity, verification]
+      summary: Disable email-based two-factor authentication using password and email verification code
       security:
         - sessionCookie: []
         - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerificationDisableEmail2FARequest'
       responses:
         "200":
-          description: Email 2FA disabled
+          description: Email two-factor authentication disabled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationTwoFactorDisabledEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/verification/email-codes:
     post:
-      operationId: sendEmailVerificationCode
-      summary: Send a verification email for registration, login, email change, or password reset
+      operationId: verificationSendEmailCode
       tags: [identity, verification]
+      summary: Send a 6-digit verification email to an explicit target email address
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerificationSendEmailCodeRequest'
       responses:
         "200":
-          description: Verification email accepted for delivery
+          description: Verification email delivered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationCodeSentEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/2fa/email-codes:
     post:
-      operationId: sendMyTwoFactorEmailCode
-      summary: Send an account-bound 2FA verification email to the authenticated user
+      operationId: verificationSendBoundEmailCode
       tags: [identity, verification]
+      summary: Send an account-bound 6-digit verification email to the authenticated user's current email
       security:
         - sessionCookie: []
         - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerificationSendBoundEmailCodeRequest'
       responses:
         "200":
-          description: Account-bound verification email accepted for delivery
+          description: Account-bound verification email delivered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationCodeSentEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/auth/magic-link:
     post:
-      operationId: requestMagicLoginLink
-      summary: Send a single-use passwordless email magic login link
+      operationId: verificationRequestMagicLink
       tags: [identity, auth, verification]
+      summary: Send a single-use passwordless email magic login link
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerificationRequestMagicLinkRequest'
       responses:
         "200":
-          description: Magic login link accepted for delivery
+          description: Magic login link delivered
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VerificationMagicLinkSentData'
+                  meta:
+                    $ref: '#/components/schemas/VerificationResponseMeta'
+        "400":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    VerificationResponseMeta:
+      type: object
+      properties:
+        requestId:
+          type: string
+
+    VerificationConfirmTOTPRequest:
+      type: object
+      required: [otpAuth, totpCode]
+      additionalProperties: false
+      properties:
+        otpAuth:
+          type: string
+          minLength: 1
+          description: Exact otpauth://totp/... URI returned by POST /api/v1/me/2fa/totp.
+        totpCode:
+          type: string
+          minLength: 6
+          maxLength: 6
+          description: Six-digit RFC 6238 dynamic code generated by the authenticator app.
+
+    VerificationDisableTOTPRequest:
+      type: object
+      required: [password, totpCode]
+      additionalProperties: false
+      properties:
+        password:
+          type: string
+          minLength: 1
+        totpCode:
+          type: string
+          minLength: 6
+          maxLength: 6
+          description: Six-digit TOTP dynamic code or 6-character single-use backup code.
+
+    VerificationDisableEmail2FARequest:
+      type: object
+      required: [password, verificationCode]
+      additionalProperties: false
+      properties:
+        password:
+          type: string
+          minLength: 1
+        verificationCode:
+          type: string
+          minLength: 6
+          maxLength: 6
+          description: Six-digit bound email code issued with purpose delete-email-2fa or disable-email-2fa.
+
+    VerificationSendEmailCodeRequest:
+      type: object
+      required: [email, purpose]
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          format: email
+        purpose:
+          type: string
+          enum:
+            - registration
+            - login
+            - update-email
+            - change-email
+            - forgot-password
+            - reset-password
+            - general
+
+    VerificationSendBoundEmailCodeRequest:
+      type: object
+      required: [purpose]
+      additionalProperties: false
+      properties:
+        purpose:
+          type: string
+          enum:
+            - update-email
+            - change-email
+            - update-password
+            - change-password
+            - delete-email-2fa
+            - disable-email-2fa
+            - general
+
+    VerificationRequestMagicLinkRequest:
+      type: object
+      required: [email]
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          format: email
+
+    VerificationTwoFactorStatusData:
+      type: object
+      required: [enabled, method]
+      properties:
+        enabled:
+          type: boolean
+        method:
+          type: string
+          enum: [none, email, totp]
+        createdAt:
+          type: string
+          format: date-time
+
+    VerificationTwoFactorStatusEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/VerificationTwoFactorStatusData'
+        meta:
+          $ref: '#/components/schemas/VerificationResponseMeta'
+
+    VerificationTOTPProvisionData:
+      type: object
+      required: [otpAuth]
+      properties:
+        otpAuth:
+          type: string
+
+    VerificationTOTPConfirmedData:
+      type: object
+      required: [backupCodes, recoveryCode]
+      properties:
+        backupCodes:
+          type: array
+          minItems: 5
+          maxItems: 5
+          items:
+            type: string
+            minLength: 6
+            maxLength: 6
+        recoveryCode:
+          type: string
+          minLength: 24
+          maxLength: 24
+
+    VerificationEmail2FAEnabledData:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+
+    VerificationTwoFactorDisabledData:
+      type: object
+      required: [disabled]
+      properties:
+        disabled:
+          type: boolean
+
+    VerificationTwoFactorDisabledEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/VerificationTwoFactorDisabledData'
+        meta:
+          $ref: '#/components/schemas/VerificationResponseMeta'
+
+    VerificationCodeSentData:
+      type: object
+      required: [sent]
+      properties:
+        sent:
+          type: boolean
+        expiresInSeconds:
+          type: integer
+
+    VerificationCodeSentEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/VerificationCodeSentData'
+        meta:
+          $ref: '#/components/schemas/VerificationResponseMeta'
+
+    VerificationMagicLinkSentData:
+      type: object
+      required: [sent]
+      properties:
+        sent:
+          type: boolean
+        expiresInSeconds:
+          type: integer

@@ -1,52 +1,123 @@
 paths:
   /api/v1/me:
     get:
-      operationId: getMe
-      summary: Get the authenticated user's account summary, profile, and settings
+      operationId: profilesGetMe
       tags: [identity, profiles]
+      summary: Get the authenticated user's profile and settings aggregate view
       security:
         - sessionCookie: []
         - bearerAuth: []
       responses:
         "200":
-          description: Authenticated user aggregate view
+          description: Authenticated user profile and settings aggregate
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ProfilesMeData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/profile:
     patch:
-      operationId: updateMyProfile
-      summary: Partially update the authenticated user's profile and banner crop focal point
+      operationId: profilesUpdateMyProfile
       tags: [identity, profiles]
+      summary: Partially update the authenticated user's profile fields and banner crop focal point
       security:
         - sessionCookie: []
         - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfilesUpdateProfileRequest'
       responses:
         "200":
-          description: Profile updated
+          description: Updated user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfilesProfileEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/settings:
     get:
-      operationId: getMySettings
+      operationId: profilesGetMySettings
+      tags: [identity, profiles]
       summary: Get the authenticated user's preferences and privacy settings
-      tags: [identity, profiles]
       security:
         - sessionCookie: []
         - bearerAuth: []
       responses:
         "200":
-          description: User settings
+          description: User preferences and privacy settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfilesSettingsEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     patch:
-      operationId: updateMySettings
-      summary: Partially update user preferences and fine-grained privacy settings without clobbering unspecified fields
+      operationId: profilesUpdateMySettings
       tags: [identity, profiles]
+      summary: Partially update user preferences and fine-grained privacy settings
       security:
         - sessionCookie: []
         - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfilesUpdateSettingsRequest'
       responses:
         "200":
-          description: Settings updated
+          description: Updated preferences and privacy settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfilesSettingsEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/users/{uid}:
     get:
-      operationId: getPublicUserProfile
-      summary: Get a user's public profile by UID with hydrated pinned works, badge, decorations, IP region, and indexing headers
+      operationId: profilesGetPublicUserProfile
       tags: [identity, profiles]
+      summary: Get a user's public profile by UID with hydrated space cards and crawler indexing headers
       parameters:
         - name: uid
           in: path
@@ -54,50 +125,193 @@ paths:
           schema:
             type: integer
             format: int64
+            minimum: 1
       responses:
         "200":
-          description: Public user profile
+          description: Public user profile filtered by viewer relationship and privacy policy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfilesProfileEnvelope'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/users/availability:
     get:
-      operationId: checkUsernameAvailability
-      summary: Check whether a username is valid and available
+      operationId: profilesCheckUsernameAvailability
       tags: [identity, profiles]
+      summary: Check whether a normalized username is valid and available
       parameters:
         - name: username
           in: query
           required: true
           schema:
             type: string
+            minLength: 1
+            maxLength: 20
       responses:
         "200":
           description: Username availability status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ProfilesUsernameAvailabilityData'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/users:
     get:
-      operationId: adminListUsers
-      summary: List user profiles for moderation with match-before-pagination
+      operationId: profilesAdminListUsers
       tags: [identity, profiles, admin]
+      summary: List user profiles for moderation with match-before-pagination filtering
       security:
         - sessionCookie: []
         - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: sortBy
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [uid, updatedAt]
+            default: uid
+        - name: sortOrder
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
+        - name: pendingOnly
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+        - name: uid
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       responses:
         "200":
           description: Paginated user moderation records
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfilesAdminUserListEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/users/blocked:
     get:
-      operationId: adminListBlockedUsers
-      summary: List users with blocked role
+      operationId: profilesAdminListRestrictedUsers
       tags: [identity, profiles, admin]
+      summary: List currently muted or banned user profiles for moderation
       security:
         - sessionCookie: []
         - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: sortBy
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [uid, updatedAt]
+            default: uid
+        - name: sortOrder
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
+        - name: pendingOnly
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+        - name: uid
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       responses:
         "200":
-          description: Paginated blocked user list
+          description: Paginated restricted user profiles
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfilesAdminUserListEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/users/{uid}/profile:
     patch:
-      operationId: adminEditUserProfile
-      summary: Edit a user's profile fields as a moderator
+      operationId: profilesAdminEditUserProfile
       tags: [identity, profiles, admin]
+      summary: Edit a user's profile fields as a moderator without flagging pendingReview
       security:
         - sessionCookie: []
         - bearerAuth: []
@@ -108,14 +322,40 @@ paths:
           schema:
             type: integer
             format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfilesUpdateProfileRequest'
       responses:
         "200":
-          description: Profile updated
+          description: Updated user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfilesProfileEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/users/{uid}/profile/approve:
     post:
-      operationId: adminApproveUserProfile
-      summary: Mark a user's profile changes as approved
+      operationId: profilesAdminApproveUserProfile
       tags: [identity, profiles, admin]
+      summary: Mark a user's pending profile changes as approved
       security:
         - sessionCookie: []
         - bearerAuth: []
@@ -126,14 +366,34 @@ paths:
           schema:
             type: integer
             format: int64
+            minimum: 1
       responses:
         "200":
-          description: Profile approved
+          description: Profile moderation review approved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ProfilesAdminApproveData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/users/{uid}/profile/clear:
     post:
-      operationId: adminClearUserProfile
-      summary: Clear violating profile fields (nickname, signature, avatar, banner)
+      operationId: profilesAdminClearUserProfile
       tags: [identity, profiles, admin]
+      summary: Clear violating profile fields (nickname, signature, avatar, banner) on a user account
       security:
         - sessionCookie: []
         - bearerAuth: []
@@ -144,76 +404,213 @@ paths:
           schema:
             type: integer
             format: int64
+            minimum: 1
       responses:
         "200":
-          description: Profile fields cleared
+          description: Violating profile fields cleared
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ProfilesAdminClearData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/onboarding/recommendations:
     get:
-      operationId: getOnboardingRecommendations
-      summary: Get cold-start onboarding state and recommended active creators
+      operationId: profilesGetOnboardingRecommendations
       tags: [identity, profiles, onboarding]
+      summary: Get cold-start onboarding state, recommended interest tags, and active creators
       responses:
         "200":
           description: Onboarding state and creator recommendations
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ProfilesOnboardingRecommendationsData'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/onboarding:
     put:
-      operationId: completeMyOnboarding
-      summary: Save cold-start interest tags, mark onboarding complete, and optionally batch-follow recommended creators
+      operationId: profilesCompleteMyOnboarding
       tags: [identity, profiles, onboarding]
+      summary: Save cold-start interest tags, mark onboarding complete, and optionally batch-follow creators
       security:
         - sessionCookie: []
         - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfilesCompleteOnboardingRequest'
       responses:
         "200":
           description: Onboarding preferences saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ProfilesOnboardingResultData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/banner/upload-sessions:
     post:
-      operationId: createMyBannerUploadSession
-      summary: Issue a signed direct-upload session for a profile banner image
+      operationId: profilesCreateMyBannerUploadSession
       tags: [identity, profiles]
+      summary: Issue a signed direct-upload session for a profile banner image (up to 10 MiB)
       security:
         - sessionCookie: []
         - bearerAuth: []
       responses:
         "201":
-          description: Signed banner upload grant
+          description: Signed banner direct-upload grant
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ProfilesBannerUploadGrantData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/space/pinned-works:
     put:
-      operationId: putMyPinnedWorks
-      summary: Configure up to 3 featured/pinned works on the authenticated user's space
+      operationId: profilesPutMyPinnedWorks
       tags: [identity, profiles, space]
+      summary: Configure up to 3 featured works pinned on the authenticated user's space
       security:
         - sessionCookie: []
         - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfilesUpdatePinnedWorksRequest'
       responses:
         "200":
           description: Updated pinned works
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProfilesFeaturedWorkData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/external-links:
     get:
-      operationId: getMyExternalLinks
-      summary: List the authenticated user's external link cards including ownership verification tokens
+      operationId: profilesGetMyExternalLinks
       tags: [identity, profiles]
+      summary: List the authenticated user's external link cards including DNS TXT and rel="me" verification metadata
       security:
         - sessionCookie: []
         - bearerAuth: []
       responses:
         "200":
-          description: Owner external links
+          description: Owner external links list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfilesExternalLinksOwnerEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     put:
-      operationId: putMyExternalLinks
-      summary: Replace up to 10 HTTPS external link cards and issue verification tokens for new or changed URLs
+      operationId: profilesPutMyExternalLinks
       tags: [identity, profiles]
+      summary: Replace up to 10 HTTPS external link cards and issue ownership verification tokens for new or changed URLs
       security:
         - sessionCookie: []
         - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfilesUpdateExternalLinksRequest'
       responses:
         "200":
-          description: Updated external links
+          description: Updated owner external links list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfilesExternalLinksOwnerEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/external-links/{linkId}/verify:
     post:
-      operationId: verifyMyExternalLink
-      summary: Trigger asynchronous or inline DNS TXT / rel="me" ownership verification for an external link
+      operationId: profilesVerifyMyExternalLink
       tags: [identity, profiles]
+      summary: Trigger asynchronous or inline DNS TXT or rel="me" ownership verification for an external link
       security:
         - sessionCookie: []
         - bearerAuth: []
@@ -223,56 +620,156 @@ paths:
           required: true
           schema:
             type: string
+            minLength: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfilesVerifyExternalLinkRequest'
       responses:
         "200":
-          description: Verification queued or completed
+          description: External link verification queued or completed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ProfilesVerifyExternalLinkData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/status:
     put:
-      operationId: setMyOnlineStatus
-      summary: Set the authenticated user's custom online status
+      operationId: profilesSetMyOnlineStatus
       tags: [identity, profiles]
+      summary: Set the authenticated user's custom online status
       security:
         - sessionCookie: []
         - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfilesUpdateStatusRequest'
       responses:
         "200":
           description: Online status updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ProfilesOnlineStatusData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: clearMyOnlineStatus
-      summary: Clear the authenticated user's online status
+      operationId: profilesClearMyOnlineStatus
       tags: [identity, profiles]
+      summary: Clear the authenticated user's online status
       security:
         - sessionCookie: []
         - bearerAuth: []
       responses:
         "204":
           description: Online status cleared
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/mood:
     put:
-      operationId: setMyMood
-      summary: Set a timed mood signature that automatically expires after ttlHours (1..168, default 24)
+      operationId: profilesSetMyMood
       tags: [identity, profiles]
+      summary: Set a timed mood signature that automatically expires after ttlHours (1..168, default 24)
       security:
         - sessionCookie: []
         - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfilesUpdateMoodRequest'
       responses:
         "200":
           description: Mood signature updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ProfilesMoodData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: clearMyMood
-      summary: Clear the authenticated user's current mood signature
+      operationId: profilesClearMyMood
       tags: [identity, profiles]
+      summary: Clear the authenticated user's current mood signature
       security:
         - sessionCookie: []
         - bearerAuth: []
       responses:
         "204":
           description: Mood signature cleared
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/users/{uid}/visits:
     post:
-      operationId: recordUserSpaceVisit
-      summary: Record a deduplicated visit to a user's space unless self, blocked, or invisibleVisit is enabled
+      operationId: profilesRecordUserSpaceVisit
       tags: [identity, profiles, space]
+      summary: Record a deduplicated visit to a user's space unless self, blocked, or invisibleVisit is enabled
       security:
         - sessionCookie: []
         - bearerAuth: []
@@ -283,35 +780,90 @@ paths:
           schema:
             type: integer
             format: int64
+            minimum: 1
       responses:
         "204":
-          description: Visit processed
+          description: Space visit processed
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/space/visitors:
     get:
-      operationId: listMySpaceVisitors
-      summary: List recent visitors to the authenticated user's space (empty when invisibleVisit is enabled)
+      operationId: profilesListMySpaceVisitors
       tags: [identity, profiles, space]
+      summary: List recent visitors to the authenticated user's space
       security:
         - sessionCookie: []
         - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated recent space visitors
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ProfilesVisitorsListData'
+                  meta:
+                    $ref: '#/components/schemas/ProfilesPaginatedMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: clearMySpaceVisitors
-      summary: Clear all recorded recent visitors on the authenticated user's space
+      operationId: profilesClearMySpaceVisitors
       tags: [identity, profiles, space]
+      summary: Clear all recorded recent visitors on the authenticated user's space
       security:
         - sessionCookie: []
         - bearerAuth: []
       responses:
         "204":
           description: All visitor records cleared
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/space/visitors/{visitorUid}:
     delete:
-      operationId: deleteMySpaceVisitor
-      summary: Remove a specific visitor record from the authenticated user's space
+      operationId: profilesDeleteMySpaceVisitor
       tags: [identity, profiles, space]
+      summary: Remove a specific visitor record from the authenticated user's space
       security:
         - sessionCookie: []
         - bearerAuth: []
@@ -322,6 +874,865 @@ paths:
           schema:
             type: integer
             format: int64
+            minimum: 1
       responses:
         "204":
           description: Visitor record removed
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    ProfilesPaginatedMeta:
+      type: object
+      properties:
+        page:
+          $ref: '#/components/schemas/PageMeta'
+
+    ProfilesBannerCropData:
+      type: object
+      required: [focusX, focusY, zoom]
+      additionalProperties: false
+      properties:
+        focusX:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        focusY:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        zoom:
+          type: number
+          format: double
+          minimum: 1
+          maximum: 4
+
+    ProfilesUpdateProfileRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 20
+          description: Normalized Unicode NFC username (1..20 code points); cannot be null.
+        nickname:
+          type: [string, "null"]
+          maxLength: 40
+        avatar:
+          type: [string, "null"]
+          maxLength: 256
+        bannerImage:
+          type: [string, "null"]
+          maxLength: 256
+        bannerCrop:
+          oneOf:
+            - $ref: '#/components/schemas/ProfilesBannerCropData'
+            - type: "null"
+        signature:
+          type: [string, "null"]
+          maxLength: 300
+        gender:
+          type: [string, "null"]
+          maxLength: 32
+        birthday:
+          type: [string, "null"]
+          description: ISO calendar date YYYY-MM-DD, empty string, or null to clear.
+
+    ProfilesPrivacyPatchRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        favorites:
+          type: string
+          enum: [public, followers, private]
+        following:
+          type: string
+          enum: [public, followers, private]
+        followers:
+          type: string
+          enum: [public, followers, private]
+        likes:
+          type: string
+          enum: [public, followers, private]
+        coins:
+          type: string
+          enum: [public, followers, private]
+        history:
+          type: string
+          enum: [public, followers, private]
+        linkedAccounts:
+          type: string
+          enum: [public, followers, private]
+        website:
+          type: string
+          enum: [public, followers, private]
+        timelineRange:
+          type: string
+          enum: [all, 6m, 3d]
+        allowDirectMessage:
+          type: string
+          enum: [everyone, followers, mutual, none]
+        allowMention:
+          type: string
+          enum: [everyone, followers, mutual, none]
+        defaultOriginalImageDownload:
+          type: string
+          enum: [allow, followers, deny]
+        defaultWatermarkEnabled:
+          type: boolean
+        watermarkText:
+          type: [string, "null"]
+          maxLength: 64
+        disallowSearchIndexing:
+          type: boolean
+        disallowAICrawling:
+          type: boolean
+        invisibleVisit:
+          type: boolean
+        showRecentVisitors:
+          type: string
+          enum: [public, followers, private]
+
+    ProfilesPrivacyData:
+      type: object
+      required:
+        - defaultWatermarkEnabled
+        - disallowSearchIndexing
+        - disallowAICrawling
+        - invisibleVisit
+      properties:
+        favorites:
+          type: string
+          enum: [public, followers, private]
+        following:
+          type: string
+          enum: [public, followers, private]
+        followers:
+          type: string
+          enum: [public, followers, private]
+        likes:
+          type: string
+          enum: [public, followers, private]
+        coins:
+          type: string
+          enum: [public, followers, private]
+        history:
+          type: string
+          enum: [public, followers, private]
+        linkedAccounts:
+          type: string
+          enum: [public, followers, private]
+        website:
+          type: string
+          enum: [public, followers, private]
+        timelineRange:
+          type: string
+          enum: [all, 6m, 3d]
+        allowDirectMessage:
+          type: string
+          enum: [everyone, followers, mutual, none]
+        allowMention:
+          type: string
+          enum: [everyone, followers, mutual, none]
+        defaultOriginalImageDownload:
+          type: string
+          enum: [allow, followers, deny]
+        defaultWatermarkEnabled:
+          type: boolean
+        watermarkText:
+          type: string
+        disallowSearchIndexing:
+          type: boolean
+        disallowAICrawling:
+          type: boolean
+        invisibleVisit:
+          type: boolean
+        showRecentVisitors:
+          type: string
+          enum: [public, followers, private]
+
+    ProfilesUpdateSettingsRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        locale:
+          type: string
+          description: Canonical BCP-47 locale tag (for example zh-Hans, en, ja).
+        timezone:
+          type: string
+          description: Valid IANA timezone identifier (for example Asia/Shanghai, UTC).
+        unitSystem:
+          type: string
+          enum: [metric, imperial]
+        reducedMotion:
+          type: boolean
+        themeType:
+          type: string
+          enum: [system, light, dark]
+        themeColor:
+          type: string
+        themeColorCustom:
+          type: string
+        wallpaper:
+          type: string
+        coloredSidebar:
+          type: boolean
+        dataSaverMode:
+          type: boolean
+        noSearchRecommendations:
+          type: boolean
+        noRelatedVideos:
+          type: boolean
+        noRecentSearch:
+          type: boolean
+        noViewHistory:
+          type: boolean
+        openInNewWindow:
+          type: boolean
+        devMode:
+          type: boolean
+        sharpAppearanceMode:
+          type: boolean
+        flatAppearanceMode:
+          type: boolean
+        showCssDoodle:
+          type: boolean
+        privacy:
+          $ref: '#/components/schemas/ProfilesPrivacyPatchRequest'
+
+    ProfilesFeaturedWorkData:
+      type: object
+      required: [kind, targetId]
+      properties:
+        kind:
+          type: string
+          enum: [video, moment, article]
+        targetId:
+          type: string
+        shortCode:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        coverUrl:
+          type: string
+        authorUid:
+          type: integer
+          format: int64
+        visibility:
+          type: string
+        popularity:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+        pinnedAt:
+          type: string
+          format: date-time
+
+    ProfilesExternalLinkPublicData:
+      type: object
+      required: [linkId, label, url, status]
+      properties:
+        linkId:
+          type: string
+        label:
+          type: string
+        url:
+          type: string
+          format: uri
+        status:
+          type: string
+          enum: [unverified, pending, verified, failed]
+        verifiedAt:
+          type: string
+          format: date-time
+
+    ProfilesExternalLinkOwnerData:
+      type: object
+      required: [linkId, label, url, status]
+      properties:
+        linkId:
+          type: string
+        label:
+          type: string
+        url:
+          type: string
+          format: uri
+        verifyMethod:
+          type: string
+          enum: [dns_txt, rel_me]
+        verifyToken:
+          type: string
+        dnsRecordHost:
+          type: string
+        dnsRecordValue:
+          type: string
+        status:
+          type: string
+          enum: [unverified, pending, verified, failed]
+        verifiedAt:
+          type: string
+          format: date-time
+        lastCheckedAt:
+          type: string
+          format: date-time
+
+    ProfilesExternalLinksOwnerEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProfilesExternalLinkOwnerData'
+
+    ProfilesIPRegionData:
+      type: object
+      properties:
+        countryCode:
+          type: string
+        regionName:
+          type: string
+        display:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+
+    ProfilesOnlineStatusData:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          enum: [online, away, busy, invisible, custom]
+        label:
+          type: string
+        emoji:
+          type: string
+
+    ProfilesMoodData:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+        emoji:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+
+    ProfilesBadgeData:
+      type: object
+      properties:
+        tier:
+          type: string
+        title:
+          type: string
+        category:
+          type: string
+
+    ProfilesDecorationsData:
+      type: object
+      properties:
+        avatarFrame:
+          type: string
+        spaceBg:
+          type: string
+        commentBubble:
+          type: string
+        nicknameColor:
+          type: string
+        fanBadge:
+          type: string
+
+    ProfilesLifecycleData:
+      type: object
+      required: [state]
+      properties:
+        state:
+          type: string
+        memorializedAt:
+          type: string
+          format: date-time
+        memorialCommentPolicy:
+          type: string
+
+    ProfilesProfileData:
+      type: object
+      required: [accountId, uid, username]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        uid:
+          type: integer
+          format: int64
+        email:
+          type: string
+          format: email
+        roles:
+          type: array
+          items:
+            type: string
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+        bannerImage:
+          type: string
+        bannerCrop:
+          $ref: '#/components/schemas/ProfilesBannerCropData'
+        signature:
+          type: string
+        gender:
+          type: string
+        birthday:
+          type: string
+        pendingReview:
+          type: boolean
+        isFollowing:
+          type: boolean
+        isSelf:
+          type: boolean
+        featuredWorks:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProfilesFeaturedWorkData'
+        externalLinks:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProfilesExternalLinkPublicData'
+        ipRegion:
+          $ref: '#/components/schemas/ProfilesIPRegionData'
+        onlineStatus:
+          $ref: '#/components/schemas/ProfilesOnlineStatusData'
+        mood:
+          $ref: '#/components/schemas/ProfilesMoodData'
+        badge:
+          $ref: '#/components/schemas/ProfilesBadgeData'
+        decorations:
+          $ref: '#/components/schemas/ProfilesDecorationsData'
+        lifecycle:
+          $ref: '#/components/schemas/ProfilesLifecycleData'
+        timelineRange:
+          type: string
+          enum: [all, 6m, 3d]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ProfilesProfileEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/ProfilesProfileData'
+
+    ProfilesAdminUserListEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProfilesProfileData'
+        meta:
+          $ref: '#/components/schemas/ProfilesPaginatedMeta'
+
+    ProfilesSettingsData:
+      type: object
+      required:
+        - locale
+        - timezone
+        - unitSystem
+        - reducedMotion
+        - themeType
+        - coloredSidebar
+        - dataSaverMode
+        - noSearchRecommendations
+        - noRelatedVideos
+        - noRecentSearch
+        - noViewHistory
+        - openInNewWindow
+        - devMode
+        - sharpAppearanceMode
+        - flatAppearanceMode
+        - showCssDoodle
+        - privacy
+        - interestTagIds
+        - onboardingCompleted
+      properties:
+        locale:
+          type: string
+        timezone:
+          type: string
+        unitSystem:
+          type: string
+          enum: [metric, imperial]
+        reducedMotion:
+          type: boolean
+        themeType:
+          type: string
+          enum: [system, light, dark]
+        themeColor:
+          type: string
+        themeColorCustom:
+          type: string
+        wallpaper:
+          type: string
+        coloredSidebar:
+          type: boolean
+        dataSaverMode:
+          type: boolean
+        noSearchRecommendations:
+          type: boolean
+        noRelatedVideos:
+          type: boolean
+        noRecentSearch:
+          type: boolean
+        noViewHistory:
+          type: boolean
+        openInNewWindow:
+          type: boolean
+        devMode:
+          type: boolean
+        sharpAppearanceMode:
+          type: boolean
+        flatAppearanceMode:
+          type: boolean
+        showCssDoodle:
+          type: boolean
+        privacy:
+          $ref: '#/components/schemas/ProfilesPrivacyData'
+        interestTagIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        onboardingCompleted:
+          type: boolean
+        onboardingCompletedAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ProfilesSettingsEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/ProfilesSettingsData'
+
+    ProfilesMeData:
+      type: object
+      required: [profile, settings]
+      properties:
+        profile:
+          $ref: '#/components/schemas/ProfilesProfileData'
+        settings:
+          $ref: '#/components/schemas/ProfilesSettingsData'
+
+    ProfilesUsernameAvailabilityData:
+      type: object
+      required: [username, available]
+      properties:
+        username:
+          type: string
+        available:
+          type: boolean
+
+    ProfilesBannerUploadGrantData:
+      type: object
+      required: [assetKey, uploadUrl, expiresAt]
+      properties:
+        assetKey:
+          type: string
+        uploadUrl:
+          type: string
+          format: uri
+        method:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        expiresAt:
+          type: string
+          format: date-time
+
+    ProfilesRecommendedCreatorData:
+      type: object
+      required: [accountId, uid, username]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        uid:
+          type: integer
+          format: int64
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+        signature:
+          type: string
+        badge:
+          $ref: '#/components/schemas/ProfilesBadgeData'
+
+    ProfilesRecommendedTagData:
+      type: object
+      required: [tagId, displayName]
+      properties:
+        tagId:
+          type: integer
+          format: int64
+        defaultLocale:
+          type: string
+        displayName:
+          type: string
+
+    ProfilesOnboardingRecommendationsData:
+      type: object
+      required: [onboardingCompleted, interestTagIds, interestTags, creators]
+      properties:
+        onboardingCompleted:
+          type: boolean
+        onboardingCompletedAt:
+          type: string
+          format: date-time
+        interestTagIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        interestTags:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProfilesRecommendedTagData'
+        creators:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProfilesRecommendedCreatorData'
+
+    ProfilesCompleteOnboardingRequest:
+      type: object
+      required: [interestTagIds, followUids]
+      additionalProperties: false
+      properties:
+        interestTagIds:
+          type: array
+          maxItems: 20
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+        followUids:
+          type: array
+          maxItems: 20
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+
+    ProfilesOnboardingResultData:
+      type: object
+      required: [interestTagIds, onboardingCompleted, followedCount]
+      properties:
+        interestTagIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        onboardingCompleted:
+          type: boolean
+        onboardingCompletedAt:
+          type: string
+          format: date-time
+        followedCount:
+          type: integer
+
+    ProfilesPinnedWorkInput:
+      type: object
+      required: [kind, targetId]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [video, moment, article]
+        targetId:
+          type: string
+          minLength: 1
+          maxLength: 128
+
+    ProfilesUpdatePinnedWorksRequest:
+      type: object
+      required: [works]
+      additionalProperties: false
+      properties:
+        works:
+          type: array
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/ProfilesPinnedWorkInput'
+
+    ProfilesExternalLinkInputRequest:
+      type: object
+      required: [label, url]
+      additionalProperties: false
+      properties:
+        linkId:
+          type: string
+        label:
+          type: string
+          minLength: 1
+          maxLength: 64
+        url:
+          type: string
+          format: uri
+          maxLength: 512
+          description: Must be a valid https:// URL without embedded user credentials.
+        verifyMethod:
+          type: string
+          enum: [dns_txt, rel_me]
+
+    ProfilesUpdateExternalLinksRequest:
+      type: object
+      required: [links]
+      additionalProperties: false
+      properties:
+        links:
+          type: array
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/ProfilesExternalLinkInputRequest'
+
+    ProfilesVerifyExternalLinkRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        verifyMethod:
+          type: string
+          enum: [dns_txt, rel_me]
+
+    ProfilesVerifyExternalLinkData:
+      type: object
+      required: [link, queued]
+      properties:
+        link:
+          $ref: '#/components/schemas/ProfilesExternalLinkOwnerData'
+        queued:
+          type: boolean
+        jobId:
+          type: string
+
+    ProfilesUpdateStatusRequest:
+      type: object
+      required: [code]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          enum: [online, away, busy, invisible, custom]
+        label:
+          type: string
+          maxLength: 40
+        emoji:
+          type: string
+          maxLength: 16
+
+    ProfilesUpdateMoodRequest:
+      type: object
+      required: [text]
+      additionalProperties: false
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 100
+        emoji:
+          type: string
+          maxLength: 16
+        ttlHours:
+          type: integer
+          minimum: 1
+          maximum: 168
+          default: 24
+
+    ProfilesVisitorData:
+      type: object
+      required: [accountId, uid]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        uid:
+          type: integer
+          format: int64
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+        signature:
+          type: string
+        visitedAt:
+          type: string
+          format: date-time
+
+    ProfilesVisitorsListData:
+      type: object
+      required: [items, invisibleVisit]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProfilesVisitorData'
+        invisibleVisit:
+          type: boolean
+
+    ProfilesAdminApproveData:
+      type: object
+      required: [uid, approved]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        approved:
+          type: boolean
+
+    ProfilesAdminClearData:
+      type: object
+      required: [uid, cleared]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        cleared:
+          type: boolean

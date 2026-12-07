@@ -1,7 +1,7 @@
 paths:
   /api/v1/admin/runtime-config/schemas:
     get:
-      operationId: listRuntimeConfigSchemas
+      operationId: runtimeConfigListSchemas
       summary: List all registered dynamic configuration namespace schemas
       tags: [admin, runtime-config]
       security:
@@ -27,7 +27,7 @@ paths:
 
   /api/v1/admin/runtime-config/{namespace}:
     get:
-      operationId: getRuntimeConfigNamespace
+      operationId: runtimeConfigGetNamespace
       summary: Read effective configuration values, defaults, and schema for a namespace
       tags: [admin, runtime-config]
       security:
@@ -39,9 +39,11 @@ paths:
           required: true
           schema:
             type: string
+            maxLength: 64
+            pattern: '^[a-z][a-z0-9_-]*(\.[a-z0-9_-]+)*$'
       responses:
         "200":
-          description: Effective runtime configuration namespace view
+          description: Effective runtime configuration namespace view with sensitive fields redacted
           content:
             application/json:
               schema:
@@ -58,8 +60,10 @@ paths:
           $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     put:
-      operationId: putRuntimeConfigNamespace
+      operationId: runtimeConfigPutNamespace
       summary: Validate and update a runtime configuration namespace and append an immutable revision
       tags: [admin, runtime-config]
       security:
@@ -71,12 +75,14 @@ paths:
           required: true
           schema:
             type: string
+            maxLength: 64
+            pattern: '^[a-z][a-z0-9_-]*(\.[a-z0-9_-]+)*$'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PutRuntimeConfigRequest'
+              $ref: '#/components/schemas/RuntimeConfigPutNamespaceInput'
       responses:
         "200":
           description: Updated runtime configuration namespace view
@@ -88,6 +94,8 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/RuntimeConfigNamespaceView'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
           $ref: '#/components/responses/Error'
         "403":
@@ -98,10 +106,12 @@ paths:
           $ref: '#/components/responses/Error'
         "429":
           $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/runtime-config/{namespace}/revisions:
     get:
-      operationId: listRuntimeConfigRevisions
+      operationId: runtimeConfigListRevisions
       summary: List immutable historical revisions for a runtime configuration namespace
       tags: [admin, runtime-config]
       security:
@@ -113,6 +123,8 @@ paths:
           required: true
           schema:
             type: string
+            maxLength: 64
+            pattern: '^[a-z][a-z0-9_-]*(\.[a-z0-9_-]+)*$'
         - name: page
           in: query
           schema:
@@ -133,12 +145,14 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [data]
+                required: [data, meta]
                 properties:
                   data:
                     type: array
                     items:
                       $ref: '#/components/schemas/RuntimeConfigRevision'
+                  meta:
+                    $ref: '#/components/schemas/RuntimeConfigOffsetMeta'
         "401":
           $ref: '#/components/responses/Error'
         "403":
@@ -147,10 +161,12 @@ paths:
           $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/runtime-config/{namespace}/rollback:
     post:
-      operationId: rollbackRuntimeConfigNamespace
+      operationId: runtimeConfigRollbackNamespace
       summary: Roll back a runtime configuration namespace to a previous immutable revision
       tags: [admin, runtime-config]
       security:
@@ -162,12 +178,14 @@ paths:
           required: true
           schema:
             type: string
+            maxLength: 64
+            pattern: '^[a-z][a-z0-9_-]*(\.[a-z0-9_-]+)*$'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/RollbackRuntimeConfigRequest'
+              $ref: '#/components/schemas/RuntimeConfigRollbackNamespaceInput'
       responses:
         "200":
           description: Rolled-back runtime configuration namespace view
@@ -179,6 +197,8 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/RuntimeConfigNamespaceView'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
           $ref: '#/components/responses/Error'
         "403":
@@ -187,10 +207,14 @@ paths:
           $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/feature-flags:
     get:
-      operationId: listFeatureFlags
+      operationId: runtimeConfigListFeatureFlags
       summary: List all runtime feature flags with pagination
       tags: [admin, feature-flags]
       security:
@@ -217,20 +241,24 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [data]
+                required: [data, meta]
                 properties:
                   data:
                     type: array
                     items:
-                      $ref: '#/components/schemas/FeatureFlag'
+                      $ref: '#/components/schemas/RuntimeConfigFeatureFlag'
+                  meta:
+                    $ref: '#/components/schemas/RuntimeConfigOffsetMeta'
         "401":
           $ref: '#/components/responses/Error'
         "403":
           $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      operationId: createFeatureFlag
+      operationId: runtimeConfigCreateFeatureFlag
       summary: Create a new runtime feature flag
       tags: [admin, feature-flags]
       security:
@@ -241,7 +269,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CreateFeatureFlagRequest'
+              $ref: '#/components/schemas/RuntimeConfigCreateFeatureFlagInput'
       responses:
         "201":
           description: Created feature flag
@@ -252,7 +280,9 @@ paths:
                 required: [data]
                 properties:
                   data:
-                    $ref: '#/components/schemas/FeatureFlag'
+                    $ref: '#/components/schemas/RuntimeConfigFeatureFlag'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
           $ref: '#/components/responses/Error'
         "403":
@@ -261,10 +291,14 @@ paths:
           $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/feature-flags/{key}:
     patch:
-      operationId: patchFeatureFlag
+      operationId: runtimeConfigPatchFeatureFlag
       summary: Update rollout percentage, targeting lists, or enabled state of a feature flag
       tags: [admin, feature-flags]
       security:
@@ -276,12 +310,14 @@ paths:
           required: true
           schema:
             type: string
+            maxLength: 64
+            pattern: '^[a-z][a-z0-9._-]*$'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PatchFeatureFlagRequest'
+              $ref: '#/components/schemas/RuntimeConfigPatchFeatureFlagInput'
       responses:
         "200":
           description: Updated feature flag
@@ -292,7 +328,9 @@ paths:
                 required: [data]
                 properties:
                   data:
-                    $ref: '#/components/schemas/FeatureFlag'
+                    $ref: '#/components/schemas/RuntimeConfigFeatureFlag'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
           $ref: '#/components/responses/Error'
         "403":
@@ -301,8 +339,12 @@ paths:
           $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: deleteFeatureFlag
+      operationId: runtimeConfigDeleteFeatureFlag
       summary: Delete a feature flag and record an immutable deletion revision
       tags: [admin, feature-flags]
       security:
@@ -314,6 +356,8 @@ paths:
           required: true
           schema:
             type: string
+            maxLength: 64
+            pattern: '^[a-z][a-z0-9._-]*$'
       responses:
         "204":
           description: Feature flag deleted
@@ -325,10 +369,14 @@ paths:
           $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/feature-flags/{key}/kill-switch:
     post:
-      operationId: setFeatureFlagKillSwitch
+      operationId: runtimeConfigSetFeatureFlagKillSwitch
       summary: Activate or deactivate the emergency kill-switch for a feature flag
       tags: [admin, feature-flags]
       security:
@@ -340,12 +388,14 @@ paths:
           required: true
           schema:
             type: string
+            maxLength: 64
+            pattern: '^[a-z][a-z0-9._-]*$'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/FeatureFlagKillSwitchRequest'
+              $ref: '#/components/schemas/RuntimeConfigFeatureFlagKillSwitchInput'
       responses:
         "200":
           description: Feature flag kill-switch updated
@@ -356,7 +406,9 @@ paths:
                 required: [data]
                 properties:
                   data:
-                    $ref: '#/components/schemas/FeatureFlag'
+                    $ref: '#/components/schemas/RuntimeConfigFeatureFlag'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
           $ref: '#/components/responses/Error'
         "403":
@@ -365,12 +417,20 @@ paths:
           $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
   /api/v1/feature-flags/evaluate:
     get:
-      operationId: evaluateFeatureFlags
+      operationId: runtimeConfigEvaluateFeatureFlags
       summary: Deterministically evaluate a batch of feature flags for the current public or authenticated caller
       tags: [feature-flags]
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: keys
           in: query
@@ -387,14 +447,32 @@ paths:
                 required: [data]
                 properties:
                   data:
-                    $ref: '#/components/schemas/FeatureFlagEvaluationBatch'
+                    $ref: '#/components/schemas/RuntimeConfigFeatureFlagEvaluationBatch'
         "422":
           $ref: '#/components/responses/Error'
         "429":
           $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
 components:
   schemas:
+    RuntimeConfigOffsetMeta:
+      type: object
+      required: [page]
+      properties:
+        page:
+          type: object
+          required: [page, pageSize, hasMore]
+          properties:
+            page:
+              type: integer
+            pageSize:
+              type: integer
+            total:
+              type: integer
+            hasMore:
+              type: boolean
     RuntimeConfigFieldSpec:
       type: object
       required: [key, type, hotReload]
@@ -480,7 +558,7 @@ components:
         createdAt:
           type: string
           format: date-time
-    PutRuntimeConfigRequest:
+    RuntimeConfigPutNamespaceInput:
       type: object
       required: [values]
       properties:
@@ -489,7 +567,8 @@ components:
           additionalProperties: true
         changeNote:
           type: string
-    RollbackRuntimeConfigRequest:
+          maxLength: 300
+    RuntimeConfigRollbackNamespaceInput:
       type: object
       required: [targetVersion]
       properties:
@@ -499,7 +578,8 @@ components:
           minimum: 1
         changeNote:
           type: string
-    FeatureFlag:
+          maxLength: 300
+    RuntimeConfigFeatureFlag:
       type: object
       required: [key, enabled, killSwitch, rolloutPercent, version, createdAt, updatedAt]
       properties:
@@ -542,14 +622,17 @@ components:
         updatedAt:
           type: string
           format: date-time
-    CreateFeatureFlagRequest:
+    RuntimeConfigCreateFeatureFlagInput:
       type: object
       required: [key]
       properties:
         key:
           type: string
+          maxLength: 64
+          pattern: '^[a-z][a-z0-9._-]*$'
         description:
           type: string
+          maxLength: 500
         enabled:
           type: boolean
         killSwitch:
@@ -574,13 +657,15 @@ components:
             format: int64
         variant:
           type: string
+          maxLength: 64
         reason:
           type: string
-    PatchFeatureFlagRequest:
+    RuntimeConfigPatchFeatureFlagInput:
       type: object
       properties:
         description:
           type: string
+          maxLength: 500
         enabled:
           type: boolean
         killSwitch:
@@ -605,9 +690,10 @@ components:
             format: int64
         variant:
           type: string
+          maxLength: 64
         reason:
           type: string
-    FeatureFlagKillSwitchRequest:
+    RuntimeConfigFeatureFlagKillSwitchInput:
       type: object
       required: [active]
       properties:
@@ -615,7 +701,7 @@ components:
           type: boolean
         reason:
           type: string
-    FeatureFlagEvaluationResult:
+    RuntimeConfigFeatureFlagEvaluationResult:
       type: object
       required: [key, enabled, reason]
       properties:
@@ -625,15 +711,16 @@ components:
           type: boolean
         reason:
           type: string
+          enum: [kill_switch, disabled, deny_uid, allow_uid, allow_role, rollout_zero, rollout_full, anonymous_excluded, rollout_hit, rollout_miss, not_found]
         killSwitched:
           type: boolean
         variant:
           type: string
-    FeatureFlagEvaluationBatch:
+    RuntimeConfigFeatureFlagEvaluationBatch:
       type: object
       required: [flags]
       properties:
         flags:
           type: object
           additionalProperties:
-            $ref: '#/components/schemas/FeatureFlagEvaluationResult'
+            $ref: '#/components/schemas/RuntimeConfigFeatureFlagEvaluationResult'

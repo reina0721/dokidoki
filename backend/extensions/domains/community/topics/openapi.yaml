@@ -1,308 +1,1104 @@
 paths:
   /api/v1/topics/cover-upload-sessions:
     post:
-      operationId: createTopicCoverUploadSession
+      operationId: topicsCreateCoverUploadSession
       tags: [community, topics]
-      summary: Issue a direct upload session for a topic cover image (purpose topic-cover)
+      summary: Issue a pre-signed direct upload grant for a topic custom cover image
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicsCoverUploadSessionRequest'
       responses:
         "201":
-          description: Direct upload grant issued
+          description: Pre-signed direct upload grant for purpose topic-cover
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TopicsCoverUploadGrant'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+
   /api/v1/topics/trending:
     get:
-      operationId: listTrendingTopics
+      operationId: topicsListTrending
       tags: [community, topics]
-      summary: List trending active topics ranked by time-decay hotScore (L1 hotcache backed)
+      summary: List active trending topics ranked by time-decayed hotScore
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: category
           in: query
-          schema: { type: string, maxLength: 40 }
+          required: false
+          schema:
+            type: string
+            maxLength: 40
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Ranked trending topics
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TopicsSummary'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/topics:
     post:
-      operationId: createOrEnsureTopic
+      operationId: topicsCreateOrEnsure
       tags: [community, topics]
-      summary: Explicitly create or idempotently ensure a #Topic# entity normalized via NFKC
+      summary: Create or idempotently ensure a NFKC-normalized hashtag topic entity
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicsEnsureRequest'
       responses:
         "200":
-          description: Existing topic returned idempotently
+          description: Existing topic returned idempotently (created=false)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TopicsDetail'
         "201":
-          description: New topic created
+          description: New topic created (created=true)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TopicsDetail'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     get:
-      operationId: listTopics
+      operationId: topicsList
       tags: [community, topics]
-      summary: Browse and search active #Topic# entities with pagination
+      summary: Browse and search active topics with category and sort filters
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: q
           in: query
-          schema: { type: string, maxLength: 100 }
+          required: false
+          schema:
+            type: string
+            maxLength: 100
         - name: category
           in: query
-          schema: { type: string, maxLength: 40 }
+          required: false
+          schema:
+            type: string
+            maxLength: 40
         - name: sort
           in: query
-          schema: { type: string, enum: [hot, works, latest], default: hot }
+          required: false
+          schema:
+            type: string
+            enum: [hot, works, latest]
+            default: hot
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated active topics
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TopicsSummary'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/topics/{topicRef}:
     get:
-      operationId: getTopic
+      operationId: topicsGetDetail
       tags: [community, topics]
-      summary: Retrieve topic profile, assigned hosts, and curated pinned works by topicId or normalizedName
+      summary: Retrieve topic profile, assigned hosts, and pinned works by topicId or normalizedName
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: topicRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+          description: Topic UUID or NFKC-normalized topic name.
       responses:
         "200":
           description: Topic profile detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TopicsDetail'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     patch:
-      operationId: updateTopic
+      operationId: topicsUpdate
       tags: [community, topics]
-      summary: Edit topic summary, cover, category, pinned works, or locked status (assigned host or admin)
+      summary: Partially update topic summary, cover, category, pinned works, or lock state (assigned host or admin)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: topicRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicsUpdateRequest'
       responses:
         "200":
-          description: Topic profile updated
+          description: Updated topic detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TopicsDetail'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/topics/{topicRef}/timeline:
     get:
-      operationId: listTopicTimeline
+      operationId: topicsListTimeline
       tags: [community, topics]
-      summary: List chronological or reverse-chronological event progress milestones for a topic
+      summary: List chronological or reverse-chronological progress milestones for a topic
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: topicRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
         - name: order
           in: query
-          schema: { type: string, enum: [desc, asc], default: desc }
+          required: false
+          schema:
+            type: string
+            enum: [desc, asc]
+            default: desc
         - name: stageTag
           in: query
-          schema: { type: string, maxLength: 32 }
+          required: false
+          schema:
+            type: string
+            maxLength: 32
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
       responses:
         "200":
           description: Paginated topic timeline milestones
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TopicsTimelineEvent'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      operationId: createTopicTimelineEvent
+      operationId: topicsCreateTimelineEvent
       tags: [community, topics]
-      summary: Append a curated event milestone to a topic timeline (topic host or admin)
+      summary: Append a curated progress milestone to a topic timeline (assigned host or admin)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: topicRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicsCreateTimelineEventRequest'
       responses:
         "201":
-          description: Timeline milestone created
+          description: Created topic timeline milestone
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TopicsTimelineEvent'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/topics/{topicRef}/timeline/{eventId}:
     patch:
-      operationId: updateTopicTimelineEvent
+      operationId: topicsUpdateTimelineEvent
       tags: [community, topics]
-      summary: Update a curated topic timeline milestone (topic host or admin)
+      summary: Partially update a topic timeline milestone (assigned host or admin)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: topicRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
         - name: eventId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicsUpdateTimelineEventRequest'
       responses:
         "200":
-          description: Timeline milestone updated
+          description: Updated topic timeline milestone
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TopicsTimelineEvent'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: deleteTopicTimelineEvent
+      operationId: topicsDeleteTimelineEvent
       tags: [community, topics]
-      summary: Delete a topic timeline milestone (topic host or admin)
+      summary: Delete a topic timeline milestone (assigned host or admin)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: topicRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
         - name: eventId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            format: uuid
       responses:
         "204":
           description: Timeline milestone deleted
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/topics/{topicRef}/works:
     post:
-      operationId: attachTopicWork
+      operationId: topicsAttachWork
       tags: [community, topics]
-      summary: Attach a published work to a topic and recalculate time-decayed topic hotScore
+      summary: Attach or refresh a public work under a topic and recalculate time-decayed hotScore
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: topicRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicsAttachWorkRequest'
       responses:
         "200":
-          description: Existing topic work link updated and hotScore recalculated
+          description: Existing topic-work link updated and hotScore recalculated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TopicsAttachWorkResult'
         "201":
-          description: Work attached to topic and hotScore recalculated
+          description: Work newly attached to topic and hotScore recalculated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TopicsAttachWorkResult'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     get:
-      operationId: listTopicWorks
+      operationId: topicsListWorks
       tags: [community, topics]
-      summary: List topic-aggregated works sorted by hot or latest with work hydration and viewer block filtering
+      summary: List topic-aggregated works sorted by hot or latest with hydration and viewer block filtering
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: topicRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
         - name: kind
           in: query
-          schema: { type: string, enum: [video, moment, article, circle_post, question, audio] }
+          required: false
+          schema:
+            type: string
+            enum: [video, moment, article, circle_post, question, audio]
         - name: sort
           in: query
-          schema: { type: string, enum: [hot, latest], default: hot }
+          required: false
+          schema:
+            type: string
+            enum: [hot, latest]
+            default: hot
         - name: page
           in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated topic work feed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TopicsWorkItem'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/topics/{topicRef}/hosts/{uid}:
     put:
-      operationId: adminAssignTopicHost
+      operationId: topicsAdminAssignHost
       tags: [community, topics, admin]
-      summary: Assign a user as topic host (requires admin.topics.manage permission)
+      summary: Assign a user as topic host (moderator) with audit trail
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: topicRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
         - name: uid
           in: path
           required: true
-          schema: { type: integer, format: int64 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       responses:
         "200":
-          description: Topic host assigned
+          description: Updated topic detail with assigned host
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TopicsDetail'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: adminRevokeTopicHost
+      operationId: topicsAdminRevokeHost
       tags: [community, topics, admin]
-      summary: Revoke a user's topic host assignment (requires admin.topics.manage permission)
+      summary: Revoke a user's topic host assignment with audit trail
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: topicRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
         - name: uid
           in: path
           required: true
-          schema: { type: integer, format: int64 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       responses:
         "200":
-          description: Topic host revoked
+          description: Updated topic detail after revoking host
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TopicsDetail'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    TopicsUserCard:
+      type: object
+      required: [uid]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+    TopicsCoverUploadSessionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        contentType:
+          type: string
+          default: image/*
+        maxBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 20971520
+    TopicsCoverUploadGrant:
+      type: object
+      required: [assetKey, uploadUrl, method, expiresAt, purpose]
+      properties:
+        assetKey:
+          type: string
+        uploadUrl:
+          type: string
+          format: uri
+        method:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        expiresAt:
+          type: string
+          format: date-time
+        purpose:
+          type: string
+    TopicsEnsureRequest:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 52
+          description: Topic name (optional outer #...# delimiters stripped; 1-50 normalized runes without inner #).
+        summary:
+          type: string
+          maxLength: 500
+        cover:
+          type: string
+        category:
+          type: string
+          maxLength: 40
+    TopicsPinnedWorkRef:
+      type: object
+      required: [workKind, workId]
+      additionalProperties: false
+      properties:
+        workKind:
+          type: string
+          enum: [video, moment, article, circle_post, question, audio]
+        workId:
+          type: string
+          maxLength: 128
+    TopicsUpdateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        summary:
+          type: [string, "null"]
+          maxLength: 500
+        cover:
+          type: [string, "null"]
+        category:
+          type: [string, "null"]
+          maxLength: 40
+        pinnedWorks:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/TopicsPinnedWorkRef'
+        locked:
+          type: [boolean, "null"]
+    TopicsHost:
+      type: object
+      required: [uid, assignedAt]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        user:
+          $ref: '#/components/schemas/TopicsUserCard'
+        assignedAt:
+          type: string
+          format: date-time
+    TopicsWorkSummary:
+      type: object
+      required: [kind, id, title, authorUid, popularity]
+      properties:
+        kind:
+          type: string
+        id:
+          type: string
+        shortCode:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        coverUrl:
+          type: string
+        authorUid:
+          type: integer
+          format: int64
+        author:
+          $ref: '#/components/schemas/TopicsUserCard'
+        popularity:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+    TopicsPinnedWork:
+      type: object
+      required: [workKind, workId]
+      properties:
+        workKind:
+          type: string
+        workId:
+          type: string
+        work:
+          $ref: '#/components/schemas/TopicsWorkSummary'
+    TopicsSummary:
+      type: object
+      required: [topicId, name, normalizedName, summary, status, locked, creatorUid, hostCount, workCount, timelineCount, viewCount, hotScore, createdAt, updatedAt]
+      properties:
+        topicId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        normalizedName:
+          type: string
+        summary:
+          type: string
+        cover:
+          type: string
+        category:
+          type: string
+        status:
+          type: string
+        locked:
+          type: boolean
+        creatorUid:
+          type: integer
+          format: int64
+        hostCount:
+          type: integer
+        workCount:
+          type: integer
+          format: int64
+        timelineCount:
+          type: integer
+          format: int64
+        viewCount:
+          type: integer
+          format: int64
+        hotScore:
+          type: number
+          format: double
+        lastActivityAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    TopicsDetail:
+      type: object
+      required: [topicId, name, normalizedName, summary, status, locked, creatorUid, hostCount, workCount, timelineCount, viewCount, hotScore, createdAt, updatedAt, hosts, pinnedWorks, viewerIsHost]
+      properties:
+        topicId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        normalizedName:
+          type: string
+        summary:
+          type: string
+        cover:
+          type: string
+        category:
+          type: string
+        status:
+          type: string
+        locked:
+          type: boolean
+        creatorUid:
+          type: integer
+          format: int64
+        hostCount:
+          type: integer
+        workCount:
+          type: integer
+          format: int64
+        timelineCount:
+          type: integer
+          format: int64
+        viewCount:
+          type: integer
+          format: int64
+        hotScore:
+          type: number
+          format: double
+        lastActivityAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        created:
+          type: boolean
+        hosts:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopicsHost'
+        pinnedWorks:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopicsPinnedWork'
+        viewerIsHost:
+          type: boolean
+    TopicsCreateTimelineEventRequest:
+      type: object
+      required: [title]
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        summary:
+          type: string
+          maxLength: 2000
+        occurredAt:
+          type: string
+          format: date-time
+        sortOrder:
+          type: integer
+        stageTag:
+          type: string
+          maxLength: 32
+        linkedWorkKind:
+          type: string
+          enum: [video, moment, article, circle_post, question, audio]
+        linkedWorkId:
+          type: string
+          maxLength: 128
+        sourceUrl:
+          type: string
+          format: uri
+          maxLength: 1024
+    TopicsUpdateTimelineEventRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: [string, "null"]
+          maxLength: 160
+        summary:
+          type: [string, "null"]
+          maxLength: 2000
+        occurredAt:
+          type: [string, "null"]
+          format: date-time
+        sortOrder:
+          type: [integer, "null"]
+        stageTag:
+          type: [string, "null"]
+          maxLength: 32
+        linkedWorkKind:
+          type: [string, "null"]
+          enum: [video, moment, article, circle_post, question, audio, null]
+        linkedWorkId:
+          type: [string, "null"]
+          maxLength: 128
+        sourceUrl:
+          type: [string, "null"]
+          maxLength: 1024
+    TopicsTimelineEvent:
+      type: object
+      required: [eventId, topicId, title, summary, occurredAt, sortOrder, authorUid, createdAt, updatedAt]
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        topicId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        summary:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+        sortOrder:
+          type: integer
+        stageTag:
+          type: string
+        linkedWorkKind:
+          type: string
+        linkedWorkId:
+          type: string
+        linkedWork:
+          $ref: '#/components/schemas/TopicsWorkSummary'
+        sourceUrl:
+          type: string
+        authorUid:
+          type: integer
+          format: int64
+        author:
+          $ref: '#/components/schemas/TopicsUserCard'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    TopicsAttachWorkRequest:
+      type: object
+      required: [workKind, workId]
+      additionalProperties: false
+      properties:
+        workKind:
+          type: string
+          enum: [video, moment, article, circle_post, question, audio]
+        workId:
+          type: string
+          maxLength: 128
+        engagement:
+          type: integer
+          format: int64
+          minimum: 0
+        publishedAt:
+          type: string
+          format: date-time
+    TopicsAttachWorkResult:
+      type: object
+      required: [topicId, workKind, workId, engagement, hotScore, topicHotScore, topicWorkCount, created, publishedAt, attachedAt]
+      properties:
+        topicId:
+          type: string
+          format: uuid
+        workKind:
+          type: string
+        workId:
+          type: string
+        engagement:
+          type: integer
+          format: int64
+        hotScore:
+          type: number
+          format: double
+        topicHotScore:
+          type: number
+          format: double
+        topicWorkCount:
+          type: integer
+          format: int64
+        created:
+          type: boolean
+        publishedAt:
+          type: string
+          format: date-time
+        attachedAt:
+          type: string
+          format: date-time
+    TopicsWorkItem:
+      type: object
+      required: [topicId, workKind, workId, authorUid, engagement, hotScore, pinned, publishedAt, attachedAt]
+      properties:
+        topicId:
+          type: string
+          format: uuid
+        workKind:
+          type: string
+        workId:
+          type: string
+        authorUid:
+          type: integer
+          format: int64
+        author:
+          $ref: '#/components/schemas/TopicsUserCard'
+        engagement:
+          type: integer
+          format: int64
+        hotScore:
+          type: number
+          format: double
+        pinned:
+          type: boolean
+        work:
+          $ref: '#/components/schemas/TopicsWorkSummary'
+        publishedAt:
+          type: string
+          format: date-time
+        attachedAt:
+          type: string
+          format: date-time

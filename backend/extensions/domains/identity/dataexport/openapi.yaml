@@ -1,20 +1,44 @@
 paths:
   /api/v1/me/data-exports:
     post:
-      operationId: createMyDataExport
-      summary: Request an asynchronous AES-256 encrypted personal data archive export
+      operationId: dataExportRequestMine
+      summary: Request an asynchronous AES-256 encrypted personal data ZIP archive export
       tags: [identity, dataexport]
       security:
         - sessionCookie: []
         - bearerAuth: []
       responses:
         "201":
-          description: Export job queued and one-time archive password returned
+          description: Export job queued and one-time 20-character plaintext archive password returned
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DataExportCreatedData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "429":
-          description: Export cooldown or rate limit active
+          description: Active export in progress, 24-hour export cooldown active, or rate limit exceeded (includes Retry-After header)
+          headers:
+            Retry-After:
+              description: Seconds to wait before requesting another personal data export.
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        "503":
+          $ref: '#/components/responses/Error'
     get:
-      operationId: listMyDataExports
-      summary: List personal data export requests for the authenticated user
+      operationId: dataExportListMine
+      summary: List personal data export records for the authenticated user ordered newest first
       tags: [identity, dataexport]
       security:
         - sessionCookie: []
@@ -22,22 +46,48 @@ paths:
       parameters:
         - name: page
           in: query
+          required: false
           schema:
             type: integer
             minimum: 1
+            default: 1
         - name: pageSize
           in: query
+          required: false
           schema:
             type: integer
             minimum: 1
             maximum: 50
+            default: 20
       responses:
         "200":
           description: Paginated list of personal data export records
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DataExportListItemData'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/data-exports/{exportId}/download:
     get:
-      operationId: downloadMyDataExport
-      summary: Issue a short-lived signed download URL for a completed personal data archive
+      operationId: dataExportGetDownloadGrant
+      summary: Issue a 5-minute presigned download URL for a ready personal data archive
       tags: [identity, dataexport]
       security:
         - sessionCookie: []
@@ -48,12 +98,90 @@ paths:
           required: true
           schema:
             type: string
+            pattern: '^[A-Za-z0-9_-]{8,64}$'
       responses:
         "200":
-          description: Short-TTL presigned download grant
+          description: Short-TTL presigned ZIP download grant
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DataExportDownloadGrantData'
+        "401":
+          $ref: '#/components/responses/Error'
         "404":
-          description: Export record not found
+          $ref: '#/components/responses/Error'
         "409":
-          description: Export archive is not ready or failed
+          $ref: '#/components/responses/Error'
         "410":
-          description: Export archive has expired
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    DataExportCreatedData:
+      type: object
+      required: [exportId, status, archivePassword, requestedAt]
+      properties:
+        exportId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [queued, processing, ready, failed, expired]
+        archivePassword:
+          type: string
+          minLength: 20
+          maxLength: 20
+          description: One-time 20-character AES-256 ZIP password; never persisted or returned again.
+        archivePasswordHint:
+          type: string
+          description: Masked password hint retaining only the first two and last two characters.
+        requestedAt:
+          type: string
+          format: date-time
+    DataExportListItemData:
+      type: object
+      required: [exportId, status, requestedAt]
+      properties:
+        exportId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [queued, processing, ready, failed, expired]
+        fileSizeBytes:
+          type: integer
+          format: int64
+        archivePasswordHint:
+          type: string
+        requestedAt:
+          type: string
+          format: date-time
+        readyAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        errorCode:
+          type: string
+    DataExportDownloadGrantData:
+      type: object
+      required: [downloadUrl, expiresAt, fileSizeBytes]
+      properties:
+        downloadUrl:
+          type: string
+          format: uri
+        expiresAt:
+          type: string
+          format: date-time
+        fileSizeBytes:
+          type: integer
+          format: int64

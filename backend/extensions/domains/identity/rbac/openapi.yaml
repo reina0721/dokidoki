@@ -1,28 +1,106 @@
 paths:
   /api/v1/admin/rbac/permissions:
     get:
-      operationId: listRbacPermissions
-      summary: List logical RBAC permissions with safe filtering and offset pagination
+      operationId: rbacListPermissions
+      summary: List logical RBAC permissions with keyword/category filtering and offset pagination
       tags: [identity, rbac, admin]
       security:
         - sessionCookie: []
         - bearerAuth: []
+      parameters:
+        - name: query
+          in: query
+          required: false
+          description: Case-insensitive literal substring filter matched against permission code and description.
+          schema:
+            type: string
+        - name: category
+          in: query
+          required: false
+          description: Exact category filter.
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
-          description: Paginated permission list
+          description: Paginated logical RBAC permission list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RbacPermissionData'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      operationId: createRbacPermission
+      operationId: rbacCreatePermission
       summary: Register a new logical RBAC permission code
       tags: [identity, rbac, admin]
       security:
         - sessionCookie: []
         - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RbacCreatePermissionRequest'
       responses:
         "201":
-          description: Permission created
+          description: Logical RBAC permission created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RbacPermissionData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/rbac/permissions/{permissionId}:
     delete:
-      operationId: deleteRbacPermission
+      operationId: rbacDeletePermission
       summary: Delete an unassigned logical RBAC permission by UUIDv7
       tags: [identity, rbac, admin]
       security:
@@ -38,30 +116,121 @@ paths:
       responses:
         "204":
           description: Permission deleted
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/rbac/roles:
     get:
-      operationId: listRbacRoles
-      summary: List RBAC roles with safe filtering and offset pagination
+      operationId: rbacListRoles
+      summary: List RBAC roles with keyword/category filtering and offset pagination
       tags: [identity, rbac, admin]
       security:
         - sessionCookie: []
         - bearerAuth: []
+      parameters:
+        - name: query
+          in: query
+          required: false
+          description: Case-insensitive literal substring filter matched against role name and description.
+          schema:
+            type: string
+        - name: category
+          in: query
+          required: false
+          description: Exact category filter.
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
-          description: Paginated role list
+          description: Paginated RBAC role list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RbacRoleData'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      operationId: createRbacRole
+      operationId: rbacCreateRole
       summary: Create a new RBAC role
       tags: [identity, rbac, admin]
       security:
         - sessionCookie: []
         - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RbacCreateRoleRequest'
       responses:
         "201":
-          description: Role created
+          description: RBAC role created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RbacRoleData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/rbac/roles/{roleId}:
     delete:
-      operationId: deleteRbacRole
+      operationId: rbacDeleteRole
       summary: Delete an RBAC role by UUIDv7
       tags: [identity, rbac, admin]
       security:
@@ -77,10 +246,21 @@ paths:
       responses:
         "204":
           description: Role deleted
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/rbac/roles/{roleId}/permissions:
     put:
-      operationId: setRbacRolePermissions
-      summary: Replace logical permission codes assigned to an RBAC role
+      operationId: rbacSetRolePermissions
+      summary: Atomically replace logical permission codes assigned to an RBAC role
       tags: [identity, rbac, admin]
       security:
         - sessionCookie: []
@@ -92,13 +272,40 @@ paths:
           schema:
             type: string
             format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RbacSetRolePermissionsRequest'
       responses:
         "200":
-          description: Role permissions updated
+          description: Updated RBAC role record
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RbacRoleData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/users/{uid}/roles:
     get:
-      operationId: getUserRbacRoles
-      summary: Get assigned RBAC roles for a user by UID
+      operationId: rbacGetUserRoles
+      summary: Get assigned RBAC roles and resolved role details for a user by UID
       tags: [identity, rbac, admin]
       security:
         - sessionCookie: []
@@ -110,12 +317,31 @@ paths:
           schema:
             type: integer
             format: int64
+            minimum: 1
       responses:
         "200":
-          description: User role summary
+          description: User RBAC role assignment summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RbacUserRolesData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     put:
-      operationId: setUserRbacRoles
-      summary: Replace RBAC roles assigned to a user by UID
+      operationId: rbacSetUserRoles
+      summary: Atomically replace RBAC roles assigned to a user by UID
       tags: [identity, rbac, admin]
       security:
         - sessionCookie: []
@@ -127,6 +353,168 @@ paths:
           schema:
             type: integer
             format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RbacSetUserRolesRequest'
       responses:
         "200":
-          description: User roles updated
+          description: Updated user role names
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RbacUserRolesUpdateData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    RbacCreatePermissionRequest:
+      type: object
+      required: [code]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          pattern: '^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$'
+          description: Dot-separated lowercase logical permission code (at least two segments).
+        category:
+          type: string
+        color:
+          type: string
+          pattern: '^#[0-9A-Fa-f]{6}$'
+        description:
+          type: string
+    RbacCreateRoleRequest:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+        category:
+          type: string
+        color:
+          type: string
+          pattern: '^#[0-9A-Fa-f]{6}$'
+        description:
+          type: string
+    RbacSetRolePermissionsRequest:
+      type: object
+      required: [permissions]
+      additionalProperties: false
+      properties:
+        permissions:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          description: Complete target list of registered permission codes (empty array clears all permissions).
+    RbacSetUserRolesRequest:
+      type: object
+      required: [roles]
+      additionalProperties: false
+      properties:
+        roles:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          description: Complete target list of existing role names (empty array revokes all roles).
+    RbacPermissionData:
+      type: object
+      required: [permissionId, code, assigned, createdAt, updatedAt]
+      properties:
+        permissionId:
+          type: string
+          format: uuid
+        code:
+          type: string
+        category:
+          type: string
+        color:
+          type: string
+        description:
+          type: string
+        assigned:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    RbacRoleData:
+      type: object
+      required: [roleId, name, permissions, createdAt, updatedAt]
+      properties:
+        roleId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        category:
+          type: string
+        color:
+          type: string
+        description:
+          type: string
+        permissions:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    RbacUserRolesData:
+      type: object
+      required: [accountId, uid, email, roleNames, roles]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        uid:
+          type: integer
+          format: int64
+        email:
+          type: string
+        roleNames:
+          type: array
+          items:
+            type: string
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/RbacRoleData'
+    RbacUserRolesUpdateData:
+      type: object
+      required: [uid, roles]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        roles:
+          type: array
+          items:
+            type: string

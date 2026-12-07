@@ -2,7 +2,7 @@ paths:
   /api/v1/realtime/tickets:
     post:
       operationId: issueRealtimeTicket
-      summary: Issue a short-lived single-use ticket for cross-origin WebSocket or SSE authentication
+      summary: Issue a 30-second single-use ticket for authenticated WebSocket or SSE connection setup
       tags: [realtime]
       security:
         - sessionCookie: []
@@ -15,7 +15,7 @@ paths:
               $ref: '#/components/schemas/RealtimeTicketRequest'
       responses:
         "201":
-          description: Single-use realtime ticket issued (valid for 30 seconds)
+          description: Single-use realtime ticket issued (valid for 30 seconds, automatically includes user:<accountId>)
           content:
             application/json:
               schema:
@@ -24,7 +24,11 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/RealtimeTicketGrant'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
+          $ref: '#/components/responses/Error'
+        "403":
           $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'
@@ -37,12 +41,15 @@ components:
   schemas:
     RealtimeTicketRequest:
       type: object
+      additionalProperties: false
       properties:
         channels:
           type: array
           maxItems: 16
           items:
             type: string
+            maxLength: 160
+          description: Optional initial room/video/own-user channels (e.g. video:10024, room:lobby). Own user:<accountId> is always auto-included.
     RealtimeTicketGrant:
       type: object
       required: [ticket, expiresAt]

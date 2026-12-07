@@ -1,117 +1,613 @@
 paths:
   /api/v1/video-collections/cover-upload-sessions:
     post:
-      tags: [collections]
+      operationId: videoCollectionsCreateCoverUploadSession
+      tags: [video, collections]
       summary: Create a direct upload grant for a video collection cover image
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "201":
           description: Direct cover upload grant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoCollectionsCoverUploadGrantEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/video-collections:
     post:
-      tags: [collections]
+      operationId: videoCollectionsCreate
+      tags: [video, collections]
       summary: Create a new video collection or multi-season series
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VideoCollectionsCreateRequest'
       responses:
         "201":
           description: Video collection created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoCollectionsCollectionEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/video-collections/{collectionId}:
     get:
-      tags: [collections]
+      operationId: videoCollectionsGetDetail
+      tags: [video, collections]
       summary: Get video collection details, seasons, hydrated episode cards, and subscription state
       parameters:
         - name: collectionId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
-          description: Video collection detail
+          description: Hydrated video collection detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoCollectionsCollectionEnvelope'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     patch:
-      tags: [collections]
-      summary: Update owned video collection metadata or visibility
+      operationId: videoCollectionsUpdate
+      tags: [video, collections]
+      summary: Partially update owned video collection metadata, cover, kind, or visibility
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: collectionId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VideoCollectionsUpdateRequest'
       responses:
         "200":
           description: Video collection updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoCollectionsCollectionEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      tags: [collections]
-      summary: Delete an owned video collection and its subscriptions
+      operationId: videoCollectionsDelete
+      tags: [video, collections]
+      summary: Delete an owned video collection and its subscriber memberships
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: collectionId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "204":
           description: Video collection deleted
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/video-collections/{collectionId}/seasons:
     put:
-      tags: [collections]
+      operationId: videoCollectionsReplaceSeasons
+      tags: [video, collections]
       summary: Replace seasons and ordered episode lists for an owned video collection
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: collectionId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VideoCollectionsPutSeasonsRequest'
       responses:
         "200":
           description: Collection seasons replaced
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoCollectionsCollectionEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/video-collections/{collectionId}/subscription:
     put:
-      tags: [collections]
-      summary: Subscribe to a video collection or series (idempotent)
+      operationId: videoCollectionsSubscribe
+      tags: [video, collections]
+      summary: Subscribe idempotently to a public video collection or series
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: collectionId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
           description: Subscription active with updated subscriber count
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoCollectionsSubscriptionEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      tags: [collections]
-      summary: Unsubscribe from a video collection or series (idempotent)
+      operationId: videoCollectionsUnsubscribe
+      tags: [video, collections]
+      summary: Unsubscribe idempotently from a video collection or series
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: collectionId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
           description: Subscription removed with updated subscriber count
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoCollectionsSubscriptionEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/video-collection-subscriptions:
     get:
-      tags: [collections]
+      operationId: videoCollectionsListMySubscriptions
+      tags: [video, collections]
       summary: List video collections subscribed to by the authenticated user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
-          description: Paginated collection subscriptions
+          description: Paginated video collection subscriptions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoCollectionsSubscriptionListEnvelope'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/users/{uid}/video-collections:
     get:
-      tags: [collections]
-      summary: List video collections owned by a specific user
+      operationId: videoCollectionsListByUser
+      tags: [video, collections]
+      summary: List video collections owned by a specific creator
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
           description: Paginated user video collections
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoCollectionsCollectionListEnvelope'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    VideoCollectionsEpisode:
+      type: object
+      required: [videoUuid]
+      additionalProperties: false
+      properties:
+        videoUuid:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Canonical videoUuid on response; on write accepts videoUuid, videoId, or DK1 shortcode.
+        videoId:
+          type: integer
+          format: int64
+        episodeNumber:
+          type: integer
+          minimum: 1
+        sortOrder:
+          type: integer
+          minimum: 1
+        customTitle:
+          type: string
+          maxLength: 120
+        videoTitle:
+          type: string
+        videoCover:
+          type: string
+        duration:
+          type: number
+          format: double
+
+    VideoCollectionsSeason:
+      type: object
+      required: [episodes]
+      additionalProperties: false
+      properties:
+        seasonNumber:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+          maxLength: 120
+        episodes:
+          type: array
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/VideoCollectionsEpisode'
+
+    VideoCollectionsCreateRequest:
+      type: object
+      required: [title]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [collection, series]
+          default: collection
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 2000
+        cover:
+          type: string
+          maxLength: 256
+        visibility:
+          type: string
+          enum: [public, private]
+          default: public
+        seasons:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/VideoCollectionsSeason'
+
+    VideoCollectionsUpdateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [collection, series]
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: [string, "null"]
+          maxLength: 2000
+        cover:
+          type: [string, "null"]
+          maxLength: 256
+        visibility:
+          type: string
+          enum: [public, private]
+
+    VideoCollectionsPutSeasonsRequest:
+      type: object
+      required: [seasons]
+      additionalProperties: false
+      properties:
+        seasons:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/VideoCollectionsSeason'
+
+    VideoCollectionsCoverUploadGrantData:
+      type: object
+      required: [assetKey, uploadUrl, expiresAt]
+      properties:
+        assetKey:
+          type: string
+        uploadUrl:
+          type: string
+          format: uri
+        method:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        expiresAt:
+          type: string
+          format: date-time
+
+    VideoCollectionsOwnerData:
+      type: object
+      required: [uid]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+
+    VideoCollectionsCollectionData:
+      type: object
+      required: [collectionId, owner, kind, title, visibility, seasons, subscriberCount]
+      properties:
+        collectionId:
+          type: string
+          format: uuid
+        owner:
+          $ref: '#/components/schemas/VideoCollectionsOwnerData'
+        kind:
+          type: string
+          enum: [collection, series]
+        title:
+          type: string
+        description:
+          type: string
+        cover:
+          type: string
+        visibility:
+          type: string
+          enum: [public, private]
+        seasons:
+          type: array
+          items:
+            $ref: '#/components/schemas/VideoCollectionsSeason'
+        subscriberCount:
+          type: integer
+          format: int64
+        isSubscribed:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    VideoCollectionsSubscriptionData:
+      type: object
+      required: [collectionId, subscribed, subscriberCount]
+      properties:
+        collectionId:
+          type: string
+          format: uuid
+        subscribed:
+          type: boolean
+        subscriberCount:
+          type: integer
+          format: int64
+
+    VideoCollectionsSubscriptionItemData:
+      type: object
+      required: [collection]
+      properties:
+        collection:
+          $ref: '#/components/schemas/VideoCollectionsCollectionData'
+        subscribedAt:
+          type: string
+          format: date-time
+
+    VideoCollectionsPaginationMeta:
+      type: object
+      required: [hasMore]
+      properties:
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+          format: int64
+        hasMore:
+          type: boolean
+
+    VideoCollectionsResponseMeta:
+      type: object
+      properties:
+        page:
+          $ref: '#/components/schemas/VideoCollectionsPaginationMeta'
+
+    VideoCollectionsCoverUploadGrantEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/VideoCollectionsCoverUploadGrantData'
+
+    VideoCollectionsCollectionEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/VideoCollectionsCollectionData'
+
+    VideoCollectionsCollectionListEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/VideoCollectionsCollectionData'
+        meta:
+          $ref: '#/components/schemas/VideoCollectionsResponseMeta'
+
+    VideoCollectionsSubscriptionEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/VideoCollectionsSubscriptionData'
+
+    VideoCollectionsSubscriptionListEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/VideoCollectionsSubscriptionItemData'
+        meta:
+          $ref: '#/components/schemas/VideoCollectionsResponseMeta'

@@ -1,46 +1,182 @@
 paths:
   /api/v1/me/blocks:
     get:
-      tags: [blocking]
-      summary: List current user's block rules
+      operationId: listMyBlockRules
+      tags: [community, blocking]
+      summary: List current user's active block, hide, tag, keyword, and regex rules
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: kind
           in: query
-          schema: { type: string, enum: [user, hide_user, tag, keyword, regex] }
+          required: false
+          schema:
+            type: string
+            enum: [user, hide_user, tag, keyword, regex]
         - name: page
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
-          description: Paginated block rules
+          description: Paginated block rules owned by the authenticated user
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BlockRuleData'
+                  meta:
+                    type: object
+                    properties:
+                      requestId:
+                        type: string
+                      pagination:
+                        $ref: '#/components/schemas/PageMeta'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      tags: [blocking]
-      summary: Create a block rule
+      operationId: createMyBlockRule
+      tags: [community, blocking]
+      summary: Create a user block, user hide, tag, keyword, or safe ECMAScript regex filter rule
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBlockRequest'
       responses:
         "201":
           description: Block rule created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BlockRuleData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/blocks/{ruleId}:
     delete:
-      tags: [blocking]
-      summary: Delete a block rule
+      operationId: deleteMyBlockRule
+      tags: [community, blocking]
+      summary: Remove a block rule owned by the authenticated user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: ruleId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         "204":
           description: Block rule deleted
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    CreateBlockRequest:
+      type: object
+      required: [kind]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [user, hide_user, tag, keyword, regex]
+        targetUid:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Required when kind is user or hide_user.
+        tagId:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Required when kind is tag.
+        value:
+          type: string
+          maxLength: 64
+          description: Required when kind is keyword (<= 30 Unicode runes) or regex (<= 64 Unicode runes).
+    BlockRuleData:
+      type: object
+      required: [ruleId, kind]
+      properties:
+        ruleId:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [user, hide_user, tag, keyword, regex]
+        value:
+          type: string
+        targetUid:
+          type: integer
+          format: int64
+        targetUsername:
+          type: string
+        targetNickname:
+          type: string
+        targetAvatar:
+          type: string
+        tagId:
+          type: integer
+          format: int64
+        tagName:
+          type: string
+        createdAt:
+          type: string
+          format: date-time

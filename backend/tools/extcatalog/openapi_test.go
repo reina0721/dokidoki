@@ -298,4 +298,36 @@ components:
 			t.Fatalf("expected broken $ref error, got: %v", err)
 		}
 	})
+
+	t.Run("rejects undefined security schemes and duplicate operationIds", func(t *testing.T) {
+		root, order, routes := writeMiniOpenAPIFixture(t, `paths:
+  /api/v1/alpha:
+    get:
+      operationId: sharedOpId
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: ok
+`, `paths:
+  /api/v1/beta:
+    get:
+      operationId: sharedOpId
+      responses:
+        "200":
+          description: ok
+`)
+		_, err := assembleOpenAPIFromLeaves(root, order, routes)
+		if err == nil {
+			t.Fatal("expected security scheme and duplicate operationId error, got nil")
+		}
+		for _, want := range []string{
+			`undefined security scheme "cookieAuth"`,
+			`duplicate operationId "sharedOpId"`,
+		} {
+			if !strings.Contains(err.Error(), want) {
+				t.Fatalf("expected error containing %q, got:\n%v", want, err)
+			}
+		}
+	})
 }

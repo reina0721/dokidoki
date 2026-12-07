@@ -1,71 +1,162 @@
 paths:
   /api/v1/auth/register:
     post:
-      operationId: registerAccount
-      summary: Register a new user account with email verification and invitation code
+      operationId: accountsRegister
       tags: [identity, auth]
+      summary: Register a new user account under the active admission policy and issue a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountsRegisterRequest'
       responses:
         "201":
           description: Account registered and session cookie issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountsAuthSessionEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/auth/login:
     post:
-      operationId: loginAccount
-      summary: Authenticate with email, password, and optional 2FA factor
+      operationId: accountsLogin
       tags: [identity, auth]
+      summary: Authenticate with email, numeric UID, or username plus password and optional second factor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountsLoginRequest'
       responses:
         "200":
           description: Authenticated session issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountsAuthSessionEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/auth/logout:
     post:
-      operationId: logoutAccount
-      summary: Revoke current session and clear session cookie
+      operationId: accountsLogout
       tags: [identity, auth]
+      summary: Revoke current session and clear session cookie
       security:
         - sessionCookie: []
         - bearerAuth: []
       responses:
         "204":
           description: Session revoked
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/auth/logout-all:
     post:
-      operationId: logoutAllSessions
-      summary: Revoke all active device sessions for the authenticated user
+      operationId: accountsLogoutAll
       tags: [identity, auth]
+      summary: Revoke all active device sessions for the authenticated user
       security:
         - sessionCookie: []
         - bearerAuth: []
       parameters:
         - name: keepCurrent
           in: query
+          required: false
           schema:
             type: boolean
+            default: false
+          description: Retain the caller's current session when set to true.
       responses:
         "204":
           description: Active sessions revoked
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/auth/session:
     get:
-      operationId: getCurrentSession
-      summary: Inspect current authentication session status
+      operationId: accountsGetCurrentSession
       tags: [identity, auth]
+      summary: Inspect current authentication session status without requiring login
       responses:
         "200":
-          description: Session state
+          description: Current authentication principal or anonymous status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AccountsSessionStatusData'
+                  meta:
+                    $ref: '#/components/schemas/AccountsResponseMeta'
+
   /api/v1/me/sessions:
     get:
-      operationId: listMySessions
-      summary: List active device sessions for the authenticated user
+      operationId: accountsListMySessions
       tags: [identity, accounts]
+      summary: List active device sessions for the authenticated user
       security:
         - sessionCookie: []
         - bearerAuth: []
       responses:
         "200":
-          description: Active sessions list
+          description: Active device sessions list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AccountsActiveSessionData'
+                  meta:
+                    $ref: '#/components/schemas/AccountsResponseMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/sessions/{sessionId}:
     delete:
-      operationId: revokeMySession
-      summary: Revoke one active device session owned by the authenticated user
+      operationId: accountsRevokeMySession
       tags: [identity, accounts]
+      summary: Revoke one active device session owned by the authenticated user
       security:
         - sessionCookie: []
         - bearerAuth: []
@@ -78,46 +169,22 @@ paths:
       responses:
         "204":
           description: Session revoked
-  /api/v1/admin/users/{uid}/restriction:
-    put:
-      operationId: setUserRestriction
-      summary: Apply a timed or permanent mute or ban restriction to a user account
-      tags: [identity, admin]
-      security:
-        - sessionCookie: []
-        - bearerAuth: []
-      parameters:
-        - name: uid
-          in: path
-          required: true
-          schema:
-            type: integer
-            format: int64
-      responses:
-        "200":
-          description: Account restriction updated
-    delete:
-      operationId: clearUserRestriction
-      summary: Lift an active mute or ban restriction from a user account
-      tags: [identity, admin]
-      security:
-        - sessionCookie: []
-        - bearerAuth: []
-      parameters:
-        - name: uid
-          in: path
-          required: true
-          schema:
-            type: integer
-            format: int64
-      responses:
-        "200":
-          description: Account restriction cleared
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/accounts/availability:
     get:
-      operationId: checkEmailAvailability
-      summary: Check whether an email address is available for registration
+      operationId: accountsCheckEmailAvailability
       tags: [identity, accounts]
+      summary: Check whether an email address is available for registration
       parameters:
         - name: email
           in: query
@@ -128,95 +195,385 @@ paths:
       responses:
         "200":
           description: Email availability status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AccountsAvailabilityData'
+                  meta:
+                    $ref: '#/components/schemas/AccountsResponseMeta'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/email:
     patch:
-      operationId: updateMyEmail
-      summary: Update the authenticated user's email address
+      operationId: accountsUpdateMyEmail
       tags: [identity, accounts]
+      summary: Update the authenticated user's email address with password and dual email verification codes
       security:
         - sessionCookie: []
         - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountsChangeEmailRequest'
       responses:
         "200":
           description: Email updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AccountsEmailUpdatedData'
+                  meta:
+                    $ref: '#/components/schemas/AccountsResponseMeta'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/password:
     patch:
-      operationId: updateMyPassword
-      summary: Update password and revoke all other active sessions
+      operationId: accountsUpdateMyPassword
       tags: [identity, accounts]
+      summary: Update password with email verification proof and revoke all other active sessions
       security:
         - sessionCookie: []
         - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountsChangePasswordRequest'
       responses:
         "200":
           description: Password updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AccountsPasswordUpdatedData'
+                  meta:
+                    $ref: '#/components/schemas/AccountsResponseMeta'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/auth/password-reset:
     post:
-      operationId: resetForgottenPassword
-      summary: Reset password using email verification proof and revoke all active sessions
+      operationId: accountsResetForgottenPassword
       tags: [identity, auth]
+      summary: Reset forgotten password using email verification proof and revoke all active sessions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountsPasswordResetRequest'
       responses:
         "200":
           description: Password reset completed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AccountsPasswordResetData'
+                  meta:
+                    $ref: '#/components/schemas/AccountsResponseMeta'
+        "400":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/users/{uid}/restriction:
+    put:
+      operationId: accountsSetUserRestriction
+      tags: [identity, admin]
+      summary: Apply a timed or permanent mute or ban restriction to a user account
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountsSetRestrictionRequest'
+      responses:
+        "200":
+          description: Account restriction updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountsRestrictionEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: accountsClearUserRestriction
+      tags: [identity, admin]
+      summary: Lift an active mute or ban restriction from a user account
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: Account restriction cleared
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountsRestrictionEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/auth/registration-policy:
     get:
-      operationId: getRegistrationPolicy
-      summary: Read the current public registration admission mode
+      operationId: accountsGetRegistrationPolicy
       tags: [identity, auth]
+      summary: Read the current public registration admission mode
       responses:
         "200":
           description: Current registration admission mode
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountsRegistrationPolicyEnvelope'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/auth/registration-policy:
     put:
-      operationId: updateRegistrationPolicy
-      summary: Update the platform registration admission mode
+      operationId: accountsUpdateRegistrationPolicy
       tags: [identity, admin]
+      summary: Update the platform registration admission mode
       security:
         - sessionCookie: []
         - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountsUpdateRegistrationPolicyRequest'
       responses:
         "200":
           description: Registration admission mode updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountsRegistrationPolicyEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/auth/entrance-quiz:
     get:
-      operationId: getEntranceQuiz
-      summary: Fetch randomized active entrance quiz questions without answers
+      operationId: accountsGetEntranceQuiz
       tags: [identity, auth]
+      summary: Fetch randomized active entrance quiz questions without answers
       responses:
         "200":
           description: Active entrance quiz questions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AccountsPublicEntranceQuizData'
+                  meta:
+                    $ref: '#/components/schemas/AccountsResponseMeta'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/auth/entrance-quiz/submit:
     post:
-      operationId: submitEntranceQuiz
-      summary: Grade entrance quiz answers and issue a one-time registration pass when score is at least 80 percent
+      operationId: accountsSubmitEntranceQuiz
       tags: [identity, auth]
+      summary: Grade entrance quiz answers and issue a single-use registration pass when score is at least 80 percent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountsSubmitEntranceQuizRequest'
       responses:
         "200":
           description: Quiz grading outcome and optional quiz pass token
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AccountsEntranceQuizSubmitData'
+                  meta:
+                    $ref: '#/components/schemas/AccountsResponseMeta'
+        "400":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/auth/entrance-quiz:
     put:
-      operationId: updateEntranceQuizBank
-      summary: Replace the configurable entrance quiz question bank
+      operationId: accountsUpdateEntranceQuizBank
       tags: [identity, admin]
+      summary: Replace the configurable entrance quiz question bank
       security:
         - sessionCookie: []
         - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountsUpdateEntranceQuizRequest'
       responses:
         "200":
           description: Entrance quiz question bank updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AccountsAdminEntranceQuizData'
+                  meta:
+                    $ref: '#/components/schemas/AccountsResponseMeta'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/auth/magic-link/verify:
     post:
-      operationId: verifyMagicLoginLink
-      summary: Consume a single-use email magic login token and issue an authenticated session
+      operationId: accountsVerifyMagicLink
       tags: [identity, auth]
+      summary: Consume a single-use email magic login token and issue an authenticated session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountsMagicLinkVerifyRequest'
       responses:
         "200":
           description: Authenticated session issued via magic link
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountsAuthSessionEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/sessions/{sessionId}/trust:
     put:
-      operationId: trustMySession
-      summary: Mark an active device session owned by the authenticated user as trusted
+      operationId: accountsTrustMySession
       tags: [identity, accounts]
+      summary: Mark an active device session owned by the authenticated user as trusted
       security:
         - sessionCookie: []
         - bearerAuth: []
@@ -229,10 +586,24 @@ paths:
       responses:
         "200":
           description: Session marked as trusted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountsSessionTrustEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: untrustMySession
-      summary: Remove the trusted-device mark from an active session owned by the authenticated user
+      operationId: accountsUntrustMySession
       tags: [identity, accounts]
+      summary: Remove the trusted-device mark from an active session owned by the authenticated user
       security:
         - sessionCookie: []
         - bearerAuth: []
@@ -245,30 +616,99 @@ paths:
       responses:
         "200":
           description: Session trust cleared
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountsSessionTrustEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/deactivation:
     post:
-      operationId: requestMyDeactivation
-      summary: Freeze the authenticated account into a cooling-off period before automatic anonymization
+      operationId: accountsRequestMyDeactivation
       tags: [identity, accounts]
+      summary: Freeze the authenticated account into a cooling-off period before automatic anonymization
       security:
         - sessionCookie: []
         - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountsRequestDeactivationRequest'
       responses:
         "200":
           description: Account deactivation scheduled and all sessions revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AccountsDeactivationData'
+                  meta:
+                    $ref: '#/components/schemas/AccountsResponseMeta'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/auth/deactivation/cancel:
     post:
-      operationId: cancelAccountDeactivation
-      summary: Cancel an in-progress cooling-off deactivation using credentials and issue a fresh session
+      operationId: accountsCancelDeactivation
       tags: [identity, auth]
+      summary: Cancel an in-progress cooling-off deactivation using credentials and issue a fresh session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountsCancelDeactivationRequest'
       responses:
         "200":
-          description: Account restored to active and authenticated session issued
+          description: Account restored to active state and authenticated session issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountsAuthSessionEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/users/{uid}/memorialize:
     post:
-      operationId: memorializeUserAccount
-      summary: Place a user account into permanent memorial protection state and revoke all sessions
+      operationId: accountsMemorializeUser
       tags: [identity, admin]
+      summary: Place a user account into permanent memorial protection state and revoke all sessions
       security:
         - sessionCookie: []
         - bearerAuth: []
@@ -279,13 +719,36 @@ paths:
           schema:
             type: integer
             format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountsMemorializeRequest'
       responses:
         "200":
           description: Account transitioned to memorialized state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountsMemorialEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: unmemorializeUserAccount
-      summary: Restore a memorialized user account back to active state
+      operationId: accountsUnmemorializeUser
       tags: [identity, admin]
+      summary: Restore a memorialized user account back to active state
       security:
         - sessionCookie: []
         - bearerAuth: []
@@ -296,6 +759,579 @@ paths:
           schema:
             type: integer
             format: int64
+            minimum: 1
       responses:
         "200":
           description: Account restored to active state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountsMemorialEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    AccountsResponseMeta:
+      type: object
+      properties:
+        requestId:
+          type: string
+
+    AccountsRegisterRequest:
+      type: object
+      required: [email, verificationCode, password, username]
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          format: email
+        verificationCode:
+          type: string
+          minLength: 6
+          maxLength: 6
+        password:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        passwordHint:
+          type: string
+        invitationCode:
+          type: string
+          description: Required when registration policy mode is invite_only.
+        quizPassToken:
+          type: string
+          description: Required when registration policy mode is quiz_pass.
+        username:
+          type: string
+          minLength: 1
+          maxLength: 64
+        nickname:
+          type: string
+        deviceFingerprint:
+          type: string
+
+    AccountsLoginRequest:
+      type: object
+      required: [password]
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          format: email
+          description: Account email address; used when identifier is omitted.
+        identifier:
+          type: string
+          description: Unified login target accepting email address, positive numeric UID, or username.
+        password:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        totpCode:
+          type: string
+          description: Six-digit TOTP code or single-use recovery code when account 2FA factor is totp.
+        verificationCode:
+          type: string
+          description: Six-digit email verification code (action=login) when account 2FA factor is email.
+        cancelDeactivation:
+          type: boolean
+          default: false
+          description: Atomically cancel an in-progress cooling-off deactivation upon valid credentials and 2FA.
+        deviceFingerprint:
+          type: string
+
+    AccountsMagicLinkVerifyRequest:
+      type: object
+      required: [token]
+      additionalProperties: false
+      properties:
+        token:
+          type: string
+          minLength: 1
+        cancelDeactivation:
+          type: boolean
+          default: false
+        deviceFingerprint:
+          type: string
+
+    AccountsUpdateRegistrationPolicyRequest:
+      type: object
+      required: [mode]
+      additionalProperties: false
+      properties:
+        mode:
+          type: string
+          enum: [invite_only, open, quiz_pass]
+
+    AccountsSubmitEntranceQuizRequest:
+      type: object
+      required: [answers]
+      additionalProperties: false
+      properties:
+        answers:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 0
+          description: Map of questionId to zero-based selected option index.
+
+    AccountsEntranceQuizQuestionInput:
+      type: object
+      required: [questionId, prompt, options, correctIndex, active]
+      additionalProperties: false
+      properties:
+        questionId:
+          type: string
+          minLength: 1
+          maxLength: 64
+        prompt:
+          type: string
+          minLength: 1
+          maxLength: 500
+        options:
+          type: array
+          minItems: 2
+          maxItems: 10
+          items:
+            type: string
+            minLength: 1
+            maxLength: 300
+        correctIndex:
+          type: integer
+          minimum: 0
+        active:
+          type: boolean
+
+    AccountsUpdateEntranceQuizRequest:
+      type: object
+      required: [questions]
+      additionalProperties: false
+      properties:
+        questions:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/AccountsEntranceQuizQuestionInput'
+
+    AccountsRequestDeactivationRequest:
+      type: object
+      required: [password]
+      additionalProperties: false
+      properties:
+        password:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        coolingOffDays:
+          type: integer
+          minimum: 7
+          maximum: 30
+          default: 14
+
+    AccountsCancelDeactivationRequest:
+      type: object
+      required: [password]
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          format: email
+        identifier:
+          type: string
+        password:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        deviceFingerprint:
+          type: string
+
+    AccountsMemorializeRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          maxLength: 300
+        commentPolicy:
+          type: string
+          enum: [open, followers_only, closed]
+          default: closed
+
+    AccountsChangeEmailRequest:
+      type: object
+      required: [oldEmail, newEmail, password, oldVerificationCode, newVerificationCode]
+      additionalProperties: false
+      properties:
+        oldEmail:
+          type: string
+          format: email
+        newEmail:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        oldVerificationCode:
+          type: string
+          minLength: 6
+          maxLength: 6
+        newVerificationCode:
+          type: string
+          minLength: 6
+          maxLength: 6
+
+    AccountsChangePasswordRequest:
+      type: object
+      required: [oldPassword, newPassword, verificationCode]
+      additionalProperties: false
+      properties:
+        oldPassword:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        newPassword:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        verificationCode:
+          type: string
+          minLength: 6
+          maxLength: 6
+
+    AccountsPasswordResetRequest:
+      type: object
+      required: [email, newPassword, verificationCode]
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          format: email
+        newPassword:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        verificationCode:
+          type: string
+          minLength: 6
+          maxLength: 6
+
+    AccountsSetRestrictionRequest:
+      type: object
+      required: [state]
+      additionalProperties: false
+      properties:
+        state:
+          type: string
+          enum: [muted, banned]
+        until:
+          type: string
+          format: date-time
+          description: Explicit RFC3339 expiration timestamp; omit both until and durationSeconds for permanent restriction.
+        durationSeconds:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Relative duration in seconds when until is omitted.
+        reason:
+          type: string
+          maxLength: 300
+
+    AccountsAuthSessionData:
+      type: object
+      required: [accountId, uid, sessionId, expiresAt]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        uid:
+          type: integer
+          format: int64
+        sessionId:
+          type: string
+        factor:
+          type: string
+          enum: [none, totp, email, magic_link]
+        expiresAt:
+          type: string
+          format: date-time
+
+    AccountsAuthSessionEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/AccountsAuthSessionData'
+        meta:
+          $ref: '#/components/schemas/AccountsResponseMeta'
+
+    AccountsSessionStatusData:
+      type: object
+      required: [authenticated]
+      properties:
+        authenticated:
+          type: boolean
+        accountId:
+          type: string
+          format: uuid
+        uid:
+          type: integer
+          format: int64
+        sessionId:
+          type: string
+        authMethod:
+          type: string
+
+    AccountsActiveSessionData:
+      type: object
+      required: [sessionId, trusted, createdAt, lastSeenAt, expiresAt, current]
+      properties:
+        sessionId:
+          type: string
+        userAgent:
+          type: string
+        maskedIp:
+          type: string
+        geoCountry:
+          type: string
+        geoRegion:
+          type: string
+        geoCity:
+          type: string
+        trusted:
+          type: boolean
+        trustedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        lastSeenAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        current:
+          type: boolean
+
+    AccountsSessionTrustData:
+      type: object
+      required: [sessionId, trusted]
+      properties:
+        sessionId:
+          type: string
+        trusted:
+          type: boolean
+
+    AccountsSessionTrustEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/AccountsSessionTrustData'
+        meta:
+          $ref: '#/components/schemas/AccountsResponseMeta'
+
+    AccountsRegistrationPolicyData:
+      type: object
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          enum: [invite_only, open, quiz_pass]
+        updatedAt:
+          type: string
+          format: date-time
+
+    AccountsRegistrationPolicyEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/AccountsRegistrationPolicyData'
+        meta:
+          $ref: '#/components/schemas/AccountsResponseMeta'
+
+    AccountsPublicQuizQuestionData:
+      type: object
+      required: [questionId, prompt, options]
+      properties:
+        questionId:
+          type: string
+        prompt:
+          type: string
+        options:
+          type: array
+          items:
+            type: string
+
+    AccountsPublicEntranceQuizData:
+      type: object
+      required: [questions]
+      properties:
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountsPublicQuizQuestionData'
+
+    AccountsAdminEntranceQuizData:
+      type: object
+      required: [questions]
+      properties:
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountsEntranceQuizQuestionInput'
+
+    AccountsEntranceQuizSubmitData:
+      type: object
+      required: [passed, score, correct, total]
+      properties:
+        passed:
+          type: boolean
+        score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        correct:
+          type: integer
+          minimum: 0
+        total:
+          type: integer
+          minimum: 1
+        quizPassToken:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+
+    AccountsDeactivationData:
+      type: object
+      required: [accountId, uid, lifecycleState, deactivationRequestedAt, coolingOffDays, scheduledDeletionAt]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        uid:
+          type: integer
+          format: int64
+        lifecycleState:
+          type: string
+          enum: [deactivating]
+        deactivationRequestedAt:
+          type: string
+          format: date-time
+        coolingOffDays:
+          type: integer
+          minimum: 7
+          maximum: 30
+        scheduledDeletionAt:
+          type: string
+          format: date-time
+
+    AccountsMemorialData:
+      type: object
+      required: [accountId, uid, lifecycleState]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        uid:
+          type: integer
+          format: int64
+        lifecycleState:
+          type: string
+          enum: [active, memorialized]
+        memorializedAt:
+          type: string
+          format: date-time
+        memorialReason:
+          type: string
+        memorialCommentPolicy:
+          type: string
+          enum: [open, followers_only, closed]
+
+    AccountsMemorialEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/AccountsMemorialData'
+        meta:
+          $ref: '#/components/schemas/AccountsResponseMeta'
+
+    AccountsRestrictionData:
+      type: object
+      required: [accountId, uid, restrictionState]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        uid:
+          type: integer
+          format: int64
+        restrictionState:
+          type: string
+          enum: [active, muted, banned]
+        mutedUntil:
+          type: string
+          format: date-time
+        bannedUntil:
+          type: string
+          format: date-time
+        restrictionReason:
+          type: string
+        restrictedAt:
+          type: string
+          format: date-time
+
+    AccountsRestrictionEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/AccountsRestrictionData'
+        meta:
+          $ref: '#/components/schemas/AccountsResponseMeta'
+
+    AccountsAvailabilityData:
+      type: object
+      required: [email, available]
+      properties:
+        email:
+          type: string
+          format: email
+        available:
+          type: boolean
+
+    AccountsEmailUpdatedData:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+
+    AccountsPasswordUpdatedData:
+      type: object
+      required: [updated]
+      properties:
+        updated:
+          type: boolean
+
+    AccountsPasswordResetData:
+      type: object
+      required: [reset]
+      properties:
+        reset:
+          type: boolean

@@ -1,9 +1,13 @@
 paths:
   /api/v1/reactions/{targetType}/{targetRef}:
     get:
-      operationId: getReactionSummary
-      tags: [reactions]
-      summary: Get pre-aggregated likes, emoji reaction counts, coin count, and current viewer selections for a target
+      operationId: reactionsGetSummary
+      tags: [community, reactions]
+      summary: Get pre-aggregated like count, 16-emoji reaction map, coin total, and current viewer selections
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: targetType
           in: path
@@ -16,22 +20,35 @@ paths:
           required: true
           schema:
             type: string
+            minLength: 1
             maxLength: 128
+          description: Target identifier (e.g. videoId, DK1 short code, or entity UUID without whitespace).
       responses:
         "200":
           description: Pre-aggregated reaction counts and viewer state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReactionsSummary'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
 
   /api/v1/reactions/{targetType}/{targetRef}/{reactionKey}:
     put:
-      operationId: addReaction
-      tags: [reactions]
-      summary: Idempotently add a like or emoji reaction to a polymorphic target
+      operationId: reactionsPutReaction
+      tags: [community, reactions]
+      summary: Idempotently add a like or emoji reaction key on a polymorphic target
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: targetType
           in: path
@@ -44,6 +61,7 @@ paths:
           required: true
           schema:
             type: string
+            minLength: 1
             maxLength: 128
         - name: reactionKey
           in: path
@@ -53,23 +71,34 @@ paths:
             enum: [like, love, haha, wow, sad, angry, fire, clap, star, rocket, heart, cry, party, thinking, "100", sparkles]
       responses:
         "200":
-          description: Reaction toggle outcome and updated summary
+          description: Reaction mutation status and refreshed summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReactionsMutationData'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: removeReaction
-      tags: [reactions]
-      summary: Idempotently remove a like or emoji reaction from a polymorphic target
+      operationId: reactionsDeleteReaction
+      tags: [community, reactions]
+      summary: Idempotently remove a like or emoji reaction key from a polymorphic target
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: targetType
           in: path
@@ -82,6 +111,7 @@ paths:
           required: true
           schema:
             type: string
+            minLength: 1
             maxLength: 128
         - name: reactionKey
           in: path
@@ -91,23 +121,36 @@ paths:
             enum: [like, love, haha, wow, sad, angry, fire, clap, star, rocket, heart, cry, party, thinking, "100", sparkles]
       responses:
         "200":
-          description: Reaction removal outcome and updated summary
+          description: Reaction removal status and refreshed summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReactionsMutationData'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
 
   /api/v1/reactions/{targetType}/{targetRef}/coins:
     post:
-      operationId: tipCoins
-      tags: [reactions, coins]
-      summary: Atomically tip 1 or 2 virtual coins to a target work (max 2 cumulative coins per user per work)
+      operationId: reactionsTipCoins
+      tags: [community, reactions, coins]
+      summary: Atomically tip 1 or 2 virtual coins to a work (up to 2 cumulative coins per user per target)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: targetType
           in: path
@@ -120,42 +163,50 @@ paths:
           required: true
           schema:
             type: string
+            minLength: 1
             maxLength: 128
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [amount]
-              properties:
-                amount:
-                  type: integer
-                  minimum: 1
-                  maximum: 2
+              $ref: '#/components/schemas/ReactionsTipCoinsRequest'
       responses:
         "200":
-          description: Atomic coin tip result, updated balance, creator accrual, and reaction summary
+          description: Coin debit ledger receipt, updated wallet balance, creator accrual, and reaction summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReactionsTipCoinsData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
 
   /api/v1/reactions/{targetType}/{targetRef}/triple:
     post:
-      operationId: tripleCombo
-      tags: [reactions, coins]
-      summary: Idempotently execute one-click triple combo (Like + Coin + Default Favorite Folder)
+      operationId: reactionsExecuteTriple
+      tags: [community, reactions, coins]
+      summary: Idempotently execute one-click triple combo (Like + Coin tip + Default video favorite folder)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: targetType
           in: path
@@ -168,222 +219,648 @@ paths:
           required: true
           schema:
             type: string
+            minLength: 1
             maxLength: 128
       requestBody:
         required: false
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                coins:
-                  type: integer
-                  minimum: 1
-                  maximum: 2
-                  default: 1
+              $ref: '#/components/schemas/ReactionsTripleRequest'
       responses:
         "200":
-          description: Idempotent triple combo outcome and updated reaction summary
+          description: Coordinated idempotent triple-combo result and refreshed reaction summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReactionsTripleData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
 
   /api/v1/me/likes:
     get:
-      operationId: listMyLikes
-      tags: [reactions]
+      operationId: reactionsListMyLikes
+      tags: [community, reactions]
       summary: List the authenticated user's liked works with pagination and optional targetType filter
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: targetType
           in: query
+          required: false
           schema:
             type: string
             enum: [video, moment, article, comment, illustration, post, answer, podcast, entry]
         - name: page
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
-          description: Paginated liked works
+          description: Paginated liked work entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReactionsLikedWork'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
 
   /api/v1/me/coins/wallet:
     get:
-      operationId: getMyCoinWallet
-      tags: [reactions, coins]
-      summary: Read the authenticated user's coin balance, daily grant status, and creator EXP/revenue weight
+      operationId: reactionsGetMyCoinWallet
+      tags: [community, reactions, coins]
+      summary: Read the authenticated user's coin wallet balance, daily grant state, and creator accruals
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "200":
-          description: User coin wallet summary
+          description: User virtual coin wallet summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReactionsCoinWallet'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
 
   /api/v1/me/coins/daily-grant:
     post:
-      operationId: claimDailyCoinGrant
-      tags: [reactions, coins]
-      summary: Idempotently claim +1 daily coin once per UTC calendar day
+      operationId: reactionsClaimDailyCoinGrant
+      tags: [community, reactions, coins]
+      summary: Idempotently claim +1 daily login coin once per UTC calendar day
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "200":
-          description: Daily grant result and updated coin balance
+          description: Daily coin grant outcome and current balance
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReactionsDailyGrantData'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
 
   /api/v1/me/coins/history:
     get:
-      operationId: listMyCoinHistory
-      tags: [reactions, coins]
+      operationId: reactionsListMyCoinHistory
+      tags: [community, reactions, coins]
       summary: List the authenticated user's recent coined works with pagination and optional targetType filter
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: targetType
           in: query
+          required: false
           schema:
             type: string
             enum: [video, moment, article, comment, illustration, post, answer, podcast, entry]
         - name: page
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
-          description: Paginated recent coin history
+          description: Paginated coin tip history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReactionsCoinHistoryItem'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
 
   /api/v1/users/{uid}/likes:
     get:
-      operationId: listUserLikes
-      tags: [reactions]
-      summary: List a user's liked works enforcing privacy.likes and bidirectional block settings
+      operationId: reactionsListUserLikes
+      tags: [community, reactions]
+      summary: List a target user's liked works enforcing likes privacy and bidirectional blocking
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: integer, format: int64, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
         - name: targetType
           in: query
+          required: false
           schema:
             type: string
             enum: [video, moment, article, comment, illustration, post, answer, podcast, entry]
         - name: page
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
-          description: Paginated liked works
+          description: Paginated liked works for target user
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReactionsLikedWork'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
 
   /api/v1/users/{uid}/coins:
     get:
-      operationId: listUserCoinHistory
-      tags: [reactions, coins]
-      summary: List a user's recent coined works enforcing privacy.coins and bidirectional block settings
+      operationId: reactionsListUserCoinHistory
+      tags: [community, reactions, coins]
+      summary: List a target user's recent coined works enforcing coins privacy and bidirectional blocking
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: integer, format: int64, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
         - name: targetType
           in: query
+          required: false
           schema:
             type: string
             enum: [video, moment, article, comment, illustration, post, answer, podcast, entry]
         - name: page
           in: query
-          schema: { type: integer, minimum: 1 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         "200":
-          description: Paginated recent coin history
+          description: Paginated coin tip history for target user
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReactionsCoinHistoryItem'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
 
   /api/v1/admin/users/{uid}/coins/grant:
     post:
-      operationId: adminGrantCoins
-      tags: [reactions, coins, admin]
-      summary: Atomically grant virtual coins to a user wallet with ledger and audit trail (admin)
+      operationId: reactionsAdminGrantCoins
+      tags: [community, reactions, coins, admin]
+      summary: Atomically credit 1 to 10000 virtual coins to a user wallet with ledger and audit record
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: integer, format: int64, minimum: 1 }
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [amount]
-              properties:
-                amount:
-                  type: integer
-                  minimum: 1
-                  maximum: 10000
-                reason:
-                  type: string
-                  maxLength: 200
+              $ref: '#/components/schemas/ReactionsAdminGrantCoinsRequest'
       responses:
         "200":
-          description: Granted coins and updated user wallet state
+          description: Credited coin ledger entry and updated wallet balance
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReactionsAdminGrantCoinsData'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "429":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "503":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    ReactionsSummary:
+      type: object
+      required: [targetType, targetId, likeCount, totalReactions, counts, coinCount, viewerReactions, viewerLiked, viewerCoins]
+      properties:
+        targetType:
+          type: string
+          enum: [video, moment, article, comment, illustration, post, answer, podcast, entry]
+        targetId:
+          type: string
+        likeCount:
+          type: integer
+          format: int64
+        totalReactions:
+          type: integer
+          format: int64
+        counts:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+        coinCount:
+          type: integer
+          format: int64
+        viewerReactions:
+          type: array
+          items:
+            type: string
+        viewerLiked:
+          type: boolean
+        viewerCoins:
+          type: integer
+          format: int64
+    ReactionsMutationData:
+      type: object
+      required: [changed, summary]
+      properties:
+        changed:
+          type: boolean
+        summary:
+          $ref: '#/components/schemas/ReactionsSummary'
+    ReactionsTipCoinsRequest:
+      type: object
+      required: [amount]
+      additionalProperties: false
+      properties:
+        amount:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 2
+    ReactionsTipCoinsData:
+      type: object
+      required: [targetType, targetId, amount, totalCoinsGiven, balance, creatorExpAdded, revenueWeightAdded, ledgerEntryId, summary]
+      properties:
+        targetType:
+          type: string
+        targetId:
+          type: string
+        amount:
+          type: integer
+          format: int64
+        totalCoinsGiven:
+          type: integer
+          format: int64
+        balance:
+          type: integer
+          format: int64
+        creatorExpAdded:
+          type: integer
+          format: int64
+        revenueWeightAdded:
+          type: integer
+          format: int64
+        ledgerEntryId:
+          type: string
+          format: uuid
+        summary:
+          $ref: '#/components/schemas/ReactionsSummary'
+    ReactionsTripleRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        coins:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 2
+          default: 1
+    ReactionsTripleData:
+      type: object
+      required: [liked, likeAdded, coined, coinsAdded, totalCoinsGiven, balance, favorited, favoriteAdded, summary]
+      properties:
+        liked:
+          type: boolean
+        likeAdded:
+          type: boolean
+        coined:
+          type: boolean
+        coinsAdded:
+          type: integer
+          format: int64
+        totalCoinsGiven:
+          type: integer
+          format: int64
+        balance:
+          type: integer
+          format: int64
+        favorited:
+          type: boolean
+        favoriteId:
+          type: integer
+          format: int64
+        favoriteAdded:
+          type: boolean
+        summary:
+          $ref: '#/components/schemas/ReactionsSummary'
+    ReactionsCoinWallet:
+      type: object
+      required: [accountId, uid, balance, totalEarned, totalSpent, creatorExp, creatorRevenueWeight, dailyGrantClaimedToday, updatedAt]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        uid:
+          type: integer
+          format: int64
+        balance:
+          type: integer
+          format: int64
+        totalEarned:
+          type: integer
+          format: int64
+        totalSpent:
+          type: integer
+          format: int64
+        creatorExp:
+          type: integer
+          format: int64
+        creatorRevenueWeight:
+          type: integer
+          format: int64
+        lastDailyGrantDate:
+          type: string
+        dailyGrantClaimedToday:
+          type: boolean
+        updatedAt:
+          type: integer
+          format: int64
+    ReactionsDailyGrantData:
+      type: object
+      required: [granted, amount, balance, grantDate]
+      properties:
+        granted:
+          type: boolean
+        amount:
+          type: integer
+          format: int64
+        balance:
+          type: integer
+          format: int64
+        grantDate:
+          type: string
+    ReactionsAdminGrantCoinsRequest:
+      type: object
+      required: [amount]
+      additionalProperties: false
+      properties:
+        amount:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 10000
+        reason:
+          type: string
+          maxLength: 200
+    ReactionsAdminGrantCoinsData:
+      type: object
+      required: [accountId, uid, amount, balance, totalEarned, ledgerEntryId, grantedAt]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        uid:
+          type: integer
+          format: int64
+        amount:
+          type: integer
+          format: int64
+        balance:
+          type: integer
+          format: int64
+        totalEarned:
+          type: integer
+          format: int64
+        ledgerEntryId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+        grantedAt:
+          type: integer
+          format: int64
+    ReactionsWorkSummary:
+      type: object
+      required: [kind, id]
+      properties:
+        kind:
+          type: string
+        id:
+          type: string
+        shortCode:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        coverUrl:
+          type: string
+        authorUid:
+          type: integer
+          format: int64
+        visibility:
+          type: string
+        popularity:
+          type: integer
+          format: int64
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+    ReactionsLikedWork:
+      type: object
+      required: [targetType, targetId, likedAt]
+      properties:
+        targetType:
+          type: string
+        targetId:
+          type: string
+        likedAt:
+          type: integer
+          format: int64
+        work:
+          $ref: '#/components/schemas/ReactionsWorkSummary'
+    ReactionsCoinHistoryItem:
+      type: object
+      required: [targetType, targetId, amount, firstCoinedAt, lastCoinedAt]
+      properties:
+        targetType:
+          type: string
+        targetId:
+          type: string
+        recipientUid:
+          type: integer
+          format: int64
+        amount:
+          type: integer
+          format: int64
+        firstCoinedAt:
+          type: integer
+          format: int64
+        lastCoinedAt:
+          type: integer
+          format: int64
+        work:
+          $ref: '#/components/schemas/ReactionsWorkSummary'

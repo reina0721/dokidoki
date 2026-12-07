@@ -1,358 +1,1100 @@
 paths:
   /api/v1/me/webhooks:
     get:
-      operationId: listMyWebhooks
+      operationId: openPlatformListMyWebhooks
       tags: [community, openplatform]
       summary: List creator webhooks owned by the authenticated user without signing secrets
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "200":
           description: Creator webhook list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OpenPlatformWebhookListResponse'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      operationId: createMyWebhook
+      operationId: openPlatformCreateMyWebhook
       tags: [community, openplatform]
       summary: Create a creator HTTPS webhook and return its HMAC signing secret once
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpenPlatformCreateWebhookRequest'
       responses:
         "201":
           description: Webhook created with one-time signing secret
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OpenPlatformCreateWebhookResponse'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/webhooks/{webhookId}:
     patch:
-      operationId: patchMyWebhook
+      operationId: openPlatformPatchMyWebhook
       tags: [community, openplatform]
-      summary: Update a creator webhook target URL, events, or enabled flag
+      summary: Update a creator webhook name, target URL, events, or enabled flag
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: webhookId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpenPlatformPatchWebhookRequest'
       responses:
         "200":
           description: Webhook updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OpenPlatformWebhook'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: deleteMyWebhook
+      operationId: openPlatformDeleteMyWebhook
       tags: [community, openplatform]
       summary: Delete a creator webhook and its delivery logs
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: webhookId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "204":
           description: Webhook deleted
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/webhooks/{webhookId}/test:
     post:
-      operationId: testMyWebhook
+      operationId: openPlatformTestMyWebhook
       tags: [community, openplatform]
       summary: Enqueue or dispatch a signed ping test event to a creator webhook
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: webhookId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "201":
           description: Test ping delivery queued or dispatched
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OpenPlatformWebhookDelivery'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me/webhooks/{webhookId}/deliveries:
     get:
-      operationId: listMyWebhookDeliveries
+      operationId: openPlatformListMyWebhookDeliveries
       tags: [community, openplatform]
       summary: List recent outbound delivery logs and retry schedules for a creator webhook
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: webhookId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
       responses:
         "200":
           description: Webhook delivery logs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OpenPlatformWebhookDeliveryListResponse'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/circles/{circleId}/webhooks:
     get:
-      operationId: listCircleWebhooks
+      operationId: openPlatformListCircleWebhooks
       tags: [community, openplatform]
-      summary: List circle webhooks managed by the authenticated user
+      summary: List circle webhooks created by the authenticated user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            pattern: '^[a-zA-Z0-9._:@-]{1,128}$'
       responses:
         "200":
           description: Circle webhook list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OpenPlatformWebhookListResponse'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      operationId: createCircleWebhook
+      operationId: openPlatformCreateCircleWebhook
       tags: [community, openplatform]
-      summary: Create an HTTPS webhook for a circle
+      summary: Create an HTTPS webhook for a circle and return its HMAC signing secret once
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            pattern: '^[a-zA-Z0-9._:@-]{1,128}$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpenPlatformCreateWebhookRequest'
       responses:
         "201":
           description: Circle webhook created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OpenPlatformCreateWebhookResponse'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/circles/{circleId}/webhooks/{webhookId}:
     delete:
-      operationId: deleteCircleWebhook
+      operationId: openPlatformDeleteCircleWebhook
       tags: [community, openplatform]
-      summary: Delete a circle webhook
+      summary: Delete a circle webhook owned by the authenticated user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            pattern: '^[a-zA-Z0-9._:@-]{1,128}$'
         - name: webhookId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "204":
           description: Circle webhook deleted
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/bots:
     get:
-      operationId: adminListBots
+      operationId: openPlatformAdminListBots
       tags: [admin, openplatform]
-      summary: List all official bots including inactive entries
+      summary: List all official bots including inactive entries and callback URLs
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "200":
           description: Official bot list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OpenPlatformBotListResponse'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     post:
-      operationId: adminCreateBot
+      operationId: openPlatformAdminCreateBot
       tags: [admin, openplatform]
       summary: Register a new official bot and its allowed slash commands
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpenPlatformCreateBotRequest'
       responses:
         "201":
           description: Official bot created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OpenPlatformCreateBotResponse'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "409":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/bots/{botId}:
     patch:
-      operationId: adminPatchBot
+      operationId: openPlatformAdminPatchBot
       tags: [admin, openplatform]
       summary: Update an official bot definition
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: botId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpenPlatformPatchBotRequest'
       responses:
         "200":
           description: Official bot updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OpenPlatformBot'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      operationId: adminDeleteBot
+      operationId: openPlatformAdminDeleteBot
       tags: [admin, openplatform]
       summary: Delete an official bot
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: botId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "204":
           description: Official bot deleted
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/bots:
     get:
-      operationId: listPublicBots
+      operationId: openPlatformListPublicBots
       tags: [community, openplatform]
       summary: List active official bots and their documented slash commands
       responses:
         "200":
           description: Active official bot directory
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OpenPlatformBotListResponse'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/bots/{botId}/commands:
     post:
-      operationId: invokeBotCommand
+      operationId: openPlatformInvokeBotCommand
       tags: [community, openplatform]
       summary: Invoke a registered slash command on an active official bot
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: botId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpenPlatformInvokeBotCommandRequest'
       responses:
         "201":
           description: Slash command executed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OpenPlatformBotCommandResponse'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/feeds/users/{uid}/{format}:
     get:
-      operationId: getUserSyndicationFeed
+      operationId: openPlatformGetUserSyndicationFeed
       tags: [community, openplatform]
       summary: Render a creator's public RSS 2.0, Atom 1.0, or JSON Feed 1.1
       parameters:
         - name: uid
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            pattern: '^[a-zA-Z0-9._:@-]{1,128}$'
         - name: format
           in: path
           required: true
-          schema: { type: string, enum: [rss, atom, json] }
+          schema:
+            type: string
+            enum: [rss, atom, json]
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
       responses:
         "200":
           description: Rendered syndication feed
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/rss+xml:
+              schema:
+                type: string
+            application/atom+xml:
+              schema:
+                type: string
+            application/feed+json:
+              schema:
+                type: object
         "304":
           description: Not Modified
         "400":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/feeds/anthologies/{anthologyId}/{format}:
     get:
-      operationId: getAnthologySyndicationFeed
+      operationId: openPlatformGetAnthologySyndicationFeed
       tags: [community, openplatform]
       summary: Render an anthology's public RSS 2.0, Atom 1.0, or JSON Feed 1.1
       parameters:
         - name: anthologyId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            pattern: '^[a-zA-Z0-9._:@-]{1,128}$'
         - name: format
           in: path
           required: true
-          schema: { type: string, enum: [rss, atom, json] }
+          schema:
+            type: string
+            enum: [rss, atom, json]
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
       responses:
         "200":
           description: Rendered syndication feed
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/rss+xml:
+              schema:
+                type: string
+            application/atom+xml:
+              schema:
+                type: string
+            application/feed+json:
+              schema:
+                type: object
         "304":
           description: Not Modified
         "400":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/feeds/circles/{circleId}/{format}:
     get:
-      operationId: getCircleSyndicationFeed
+      operationId: openPlatformGetCircleSyndicationFeed
       tags: [community, openplatform]
       summary: Render a circle's public RSS 2.0, Atom 1.0, or JSON Feed 1.1
       parameters:
         - name: circleId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            pattern: '^[a-zA-Z0-9._:@-]{1,128}$'
         - name: format
           in: path
           required: true
-          schema: { type: string, enum: [rss, atom, json] }
+          schema:
+            type: string
+            enum: [rss, atom, json]
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
       responses:
         "200":
           description: Rendered syndication feed
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/rss+xml:
+              schema:
+                type: string
+            application/atom+xml:
+              schema:
+                type: string
+            application/feed+json:
+              schema:
+                type: object
         "304":
           description: Not Modified
         "400":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/feeds/tags/{tagId}/{format}:
     get:
-      operationId: getTagSyndicationFeed
+      operationId: openPlatformGetTagSyndicationFeed
       tags: [community, openplatform]
       summary: Render a tag's public RSS 2.0, Atom 1.0, or JSON Feed 1.1
       parameters:
         - name: tagId
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            pattern: '^[a-zA-Z0-9._:@-]{1,128}$'
         - name: format
           in: path
           required: true
-          schema: { type: string, enum: [rss, atom, json] }
+          schema:
+            type: string
+            enum: [rss, atom, json]
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
       responses:
         "200":
           description: Rendered syndication feed
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/rss+xml:
+              schema:
+                type: string
+            application/atom+xml:
+              schema:
+                type: string
+            application/feed+json:
+              schema:
+                type: object
         "304":
           description: Not Modified
         "400":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/feeds/items:
     post:
-      operationId: adminUpsertFeedItem
+      operationId: openPlatformAdminUpsertFeedItem
       tags: [admin, openplatform]
       summary: Seed or update a syndication item in a user, anthology, circle, or tag feed
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpenPlatformSeedFeedItemRequest'
       responses:
         "201":
           description: Syndication item saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OpenPlatformSeedFeedItemResponse'
+        "400":
+          $ref: '#/components/responses/Error'
         "401":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    OpenPlatformCreateWebhookRequest:
+      type: object
+      required: [name, targetUrl, events]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        targetUrl:
+          type: string
+          format: uri
+        events:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            enum:
+              - video.published
+              - video.updated
+              - comment.created
+              - article.published
+              - moment.created
+              - circle.post.created
+              - circle.member.joined
+              - follower.created
+              - ping
+        enabled:
+          type: boolean
+
+    OpenPlatformPatchWebhookRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        targetUrl:
+          type: string
+          format: uri
+        events:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            enum:
+              - video.published
+              - video.updated
+              - comment.created
+              - article.published
+              - moment.created
+              - circle.post.created
+              - circle.member.joined
+              - follower.created
+              - ping
+        enabled:
+          type: boolean
+
+    OpenPlatformWebhook:
+      type: object
+      required: [id, ownerType, ownerId, name, targetUrl, events, enabled, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        ownerType:
+          type: string
+          enum: [creator, circle]
+        ownerId:
+          type: string
+        name:
+          type: string
+        targetUrl:
+          type: string
+          format: uri
+        events:
+          type: array
+          items:
+            type: string
+        enabled:
+          type: boolean
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+
+    OpenPlatformCreateWebhookResponse:
+      type: object
+      required: [webhook, signingSecret]
+      properties:
+        webhook:
+          $ref: '#/components/schemas/OpenPlatformWebhook'
+        signingSecret:
+          type: string
+
+    OpenPlatformWebhookListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OpenPlatformWebhook'
+
+    OpenPlatformWebhookDelivery:
+      type: object
+      required: [id, webhookId, event, status, attempts, statusCode, latencyMs, outcomeCode, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        webhookId:
+          type: string
+        event:
+          type: string
+        status:
+          type: string
+          enum: [pending, retrying, succeeded, failed]
+        attempts:
+          type: integer
+        statusCode:
+          type: integer
+        latencyMs:
+          type: integer
+          format: int64
+        outcomeCode:
+          type: string
+        nextRetryAt:
+          type: integer
+          format: int64
+        deliveredAt:
+          type: integer
+          format: int64
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+
+    OpenPlatformWebhookDeliveryListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OpenPlatformWebhookDelivery'
+
+    OpenPlatformCreateBotRequest:
+      type: object
+      required: [handle, allowedCommands]
+      additionalProperties: false
+      properties:
+        handle:
+          type: string
+          pattern: '^[a-zA-Z0-9][a-zA-Z0-9_-]{1,39}$'
+        name:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 500
+        callbackUrl:
+          type: string
+          format: uri
+        signingSecret:
+          type: string
+        allowedCommands:
+          type: array
+          minItems: 1
+          items:
+            type: string
+        active:
+          type: boolean
+
+    OpenPlatformPatchBotRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 500
+        callbackUrl:
+          type: string
+        allowedCommands:
+          type: array
+          minItems: 1
+          items:
+            type: string
+        active:
+          type: boolean
+
+    OpenPlatformBot:
+      type: object
+      required: [id, handle, name, description, allowedCommands, active, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        handle:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        callbackUrl:
+          type: string
+          format: uri
+        allowedCommands:
+          type: array
+          items:
+            type: string
+        active:
+          type: boolean
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+
+    OpenPlatformCreateBotResponse:
+      type: object
+      required: [bot]
+      properties:
+        bot:
+          $ref: '#/components/schemas/OpenPlatformBot'
+        signingSecret:
+          type: string
+
+    OpenPlatformBotListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OpenPlatformBot'
+
+    OpenPlatformInvokeBotCommandRequest:
+      type: object
+      required: [command]
+      additionalProperties: false
+      properties:
+        command:
+          type: string
+          minLength: 1
+        args:
+          type: string
+          maxLength: 1000
+        contextType:
+          type: string
+        contextId:
+          type: string
+
+    OpenPlatformBotCommandResponse:
+      type: object
+      required: [invocationId, botId, botHandle, command, status, statusCode, output, latencyMs, createdAt]
+      properties:
+        invocationId:
+          type: string
+        botId:
+          type: string
+        botHandle:
+          type: string
+        command:
+          type: string
+        status:
+          type: string
+          enum: [succeeded, failed]
+        statusCode:
+          type: integer
+        output:
+          type: string
+        latencyMs:
+          type: integer
+          format: int64
+        createdAt:
+          type: integer
+          format: int64
+
+    OpenPlatformSeedFeedItemRequest:
+      type: object
+      required: [scope, scopeRef, title]
+      additionalProperties: false
+      properties:
+        itemId:
+          type: string
+        scope:
+          type: string
+          enum: [user, anthology, circle, tag]
+        scopeRef:
+          type: string
+          pattern: '^[a-zA-Z0-9._:@-]{1,128}$'
+        title:
+          type: string
+          minLength: 1
+        summary:
+          type: string
+        contentHtml:
+          type: string
+        linkPath:
+          type: string
+        authorName:
+          type: string
+        videoRef:
+          type: string
+        publishedAt:
+          type: integer
+          format: int64
+
+    OpenPlatformSeedFeedItemResponse:
+      type: object
+      required: [itemId, scope, scopeRef, title, linkPath, publishedAt]
+      properties:
+        itemId:
+          type: string
+        scope:
+          type: string
+          enum: [user, anthology, circle, tag]
+        scopeRef:
+          type: string
+        title:
+          type: string
+        linkPath:
+          type: string
+        publishedAt:
+          type: integer
+          format: int64

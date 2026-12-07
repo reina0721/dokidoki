@@ -54,6 +54,7 @@ type ImpactPlan struct {
 	CompatStaticRun  string             `json:"compatStaticRun,omitempty"`
 	CompatMongoRun   string             `json:"compatMongoRun,omitempty"`
 	RemovalLeafNames []string           `json:"removalLeafNames,omitempty"`
+	ContextRipples   []ContextRipple    `json:"contextRipples,omitempty"`
 }
 
 // Topology holds the resolved static capability and contribution graphs across
@@ -439,6 +440,7 @@ func (t *Topology) Analyze(rawPaths []string) ImpactPlan {
 		plan.Class = ImpactBaseL3
 		plan.Reasons = slices.Compact(baseReasons)
 		plan.AffectedProfiles = slices.Sorted(maps.Keys(t.Profiles))
+		plan.ContextRipples = t.projectContextRipples(&plan)
 		return plan
 	}
 
@@ -589,6 +591,7 @@ func (t *Topology) Analyze(rawPaths []string) ImpactPlan {
 	}
 
 	plan.UnitTestPkgs = slices.Sorted(maps.Keys(pkgSet))
+	plan.ContextRipples = t.projectContextRipples(&plan)
 	return plan
 }
 

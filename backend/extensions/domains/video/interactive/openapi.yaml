@@ -1,83 +1,349 @@
 paths:
   /api/v1/videos/{videoRef}/interactive-graph:
     get:
-      tags: [interactive]
-      summary: Get the branching interactive video graph for a video
+      operationId: interactiveGetGraph
+      tags: [video, interactive]
+      summary: Get the branching interactive story graph for a video
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          description: Sequential positive integer videoId, DK1... shortcode, or UUIDv7 videoUuid.
+          schema:
+            type: string
         - name: X-Video-Access-Token
           in: header
           required: false
-          schema: { type: string }
+          description: Signed 24-hour unlock token when the video visibility is password.
+          schema:
+            type: string
       responses:
         "200":
-          description: Interactive video graph
+          description: Interactive branching video graph
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InteractiveGraphEnvelope'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     put:
-      tags: [interactive]
-      summary: Create or replace the validated interactive branching graph for an owned video
+      operationId: interactivePutGraph
+      tags: [video, interactive]
+      summary: Create or replace the validated branching story graph for an owned or co-created video
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InteractivePutGraphRequest'
       responses:
         "200":
-          description: Interactive video graph saved
+          description: Interactive video graph validated and saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InteractiveGraphEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
         "422":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
     delete:
-      tags: [interactive]
-      summary: Delete the interactive branching graph for an owned video
+      operationId: interactiveDeleteGraph
+      tags: [video, interactive]
+      summary: Delete the interactive branching story graph for an owned or co-created video
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
       responses:
         "204":
           description: Interactive video graph deleted
+        "401":
+          $ref: '#/components/responses/Error'
         "403":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoRef}/interactive-graph/endings/{endingCode}/reach:
     post:
-      tags: [interactive]
-      summary: Record that the authenticated viewer reached a specific interactive video ending (idempotent)
+      operationId: interactiveReachEnding
+      tags: [video, interactive]
+      summary: Record idempotently that the authenticated viewer unlocked an interactive ending
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
         - name: endingCode
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+            pattern: '^[A-Za-z0-9_-]{1,64}$'
+        - name: X-Video-Access-Token
+          in: header
+          required: false
+          schema:
+            type: string
       responses:
         "200":
-          description: Ending achievement recorded
+          description: Ending achievement recorded or confirmed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InteractiveReachEndingEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/videos/{videoRef}/interactive-graph/stats:
     get:
-      tags: [interactive]
-      summary: Get ending reach counts, percentages, and viewer's unlocked endings for an interactive video
+      operationId: interactiveGetStats
+      tags: [video, interactive]
+      summary: Get global ending reach distribution and the authenticated viewer's unlocked endings
       parameters:
         - name: videoRef
           in: path
           required: true
-          schema: { type: string }
+          schema:
+            type: string
+        - name: X-Video-Access-Token
+          in: header
+          required: false
+          schema:
+            type: string
       responses:
         "200":
-          description: Ending reach distribution and viewer progress
+          description: Ending reach counts, percentages, and viewer progress
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InteractiveGraphStatsEnvelope'
+        "403":
+          $ref: '#/components/responses/Error'
         "404":
-          $ref: "#/components/responses/Error"
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    InteractiveChoice:
+      type: object
+      required: [choiceId, label, triggerAtSeconds, durationSeconds, targetNodeId]
+      additionalProperties: false
+      properties:
+        choiceId:
+          type: string
+          minLength: 1
+          maxLength: 64
+        label:
+          type: string
+          minLength: 1
+          maxLength: 120
+        triggerAtSeconds:
+          type: number
+          format: double
+          minimum: 0
+        durationSeconds:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+        targetNodeId:
+          type: string
+          minLength: 1
+          maxLength: 64
+        conditionExpr:
+          type: string
+          maxLength: 256
+
+    InteractiveNode:
+      type: object
+      required: [nodeId, partId, isEnding, choices]
+      additionalProperties: false
+      properties:
+        nodeId:
+          type: string
+          minLength: 1
+          maxLength: 64
+        partId:
+          type: string
+          minLength: 1
+          maxLength: 64
+        title:
+          type: string
+          maxLength: 120
+        isEnding:
+          type: boolean
+        endingCode:
+          type: string
+          maxLength: 64
+          pattern: '^[A-Za-z0-9_-]{1,64}$'
+        endingTitle:
+          type: string
+          maxLength: 120
+        choices:
+          type: array
+          maxItems: 8
+          items:
+            $ref: '#/components/schemas/InteractiveChoice'
+
+    InteractivePutGraphRequest:
+      type: object
+      required: [entryNodeId, nodes]
+      additionalProperties: false
+      properties:
+        entryNodeId:
+          type: string
+          minLength: 1
+          maxLength: 64
+        nodes:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/InteractiveNode'
+
+    InteractiveGraphData:
+      type: object
+      required: [videoUuid, entryNodeId, nodes]
+      properties:
+        videoUuid:
+          type: string
+          format: uuid
+        entryNodeId:
+          type: string
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/InteractiveNode'
+        updatedAt:
+          type: string
+          format: date-time
+
+    InteractiveReachEndingData:
+      type: object
+      required: [videoUuid, endingCode, newlyReached, reachCount]
+      properties:
+        videoUuid:
+          type: string
+          format: uuid
+        endingCode:
+          type: string
+        newlyReached:
+          type: boolean
+        reachCount:
+          type: integer
+          format: int64
+        reachedAt:
+          type: string
+          format: date-time
+
+    InteractiveEndingStatData:
+      type: object
+      required: [endingCode, reachCount, percentage]
+      properties:
+        endingCode:
+          type: string
+        endingTitle:
+          type: string
+        reachCount:
+          type: integer
+          format: int64
+        percentage:
+          type: number
+          format: double
+
+    InteractiveGraphStatsData:
+      type: object
+      required: [videoUuid, totalReaches, endings, viewerReachedEndings]
+      properties:
+        videoUuid:
+          type: string
+          format: uuid
+        totalReaches:
+          type: integer
+          format: int64
+        endings:
+          type: array
+          items:
+            $ref: '#/components/schemas/InteractiveEndingStatData'
+        viewerReachedEndings:
+          type: array
+          items:
+            type: string
+
+    InteractiveGraphEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/InteractiveGraphData'
+
+    InteractiveReachEndingEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/InteractiveReachEndingData'
+
+    InteractiveGraphStatsEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/InteractiveGraphStatsData'
