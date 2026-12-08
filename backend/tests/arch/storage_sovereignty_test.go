@@ -350,6 +350,7 @@ func TestPureSQLCoreControlPlaneResolvesWithoutDocstore(t *testing.T) {
 			"system.jobs.general-worker",
 			"system.auditstore.schema",
 			"system.auditstore.sink",
+			"system.eventbus.schema",
 			"system.eventbus.relay",
 		},
 	}

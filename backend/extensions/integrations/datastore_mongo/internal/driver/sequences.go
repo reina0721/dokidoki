@@ -82,11 +82,25 @@ func (b *Backend) updateSequence(ctx context.Context, owner, key, op string, amo
 		if err == nil {
 			return result.Value, nil
 		}
-		if !mongo.IsDuplicateKeyError(err) || mongo.SessionFromContext(ctx) != nil {
-			return 0, mapMongoErr(err)
+		retry, mapped := classifySequenceInitErr(err, mongo.SessionFromContext(ctx) != nil)
+		if !retry {
+			return 0, mapped
 		}
 	}
 	return 0, fmt.Errorf("%w: %w", datastore.ErrSequenceRace, err)
+}
+
+func classifySequenceInitErr(err error, inSession bool) (retry bool, mapped error) {
+	if !mongo.IsDuplicateKeyError(err) {
+		return false, mapMongoErr(err)
+	}
+	if inSession {
+		// An upsert duplicate-key inside a multi-document transaction aborts the active
+		// MongoDB transaction; return retryable ErrSequenceRace instead of terminal ErrDuplicateKey
+		// so transaction retry loops converge cleanly on concurrent first initialization.
+		return false, fmt.Errorf("%w: %w", datastore.ErrSequenceRace, err)
+	}
+	return true, nil
 }
 
 type sequenceStream struct {

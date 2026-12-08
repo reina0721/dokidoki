@@ -91,13 +91,11 @@ func (s *OpenPlatformStore) CreateWebhook(ctx context.Context, in api.CreateWebh
 
 func (s *OpenPlatformStore) freeWebhookSlot(ctx context.Context, in api.CreateWebhookInput) (int, error) {
 	filter := datastore.And(datastore.Eq("ownerType", in.OwnerType), datastore.Eq("ownerId", in.OwnerID))
-	sign := 1
 	if in.OwnerType == api.OwnerCircle {
-		// Unverified records have no slot. They remain visible for removal and cannot be dispatched.
-		filter = datastore.And(filter, datastore.Exists("quotaSlot", true), datastore.Eq("enabled", in.Enabled))
-		if !in.Enabled {
-			sign = -1
-		}
+		// Unverified legacy records have no quotaSlot; they remain visible for removal
+		// and cannot be dispatched. All verified circle hooks (enabled or disabled) share
+		// one unified 1..MaxAllowed slot pool.
+		filter = datastore.And(filter, datastore.Exists("quotaSlot", true))
 	}
 	var rows []webhookDoc
 	err := s.col(colWebhooks).Find(ctx, filter, datastore.FindOptions{Projection: []string{"webhookId", "quotaSlot"}, Limit: int64(in.MaxAllowed)}, &rows)
@@ -112,8 +110,8 @@ func (s *OpenPlatformStore) freeWebhookSlot(ctx context.Context, in api.CreateWe
 		used[row.QuotaSlot] = true
 	}
 	for i := 1; i <= in.MaxAllowed; i++ {
-		if !used[sign*i] {
-			return sign * i, nil
+		if !used[i] {
+			return i, nil
 		}
 	}
 	return 0, api.ErrLimitReached

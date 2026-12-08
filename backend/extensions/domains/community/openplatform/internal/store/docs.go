@@ -7,7 +7,7 @@ import (
 )
 
 type webhookDoc struct {
-	// Positive slots reserve creator or active circle capacity. Negative slots bound disabled circle subscriptions.
+	// Positive slots reserve creator or verified circle capacity across enabled and disabled hooks.
 	QuotaSlot        int      `store:"quotaSlot,omitempty"`
 	WebhookID        string   `store:"webhookId"`
 	OwnerType        string   `store:"ownerType"`

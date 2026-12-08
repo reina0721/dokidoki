@@ -19,6 +19,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 // assertNoBSONTypes recursively verifies that zero go.mongodb.org/mongo-driver/v2/bson
@@ -381,4 +382,26 @@ func generateTestCertPair(t *testing.T) (caPEM, certPEM, keyPEM []byte) {
 	certBlock := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
 	keyBlock := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
 	return certBlock, certBlock, keyBlock
+}
+
+func TestClassifySequenceInitErrInsideSessionReturnsSequenceRace(t *testing.T) {
+	dupErr := mongo.WriteException{
+		WriteErrors: mongo.WriteErrors{{Code: 11000, Message: "E11000 duplicate key error"}},
+	}
+
+	retry, mapped := classifySequenceInitErr(dupErr, true)
+	if retry {
+		t.Fatalf("expected retry=false inside active session, got true")
+	}
+	if !errors.Is(mapped, datastore.ErrSequenceRace) {
+		t.Fatalf("expected ErrSequenceRace inside active session, got %v", mapped)
+	}
+	if errors.Is(mapped, datastore.ErrDuplicateKey) {
+		t.Fatalf("duplicate key inside session sequence init must not surface terminal ErrDuplicateKey: %v", mapped)
+	}
+
+	retryOutside, mappedOutside := classifySequenceInitErr(dupErr, false)
+	if !retryOutside || mappedOutside != nil {
+		t.Fatalf("expected (true, nil) outside session, got (%v, %v)", retryOutside, mappedOutside)
+	}
 }

@@ -6,11 +6,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
 )
+
+const maxUIDDiagnostics = 32
 
 func Repair(store datastore.Store) (port.Repair, error) {
 	if store == nil {
@@ -27,6 +30,18 @@ func Repair(store datastore.Store) (port.Repair, error) {
 				n, ok := parsePositiveInt64(row.Doc["uid"])
 				if !ok {
 					p.Invalid++
+					if len(p.Diagnostics) < maxUIDDiagnostics {
+						recordID := row.ID
+						if uuid, ok := row.Doc["UUID"].(string); ok && uuid != "" {
+							recordID = uuid
+						}
+						p.Diagnostics = append(p.Diagnostics, port.RepairDiagnostic{
+							RecordID:  recordID,
+							Field:     "uid",
+							Reason:    "malformed_uid",
+							ValueType: fmt.Sprintf("%T", row.Doc["uid"]),
+						})
+					}
 					continue
 				}
 				if n > highest {
@@ -37,10 +52,6 @@ func Repair(store datastore.Store) (port.Repair, error) {
 		})
 		if err != nil && !errors.Is(err, datastore.ErrNotFound) {
 			return p, false, err
-		}
-		if p.Invalid > 0 {
-			p.Phase = 1
-			return p, true, nil
 		}
 		p.Checked++
 		if highest == 0 {

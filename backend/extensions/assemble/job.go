@@ -43,7 +43,7 @@ func runJob(ctx context.Context, catalog Catalog, diagnostics io.Writer, supervi
 		return err
 	}
 	phase = "host"
-	app, err := host.New(plan, host.Options{})
+	app, err := host.New(plan, host.Options{OneShot: !supervised})
 	if err != nil {
 		return err
 	}

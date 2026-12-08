@@ -10,7 +10,9 @@
 |---|---|---|---|
 | `GET /api/v1/me/commerce/wallet` | `RequireSession` | 只读 · `Cache-Control: no-store` | 查询当前账号预付余额、托管冻结额、创作者可结收益及分页复式总账流水 |
 | `POST /api/v1/admin/commerce/wallets/{uid}/credit` | `RequireBearerOnly` + `admin.commerce.wallet.write`（拒收 Cookie 与 PAT，直查主库） | 凭 `idempotencyKey` 强幂等 · `admission.Guarded` 限流 · 写审计 | 管理端或沙盒环境为指定正整数 `uid` 账号充值预付钱包余额 |
-| `POST /api/v1/commerce/payments/callback` | 公开回调（`X-Payment-Signature` + `X-Payment-Timestamp` HMAC-SHA256 验签） | 凭 `eventId`/`orderId` 强幂等 | 接收支付网关回调事件，校验签名、防重放窗口与金额币种后原子结算待支付订单并更新鸣谢墙 |
+| `GET /api/v1/admin/commerce/refund-disputes` | `RequireBearerOnly` + `admin.commerce.wallet.write`（拒收 Cookie 与 PAT，直查主库） | 只读 · `Cache-Control: no-store` | 分页列出因创作者可结收益不足转入人工审核（`refund_disputed`）的退款争议订单 |
+| `POST /api/v1/admin/commerce/orders/{orderId}/resolve-refund-dispute` | `RequireBearerOnly` + `admin.commerce.wallet.write`（拒收 Cookie 与 PAT，直查主库） | 状态机 CAS · 写审计 | 裁决退款争议订单：`complete_refund` 补记退款总账并解冻收益提现，`dismiss` 恢复已结算态并解冻 |
+| `POST /api/v1/commerce/payments/callback` | 公开回调（`X-Payment-Signature` + `X-Payment-Timestamp` HMAC-SHA256 验签） | 凭 `eventId`/`orderId` 强幂等 | 接收支付网关白名单事件（`settled` / `failed` / `refunded`），校验签名、载荷一致与金额币种后执行原子结算或已结算订单退款冲正 |
 | `POST /api/v1/monetization/charges` | `RequireActiveSession`（非禁言；Cookie 写校验 `Origin`） | 凭 `idempotencyKey` 强幂等 · `admission.Guarded` 限流 | 发起单次创作者充电或指定作品打赏（支持 `wallet` 即时原子结算与 `callback` 待回调支付意图） |
 | `GET /api/v1/monetization/charges/{orderId}` | `RequireSession`（仅买家或收款创作者可读） | 只读 · `Cache-Control: no-store` | 查询单笔充电订单明细；匿名订单向收款方脱敏隐藏付款人身份 |
 | `GET /api/v1/monetization/creators/{uid}/thank-you-board` | `Optional` | 只读 | 读取创作者预聚合月度（`monthly`）或总榜（`all_time`）鸣谢墙，自动水合非匿名支持者资料卡 |
@@ -48,7 +50,9 @@
 - **签名回调验签时序**：
   1. 客户端调用 `POST /api/v1/monetization/charges` 并传 `"payMode": "callback"`，获取 `status: "pending"` 的订单及 `paymentIntent`；
   2. 上游支付网关以 `timestamp + "." + rawBody` 作为签名原文、使用运行配置 `monetization.callbackSecretKey` 计算十六进制 HMAC-SHA256，放入请求头 `X-Payment-Signature` 与 `X-Payment-Timestamp`（须在服务端时钟 `±300` 秒窗口内）；
-  3. 调用 `POST /api/v1/commerce/payments/callback` 后，服务端校验签名与订单金额币种，原子写入总账、分账明细、更新充电单状态并累加月度及总榜鸣谢墙；同 `eventId` 或已结算 `orderId` 重放返回 `200 OK` 且 `"idempotent": true`。
+  3. 调用 `POST /api/v1/commerce/payments/callback` 后，服务端校验签名、状态白名单（仅接受 `settled`、`failed`、`refunded`）、载荷一致性与订单金额币种：
+     - `settled` 回调原子写入总账、分账明细、更新充电单状态并累加月度及总榜鸣谢墙；同 `eventId` 携带等价载荷重放返回 `200 OK` 且 `"idempotent": true`，载荷不一致返回 `409 monetization.idempotency_conflict`。
+     - 已结算（`settled`）订单收到 `refunded` 回调时，冲正平台分成、分账明细、鸣谢墙及收款创作者可结收益；当任一收款方可用收益低于应扣退款份额时，按热配置 `monetization.refundInsufficientEarningsPolicy` 处理：默认 `allow_negative` 直接扣减（允许负收益余额后续冲抵），`manual_review` 则将订单置为 `refund_disputed` 并按引用计数冻结受影响创作者钱包的收益提现（`earningsWithdrawalFrozen`），由管理员经 `GET /api/v1/admin/commerce/refund-disputes` 与 `POST /api/v1/admin/commerce/orders/{orderId}/resolve-refund-dispute` 裁决完成退款或驳回争议并解冻。
 
 请求示例（发起钱包即时充电）：
 
@@ -177,7 +181,7 @@ Cookie: dokidoki_session=<opaque-session>
 | `monetization.work_not_found` | `404` | 创建视频分账协议时关联的 `workId` 在视频目录中不存在 | 确认作品 ID 有效后再提交 |
 | `monetization.idempotency_conflict` | `409` | 相同 `idempotencyKey` 被复用于金额、币种或收款方不同的请求 | 为每次新的交易意图生成全新唯一幂等键 |
 | `monetization.insufficient_funds` | `409` | 钱包预付可用余额 `balanceCents` 低于本次交易扣款金额 | 引导用户先充值预付钱包再重试 |
-| `monetization.invalid_order_state` | `409` | 支付回调尝试变更已终结订单状态 | 查询订单当前状态，勿对失败/已退款订单重复结算 |
+| `monetization.invalid_order_state` | `409` | 支付回调尝试变更非法状态的订单，或对非 `refund_disputed` 订单执行争议裁决 | 查询订单当前状态，勿对终结态订单重复结算 |
 | `monetization.amount_mismatch` | `409` | 支付回调中的金额或币种与系统记录的待支付订单不一致 | 拒绝入账并人工核对支付网关对账单 |
 | `monetization.invalid_escrow_state` | `409` | 托管余额不足或托管已全部释放/退款 | 刷新托管状态确认剩余可操作金额 |
 | `monetization.tier_limit_reached` | `409` | 创作者名下赞助档位数量已达 `maxSponsorshipTiers` 上限 | 复用或删除闲置档位后再新增 |
@@ -185,7 +189,7 @@ Cookie: dokidoki_session=<opaque-session>
 | `monetization.tier_inactive` | `409` | 尝试订阅或续费的赞助档位已被创作者停用 | 引导用户切换至该创作者其他启用中的档位 |
 | `monetization.tier_has_active_subscribers` | `409` | 尝试删除仍有生效中或宽限期订阅者的赞助档位 | 改用 `PATCH` 将档位 `active` 设为 `false` 停止新订 |
 | `monetization.invalid_split_state` | `409` | 对非 `pending_acceptance` 状态的分账协议执行接受或拒绝 | 刷新分账协议最新状态 |
-| `monetization.invalid_input` | `422` | 必填字段缺失、工作类型非法、留言超 200 字或枚举值不受支持 | 按接口契约修正输入字段 |
+| `monetization.invalid_input` | `422` | 必填字段缺失、工作类型非法、留言超 200 字、不支持的回调状态或争议裁决动作 | 按接口契约修正输入字段 |
 | `monetization.invalid_amount` | `422` | 金额非正整数 | 传入大于 0 的整数最小货币单位 |
 | `monetization.invalid_currency` | `422` | 币种非 3 位大写 ISO-4217 代码 | 传入如 `CNY`、`USD` 等合法币种代码 |
 | `monetization.invalid_idempotency_key` | `422` | `idempotencyKey` 为空或超过 128 字符 | 生成非空且长度不超限的幂等键 |

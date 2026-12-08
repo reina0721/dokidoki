@@ -368,7 +368,7 @@ func (s *Service) Unit(id string) host.Unit {
 			s.readyOK.Store(true)
 			return nil
 		},
-		Start: func(ctx context.Context, res host.ResourceScope, tasks host.TaskScope) error {
+		Background: func(ctx context.Context, res host.ResourceScope, tasks host.TaskScope) error {
 			if s.broker != nil {
 				unsub, err := s.broker.Subscribe(ctx, WakeupChannel, func(_ context.Context, payload []byte) {
 					var msg wakeupMessage

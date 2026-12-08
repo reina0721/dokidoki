@@ -27,7 +27,11 @@ type Unit struct {
 	// can include these reservations when setting its overall Start deadline.
 	InitBudget  time.Duration
 	Init, Start Step
-	Quiesce     StopFunc
+	// Background optionally launches long-lived background tasks (such as config
+	// push watchers and periodic sync loops) that run only in supervised processes
+	// and are skipped when Options.OneShot is true.
+	Background Step
+	Quiesce    StopFunc
 }
 type Edge = graph.Edge
 type Plan struct {
@@ -39,6 +43,8 @@ type Options struct {
 	ShutdownTimeout, CallbackTimeout time.Duration
 	// Owners maps a split execution node to the extension that declared it.
 	Owners map[string]string
+	// OneShot disables Unit.Background steps for short-lived CLI/maintenance runs.
+	OneShot bool
 }
 type Snapshot struct{ ID, State, Health string }
 type View interface {
@@ -184,7 +190,23 @@ func (a *App) step(ctx context.Context, n *node, phase string) error {
 		return fmt.Errorf("host: owner %s node %s before %s: %w", n.owner, n.unit.ID, phase, err)
 	}
 	if phase == "Start" {
-		fn = n.unit.Start
+		startFn, bgFn := n.unit.Start, n.unit.Background
+		if a.options.OneShot {
+			bgFn = nil
+		}
+		switch {
+		case startFn != nil && bgFn != nil:
+			fn = func(stepCtx context.Context, res ResourceScope, tasks TaskScope) error {
+				if err := startFn(stepCtx, res, tasks); err != nil {
+					return err
+				}
+				return bgFn(stepCtx, res, tasks)
+			}
+		case startFn != nil:
+			fn = startFn
+		default:
+			fn = bgFn
+		}
 		n.attemptedStart = true
 		n.state = "Starting"
 		a.state = "Starting"

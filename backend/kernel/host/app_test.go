@@ -303,3 +303,45 @@ func TestQuiesceFailureKeepsPrerequisitesAndStillQuiescesAllEntrypoints(t *testi
 	}
 	t.Logf("ready=%t active=%d ledger=%+v observed=%v", app.Ready(), len(app.ActiveTasks()), rs, events.all())
 }
+
+func TestHostOneShotSkipsBackgroundStep(t *testing.T) {
+	var initRan, startRan, bgRan bool
+	unit := host.Unit{
+		ID: "worker",
+		Init: func(context.Context, host.ResourceScope, host.TaskScope) error {
+			initRan = true
+			return nil
+		},
+		Start: func(context.Context, host.ResourceScope, host.TaskScope) error {
+			startRan = true
+			return nil
+		},
+		Background: func(context.Context, host.ResourceScope, host.TaskScope) error {
+			bgRan = true
+			return nil
+		},
+	}
+
+	oneShot := newApp(t, host.Plan{Units: []host.Unit{unit}}, host.Options{OneShot: true})
+	if err := oneShot.Start(t.Context()); err != nil {
+		t.Fatalf("one-shot Start: %v", err)
+	}
+	if !initRan || !startRan || bgRan {
+		t.Fatalf("one-shot lifecycle mismatch: init=%v start=%v background=%v", initRan, startRan, bgRan)
+	}
+	if err := oneShot.Stop(t.Context()); err != nil {
+		t.Fatalf("one-shot Stop: %v", err)
+	}
+
+	initRan, startRan, bgRan = false, false, false
+	supervised := newApp(t, host.Plan{Units: []host.Unit{unit}}, host.Options{})
+	if err := supervised.Start(t.Context()); err != nil {
+		t.Fatalf("supervised Start: %v", err)
+	}
+	if !initRan || !startRan || !bgRan {
+		t.Fatalf("supervised lifecycle mismatch: init=%v start=%v background=%v", initRan, startRan, bgRan)
+	}
+	if err := supervised.Stop(t.Context()); err != nil {
+		t.Fatalf("supervised Stop: %v", err)
+	}
+}

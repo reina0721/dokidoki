@@ -545,6 +545,9 @@ func TestCircleWebhookAdministration(t *testing.T) {
 	if !strings.Contains(list, wh) || strings.Contains(list, result.Data.SigningSecret) {
 		t.Error("shared list missing webhook or disclosed secret")
 	}
+	if !strings.Contains(created, `"creatorAccountId":"admin"`) || !strings.Contains(list, `"creatorAccountId":"admin"`) {
+		t.Errorf("circle webhook DTO missing creatorAccountId for admin audit/cleanup:\ncreated=%s\nlist=%s", created, list)
+	}
 	foreign, err := st.CreateWebhook(t.Context(), api.CreateWebhookInput{OwnerType: api.OwnerCircle, OwnerID: "foreign", CreatorAccountID: g.p.AccountID})
 	if err != nil {
 		t.Fatal(err)

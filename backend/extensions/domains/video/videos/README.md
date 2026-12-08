@@ -31,7 +31,7 @@
 | `POST /api/v1/me/video-collaborations/{videoUuid}/accept` | `RequireActiveSession`（被邀请方本人） | 非幂等 · `admission.Guarded` 限流 | 接受处于 `pending` 状态的联合投稿邀请，激活空间与联合署名展示 |
 | `POST /api/v1/me/video-collaborations/{videoUuid}/decline` | `RequireActiveSession`（被邀请方本人） | 非幂等 · `admission.Guarded` 限流 | 拒绝处于 `pending` 状态的联合投稿邀请 |
 | `GET /api/v1/videos/{videoRef}/parts/{partId}/chapters` | `Optional`（遵守稿件可见性与解锁令牌） | 只读 | 读取指定分 P 的章节时间轴标记与片头/片尾（OP/ED）跳过区间 |
-| `PUT /api/v1/videos/{videoRef}/parts/{partId}/chapters` | `RequireActiveSession`（主创、已接受共创者或管理员角色） | 幂等全量替换 · `admission.Guarded` 限流 | 替换指定分 P 的章节标记（最多 `100` 段）与片头/片尾跳过时间点 |
+| `PUT /api/v1/videos/{videoRef}/parts/{partId}/chapters` | `RequireActiveSession`（主创、已接受共创者，或普通会话管理员角色；PAT 仅允许编辑本人/共创稿件） | 幂等全量替换 · `admission.Guarded` 限流 | 替换指定分 P 的章节标记（最多 `100` 段）与片头/片尾跳过时间点 |
 | `POST /api/v1/videos/{videoRef}/parts/{partId}/heatmap-events` | `Optional`（遵守稿件可见性与解锁令牌） | 缓冲合并 · `admission.Interaction` 限流 | 批量上报观众重播（`replay`）与拖动定位（`seek`）采样事件（单次 `1–50` 条） |
 | `GET /api/v1/videos/{videoRef}/parts/{partId}/heatmap` | `Optional`（遵守稿件可见性与解锁令牌） | 只读（15s 热缓存叠加内存增量） | 获取指定分 P 的 100 桶归一化高能曲线（`0.0–1.0`）与至多 5 个局部峰值桶索引 |
 | `POST /api/v1/videos/upload-sessions` | `RequireActiveSession`（强校验上传签名 `Origin`） | 非幂等 · 上传签名限流 | 预留 TUS 1.0.0 断点续传视频流会话，返回 `Location` 响应头与 1 小时有效直传地址 |

@@ -850,6 +850,9 @@ components:
           enum: [creator, circle]
         ownerId:
           type: string
+        creatorAccountId:
+          type: string
+          description: Account ID of the user who registered the webhook, surfaced for circle admin audit and cleanup
         name:
           type: string
         targetUrl:

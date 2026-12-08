@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
@@ -37,13 +38,14 @@ func Schema() datastore.SchemaSpec {
 }
 
 type progress struct {
-	PageAfter []byte `store:"pageAfter,omitempty"`
-	Stage     int    `store:"stage"`
-	Cursor    int64  `store:"cursor"`
-	Checked   int64  `store:"checked"`
-	Pending   int64  `store:"pending"`
-	Changed   int64  `store:"changed"`
-	Invalid   int64  `store:"invalid"`
+	PageAfter   []byte                         `store:"pageAfter,omitempty"`
+	Stage       int                            `store:"stage"`
+	Cursor      int64                          `store:"cursor"`
+	Checked     int64                          `store:"checked"`
+	Pending     int64                          `store:"pending"`
+	Changed     int64                          `store:"changed"`
+	Invalid     int64                          `store:"invalid"`
+	Diagnostics []maintenance.RepairDiagnostic `store:"diagnostics,omitempty"`
 }
 
 type checkpoint struct {
@@ -59,15 +61,16 @@ type checkpoint struct {
 
 func (p progress) portable(r maintenance.Repair) maintenance.Checkpoint {
 	return maintenance.Checkpoint{
-		Owner:   r.ID,
-		Version: r.Version,
-		Phase:   p.Stage,
-		Cursor:  p.Cursor,
-		Token:   p.PageAfter,
-		Checked: p.Checked,
-		Pending: p.Pending,
-		Changed: p.Changed,
-		Invalid: p.Invalid,
+		Owner:       r.ID,
+		Version:     r.Version,
+		Phase:       p.Stage,
+		Cursor:      p.Cursor,
+		Token:       p.PageAfter,
+		Checked:     p.Checked,
+		Pending:     p.Pending,
+		Changed:     p.Changed,
+		Invalid:     p.Invalid,
+		Diagnostics: slices.Clone(p.Diagnostics),
 	}
 }
 
@@ -82,13 +85,14 @@ func resultOf(r maintenance.Repair, p progress) maintenance.RepairResult {
 		state = "pending"
 	}
 	return maintenance.RepairResult{
-		ID:      r.ID,
-		Version: r.Version,
-		State:   state,
-		Checked: p.Checked,
-		Pending: p.Pending,
-		Changed: p.Changed,
-		Invalid: p.Invalid,
+		ID:          r.ID,
+		Version:     r.Version,
+		State:       state,
+		Checked:     p.Checked,
+		Pending:     p.Pending,
+		Changed:     p.Changed,
+		Invalid:     p.Invalid,
+		Diagnostics: slices.Clone(p.Diagnostics),
 	}
 }
 
@@ -164,7 +168,8 @@ func claim(ctx context.Context, st datastore.Store, r maintenance.Repair) (check
 			Set("checked", c.Progress.Checked).
 			Set("pending", c.Progress.Pending).
 			Set("changed", c.Progress.Changed).
-			Set("invalid", c.Progress.Invalid)
+			Set("invalid", c.Progress.Invalid).
+			Set("diagnostics", c.Progress.Diagnostics)
 		res, err := col.UpdateOne(txCtx, filter, mut, false)
 		if err != nil {
 			return err
@@ -199,13 +204,14 @@ func page(ctx context.Context, r maintenance.Repair, apply bool, p *progress) (b
 	next, done, err := r.Step(ctx, p.portable(r), maintenance.Batch{Apply: apply, Limit: maintenance.MaxRepairBatch})
 	if err == nil {
 		*p = progress{
-			Stage:     next.Phase,
-			Cursor:    next.Cursor,
-			PageAfter: next.Token,
-			Checked:   next.Checked,
-			Pending:   next.Pending,
-			Changed:   next.Changed,
-			Invalid:   next.Invalid,
+			Stage:       next.Phase,
+			Cursor:      next.Cursor,
+			PageAfter:   next.Token,
+			Checked:     next.Checked,
+			Pending:     next.Pending,
+			Changed:     next.Changed,
+			Invalid:     next.Invalid,
+			Diagnostics: slices.Clone(next.Diagnostics),
 		}
 	}
 	return done, err
@@ -260,6 +266,7 @@ func advance(ctx context.Context, st datastore.Store, r maintenance.Repair, c *c
 			Set("pending", p.Pending).
 			Set("changed", p.Changed).
 			Set("invalid", p.Invalid).
+			Set("diagnostics", p.Diagnostics).
 			Set("leaseUntil", nextLease).
 			Set("status", status)
 		res, err := st.Collection(ledgerName).UpdateOne(txCtx, guard, mut, false)

@@ -130,11 +130,11 @@ Origin: https://dokidoki.example
 - **多设备会话查看、信任与踢下线**：
   - `GET /api/v1/me/sessions` 返回当前账号全部活跃会话，其中 `current: true` 标识当前请求所属设备，`maskedIp` 为掩码脱敏后的客户端地址。
   - `PUT /api/v1/me/sessions/{sessionId}/trust` 与 `DELETE /api/v1/me/sessions/{sessionId}/trust` 切换本人指定会话的信任状态；`DELETE /api/v1/me/sessions/{sessionId}` 立即吊销目标会话（若吊销当前会话则同步清空浏览器 Cookie）。
-  - `POST /api/v1/auth/logout-all?keepCurrent=true` 一键踢出除当前设备外的全部其他终端。
+  - `POST /api/v1/auth/logout-all?keepCurrent=true` 一键踢出除当前设备外的全部其他终端，并通过被动槽 `accounts.credential-revocation@1` 永久吊销该账号全部个人访问令牌。
 - **邮箱换绑与密码变更时序**：
   - `PATCH /api/v1/me/email` 的 `oldVerificationCode` 按当前账号二步验证方式校验：未启用或启用邮件 2FA 时先调用 `POST /api/v1/me/2fa/email-codes`（`purpose: "update-email"`）向原绑定邮箱发码，已启用 TOTP 时直接填当前 6 位 TOTP 动态码；`newVerificationCode` 则固定通过公开接口 `POST /api/v1/verification/email-codes`（`purpose: "update-email"`）向新邮箱发码，连同当前 `password` 一并提交。
-  - `PATCH /api/v1/me/password` 的 `verificationCode` 在未启用或启用邮件 2FA 时先调用 `POST /api/v1/me/2fa/email-codes`（`purpose: "update-password"`）获取 6 位验证码（已启用 TOTP 时填 6 位 TOTP 动态码）；修改成功后保留当前 `sessionId`，自动吊销其余全部历史会话。
-  - `POST /api/v1/auth/password-reset` 面向忘记密码场景，先调用 `POST /api/v1/verification/email-codes`（`purpose: "forgot-password"`），核验通过后轮换密码并吊销该账号名下所有活跃会话。
+  - `PATCH /api/v1/me/password` 的 `verificationCode` 在未启用或启用邮件 2FA 时先调用 `POST /api/v1/me/2fa/email-codes`（`purpose: "update-password"`）获取 6 位验证码（已启用 TOTP 时填 6 位 TOTP 动态码）；修改成功后保留当前 `sessionId`，自动吊销其余全部历史会话并永久吊销全部个人访问令牌。
+  - `POST /api/v1/auth/password-reset` 面向忘记密码场景，先调用 `POST /api/v1/verification/email-codes`（`purpose: "forgot-password"`），核验通过后轮换密码并吊销该账号名下所有活跃会话与个人访问令牌。
 
 ### 冷静期注销、纪念账号保护与管理端禁言封禁
 
@@ -144,7 +144,7 @@ Origin: https://dokidoki.example
   - 冷静期届满后，后台工作协程执行跨叶清理钩子并对身份字段做不可逆匿名化擦除，原账号不可再恢复。
 - **管理端封禁禁言与纪念保护**：
   - `PUT /api/v1/admin/users/{uid}/restriction`（路径 `{uid}` 为正整数公开 `uid`）支持 `state: "muted"`（禁止发表互动但保留会话登录）与 `state: "banned"`（禁止登录，若不传 `until` 与 `durationSeconds` 则为永久封禁；`reason` 上限 `300` 个 Unicode 字符）。
-  - 个人访问令牌通过 `accounts.restrictions@1` 的 `LookupAccessState` 逐次读取当前 UID、禁言、封禁与生命周期。限制提交后，存量 PAT 的下一次请求即受约束。解除限制后，仍在有效期且未被吊销的令牌可按原授权继续使用。
+  - 个人访问令牌通过 `accounts.restrictions@1` 的 `LookupAccessState` 逐次读取当前 UID、禁言、封禁与生命周期，同时订阅 `accounts.credential-revocation@1`：永久封禁立即永久吊销全部 PAT；限时封禁依据热配置 `pats.tempBanPolicy` 执行暂停（默认 `suspend`，解封后恢复）或立即吊销（`revoke`）。
   - `POST /api/v1/admin/users/{uid}/memorialize` 将账号永久锁定为 `memorialized` 状态、立即吊销全部活跃会话并设置空间留言策略 `commentPolicy`（`closed` 默认、`followers_only`、`open`）。处于纪念态的账号拒绝一切登录、密码重置、资料篡改或注销请求。
 
 请求示例（申请 14 天冷静期注销）：

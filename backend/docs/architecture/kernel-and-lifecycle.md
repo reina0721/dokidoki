@@ -58,7 +58,7 @@ stateDiagram-v2
 - **两阶段逆序释放**：关停或中途回滚时，宿主严格遵循 **“先让所有已启动入口执行 `Quiesce` 停止接新活并排空 → 再逆拓扑顺序执行各节点 `Start` 阶段登记的释放函数 → 最后逆拓扑顺序执行各节点 `Init` 阶段登记的释放函数（同一节点同阶段内按 LIFO 逆序）”**。这保证了业务消费者协程完全退出之前，其依赖的数据库连接池与出站 HTTP 池始终处于可用状态。
 
 ### 2. 任务监督与事务/补偿上下文纪律
-- **受监督协程（`TaskScope.Go`）**：后台任务必须在所属单元登记唯一名称（[`supervisor.go`](../../kernel/host/supervisor.go)），自动接入实例取消根与 Panic 捕获转错；关键任务非预期退出将主动触发宿主进入 `Quiescing` 安全停机。
+- **受监督协程（`TaskScope.Go`）与单次模式（`OneShot`）**：后台任务必须在所属单元登记唯一名称（[`supervisor.go`](../../kernel/host/supervisor.go)），自动接入实例取消根与 Panic 捕获转错；关键任务非预期退出将主动触发宿主进入 `Quiescing` 安全停机。常驻监听与定时同步任务可挂接于 `Unit.Background`，当运维或离线命令经 `assemble.RunOnce` 以 `host.Options{OneShot: true}` 启动时自动跳过 `Background` 步骤。
 - **事务透传与归属防火墙**：单叶写操作通过 [`transaction.Transactor`](../../contracts/infra/transaction/transaction.go) 的 `Within(ctx, func(txCtx context.Context) error)` 执行，仓储层方法一律使用回调给出的 `txCtx`，同一扩展叶内的嵌套调用自动复用同一事务会话；跨扩展叶共享底层数据库事务由归属隔离防火墙直接拦截（返回 `ErrCrossOwnerTransaction`），且**严禁在事务提交确认前向内存总线发布已完成事件**。
 - **取消后的有界补偿**：当客户端中途断开导致请求 `ctx` 取消、但业务域需执行显式回滚/撤销补偿时，仅允许在拥有该流程的域内使用 `context.WithoutCancel(reqCtx)` 配合严格短超时（如 3–5 秒）派生补偿上下文，既保留原请求 `CorrelationID` 审计链路，又防止无限挂起。
 

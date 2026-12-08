@@ -18,15 +18,16 @@ type patchWebhookRequest struct {
 }
 
 type webhookDTO struct {
-	ID        string   `json:"id"`
-	OwnerType string   `json:"ownerType"`
-	OwnerID   string   `json:"ownerId"`
-	Name      string   `json:"name"`
-	TargetURL string   `json:"targetUrl"`
-	Events    []string `json:"events"`
-	Enabled   bool     `json:"enabled"`
-	CreatedAt int64    `json:"createdAt"`
-	UpdatedAt int64    `json:"updatedAt"`
+	ID               string   `json:"id"`
+	OwnerType        string   `json:"ownerType"`
+	OwnerID          string   `json:"ownerId"`
+	CreatorAccountID string   `json:"creatorAccountId,omitempty"`
+	Name             string   `json:"name"`
+	TargetURL        string   `json:"targetUrl"`
+	Events           []string `json:"events"`
+	Enabled          bool     `json:"enabled"`
+	CreatedAt        int64    `json:"createdAt"`
+	UpdatedAt        int64    `json:"updatedAt"`
 }
 
 type createWebhookResponse struct {
@@ -143,15 +144,16 @@ func toWebhookDTO(w api.WebhookRecord) webhookDTO {
 		events = []string{}
 	}
 	return webhookDTO{
-		ID:        w.WebhookID,
-		OwnerType: w.OwnerType,
-		OwnerID:   w.OwnerID,
-		Name:      w.Name,
-		TargetURL: w.TargetURL,
-		Events:    events,
-		Enabled:   w.Enabled,
-		CreatedAt: w.CreatedAt,
-		UpdatedAt: w.UpdatedAt,
+		ID:               w.WebhookID,
+		OwnerType:        w.OwnerType,
+		OwnerID:          w.OwnerID,
+		CreatorAccountID: w.CreatorAccountID,
+		Name:             w.Name,
+		TargetURL:        w.TargetURL,
+		Events:           events,
+		Enabled:          w.Enabled,
+		CreatedAt:        w.CreatedAt,
+		UpdatedAt:        w.UpdatedAt,
 	}
 }
 

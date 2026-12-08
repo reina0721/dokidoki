@@ -72,11 +72,12 @@ Cookie: dokidoki_session=<opaque-session>
 
 - **令牌使用方式与边界**：
   - 客户端在业务请求头携带 `Authorization: Bearer dk_pat_<secret>`；会话守卫识别 `dk_pat_` 前缀后交由 `domains.pats` 解析并注入令牌绑定的 `scopes`。
-  - 仅显式声明 PAT 范围的业务操作接受此令牌，所需范围须与签发范围逐项精确匹配。后台管理、令牌管理和未声明范围的操作均拒绝 PAT。
+  - 仅显式声明 PAT 范围的业务操作接受此令牌，所需范围须与签发范围逐项精确匹配。后台管理、令牌管理和未声明范围的操作在访问令牌数据库前即直接返回 `403 auth.scope_forbidden`。
   - `pats.allowedScopes` 只能从内置范围中选择。空白配置不开放任何范围。任一已签发范围被移出当前白名单时，含该范围的整枚令牌暂停使用。
-  - 解析器每次读取令牌记录，再通过 `accounts.restrictions@1` 直查账号 UID、封禁、禁言及生命周期。封禁、禁言、注销冷静期与纪念态均阻止存量令牌访问。账号不存在时认证失败，查询出错时返回 `503 auth.unavailable`。
-- **活跃时间与吊销**：
-  - 解析器命中有效令牌后，内存级按每令牌默认 `60` 秒（`pats.lastUsedFlushSeconds`）节流合并，由受宿主监管的后台任务每 `5` 秒批量写回 `lastUsedAt`（停机排空期自动冲刷在途缓冲），避免高频 API 调用放大主库写负载。
+  - 解析器先过 `admission.OpenAPI` 限流，再读取令牌记录并通过 `accounts.restrictions@1` 直查账号 UID、封禁、禁言及生命周期。封禁、禁言、注销冷静期与纪念态均阻止存量令牌访问。账号不存在时认证失败，查询出错时返回 `503 auth.unavailable`。
+- **凭据联动吊销与活跃时间**：
+  - 本叶向 `accounts.credential-revocation@1` 注册被动钩子：执行全设备登出（`logout-all`）、修改密码、重置密码或永久封禁时，账号名下全部活跃 PAT 均被永久吊销；限时封禁行为由热配置 `pats.tempBanPolicy` 控制，默认 `suspend` 在封禁期间阻止令牌访问并在解封后恢复可用，设为 `revoke` 时限时封禁亦立即永久吊销全部 PAT。
+  - `lastUsedAt` 仅在路由范围与限流均放行后记录，按每令牌默认 `60` 秒（`pats.lastUsedFlushSeconds`）内存节流合并，由受宿主监管的后台任务每 `5` 秒批量写回（停机排空期自动冲刷在途缓冲）。
   - 普通会话调用 `DELETE /api/v1/me/tokens/{tokenId}` 成功后返回 `204 No Content`。吊销提交后，各实例对该令牌的下一次认证均返回 `401 auth.unauthenticated`。
 
 ## 错误示范与排障

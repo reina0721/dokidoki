@@ -692,6 +692,11 @@
       "unit": "domains.circles.http"
     },
     {
+      "route": "GET /api/v1/admin/commerce/refund-disputes",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
       "route": "GET /api/v1/admin/contests/{contestId}/rewards",
       "leaf": "extensions/domains/site/operations",
       "unit": "domains.operations.http"
@@ -2747,6 +2752,11 @@
       "unit": "domains.circles.http"
     },
     {
+      "route": "POST /api/v1/admin/commerce/orders/{orderId}/resolve-refund-dispute",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
       "route": "POST /api/v1/admin/commerce/wallets/{uid}/credit",
       "leaf": "extensions/domains/commerce/monetization",
       "unit": "domains.monetization.http"
@@ -4630,7 +4640,7 @@
   "openAPIFiles": [
     {
       "leaf": "extensions/domains/commerce/monetization",
-      "sha256": "538529194ccbe32b6fb08b6f127b14e5b446d1e54b8a76b9dc9a867868d0de5f"
+      "sha256": "a50e1cf6c1c09b8eb9621852ca6f0a9165d91e558f74acdbd61f2e103e3a5b63"
     },
     {
       "leaf": "extensions/domains/commerce/promotions",
@@ -4690,7 +4700,7 @@
     },
     {
       "leaf": "extensions/domains/community/openplatform",
-      "sha256": "192a7b2ae0bc96da3a6fa257669717a70fbb1bc5e6fac59b216f878a65caa406"
+      "sha256": "e6ae84a08930036191a6301ae1625e649f09b350d3461d86973285e267845b6d"
     },
     {
       "leaf": "extensions/domains/community/playgrounds",
@@ -6425,6 +6435,7 @@
         "commissionBps",
         "createdAt",
         "currency",
+        "disputeReason",
         "extraSplitHash",
         "grossCents",
         "idempotencyKey",
@@ -6435,6 +6446,11 @@
         "provider",
         "providerTxId",
         "recipientAccountId",
+        "refundEventId",
+        "refundProvider",
+        "refundProviderTxId",
+        "refundTxId",
+        "refundedAt",
         "settledAt",
         "splitApplied",
         "status",
@@ -6580,6 +6596,8 @@
         "balanceCents",
         "createdAt",
         "currency",
+        "disputedEarningsCents",
+        "disputedRefundCount",
         "earningsAvailableCents",
         "frozenCents",
         "totalCreditedCents",
@@ -9143,6 +9161,7 @@
         "bountyDecisionPayouts",
         "bountyEscrowId",
         "bountyExpiresAt",
+        "bountyPayerAccountId",
         "bountyPayouts",
         "bountyStatus",
         "createdAt",
@@ -12108,6 +12127,7 @@
         "changed",
         "checked",
         "cursor",
+        "diagnostics",
         "invalid",
         "pageAfter",
         "pending",

@@ -89,3 +89,44 @@ func TestRepairAndRetentionOnDatastore(t *testing.T) {
 		}
 	}
 }
+
+func TestRepairIsolatesMalformedUIDWithoutAbortingValidSequenceFloor(t *testing.T) {
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.accounts", store.Schema())
+
+	if err := ds.Collection("user-auths").InsertOne(ctx, map[string]any{
+		"UUID":           "acct-valid",
+		"uid":            int64(75),
+		"email":          "valid@example.test",
+		"emailLowerCase": "valid@example.test",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ds.Collection("user-auths").InsertOne(ctx, map[string]any{
+		"UUID":           "acct-corrupt",
+		"uid":            "not-a-number",
+		"email":          "corrupt@example.test",
+		"emailLowerCase": "corrupt@example.test",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	rep, err := Repair(ds)
+	if err != nil {
+		t.Fatalf("Repair: %v", err)
+	}
+	applied, done, err := rep.Step(ctx, port.Checkpoint{Owner: rep.ID, Version: rep.Version}, port.Batch{Limit: 16, Apply: true})
+	if err != nil || !done {
+		t.Fatalf("apply Step = (%+v, %v, %v)", applied, done, err)
+	}
+	if applied.Invalid != 1 || applied.Pending != 1 || applied.Changed != 1 {
+		t.Fatalf("malformed uid aborted valid sequence floor repair: %+v", applied)
+	}
+	if len(applied.Diagnostics) != 1 || applied.Diagnostics[0].RecordID != "acct-corrupt" || applied.Diagnostics[0].Field != "uid" || applied.Diagnostics[0].Reason != "malformed_uid" {
+		t.Fatalf("expected isolated malformed uid diagnostic, got %+v", applied.Diagnostics)
+	}
+	nextUID, err := ds.NextSequence(ctx, "user", 1)
+	if err != nil || nextUID != 76 {
+		t.Fatalf("NextSequence after repair with corrupt row = (%d, %v), want 76", nextUID, err)
+	}
+}

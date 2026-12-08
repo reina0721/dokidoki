@@ -135,14 +135,17 @@ func TestCircleWebhookQuotasAndCleanup(t *testing.T) {
 	circleID := datastore.NewID()
 	ds := datastoretest.NewStore(t, "domains.openplatform", Schema())
 	st := &OpenPlatformStore{Store: ds}
-	in := api.CreateWebhookInput{OwnerType: api.OwnerCircle, OwnerID: circleID, CreatorAccountID: "a", MaxAllowed: 1}
+	in := api.CreateWebhookInput{OwnerType: api.OwnerCircle, OwnerID: circleID, CreatorAccountID: "a", MaxAllowed: 2}
 	if _, err := st.CreateWebhook(ctx, in); err != nil {
 		t.Fatal(err)
 	}
 	in.Enabled = true
 	hook, err := st.CreateWebhook(ctx, in)
 	if err != nil {
-		t.Fatalf("disabled subscription occupied active quota: %v", err)
+		t.Fatalf("second circle hook within unified quota failed: %v", err)
+	}
+	if _, err := st.CreateWebhook(ctx, in); !errors.Is(err, api.ErrLimitReached) {
+		t.Fatalf("expected ErrLimitReached once unified quota exhausted, got %v", err)
 	}
 	del, err := st.CreateDelivery(ctx, api.WebhookDelivery{WebhookID: hook.WebhookID, Status: api.DeliveryStatusPending})
 	if err != nil {
@@ -210,5 +213,23 @@ func TestLegacyCircleWebhookQuarantine(t *testing.T) {
 	}
 	if _, exists, err := st.GetWebhook(ctx, circleID); err != nil || exists {
 		t.Errorf("legacy survived cleanup: %v %v", exists, err)
+	}
+}
+
+func TestCircleWebhookUnifiedQuotaPool(t *testing.T) {
+	ctx := t.Context()
+	circleID := datastore.NewID()
+	ds := datastoretest.NewStore(t, "domains.openplatform", Schema())
+	st := &OpenPlatformStore{Store: ds}
+
+	if _, err := st.CreateWebhook(ctx, api.CreateWebhookInput{
+		OwnerType: api.OwnerCircle, OwnerID: circleID, CreatorAccountID: "a", Enabled: false, MaxAllowed: 1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateWebhook(ctx, api.CreateWebhookInput{
+		OwnerType: api.OwnerCircle, OwnerID: circleID, CreatorAccountID: "b", Enabled: true, MaxAllowed: 1,
+	}); !errors.Is(err, api.ErrLimitReached) {
+		t.Fatalf("disabled and enabled circle webhooks bypassed unified MaxAllowed quota: got err=%v, want api.ErrLimitReached", err)
 	}
 }

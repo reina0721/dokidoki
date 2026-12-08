@@ -528,3 +528,82 @@ func TestFailingNamespaceWatcherDoesNotBlockFlagsOrOtherNamespaces(t *testing.T)
 		t.Fatalf("expected system.topology v1 applied after recovery, got %d", topApplied.Load())
 	}
 }
+
+type spyPushBackend struct {
+	store.Backend
+	watchCalls atomic.Int32
+	watchCh    chan struct{}
+}
+
+func (b *spyPushBackend) WatchPush(ctx context.Context, _ func(int64)) error {
+	b.watchCalls.Add(1)
+	select {
+	case b.watchCh <- struct{}{}:
+	default:
+	}
+	<-ctx.Done()
+	return nil
+}
+
+func TestControlConfigOneShotSkipsBackgroundWatchLoops(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "control.db")
+
+	newSpyService := func() (*store.Service, *spyPushBackend) {
+		spy := &spyPushBackend{
+			Backend: store.NewSQLiteBackend(dbPath),
+			watchCh: make(chan struct{}, 1),
+		}
+		svc, err := store.NewService(store.Options{
+			ClusterMode: storageport.ClusterSingleNode,
+			Backend:     spy,
+			Schemas:     newTestSchemas(t),
+			Settings:    store.Settings{DataDir: dir},
+		})
+		if err != nil {
+			t.Fatalf("NewService: %v", err)
+		}
+		return svc, spy
+	}
+
+	// One-shot host (used by datamaintain / assemble.RunOnce) hydrates snapshots
+	// without spawning WatchPush or periodic sync background tasks.
+	oneShotSvc, oneShotSpy := newSpyService()
+	oneShotApp, err := host.New(host.Plan{Units: []host.Unit{oneShotSvc.Unit("system.controlconfig.store")}}, host.Options{OneShot: true})
+	if err != nil {
+		t.Fatalf("host.New one-shot: %v", err)
+	}
+	if err := oneShotApp.Start(t.Context()); err != nil {
+		t.Fatalf("one-shot Start: %v", err)
+	}
+	if err := oneShotSvc.Ping(t.Context()); err != nil {
+		t.Fatalf("one-shot Ping: %v", err)
+	}
+	if tasks := oneShotApp.ActiveTasks(); len(tasks) != 0 {
+		t.Fatalf("one-shot host spawned unexpected background tasks: %+v", tasks)
+	}
+	if oneShotSpy.watchCalls.Load() != 0 {
+		t.Fatalf("one-shot host called WatchPush %d times, want 0", oneShotSpy.watchCalls.Load())
+	}
+	if err := oneShotApp.Stop(t.Context()); err != nil {
+		t.Fatalf("one-shot Stop: %v", err)
+	}
+
+	// Supervised host (default for server/workers) starts WatchPush and sync loop.
+	supSvc, supSpy := newSpyService()
+	supApp, err := host.New(host.Plan{Units: []host.Unit{supSvc.Unit("system.controlconfig.store")}}, host.Options{})
+	if err != nil {
+		t.Fatalf("host.New supervised: %v", err)
+	}
+	if err := supApp.Start(t.Context()); err != nil {
+		t.Fatalf("supervised Start: %v", err)
+	}
+	select {
+	case <-supSpy.watchCh:
+	case <-t.Context().Done():
+		t.Fatal("supervised host did not start WatchPush")
+	}
+	if err := supApp.Stop(t.Context()); err != nil {
+		t.Fatalf("supervised Stop: %v", err)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 )
 
 const MaxRepairBatch = 128
@@ -18,6 +19,13 @@ var ErrBusy = errors.New("maintenance lease is busy")
 var ErrLost = errors.New("maintenance lease lost")
 var ErrRepairDefinition = errors.New("invalid repair declaration or incompatible checkpoint")
 
+type RepairDiagnostic struct {
+	RecordID  string `json:"recordId,omitempty" store:"recordId,omitempty"`
+	Field     string `json:"field,omitempty" store:"field,omitempty"`
+	Reason    string `json:"reason" store:"reason"`
+	ValueType string `json:"valueType,omitempty" store:"valueType,omitempty"`
+}
+
 type Checkpoint struct {
 	Owner                              string
 	Version                            int
@@ -25,6 +33,7 @@ type Checkpoint struct {
 	Cursor                             int64
 	Token                              []byte
 	Checked, Pending, Changed, Invalid int64
+	Diagnostics                        []RepairDiagnostic
 }
 type Batch struct {
 	Limit int
@@ -66,6 +75,7 @@ func (r Repair) Step(ctx context.Context, from Checkpoint, batch Batch) (Checkpo
 	}
 	isolated := from
 	isolated.Token = bytes.Clone(from.Token)
+	isolated.Diagnostics = slices.Clone(from.Diagnostics)
 	next, done, err := r.page(ctx, isolated, batch)
 	if err != nil {
 		return from, false, err
@@ -80,11 +90,12 @@ func (r Repair) Step(ctx context.Context, from Checkpoint, batch Batch) (Checkpo
 }
 
 type RepairResult struct {
-	ID      string `json:"id"`
-	Version int    `json:"version"`
-	State   string `json:"state"`
-	Checked int64  `json:"checked"`
-	Pending int64  `json:"pending"`
-	Changed int64  `json:"changed"`
-	Invalid int64  `json:"invalid"`
+	ID          string             `json:"id"`
+	Version     int                `json:"version"`
+	State       string             `json:"state"`
+	Checked     int64              `json:"checked"`
+	Pending     int64              `json:"pending"`
+	Changed     int64              `json:"changed"`
+	Invalid     int64              `json:"invalid"`
+	Diagnostics []RepairDiagnostic `json:"diagnostics,omitempty"`
 }

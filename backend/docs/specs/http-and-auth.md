@@ -121,7 +121,7 @@
 
 ### 1. 单 Cookie 会话、Bearer 双通道与阶梯账号状态拦截
 - **浏览器单 Cookie（`dokidoki_session`）**：登录或注册成功后仅下发 **1 枚不透明高熵令牌 Cookie**（`HttpOnly; Secure; SameSite=Lax; Path=/`），服务端在 `accounts` 的 `user_sessions` 集合中仅持久化令牌 SHA-256 摘要，支持多设备并存、设备列表查询与单设备吊销、登录轮换、单设备登出及改密/找回密码吊销全设备会话，**绝不在响应 JSON Body 中回传会话令牌**。
-- **会话 Bearer 与个人访问令牌**。[`platform/sessionguard`](../../extensions/platform/sessionguard/extension.go) 通过 `Authorization: Bearer <token>` 识别 `dk_pat_` 令牌。每次请求校验令牌、账号限制和生命周期。封禁、禁言、冻结或令牌撤销后，存量 PAT 无法继续使用。通过校验的 PAT 受 `admission.OpenAPI` 限流，超限返回 `429 auth.openapi_rate_limited`。
+- **会话 Bearer 与个人访问令牌**。[`platform/sessionguard`](../../extensions/platform/sessionguard/extension.go) 通过 `Authorization: Bearer <token>` 识别 `dk_pat_` 令牌。未声明 `Route.PATScope` 的路由及管理权限端点在访问令牌数据库前直接拒绝 PAT（返回 `403 auth.scope_forbidden`），RBAC 权限判定对 PAT 始终默认拒绝。合法路由入口先过 `admission.OpenAPI` 限流（超限返回 `429 auth.openapi_rate_limited`），再核验令牌摘要、作用域精确匹配、账号限制与生命周期，且仅在授权放行后异步节流记录 `lastUsedAt`。执行全设备登出、改密、重置密码或永久封禁时永久吊销全部 PAT；限时封禁策略由热配置 `pats.tempBanPolicy` 控制（默认 `suspend`，可选 `revoke`）。
 - **操作范围**。`Route.PATScope` 与 OpenAPI 的 `x-pat-scope` 声明同一范围，按签发列表逐项精确匹配，不支持通配符。携带有效 PAT 访问未声明的会话操作、范围不匹配的操作或 `RequirePermission` 管理操作均返回 `403 auth.scope_forbidden`，包括可选会话操作，不回退到 Cookie 或游客身份。令牌管理需要交互式会话。
 - **主库核验**。`RequireBearerOnly` 仅接受会话 Bearer，管理密钥与审计导出等操作拒绝 Cookie 和 PAT 并直查会话与权限。
 - **可选扩展守卫与全站安全响应头**：`sessionguard` 另提供 `sessionguard.capability-guard@1`（单项能力限制）、`sessionguard.captcha-guard@1`（自适应人机验证 `X-Captcha-Token`）与 `sessionguard.level-guard@1`（社区等级门槛）三个 `0..1` 可选槽；`platform/webpolicy` 全局注入安全响应头层（`Strict-Transport-Security`、`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、`Permissions-Policy`）并支持经 `site/runtimeconfig` 控制台热覆盖。

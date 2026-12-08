@@ -143,3 +143,46 @@ func TestMongoLegacySequenceConcurrentInitialization(t *testing.T) {
 		t.Fatalf("merged cursor %v", got)
 	}
 }
+
+func TestMongoWithinTxConcurrentFirstSequenceInit(t *testing.T) {
+	b, _ := openTestBackend(t)
+	ctx := t.Context()
+	owner := "txseq-" + datastore.NewID()
+	const workers = 8
+	start := make(chan struct{})
+	type result struct {
+		val int64
+		err error
+	}
+	results := make(chan result, workers)
+	for range workers {
+		go func() {
+			<-start
+			var v int64
+			var err error
+			for attempt := 0; attempt < 6; attempt++ {
+				err = b.WithinTx(ctx, owner, func(tx context.Context) error {
+					var nextErr error
+					v, nextErr = b.NextSequence(tx, owner, "fresh-key", 1)
+					return nextErr
+				})
+				if !errors.Is(err, datastore.ErrSequenceRace) {
+					break
+				}
+			}
+			results <- result{val: v, err: err}
+		}()
+	}
+	close(start)
+	seen := map[int64]bool{}
+	for range workers {
+		r := <-results
+		if r.err != nil {
+			t.Fatalf("concurrent WithinTx first sequence init failed: %v", r.err)
+		}
+		if r.val < 1 || r.val > workers || seen[r.val] {
+			t.Fatalf("invalid or duplicate allocated sequence value: %+v", r)
+		}
+		seen[r.val] = true
+	}
+}

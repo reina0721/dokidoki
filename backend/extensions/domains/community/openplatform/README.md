@@ -38,7 +38,7 @@
 - **地址安全门槛与配额**：
   - `targetUrl` 在入库与出站阶段接受双重 SSRF 校验：必须采用 `https://` 协议、禁止携带 URL 用户凭据（`user:pass@`）、拒绝 `localhost` / `*.local` / `*.localhost` / `*.internal` 以及回环、RFC 1918 私网、链路本地、多播与 `100.64.0.0/10` CGNAT 地址，出站请求统一经 `outboundhttp.safe-client@1` 发送。
   - 圈子接口使用不可变的 `circleId`。可先以 `slug` 获取[圈子详情](../circles/README.md)，再使用响应中的圈子 ID。只有处于 `active` 状态且调用者为未受圈内处罚的 `owner` 或 `admin` 时，接口才允许列出、创建和删除订阅。权限查询失败返回 `503`。
-  - 创作者全部订阅共用 `maxWebhooksPerCreator`。同一圈子的所有管理员共享配额，启用与停用订阅分别限 `maxWebhooksPerCircle` 条，两项设置默认均为 `10`。并发请求争用最后一个名额时仅一项成功。账号注销清理其创建的个人与圈子订阅及投递记录。
+  - 创作者全部订阅共用 `maxWebhooksPerCreator`。同一圈子的所有管理员共享统一配额池 `maxWebhooksPerCircle`（启用与停用订阅合并计入同一槽位池，两项设置默认均为 `10`）。响应对象包含 `creatorAccountId`，便于圈主与管理员识别并清理离任或降权管理员遗留的订阅。并发请求争用最后一个名额时仅一项成功。账号注销清理其创建的个人与圈子订阅及投递记录。
   - 未经圈内鉴权的历史订阅以停用状态列出，不占用配额，也不会投递。圈主或管理员核对地址后可删除并重新创建，接收端同步更换密钥。圈子投递在入队和每次出站前复查创建者权限，权限撤销后停止投递。
   - 允许登记的事件包括 `video.published`、`video.updated`、`comment.created`、`article.published`、`moment.created`、`circle.post.created`、`circle.member.joined`、`follower.created`、`ping`。当前仅创作者测试接口触发 `ping`，其余业务事件未接入自动推送。
 - **一次性密钥与接收端验签规则**：
@@ -71,6 +71,7 @@ Origin: https://dokidoki.example
       "id": "0194a1e0-1122-7000-9a30-abcdef012345",
       "ownerType": "creator",
       "ownerId": "0194a001-0000-7000-8000-000000000001",
+      "creatorAccountId": "0194a001-0000-7000-8000-000000000001",
       "name": "Discord 投稿播报通知",
       "targetUrl": "https://hooks.studio.example/dokidoki/events",
       "events": ["video.published", "comment.created"],
@@ -164,7 +165,7 @@ Origin: https://dokidoki.example
 | `openplatform.feeds_disabled` | `403` | 站点动态配置已将 `feedsEnabled` 设为 `false` | 隐藏页面 RSS/Atom/JSON Feed 订阅图标 |
 | `openplatform.bot_inactive` | `403` | 目标官方机器人已被管理员置为停用状态（`active: false`） | 刷新 `/api/v1/bots` 目录，移除已停用机器人 |
 | `openplatform.not_found` | `404` | 圈子不存在或未激活，或目标订阅、机器人不存在或归属不匹配 | 提示目标资源不存在并刷新列表 |
-| `openplatform.limit_reached` | `409` | 创作者订阅数或圈内同一启用状态的订阅数达到上限 | 引导用户先删除不再使用的旧 Webhook |
+| `openplatform.limit_reached` | `409` | 创作者订阅数或圈子总订阅数（含启用与停用）达到上限 | 引导用户先删除不再使用的旧 Webhook |
 | `openplatform.duplicate` | `409` | 官方机器人 `handle` 或唯一资源标识符与既有记录冲突 | 更换唯一的机器人 `handle` 后重新提交 |
 | `openplatform.rate_limited` | `429` | Webhook 增删改测或机器人命令调用触发 `Interaction` 频控（附 `Retry-After` 头） | 读取 `Retry-After` 秒数延迟重试 |
 | `openplatform.unavailable` | `503` | 存储层、分发器组件或随机数源暂时不可用 | 保留表单输入并提示稍后重试 |
