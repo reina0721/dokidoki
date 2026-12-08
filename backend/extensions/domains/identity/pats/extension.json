@@ -46,34 +46,6 @@
           "to": "in.Store"
         },
         {
-          "name": "hotcache.factory",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.HotCache"
-        },
-        {
-          "name": "accounts.directory",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Accounts"
-        },
-        {
-          "name": "accounts.lifecycle",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Lifecycle"
-        },
-        {
-          "name": "time.clock",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "local",
-          "to": "in.Clock"
-        },
-        {
           "name": "random.bytes",
           "range": "1.0",
           "optional": true,
@@ -100,11 +72,9 @@
           "to": "in.Store"
         },
         {
-          "name": "hotcache.factory",
+          "name": "accounts.restrictions",
           "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.HotCache"
+          "to": "in.Restrictions"
         },
         {
           "name": "runtimecfg.reader",
@@ -128,13 +98,6 @@
           "to": "in.Logger"
         }
       ],
-      "provides": [
-        {
-          "name": "pats.invalidator",
-          "version": "1.0.0",
-          "from": "out.Invalidator"
-        }
-      ],
       "contributes": [
         {
           "slot": "sessionguard.pat-resolver",
@@ -154,13 +117,6 @@
           "name": "pats.store",
           "range": "1.0",
           "to": "in.Store"
-        },
-        {
-          "name": "pats.invalidator",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Invalidator"
         },
         {
           "name": "runtimecfg.reader",
@@ -251,13 +207,6 @@
           "name": "pats.store",
           "range": "1.0",
           "to": "in.Store"
-        },
-        {
-          "name": "pats.invalidator",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Invalidator"
         }
       ],
       "contributes": [

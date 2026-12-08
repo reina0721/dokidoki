@@ -11,16 +11,16 @@ import (
 
 const (
 	// Supported EXP action keys for daily-capped awards.
-	ExpActionLogin           = "login"
-	ExpActionWatch           = "watch"
-	ExpActionComment         = "comment"
-	ExpActionPublish         = "publish"
-	ExpActionCoin            = "coin"
-	ExpActionCheckin         = "checkin"
-	ExpActionCheckinRetro    = "checkin_retroactive"
-	ExpActionQuizPass        = "quiz_pass"
-	ExpActionTaskReward      = "task_reward"
-	ExpActionAdminAdjust     = "admin_adjust"
+	ExpActionLogin        = "login"
+	ExpActionWatch        = "watch"
+	ExpActionComment      = "comment"
+	ExpActionPublish      = "publish"
+	ExpActionCoin         = "coin"
+	ExpActionCheckin      = "checkin"
+	ExpActionCheckinRetro = "checkin_retroactive"
+	ExpActionQuizPass     = "quiz_pass"
+	ExpActionTaskReward   = "task_reward"
+	ExpActionAdminAdjust  = "admin_adjust"
 
 	// Quiz categories and session statuses.
 	QuizCategoryFormalMember = "formal_member"
@@ -32,9 +32,9 @@ const (
 	QuizStatusExpired        = "expired"
 
 	// Task kinds and lifetime period marker.
-	TaskKindNovice      = "novice"
-	TaskKindDaily       = "daily"
-	TaskPeriodLifetime  = "lifetime"
+	TaskKindNovice     = "novice"
+	TaskKindDaily      = "daily"
+	TaskPeriodLifetime = "lifetime"
 
 	// Retroactive check-in payment methods.
 	RetroPayAuto  = "auto"
@@ -291,20 +291,23 @@ type EscrowRefundInput = struct {
 // EscrowRecord is an unnamed struct alias returned by growth.escrow@1 describing
 // an escrow hold and its current lifecycle status.
 type EscrowRecord = struct {
-	EscrowID       string
-	PayerAccountID string
-	Amount         int64
-	Reason         string
-	RefKind        string
-	RefID          string
-	Status         string // "held", "settled", "refunded"
-	CreatedAt      int64
-	SettledAt      int64
-	Idempotent     bool
+	Payouts              []EscrowPayout
+	SettleIdempotencyKey string
+	EscrowID             string
+	PayerAccountID       string
+	Amount               int64
+	Reason               string
+	RefKind              string
+	RefID                string
+	Status               string // "held", "settled", "refunded"
+	CreatedAt            int64
+	SettledAt            int64
+	Idempotent           bool
 }
 
 // CoinEscrow is the narrow cross-leaf port provided as growth.escrow@1.0.0.
 type CoinEscrow interface {
+	ListEscrows(ctx context.Context, reason, refKind, afterID string, createdBefore int64, limit int) ([]EscrowRecord, error)
 	Hold(ctx context.Context, in EscrowHoldInput) (EscrowRecord, error)
 	Settle(ctx context.Context, in EscrowSettleInput) (EscrowRecord, error)
 	Refund(ctx context.Context, in EscrowRefundInput) (EscrowRecord, error)

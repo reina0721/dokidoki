@@ -29,7 +29,7 @@ var (
 
 // LoadOrGenerateMasterKey loads the base64 master key from <dataDir>/master.key.
 // When the file does not exist, it generates 32 cryptographically random bytes,
-// atomically creates <dataDir>/master.key with mode 0600 (parent dir 0750), and
+// atomically creates <dataDir>/master.key with owner-only access, and
 // returns the encoded key. Concurrent creators converge on the same key file.
 func LoadOrGenerateMasterKey(dataDir string) (string, error) {
 	dir := strings.TrimSpace(dataDir)
@@ -53,7 +53,7 @@ func LoadOrGenerateMasterKey(dataDir string) (string, error) {
 	}
 	encoded := base64.StdEncoding.EncodeToString(keyBytes[:])
 
-	tmpFile, err := os.CreateTemp(dir, ".master.key.*.tmp")
+	tmpFile, err := createPrivateKeyFile(dir)
 	if err != nil {
 		return "", fmt.Errorf("create temporary master key file: %w", err)
 	}

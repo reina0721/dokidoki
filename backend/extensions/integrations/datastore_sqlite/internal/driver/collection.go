@@ -106,14 +106,13 @@ func (c *sqliteCollection) FindOne(ctx context.Context, filter datastore.Filter,
 		if meta == nil {
 			return nil
 		}
-		rows, err := queryMatchingRows(ctx, q, meta, filter, time.Now().UTC().UnixMilli())
+		rows, err := queryPage(ctx, q, meta, filter, time.Now().UTC().UnixMilli(), datastore.FindOptions{Sort: opts.Sort, Limit: 1})
 		if err != nil {
 			return err
 		}
 		if len(rows) == 0 {
 			return nil
 		}
-		sortStoredRows(rows, opts.Sort)
 		chosen = rows[0].doc
 		found = true
 		return nil
@@ -143,7 +142,7 @@ func (c *sqliteCollection) Find(ctx context.Context, filter datastore.Filter, op
 		if meta == nil {
 			return nil
 		}
-		rows, err := queryMatchingRows(ctx, q, meta, filter, time.Now().UTC().UnixMilli())
+		rows, err := queryPage(ctx, q, meta, filter, time.Now().UTC().UnixMilli(), opts)
 		if err != nil {
 			return err
 		}
@@ -155,17 +154,6 @@ func (c *sqliteCollection) Find(ctx context.Context, filter datastore.Filter, op
 	})
 	if err != nil {
 		return err
-	}
-	datastore.SortDocs(docs, opts.Sort)
-	if opts.Skip > 0 {
-		if int(opts.Skip) >= len(docs) {
-			docs = nil
-		} else {
-			docs = docs[opts.Skip:]
-		}
-	}
-	if opts.Limit > 0 && int(opts.Limit) < len(docs) {
-		docs = docs[:opts.Limit]
 	}
 	if len(opts.Projection) > 0 {
 		for i, d := range docs {
@@ -189,16 +177,9 @@ func (c *sqliteCollection) Count(ctx context.Context, filter datastore.Filter) (
 			return nil
 		}
 		nowMs := time.Now().UTC().UnixMilli()
-		if filter.IsEmpty() {
-			stmt := fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE (_expires_at IS NULL OR _expires_at > ?)`, quoteIdent(meta.TableName))
-			return mapSQLiteErr(q.QueryRowContext(ctx, stmt, nowMs).Scan(&count))
-		}
-		rows, err := queryMatchingRows(ctx, q, meta, filter, nowMs)
-		if err != nil {
-			return err
-		}
-		count = int64(len(rows))
-		return nil
+		var countErr error
+		count, countErr = countMatchingRows(ctx, q, meta, filter, nowMs)
+		return countErr
 	})
 	if err != nil {
 		return 0, err
@@ -244,7 +225,7 @@ func (c *sqliteCollection) updateOneTx(ctx context.Context, tx *sql.Tx, stx *sql
 		}
 	}
 
-	rows, err := queryMatchingRows(ctx, tx, meta, filter, nowMs)
+	rows, err := queryPage(ctx, tx, meta, filter, nowMs, datastore.FindOptions{Limit: 1})
 	if err != nil {
 		return datastore.UpdateResult{}, err
 	}
@@ -368,7 +349,7 @@ func (c *sqliteCollection) replaceOneTx(ctx context.Context, tx *sql.Tx, stx *sq
 		}
 	}
 
-	rows, err := queryMatchingRows(ctx, tx, meta, filter, nowMs)
+	rows, err := queryPage(ctx, tx, meta, filter, nowMs, datastore.FindOptions{Limit: 1})
 	if err != nil {
 		return datastore.UpdateResult{}, err
 	}
@@ -431,11 +412,10 @@ func (c *sqliteCollection) FindOneAndUpdate(ctx context.Context, filter datastor
 			}
 		}
 
-		rows, err := queryMatchingRows(ctx, tx, meta, filter, nowMs)
+		rows, err := queryPage(ctx, tx, meta, filter, nowMs, datastore.FindOptions{Sort: opts.Sort, Limit: 1})
 		if err != nil {
 			return err
 		}
-		sortStoredRows(rows, opts.Sort)
 
 		if len(rows) == 0 {
 			if !opts.Upsert {
@@ -525,11 +505,10 @@ func (c *sqliteCollection) FindOneAndReplace(ctx context.Context, filter datasto
 			}
 		}
 
-		rows, err := queryMatchingRows(ctx, tx, meta, filter, nowMs)
+		rows, err := queryPage(ctx, tx, meta, filter, nowMs, datastore.FindOptions{Sort: opts.Sort, Limit: 1})
 		if err != nil {
 			return err
 		}
-		sortStoredRows(rows, opts.Sort)
 
 		if len(rows) == 0 {
 			if !opts.Upsert {
@@ -591,14 +570,13 @@ func (c *sqliteCollection) FindOneAndDelete(ctx context.Context, filter datastor
 				return err
 			}
 		}
-		rows, err := queryMatchingRows(ctx, tx, meta, filter, nowMs)
+		rows, err := queryPage(ctx, tx, meta, filter, nowMs, datastore.FindOptions{Sort: opts.Sort, Limit: 1})
 		if err != nil {
 			return err
 		}
 		if len(rows) == 0 {
 			return datastore.ErrNotFound
 		}
-		sortStoredRows(rows, opts.Sort)
 		row := rows[0]
 		stmt := fmt.Sprintf(`DELETE FROM %s WHERE _id = ?`, quoteIdent(meta.TableName))
 		if _, err := tx.ExecContext(ctx, stmt, row.id); err != nil {
@@ -646,7 +624,7 @@ func (c *sqliteCollection) deleteOneTx(ctx context.Context, tx *sql.Tx, stx *sql
 			return 0, err
 		}
 	}
-	rows, err := queryMatchingRows(ctx, tx, meta, filter, nowMs)
+	rows, err := queryPage(ctx, tx, meta, filter, nowMs, datastore.FindOptions{Limit: 1})
 	if err != nil {
 		return 0, err
 	}
@@ -902,55 +880,6 @@ func preserveDocID(doc datastore.Document, existingID string) {
 	if rawID, ok := doc["_id"]; !ok || rawID == nil || fmt.Sprint(rawID) == "" {
 		doc["_id"] = existingID
 	}
-}
-
-func queryMatchingRows(ctx context.Context, q sqlExecQuerier, meta *collectionMeta, filter datastore.Filter, nowMs int64) ([]storedRow, error) {
-	var whereParts []string
-	var args []any
-
-	whereParts = append(whereParts, "(_expires_at IS NULL OR _expires_at > ?)")
-	args = append(args, nowMs)
-
-	if clause, pushArgs, ok := compilePushdownWhere(filter); ok && clause != "" {
-		whereParts = append(whereParts, "("+clause+")")
-		args = append(args, pushArgs...)
-	}
-
-	query := fmt.Sprintf(
-		`SELECT _id, _doc FROM %s WHERE %s ORDER BY rowid ASC`,
-		quoteIdent(meta.TableName),
-		strings.Join(whereParts, " AND "),
-	)
-
-	rows, err := q.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, mapSQLiteErr(err)
-	}
-	defer func() { _ = rows.Close() }() // read-only cursor; row iteration errors are checked via rows.Err()
-
-	var matched []storedRow
-	for rows.Next() {
-		var id string
-		var rawDoc string
-		if err := rows.Scan(&id, &rawDoc); err != nil {
-			return nil, err
-		}
-		doc, err := datastore.UnmarshalCanonicalJSON([]byte(rawDoc))
-		if err != nil {
-			return nil, err
-		}
-		ok, err := datastore.MatchFilter(doc, filter)
-		if err != nil {
-			return nil, err
-		}
-		if ok {
-			matched = append(matched, storedRow{id: id, doc: doc})
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return matched, nil
 }
 
 func sortStoredRows(rows []storedRow, sortFields []datastore.SortField) {

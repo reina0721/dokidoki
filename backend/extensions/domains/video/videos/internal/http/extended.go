@@ -45,21 +45,21 @@ type ExtendedHandlers struct {
 
 func (h ExtendedHandlers) Register(routes transport.Routes) error {
 	for _, rt := range []transport.Route{
-		{Method: http.MethodPost, Path: "/api/v1/videos/{videoUuid}/submit", Handle: h.Guard.RequireActiveSession(h.submitDraft)},
-		{Method: http.MethodPost, Path: "/api/v1/videos/{videoUuid}/schedule", Handle: h.Guard.RequireActiveSession(h.scheduleVideo)},
-		{Method: http.MethodDelete, Path: "/api/v1/videos/{videoUuid}/schedule", Handle: h.Guard.RequireActiveSession(h.cancelSchedule)},
+		{Method: http.MethodPost, Path: "/api/v1/videos/{videoUuid}/submit", PATScope: "videos:write", Handle: h.Guard.RequireActiveSession(h.submitDraft)},
+		{Method: http.MethodPost, Path: "/api/v1/videos/{videoUuid}/schedule", PATScope: "videos:write", Handle: h.Guard.RequireActiveSession(h.scheduleVideo)},
+		{Method: http.MethodDelete, Path: "/api/v1/videos/{videoUuid}/schedule", PATScope: "videos:write", Handle: h.Guard.RequireActiveSession(h.cancelSchedule)},
 		{Method: http.MethodPost, Path: "/api/v1/videos/{videoRef}/unlock", Handle: h.Guard.Optional(h.unlockVideo)},
-		{Method: http.MethodGet, Path: "/api/v1/shorts", Handle: h.Guard.Optional(h.listShorts)},
-		{Method: http.MethodGet, Path: "/api/v1/stories", Handle: h.Guard.Optional(h.listStories)},
-		{Method: http.MethodGet, Path: "/api/v1/users/{uid}/stories", Handle: h.Guard.Optional(h.listUserStories)},
-		{Method: http.MethodGet, Path: "/api/v1/me/stories/archive", Handle: h.Guard.RequireSession(h.listMyArchivedStories)},
+		{Method: http.MethodGet, Path: "/api/v1/shorts", PATScope: "videos:read", Handle: h.Guard.Optional(h.listShorts)},
+		{Method: http.MethodGet, Path: "/api/v1/stories", PATScope: "videos:read", Handle: h.Guard.Optional(h.listStories)},
+		{Method: http.MethodGet, Path: "/api/v1/users/{uid}/stories", PATScope: "videos:read", Handle: h.Guard.Optional(h.listUserStories)},
+		{Method: http.MethodGet, Path: "/api/v1/me/stories/archive", PATScope: "videos:read", Handle: h.Guard.RequireSession(h.listMyArchivedStories)},
 		{Method: http.MethodPost, Path: "/api/v1/videos/{videoUuid}/collaborators", Handle: h.Guard.RequireActiveSession(h.inviteCollaborator)},
 		{Method: http.MethodDelete, Path: "/api/v1/videos/{videoUuid}/collaborators/{uid}", Handle: h.Guard.RequireActiveSession(h.removeCollaborator)},
-		{Method: http.MethodGet, Path: "/api/v1/me/video-collaborations", Handle: h.Guard.RequireSession(h.listMyCollaborations)},
+		{Method: http.MethodGet, Path: "/api/v1/me/video-collaborations", PATScope: "videos:read", Handle: h.Guard.RequireSession(h.listMyCollaborations)},
 		{Method: http.MethodPost, Path: "/api/v1/me/video-collaborations/{videoUuid}/accept", Handle: h.Guard.RequireActiveSession(h.respondCollaboration(true))},
 		{Method: http.MethodPost, Path: "/api/v1/me/video-collaborations/{videoUuid}/decline", Handle: h.Guard.RequireActiveSession(h.respondCollaboration(false))},
-		{Method: http.MethodGet, Path: "/api/v1/videos/{videoRef}/parts/{partId}/chapters", Handle: h.Guard.Optional(h.getPartChapters)},
-		{Method: http.MethodPut, Path: "/api/v1/videos/{videoRef}/parts/{partId}/chapters", Handle: h.Guard.RequireActiveSession(h.putPartChapters)},
+		{Method: http.MethodGet, Path: "/api/v1/videos/{videoRef}/parts/{partId}/chapters", PATScope: "videos:read", Handle: h.Guard.Optional(h.getPartChapters)},
+		{Method: http.MethodPut, Path: "/api/v1/videos/{videoRef}/parts/{partId}/chapters", PATScope: "videos:write", Handle: h.Guard.RequireActiveSession(h.putPartChapters)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "videos"
@@ -714,7 +714,7 @@ type HeatmapHandlers struct {
 func (h HeatmapHandlers) Register(routes transport.Routes) error {
 	for _, rt := range []transport.Route{
 		{Method: http.MethodPost, Path: "/api/v1/videos/{videoRef}/parts/{partId}/heatmap-events", Handle: h.Guard.Optional(h.recordHeatmapEvents)},
-		{Method: http.MethodGet, Path: "/api/v1/videos/{videoRef}/parts/{partId}/heatmap", Handle: h.Guard.Optional(h.getHeatmap)},
+		{Method: http.MethodGet, Path: "/api/v1/videos/{videoRef}/parts/{partId}/heatmap", PATScope: "videos:read", Handle: h.Guard.Optional(h.getHeatmap)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "videos"

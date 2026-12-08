@@ -54,11 +54,14 @@ func (p Principal) Scopes() []string {
 
 // HasScope reports whether the principal holds scope (Cookie/Bearer session principals hold all user scopes).
 func (p Principal) HasScope(scope string) bool {
-	if scope == "" || p.AuthMethod != AuthPAT {
+	if p.AuthMethod != AuthPAT {
 		return true
 	}
-	for _, s := range strings.Fields(p.ScopeList) {
-		if s == scope || s == "*" {
+	if scope == "" || scope == "*" {
+		return false
+	}
+	for _, s := range p.Scopes() {
+		if s == scope {
 			return true
 		}
 	}

@@ -309,17 +309,23 @@ func toCoinJournalEntry(d coinJournalDoc) api.CoinJournalEntry {
 }
 
 func toEscrowRecord(d coinEscrowDoc, idempotent bool) api.EscrowRecord {
+	payouts := make([]api.EscrowPayout, 0, len(d.Payouts))
+	for _, p := range d.Payouts {
+		payouts = append(payouts, api.EscrowPayout(p))
+	}
 	return api.EscrowRecord{
-		EscrowID:       d.EscrowID,
-		PayerAccountID: d.PayerAccountID,
-		Amount:         d.Amount,
-		Reason:         d.Reason,
-		RefKind:        d.RefKind,
-		RefID:          d.RefID,
-		Status:         d.Status,
-		CreatedAt:      d.CreatedAt,
-		SettledAt:      d.SettledAt,
-		Idempotent:     idempotent,
+		Payouts:              payouts,
+		SettleIdempotencyKey: d.SettleIdempotencyKey,
+		EscrowID:             d.EscrowID,
+		PayerAccountID:       d.PayerAccountID,
+		Amount:               d.Amount,
+		Reason:               d.Reason,
+		RefKind:              d.RefKind,
+		RefID:                d.RefID,
+		Status:               d.Status,
+		CreatedAt:            d.CreatedAt,
+		SettledAt:            d.SettledAt,
+		Idempotent:           idempotent,
 	}
 }
 

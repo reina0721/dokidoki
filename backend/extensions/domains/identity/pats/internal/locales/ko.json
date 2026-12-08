@@ -10,8 +10,6 @@
   "pats.invalid_scope": "허용되지 않은 권한 범위가 포함되어 있습니다.",
   "pats.limit_reached": "활성 개인 액세스 토큰 최대 개수에 도달했습니다.",
   "pats.not_found": "개인 액세스 토큰을 찾을 수 없습니다.",
-  "pats.pat_cannot_create_pat": "개인 액세스 토큰으로 새 개인 액세스 토큰을 생성할 수 없습니다.",
-  "pats.pat_cannot_revoke_other": "개인 액세스 토큰은 자기 자신만 폐기할 수 있습니다. 다른 토큰은 일반 세션으로 폐기하세요.",
   "pats.rate_limited": "토큰 요청이 너무 많습니다. 잠시 후 다시 시도하세요.",
   "pats.scope_comments_write": "사용자를 대신해 댓글을 작성하고 관리합니다.",
   "pats.scope_custom": "인스턴스 정책에 의해 정의된 사용자 지정 OpenAPI 권한입니다.",

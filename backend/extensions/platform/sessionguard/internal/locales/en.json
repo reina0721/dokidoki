@@ -14,7 +14,7 @@
   "auth.youth_curfew": "Youth Mode restricts access during overnight curfew hours.",
   "auth.youth_quota_exceeded": "Youth Mode daily usage limit has been reached.",
   "auth.youth_pool_only": "This content is not available while Youth Mode is active.",
-  "auth.scope_forbidden": "This access token does not include the required scope ({scope}).",
+  "auth.scope_forbidden": "The personal access token does not authorize this operation.",
   "auth.capability_restricted": "This account is currently restricted from using the {capability} capability.",
   "auth.captcha_required": "Additional human verification is required before performing this action.",
   "auth.level_insufficient": "Community level {requiredLevel} is required for this action (current level: {currentLevel}).",

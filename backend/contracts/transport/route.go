@@ -4,14 +4,35 @@ package transport
 import (
 	"context"
 	"net/http"
+	"strings"
 )
 
 type Route struct {
 	ID, Method, Path              string
 	OperationOwner, OperationName string
 	Permission                    string
-	Streaming                     bool
-	Handle                        http.Handler
+	// PATScope opts a user operation into one exact personal access token scope.
+	PATScope  string
+	Streaming bool
+	Handle    http.Handler
+}
+
+type patScopeKey struct{}
+
+// Dispatch binds the matched route's credential policy to this handler only.
+func (r Route) Dispatch(ctx context.Context) context.Context {
+	ctx = Dispatch(ctx, r.OperationOwner, r.OperationName)
+	scope := r.PATScope
+	if r.Permission != "" || r.Path == "/api/v1/admin" || strings.HasPrefix(r.Path, "/api/v1/admin/") {
+		scope = ""
+	}
+	return context.WithValue(ctx, patScopeKey{}, scope)
+}
+
+// PATScope returns an empty scope for operations without an explicit grant.
+func PATScope(ctx context.Context) string {
+	scope, _ := ctx.Value(patScopeKey{}).(string)
+	return scope
 }
 
 type Routes interface{ AddRoute(Route) error }

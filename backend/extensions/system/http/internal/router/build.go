@@ -27,8 +27,8 @@ type ErrorHandlers struct {
 	set     bool
 }
 
-func (*Routes) RouteID(r transport.Route) string                           { return r.ID }
-func (*Layers) LayerID(l transport.Layer) string                           { return l.ID }
+func (*Routes) RouteID(r transport.Route) string                              { return r.ID }
+func (*Layers) LayerID(l transport.Layer) string                              { return l.ID }
 func (*ErrorHandlers) ErrorHandlerID(h transport.FallbackErrorHandler) string { return h.ID }
 
 func (e *ErrorHandlers) AddErrorHandler(h transport.FallbackErrorHandler) error {
@@ -131,7 +131,7 @@ func (routes *Routes) BuildWithErrors(layers *Layers, errHandlers *ErrorHandlers
 	for _, r := range routes.items {
 		key := r.Method + " " + r.Path
 		var bound http.Handler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			r.Handle.ServeHTTP(w, req.WithContext(transport.Dispatch(req.Context(), r.OperationOwner, r.OperationName)))
+			r.Handle.ServeHTTP(w, req.WithContext(r.Dispatch(req.Context())))
 		})
 		if !r.Streaming {
 			for i := len(perRouteLayers) - 1; i >= 0; i-- {

@@ -8,7 +8,7 @@
 
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
-| `GET /api/v1/me/feed-groups` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · `Cache-Control: no-store` | 分页列出当前账号创建的关注分组（按创建时间倒序） |
+| `GET /api/v1/me/feed-groups` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 分页列出当前账号创建的关注分组（按创建时间倒序） |
 | `POST /api/v1/me/feed-groups` | `RequireActiveSession`（非禁言；Cookie 写校验 `Origin`） | 非幂等 · `admission.Guarded` 限流 | 创建自定义关注分组，支持携带封面 `assetKey` 与初始成员 `memberUids` |
 | `PATCH /api/v1/me/feed-groups/{groupId}` | `RequireActiveSession`（非禁言；Cookie 写校验 `Origin`） | 幂等 · `admission.Guarded` 限流 | 局部更新分组名称或封面资产键，修改后自动标记 `pendingReview: true` |
 | `DELETE /api/v1/me/feed-groups/{groupId}` | `RequireSession`（Cookie 写校验 `Origin`） | 非幂等（重复删除返回 `404`）· `admission.Guarded` 限流 | 删除本人名下指定分组并在同一事务内解绑封面资产引用 |

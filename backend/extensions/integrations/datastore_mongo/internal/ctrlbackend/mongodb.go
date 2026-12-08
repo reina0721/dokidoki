@@ -14,7 +14,9 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"go.mongodb.org/mongo-driver/v2/mongo/readconcern"
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
+	"go.mongodb.org/mongo-driver/v2/mongo/writeconcern"
 )
 
 const (
@@ -50,6 +52,8 @@ func (b *MongoBackend) Open(ctx context.Context) error {
 	opts := options.Client().
 		ApplyURI(b.ep.URI).
 		SetTimeout(timeout).
+		SetReadPreference(readpref.Primary()).
+		SetReadConcern(readconcern.Majority()).
 		SetConnectTimeout(timeout).
 		SetServerSelectionTimeout(timeout).
 		SetAppName("DokiDoki-ControlConfig")
@@ -82,6 +86,17 @@ func (b *MongoBackend) Open(ctx context.Context) error {
 }
 
 func ensureMongoControlIndexes(ctx context.Context, db *mongo.Database) error {
+	var hello struct {
+		SetName string `bson:"setName"`
+		Msg     string `bson:"msg"`
+	}
+	if err := db.RunCommand(ctx, bson.D{{Key: "hello", Value: 1}}).Decode(&hello); err != nil {
+		return err
+	}
+	if hello.SetName == "" && hello.Msg != "isdbgrid" {
+		return errors.New("MongoDB control store requires a replica set or sharded cluster for transactions")
+	}
+
 	if _, err := db.Collection(mongoNamespacesCol).Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys:    bson.D{{Key: "namespace", Value: 1}},
 		Options: options.Index().SetUnique(true),
@@ -110,6 +125,18 @@ func ensureMongoControlIndexes(ctx context.Context, db *mongo.Database) error {
 		Keys:    bson.D{{Key: "seq", Value: 1}},
 		Options: options.Index().SetUnique(true),
 	})
+	if err != nil {
+		return err
+	}
+	// Bootstrapping the counter outside concurrent transactions avoids a first-write upsert race.
+	var latest struct {
+		Seq int64 `bson:"seq"`
+	}
+	err = db.Collection(mongoChangeEventsCol).FindOne(ctx, bson.M{}, options.FindOne().SetSort(bson.D{{Key: "seq", Value: -1}})).Decode(&latest)
+	if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+		return err
+	}
+	_, err = db.Collection(mongoSequencesCol).UpdateOne(ctx, bson.M{"_id": changeSeqKey}, bson.M{"$max": bson.M{"seq": latest.Seq}}, options.UpdateOne().SetUpsert(true))
 	return err
 }
 
@@ -147,6 +174,28 @@ func (b *MongoBackend) Ping(ctx context.Context) error {
 	return client.Ping(ctx, readpref.Primary())
 }
 
+// mutate commits state, immutable history, the shared sequence counter and its
+// journal entry in one transaction. Concurrent counter writers retry from a new snapshot.
+func (b *MongoBackend) mutate(ctx context.Context, fn func(context.Context, *mongo.Database) (int64, error)) (int64, error) {
+	db, err := b.database()
+	if err != nil {
+		return 0, err
+	}
+	session, err := db.Client().StartSession()
+	if err != nil {
+		return 0, err
+	}
+	defer session.EndSession(context.WithoutCancel(ctx))
+	opts := options.Transaction().SetReadConcern(readconcern.Snapshot()).SetWriteConcern(writeconcern.Majority()).SetReadPreference(readpref.Primary())
+	result, err := session.WithTransaction(ctx, func(tx context.Context) (any, error) {
+		return fn(tx, db)
+	}, opts)
+	if err != nil {
+		return 0, err
+	}
+	return result.(int64), nil
+}
+
 func (b *MongoBackend) nextSeq(ctx context.Context, db *mongo.Database) (int64, error) {
 	var doc struct {
 		Seq int64 `bson:"seq"`
@@ -155,7 +204,7 @@ func (b *MongoBackend) nextSeq(ctx context.Context, db *mongo.Database) (int64, 
 		ctx,
 		bson.M{"_id": changeSeqKey},
 		bson.M{"$inc": bson.M{"seq": int64(1)}},
-		options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
+		options.FindOneAndUpdate().SetReturnDocument(options.After),
 	).Decode(&doc)
 	return doc.Seq, err
 }
@@ -234,54 +283,52 @@ func (b *MongoBackend) GetNamespace(ctx context.Context, namespace string) (runt
 }
 
 func (b *MongoBackend) SaveNamespace(ctx context.Context, rec runtimecfg.NamespaceRecord, rev runtimecfg.NamespaceRevision, expectedVersion *int64, reloadMode runtimecfg.ReloadMode) (int64, error) {
-	db, err := b.database()
-	if err != nil {
-		return 0, err
-	}
-	col := db.Collection(mongoNamespacesCol)
-	doc := mongoSettingDoc{
-		Namespace:      rec.Namespace,
-		Version:        rec.Version,
-		RawJSON:        string(rec.RawJSON),
-		UpdatedBy:      rec.UpdatedBy,
-		ChangeNote:     rec.ChangeNote,
-		UpdatedAtMilli: rec.UpdatedAtMilli,
-	}
-	if expectedVersion != nil {
-		if *expectedVersion == 0 {
-			if _, err := col.InsertOne(ctx, doc); err != nil {
-				if mongo.IsDuplicateKeyError(err) {
+	return b.mutate(ctx, func(ctx context.Context, db *mongo.Database) (int64, error) {
+		col := db.Collection(mongoNamespacesCol)
+		doc := mongoSettingDoc{
+			Namespace:      rec.Namespace,
+			Version:        rec.Version,
+			RawJSON:        string(rec.RawJSON),
+			UpdatedBy:      rec.UpdatedBy,
+			ChangeNote:     rec.ChangeNote,
+			UpdatedAtMilli: rec.UpdatedAtMilli,
+		}
+		if expectedVersion != nil {
+			if *expectedVersion == 0 {
+				if _, err := col.InsertOne(ctx, doc); err != nil {
+					if mongo.IsDuplicateKeyError(err) {
+						return 0, runtimecfg.ErrVersionConflict
+					}
+					return 0, err
+				}
+			} else {
+				res, err := col.ReplaceOne(ctx, bson.M{"namespace": rec.Namespace, "version": *expectedVersion}, doc)
+				if err != nil {
+					return 0, err
+				}
+				if res.MatchedCount == 0 {
 					return 0, runtimecfg.ErrVersionConflict
 				}
-				return 0, err
 			}
 		} else {
-			res, err := col.ReplaceOne(ctx, bson.M{"namespace": rec.Namespace, "version": *expectedVersion}, doc)
-			if err != nil {
+			if _, err := col.ReplaceOne(ctx, bson.M{"namespace": rec.Namespace}, doc, options.Replace().SetUpsert(true)); err != nil {
 				return 0, err
 			}
-			if res.MatchedCount == 0 {
-				return 0, runtimecfg.ErrVersionConflict
-			}
 		}
-	} else {
-		if _, err := col.ReplaceOne(ctx, bson.M{"namespace": rec.Namespace}, doc, options.Replace().SetUpsert(true)); err != nil {
+		if _, err := db.Collection(mongoNamespaceRevsCol).InsertOne(ctx, mongoSettingRevDoc{
+			Namespace:      rev.Namespace,
+			Version:        rev.Version,
+			RawJSON:        string(rev.RawJSON),
+			ActorAccountID: rev.ActorAccountID,
+			ChangeNote:     rev.ChangeNote,
+			Action:         rev.Action,
+			RestoredFrom:   rev.RestoredFrom,
+			CreatedAtMilli: rev.CreatedAtMilli,
+		}); err != nil {
 			return 0, err
 		}
-	}
-	if _, err := db.Collection(mongoNamespaceRevsCol).InsertOne(ctx, mongoSettingRevDoc{
-		Namespace:      rev.Namespace,
-		Version:        rev.Version,
-		RawJSON:        string(rev.RawJSON),
-		ActorAccountID: rev.ActorAccountID,
-		ChangeNote:     rev.ChangeNote,
-		Action:         rev.Action,
-		RestoredFrom:   rev.RestoredFrom,
-		CreatedAtMilli: rev.CreatedAtMilli,
-	}); err != nil {
-		return 0, err
-	}
-	return b.appendEvent(ctx, db, "namespace", rec.Namespace, rec.Version, reloadMode, rec.UpdatedAtMilli)
+		return b.appendEvent(ctx, db, "namespace", rec.Namespace, rec.Version, reloadMode, rec.UpdatedAtMilli)
+	})
 }
 
 func (b *MongoBackend) GetNamespaceRevision(ctx context.Context, namespace string, version int64) (runtimecfg.NamespaceRevision, bool, error) {
@@ -416,88 +463,82 @@ func (b *MongoBackend) GetFlag(ctx context.Context, key string) (runtimecfg.Feat
 }
 
 func (b *MongoBackend) InsertFlag(ctx context.Context, flag runtimecfg.FeatureFlag, rev runtimecfg.FeatureFlagRevision) (int64, error) {
-	db, err := b.database()
-	if err != nil {
-		return 0, err
-	}
-	payload, err := json.Marshal(flag)
-	if err != nil {
-		return 0, err
-	}
-	if _, err := db.Collection(mongoFlagsCol).InsertOne(ctx, mongoFlagDoc{
-		Key: flag.Key, Version: flag.Version, PayloadJSON: string(payload), UpdatedAt: flag.UpdatedAtMilli,
-	}); err != nil {
-		if mongo.IsDuplicateKeyError(err) {
-			return 0, runtimecfg.ErrAlreadyExists
+	return b.mutate(ctx, func(ctx context.Context, db *mongo.Database) (int64, error) {
+		payload, err := json.Marshal(flag)
+		if err != nil {
+			return 0, err
 		}
-		return 0, err
-	}
-	if _, err := db.Collection(mongoFlagRevsCol).InsertOne(ctx, bson.M{
-		"key": rev.Key, "version": rev.Version, "payloadJson": string(payload),
-		"actorAccountId": rev.ActorAccountID, "action": rev.Action, "reason": rev.Reason, "createdAt": rev.CreatedAtMilli,
-	}); err != nil {
-		return 0, err
-	}
-	return b.appendEvent(ctx, db, "flag", flag.Key, flag.Version, runtimecfg.ReloadHot, flag.UpdatedAtMilli)
+		if _, err := db.Collection(mongoFlagsCol).InsertOne(ctx, mongoFlagDoc{
+			Key: flag.Key, Version: flag.Version, PayloadJSON: string(payload), UpdatedAt: flag.UpdatedAtMilli,
+		}); err != nil {
+			if mongo.IsDuplicateKeyError(err) {
+				return 0, runtimecfg.ErrAlreadyExists
+			}
+			return 0, err
+		}
+		if _, err := db.Collection(mongoFlagRevsCol).InsertOne(ctx, bson.M{
+			"key": rev.Key, "version": rev.Version, "payloadJson": string(payload),
+			"actorAccountId": rev.ActorAccountID, "action": rev.Action, "reason": rev.Reason, "createdAt": rev.CreatedAtMilli,
+		}); err != nil {
+			return 0, err
+		}
+		return b.appendEvent(ctx, db, "flag", flag.Key, flag.Version, runtimecfg.ReloadHot, flag.UpdatedAtMilli)
+	})
 }
 
 func (b *MongoBackend) SaveFlag(ctx context.Context, flag runtimecfg.FeatureFlag, rev runtimecfg.FeatureFlagRevision, expectedVersion *int64) (int64, error) {
-	db, err := b.database()
-	if err != nil {
-		return 0, err
-	}
-	payload, err := json.Marshal(flag)
-	if err != nil {
-		return 0, err
-	}
-	filter := bson.M{"key": flag.Key}
-	if expectedVersion != nil {
-		filter["version"] = *expectedVersion
-	}
-	res, err := db.Collection(mongoFlagsCol).ReplaceOne(ctx, filter, mongoFlagDoc{
-		Key: flag.Key, Version: flag.Version, PayloadJSON: string(payload), UpdatedAt: flag.UpdatedAtMilli,
-	})
-	if err != nil {
-		return 0, err
-	}
-	if res.MatchedCount == 0 {
-		if expectedVersion != nil {
-			return 0, runtimecfg.ErrVersionConflict
+	return b.mutate(ctx, func(ctx context.Context, db *mongo.Database) (int64, error) {
+		payload, err := json.Marshal(flag)
+		if err != nil {
+			return 0, err
 		}
-		return 0, runtimecfg.ErrNotFound
-	}
-	if _, err := db.Collection(mongoFlagRevsCol).InsertOne(ctx, bson.M{
-		"key": rev.Key, "version": rev.Version, "payloadJson": string(payload),
-		"actorAccountId": rev.ActorAccountID, "action": rev.Action, "reason": rev.Reason, "createdAt": rev.CreatedAtMilli,
-	}); err != nil {
-		return 0, err
-	}
-	return b.appendEvent(ctx, db, "flag", flag.Key, flag.Version, runtimecfg.ReloadHot, flag.UpdatedAtMilli)
+		filter := bson.M{"key": flag.Key}
+		if expectedVersion != nil {
+			filter["version"] = *expectedVersion
+		}
+		res, err := db.Collection(mongoFlagsCol).ReplaceOne(ctx, filter, mongoFlagDoc{
+			Key: flag.Key, Version: flag.Version, PayloadJSON: string(payload), UpdatedAt: flag.UpdatedAtMilli,
+		})
+		if err != nil {
+			return 0, err
+		}
+		if res.MatchedCount == 0 {
+			if expectedVersion != nil {
+				return 0, runtimecfg.ErrVersionConflict
+			}
+			return 0, runtimecfg.ErrNotFound
+		}
+		if _, err := db.Collection(mongoFlagRevsCol).InsertOne(ctx, bson.M{
+			"key": rev.Key, "version": rev.Version, "payloadJson": string(payload),
+			"actorAccountId": rev.ActorAccountID, "action": rev.Action, "reason": rev.Reason, "createdAt": rev.CreatedAtMilli,
+		}); err != nil {
+			return 0, err
+		}
+		return b.appendEvent(ctx, db, "flag", flag.Key, flag.Version, runtimecfg.ReloadHot, flag.UpdatedAtMilli)
+	})
 }
 
 func (b *MongoBackend) DeleteFlag(ctx context.Context, key string, rev runtimecfg.FeatureFlagRevision) (int64, error) {
-	db, err := b.database()
-	if err != nil {
-		return 0, err
-	}
-	payload, err := json.Marshal(rev.Snapshot)
-	if err != nil {
-		return 0, err
-	}
-	res, err := db.Collection(mongoFlagsCol).DeleteOne(ctx, bson.M{"key": key})
-	if err != nil {
-		return 0, err
-	}
-	if res.DeletedCount == 0 {
-		return 0, runtimecfg.ErrNotFound
-	}
-	if _, err := db.Collection(mongoFlagRevsCol).InsertOne(ctx, bson.M{
-		"key": rev.Key, "version": rev.Version, "payloadJson": string(payload),
-		"actorAccountId": rev.ActorAccountID, "action": rev.Action, "reason": rev.Reason, "createdAt": rev.CreatedAtMilli,
-	}); err != nil {
-		return 0, err
-	}
-	return b.appendEvent(ctx, db, "flag", key, rev.Version, runtimecfg.ReloadHot, rev.CreatedAtMilli)
+	return b.mutate(ctx, func(ctx context.Context, db *mongo.Database) (int64, error) {
+		payload, err := json.Marshal(rev.Snapshot)
+		if err != nil {
+			return 0, err
+		}
+		res, err := db.Collection(mongoFlagsCol).DeleteOne(ctx, bson.M{"key": key})
+		if err != nil {
+			return 0, err
+		}
+		if res.DeletedCount == 0 {
+			return 0, runtimecfg.ErrNotFound
+		}
+		if _, err := db.Collection(mongoFlagRevsCol).InsertOne(ctx, bson.M{
+			"key": rev.Key, "version": rev.Version, "payloadJson": string(payload),
+			"actorAccountId": rev.ActorAccountID, "action": rev.Action, "reason": rev.Reason, "createdAt": rev.CreatedAtMilli,
+		}); err != nil {
+			return 0, err
+		}
+		return b.appendEvent(ctx, db, "flag", key, rev.Version, runtimecfg.ReloadHot, rev.CreatedAtMilli)
+	})
 }
 
 func (b *MongoBackend) LatestChangeSeq(ctx context.Context) (int64, error) {
@@ -560,32 +601,44 @@ func (b *MongoBackend) ListChangeEventsSince(ctx context.Context, afterSeq int64
 	return out, cur.Err()
 }
 
-// WatchPush watches MongoDB ChangeStream on control_change_events when connected to a replica set.
+// WatchPush opens a fresh stream after disconnects or invalidation. The journal
+// sweep triggered at each subscription covers writes during the reconnect window.
 func (b *MongoBackend) WatchPush(ctx context.Context, onWakeup func(seq int64)) error {
 	db, err := b.database()
 	if err != nil {
-		return nil
+		return err
 	}
-	cs, err := db.Collection(mongoChangeEventsCol).Watch(ctx, mongo.Pipeline{})
-	if err != nil {
-		// Standalone MongoDB does not support change streams; periodic anti-entropy watermark sync covers it.
-		return nil
-	}
-	defer func() {
-		// ChangeStream closing on exit or reconnect; next watch iteration opens a fresh stream.
-		_ = cs.Close(context.WithoutCancel(ctx))
-	}()
-	onWakeup(0)
-	for cs.Next(ctx) {
-		var event struct {
-			FullDocument struct {
-				Seq int64 `bson:"seq"`
-			} `bson:"fullDocument"`
-		}
-		if decodeErr := cs.Decode(&event); decodeErr == nil {
-			onWakeup(event.FullDocument.Seq)
-		} else {
+	backoff := 250 * time.Millisecond
+	for ctx.Err() == nil {
+		cs, err := db.Collection(mongoChangeEventsCol).Watch(ctx, mongo.Pipeline{})
+		if err == nil {
 			onWakeup(0)
+			for cs.Next(ctx) {
+				var event struct {
+					Operation    string `bson:"operationType"`
+					FullDocument struct {
+						Seq int64 `bson:"seq"`
+					} `bson:"fullDocument"`
+				}
+				if err := cs.Decode(&event); err != nil {
+					onWakeup(0)
+					continue
+				}
+				if event.Operation == "insert" {
+					backoff = 250 * time.Millisecond
+					onWakeup(event.FullDocument.Seq)
+				}
+			}
+			closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			// The failed stream is discarded. Reopening and replay do not depend on cursor cleanup.
+			_ = cs.Close(closeCtx)
+			cancel()
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(backoff):
+			backoff = min(2*backoff, 5*time.Second)
 		}
 	}
 	return nil

@@ -8,6 +8,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/sessionguard"
 )
 
@@ -117,6 +118,7 @@ func TestBindProofsOptionalPATAndRiskGuardSlots(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/pat", nil)
 	req.Header.Set("Authorization", "Bearer dk_pat_demo")
+	req = req.WithContext(transport.Route{PATScope: "read"}.Dispatch(req.Context()))
 	w := httptest.NewRecorder()
 	var got access.Principal
 	auth.RequireSession(func(w http.ResponseWriter, r *http.Request, p access.Principal) {

@@ -90,12 +90,12 @@ type Handlers struct {
 
 func (h Handlers) Register(routes transport.Routes) error {
 	for _, rt := range []transport.Route{
-		{Method: http.MethodGet, Path: "/api/v1/me", Handle: h.Guard.RequireSession(h.getMe)},
+		{Method: http.MethodGet, Path: "/api/v1/me", PATScope: "profile:read", Handle: h.Guard.RequireSession(h.getMe)},
 		{Method: http.MethodPatch, Path: "/api/v1/me/profile", Handle: h.Guard.RequireActiveSession(h.patchMyProfile)},
 		{Method: http.MethodGet, Path: "/api/v1/me/settings", Handle: h.Guard.RequireSession(h.getMySettings)},
 		{Method: http.MethodPatch, Path: "/api/v1/me/settings", Handle: h.Guard.RequireSession(h.patchMySettings)},
-		{Method: http.MethodGet, Path: "/api/v1/users/{uid}", Handle: h.Guard.Optional(h.getPublicProfile)},
-		{Method: http.MethodGet, Path: "/api/v1/users/availability", Handle: h.Guard.Optional(h.checkUsername)},
+		{Method: http.MethodGet, Path: "/api/v1/users/{uid}", PATScope: "profile:read", Handle: h.Guard.Optional(h.getPublicProfile)},
+		{Method: http.MethodGet, Path: "/api/v1/users/availability", PATScope: "profile:read", Handle: h.Guard.Optional(h.checkUsername)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/users", Permission: "admin.users.read", Handle: h.Guard.RequirePermission("admin.users.read", h.adminListUsers(false))},
 		{Method: http.MethodGet, Path: "/api/v1/admin/users/blocked", Permission: "admin.users.read", Handle: h.Guard.RequirePermission("admin.users.read", h.adminListUsers(true))},
 		{Method: http.MethodPatch, Path: "/api/v1/admin/users/{uid}/profile", Permission: "admin.users.write", Handle: h.Guard.RequirePermission("admin.users.write", h.adminPatchProfile)},

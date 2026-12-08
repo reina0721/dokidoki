@@ -12,7 +12,8 @@
   "runtimeconfig.invalid_rollback": "ロールバック先のバージョンは正の整数である必要があります。",
   "runtimeconfig.invalid_topology": "ストレージエンドポイントまたはトポロジバインディングのパラメータが無効です。",
   "runtimeconfig.invalid_values": "1つ以上の設定値が名前空間スキーマに違反しています。",
-  "runtimeconfig.migration_conflict": "同じ対象スコープに対して別のライブ移行タスクが既に実行中です。",
+  "runtimeconfig.migration_cluster_unsafe": "オンライン移行には書き込みプロセスが 1 つ必要です。stateless_ha モードでは利用できません。",
+  "runtimeconfig.migration_conflict": "別のストレージ変更が進行中です。しばらくしてから再試行してください。",
   "runtimeconfig.migration_not_found": "指定されたストレージ移行タスクが見つかりません。",
   "runtimeconfig.migration_required": "現在の移行元ストアに永続化データが存在するため、バインディング切替前に制御されたライブ移行が必要です。",
   "runtimeconfig.namespace_not_found": "設定名前空間が登録されていません。",
@@ -22,5 +23,6 @@
   "runtimeconfig.store_in_use": "このストレージエンドポイントは有効なトポロジバインディングから参照されているため削除できません。",
   "runtimeconfig.store_not_found": "指定されたストレージエンドポイントが見つかりません。",
   "runtimeconfig.too_many_keys": "1回のリクエストで評価できる機能フラグは最大 {max} 件です。",
+  "runtimeconfig.topology_managed": "ストレージ構成の変更には、専用のエンドポイント、バインド、移行 API を使用してください。",
   "runtimeconfig.version_conflict": "設定バージョンが競合しています。最新バージョンを再読み込みして再試行してください。"
 }

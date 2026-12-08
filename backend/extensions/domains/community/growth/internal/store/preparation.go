@@ -229,6 +229,10 @@ func Schema() datastore.SchemaSpec {
 				Name: colCoinEscrows,
 				Indexes: []datastore.IndexSpec{
 					{
+						Name: "escrow_reconciliation",
+						Keys: []datastore.IndexKey{datastore.AscKey("reason"), datastore.AscKey("refKind"), datastore.AscKey("escrowId"), datastore.AscKey("createdAt")},
+					},
+					{
 						Name:   "escrowId_unique",
 						Keys:   []datastore.IndexKey{datastore.AscKey("escrowId")},
 						Unique: true,

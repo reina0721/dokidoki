@@ -4,9 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
+
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -91,34 +92,47 @@ func adaptRemoteKeyFetcher(client SafeHTTPClient) api.RemoteKeyFetcher {
 	if client == nil {
 		return nil
 	}
-	return func(ctx context.Context, keyID string) (string, error) {
-		actorURL := keyID
-		if idx := strings.IndexByte(actorURL, '#'); idx > 0 {
-			actorURL = actorURL[:idx]
+	return func(ctx context.Context, keyID string) (api.RemoteKey, error) {
+		actorURL, fragment, ok := strings.Cut(keyID, "#")
+		actor, err := url.Parse(actorURL)
+		if !ok || fragment == "" || err != nil || actor.Scheme != "https" || actor.User != nil || actor.Hostname() == "" {
+			return api.RemoteKey{}, api.ErrInvalidSignature
 		}
-		statusCode, _, body, err := client.Fetch(ctx, actorURL, map[string]string{
+		reqCtx, cancel := context.WithTimeout(ctx, outboundDeliverTimeout)
+		defer cancel()
+		statusCode, finalURL, body, err := client.Fetch(reqCtx, actorURL, map[string]string{
 			"Accept":     "application/activity+json, application/ld+json",
 			"User-Agent": "DokiDoki-Federation/1.0",
-		}, maxRemoteActorBytes)
+		}, maxRemoteActorBytes+1)
 		if err != nil {
-			return "", err
+			return api.RemoteKey{}, err
 		}
-		if statusCode < 200 || statusCode >= 300 {
-			return "", errors.New("remote actor fetch failed")
+		if statusCode < 200 || statusCode >= 300 || len(body) > maxRemoteActorBytes || finalURL != actorURL {
+			return api.RemoteKey{}, api.ErrInvalidSignature
 		}
 		var doc struct {
+			ID        string
+			Inbox     string
 			PublicKey struct {
 				ID           string
+				Owner        string
 				PublicKeyPEM string
 			}
 		}
 		if err := json.Unmarshal(body, &doc); err != nil {
-			return "", err
+			return api.RemoteKey{}, err
 		}
-		pemStr := strings.TrimSpace(doc.PublicKey.PublicKeyPEM)
-		if pemStr == "" {
-			return "", errors.New("remote actor missing publicKeyPem")
+		if doc.ID != actorURL || doc.PublicKey.Owner != doc.ID || doc.PublicKey.ID != keyID {
+			return api.RemoteKey{}, api.ErrInvalidSignature
 		}
-		return pemStr, nil
+		inbox, err := url.Parse(doc.Inbox)
+		if err != nil || inbox.Scheme != "https" || !strings.EqualFold(inbox.Host, actor.Host) || inbox.User != nil || inbox.Fragment != "" {
+			return api.RemoteKey{}, api.ErrInvalidSignature
+		}
+		key, err := engine.ParseRSAPublicKeyPEM(doc.PublicKey.PublicKeyPEM)
+		if err != nil || key.N.BitLen() < 2048 || key.N.BitLen() > 8192 {
+			return api.RemoteKey{}, api.ErrInvalidSignature
+		}
+		return api.RemoteKey{PublicKeyPEM: doc.PublicKey.PublicKeyPEM, InboxURL: doc.Inbox}, nil
 	}
 }

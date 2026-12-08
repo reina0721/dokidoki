@@ -37,14 +37,14 @@ func (s *proxyStore) Owner() string {
 }
 
 func (s *proxyStore) StoreID() string {
-	if g := s.slot.active.Load(); g != nil {
+	if g := s.slot.generation(); g != nil {
 		return g.endpoint.ID
 	}
 	return ""
 }
 
 func (s *proxyStore) ActiveDriver() string {
-	if g := s.slot.active.Load(); g != nil {
+	if g := s.slot.generation(); g != nil {
 		return g.backend.DriverName()
 	}
 	return ""

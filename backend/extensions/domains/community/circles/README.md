@@ -2,7 +2,9 @@
 
 [← 业务域目录](../../../../docs/specs/domain-catalog.md) · [HTTP 协议与认证规范](../../../../docs/specs/http-and-auth.md) · [OpenAPI 契约](openapi.yaml)
 
-管理 DokiDoki 兴趣圈子、四模式入圈准入、子板块结构化发帖模板、双模贴吧流、四级社区自治审核与公开审计日志、每日连签头衔阶梯及精华知识库，并向个人空间（`space.works`）、关注流（`feed.sources`）、结构化标签内容源（`tags.content-sources`）、评论目标（`comments.targets`）、站内卡片内嵌（`content.embed-resolvers`）与资产引用审计（`assets.uses`）暴露标准贡献槽；所有 `{circleId}` 路径参数同时兼容圈子 `UUIDv7` 与小写 URL `slug`，成员治理路径 `{uid}` 统一使用公开正整数 `uid`。
+管理 DokiDoki 兴趣圈子、四模式入圈准入、子板块结构化发帖模板、双模贴吧流、四级社区自治审核与公开审计日志、每日连签头衔阶梯及精华知识库，并向个人空间（`space.works`）、关注流（`feed.sources`）、结构化标签内容源（`tags.content-sources`）、评论目标（`comments.targets`）、站内卡片内嵌（`content.embed-resolvers`）与资产引用审计（`assets.uses`）暴露标准贡献槽；圈子域内的 `{circleId}` 路径参数同时兼容圈子 `UUIDv7` 与小写 URL `slug`，成员治理路径 `{uid}` 统一使用公开正整数 `uid`。
+
+[圈子 Webhook](../openplatform/README.md) 按不可变圈子 ID 查询 `circles.store@1` 的管理权限。只有活跃圈子内未被禁言或封禁的圈主与管理员有权管理订阅。
 
 ## 接口与鉴权
 

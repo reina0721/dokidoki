@@ -108,6 +108,7 @@ func (g *poolGeneration) closeBackend(ctx context.Context) error {
 type scopeSlot struct {
 	owner       string
 	active      atomic.Pointer[poolGeneration]
+	publication *sync.RWMutex
 	closed      atomic.Bool
 	freezeCount atomic.Int32
 	writeFrozen atomic.Bool
@@ -135,12 +136,23 @@ func newScopeSlot(scope spi.ConsumerScope, owner string) *scopeSlot {
 	return s
 }
 
+// generation cannot observe a partially published set of scope bindings.
+func (s *scopeSlot) generation() *poolGeneration {
+	if s.publication == nil {
+		return s.active.Load()
+	}
+	s.publication.RLock()
+	g := s.active.Load()
+	s.publication.RUnlock()
+	return g
+}
+
 func (s *scopeSlot) acquire() (*poolGeneration, error) {
 	for {
 		if s.closed.Load() {
 			return nil, datastoreport.ErrUnavailable
 		}
-		g := s.active.Load()
+		g := s.generation()
 		if g == nil {
 			return nil, datastoreport.ErrUnavailable
 		}
@@ -368,6 +380,7 @@ func (c *Coordinator) getOrCreateSlot(scope spi.ConsumerScope) *scopeSlot {
 	slot, ok := c.slots[owner]
 	if !ok {
 		slot = newScopeSlot(scope, owner)
+		slot.publication = &c.mu
 		if c.admissionStopped.Load() {
 			slot.closed.Store(true)
 		}
@@ -472,7 +485,22 @@ func (c *Coordinator) Init(ctx context.Context, res host.ResourceScope, _ host.T
 	c.swapMu.Lock()
 	defer c.swapMu.Unlock()
 
-	top := c.router.Snapshot()
+	var top storageport.Topology
+	var unsub func()
+	if router, ok := c.router.(storageport.PreparingRouter); ok {
+		var err error
+		top, unsub, err = router.SubscribePrepare(c.prepareTopology)
+		if err != nil {
+			return err
+		}
+	} else {
+		unsub = c.router.Subscribe(c.onTopologyChanged)
+		top = c.router.Snapshot()
+	}
+	c.unsubMu.Lock()
+	c.unsubFn = unsub
+	c.unsubMu.Unlock()
+
 	c.mu.RLock()
 	owners := slices.Sorted(maps.Keys(c.slots))
 	slots := make([]*scopeSlot, 0, len(owners))
@@ -519,19 +547,15 @@ func (c *Coordinator) Init(ctx context.Context, res host.ResourceScope, _ host.T
 	}
 
 	// Ensure all declarative collections before running any Seed callbacks.
-	for _, sc := range orderedSchemas {
-		owner := scopeOwner(sc.Scope)
-		c.mu.RLock()
-		slot := c.slots[owner]
-		c.mu.RUnlock()
-		gen := slot.active.Load()
-		if gen == nil {
-			return fmt.Errorf("datastore schema %q: scope %q has no active pool", sc.Spec.ID, owner)
-		}
-		for _, colSpec := range sc.Spec.Collections {
-			if err := gen.backend.EnsureCollection(ctx, colSpec); err != nil {
-				return fmt.Errorf("datastore schema %q ensure collection %q on store %q: %w", sc.Spec.ID, colSpec.Name, gen.endpoint.ID, err)
+	for _, id := range slices.Sorted(maps.Keys(opened)) {
+		var members []*scopeSlot
+		for _, item := range resolved {
+			if item.ep.ID == id {
+				members = append(members, item.slot)
 			}
+		}
+		if err := c.ensureSchemasForSlots(ctx, opened[id].backend, members); err != nil {
+			return fmt.Errorf("prepare store %q: %w", id, err)
 		}
 	}
 
@@ -550,10 +574,6 @@ func (c *Coordinator) Init(ctx context.Context, res host.ResourceScope, _ host.T
 	}
 
 	c.initialized.Store(true)
-	unsub := c.router.Subscribe(c.onTopologyChanged)
-	c.unsubMu.Lock()
-	c.unsubFn = unsub
-	c.unsubMu.Unlock()
 	return nil
 }
 
@@ -573,8 +593,8 @@ func (c *Coordinator) unsubscribe() {
 // all in-flight operations across active and draining generations.
 func (c *Coordinator) Quiesce(ctx context.Context) error {
 	c.quiescing.Store(true)
-	c.unsubscribe()
 	c.swapCancel()
+	c.unsubscribe()
 
 	// Wait for any in-flight topology hot-swap to finish cleanly.
 	c.swapMu.Lock()
@@ -604,8 +624,8 @@ func (c *Coordinator) Quiesce(ctx context.Context) error {
 // active or draining physical Backend exactly once.
 func (c *Coordinator) Close(ctx context.Context) error {
 	c.quiescing.Store(true)
-	c.unsubscribe()
 	c.swapCancel()
+	c.unsubscribe()
 
 	c.swapMu.Lock()
 	c.stopAdmissionLocked()
@@ -747,144 +767,6 @@ func (c *Coordinator) SlotStatuses() []storageport.SlotStatus {
 	return out
 }
 
-func (c *Coordinator) onTopologyChanged(newTop storageport.Topology) {
-	if c.quiescing.Load() || c.admissionStopped.Load() {
-		return
-	}
-	c.reconcileTopology(c.swapCtx, newTop)
-}
-
-func (c *Coordinator) reconcileTopology(ctx context.Context, newTop storageport.Topology) {
-	c.swapMu.Lock()
-	defer c.swapMu.Unlock()
-	if c.quiescing.Load() || c.admissionStopped.Load() {
-		return
-	}
-
-	c.mu.RLock()
-	owners := slices.Sorted(maps.Keys(c.slots))
-	slots := make([]*scopeSlot, 0, len(owners))
-	for _, owner := range owners {
-		slots = append(slots, c.slots[owner])
-	}
-	c.mu.RUnlock()
-
-	nowMillis := c.now().UnixMilli()
-
-	type swapItem struct {
-		slot     *scopeSlot
-		ep       storageport.Endpoint
-		slotName string
-	}
-	byTargetStore := map[string][]swapItem{}
-	targetEndpoints := map[string]storageport.Endpoint{}
-
-	for _, slot := range slots {
-		newEP, slotName, err := resolveScope(newTop, slot.snapshotScope())
-		if err != nil {
-			slot.recordSwapError(err, nowMillis)
-			c.logWarn("datastore topology resolve failed during hot-swap; keeping active generation",
-				"scope", slot.owner, "error", err)
-			continue
-		}
-		cur := slot.active.Load()
-		if cur != nil && endpointEqual(cur.endpoint, newEP) {
-			slot.mu.Lock()
-			slot.slotName = slotName
-			slot.mu.Unlock()
-			continue
-		}
-		byTargetStore[newEP.ID] = append(byTargetStore[newEP.ID], swapItem{
-			slot:     slot,
-			ep:       newEP,
-			slotName: slotName,
-		})
-		targetEndpoints[newEP.ID] = newEP
-	}
-
-	if len(byTargetStore) == 0 {
-		return
-	}
-
-	// Pre-warm each target endpoint before swapping any scope.
-	prepared := map[string]*poolGeneration{}
-	for _, storeID := range slices.Sorted(maps.Keys(byTargetStore)) {
-		items := byTargetStore[storeID]
-		ep := targetEndpoints[storeID]
-		targetSlots := make([]*scopeSlot, 0, len(items))
-		for _, item := range items {
-			targetSlots = append(targetSlots, item.slot)
-		}
-
-		warmCtx, cancel := c.warmupContext(ctx, ep)
-		gen, err := c.ensureGenerationLocked(warmCtx, ep, targetSlots)
-		cancel()
-		if err != nil {
-			for _, item := range items {
-				item.slot.recordSwapError(err, nowMillis)
-			}
-			c.logWarn("datastore hot-swap warmup failed; keeping previous generation",
-				"storeId", storeID, "driver", ep.Driver, "error", err)
-			continue
-		}
-		prepared[storeID] = gen
-	}
-
-	if len(prepared) == 0 {
-		return
-	}
-
-	// Atomically swap every scope whose target generation warmed up cleanly.
-	retiredCandidates := map[uint64]*poolGeneration{}
-	retiredBySlot := map[uint64][]*scopeSlot{}
-	for _, storeID := range slices.Sorted(maps.Keys(prepared)) {
-		newGen := prepared[storeID]
-		for _, item := range byTargetStore[storeID] {
-			oldGen := item.slot.active.Swap(newGen)
-			item.slot.recordSwapSuccess(item.slotName, nowMillis)
-			if oldGen != nil && oldGen.gen != newGen.gen {
-				retiredCandidates[oldGen.gen] = oldGen
-				retiredBySlot[oldGen.gen] = append(retiredBySlot[oldGen.gen], item.slot)
-			}
-		}
-	}
-
-	// Rebuild active generation set and determine which old generations are now unreferenced.
-	stillReferenced := map[uint64]bool{}
-	nextActiveByStore := map[string]*poolGeneration{}
-	for _, slot := range slots {
-		if g := slot.active.Load(); g != nil {
-			stillReferenced[g.gen] = true
-			nextActiveByStore[g.endpoint.ID] = g
-		}
-	}
-
-	var toDrain []*poolGeneration
-	c.mu.Lock()
-	c.activeByStore = nextActiveByStore
-	for _, genID := range slices.Sorted(maps.Keys(retiredCandidates)) {
-		oldGen := retiredCandidates[genID]
-		if stillReferenced[genID] {
-			continue
-		}
-		c.drainingGens[genID] = oldGen
-		for _, slot := range retiredBySlot[genID] {
-			slot.addDraining(genID)
-		}
-		toDrain = append(toDrain, oldGen)
-	}
-	c.mu.Unlock()
-
-	for _, oldGen := range toDrain {
-		oldGen.startDrain()
-		c.drainWG.Add(1)
-		go func(g *poolGeneration) {
-			defer c.drainWG.Done()
-			c.drainAndCloseGeneration(g)
-		}(oldGen)
-	}
-}
-
 // ensureGenerationLocked reuses an active matching generation or opens, pings,
 // and ensures all SchemaSpecs for targetSlots on a brand-new generation.
 func (c *Coordinator) ensureGenerationLocked(ctx context.Context, ep storageport.Endpoint, targetSlots []*scopeSlot) (*poolGeneration, error) {
@@ -894,7 +776,10 @@ func (c *Coordinator) ensureGenerationLocked(ctx context.Context, ep storageport
 
 	if existing != nil && !existing.draining.Load() && endpointEqual(existing.endpoint, ep) {
 		if existing.acquire() {
-			err := c.ensureSchemasForSlots(ctx, existing.backend, targetSlots)
+			err := existing.backend.Ping(ctx)
+			if err == nil {
+				err = c.ensureSchemasForSlots(ctx, existing.backend, targetSlots)
+			}
 			existing.release()
 			if err != nil {
 				return nil, err
@@ -944,10 +829,10 @@ func (c *Coordinator) ensureSchemasForSlots(ctx context.Context, backend datasto
 	}
 	schemas := c.schemaList()
 	for _, sc := range schemas {
-		if !owners[scopeOwner(sc.Scope)] {
-			continue
-		}
 		for _, colSpec := range sc.Spec.Collections {
+			if colSpec.OwnerField == "" && !owners[scopeOwner(sc.Scope)] {
+				continue
+			}
 			if err := backend.EnsureCollection(ctx, colSpec); err != nil {
 				return fmt.Errorf("ensure collection %q for schema %q: %w", colSpec.Name, sc.Spec.ID, err)
 			}

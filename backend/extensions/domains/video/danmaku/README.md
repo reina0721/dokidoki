@@ -13,8 +13,8 @@
 | `GET /api/v1/videos/{videoRef}/parts/{partId}/danmaku` | `Optional`（过滤观众个人拉黑与关键词/正则屏蔽） | 只读 | 拉取指定分P `{partId}`（`1–10000`）隔离池内的时间序弹幕列表 |
 | `POST /api/v1/videos/{videoRef}/parts/{partId}/danmaku` | `RequireActiveSession`（非禁言；双向拉黑、内容风控与高级池权限守卫；Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 · `Cache-Control: no-store` | 向指定分P `{partId}` 弹幕池发送弹幕并触发同房间实时广播 |
 | `DELETE /api/v1/danmaku/{danmakuId}` | `RequireSession`（仅弹幕发送者本人或目标视频作者；Cookie 写校验 `Origin`） | 非幂等（重复删除返回 `404`）· `admission.Guarded` 限流 · `Cache-Control: no-store` | 撤回自身发送的弹幕或清理本人稿件下的弹幕，归档至 `removed-danmakus` |
-| `DELETE /api/v1/admin/danmaku/{danmakuId}` | `RequirePermission("admin.danmaku.moderate")`（Cookie / Bearer / PAT） | 非幂等 · `Cache-Control: no-store` | 管理端删除任意弹幕并写入 `danmaku.admin.delete` 审计记录 |
-| `POST /api/v1/admin/danmaku/migrate-parts` | `RequirePermission("admin.danmaku.moderate")`（Cookie / Bearer / PAT） | 幂等批处理 · `Cache-Control: no-store` | 将缺失 `partId` 的存量弹幕分批回填为 `partId = 1`，记录 `danmaku.admin.migrate_parts` 审计 |
+| `DELETE /api/v1/admin/danmaku/{danmakuId}` | `RequirePermission("admin.danmaku.moderate")`（Cookie / 会话 Bearer） | 非幂等 · `Cache-Control: no-store` | 管理端删除任意弹幕并写入 `danmaku.admin.delete` 审计记录 |
+| `POST /api/v1/admin/danmaku/migrate-parts` | `RequirePermission("admin.danmaku.moderate")`（Cookie / 会话 Bearer） | 幂等批处理 · `Cache-Control: no-store` | 将缺失 `partId` 的存量弹幕分批回填为 `partId = 1`，记录 `danmaku.admin.migrate_parts` 审计 |
 | `PUT /api/v1/danmaku/{danmakuId}/upvote` | `RequireActiveSession`（非禁言；Cookie 写校验 `Origin`） | 幂等 `+1` · `admission.Interaction` 限流 · `Cache-Control: no-store` | 对弹幕幂等点赞（`+1`），返回最新 `upvoteCount` 与 `highWeight` 标记 |
 | `DELETE /api/v1/danmaku/{danmakuId}/upvote` | `RequireSession`（Cookie 写校验 `Origin`） | 幂等撤回（返回 `200 OK`）· `admission.Interaction` 限流 · `Cache-Control: no-store` | 幂等取消本人对弹幕的点赞，在 `200 OK` 信封中返回更新后的点赞状态 |
 | `PUT /api/v1/videos/{videoRef}/parts/{partId}/danmaku-masks` | `RequireActiveSession`（视频作者或具备 `admin.danmaku.moderate` 角色） | 幂等分段更新 · `admission.Guarded` 限流 · `Cache-Control: no-store` | 上传或整组替换经 XML 白名单净化的防挡几何 SVG/WebMask 关键帧分段，记录 `danmaku.mask.upsert` 审计 |

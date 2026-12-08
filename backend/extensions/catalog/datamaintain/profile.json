@@ -58,14 +58,17 @@
     "domains.votes.repair",
     "domains.wiki.assets",
     "domains.wiki.index-inspections",
+    "integrations.datastore-mongo.controlconfig-backend",
     "integrations.datastore-mongo.driver",
     "integrations.datastore-postgres.driver",
     "integrations.datastore-sqlite.driver",
     "system.config.source",
+    "system.controlconfig.store",
     "system.datastore.coordinator",
     "system.datastore.repair-runner",
     "system.maintenance.run",
     "system.storage.readiness",
-    "system.storage.router"
+    "system.storage.router",
+    "system.storage.sync"
   ]
 }

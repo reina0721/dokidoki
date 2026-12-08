@@ -174,7 +174,26 @@ type siblingFanMedals interface {
 	}, error)
 }
 
+type siblingEscrowRecord = struct {
+	Payouts []struct {
+		RecipientAccountID string
+		Amount             int64
+	}
+	SettleIdempotencyKey string
+	EscrowID             string
+	PayerAccountID       string
+	Amount               int64
+	Reason               string
+	RefKind              string
+	RefID                string
+	Status               string
+	CreatedAt            int64
+	SettledAt            int64
+	Idempotent           bool
+}
+
 type siblingCoinEscrow interface {
+	ListEscrows(context.Context, string, string, string, int64, int) ([]siblingEscrowRecord, error)
 	Hold(ctx context.Context, in struct {
 		EscrowID       string
 		PayerAccountID string
@@ -184,18 +203,7 @@ type siblingCoinEscrow interface {
 		RefID          string
 		IdempotencyKey string
 		Now            int64
-	}) (struct {
-		EscrowID       string
-		PayerAccountID string
-		Amount         int64
-		Reason         string
-		RefKind        string
-		RefID          string
-		Status         string
-		CreatedAt      int64
-		SettledAt      int64
-		Idempotent     bool
-	}, error)
+	}) (siblingEscrowRecord, error)
 	Settle(ctx context.Context, in struct {
 		EscrowID string
 		Payouts  []struct {
@@ -204,46 +212,13 @@ type siblingCoinEscrow interface {
 		}
 		IdempotencyKey string
 		Now            int64
-	}) (struct {
-		EscrowID       string
-		PayerAccountID string
-		Amount         int64
-		Reason         string
-		RefKind        string
-		RefID          string
-		Status         string
-		CreatedAt      int64
-		SettledAt      int64
-		Idempotent     bool
-	}, error)
+	}) (siblingEscrowRecord, error)
 	Refund(ctx context.Context, in struct {
 		EscrowID       string
 		IdempotencyKey string
 		Now            int64
-	}) (struct {
-		EscrowID       string
-		PayerAccountID string
-		Amount         int64
-		Reason         string
-		RefKind        string
-		RefID          string
-		Status         string
-		CreatedAt      int64
-		SettledAt      int64
-		Idempotent     bool
-	}, error)
-	GetEscrow(ctx context.Context, escrowID string) (struct {
-		EscrowID       string
-		PayerAccountID string
-		Amount         int64
-		Reason         string
-		RefKind        string
-		RefID          string
-		Status         string
-		CreatedAt      int64
-		SettledAt      int64
-		Idempotent     bool
-	}, bool, error)
+	}) (siblingEscrowRecord, error)
+	GetEscrow(ctx context.Context, escrowID string) (siblingEscrowRecord, bool, error)
 }
 
 func TestAllUnitRegistrationsPortsAndLevelGuard(t *testing.T) {

@@ -9,7 +9,7 @@
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
 | `GET /api/v1/decorations/catalog` | `Guard.Optional`（公开匿名或携带会话均可） | 只读 | 查询全部上架中（`active: true`）的数字装扮与表情条目，支持按 `slot` 过滤 |
-| `GET /api/v1/me/decorations` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · `Cache-Control: no-store` | 查询当前账号背包内的装扮授权记录（含 `expired` 标记）与当前有效佩戴槽位 |
+| `GET /api/v1/me/decorations` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 查询当前账号背包内的装扮授权记录（含 `expired` 标记）与当前有效佩戴槽位 |
 | `PUT /api/v1/me/decorations/equipped` | `RequireActiveSession`（非禁言/非封禁；Cookie 写校验同源 `Origin`） | 幂等全量替换 · `admission.Guarded` 限流 | 一次性校验并全量替换五个外观佩戴槽位，立即失效本账号佩戴缓存 |
 | `POST /api/v1/admin/decorations/catalog` | `RequirePermission` + `admin.decorations.write`（Cookie 写校验同源 `Origin`） | 幂等 Upsert · 写审计 `decorations.catalog.upsert` | 创建或按 `itemId` 更新装扮/表情目录项并清空全站佩戴缓存 |
 | `DELETE /api/v1/admin/decorations/catalog/{itemId}` | `RequirePermission` + `admin.decorations.write`（Cookie 写校验同源 `Origin`） | 非幂等（重复删除返回 `404`）· 写审计 `decorations.catalog.delete` | 从目录删除指定装扮或表情条目并清空全站佩戴缓存 |

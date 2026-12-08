@@ -219,12 +219,14 @@ func TestQAStoreOneAnswerPerUserRevisionsVotingCollapseAndAssets(t *testing.T) {
 	}
 
 	// 7. Accepting answer pins it and prevents deletion.
-	acceptedQ, acceptedA, err := st.AcceptAnswer(ctx, api.AcceptAnswerInput{
-		QuestionID:   q.QuestionID,
-		AnswerID:     a1Reborn.AnswerID,
-		BountyStatus: api.BountyStatusSettledAccepted,
-		Now:          now + 12000,
+	acceptedQ, _, err := st.ProjectBounty(ctx, api.BountySettlement{
+		QuestionID: q.QuestionID, Status: api.BountyStatusSettledAccepted,
+		Payouts: []api.BountyPayoutRecord{{AnswerID: a1Reborn.AnswerID, RecipientAccountID: a1Reborn.AuthorAccountID, Amount: 50, SettledAt: now + 12000}}, Now: now + 12000,
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	acceptedA, err := st.GetAnswer(ctx, a1Reborn.AnswerID)
 	if err != nil || acceptedQ.Status != api.QuestionStatusResolved || !acceptedA.Accepted {
 		t.Fatalf("AcceptAnswer: q=%+v a=%+v err=%v", acceptedQ, acceptedA, err)
 	}

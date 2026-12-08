@@ -11,7 +11,7 @@
 | `POST /api/v1/visual-works/upload-sessions` | `RequireActiveSession` + 签名源校验（`BeginSigningWithRetry`） | 非幂等 · 签名通道限流 | 按用途（`illustration-image`、`manga-page`、`photo-original`）签发对象存储直传授权 |
 | `POST /api/v1/visual-works` | `RequireActiveSession`（非禁言；Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 | 发布插画集、漫画章节或摄影作品集，绑定资产引用并投递异步图像处理 |
 | `GET /api/v1/visual-works` | `Optional` + 合规守卫 `EvaluateCompliance` | 只读 · `admission.Lookup` 限流 · `Cache-Control: no-store` | 按体裁、敏感度、AIGC、主色、标签、作者与连载分页浏览公开作品 |
-| `GET /api/v1/me/visual-works` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · `admission.Lookup` 限流 · `Cache-Control: no-store` | 分页查看当前登录作者名下全部状态的作品 |
+| `GET /api/v1/me/visual-works` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · `admission.Lookup` 限流 · `Cache-Control: no-store` | 分页查看当前登录作者名下全部状态的作品 |
 | `GET /api/v1/visual-works/{workId}` | `Optional` + 可见性/拉黑/权益/合规守卫 | 只读 · `admission.Lookup` 限流 · `Cache-Control: no-store` | 获取单件作品详情，按需从 `assets.metadata@1` 水合同步 EXIF、色板与多规格变体 |
 | `PATCH /api/v1/visual-works/{workId}` | `RequireActiveSession`（仅作者本人） | 幂等 · `admission.Interaction` 限流 | 局部更新作品标题、简介、分页、敏感度、AIGC 声明、可见性或下载策略 |
 | `DELETE /api/v1/visual-works/{workId}` | `RequireSession`（仅作者本人） | 非幂等 · `admission.Interaction` 限流 | 作者归档移除自身作品并重算所属漫画连载章节数 |

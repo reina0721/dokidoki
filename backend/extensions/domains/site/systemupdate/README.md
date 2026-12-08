@@ -8,7 +8,7 @@
 
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
-| `GET /api/v1/admin/system-update/status` | `RequirePermission` + `admin.system_update.read`（Cookie / Bearer / PAT） | 只读 · `Cache-Control: no-store` | 读取宿主运行模式（`disabled`/`advisory`/`managed`）、当前激活版本、本地缓存世代并自动对账已完成切换记录 |
+| `GET /api/v1/admin/system-update/status` | `RequirePermission` + `admin.system_update.read`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 读取宿主运行模式（`disabled`/`advisory`/`managed`）、当前激活版本、本地缓存世代并自动对账已完成切换记录 |
 | `GET /api/v1/admin/system-update/source` | `RequirePermission` + `admin.system_update.read` | 只读 · `Cache-Control: no-store` | 读取脱敏后的更新源模式、通道、认证方式、受信公钥指纹列表及防重放序列号水位 |
 | `PUT /api/v1/admin/system-update/source` | `RequireBearerOnly` + `admin.system_update.manage`（拒收 Cookie 与 PAT，直查主库） | 幂等覆盖 · `Cache-Control: no-store` | 保存更新源模式（`default`/`custom`/`disabled`）、自定义镜像源地址及私有鉴权凭据，写入安全审计 |
 | `POST /api/v1/admin/system-update/source/verify` | `RequireBearerOnly` + `admin.system_update.manage`（Bearer-Only 直查主库） | 只读演练（不落库）· `Cache-Control: no-store` | 在线拉取候选源通道索引与当前平台最新清单，校验公钥签名、SSR 防护与契约格式 |

@@ -38,6 +38,8 @@ func (d actorDoc) toAPI() api.ActorRecord {
 }
 
 type followerDoc struct {
+	FollowID         string `store:"followId,omitempty"`
+	AcceptPending    bool   `store:"acceptPending,omitempty"`
 	LocalHandle      string `store:"localHandle"`
 	LocalHandleLower string `store:"localHandleLower"`
 	RemoteActorID    string `store:"remoteActorId"`
@@ -50,6 +52,7 @@ type followerDoc struct {
 
 func (d followerDoc) toAPI() api.FollowerRecord {
 	return api.FollowerRecord{
+		FollowID:       d.FollowID,
 		LocalHandle:    d.LocalHandle,
 		RemoteActorID:  d.RemoteActorID,
 		RemoteInboxURL: d.RemoteInboxURL,

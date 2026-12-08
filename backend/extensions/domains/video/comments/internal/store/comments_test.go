@@ -185,9 +185,6 @@ func TestWave5_45_PolymorphicTargetsAndLegacyVideoFallback(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ds.EnsureSequenceAtLeast(ctx, "video-comment:vid-uuid-1", 1); err != nil {
-		t.Fatal(err)
-	}
 
 	// Register only "moment" in comments.targets@1; "video" falls back to videos.resolver@1!
 	rec := targets.NewTargets()

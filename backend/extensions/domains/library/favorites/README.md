@@ -8,7 +8,7 @@
 
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
-| `GET /api/v1/me/favorites` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · 有界列表 · `Cache-Control: no-store` | 分页查询当前登录者名下全部收藏夹（含私密夹） |
+| `GET /api/v1/me/favorites` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · 有界列表 · `Cache-Control: no-store` | 分页查询当前登录者名下全部收藏夹（含私密夹） |
 | `POST /api/v1/me/favorites` | `RequireActiveSession`（非禁言；Cookie 写校验 `Origin`） | 非幂等 · `Guarded` 限流 | 创建收藏夹并按需绑定已上传的封面 `assetKey` |
 | `PATCH /api/v1/me/favorites/{favoriteId}` | `RequireActiveSession`（仅夹主 `owner`） | 幂等补丁 · `Guarded` 限流 | 三态局部更新收藏夹标题、简介、封面资产或公开/私密可见性 |
 | `DELETE /api/v1/me/favorites/{favoriteId}` | `RequireSession`（仅夹主 `owner`；Cookie 写校验 `Origin`） | 非幂等（重复删除返回 `404`）· `Guarded` 限流 | 事务级删除收藏夹及其条目、订阅关系、协作者与活动日志，解绑封面引用 |
@@ -25,7 +25,7 @@
 | `GET /api/v1/favorites/{favoriteId}` | `Optional`（私密夹或命中角色时禁缓存） | 只读 | 获取收藏夹详情、总条目数、当前访问者协作角色、订阅状态与前 `10` 条预览 |
 | `PUT /api/v1/favorites/{favoriteId}/subscribe` | `RequireActiveSession`（禁止订阅自身收藏夹） | 幂等 · `Interaction` 限流 | 幂等订阅他人公开或有权限查看的收藏夹播单 |
 | `DELETE /api/v1/favorites/{favoriteId}/subscribe` | `RequireSession`（Cookie 写校验 `Origin`） | 幂等 · `Interaction` 限流 | 幂等取消订阅指定收藏夹播单 |
-| `GET /api/v1/me/favorite-subscriptions` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · 有界列表 · `Cache-Control: no-store` | 分页列出当前账号已订阅且当前仍具查看权限的收藏夹播单 |
+| `GET /api/v1/me/favorite-subscriptions` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · 有界列表 · `Cache-Control: no-store` | 分页列出当前账号已订阅且当前仍具查看权限的收藏夹播单 |
 | `GET /api/v1/me/favorites/{favoriteId}/collaborators` | `RequireSession`（需具备 `owner`、`editor` 或 `viewer` 角色） | 只读 · `Cache-Control: no-store` | 列出指定收藏夹的全部协作者及其角色 |
 | `PUT /api/v1/me/favorites/{favoriteId}/collaborators/{uid}` | `RequireActiveSession`（仅夹主 `owner`） | 幂等 · `Guarded` 限流 | 按目标用户 `uid` 添加协作者或修改其角色（`editor` / `viewer`） |
 | `DELETE /api/v1/me/favorites/{favoriteId}/collaborators/{uid}` | `RequireSession`（夹主移除他人，或协作者本人退出） | 幂等 · `Guarded` 限流 | 移除指定协作者，或由协作者传入自身 `uid` 主动退出协作 |

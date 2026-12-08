@@ -14,7 +14,7 @@
   "auth.youth_curfew": "当前处于青少年模式夜间宵禁时段，暂不可访问。",
   "auth.youth_quota_exceeded": "今日青少年模式使用时长已达上限。",
   "auth.youth_pool_only": "青少年模式下仅可访问已入选青少年内容池的作品。",
-  "auth.scope_forbidden": "当前访问令牌未包含所需权限范围（{scope}）。",
+  "auth.scope_forbidden": "当前个人访问令牌无权执行此操作。",
   "auth.capability_restricted": "当前账号暂被限制使用 {capability} 功能。",
   "auth.captcha_required": "执行此操作前需要完成人机验证。",
   "auth.level_insufficient": "执行此操作需要社区等级达到 Lv.{requiredLevel}（当前 Lv.{currentLevel}）。",

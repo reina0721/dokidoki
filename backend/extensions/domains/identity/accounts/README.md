@@ -144,6 +144,7 @@ Origin: https://dokidoki.example
   - 冷静期届满后，后台工作协程执行跨叶清理钩子并对身份字段做不可逆匿名化擦除，原账号不可再恢复。
 - **管理端封禁禁言与纪念保护**：
   - `PUT /api/v1/admin/users/{uid}/restriction`（路径 `{uid}` 为正整数公开 `uid`）支持 `state: "muted"`（禁止发表互动但保留会话登录）与 `state: "banned"`（禁止登录，若不传 `until` 与 `durationSeconds` 则为永久封禁；`reason` 上限 `300` 个 Unicode 字符）。
+  - 个人访问令牌通过 `accounts.restrictions@1` 的 `LookupAccessState` 逐次读取当前 UID、禁言、封禁与生命周期。限制提交后，存量 PAT 的下一次请求即受约束。解除限制后，仍在有效期且未被吊销的令牌可按原授权继续使用。
   - `POST /api/v1/admin/users/{uid}/memorialize` 将账号永久锁定为 `memorialized` 状态、立即吊销全部活跃会话并设置空间留言策略 `commentPolicy`（`closed` 默认、`followers_only`、`open`）。处于纪念态的账号拒绝一切登录、密码重置、资料篡改或注销请求。
 
 请求示例（申请 14 天冷静期注销）：

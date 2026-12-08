@@ -23,7 +23,7 @@ Engine-agnostic dynamic DataStore coordinator, reference-counted `EpochPool` hot
 - **Scope routing**: `system.jobs` resolves `RoleJobs`, `system.auditstore` resolves `RoleAudit`, `system.eventbus` resolves `RoleJobs` with fallback to `RoleDefault`, and extensions resolve through `Topology.ResolveExtension(manifestID, group, KindRelational, KindDocument)`.
 - **Zero-downtime hot-swap**: topology updates pre-warm target generations (`Open`, `Ping`, and idempotent `EnsureCollection`) before atomically swapping active generation pointers; failed warmups retain the previous generation and record `LastSwapError` and `LastSwapAt` in `SlotStatus`.
 - **Transaction pinning**: `WithinTx` acquires the active `poolGeneration` once for the full transaction lifetime so in-flight transactions complete on their starting generation while new operations route to the swapped generation.
-- **Live cross-engine migration**: `DataMigrator` rejects concurrent migrations per `(scopeKind, target)`, prepares target collections, streams raw batches, freezes scope writes while keeping reads live, performs a final delta sync and deterministic SHA-256 checksum comparison over sorted `(_id, canonicalJSON)`, invokes the cutover callback when `!CopyOnly`, and unfreezes writes on every exit path.
+- **Migration**. Only one migration may run per coordinator. HA deployments reject migration. A copy-only run upserts a single pass and restores sequence floors without freezing, pruning or switching. A cutover drains source writers, repeats the scan, prunes stale keys in bounded batches, verifies content and expiry, restores declared sequences and checks activation. Shared event tables are partitioned by owner. Other writers must be stopped before migration.
 
 ## Verification
 

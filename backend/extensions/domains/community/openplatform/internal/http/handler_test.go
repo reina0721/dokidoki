@@ -56,7 +56,9 @@ func (testResponder) Created(w http.ResponseWriter, _ *http.Request, data any, _
 	w.WriteHeader(http.StatusCreated)
 	_ = json.NewEncoder(w).Encode(transport.Envelope[any]{Data: data})
 }
-func (testResponder) NoContent(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }
+func (testResponder) NoContent(w http.ResponseWriter, _ *http.Request) {
+	w.WriteHeader(http.StatusNoContent)
+}
 func (testResponder) Error(w http.ResponseWriter, _ *http.Request, spec transport.ErrorSpec) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(spec.Status)
@@ -340,6 +342,15 @@ func (s *memStore) CleanupAccountData(_ context.Context, accountID string) error
 	return nil
 }
 
+type testCircleAuthority struct{}
+
+func (testCircleAuthority) CheckCircleAdmin(_ context.Context, id, accountID string) (bool, bool, error) {
+	if id == "broken" {
+		return false, false, fmt.Errorf("lookup failed")
+	}
+	return id == "circle-9", accountID == "acct-1" || accountID == "admin", nil
+}
+
 func TestOpenPlatformHTTPFlowsFeedsExportAndCleanup(t *testing.T) {
 	st := newMemStore()
 	disp := dispatcher.New(dispatcher.Options{
@@ -351,6 +362,7 @@ func TestOpenPlatformHTTPFlowsFeedsExportAndCleanup(t *testing.T) {
 	guard := &testGuard{p: access.Principal{AccountID: "acct-1", UID: 1001}}
 	mux := http.NewServeMux()
 	h := Handlers{
+		Circles:    testCircleAuthority{},
 		Store:      st,
 		Dispatcher: disp,
 		Guard:      guard,
@@ -461,5 +473,85 @@ func TestOpenPlatformHTTPFlowsFeedsExportAndCleanup(t *testing.T) {
 	remaining, _ := st.ListWebhooks(t.Context(), api.OwnerCreator, "acct-1")
 	if len(remaining) != 0 {
 		t.Fatalf("expected 0 webhooks after cleanup, got %d", len(remaining))
+	}
+}
+
+func TestCircleWebhookMissingAuthorityFailsClosed(t *testing.T) {
+	st := newMemStore()
+	mux := http.NewServeMux()
+	h := Handlers{Store: st, Guard: &testGuard{p: access.Principal{AccountID: "foreign"}}, Responder: testResponder{}}
+	if err := h.Register(routeMux{mux: mux}); err != nil {
+		t.Fatal(err)
+	}
+	for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodDelete} {
+		path := "/api/v1/circles/c-1/webhooks"
+		if method == http.MethodDelete {
+			path += "/w-1"
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(`{"name":"test","targetUrl":"https://hooks.example.com","events":["circle.post.created"]}`)))
+		if w.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s without circle authority returned %d", method, w.Code)
+		}
+	}
+	if len(st.webhooks) != 0 {
+		t.Error("unverified subscription persisted")
+	}
+}
+
+func TestCircleWebhookAdministration(t *testing.T) {
+	st := newMemStore()
+	g := &testGuard{p: access.Principal{AccountID: "admin"}}
+	h := Handlers{Store: st, Circles: testCircleAuthority{}, Guard: g, Responder: testResponder{}}
+	mux := http.NewServeMux()
+	if err := h.Register(routeMux{mux: mux}); err != nil {
+		t.Fatal(err)
+	}
+	send := func(method, id, hook string, want int) string {
+		t.Helper()
+		path := "/api/v1/circles/" + id + "/webhooks"
+		if hook != "" {
+			path += "/" + hook
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(`{"name":"test","targetUrl":"https://hooks.example.com","events":["circle.post.created"]}`)))
+		if w.Code != want {
+			t.Errorf("%s %s status=%d want=%d", method, path, w.Code, want)
+		}
+		return w.Body.String()
+	}
+	created := send(http.MethodPost, "circle-9", "", 201)
+	var result transport.Envelope[createWebhookResponse]
+	if err := json.Unmarshal([]byte(created), &result); err != nil {
+		t.Fatal(err)
+	}
+	wh := result.Data.Webhook.ID
+	if wh == "" || result.Data.SigningSecret == "" {
+		t.Fatal("missing id or secret")
+	}
+	for _, tc := range []struct {
+		circle, user string
+		status       int
+	}{
+		{"missing", "admin", 404}, {"broken", "admin", 503}, {"circle-9", "stranger", 403},
+	} {
+		g.p.AccountID = tc.user
+		send(http.MethodPost, tc.circle, "", tc.status)
+		send(http.MethodGet, tc.circle, "", tc.status)
+		send(http.MethodDelete, tc.circle, wh, tc.status)
+	}
+	g.p.AccountID = "acct-1"
+	list := send(http.MethodGet, "circle-9", "", 200)
+	if !strings.Contains(list, wh) || strings.Contains(list, result.Data.SigningSecret) {
+		t.Error("shared list missing webhook or disclosed secret")
+	}
+	foreign, err := st.CreateWebhook(t.Context(), api.CreateWebhookInput{OwnerType: api.OwnerCircle, OwnerID: "foreign", CreatorAccountID: g.p.AccountID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	send(http.MethodDelete, "circle-9", foreign.WebhookID, 404)
+	send(http.MethodDelete, "circle-9", wh, 204)
+	if len(st.webhooks) != 1 || st.webhooks[foreign.WebhookID].OwnerID != "foreign" {
+		t.Error("deleted outside authorized circle or created an unauthorized hook")
 	}
 }

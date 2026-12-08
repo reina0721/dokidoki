@@ -10,8 +10,6 @@
   "pats.invalid_scope": "包含未授权或不支持的令牌权限范围。",
   "pats.limit_reached": "有效个人访问令牌数量已达上限。",
   "pats.not_found": "未找到指定的个人访问令牌。",
-  "pats.pat_cannot_create_pat": "禁止使用个人访问令牌创建新的个人访问令牌。",
-  "pats.pat_cannot_revoke_other": "个人访问令牌仅可吊销自身，请使用正常登录会话吊销其他令牌。",
   "pats.rate_limited": "令牌操作过于频繁，请稍后再试。",
   "pats.scope_comments_write": "代表你发布与管理评论。",
   "pats.scope_custom": "由站点策略配置的自定义开放接口权限。",

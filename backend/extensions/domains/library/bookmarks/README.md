@@ -8,12 +8,12 @@
 
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
-| `GET /api/v1/me/bookmarks` | `RequireSession`（Cookie / Bearer / PAT；禁言账号可查阅自身笔记） | 只读 · 有界列表 · `Cache-Control: no-store` | 按作品类型、目标 `targetId`、标签 `tag` 与全文词 `q` 分页查询个人书签与笔记 |
+| `GET /api/v1/me/bookmarks` | `RequireSession`（Cookie / 会话 Bearer；禁言账号可查阅自身笔记） | 只读 · 有界列表 · `Cache-Control: no-store` | 按作品类型、目标 `targetId`、标签 `tag` 与全文词 `q` 分页查询个人书签与笔记 |
 | `POST /api/v1/me/bookmarks` | `RequireActiveSession`（非禁言；Cookie 写校验 `Origin`） | 非幂等 · `Guarded` 限流 · `Cache-Control: no-store` | 创建一条音视频时间戳书签或图文段落划线笔记，分配 `UUIDv7` `bookmarkId` |
 | `PATCH /api/v1/me/bookmarks/{bookmarkId}` | `RequireActiveSession`（校验归属；Cookie 写校验 `Origin`） | 幂等补丁 · `Guarded` 限流 · `Cache-Control: no-store` | 三态局部更新书签的时间点、摘录偏移、批注、标签数组或高亮颜色 |
 | `DELETE /api/v1/me/bookmarks/{bookmarkId}` | `RequireSession`（校验归属；Cookie 写校验 `Origin`） | 非幂等（重复删除返回 `404`）· `Guarded` 限流 | 按 `bookmarkId` 删除当前账号名下的指定书签 |
-| `GET /api/v1/me/bookmarks/tags` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · `Cache-Control: no-store` | 聚合统计当前账号全部书签标签的使用频次（按 `count` 降序、标签名升序） |
-| `GET /api/v1/me/bookmarks/export` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · 有界列表 · `Cache-Control: no-store` | 按可选标签或作品类型过滤，导出按作品分组的 UTF-8 Markdown 附件 |
+| `GET /api/v1/me/bookmarks/tags` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 聚合统计当前账号全部书签标签的使用频次（按 `count` 降序、标签名升序） |
+| `GET /api/v1/me/bookmarks/export` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · 有界列表 · `Cache-Control: no-store` | 按可选标签或作品类型过滤，导出按作品分组的 UTF-8 Markdown 附件 |
 
 ## 能力详解与调用示例
 

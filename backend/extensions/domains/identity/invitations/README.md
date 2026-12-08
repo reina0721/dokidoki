@@ -9,7 +9,7 @@
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
 | `POST /api/v1/me/invitations` | `RequireActiveSession`（非禁言/非封禁；Cookie 写校验同源 `Origin` 与 `admission.AllowOrigin`） | 非幂等 · `admission.Guarded` 限流 + `7` 天账号冷却 | 为当前账号签发一枚新的 12 位分组大写字母数字邀请码（无请求体） |
-| `GET /api/v1/me/invitations` | `RequireSession`（Cookie / Bearer / PAT；禁言账号可查阅历史记录） | 只读 · `Cache-Control: no-store` | 分页列出当前账号已生成的邀请码、停用标记及被邀请人核销信息 |
+| `GET /api/v1/me/invitations` | `RequireSession`（Cookie / 会话 Bearer；禁言账号可查阅历史记录） | 只读 · `Cache-Control: no-store` | 分页列出当前账号已生成的邀请码、停用标记及被邀请人核销信息 |
 | `GET /api/v1/invitations/{code}/availability` | 公开匿名可调 | 只读 | 注册前预检指定邀请码当前是否可被核销 |
 | `GET /api/v1/admin/invitations/{code}` | `RequirePermission` + `admin.invitations.read` | 只读 · `Cache-Control: no-store` | 查询已核销邀请码对应的被邀请人 `assigneeUid`、`assigneeAccountId` 与核销时间 |
 | `DELETE /api/v1/admin/invitations/{code}` | `RequirePermission` + `admin.invitations.write`（Cookie 写校验同源 `Origin`） | 幂等停用 · 写审计 `invitations.admin.disable` | 停用指定邀请码使其无法再被注册核销 |

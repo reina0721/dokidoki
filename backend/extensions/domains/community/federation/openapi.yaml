@@ -169,7 +169,15 @@ paths:
     post:
       operationId: federationPostActivityPubInbox
       tags: [community, federation]
-      summary: Receive a signed ActivityPub activity into a local actor's inbox
+      summary: Receive an ActivityPub activity into a local actor's inbox
+      description: |
+        Follow and Undo always require an HTTP signature. Other types require one by default.
+        The Signature header and the Signature authorization scheme are mutually exclusive.
+        The request Host must match the configured instance. The HTTPS keyId must equal the
+        actor URI plus a non-empty fragment. The fetched actor URL, id and publicKey.owner
+        must match actor. The publicKey.id must match keyId. The remote inbox is same-origin HTTPS.
+        A receipt is unique per local handle, remote actor and activity ID. Retry 503 with
+        the same activity ID and a fresh signature to resume a pending Accept delivery.
       parameters:
         - name: handle
           in: path
@@ -179,13 +187,19 @@ paths:
         - name: Signature
           in: header
           required: false
-          description: RSA-SHA256 HTTP Signature header covering (request-target), host, date, and digest when requireHTTPSignature is true.
+          description: RSA-SHA256 signature covering (request-target), host, date and digest. May also be supplied via the Signature authorization scheme.
           schema:
             type: string
         - name: Digest
           in: header
           required: false
-          description: SHA-256=<base64> payload digest required when requireHTTPSignature is true.
+          description: SHA-256=<base64> payload digest required for every signed request.
+          schema:
+            type: string
+        - name: Date
+          in: header
+          required: false
+          description: HTTP date required for every signed request. Clock skew is limited to five minutes.
           schema:
             type: string
       requestBody:
@@ -211,6 +225,8 @@ paths:
         "413":
           $ref: '#/components/responses/Error'
         "422":
+          $ref: '#/components/responses/Error'
+        "429":
           $ref: '#/components/responses/Error'
         "503":
           $ref: '#/components/responses/Error'
@@ -527,17 +543,39 @@ components:
 
     FederationInboxActivityPayload:
       type: object
-      required: [type, actor]
+      required: [id, type, actor]
       properties:
         id:
           type: string
+          minLength: 1
+          maxLength: 1024
+          description: Stable non-blank identifier of at most 1024 UTF-8 bytes, without NUL.
         type:
           type: string
           enum: [Follow, Undo, Create, Delete, Like, Announce]
         actor:
           type: string
           format: uri
-        object: {}
+          maxLength: 1024
+          description: HTTPS actor URI of at most 1024 UTF-8 bytes without userinfo or fragment.
+        object:
+          description: Follow requires a local actor URI or an object with that id. Undo requires the original Follow object including id, type, actor and object.
+          oneOf:
+            - type: string
+            - type: object
+              properties:
+                id: {type: string}
+                type: {type: string}
+                actor: {type: string, format: uri}
+                object:
+                  oneOf:
+                    - type: string
+                    - type: object
+                      properties:
+                        id: {type: string, format: uri}
+                content: {type: string}
+                summary: {type: string}
+                inReplyTo: {type: string}
         summary:
           type: string
         content:

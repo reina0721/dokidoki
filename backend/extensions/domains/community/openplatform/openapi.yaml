@@ -2,6 +2,7 @@ paths:
   /api/v1/me/webhooks:
     get:
       operationId: openPlatformListMyWebhooks
+      x-pat-scope: webhooks:manage
       tags: [community, openplatform]
       summary: List creator webhooks owned by the authenticated user without signing secrets
       security:
@@ -26,6 +27,7 @@ paths:
           $ref: '#/components/responses/Error'
     post:
       operationId: openPlatformCreateMyWebhook
+      x-pat-scope: webhooks:manage
       tags: [community, openplatform]
       summary: Create a creator HTTPS webhook and return its HMAC signing secret once
       security:
@@ -66,6 +68,7 @@ paths:
   /api/v1/me/webhooks/{webhookId}:
     patch:
       operationId: openPlatformPatchMyWebhook
+      x-pat-scope: webhooks:manage
       tags: [community, openplatform]
       summary: Update a creator webhook name, target URL, events, or enabled flag
       security:
@@ -110,6 +113,7 @@ paths:
           $ref: '#/components/responses/Error'
     delete:
       operationId: openPlatformDeleteMyWebhook
+      x-pat-scope: webhooks:manage
       tags: [community, openplatform]
       summary: Delete a creator webhook and its delivery logs
       security:
@@ -140,6 +144,7 @@ paths:
   /api/v1/me/webhooks/{webhookId}/test:
     post:
       operationId: openPlatformTestMyWebhook
+      x-pat-scope: webhooks:manage
       tags: [community, openplatform]
       summary: Enqueue or dispatch a signed ping test event to a creator webhook
       security:
@@ -176,6 +181,7 @@ paths:
   /api/v1/me/webhooks/{webhookId}/deliveries:
     get:
       operationId: openPlatformListMyWebhookDeliveries
+      x-pat-scope: webhooks:manage
       tags: [community, openplatform]
       summary: List recent outbound delivery logs and retry schedules for a creator webhook
       security:
@@ -218,13 +224,15 @@ paths:
   /api/v1/circles/{circleId}/webhooks:
     get:
       operationId: openPlatformListCircleWebhooks
+      x-pat-scope: webhooks:manage
       tags: [community, openplatform]
-      summary: List circle webhooks created by the authenticated user
+      summary: List all webhooks for an active circle as its owner or admin
       security:
         - sessionCookie: []
         - bearerAuth: []
       parameters:
         - name: circleId
+          description: Canonical circle ID, excluding slugs
           in: path
           required: true
           schema:
@@ -247,17 +255,21 @@ paths:
           $ref: '#/components/responses/Error'
         "403":
           $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
         "503":
           $ref: '#/components/responses/Error'
     post:
       operationId: openPlatformCreateCircleWebhook
+      x-pat-scope: webhooks:manage
       tags: [community, openplatform]
-      summary: Create an HTTPS webhook for a circle and return its HMAC signing secret once
+      summary: Create a webhook as an active circle owner or admin and return the signing secret once
       security:
         - sessionCookie: []
         - bearerAuth: []
       parameters:
         - name: circleId
+          description: Canonical circle ID, excluding slugs
           in: path
           required: true
           schema:
@@ -286,6 +298,8 @@ paths:
           $ref: '#/components/responses/Error'
         "403":
           $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
         "409":
           $ref: '#/components/responses/Error'
         "422":
@@ -298,13 +312,15 @@ paths:
   /api/v1/circles/{circleId}/webhooks/{webhookId}:
     delete:
       operationId: openPlatformDeleteCircleWebhook
+      x-pat-scope: webhooks:manage
       tags: [community, openplatform]
-      summary: Delete a circle webhook owned by the authenticated user
+      summary: Delete any webhook in an active circle as its owner or admin
       security:
         - sessionCookie: []
         - bearerAuth: []
       parameters:
         - name: circleId
+          description: Canonical circle ID, excluding slugs
           in: path
           required: true
           schema:

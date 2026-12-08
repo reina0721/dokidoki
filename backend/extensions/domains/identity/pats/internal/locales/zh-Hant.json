@@ -10,8 +10,6 @@
   "pats.invalid_scope": "包含未授權或不支援的權杖權限範圍。",
   "pats.limit_reached": "有效個人存取權杖數量已達上限。",
   "pats.not_found": "找不到指定的個人存取權杖。",
-  "pats.pat_cannot_create_pat": "禁止使用個人存取權杖建立新的個人存取權杖。",
-  "pats.pat_cannot_revoke_other": "個人存取權杖僅可撤銷自身，請使用正常登入工作階段撤銷其他權杖。",
   "pats.rate_limited": "權杖操作過於頻繁，請稍後再試。",
   "pats.scope_comments_write": "代表您發佈與管理評論。",
   "pats.scope_custom": "由站點策略設定的自訂開放介面權限。",

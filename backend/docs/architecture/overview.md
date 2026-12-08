@@ -20,7 +20,7 @@ flowchart LR
 | Go 模块路径 | 源码目录 | 公开职责边界 | 允许的外部依赖 |
 |---|---|---|---|
 | `.../backend/kernel` | [`backend/kernel/`](../../kernel/go.mod) | 有向无环图（DAG）拓扑排序与环诊断、按所有者隔离的短寿命绑定槽、单元与宿主状态机、资源逆序回收账本、受监督任务、不可变操作标识、实例级有界事件总线。 | **仅 Go 标准库**（且静态守卫显式禁止微内核引入 `net/http` 等传输类型）。 |
-| `.../backend/contracts` | [`backend/contracts/`](../../contracts/go.mod) | 扩展清单与版本协议（`spi`）、HTTP 路由/层/信封/语言槽协议（`transport`）、轻量纯标准库词条目录与富模板编译器（`expression`）、配置/时钟/熵/UUIDv7/事务/审计/维护/故障等窄协议（`infra`）。 | **仅 Go 标准库 + `kernel` 公开包**（零第三方依赖、零业务错误码、零业务 DTO）。 |
+| `.../backend/contracts` | [`backend/contracts/`](../../contracts/go.mod) | 扩展清单与版本协议（`spi`）、HTTP 路由/层/信封/语言槽协议（`transport`）、轻量纯标准库词条目录与富模板编译器（`expression`）、配置/时钟/熵/UUIDv7/事务/审计/维护/故障等窄协议（`infra`）。 | **仅 Go 标准库 + `kernel` 公开包**。共享协议包含内容摘要（`WorkSummary`）、播放权益（`PlaybackPolicy`）及计费意图（`PaymentIntent`）等跨域数据类型。 |
 | `.../backend` | [`backend/`](../../go.mod) | 九个可执行入口（`cmd/`）、装配引擎（`extensions/assemble/`）、十份发行选集（`extensions/catalog/`）、四象限扩展实现、自动化守卫与工程工具。 | 按需引入 `contracts`、`kernel` 及封装于叶内 `internal/` 或 `tools/` 的纯 Go 成熟开源库与驱动 SDK（生产二进制由 [`localrelease`](../../tools/localrelease/licenses.go) 锁死纯宽松 SPDX 许可证白名单）；**每个可执行文件仅链接自身选集闭包的依赖**。 |
 
 ---
@@ -99,7 +99,7 @@ backend/extensions/
 
 ## 三、十一份静态发行选集与九个进程入口
 
-系统通过同一套扩展树按需裁剪组装出 **11 份静态发行选集（Profile）**，对应 `cmd/` 下的 **9 个独立可执行命令** 与 2 个专用架构验证选集（`serverlite` 与 `minimal`）：
+111 份扩展清单共声明 519 个单元。`serverfull` 选入 446 个，`serverlite` 选入 444 个。扩展树按依赖闭包组装出 **11 份静态发行选集（Profile）**，对应 `cmd/` 下的 **9 个独立可执行命令** 与 2 个专用架构验证选集（`serverlite` 与 `minimal`）：
 
 | 发行选集（`extensions/catalog/`） | 对应进程入口（`cmd/`） | 部署角色与最小闭包特征 |
 |---|---|---|
@@ -108,7 +108,7 @@ backend/extensions/
 | [`realtimegateway`](../../extensions/catalog/realtimegateway/profile.json) | [`cmd/realtime-gateway`](../../cmd/realtime-gateway/main.go) | 独立实时长连接网关：仅装载 `system.http.stream`、`platform/realtimehub`、`domains/realtime/gateway`、独立 `controlconfig`、轻量会话校验与 `integrations/pubsub`，可按在线人数独立水平扩缩容。 |
 | [`asyncworker`](../../extensions/catalog/asyncworker/profile.json) | [`cmd/async-worker`](../../cmd/async-worker/main.go) | 独立异步重任务守护进程：仅装载 `system.jobs.heavy-worker`、`controlconfig`、`system/datastore` 及三路驱动与全站后台聚合工作单元，**零 HTTP 监听代码进入二进制**。 |
 | [`mediaworker`](../../extensions/catalog/mediaworker/profile.json) | [`cmd/media-worker`](../../cmd/media-worker/main.go) | 独立重型媒体处理守护进程：仅装载 `system.jobs.media-worker`、`system/datastore`、`objectstorage`、`mediaproc`、`speechasr` 及媒体转码/派生/ASR 工作单元，**零 HTTP 监听代码进入二进制**。 |
-| [`datamaintain`](../../extensions/catalog/datamaintain/profile.json) | [`cmd/data-maintenance`](../../cmd/data-maintenance/main.go) | 一次性离线维护工具：仅装载 `system/storage`、`system/datastore`（含引擎无关 `repair-runner`）与各域贡献的索引诊断、受控序列与预聚合计数对账、保留期与跨叶资产盘点动作，**零 HTTP 监听代码进入二进制**。 |
+| [`datamaintain`](../../extensions/catalog/datamaintain/profile.json) | [`cmd/data-maintenance`](../../cmd/data-maintenance/main.go) | 一次性离线维护工具从 `system.controlconfig.store` 读取持久化拓扑，经 `system.storage.sync` 同步绑定，装载 `system/storage`、`system/datastore`（含引擎无关 `repair-runner`）与各域贡献的索引诊断、受控序列与预聚合计数对账、保留期与跨叶资产盘点动作，**零 HTTP 监听代码进入二进制**。 |
 | [`videoindexworker`](../../extensions/catalog/videoindexworker/profile.json) | [`cmd/video-index-worker`](../../cmd/video-index-worker/main.go) | 后台视频索引对账守护进程：仅装载 `system/datastore`、标签词典、`videosearch` 写端口与视频域持久索引意图恢复器，收到信号优雅排空。 |
 | [`videoindexops`](../../extensions/catalog/videoindexops/profile.json) | [`cmd/video-index-ops`](../../cmd/video-index-ops/main.go) | 视频索引单次运维命令：查询积压状态、登记库存或人工触发重放后立即退出。 |
 | [`maildeliveryops`](../../extensions/catalog/maildeliveryops/profile.json) | [`cmd/mail-delivery-ops`](../../cmd/mail-delivery-ops/main.go) | 邮件投递账本核查命令：分页核对未决投递收据并按版本人工确认，**不链接 SMTP 发送器与 HTTP 服务**。 |
@@ -122,9 +122,9 @@ backend/extensions/
 1. **微内核零产品耦合**：拿走所有业务叶、MongoDB 和 HTTP 后，外部独立 Go 模块仅导入 `kernel` 即可驱动内存任务完成拓扑启动、故障监督与优雅停机（由 [`tests/arch/consumer_test.go`](../../tests/arch/consumer_test.go) 持续验证）。
 2. **契约按所有者最小化分布**：`contracts/` 只放跨象限通用协议；领域能力、载荷与版本归属提供该能力的叶内 `api/`；数据库原生准备仅存在于存储适配边界与各叶私有 `internal/store/`。
 3. **运行顺序 100% 由显式边推导**：严禁依赖包级 `init()`、目录扫描顺序或隐式层级假定；所有初始化与启动次序均由 `requires`、`afterContributors`、`after`、`afterIfSelected` 经确定性拓扑排序得出。
-4. **单资源单关闭者与逆序回滚**：每个底层资源（连接池、监听器、后台协程、文件句柄）在获取瞬间通过 `ResourceScope.Defer` 登记唯一关闭者；即便在初始化中途失败，已获取的部分资源也严格按逆拓扑 + 同节点 LIFO 顺序回收。
+4. **资源归属与排空**。宿主逆序关闭准入，取消并等待受监督任务，随后按逆拓扑和节点内 LIFO 顺序释放已登记资源。仍有在途任务或排空超时时，受阻的前置依赖保留资源并上报错误。保障范围限于宿主记录的任务、依赖和资源句柄。
 5. **薄入口与语言无关核心**：`extension.go` 仅做参数传递、构造委派与贡献提交，构造期零网络/磁盘 I/O；业务用例（`internal/<domain>`）100% 语言无关且零内部技术错误外泄，多语言渲染全部收口于传输与模板边缘。
-6. **编译期可证伪的物理可拔除性**：取消选中某单元仅改变运行期选集；而物理删除任意业务叶目录后重新生成选集，剩余系统仍能干净通过编译与冷构建检查，被删叶的路由、错误码与词条在产物中 **0 字节残留**。
+6. **发行裁剪与必选依赖**。删除提供方时，所有保留的必选消费者仍需匹配唯一的兼容实现。例如 `domains.feed` 依赖 `relationships.feed-authors`。移除唯一提供方 `domains.relationships` 时，选集需要一并移除消费者或补入替代实现，再重新生成绑定并验证依赖闭包。
 
 ---
 

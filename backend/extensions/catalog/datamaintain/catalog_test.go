@@ -28,6 +28,10 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 	if g.Providers[run]["maintenance.repair-runner@1"] != "system.datastore.repair-runner" || g.Providers["system.datastore.repair-runner"]["datastore.store@1"] != "system.datastore.coordinator" {
 		t.Fatal("maintenance command did not select its own datastore coordinator")
 	}
+	if g.Providers["system.storage.sync"]["runtimecfg.reader@1"] != "system.controlconfig.store" ||
+		g.Providers["system.storage.sync"]["storage.router-mutator@1"] != "system.storage.router" {
+		t.Fatal("maintenance must resolve the persisted storage topology before opening data stores")
+	}
 	bySlot := map[string][]string{}
 	for id, u := range g.Units {
 		if strings.HasSuffix(id, ".setup") ||
@@ -39,6 +43,16 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 		}
 		for _, entry := range u.Contributes {
 			switch entry.Slot {
+			case "runtimecfg.schemas":
+				if id != "system.storage.sync" || !slices.Equal(entry.IDs, []string{"system.topology"}) {
+					t.Fatal("unexpected maintenance configuration schema", id, entry.IDs)
+				}
+				bySlot[entry.Slot] = append(bySlot[entry.Slot], entry.IDs...)
+			case "controlconfig.backends":
+				if id != "integrations.datastore-mongo.controlconfig-backend" || !slices.Equal(entry.IDs, []string{"mongodb"}) {
+					t.Fatal("unexpected maintenance configuration backend", id, entry.IDs)
+				}
+				bySlot[entry.Slot] = append(bySlot[entry.Slot], entry.IDs...)
 			case "maintenance.inspect", "maintenance.repair", "maintenance.retention", "assets.uses", "storage.probes", "storage.probers", "storage.slot-reporters", "datastore.drivers":
 				bySlot[entry.Slot] = append(bySlot[entry.Slot], entry.IDs...)
 			default:
@@ -46,7 +60,7 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 			}
 		}
 	}
-	for _, slot := range []string{"maintenance.inspect", "maintenance.repair", "maintenance.retention"} {
+	for _, slot := range []string{"maintenance.inspect", "maintenance.repair", "maintenance.retention", "runtimecfg.schemas", "controlconfig.backends"} {
 		ids := bySlot[slot]
 		if len(ids) == 0 {
 			t.Fatalf("maintenance slot %s has zero contributors", slot)
@@ -67,6 +81,8 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 	for _, id := range c.Profile.Selected {
 		if id != "system.config.source" &&
 			id != "system.storage.router" &&
+			id != "system.storage.sync" &&
+			id != "system.controlconfig.store" &&
 			id != "system.storage.readiness" &&
 			id != "system.datastore.coordinator" &&
 			!strings.HasPrefix(id, "integrations.datastore-") &&

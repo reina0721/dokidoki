@@ -85,6 +85,7 @@ paths:
           $ref: '#/components/responses/Error'
     post:
       operationId: commentsCreateVideo
+      x-pat-scope: comments:write
       tags: [video, comments]
       summary: Post a root comment or 2-level nested reply on a published video
       security:
@@ -218,6 +219,7 @@ paths:
           $ref: '#/components/responses/Error'
     post:
       operationId: commentsCreatePolymorphic
+      x-pat-scope: comments:write
       tags: [video, comments]
       summary: Post a rich-media root comment, nested reply, or paragraph annotation on a polymorphic target
       security:
@@ -267,6 +269,7 @@ paths:
   /api/v1/comments/image-upload-sessions:
     post:
       operationId: commentsCreateImageUploadSession
+      x-pat-scope: comments:write
       tags: [video, comments]
       summary: Issue a signed direct-upload grant (<= 10 MiB) for a comment image attachment
       security:
@@ -389,6 +392,7 @@ paths:
   /api/v1/comments/{commentId}:
     delete:
       operationId: commentsDelete
+      x-pat-scope: comments:write
       tags: [video, comments]
       summary: Delete a comment as its author or target work owner (tombstones roots with active replies)
       security:
@@ -449,6 +453,7 @@ paths:
   /api/v1/comments/{commentId}/vote:
     put:
       operationId: commentsSetVote
+      x-pat-scope: comments:write
       tags: [video, comments]
       summary: Cast or switch an idempotent upvote or downvote on a comment
       security:
@@ -494,6 +499,7 @@ paths:
           $ref: '#/components/responses/Error'
     delete:
       operationId: commentsRemoveVote
+      x-pat-scope: comments:write
       tags: [video, comments]
       summary: Idempotently retract the authenticated user's vote on a comment
       security:

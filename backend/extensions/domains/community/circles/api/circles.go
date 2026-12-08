@@ -515,6 +515,12 @@ type ModLogInput struct {
 	Now            int64
 }
 
+// DirectoryStore exposes the circle authority check alongside local persistence.
+type DirectoryStore interface {
+	Store
+	CheckCircleAdmin(ctx context.Context, circleID, accountID string) (active, admin bool, err error)
+}
+
 // Store is the persistence contract owned by domains.circles.
 type Store interface {
 	// Circles & site admin approval

@@ -72,19 +72,7 @@ func isInsufficientCoinsErr(err error) bool {
 	return strings.Contains(strings.ToLower(err.Error()), "insufficient")
 }
 
-func isAlreadySettledErr(err error) bool {
-	if err == nil {
-		return false
-	}
-	if errors.Is(err, api.ErrBountyAlreadySettled) {
-		return true
-	}
-	return strings.Contains(strings.ToLower(err.Error()), "already settled")
-}
-
-// CreateQuestion creates a question, atomically holding escrow and scheduling
-// the delayed expiry job when bountyCoins > 0. If question persistence fails
-// after escrow hold, the hold is immediately refunded as Saga compensation.
+// CreateQuestion bounds the hold and insert within the orphan reconciliation grace period.
 func (e Engine) CreateQuestion(ctx context.Context, in api.CreateQuestionInput, bountyTTLHours int) (api.Question, error) {
 	if e.Store == nil {
 		return api.Question{}, api.ErrStorageUnavailable
@@ -115,7 +103,9 @@ func (e Engine) CreateQuestion(ctx context.Context, in api.CreateQuestionInput, 
 	escrowID := api.BountyEscrowID(qid)
 	expiresAt := now + int64(bountyTTLHours)*int64(time.Hour/time.Millisecond)
 
-	if _, err := e.Escrow.Hold(ctx, ports.EscrowHoldInput{
+	ctx, cancel := context.WithTimeout(ctx, createTimeout)
+	defer cancel()
+	held, err := e.Escrow.Hold(ctx, ports.EscrowHoldInput{
 		EscrowID:       escrowID,
 		PayerAccountID: in.AuthorAccountID,
 		Amount:         in.BountyCoins,
@@ -124,13 +114,21 @@ func (e Engine) CreateQuestion(ctx context.Context, in api.CreateQuestionInput, 
 		RefID:          qid,
 		IdempotencyKey: api.BountyHoldIdempotencyKey(qid),
 		Now:            now,
-	}); err != nil {
+	})
+	if err != nil {
 		if isInsufficientCoinsErr(err) {
 			return api.Question{}, api.ErrInsufficientCoins
 		}
 		return api.Question{}, err
 	}
 
+	if held.Status != "held" || !ledgerMatches(api.Question{QuestionID: qid, AuthorAccountID: in.AuthorAccountID, BountyCoins: in.BountyCoins}, held) {
+		return api.Question{}, api.ErrBountyAlreadySettled
+	}
+	if held.Idempotent {
+		// Only the first holder may insert. Concurrent retries must never refund its pending insert.
+		return e.Store.GetQuestion(ctx, qid)
+	}
 	in.QuestionID = qid
 	in.BountyEscrowID = escrowID
 	in.BountyStatus = api.BountyStatusHeld
@@ -138,13 +136,7 @@ func (e Engine) CreateQuestion(ctx context.Context, in api.CreateQuestionInput, 
 
 	created, err := e.Store.CreateQuestion(ctx, in)
 	if err != nil {
-		// Compensating Saga refund: release held coins so failed creation never leaks balance.
-		_, _ = e.Escrow.Refund(ctx, ports.EscrowRefundInput{
-			EscrowID:       escrowID,
-			IdempotencyKey: api.BountyCompensateIdempotencyKey(qid),
-			Now:            now,
-		})
-		return api.Question{}, err
+		return api.Question{}, errors.Join(err, e.compensate(ctx, qid, now))
 	}
 
 	if e.Jobs != nil {
@@ -165,9 +157,7 @@ func (e Engine) CreateQuestion(ctx context.Context, in api.CreateQuestionInput, 
 	return created, nil
 }
 
-// AcceptAnswer accepts a non-deleted, non-self answer on an open question,
-// atomically settling any held bounty escrow to the answer author and canceling
-// the pending delayed expiry job.
+// AcceptAnswer resumes the selected award or resolves a question without held funds.
 func (e Engine) AcceptAnswer(ctx context.Context, question api.Question, answer api.Answer, now int64) (api.Question, api.Answer, error) {
 	if e.Store == nil {
 		return api.Question{}, api.Answer{}, api.ErrStorageUnavailable
@@ -186,55 +176,30 @@ func (e Engine) AcceptAnswer(ctx context.Context, question api.Question, answer 
 	}
 
 	ts := e.nowMillis(now)
-	var bountyStatus string
-	var payouts []api.BountyPayoutRecord
-
-	if question.BountyStatus == api.BountyStatusHeld && question.BountyCoins > 0 {
-		if e.Escrow == nil {
-			return api.Question{}, api.Answer{}, api.ErrEscrowUnavailable
-		}
-		escrowID := question.BountyEscrowID
-		if escrowID == "" {
-			escrowID = api.BountyEscrowID(question.QuestionID)
-		}
-		if _, err := e.Escrow.Settle(ctx, ports.EscrowSettleInput{
-			EscrowID: escrowID,
-			Payouts: []ports.EscrowPayout{
-				{
-					RecipientAccountID: answer.AuthorAccountID,
-					Amount:             question.BountyCoins,
-				},
-			},
-			IdempotencyKey: api.BountyAcceptIdempotencyKey(question.QuestionID),
-			Now:            ts,
-		}); err != nil {
-			if isAlreadySettledErr(err) {
-				return api.Question{}, api.Answer{}, api.ErrBountyAlreadySettled
-			}
+	var updatedQ api.Question
+	var updatedA api.Answer
+	var err error
+	if question.BountyStatus == api.BountyStatusHeld {
+		decision := api.BountyDecision{Key: api.BountyAcceptIdempotencyKey(question.QuestionID), Payouts: []api.BountyPayoutRecord{{
+			AnswerID: answer.AnswerID, RecipientAccountID: answer.AuthorAccountID, RecipientUID: answer.AuthorUID, Amount: question.BountyCoins, NetVotes: answer.NetVotes,
+		}}}
+		var changed bool
+		updatedQ, changed, err = e.settle(ctx, question, decision, ts)
+		if err != nil {
 			return api.Question{}, api.Answer{}, err
 		}
-		bountyStatus = api.BountyStatusSettledAccepted
-		payouts = []api.BountyPayoutRecord{
-			{
-				AnswerID:           answer.AnswerID,
-				RecipientAccountID: answer.AuthorAccountID,
-				RecipientUID:       answer.AuthorUID,
-				Amount:             question.BountyCoins,
-				NetVotes:           answer.NetVotes,
-				SettledAt:          ts,
-			},
+		if updatedQ.BountyStatus != api.BountyStatusSettledAccepted || updatedQ.AcceptedAnswerID != answer.AnswerID {
+			return api.Question{}, api.Answer{}, api.ErrBountyAlreadySettled
 		}
-	}
-
-	updatedQ, updatedA, err := e.Store.AcceptAnswer(ctx, api.AcceptAnswerInput{
-		QuestionID:    question.QuestionID,
-		AnswerID:      answer.AnswerID,
-		BountyStatus:  bountyStatus,
-		BountyPayouts: payouts,
-		Now:           ts,
-	})
-	if err != nil {
-		return api.Question{}, api.Answer{}, err
+		updatedA, err = e.Store.GetAnswer(ctx, answer.AnswerID)
+		if err != nil || !changed {
+			return updatedQ, updatedA, err
+		}
+	} else {
+		updatedQ, updatedA, err = e.Store.AcceptAnswer(ctx, api.AcceptAnswerInput{QuestionID: question.QuestionID, AnswerID: answer.AnswerID, Now: ts})
+		if err != nil {
+			return api.Question{}, api.Answer{}, err
+		}
 	}
 
 	if question.BountyStatus == api.BountyStatusHeld && e.Jobs != nil {
@@ -244,7 +209,7 @@ func (e Engine) AcceptAnswer(ctx context.Context, question api.Question, answer 
 
 	if e.Notifications != nil && answer.AuthorAccountID != "" {
 		summary := "Answer accepted"
-		if question.BountyCoins > 0 && bountyStatus == api.BountyStatusSettledAccepted {
+		if question.BountyStatus == api.BountyStatusHeld && updatedQ.BountyStatus == api.BountyStatusSettledAccepted {
 			summary = "Bounty awarded: " + strconv.FormatInt(question.BountyCoins, 10)
 		}
 		// Notification delivery is best-effort and must not roll back settled acceptance.
@@ -288,26 +253,58 @@ func (e Engine) ExpireQuestionBounty(ctx context.Context, questionID string) (Ex
 	}
 
 	now := e.nowMillis(0)
-	if question.Status == api.QuestionStatusDeleted ||
-		question.AcceptedAnswerID != "" ||
-		question.BountyStatus != api.BountyStatusHeld ||
-		question.BountyCoins <= 0 ||
-		(question.BountyExpiresAt > 0 && question.BountyExpiresAt > now) {
-		return ExpireResult{QuestionID: question.QuestionID, Skipped: true}, nil
+	if question.BountyStatus != api.BountyStatusHeld || question.BountyCoins <= 0 ||
+		(question.BountyDecision.Key == "" && question.Status != api.QuestionStatusDeleted && question.BountyExpiresAt > now) {
+		return ExpireResult{QuestionID: qid, Skipped: true}, nil
 	}
-
-	if e.Escrow == nil {
-		return ExpireResult{}, api.ErrEscrowUnavailable
+	d := question.BountyDecision
+	if d.Key == "" {
+		if question.Status == api.QuestionStatusDeleted {
+			d.Key = api.BountyRefundIdempotencyKey(qid)
+		} else {
+			d, err = e.expiryDecision(ctx, question, now)
+			if err != nil {
+				return ExpireResult{}, err
+			}
+		}
 	}
-
-	escrowID := question.BountyEscrowID
-	if escrowID == "" {
-		escrowID = api.BountyEscrowID(question.QuestionID)
-	}
-
-	eligible, err := e.Store.ListEligibleBountyAnswers(ctx, question.QuestionID, question.AuthorAccountID)
+	q, changed, err := e.settle(ctx, question, d, now)
 	if err != nil {
 		return ExpireResult{}, err
+	}
+	if !changed {
+		return ExpireResult{QuestionID: qid, Skipped: true}, nil
+	}
+	if e.Notifications != nil {
+		for _, p := range q.BountyPayouts {
+			if p.AnswerID == "" {
+				continue
+			}
+			summary := "Bounty split awarded: "
+			if q.BountyStatus == api.BountyStatusSettledAccepted {
+				summary = "Bounty awarded: "
+			}
+			_ = e.Notifications.Notify(ctx, ports.NoticeEvent{
+				RecipientAccountID: p.RecipientAccountID, Category: "system", EventType: "system_notice",
+				ActorAccountID: q.AuthorAccountID, ActorUID: q.AuthorUID, TargetKind: api.TargetKindAnswer, TargetID: p.AnswerID,
+				Title: q.Title, Summary: summary + strconv.FormatInt(p.Amount, 10), LinkPath: "/questions/" + qid + "#answer-" + p.AnswerID, Priority: "normal",
+			})
+		}
+		if q.BountyStatus == api.BountyStatusRefunded && q.AuthorAccountID != "" {
+			_ = e.Notifications.Notify(ctx, ports.NoticeEvent{
+				RecipientAccountID: q.AuthorAccountID, Category: "system", EventType: "system_notice",
+				TargetKind: api.TargetKindQuestion, TargetID: qid, Title: q.Title, Summary: "Bounty refunded: " + strconv.FormatInt(q.BountyCoins, 10),
+				LinkPath: "/questions/" + qid, Priority: "normal",
+			})
+		}
+	}
+	return ExpireResult{QuestionID: qid, Outcome: q.BountyStatus, Payouts: q.BountyPayouts}, nil
+}
+
+func (e Engine) expiryDecision(ctx context.Context, question api.Question, now int64) (api.BountyDecision, error) {
+	eligible, err := e.Store.ListEligibleBountyAnswers(ctx, question.QuestionID, question.AuthorAccountID)
+	if err != nil {
+		return api.BountyDecision{}, err
 	}
 
 	candidates := make([]ranking.SplitCandidate, 0, len(eligible))
@@ -323,150 +320,13 @@ func (e Engine) ExpireQuestionBounty(ctx context.Context, questionID string) (Ex
 	payouts := ranking.SplitBountyProportional(question.BountyCoins, candidates, now)
 
 	if len(payouts) > 0 {
-		escrowPayouts := make([]ports.EscrowPayout, 0, len(payouts))
-		for _, p := range payouts {
-			escrowPayouts = append(escrowPayouts, ports.EscrowPayout{
-				RecipientAccountID: p.RecipientAccountID,
-				Amount:             p.Amount,
-			})
-		}
-		if _, err := e.Escrow.Settle(ctx, ports.EscrowSettleInput{
-			EscrowID:       escrowID,
-			Payouts:        escrowPayouts,
-			IdempotencyKey: api.BountyExpireIdempotencyKey(question.QuestionID),
-			Now:            now,
-		}); err != nil {
-			if isAlreadySettledErr(err) {
-				return ExpireResult{QuestionID: question.QuestionID, Skipped: true}, nil
-			}
-			return ExpireResult{}, err
-		}
-
-		_, updated, err := e.Store.FinalizeExpiredBounty(ctx, api.FinalizeExpiredBountyInput{
-			QuestionID:    question.QuestionID,
-			BountyStatus:  api.BountyStatusSettledAutoSplit,
-			BountyPayouts: payouts,
-			Now:           now,
-		})
-		if err != nil {
-			return ExpireResult{}, err
-		}
-		if !updated {
-			return ExpireResult{QuestionID: question.QuestionID, Skipped: true}, nil
-		}
-
-		if e.Notifications != nil {
-			for _, p := range payouts {
-				_ = e.Notifications.Notify(ctx, ports.NoticeEvent{
-					RecipientAccountID: p.RecipientAccountID,
-					Category:           "system",
-					EventType:          "system_notice",
-					ActorAccountID:     question.AuthorAccountID,
-					ActorUID:           question.AuthorUID,
-					TargetKind:         api.TargetKindAnswer,
-					TargetID:           p.AnswerID,
-					Title:              question.Title,
-					Summary:            "Bounty split awarded: " + strconv.FormatInt(p.Amount, 10),
-					LinkPath:           "/questions/" + question.QuestionID + "#answer-" + p.AnswerID,
-					Priority:           "normal",
-				})
-			}
-		}
-
-		return ExpireResult{
-			QuestionID: question.QuestionID,
-			Outcome:    api.BountyStatusSettledAutoSplit,
-			Payouts:    payouts,
-		}, nil
+		return api.BountyDecision{Key: api.BountyExpireIdempotencyKey(question.QuestionID), Payouts: payouts}, nil
 	}
-
-	// Zero eligible answers: apply configured timeoutZeroEligiblePolicy ("refund" default or "treasury").
-	cfg := config.Load(ctx, e.RuntimeCfg)
-	if cfg.TimeoutZeroEligiblePolicy == api.ZeroEligibleTreasury {
-		treasuryPayouts := []api.BountyPayoutRecord{
-			{
-				RecipientAccountID: api.SystemTreasuryAccount,
-				Amount:             question.BountyCoins,
-				SettledAt:          now,
-			},
-		}
-		if _, err := e.Escrow.Settle(ctx, ports.EscrowSettleInput{
-			EscrowID: escrowID,
-			Payouts: []ports.EscrowPayout{
-				{
-					RecipientAccountID: api.SystemTreasuryAccount,
-					Amount:             question.BountyCoins,
-				},
-			},
-			IdempotencyKey: api.BountyTreasuryIdempotencyKey(question.QuestionID),
-			Now:            now,
-		}); err != nil {
-			if isAlreadySettledErr(err) {
-				return ExpireResult{QuestionID: question.QuestionID, Skipped: true}, nil
-			}
-			return ExpireResult{}, err
-		}
-		_, updated, err := e.Store.FinalizeExpiredBounty(ctx, api.FinalizeExpiredBountyInput{
-			QuestionID:    question.QuestionID,
-			BountyStatus:  api.BountyStatusSettledAutoSplit,
-			BountyPayouts: treasuryPayouts,
-			Now:           now,
-		})
-		if err != nil {
-			return ExpireResult{}, err
-		}
-		if !updated {
-			return ExpireResult{QuestionID: question.QuestionID, Skipped: true}, nil
-		}
-		return ExpireResult{
-			QuestionID: question.QuestionID,
-			Outcome:    api.BountyStatusSettledAutoSplit,
-			Payouts:    treasuryPayouts,
-		}, nil
+	if config.Load(ctx, e.RuntimeCfg).TimeoutZeroEligiblePolicy == api.ZeroEligibleTreasury {
+		return api.BountyDecision{Key: api.BountyTreasuryIdempotencyKey(question.QuestionID),
+			Payouts: []api.BountyPayoutRecord{{RecipientAccountID: api.SystemTreasuryAccount, Amount: question.BountyCoins}}}, nil
 	}
-
-	// Default policy: refund full bounty escrow back to question author.
-	if _, err := e.Escrow.Refund(ctx, ports.EscrowRefundInput{
-		EscrowID:       escrowID,
-		IdempotencyKey: api.BountyRefundIdempotencyKey(question.QuestionID),
-		Now:            now,
-	}); err != nil {
-		if isAlreadySettledErr(err) {
-			return ExpireResult{QuestionID: question.QuestionID, Skipped: true}, nil
-		}
-		return ExpireResult{}, err
-	}
-
-	_, updated, err := e.Store.FinalizeExpiredBounty(ctx, api.FinalizeExpiredBountyInput{
-		QuestionID:   question.QuestionID,
-		BountyStatus: api.BountyStatusRefunded,
-		Now:          now,
-	})
-	if err != nil {
-		return ExpireResult{}, err
-	}
-	if !updated {
-		return ExpireResult{QuestionID: question.QuestionID, Skipped: true}, nil
-	}
-
-	if e.Notifications != nil && question.AuthorAccountID != "" {
-		_ = e.Notifications.Notify(ctx, ports.NoticeEvent{
-			RecipientAccountID: question.AuthorAccountID,
-			Category:           "system",
-			EventType:          "system_notice",
-			TargetKind:         api.TargetKindQuestion,
-			TargetID:           question.QuestionID,
-			Title:              question.Title,
-			Summary:            "Bounty refunded: " + strconv.FormatInt(question.BountyCoins, 10),
-			LinkPath:           "/questions/" + question.QuestionID,
-			Priority:           "normal",
-		})
-	}
-
-	return ExpireResult{
-		QuestionID: question.QuestionID,
-		Outcome:    api.BountyStatusRefunded,
-	}, nil
+	return api.BountyDecision{Key: api.BountyRefundIdempotencyKey(question.QuestionID)}, nil
 }
 
 // SweepExpiredBounties scans due held bounties in bounded batches and settles or refunds each one.
@@ -516,5 +376,5 @@ func (e Engine) SweepExpiredBounties(ctx context.Context) (SweepStats, error) {
 			break
 		}
 	}
-	return stats, firstErr
+	return stats, errors.Join(firstErr, e.auditLedger(ctx, now, &stats))
 }

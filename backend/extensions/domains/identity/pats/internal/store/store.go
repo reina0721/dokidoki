@@ -5,58 +5,16 @@ import (
 	"errors"
 	"io"
 	"slices"
-	"time"
 
-	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/pats/api"
 )
 
-const (
-	accountHydrationCacheName    = "pats-account-hydration"
-	accountHydrationCacheEntries = 2048
-	accountHydrationCacheTTL     = 30 * time.Second
-)
-
-type hydratedAccount struct {
-	UID            int64
-	LifecycleState string
-}
-
 // PATStore implements api.Store on collection personal-access-tokens.
 type PATStore struct {
-	DS        datastore.Store
-	Accounts  api.AccountDirectory
-	Lifecycle api.AccountLifecycle
-	Clock     clock.Source
-	Random    io.Reader
-
-	accountCache hotcache.Namespace
-}
-
-// NewPATStore initializes a PATStore and optionally attaches a bounded L1 hydration cache.
-func NewPATStore(ds datastore.Store, cacheFactory hotcache.Factory, accounts api.AccountDirectory, lifecycle api.AccountLifecycle, clk clock.Source, rng io.Reader) (*PATStore, error) {
-	st := &PATStore{
-		DS:        ds,
-		Accounts:  accounts,
-		Lifecycle: lifecycle,
-		Clock:     clk,
-		Random:    rng,
-	}
-	if cacheFactory != nil {
-		ns, err := cacheFactory.Namespace(hotcache.Spec{
-			Name:       accountHydrationCacheName,
-			MaxEntries: accountHydrationCacheEntries,
-			DefaultTTL: accountHydrationCacheTTL,
-		})
-		if err != nil {
-			return nil, err
-		}
-		st.accountCache = ns
-	}
-	return st, nil
+	DS     datastore.Store
+	Random io.Reader
 }
 
 func (s *PATStore) col() datastore.Collection {
@@ -145,40 +103,7 @@ func (s *PATStore) FindByHash(ctx context.Context, tokenHash string) (api.TokenR
 	if err != nil {
 		return api.TokenRecord{}, false, err
 	}
-	rec := doc.toAPI()
-	if h, ok := s.hydrateAccount(ctx, rec.AccountID); ok {
-		if h.UID > 0 {
-			rec.UID = h.UID
-		}
-		if h.LifecycleState != "" {
-			rec.LifecycleState = h.LifecycleState
-		}
-	}
-	return rec, true, nil
-}
-
-func (s *PATStore) hydrateAccount(ctx context.Context, accountID string) (hydratedAccount, bool) {
-	if accountID == "" || (s.Accounts == nil && s.Lifecycle == nil) {
-		return hydratedAccount{}, false
-	}
-	loaded, err := hotcache.GetOrLoad(ctx, s.accountCache, accountID, func(loadCtx context.Context) (hydratedAccount, error) {
-		var out hydratedAccount
-		if s.Accounts != nil {
-			if acct, ok, err := s.Accounts.ByAccountID(loadCtx, accountID); err == nil && ok {
-				out.UID = acct.UID
-			}
-		}
-		if s.Lifecycle != nil {
-			if lc, ok, err := s.Lifecycle.GetLifecycle(loadCtx, accountID); err == nil && ok {
-				out.LifecycleState = lc.State
-			}
-		}
-		return out, nil
-	})
-	if err != nil {
-		return hydratedAccount{}, false
-	}
-	return loaded, true
+	return doc.toAPI(), true, nil
 }
 
 func (s *PATStore) RevokeToken(ctx context.Context, accountID, tokenID string, now int64) (api.TokenRecord, error) {
@@ -228,25 +153,10 @@ func (s *PATStore) ExportAccountData(ctx context.Context, accountID string) ([]a
 	return s.ListByAccount(ctx, accountID)
 }
 
-func (s *PATStore) CleanupAccountData(ctx context.Context, accountID string) ([]string, error) {
+func (s *PATStore) CleanupAccountData(ctx context.Context, accountID string) error {
 	if s.DS == nil {
-		return nil, errors.New("pat store database unavailable")
+		return errors.New("pat store database unavailable")
 	}
-	if s.accountCache != nil {
-		s.accountCache.Delete(accountID)
-	}
-	existing, err := s.ListByAccount(ctx, accountID)
-	if err != nil {
-		return nil, err
-	}
-	hashes := make([]string, 0, len(existing))
-	for _, rec := range existing {
-		if rec.TokenHash != "" {
-			hashes = append(hashes, rec.TokenHash)
-		}
-	}
-	if _, err := s.col().DeleteMany(ctx, datastore.Eq("accountId", accountID)); err != nil {
-		return nil, err
-	}
-	return hashes, nil
+	_, err := s.col().DeleteMany(ctx, datastore.Eq("accountId", accountID))
+	return err
 }

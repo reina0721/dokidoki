@@ -11,18 +11,18 @@
 | `PUT /api/v1/me/history/{targetType}/{targetId}` | `RequireSession`（Cookie 写校验 `Origin`；禁言账号允许管理个人历史） | 幂等 · `Interaction` 限流 · `Cache-Control: no-store` | 新增或刷新单条 `video` / `photo` 浏览足迹及定位锚点 `anchor` |
 | `DELETE /api/v1/me/history/{targetType}/{targetId}` | `RequireSession`（Cookie 写校验 `Origin`） | 幂等 · `Interaction` 限流 | 删除单条浏览足迹记录 |
 | `DELETE /api/v1/me/history` | `RequireSession`（Cookie 写校验 `Origin`） | 幂等 · `Guarded` 限流 | 清空当前账号的全部浏览历史 |
-| `GET /api/v1/me/history` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · 有界列表 · `Cache-Control: no-store` | 按类型与关键词 `query` 分页查询浏览历史，自动水合稿件封面与作者资料 |
+| `GET /api/v1/me/history` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · 有界列表 · `Cache-Control: no-store` | 按类型与关键词 `query` 分页查询浏览历史，自动水合稿件封面与作者资料 |
 | `PUT /api/v1/me/playback-progress/{videoRef}` | `RequireSession`（Cookie 写校验 `Origin`） | 单调幂等 · `Interaction` 限流 · `Cache-Control: no-store` | 上报单分 P 浮点秒级播放进度，经内存分片合并缓冲落库并按阈值联动移出稍后再看 |
-| `GET /api/v1/me/playback-progress/{videoRef}` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · 写后立即可见 · `Cache-Control: no-store` | 查询指定视频各分 P 续播秒数与最近播放分 P `lastPartId` |
-| `GET /api/v1/me/playback-progress` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · 有界列表 · `Cache-Control: no-store` | 分页列出当前账号近期全部视频续播进度（合并尚未刷盘的内存更新） |
-| `GET /api/v1/me/watch-later` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · 有界列表 · `Cache-Control: no-store` | 按作品类型与队列顺序（`position` 或 `addedAt`）分页查询稍后再看队列 |
+| `GET /api/v1/me/playback-progress/{videoRef}` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · 写后立即可见 · `Cache-Control: no-store` | 查询指定视频各分 P 续播秒数与最近播放分 P `lastPartId` |
+| `GET /api/v1/me/playback-progress` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · 有界列表 · `Cache-Control: no-store` | 分页列出当前账号近期全部视频续播进度（合并尚未刷盘的内存更新） |
+| `GET /api/v1/me/watch-later` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · 有界列表 · `Cache-Control: no-store` | 按作品类型与队列顺序（`position` 或 `addedAt`）分页查询稍后再看队列 |
 | `PUT /api/v1/me/watch-later/{targetType}/{targetId}` | `RequireSession`（Cookie 写校验 `Origin`） | 幂等 · `Interaction` 限流 · `Cache-Control: no-store` | 将作品幂等加入有界稍后再看队列，或更新已入队条目的备注与快照 |
 | `DELETE /api/v1/me/watch-later/{targetType}/{targetId}` | `RequireSession`（Cookie 写校验 `Origin`） | 幂等 · `Interaction` 限流 | 从稍后再看队列移除指定作品 |
 | `DELETE /api/v1/me/watch-later` | `RequireSession`（Cookie 写校验 `Origin`） | 幂等 · `Guarded` 限流 | 清空当前账号的稍后再看队列 |
 | `PATCH /api/v1/me/watch-later/reorder` | `RequireSession`（Cookie 写校验 `Origin`） | 幂等 · `Guarded` 限流 · `Cache-Control: no-store` | 批量更新最多 `500` 条稍后再看条目的队列位置 `position` |
 | `PUT /api/v1/me/consumption-progress/{targetType}/{targetId}` | `RequireSession`（Cookie 写校验 `Origin`） | 单调幂等 · `Interaction` 限流 · `Cache-Control: no-store` | 单调同步跨体裁阅读百分比、段落哈希或播放时长，达标自动移出稍后再看 |
-| `GET /api/v1/me/consumption-progress/{targetType}/{targetId}` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · `Cache-Control: no-store` | 获取单件作品的跨体裁消费进度 |
-| `GET /api/v1/me/consumption-progress` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · 有界列表 · `Cache-Control: no-store` | 按作品类型分页查询跨体裁消费进度列表 |
+| `GET /api/v1/me/consumption-progress/{targetType}/{targetId}` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 获取单件作品的跨体裁消费进度 |
+| `GET /api/v1/me/consumption-progress` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · 有界列表 · `Cache-Control: no-store` | 按作品类型分页查询跨体裁消费进度列表 |
 
 ## 能力详解与调用示例
 

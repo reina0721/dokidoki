@@ -155,6 +155,7 @@ func RegisterWorker(in WorkerInputs) error {
 }
 
 type ContributionsInputs struct {
+	Escrow         CoinEscrow
 	Store          api.Store
 	Blocking       Blocking
 	Clock          clock.Source
@@ -192,7 +193,7 @@ func RegisterContributions(in ContributionsInputs) error {
 	if err := in.TagContent.AddTagContentSource(contributions.NewTagContentSource(in.Store)); err != nil {
 		return err
 	}
-	if err := in.Moderation.AddModerationTarget(contributions.NewQuestionModerationTarget(in.Store, in.Clock)); err != nil {
+	if err := in.Moderation.AddModerationTarget(contributions.NewQuestionModerationTarget(in.Store, in.Clock, in.Escrow)); err != nil {
 		return err
 	}
 	return in.Moderation.AddModerationTarget(contributions.NewAnswerModerationTarget(in.Store, in.Clock))

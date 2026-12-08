@@ -8,6 +8,7 @@ import (
 )
 
 const (
+	bountyAuditCollection     = "qa-bounty-reconciliation"
 	questionsCollection       = "qa-questions"
 	answersCollection         = "qa-answers"
 	answerRevisionsCollection = "qa-answer-revisions"
@@ -22,6 +23,7 @@ func Schema() datastore.SchemaSpec {
 		Order:    25,
 		Suborder: 7,
 		Collections: []datastore.CollectionSpec{
+			{Name: bountyAuditCollection},
 			{
 				Name: questionsCollection,
 				Indexes: []datastore.IndexSpec{

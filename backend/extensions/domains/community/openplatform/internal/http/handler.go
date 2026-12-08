@@ -60,6 +60,7 @@ type Guard interface {
 
 // Handlers binds all HTTP endpoints owned by domains.openplatform.
 type Handlers struct {
+	Circles    api.CircleAuthority
 	Store      api.Store
 	Dispatcher api.Dispatcher
 	RuntimeCfg runtimecfg.Reader
@@ -75,17 +76,17 @@ type Handlers struct {
 func (h Handlers) Register(routes transport.Routes) error {
 	for _, rt := range []transport.Route{
 		// Creator Webhooks
-		{Method: http.MethodGet, Path: "/api/v1/me/webhooks", Handle: h.Guard.RequireActiveSession(h.listMyWebhooks)},
-		{Method: http.MethodPost, Path: "/api/v1/me/webhooks", Handle: h.Guard.RequireActiveSession(h.createMyWebhook)},
-		{Method: http.MethodPatch, Path: "/api/v1/me/webhooks/{webhookId}", Handle: h.Guard.RequireActiveSession(h.patchMyWebhook)},
-		{Method: http.MethodDelete, Path: "/api/v1/me/webhooks/{webhookId}", Handle: h.Guard.RequireActiveSession(h.deleteMyWebhook)},
-		{Method: http.MethodPost, Path: "/api/v1/me/webhooks/{webhookId}/test", Handle: h.Guard.RequireActiveSession(h.testMyWebhook)},
-		{Method: http.MethodGet, Path: "/api/v1/me/webhooks/{webhookId}/deliveries", Handle: h.Guard.RequireActiveSession(h.listMyWebhookDeliveries)},
+		{Method: http.MethodGet, Path: "/api/v1/me/webhooks", PATScope: "webhooks:manage", Handle: h.Guard.RequireActiveSession(h.listMyWebhooks)},
+		{Method: http.MethodPost, Path: "/api/v1/me/webhooks", PATScope: "webhooks:manage", Handle: h.Guard.RequireActiveSession(h.createMyWebhook)},
+		{Method: http.MethodPatch, Path: "/api/v1/me/webhooks/{webhookId}", PATScope: "webhooks:manage", Handle: h.Guard.RequireActiveSession(h.patchMyWebhook)},
+		{Method: http.MethodDelete, Path: "/api/v1/me/webhooks/{webhookId}", PATScope: "webhooks:manage", Handle: h.Guard.RequireActiveSession(h.deleteMyWebhook)},
+		{Method: http.MethodPost, Path: "/api/v1/me/webhooks/{webhookId}/test", PATScope: "webhooks:manage", Handle: h.Guard.RequireActiveSession(h.testMyWebhook)},
+		{Method: http.MethodGet, Path: "/api/v1/me/webhooks/{webhookId}/deliveries", PATScope: "webhooks:manage", Handle: h.Guard.RequireActiveSession(h.listMyWebhookDeliveries)},
 
 		// Circle Webhooks
-		{Method: http.MethodGet, Path: "/api/v1/circles/{circleId}/webhooks", Handle: h.Guard.RequireActiveSession(h.listCircleWebhooks)},
-		{Method: http.MethodPost, Path: "/api/v1/circles/{circleId}/webhooks", Handle: h.Guard.RequireActiveSession(h.createCircleWebhook)},
-		{Method: http.MethodDelete, Path: "/api/v1/circles/{circleId}/webhooks/{webhookId}", Handle: h.Guard.RequireActiveSession(h.deleteCircleWebhook)},
+		{Method: http.MethodGet, Path: "/api/v1/circles/{circleId}/webhooks", PATScope: "webhooks:manage", Handle: h.Guard.RequireActiveSession(h.listCircleWebhooks)},
+		{Method: http.MethodPost, Path: "/api/v1/circles/{circleId}/webhooks", PATScope: "webhooks:manage", Handle: h.Guard.RequireActiveSession(h.createCircleWebhook)},
+		{Method: http.MethodDelete, Path: "/api/v1/circles/{circleId}/webhooks/{webhookId}", PATScope: "webhooks:manage", Handle: h.Guard.RequireActiveSession(h.deleteCircleWebhook)},
 
 		// Official Bots & Slash-Command Gateway
 		{Method: http.MethodGet, Path: "/api/v1/admin/bots", Permission: permOpenPlatformManage, Handle: h.Guard.RequirePermission(permOpenPlatformManage, h.adminListBots)},
@@ -390,6 +391,10 @@ func (h Handlers) patchMyWebhook(w http.ResponseWriter, r *http.Request, p acces
 }
 
 func (h Handlers) deleteMyWebhook(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	h.deleteWebhook(w, r, p, api.OwnerCreator, p.AccountID)
+}
+
+func (h Handlers) deleteWebhook(w http.ResponseWriter, r *http.Request, p access.Principal, ownerType, ownerID string) {
 	w.Header().Set("Cache-Control", "no-store")
 	release, ok := h.admitWrite(w, r, p.AccountID)
 	if !ok {
@@ -406,7 +411,7 @@ func (h Handlers) deleteMyWebhook(w http.ResponseWriter, r *http.Request, p acce
 		h.writeErr(w, r, http.StatusBadRequest, "openplatform.invalid_input")
 		return
 	}
-	if err := h.Store.DeleteWebhook(r.Context(), webhookID, api.OwnerCreator, p.AccountID); err != nil {
+	if err := h.Store.DeleteWebhook(r.Context(), webhookID, ownerType, ownerID); err != nil {
 		if errors.Is(err, api.ErrNotFound) {
 			h.writeErr(w, r, http.StatusNotFound, "openplatform.not_found")
 			return
@@ -504,15 +509,34 @@ func (h Handlers) listMyWebhookDeliveries(w http.ResponseWriter, r *http.Request
 
 // --- Circle Webhooks ---
 
-func (h Handlers) listCircleWebhooks(w http.ResponseWriter, r *http.Request, p access.Principal) {
+func (h Handlers) requireCircleAdmin(w http.ResponseWriter, r *http.Request, p access.Principal) (string, bool) {
 	w.Header().Set("Cache-Control", "no-store")
-	if h.Store == nil {
-		h.writeErr(w, r, http.StatusServiceUnavailable, "openplatform.unavailable")
-		return
-	}
 	circleID := strings.TrimSpace(r.PathValue("circleId"))
 	if !validRefRe.MatchString(circleID) {
 		h.writeErr(w, r, http.StatusBadRequest, "openplatform.invalid_input")
+		return "", false
+	}
+	if h.Store == nil || h.Circles == nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "openplatform.unavailable")
+		return "", false
+	}
+	active, admin, err := h.Circles.CheckCircleAdmin(r.Context(), circleID, p.AccountID)
+	switch {
+	case err != nil:
+		h.writeErr(w, r, http.StatusServiceUnavailable, "openplatform.unavailable")
+	case !active:
+		h.writeErr(w, r, http.StatusNotFound, "openplatform.not_found")
+	case !admin:
+		h.writeErr(w, r, http.StatusForbidden, "openplatform.forbidden")
+	default:
+		return circleID, true
+	}
+	return "", false
+}
+
+func (h Handlers) listCircleWebhooks(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	circleID, ok := h.requireCircleAdmin(w, r, p)
+	if !ok {
 		return
 	}
 	hooks, err := h.Store.ListWebhooks(r.Context(), api.OwnerCircle, circleID)
@@ -522,66 +546,25 @@ func (h Handlers) listCircleWebhooks(w http.ResponseWriter, r *http.Request, p a
 	}
 	items := make([]webhookDTO, 0, len(hooks))
 	for _, hk := range hooks {
-		if hk.CreatorAccountID == p.AccountID {
-			items = append(items, toWebhookDTO(hk))
-		}
+		items = append(items, toWebhookDTO(hk))
 	}
 	h.Responder.OK(w, r, webhookListResponse{Items: items})
 }
 
 func (h Handlers) createCircleWebhook(w http.ResponseWriter, r *http.Request, p access.Principal) {
-	circleID := strings.TrimSpace(r.PathValue("circleId"))
-	if !validRefRe.MatchString(circleID) {
-		h.writeErr(w, r, http.StatusBadRequest, "openplatform.invalid_input")
+	circleID, ok := h.requireCircleAdmin(w, r, p)
+	if !ok {
 		return
 	}
 	h.createWebhook(w, r, p, api.OwnerCircle, circleID)
 }
 
 func (h Handlers) deleteCircleWebhook(w http.ResponseWriter, r *http.Request, p access.Principal) {
-	w.Header().Set("Cache-Control", "no-store")
-	release, ok := h.admitWrite(w, r, p.AccountID)
+	circleID, ok := h.requireCircleAdmin(w, r, p)
 	if !ok {
 		return
 	}
-	defer release()
-
-	if h.Store == nil {
-		h.writeErr(w, r, http.StatusServiceUnavailable, "openplatform.unavailable")
-		return
-	}
-	circleID := strings.TrimSpace(r.PathValue("circleId"))
-	webhookID := strings.TrimSpace(r.PathValue("webhookId"))
-	if !validRefRe.MatchString(circleID) || webhookID == "" {
-		h.writeErr(w, r, http.StatusBadRequest, "openplatform.invalid_input")
-		return
-	}
-	hook, found, err := h.Store.GetWebhook(r.Context(), webhookID)
-	if err != nil {
-		h.writeErr(w, r, http.StatusServiceUnavailable, "openplatform.unavailable")
-		return
-	}
-	if !found || hook.OwnerType != api.OwnerCircle || hook.OwnerID != circleID {
-		h.writeErr(w, r, http.StatusNotFound, "openplatform.not_found")
-		return
-	}
-	if hook.CreatorAccountID != p.AccountID {
-		h.writeErr(w, r, http.StatusForbidden, "openplatform.forbidden")
-		return
-	}
-	if err := h.Store.DeleteWebhook(r.Context(), webhookID, api.OwnerCircle, circleID); err != nil {
-		h.writeErr(w, r, http.StatusServiceUnavailable, "openplatform.unavailable")
-		return
-	}
-
-	// Audit recorder handles its own durability alerts; do not mask a committed circle webhook deletion.
-	_ = audit.Emit(r.Context(), h.Audit, audit.Event{
-		Action:  auditWebhookDelete,
-		Actor:   audit.UUID(p.AccountID),
-		Object:  audit.Ref("webhook", webhookID),
-		Outcome: audit.Succeeded,
-	})
-	h.Responder.NoContent(w, r)
+	h.deleteWebhook(w, r, p, api.OwnerCircle, circleID)
 }
 
 // --- Official Bots & Slash Commands ---

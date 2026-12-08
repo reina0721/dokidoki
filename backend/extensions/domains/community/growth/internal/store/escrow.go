@@ -183,6 +183,15 @@ func (s *GrowthStore) Hold(ctx context.Context, in api.EscrowHoldInput) (api.Esc
 	}
 
 	var out api.EscrowRecord
+	replay := func(existing coinEscrowDoc) error {
+		if (v.escrowID != "" && existing.EscrowID != v.escrowID) || existing.PayerAccountID != v.payerAccountID ||
+			existing.Amount != v.amount || existing.Reason != v.reason || existing.RefKind != v.refKind || existing.RefID != v.refID ||
+			(v.idemKey != "" && existing.HoldIdempotencyKey != v.idemKey) {
+			return api.ErrInvalidIdempotencyKey
+		}
+		out = toEscrowRecord(existing, true)
+		return nil
+	}
 	err = s.withTxRetry(ctx, func(txCtx context.Context) error {
 		out = api.EscrowRecord{}
 
@@ -203,8 +212,7 @@ func (s *GrowthStore) Hold(ctx context.Context, in api.EscrowHoldInput) (api.Esc
 			var existing coinEscrowDoc
 			findErr := escrowCol.FindOne(txCtx, datastore.Eq("holdIdempotencyKey", v.idemKey), datastore.FindOneOptions{}, &existing)
 			if findErr == nil {
-				out = toEscrowRecord(existing, true)
-				return nil
+				return replay(existing)
 			}
 			if !errors.Is(findErr, datastore.ErrNotFound) {
 				return findErr
@@ -214,8 +222,7 @@ func (s *GrowthStore) Hold(ctx context.Context, in api.EscrowHoldInput) (api.Esc
 			var existing coinEscrowDoc
 			findErr := escrowCol.FindOne(txCtx, datastore.Eq("_id", v.escrowID), datastore.FindOneOptions{}, &existing)
 			if findErr == nil {
-				out = toEscrowRecord(existing, true)
-				return nil
+				return replay(existing)
 			}
 			if !errors.Is(findErr, datastore.ErrNotFound) {
 				return findErr
@@ -327,6 +334,19 @@ func (s *GrowthStore) Settle(ctx context.Context, in api.EscrowSettleInput) (api
 	}
 
 	var out api.EscrowRecord
+	replay := func(existing coinEscrowDoc) error {
+		if existing.EscrowID != v.escrowID {
+			return api.ErrInvalidIdempotencyKey
+		}
+		if v.idemKey == "" || existing.Status != api.EscrowStatusSettled || existing.SettleIdempotencyKey != v.idemKey {
+			return api.ErrEscrowAlreadySettled
+		}
+		if existing.Amount != v.total || !slices.Equal(existing.Payouts, payoutDocs) {
+			return api.ErrInvalidIdempotencyKey
+		}
+		out = toEscrowRecord(existing, true)
+		return nil
+	}
 	err = s.withTxRetry(ctx, func(txCtx context.Context) error {
 		out = api.EscrowRecord{}
 
@@ -347,14 +367,7 @@ func (s *GrowthStore) Settle(ctx context.Context, in api.EscrowSettleInput) (api
 			var existing coinEscrowDoc
 			findErr := escrowCol.FindOne(txCtx, datastore.Eq("settleIdempotencyKey", v.idemKey), datastore.FindOneOptions{}, &existing)
 			if findErr == nil {
-				if existing.EscrowID != v.escrowID {
-					return api.ErrInvalidIdempotencyKey
-				}
-				if existing.Status != api.EscrowStatusSettled {
-					return api.ErrEscrowAlreadySettled
-				}
-				out = toEscrowRecord(existing, true)
-				return nil
+				return replay(existing)
 			}
 			if !errors.Is(findErr, datastore.ErrNotFound) {
 				return findErr
@@ -370,7 +383,7 @@ func (s *GrowthStore) Settle(ctx context.Context, in api.EscrowSettleInput) (api
 			return findErr
 		}
 		if current.Status != api.EscrowStatusHeld {
-			return api.ErrEscrowAlreadySettled
+			return replay(current)
 		}
 		if consErr := checkEscrowConservation(current.Amount, v.total); consErr != nil {
 			return consErr
@@ -407,12 +420,8 @@ func (s *GrowthStore) Settle(ctx context.Context, in api.EscrowSettleInput) (api
 			if reErr != nil {
 				return reErr
 			}
-			if v.idemKey != "" && reread.SettleIdempotencyKey == v.idemKey && reread.Status == api.EscrowStatusSettled {
-				out = toEscrowRecord(reread, true)
-				return nil
-			}
 			if reread.Status != api.EscrowStatusHeld {
-				return api.ErrEscrowAlreadySettled
+				return replay(reread)
 			}
 			return api.ErrInvalidEscrowPayouts
 		}
@@ -631,4 +640,27 @@ func (s *GrowthStore) GetEscrow(ctx context.Context, escrowID string) (api.Escro
 		return api.EscrowRecord{}, false, err
 	}
 	return toEscrowRecord(doc, false), true, nil
+}
+
+// ListEscrows reads a bounded page of the primary ledger for one origin.
+func (s *GrowthStore) ListEscrows(ctx context.Context, reason, refKind, afterID string, createdBefore int64, limit int) ([]api.EscrowRecord, error) {
+	if !api.ValidCoinReason(reason) || strings.TrimSpace(refKind) == "" || limit < 1 || limit > 500 {
+		return nil, api.ErrInvalidInput
+	}
+	col, err := s.colPrimary(colCoinEscrows)
+	if err != nil {
+		return nil, err
+	}
+	var rows []coinEscrowDoc
+	err = col.Find(ctx, datastore.And(datastore.Eq("reason", reason), datastore.Eq("refKind", refKind),
+		datastore.Gt("escrowId", afterID), datastore.Lte("createdAt", createdBefore)),
+		datastore.FindOptions{Sort: []datastore.SortField{datastore.Asc("escrowId")}, Limit: int64(limit)}, &rows)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]api.EscrowRecord, 0, len(rows))
+	for _, d := range rows {
+		out = append(out, toEscrowRecord(d, false))
+	}
+	return out, nil
 }

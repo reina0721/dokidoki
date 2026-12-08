@@ -36,6 +36,7 @@ func toWallet(d walletDoc) api.Wallet {
 }
 
 type paymentOrderDoc struct {
+	ExtraSplitHash     string `store:"extraSplitHash,omitempty"`
 	ID                 string `store:"_id"`
 	OrderID            string `store:"orderId"`
 	IdempotencyKey     string `store:"idempotencyKey,omitempty"`
@@ -63,6 +64,11 @@ type paymentOrderDoc struct {
 }
 
 type escrowOpDoc struct {
+	RequestedAmount   *int64 `store:"requestedAmount,omitempty"`
+	Recipient         string `store:"recipient,omitempty"`
+	WorkKind          string `store:"workKind,omitempty"`
+	WorkID            string `store:"workId,omitempty"`
+	CommissionBps     int    `store:"commissionBps,omitempty"`
 	IdempotencyKey    string `store:"idempotencyKey"`
 	Op                string `store:"op"` // "release" | "refund"
 	TxID              string `store:"txId"`

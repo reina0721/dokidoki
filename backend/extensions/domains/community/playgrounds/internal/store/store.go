@@ -29,7 +29,20 @@ func (s *PlaygroundsStore) newID() (string, error) {
 }
 
 func (s *PlaygroundsStore) nextCertSequence(ctx context.Context, achievementID string) (int64, error) {
-	return s.Store.NextSequence(ctx, "playgrounds_ach:"+achievementID, 1)
+	key := "playgrounds_ach:" + achievementID
+	var highest struct {
+		Number int64 `store:"certNumber"`
+	}
+	err := s.col(colAchievementUnlocks).FindOne(ctx, datastore.And(datastore.Eq("achievementId", achievementID), datastore.Gt("certNumber", int64(0))), datastore.FindOneOptions{Sort: []datastore.SortField{datastore.Desc("certNumber")}, Projection: []string{"certNumber"}}, &highest)
+	if err != nil && !errors.Is(err, datastore.ErrNotFound) {
+		return 0, err
+	}
+	if highest.Number > 0 {
+		if _, err := s.Store.EnsureSequenceAtLeast(ctx, key, highest.Number); err != nil {
+			return 0, err
+		}
+	}
+	return s.Store.NextSequence(ctx, key, 1)
 }
 
 // --- Achievements ---

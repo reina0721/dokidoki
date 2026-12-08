@@ -2,6 +2,7 @@ paths:
   /api/v1/feed:
     get:
       operationId: feedListTimeline
+      x-pat-scope: feed:read
       tags: [community, feed]
       summary: Query personalized hybrid push/pull following timeline across single or N-way merged content kinds
       security:
@@ -121,6 +122,7 @@ paths:
   /api/v1/feed/unread-count:
     get:
       operationId: feedGetUnreadCount
+      x-pat-scope: feed:read
       tags: [community, feed]
       summary: Count deduplicated new feed items published strictly after the viewer's saved watermark
       security:

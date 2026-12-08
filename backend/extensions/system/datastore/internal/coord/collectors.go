@@ -76,6 +76,7 @@ func (c *DriverCollection) AddDriver(plugin datastoreport.DriverPlugin) error {
 	}
 	cp := plugin
 	cp.ID = id
+
 	cp.Drivers = normalized
 	c.byID[id] = cp
 	for _, name := range normalized {
@@ -168,6 +169,7 @@ func (c *SchemaCollection) AddScopedSchema(scope spi.ConsumerScope, spec datasto
 	}
 	cp := spec
 	cp.ID = id
+	cp.SequencePrefixes = slices.Clone(spec.SequencePrefixes)
 	if len(spec.Collections) > 0 {
 		cp.Collections = make([]datastoreport.CollectionSpec, len(spec.Collections))
 		for i, col := range spec.Collections {

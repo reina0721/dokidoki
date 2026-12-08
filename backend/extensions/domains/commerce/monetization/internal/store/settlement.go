@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -359,6 +360,32 @@ type chargeBuyerParams struct {
 	now                int64
 }
 
+// The split digest covers normalized payout instructions, independent of leg order.
+func (p chargeBuyerParams) splitHash() (string, error) {
+	if len(p.extraSplit) == 0 {
+		return "none", nil
+	}
+	legs, err := validateExtraSplit(p.extraSplit, p.netCents)
+	if err != nil {
+		return "", err
+	}
+	h := sha256.New()
+	for _, leg := range legs {
+		if _, err := fmt.Fprintf(h, "%q %q %d\n", leg.recipientAccountID, leg.role, leg.amountCents); err != nil {
+			return "", err
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func (p chargeBuyerParams) matches(order paymentOrderDoc, splitHash string) bool {
+	sameSplit := order.ExtraSplitHash == splitHash || (order.ExtraSplitHash == "" && !order.SplitApplied && splitHash == "none")
+	return sameSplit && order.BuyerAccountID == p.buyerAccountID && order.RecipientAccountID == p.recipientAccountID &&
+		order.GrossCents == p.amountCents && order.Currency == p.currency && order.CommissionBps == p.commissionBps &&
+		order.WorkID == p.workID && order.WorkKind == p.workKind && order.Category == p.category && order.PayMode == api.PayModeWallet &&
+		(p.orderID == "" || order.OrderID == p.orderID) && order.IdempotencyKey == p.idempotencyKey
+}
+
 func (s *MonetizationStore) chargeBuyerTx(txCtx context.Context, p chargeBuyerParams) (api.SettlementResult, error) {
 	orderCol, err := s.col(colPaymentOrders)
 	if err != nil {
@@ -381,12 +408,16 @@ func (s *MonetizationStore) chargeBuyerTx(txCtx context.Context, p chargeBuyerPa
 		return api.SettlementResult{}, err
 	}
 
+	splitHash, err := p.splitHash()
+	if err != nil {
+		return api.SettlementResult{}, err
+	}
 	// Idempotency checks by idempotencyKey and explicit orderID.
 	if p.idempotencyKey != "" {
 		var existing paymentOrderDoc
 		findErr := orderCol.FindOne(txCtx, datastore.Eq("idempotencyKey", p.idempotencyKey), datastore.FindOneOptions{}, &existing)
 		if findErr == nil {
-			if existing.BuyerAccountID != p.buyerAccountID || existing.GrossCents != p.amountCents || existing.Currency != p.currency {
+			if !p.matches(existing, splitHash) {
 				return api.SettlementResult{}, api.ErrIdempotencyConflict
 			}
 			return paymentOrderToSettlementResult(existing, true), nil
@@ -399,7 +430,7 @@ func (s *MonetizationStore) chargeBuyerTx(txCtx context.Context, p chargeBuyerPa
 		var existing paymentOrderDoc
 		findErr := orderCol.FindOne(txCtx, datastore.Eq("_id", p.orderID), datastore.FindOneOptions{}, &existing)
 		if findErr == nil {
-			if existing.BuyerAccountID != p.buyerAccountID || existing.GrossCents != p.amountCents || existing.Currency != p.currency {
+			if !p.matches(existing, splitHash) {
 				return api.SettlementResult{}, api.ErrIdempotencyConflict
 			}
 			return paymentOrderToSettlementResult(existing, true), nil
@@ -477,6 +508,7 @@ func (s *MonetizationStore) chargeBuyerTx(txCtx context.Context, p chargeBuyerPa
 	}
 
 	orderDoc := paymentOrderDoc{
+		ExtraSplitHash:     splitHash,
 		ID:                 orderID,
 		OrderID:            orderID,
 		IdempotencyKey:     p.idempotencyKey,
@@ -744,7 +776,7 @@ func (s *MonetizationStore) ReleaseEscrow(ctx context.Context, in api.EscrowRele
 		if idemKey != "" {
 			for _, op := range esc.Operations {
 				if op.IdempotencyKey == idemKey {
-					if op.Op != "release" {
+					if op.Op != "release" || op.RequestedAmount == nil || *op.RequestedAmount != in.AmountCents || op.Recipient != recipient || op.CommissionBps != in.CommissionBps || op.WorkKind != workKind || op.WorkID != workID {
 						return api.ErrIdempotencyConflict
 					}
 					out = api.SettlementResult{
@@ -843,8 +875,8 @@ func (s *MonetizationStore) ReleaseEscrow(ctx context.Context, in api.EscrowRele
 			newStatus = api.EscrowStatusReleased
 		}
 		opRec := escrowOpDoc{
-			IdempotencyKey:    idemKey,
-			Op:                "release",
+			IdempotencyKey: idemKey,
+			Op:             "release", RequestedAmount: &in.AmountCents, Recipient: recipient, CommissionBps: in.CommissionBps, WorkKind: workKind, WorkID: workID,
 			TxID:              txID,
 			StatusAfter:       newStatus,
 			GrossCents:        releaseAmount,
@@ -953,7 +985,7 @@ func (s *MonetizationStore) RefundEscrow(ctx context.Context, in api.EscrowRefun
 		if idemKey != "" {
 			for _, op := range esc.Operations {
 				if op.IdempotencyKey == idemKey {
-					if op.Op != "refund" {
+					if op.Op != "refund" || op.RequestedAmount == nil || *op.RequestedAmount != in.AmountCents {
 						return api.ErrIdempotencyConflict
 					}
 					out = api.SettlementResult{
@@ -1025,8 +1057,8 @@ func (s *MonetizationStore) RefundEscrow(ctx context.Context, in api.EscrowRefun
 			newStatus = api.EscrowStatusPartiallyReleased
 		}
 		opRec := escrowOpDoc{
-			IdempotencyKey:    idemKey,
-			Op:                "refund",
+			IdempotencyKey: idemKey,
+			Op:             "refund", RequestedAmount: &in.AmountCents,
 			TxID:              txID,
 			StatusAfter:       newStatus,
 			GrossCents:        refundAmount,

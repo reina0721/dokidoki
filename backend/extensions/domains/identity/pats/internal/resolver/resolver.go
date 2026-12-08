@@ -1,4 +1,4 @@
-// Package resolver implements Personal Access Token verification, bounded L1 caching,
+// Package resolver implements Personal Access Token verification
 // and throttled async lastUsedAt flushing with quiescent host.Unit draining.
 package resolver
 
@@ -8,15 +8,16 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/pats/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/pats/internal/config"
@@ -24,9 +25,6 @@ import (
 )
 
 const (
-	tokenCacheName      = "pats-token-lookup"
-	tokenCacheEntries   = 4096
-	tokenCacheTTL       = 15 * time.Second
 	maxPendingLastUsed  = 4096
 	maxTrackedThrottle  = 8192
 	flushTickInterval   = 5 * time.Second
@@ -57,15 +55,10 @@ func GenerateToken(rng io.Reader) (rawToken, displayPrefix, tokenHash string, er
 	return rawToken, displayPrefix, HashToken(rawToken), nil
 }
 
-type cachedLookup struct {
-	Found  bool
-	Record api.TokenRecord
-}
-
 // Options configures a Resolver instance.
 type Options struct {
 	Store         api.Store
-	HotCache      hotcache.Factory
+	Restrictions  api.AccountRestrictions
 	RuntimeCfg    runtimecfg.Reader
 	Clock         clock.Source
 	Logger        *slog.Logger
@@ -78,7 +71,7 @@ type Resolver struct {
 	runtimeCfg    runtimecfg.Reader
 	clk           clock.Source
 	logger        *slog.Logger
-	lookupCache   hotcache.Namespace
+	restrictions  api.AccountRestrictions
 	flushInterval time.Duration
 
 	mu           sync.Mutex
@@ -91,14 +84,18 @@ type Resolver struct {
 	done         chan struct{}
 }
 
-// New constructs a Resolver with optional bounded L1 hotcache support.
+// New requires an authoritative account status reader.
 func New(opts Options) (*Resolver, error) {
+	if opts.Restrictions == nil {
+		return nil, errors.New("pat resolver requires accounts.restrictions")
+	}
 	interval := opts.FlushInterval
 	if interval <= 0 {
 		interval = flushTickInterval
 	}
 	r := &Resolver{
 		store:         opts.Store,
+		restrictions:  opts.Restrictions,
 		runtimeCfg:    opts.RuntimeCfg,
 		clk:           opts.Clock,
 		logger:        opts.Logger,
@@ -108,17 +105,6 @@ func New(opts Options) (*Resolver, error) {
 		signal:        make(chan struct{}, 1),
 		stop:          make(chan struct{}),
 		done:          make(chan struct{}),
-	}
-	if opts.HotCache != nil {
-		ns, err := opts.HotCache.Namespace(hotcache.Spec{
-			Name:       tokenCacheName,
-			MaxEntries: tokenCacheEntries,
-			DefaultTTL: tokenCacheTTL,
-		})
-		if err != nil {
-			return nil, err
-		}
-		r.lookupCache = ns
 	}
 	return r, nil
 }
@@ -225,20 +211,6 @@ func (r *Resolver) FlushPending(ctx context.Context) error {
 	return r.store.BatchUpdateLastUsed(ctx, batch)
 }
 
-// InvalidateHash evicts one token hash from the L1 lookup cache.
-func (r *Resolver) InvalidateHash(tokenHash string) {
-	if r.lookupCache != nil && tokenHash != "" {
-		r.lookupCache.Delete(tokenHash)
-	}
-}
-
-// Purge clears all cached PAT lookup entries.
-func (r *Resolver) Purge() {
-	if r.lookupCache != nil {
-		r.lookupCache.Purge()
-	}
-}
-
 // ResolverFunc returns the access.PATResolver callback contributed to sessionguard.
 func (r *Resolver) ResolverFunc() access.PATResolver {
 	return r.Resolve
@@ -250,48 +222,41 @@ func (r *Resolver) Resolve(ctx context.Context, rawToken string) (access.Princip
 	if r.store == nil || !strings.HasPrefix(rawToken, api.TokenPrefix) || len(rawToken) <= len(api.TokenPrefix)+8 {
 		return access.Principal{}, false, nil
 	}
-	cfg := config.Load(ctx, r.runtimeCfg)
-	if !cfg.Enabled {
-		return access.Principal{}, false, nil
-	}
-
-	tokenHash := HashToken(rawToken)
-	loaded, err := hotcache.GetOrLoadWithTTL(ctx, r.lookupCache, tokenHash, func(loadCtx context.Context) (cachedLookup, time.Duration, error) {
-		rec, found, findErr := r.store.FindByHash(loadCtx, tokenHash)
-		if findErr != nil {
-			return cachedLookup{}, -1, findErr
-		}
-		if !found {
-			return cachedLookup{Found: false}, -1, nil
-		}
-		return cachedLookup{Found: true, Record: rec}, tokenCacheTTL, nil
-	})
-	if err != nil {
+	cfg, err := config.Load(ctx, r.runtimeCfg)
+	if err != nil || !cfg.Enabled {
 		return access.Principal{}, false, err
 	}
-	if !loaded.Found {
-		return access.Principal{}, false, nil
-	}
 
-	rec := loaded.Record
+	// Revocations and account restrictions can be committed on another node.
+	rec, found, err := r.store.FindByHash(ctx, HashToken(rawToken))
+	if err != nil || !found {
+		return access.Principal{}, false, err
+	}
 	now := clock.Now(r.clk).UTC().UnixMilli()
-	if rec.RevokedAt != nil {
+	if rec.TokenID == "" || rec.AccountID == "" || rec.RevokedAt != nil || now >= rec.ExpiresAt || len(rec.Scopes) == 0 {
 		return access.Principal{}, false, nil
 	}
-	if rec.ExpiresAt > 0 && now >= rec.ExpiresAt {
-		return access.Principal{}, false, nil
+	allowed := config.ParseAllowedScopes(cfg.AllowedScopes)
+	for _, scope := range rec.Scopes {
+		if !slices.Contains(allowed, scope) {
+			return access.Principal{}, false, nil
+		}
+	}
+	state, found, err := r.restrictions.LookupAccessState(ctx, rec.AccountID)
+	if err != nil || !found || state.UID <= 0 {
+		return access.Principal{}, false, err
 	}
 
 	r.recordLastUsed(rec.TokenID, now, cfg.LastUsedFlushSeconds)
 
 	return access.Principal{
 		AccountID:      rec.AccountID,
-		UID:            rec.UID,
+		UID:            state.UID,
 		SessionID:      "pat:" + rec.TokenID,
 		AuthMethod:     access.AuthPAT,
-		MutedUntil:     rec.MutedUntil,
-		BannedUntil:    rec.BannedUntil,
-		LifecycleState: rec.LifecycleState,
+		MutedUntil:     state.MutedUntil,
+		BannedUntil:    state.BannedUntil,
+		LifecycleState: state.LifecycleState,
 		ScopeList:      strings.Join(rec.Scopes, " "),
 		TokenID:        rec.TokenID,
 	}, true, nil

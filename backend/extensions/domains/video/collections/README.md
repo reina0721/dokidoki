@@ -16,7 +16,7 @@
 | `PUT /api/v1/video-collections/{collectionId}/seasons` | `RequireActiveSession`（仅合集拥有者） | 幂等全量替换 · `admission.Guarded` 限流 | 全量替换合集的分季（最多 `50` 季）与有序剧集列表（总计最多 `500` 集） |
 | `PUT /api/v1/video-collections/{collectionId}/subscription` | `RequireActiveSession`（`private` 合集禁止他人订阅） | 幂等订阅 · `admission.Interaction` 限流 | 订阅指定合集并返回最新 `subscriberCount`（重复订阅不重复累加计数） |
 | `DELETE /api/v1/video-collections/{collectionId}/subscription` | `RequireActiveSession` | 幂等退订 · `admission.Interaction` 限流 | 取消订阅指定合集并返回最新 `subscriberCount` |
-| `GET /api/v1/me/video-collection-subscriptions` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · `Cache-Control: no-store` | 分页查询当前登录账号订阅的合集列表及订阅时间 |
+| `GET /api/v1/me/video-collection-subscriptions` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 分页查询当前登录账号订阅的合集列表及订阅时间 |
 | `GET /api/v1/users/{uid}/video-collections` | `Optional`（本人查看含 `private` 合集；他人仅见 `public`） | 只读 | 分页查询指定用户创建的视频合集与剧集 |
 
 ## 能力详解与调用示例

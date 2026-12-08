@@ -53,4 +53,5 @@
 | [ADR：零配置启动、动态基础设施控制面与引擎无关多存储架构](changelog/adr/2026-12-08-stalwart-zero-config-dynamic-datastore.md) | `contracts/infra/datastore` 统一持久抽象、三路对等可插拔驱动、`serverlite` 零 Mongo 选集、单机四库隔离 SQLite 零配置启动、Console 无停机热切与在线跨引擎迁移及事务发件箱决策记录。 |
 | [升级指南：多库存储拓扑与控制面配置](changelog/upgrades/v1-multi-store-and-control-plane.md) | 控制面独立配置库迁移与回切兼容说明。 |
 | [升级指南：引擎无关持久层与动态基础设施控制面](changelog/upgrades/v2-engine-agnostic-datastore.md) | 持久层切换至 `datastore` 与 `store:` 规范标签、审计/队列单元收口及跨引擎迁移兼容说明。 |
+| [访问控制与存储升级](changelog/upgrades/v3-access-and-storage.md) | 个人令牌与圈子订阅兼容边界、序列升级、事件状态和回切顺序。 |
 | [历史清退对照台账](changelog/legacy-retirement-ledger.md) | 旧环境变量、旧监控指标、旧 Cookie 与旧路由清退对照表。 |

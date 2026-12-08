@@ -2,6 +2,8 @@
 
 [← 业务域目录](../../../../docs/specs/domain-catalog.md) · [HTTP 协议与认证规范](../../../../docs/specs/http-and-auth.md) · [OpenAPI 契约](openapi.yaml)
 
+个人访问令牌仅适用于 OpenAPI 标有 `x-pat-scope` 的操作，所需范围为 `comments:write`，按操作精确匹配。
+
 承载全站视频、专栏文章与动态等多态内容实体（经被动槽 `comments.targets@1` 注册）的二级嵌套评论树、不可变根楼层号（`floor`）、置顶与精选、先审后发工作流、富媒体附件（直传图片、贴纸、时间戳跳转、`@` 提及）及文章段落级批注聚合。
 
 ## 接口与鉴权
@@ -16,7 +18,7 @@
 | `GET /api/v1/comments/{commentId}/replies` | `Optional`（支持 `unlockToken`） | 只读 · 游标分页 | 按时间升序游标翻页拉取指定**根评论**下的全部扁平化二级子回复 |
 | `GET /api/v1/comments/{commentId}/thread` | `Optional`（支持 `unlockToken`） | 只读 | 围绕指定评论回溯祖先对话链并展开最多 `50` 条时间序后代回复 |
 | `DELETE /api/v1/comments/{commentId}` | `RequireSession`（仅评论作者本人或目标作品作者；Cookie 写校验 `Origin`） | 非幂等 · `admission.Guarded` 限流 · `Cache-Control: no-store` | 删除评论：含活跃子回复的根评论转为墓碑占位，叶子评论直接物理移除并解绑配图资产 |
-| `DELETE /api/v1/admin/comments/{commentId}` | `RequirePermission("admin.comments.moderate")`（Cookie / Bearer / PAT） | 非幂等 · `Cache-Control: no-store` | 管理端删除或墓碑化任意评论，并写入 `comments.admin.delete` 审计记录 |
+| `DELETE /api/v1/admin/comments/{commentId}` | `RequirePermission("admin.comments.moderate")`（Cookie / 会话 Bearer） | 非幂等 · `Cache-Control: no-store` | 管理端删除或墓碑化任意评论，并写入 `comments.admin.delete` 审计记录 |
 | `PUT /api/v1/comments/{commentId}/vote` | `RequireActiveSession`（非禁言；双向拉黑守卫；Cookie 写校验 `Origin`） | 幂等状态设定 · `admission.Interaction` 限流 · `Cache-Control: no-store` | 对评论设定或切换 `up` / `down` 投票，实时重算热度分 `hotScore` 与 `authorLiked` |
 | `DELETE /api/v1/comments/{commentId}/vote` | `RequireSession`（Cookie 写校验 `Origin`） | 幂等 · `admission.Interaction` 限流 · `Cache-Control: no-store` | 撤回当前账号在指定评论上的点赞或点踩 |
 | `PUT /api/v1/comments/{commentId}/pin` | `RequireActiveSession`（作品作者或具备 `admin.comments.moderate` 角色） | 幂等 · `admission.Guarded` 限流 · `Cache-Control: no-store` | 将已过审的根评论置顶（自动取消同一作品下原置顶评论），记录 `comments.moderate.pin` 审计 |

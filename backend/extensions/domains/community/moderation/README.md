@@ -24,22 +24,22 @@
 | `GET /api/v1/admin/moderation/qa-samples` | `RequirePermission("admin.moderation.qa.manage")` | 只读 · `Cache-Control: no-store` | 分页查询质检样本列表及审核员准确率统计指标 |
 | `POST /api/v1/admin/moderation/qa-samples/{sampleId}/review` | `RequirePermission("admin.moderation.qa.manage")` | 非幂等 · `Cache-Control: no-store` | 提交质检复核结论（`accurate` / `overturned`）并更新准确率 |
 | `POST /api/v1/reports` | `RequireActiveSession`（校验 `report` 能力未被限制） | 非幂等 · `admission.Interaction` 限流 | 提交用户举报，冻结目标快照并按目标归并工单与自动提级 |
-| `GET /api/v1/me/reports` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · `Cache-Control: no-store` | 分页查询当前用户提交的举报及关联工单结案回执 |
+| `GET /api/v1/me/reports` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 分页查询当前用户提交的举报及关联工单结案回执 |
 | `GET /api/v1/admin/users/{uid}/capability-restrictions` | `RequirePermission("admin.moderation.users.restrict")` | 只读 · `Cache-Control: no-store` | 按公开 `uid` 查询用户当前生效（或含历史）的单项能力限制 |
 | `PUT /api/v1/admin/users/{uid}/capability-restrictions` | `RequirePermission("admin.moderation.users.restrict")` | 幂等覆盖同项能力 · `admission.Guarded` 限流 | 对用户签发或更新限时/永久单项能力限制，可选联动扣分与罚单 |
 | `DELETE /api/v1/admin/users/{uid}/capability-restrictions/{capability}` | `RequirePermission("admin.moderation.users.restrict")` | 非幂等（无生效限制返回 `404`）· `admission.Guarded` 限流 | 提前解除用户指定单项能力限制 |
 | `GET /api/v1/me/restrictions` | `RequireSession`（禁言或受限账号可查看自身状态） | 只读 · `Cache-Control: no-store` | 查看当前登录账号全部生效中的单项能力限制与到期时间戳 |
-| `GET /api/v1/me/credit-score` | `RequireSession`（Cookie / Bearer / PAT） | 只读（满足清洁周期时顺带结算恢复分） | 查询当前账号社区信用分、区间上下限、等级状态与下次恢复时间 |
-| `GET /api/v1/me/credit-score/ledger` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · `Cache-Control: no-store` | 分页查询当前账号不可变社区信用分变更流水 |
+| `GET /api/v1/me/credit-score` | `RequireSession`（Cookie / 会话 Bearer） | 只读（满足清洁周期时顺带结算恢复分） | 查询当前账号社区信用分、区间上下限、等级状态与下次恢复时间 |
+| `GET /api/v1/me/credit-score/ledger` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 分页查询当前账号不可变社区信用分变更流水 |
 | `POST /api/v1/admin/users/{uid}/credit-score/adjust` | `RequirePermission("admin.moderation.users.restrict")` | 非幂等 · `admission.Guarded` 限流 | 在配置上下限内增减用户信用分、写入流水并可选签发处罚通知 |
-| `GET /api/v1/me/penalties` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · `Cache-Control: no-store` | 分页查询当前账号收到的正式处罚通知书与申诉截止时间戳 |
+| `GET /api/v1/me/penalties` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 分页查询当前账号收到的正式处罚通知书与申诉截止时间戳 |
 | `POST /api/v1/me/appeals` | `RequireActiveSession`（Cookie 写校验 `Origin`） | 非幂等（每张罚单限申诉一次）· `admission.Interaction` 限流 | 在申诉窗口截止前针对生效处罚通知提交陈述与证据附件键 |
-| `GET /api/v1/me/appeals` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · `Cache-Control: no-store` | 分页查询当前账号提交的处罚申诉与复核结果 |
+| `GET /api/v1/me/appeals` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 分页查询当前账号提交的处罚申诉与复核结果 |
 | `GET /api/v1/admin/appeals` | `RequirePermission("admin.moderation.appeals.review")` | 只读 · `Cache-Control: no-store` | 按状态筛选并分页查询全站待审与已审处罚申诉队列 |
 | `POST /api/v1/admin/appeals/{appealId}/resolve` | `RequirePermission("admin.moderation.appeals.review")` | 非幂等 · `admission.Guarded` 限流 | 批准或驳回申诉；批准时自动回补扣分、解除限制并恢复原内容 |
 | `GET /api/v1/governance/transparency/{month}` | `Optional`（匿名公开访问） | 只读 · `Cache-Control: public, max-age=300` | 获取指定 `YYYY-MM` 月份的全站汇总去隐私治理透明度报告 |
 | `POST /api/v1/jury/apply` | `RequireActiveSession`（需满足信用分门槛且无生效处罚） | 幂等激活 · `admission.Interaction` 限流 | 申请加入风纪委员会众包评审团 |
-| `GET /api/v1/me/jury/status` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · `Cache-Control: no-store` | 查询当前账号风纪委员资格判定、最低信用分要求与历史共识率 |
+| `GET /api/v1/me/jury/status` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 查询当前账号风纪委员资格判定、最低信用分要求与历史共识率 |
 | `POST /api/v1/admin/jury/cases` | `RequirePermission("admin.moderation.cases.review")` | 非幂等 · `admission.Guarded` 限流 | 将争议评论或弹幕工单脱敏抹除作者标识后移交风纪委员会 |
 | `GET /api/v1/jury/cases/next` | `RequireActiveSession`（仅限生效风纪委员） | 只读随机派单 · `Cache-Control: no-store` | 抽取一笔排除本人作品、本人举报及已投案件的匿名风纪案件 |
 | `POST /api/v1/jury/cases/{juryCaseId}/vote` | `RequireActiveSession`（仅限生效风纪委员） | 非幂等（每案限投一票）· `admission.Interaction` 限流 | 提交风纪裁决票，达到法定票数与绝对多数比例时自动结案执行 |

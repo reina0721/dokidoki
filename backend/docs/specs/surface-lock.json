@@ -4662,11 +4662,11 @@
     },
     {
       "leaf": "extensions/domains/community/federation",
-      "sha256": "14eaddd13e7bdb1f13a515481ba7fb681ba80666b87db0c5586bf370baa0d2c5"
+      "sha256": "eb7bc8fdb134ab8bfff10c48ca71a30b8d44bf01d49560886bbce7d5bd44e295"
     },
     {
       "leaf": "extensions/domains/community/feed",
-      "sha256": "4df557d913442336fa46262bac3b64986b849b733ab5e63863e6438066cad506"
+      "sha256": "50ecc724ab5ff60ed99eb4f06336ae737646b2ddab9997d2bf954e6f816de5ac"
     },
     {
       "leaf": "extensions/domains/community/feedgroups",
@@ -4686,11 +4686,11 @@
     },
     {
       "leaf": "extensions/domains/community/notifications",
-      "sha256": "366b77cbd65746482f0db174cdf62dc3742abf3fca7059fb4454313c508635c2"
+      "sha256": "870d3b3e7032231ae1d2000f11c7def83fbf6b76998626e6b1afc82ddeb854ab"
     },
     {
       "leaf": "extensions/domains/community/openplatform",
-      "sha256": "32ebdf2f14cb37d29993f413398987053fa5b96ca8269b50d5ecfb738504b854"
+      "sha256": "192a7b2ae0bc96da3a6fa257669717a70fbb1bc5e6fac59b216f878a65caa406"
     },
     {
       "leaf": "extensions/domains/community/playgrounds",
@@ -4778,11 +4778,11 @@
     },
     {
       "leaf": "extensions/domains/identity/pats",
-      "sha256": "d36eeffc4db589eae7ae4f8d858e945d88b3d086d7662d6e33e88962c662d68d"
+      "sha256": "2c628c6fa90e37a1e9c91887d163ded8c0a4acdc7c34e12739db9947cdc24aea"
     },
     {
       "leaf": "extensions/domains/identity/profiles",
-      "sha256": "9f81dbe40e2354d713d06b87df4b0a69aed6b99f126251614916cd83a5d47df6"
+      "sha256": "c93aec817dbce7f128df8588f6838b70c3923168d6dc4df83384645735a4d978"
     },
     {
       "leaf": "extensions/domains/identity/rbac",
@@ -4834,7 +4834,7 @@
     },
     {
       "leaf": "extensions/domains/site/runtimeconfig",
-      "sha256": "4e74a80a46d0596a8f8c65129da0cb3df35eb6833af3cc980caa9abdf5f84199"
+      "sha256": "573f24a49b1f02880f626fb50f3dda560a1e768dcd581106ffca253b179dc958"
     },
     {
       "leaf": "extensions/domains/site/secrets",
@@ -4850,7 +4850,7 @@
     },
     {
       "leaf": "extensions/domains/video/comments",
-      "sha256": "ca7174e291afb6752ce2fea5fdd0ded3a298486cc28d466053109ceb79f2a90c"
+      "sha256": "67af85573c3a571cffc4ecb4466190eaa8be64d846eec3ffedd099efb586f136"
     },
     {
       "leaf": "extensions/domains/video/danmaku",
@@ -4874,7 +4874,7 @@
     },
     {
       "leaf": "extensions/domains/video/videos",
-      "sha256": "452937b80ff950b3da2e6c469d9854d1899e5d18e45e10375fb27f691f406b67"
+      "sha256": "e7bfbcbd722c503b6f1b5830d8ee030c6b132bf9032f692191b8df5d83290dcc"
     },
     {
       "leaf": "extensions/domains/video/votes",
@@ -6246,6 +6246,13 @@
       ]
     },
     {
+      "leaf": "extensions/system/eventbus",
+      "unit": "system.eventbus.schema",
+      "ids": [
+        "eventbus"
+      ]
+    },
+    {
       "leaf": "extensions/system/jobs",
       "unit": "system.jobs.schema",
       "ids": [
@@ -6313,15 +6320,20 @@
       "struct": "escrowOpDoc",
       "fields": [
         "buyerBalanceAfter",
+        "commissionBps",
         "createdAt",
         "grossCents",
         "idempotencyKey",
         "netCents",
         "op",
         "platformFeeCents",
+        "recipient",
+        "requestedAmount",
         "splitApplied",
         "statusAfter",
-        "txId"
+        "txId",
+        "workId",
+        "workKind"
       ]
     },
     {
@@ -6413,6 +6425,7 @@
         "commissionBps",
         "createdAt",
         "currency",
+        "extraSplitHash",
         "grossCents",
         "idempotencyKey",
         "netCents",
@@ -7898,7 +7911,9 @@
       "pkg": "extensions/domains/community/federation/internal/store",
       "struct": "followerDoc",
       "fields": [
+        "acceptPending",
         "createdAt",
+        "followId",
         "localHandle",
         "localHandleLower",
         "remoteActorId",
@@ -8838,6 +8853,7 @@
         "name",
         "ownerId",
         "ownerType",
+        "quotaSlot",
         "signingSecret",
         "targetUrl",
         "updatedAt",
@@ -9123,6 +9139,8 @@
         "bodyHtml",
         "bodyMarkdown",
         "bountyCoins",
+        "bountyDecisionKey",
+        "bountyDecisionPayouts",
         "bountyEscrowId",
         "bountyExpiresAt",
         "bountyPayouts",
@@ -12104,6 +12122,7 @@
         "_id",
         "consumer",
         "eventId",
+        "owner",
         "processedAt",
         "topic"
       ]

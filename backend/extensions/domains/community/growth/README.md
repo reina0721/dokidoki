@@ -77,6 +77,8 @@ Cookie: dokidoki_session=<opaque-session>
 
 ### 统一复式记账虚拟硬币账本
 
+- **托管幂等性**。`growth.escrow@1.Hold` 校验原付款人、金额、事由、关联对象和指定的托管编号。`Settle` 合并重复收款人后按账号排序，首次出账和同键重试均校验金额守恒。同键变更收款人或份额返回 `ErrInvalidIdempotencyKey`。托管记录携带实际 `Payouts`、`SettleIdempotencyKey` 和 `SettledAt`。
+- **托管对账**。`ListEscrows` 从主库按事由、关联对象类型、创建时间上界筛选，从指定托管编号之后升序返回 1 至 500 条记录。业务方按关联对象判定退款或恢复展示，托管叶只处理资金和流水。
 - **复式分录不变量**：每一笔硬币变动均在账本中记录借方（`debitAccount`）与贷方（`creditAccount`）账户（系统对手方为 `system:treasury`、`system:burn` 或托管账户 `system:escrow:<escrowId>`），并通过乐观锁版本号 `version` 保证余额非负。全量账本事由枚举为 `daily_active`、`checkin`、`task_reward`、`tip`、`bounty`、`rename`、`retroactive_card`、`admin_grant`、`contest_reward`、`vip_monthly_grant`。
 - **强幂等自助消费（`POST /api/v1/me/coins/spend`）**：
   - 仅开放 `rename`（改名扣费；`amount` 省略或传 `0` 时自动采用运行配置 `rename_coin_cost`）、`retroactive_card`（购买补签卡；扣币同时原子增加 `retroactiveCards` 库存）与 `bounty`（悬赏质押，需显式传正整数 `amount <= 100000`）；

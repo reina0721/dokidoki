@@ -28,15 +28,20 @@ const (
 )
 
 var (
-	ErrNotFound            = errors.New("openplatform resource not found")
-	ErrDuplicate           = errors.New("openplatform resource already exists")
-	ErrLimitReached        = errors.New("webhook limit reached")
-	ErrFeatureDisabled     = errors.New("openplatform feature disabled")
-	ErrUnsupportedFormat   = errors.New("unsupported syndication feed format")
-	ErrUnsupportedCommand  = errors.New("unsupported bot slash command")
-	ErrBotInactive         = errors.New("bot is inactive")
-	ErrInvalidWebhookURL   = errors.New("webhook target url must use public https")
+	ErrNotFound           = errors.New("openplatform resource not found")
+	ErrDuplicate          = errors.New("openplatform resource already exists")
+	ErrLimitReached       = errors.New("webhook limit reached")
+	ErrFeatureDisabled    = errors.New("openplatform feature disabled")
+	ErrUnsupportedFormat  = errors.New("unsupported syndication feed format")
+	ErrUnsupportedCommand = errors.New("unsupported bot slash command")
+	ErrBotInactive        = errors.New("bot is inactive")
+	ErrInvalidWebhookURL  = errors.New("webhook target url must use public https")
 )
+
+// CircleAuthority verifies current administrative membership in an active circle.
+type CircleAuthority interface {
+	CheckCircleAdmin(ctx context.Context, circleID, accountID string) (active, admin bool, err error)
+}
 
 // WebhookRecord represents one creator or circle webhook subscription.
 // SigningSecret is returned once on creation and never exposed on subsequent reads.

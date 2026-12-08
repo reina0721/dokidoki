@@ -2,15 +2,17 @@
 
 [← 业务域目录](../../../../docs/specs/domain-catalog.md) · [HTTP 协议与认证规范](../../../../docs/specs/http-and-auth.md) · [OpenAPI 契约](openapi.yaml)
 
+个人访问令牌仅适用于 OpenAPI 标有 `x-pat-scope` 的操作，所需范围为 `feed:read`，按操作精确匹配。
+
 聚合当前登录用户所关注创作者（或指定关注分组 `groupId`）的视频、图文动态、专栏文章、圈子帖、转发、直播、回答、插画、漫画、摄影、提问与词条时间线，采用推拉结合（中小创作者写扩散收件箱 `feed.fanout@1` + 头部创作者与 `feed.sources@1` 读拉取）的 N 路归并去重游标流，并在可选绑定下支持跨体裁标签屏蔽展开、原生推广卡片插入以及按类别隔离的已读水位线与未读增量统计。
 
 ## 接口与鉴权
 
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
-| `GET /api/v1/feed` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · `Cache-Control: no-store` | 按 `kind` 与可选 `groupId` 拉取关注动态流，自动注入关注备注并执行屏蔽过滤 |
+| `GET /api/v1/feed` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 按 `kind` 与可选 `groupId` 拉取关注动态流，自动注入关注备注并执行屏蔽过滤 |
 | `PUT /api/v1/feed/watermark` | `RequireSession`（Cookie 写请求校验同源 `Origin`） | 幂等 | 更新当前账号在指定 `kind` 维度下的已读毫秒水位线与锚点条目 ID |
-| `GET /api/v1/feed/unread-count` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · `Cache-Control: no-store` | 统计当前账号在指定 `kind`（及可选 `groupId`）下晚于已读水位线的新增去重动态数 |
+| `GET /api/v1/feed/unread-count` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 统计当前账号在指定 `kind`（及可选 `groupId`）下晚于已读水位线的新增去重动态数 |
 
 ## 能力详解与调用示例
 

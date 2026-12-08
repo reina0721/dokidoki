@@ -712,7 +712,21 @@ func (s *CommentStore) Create(ctx context.Context, in api.CreateInput) (api.Comm
 	// Only root comments allocate a floor (#46).
 	var floor int64
 	if rootCommentID == "" {
-		floor, err = st.NextSequence(ctx, floorSequenceKey(target.TargetType, target.TargetID), 1)
+		key := floorSequenceKey(target.TargetType, target.TargetID)
+		var highest struct {
+			Floor int64 `store:"floor"`
+		}
+		match := datastore.And(targetMatchFilter(target.TargetType, target.TargetID), datastore.Gt("floor", int64(0)))
+		err = commentsCol.FindOne(ctx, match, datastore.FindOneOptions{Sort: []datastore.SortField{datastore.Desc("floor")}, Projection: []string{"floor"}}, &highest)
+		if err != nil && !errors.Is(err, datastore.ErrNotFound) {
+			return api.Comment{}, err
+		}
+		if highest.Floor > 0 {
+			if _, err = st.EnsureSequenceAtLeast(ctx, key, highest.Floor); err != nil {
+				return api.Comment{}, err
+			}
+		}
+		floor, err = st.NextSequence(ctx, key, 1)
 		if err != nil {
 			return api.Comment{}, err
 		}

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/federation/api"
@@ -30,6 +32,7 @@ const (
 
 // Options configures the federation domain engine without net/http dependencies.
 type Options struct {
+	RemoteKeys    hotcache.Namespace
 	Store         api.Store
 	SignedDeliver api.SignedDeliverFunc
 	KeyFetcher    api.RemoteKeyFetcher
@@ -42,6 +45,7 @@ type Options struct {
 
 // Service implements api.Engine cleanly without net/http imports.
 type Service struct {
+	remoteKeys hotcache.Namespace
 	store      api.Store
 	deliver    api.SignedDeliverFunc
 	keyFetcher api.RemoteKeyFetcher
@@ -56,6 +60,7 @@ type Service struct {
 func New(opts Options) *Service {
 	return &Service{
 		store:      opts.Store,
+		remoteKeys: opts.RemoteKeys,
 		deliver:    opts.SignedDeliver,
 		keyFetcher: opts.KeyFetcher,
 		jobs:       opts.Jobs,
@@ -130,23 +135,41 @@ func (s *Service) EvaluateDomain(ctx context.Context, domain string) (api.Domain
 	return api.DomainDecision{Allowed: true, Action: api.DomainActionAllow}, nil
 }
 
+// RemoteKeys bounds both retained bytes and simultaneous loads for an actor key.
+func RemoteKeys(factory hotcache.Factory) (hotcache.Namespace, error) {
+	if factory == nil {
+		return nil, nil
+	}
+	return factory.Namespace(hotcache.Spec{
+		Name:          "federation-keys",
+		MaxEntries:    512,
+		MaxBytes:      2 << 20,
+		MaxEntryBytes: 16 << 10,
+		DefaultTTL:    time.Minute,
+		LoadTimeout:   10 * time.Second,
+	})
+}
+
 // FetchRemotePublicKey delegates remote key lookup after enforcing domain policy.
-func (s *Service) FetchRemotePublicKey(ctx context.Context, keyID string) (string, error) {
+func (s *Service) FetchRemotePublicKey(ctx context.Context, keyID string) (api.RemoteKey, error) {
 	u, err := url.Parse(strings.TrimSpace(keyID))
 	if err != nil || !strings.EqualFold(u.Scheme, "https") || u.Hostname() == "" {
-		return "", api.ErrInvalidSignature
+		return api.RemoteKey{}, api.ErrInvalidSignature
 	}
 	dec, err := s.EvaluateDomain(ctx, u.Hostname())
 	if err != nil {
-		return "", err
+		return api.RemoteKey{}, err
 	}
 	if !dec.Allowed {
-		return "", api.ErrDomainBlocked
+		return api.RemoteKey{}, api.ErrDomainBlocked
 	}
 	if s.keyFetcher == nil {
-		return "", api.ErrInvalidSignature
+		return api.RemoteKey{}, api.ErrInvalidSignature
 	}
-	return s.keyFetcher(ctx, keyID)
+	return hotcache.Load(ctx, s.remoteKeys, keyID, func(loadCtx context.Context) (api.RemoteKey, int64, time.Duration, error) {
+		key, err := s.keyFetcher(loadCtx, keyID)
+		return key, int64(len(keyID) + len(key.PublicKeyPEM) + len(key.InboxURL)), 0, err
+	})
 }
 
 // OptInOrUpdate enables/disables federation for accountID, generating an RSA-2048 keypair
@@ -227,22 +250,25 @@ func (s *Service) ProcessInboxActivity(ctx context.Context, in api.InboxActivity
 		return api.ActivityRecord{}, api.ErrDomainBlocked
 	}
 
+	actID := strings.TrimSpace(in.ActivityID)
+	if actID == "" || in.RemoteActorID == "" {
+		return api.ActivityRecord{}, api.ErrInvalidActivity
+	}
+	localURI := ActorURI(cfg.InstanceDomain, actor.Handle)
 	switch in.ActivityType {
-	case "Follow", "Undo", "Create", "Delete", "Like", "Announce":
+	case "Follow":
+		if in.ObjectID != localURI || in.RemoteInboxURL == "" {
+			return api.ActivityRecord{}, api.ErrInvalidActivity
+		}
+	case "Undo":
+		if in.ObjectType != "Follow" || in.ObjectID == "" || in.ObjectActor != in.RemoteActorID || in.ObjectTarget != localURI {
+			return api.ActivityRecord{}, api.ErrInvalidActivity
+		}
+	case "Create", "Delete", "Like", "Announce":
 	default:
 		return api.ActivityRecord{}, api.ErrUnsupportedType
 	}
-
 	nowMs := s.now().UnixMilli()
-	actID := strings.TrimSpace(in.ActivityID)
-	if actID == "" {
-		id, err := s.newID()
-		if err != nil {
-			return api.ActivityRecord{}, err
-		}
-		actID = fmt.Sprintf("urn:dokidoki:inbound:%s", id)
-	}
-
 	rec := api.ActivityRecord{
 		ActivityID:     actID,
 		LocalHandle:    actor.Handle,
@@ -259,54 +285,31 @@ func (s *Service) ProcessInboxActivity(ctx context.Context, in api.InboxActivity
 		DeliveryStatus: "received",
 		CreatedAt:      nowMs,
 	}
-	inserted, err := s.store.SaveActivity(ctx, rec)
+	pending, err := s.store.ApplyInbox(ctx, rec, in.RemoteInboxURL)
 	if err != nil {
 		return api.ActivityRecord{}, err
 	}
-	if !inserted {
-		return rec, nil
-	}
-
-	switch in.ActivityType {
-	case "Follow":
-		inboxURL := strings.TrimSpace(in.RemoteInboxURL)
-		if inboxURL == "" && in.RemoteActorID != "" {
-			inboxURL = strings.TrimRight(in.RemoteActorID, "/") + "/inbox"
-		}
-		if err := s.store.UpsertFollower(ctx, api.FollowerRecord{
-			LocalHandle:    actor.Handle,
-			RemoteActorID:  in.RemoteActorID,
-			RemoteInboxURL: inboxURL,
-			RemoteDomain:   strings.ToLower(in.RemoteDomain),
-			Status:         api.FollowerStatusAccepted,
-			CreatedAt:      nowMs,
-			UpdatedAt:      nowMs,
-		}); err != nil {
-			return api.ActivityRecord{}, err
-		}
-		if inboxURL != "" {
-			if err := s.enqueueAccept(ctx, cfg.InstanceDomain, actor, actID, in.RemoteActorID, inboxURL, in.RemoteDomain, nowMs); err != nil && s.logger != nil {
+	if pending {
+		if err := s.enqueueAccept(ctx, cfg.InstanceDomain, actor, actID, in.RemoteActorID, in.RemoteInboxURL, in.RemoteDomain, nowMs); err != nil {
+			if s.logger != nil {
 				s.logger.Warn("federation accept enqueue failed", "actor", actor.Handle, "error", err)
 			}
+			return api.ActivityRecord{}, err
 		}
-	case "Undo":
-		if in.RemoteActorID != "" {
-			if err := s.store.RemoveFollower(ctx, actor.Handle, in.RemoteActorID); err != nil {
-				return api.ActivityRecord{}, err
-			}
+		if err := s.store.MarkAcceptQueued(ctx, rec); err != nil {
+			return api.ActivityRecord{}, err
 		}
 	}
-
 	return rec, nil
 }
 
 func (s *Service) enqueueAccept(ctx context.Context, instanceDomain string, actor api.ActorRecord, followActivityID, remoteActorID, remoteInboxURL, remoteDomain string, nowMs int64) error {
-	id, err := s.newID()
-	if err != nil {
-		return err
+	if s.jobs == nil && s.deliver == nil {
+		return errors.New("federation delivery unavailable")
 	}
 	localActorURI := ActorURI(instanceDomain, actor.Handle)
-	acceptID := localActorURI + "/activities/" + id
+	digest := sha256.Sum256([]byte(remoteActorID + "\x00" + followActivityID))
+	acceptID := fmt.Sprintf("%s/activities/accept-%x", localActorURI, digest)
 	acceptBody, err := json.Marshal(map[string]any{
 		"@context": activityStreamsContext,
 		"id":       acceptID,

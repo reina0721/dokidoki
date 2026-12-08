@@ -9,7 +9,7 @@ import (
 
 	datastoreport "github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	eventbusport "github.com/reina0721/dokidoki/backend/contracts/infra/eventbus"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
+
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 )
 
@@ -79,12 +79,6 @@ func (p *scopedPublisher) Publish(ctx context.Context, ev eventbusport.Event) er
 		Attempts:      0,
 		NextAttemptAt: nowMs,
 		CreatedAt:     nowMs,
-	}
-
-	// Lazily ensure outbox indexes only outside an active transaction so DDL never
-	// conflicts with an open local write transaction.
-	if transaction.OwnerFrom(ctx) == "" {
-		p.relay.ensureOutbox(ctx, store)
 	}
 
 	if err := store.Collection(OutboxCollection).InsertOne(ctx, rec); err != nil {

@@ -20,7 +20,7 @@ import (
 // AssetReferences structurally matches assets.references@1 without cross-leaf Go imports.
 type AssetReferences = ports.AssetReferences
 
-// QAStore implements api.Store over the five datastore collections owned by domains.qa.
+// QAStore implements api.Store over the datastore collections owned by domains.qa.
 type QAStore struct {
 	Store      datastore.Store
 	Clock      clock.Source

@@ -1087,3 +1087,25 @@ func normalizePage(page, pageSize int) (int, int) {
 	}
 	return page, pageSize
 }
+
+// CheckCircleAdmin accepts canonical IDs only, so a mutable slug cannot alias a stored owner.
+func (s *CircleStore) CheckCircleAdmin(ctx context.Context, circleID, accountID string) (active, admin bool, err error) {
+	ds, err := s.ds()
+	if err != nil {
+		return false, false, err
+	}
+	var doc circleDoc
+	err = ds.Collection(circlesCollection).FindOne(ctx, datastore.And(datastore.Eq("circleId", circleID), datastore.Eq("status", api.CircleStatusActive)), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, err
+	}
+	member, found, err := s.GetMember(ctx, circleID, accountID)
+	if err != nil || !found || api.RoleRank(member.Role) < api.RoleRank(api.RoleAdmin) {
+		return true, false, err
+	}
+	_, restricted, err := s.ActiveBan(ctx, circleID, accountID, 0)
+	return true, err == nil && !restricted, err
+}

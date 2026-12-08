@@ -255,51 +255,70 @@ func (c *collection) InsertMany(ctx context.Context, docs []any, ordered bool) e
 }
 
 func (c *collection) queryDocs(ctx context.Context, r queryRunner, tableName string, compiled CompiledWhere, filter datastore.Filter, limitOne bool) ([]datastore.Document, error) {
+	var matches []datastore.Document
+	err := c.visitMatches(ctx, r, tableName, compiled, filter, func(doc datastore.Document) bool {
+		matches = append(matches, doc)
+		return !limitOne
+	})
+	return matches, err
+}
+
+func (c *collection) visitMatches(ctx context.Context, r queryRunner, tableName string, compiled CompiledWhere, filter datastore.Filter, visit func(datastore.Document) bool) error {
 	q := fmt.Sprintf(`SELECT "_doc" FROM %s WHERE %s`, QuoteIdent(tableName), compiled.SQL)
-	if limitOne && compiled.Exact {
-		q += ` LIMIT 1`
-	}
 	rows, err := r.Query(ctx, q, compiled.Args...)
 	if err != nil {
-		return nil, MapPgError(err)
+		return MapPgError(err)
 	}
 	defer rows.Close()
 
-	var matches []datastore.Document
 	for rows.Next() {
 		var raw []byte
 		if err := rows.Scan(&raw); err != nil {
-			return nil, MapPgError(err)
+			return MapPgError(err)
 		}
 		doc, err := datastore.UnmarshalCanonicalJSON(raw)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if !compiled.Exact {
 			ok, err := datastore.MatchFilter(doc, filter)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			if !ok {
 				continue
 			}
 		}
-		matches = append(matches, doc)
-		if limitOne {
+		if !visit(doc) {
 			break
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, MapPgError(err)
+		return MapPgError(err)
 	}
-	return matches, nil
+	return nil
 }
 
-func (c *collection) selectForUpdate(ctx context.Context, tx pgx.Tx, tableName string, compiled CompiledWhere, filter datastore.Filter, firstOnly bool) ([]lockedDoc, error) {
-	q := fmt.Sprintf(
-		`SELECT "_id", "_doc" FROM %s WHERE %s ORDER BY "_id" ASC FOR UPDATE`,
-		QuoteIdent(tableName), compiled.SQL,
-	)
+func (c *collection) selectForUpdate(ctx context.Context, tx pgx.Tx, tableName string, compiled CompiledWhere, filter datastore.Filter, firstOnly bool, claim *datastore.FindOneAndUpdateOptions) ([]lockedDoc, error) {
+	order := ` ORDER BY "_id" ASC`
+	if claim != nil {
+		if !compiled.Exact {
+			return nil, fmt.Errorf("%w: claim requires an exact filter", datastore.ErrNotSupported)
+		}
+		var err error
+		order, _, err = orderSQL(claim.Sort, true)
+		if err != nil {
+			return nil, err
+		}
+	}
+	q := fmt.Sprintf(`SELECT "_id", "_doc" FROM %s WHERE %s`, QuoteIdent(tableName), compiled.SQL) + order
+	if firstOnly && compiled.Exact {
+		q += " LIMIT 1"
+	}
+	q += " FOR UPDATE"
+	if claim != nil {
+		q += " SKIP LOCKED"
+	}
 	rows, err := tx.Query(ctx, q, compiled.Args...)
 	if err != nil {
 		return nil, MapPgError(err)
@@ -364,15 +383,12 @@ func (c *collection) FindOne(ctx context.Context, filter datastore.Filter, opts 
 		return err
 	}
 
-	matches, err := c.queryDocs(ctx, r, meta.tableName, compiled, filter, len(opts.Sort) == 0)
+	matches, err := c.readPage(ctx, r, meta.tableName, compiled, filter, datastore.FindOptions{Sort: opts.Sort, Limit: 1, Projection: opts.Projection})
 	if err != nil {
 		return err
 	}
 	if len(matches) == 0 {
 		return datastore.ErrNotFound
-	}
-	if len(opts.Sort) > 0 {
-		datastore.SortDocs(matches, opts.Sort)
 	}
 	selected := matches[0]
 	if len(opts.Projection) > 0 {
@@ -407,22 +423,9 @@ func (c *collection) Find(ctx context.Context, filter datastore.Filter, opts dat
 		return err
 	}
 
-	matches, err := c.queryDocs(ctx, r, meta.tableName, compiled, filter, false)
+	matches, err := c.readPage(ctx, r, meta.tableName, compiled, filter, opts)
 	if err != nil {
 		return err
-	}
-	if len(opts.Sort) > 0 {
-		datastore.SortDocs(matches, opts.Sort)
-	}
-	if opts.Skip > 0 {
-		if int(opts.Skip) >= len(matches) {
-			matches = nil
-		} else {
-			matches = matches[opts.Skip:]
-		}
-	}
-	if opts.Limit > 0 && int(opts.Limit) < len(matches) {
-		matches = matches[:opts.Limit]
 	}
 	if len(opts.Projection) > 0 && len(matches) > 0 {
 		projected := make([]datastore.Document, len(matches))
@@ -460,11 +463,12 @@ func (c *collection) Count(ctx context.Context, filter datastore.Filter) (int64,
 		return count, nil
 	}
 
-	matches, err := c.queryDocs(ctx, r, meta.tableName, compiled, filter, false)
+	var count int64
+	err = c.visitMatches(ctx, r, meta.tableName, compiled, filter, func(datastore.Document) bool { count++; return true })
 	if err != nil {
 		return 0, err
 	}
-	return int64(len(matches)), nil
+	return count, nil
 }
 
 func (c *collection) upsertRow(ctx context.Context, tx pgx.Tx, tableName, id string, doc datastore.Document, meta *collectionMeta) error {
@@ -525,7 +529,7 @@ func (c *collection) UpdateOne(ctx context.Context, filter datastore.Filter, mut
 					return err
 				}
 			}
-			locked, err := c.selectForUpdate(ctx, tx, meta.tableName, compiled, filter, true)
+			locked, err := c.selectForUpdate(ctx, tx, meta.tableName, compiled, filter, true, nil)
 			if err != nil {
 				return err
 			}
@@ -590,12 +594,8 @@ func (c *collection) UpdateMany(ctx context.Context, filter datastore.Filter, mu
 
 	var res datastore.UpdateResult
 	_, err = c.backend.runInTx(ctx, c.owner, func(tx pgx.Tx) error {
-		if meta.hasTTL() {
-			if err := c.backend.purgeExpired(ctx, tx, meta.tableName); err != nil {
-				return err
-			}
-		}
-		locked, err := c.selectForUpdate(ctx, tx, meta.tableName, compiled, filter, false)
+		// Expired rows are excluded by the liveness predicate. This path never inserts.
+		locked, err := c.selectForUpdate(ctx, tx, meta.tableName, compiled, filter, false, nil)
 		if err != nil {
 			return err
 		}
@@ -651,7 +651,7 @@ func (c *collection) ReplaceOne(ctx context.Context, filter datastore.Filter, do
 					return err
 				}
 			}
-			locked, err := c.selectForUpdate(ctx, tx, meta.tableName, compiled, filter, true)
+			locked, err := c.selectForUpdate(ctx, tx, meta.tableName, compiled, filter, true, nil)
 			if err != nil {
 				return err
 			}
@@ -710,6 +710,13 @@ func (c *collection) FindOneAndUpdate(ctx context.Context, filter datastore.Filt
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	var claim *datastore.FindOneAndUpdateOptions
+	if opts.SkipLocked {
+		if opts.Upsert {
+			return fmt.Errorf("%w: SkipLocked with upsert", datastore.ErrInvalidQuery)
+		}
+		claim = &opts
+	}
 	if err := validateMutation(mutation); err != nil {
 		return err
 	}
@@ -738,18 +745,18 @@ func (c *collection) FindOneAndUpdate(ctx context.Context, filter datastore.Filt
 		upsertedAttempt := false
 
 		inOuter, txErr := c.backend.runInTx(ctx, c.owner, func(tx pgx.Tx) error {
-			if meta.hasTTL() {
+			if meta.hasTTL() && claim == nil {
 				if err := c.backend.purgeExpired(ctx, tx, meta.tableName); err != nil {
 					return err
 				}
 			}
-			locked, err := c.selectForUpdate(ctx, tx, meta.tableName, compiled, filter, len(opts.Sort) == 0)
+			locked, err := c.selectForUpdate(ctx, tx, meta.tableName, compiled, filter, len(opts.Sort) == 0 || claim != nil, claim)
 			if err != nil {
 				return err
 			}
 			if len(locked) > 0 {
 				var target lockedDoc
-				if len(opts.Sort) > 0 {
+				if len(locked) > 1 && len(opts.Sort) > 0 {
 					docs := make([]datastore.Document, len(locked))
 					byID := make(map[string]lockedDoc, len(locked))
 					for i, item := range locked {
@@ -861,7 +868,7 @@ func (c *collection) FindOneAndReplace(ctx context.Context, filter datastore.Fil
 					return err
 				}
 			}
-			locked, err := c.selectForUpdate(ctx, tx, meta.tableName, compiled, filter, len(opts.Sort) == 0)
+			locked, err := c.selectForUpdate(ctx, tx, meta.tableName, compiled, filter, len(opts.Sort) == 0, nil)
 			if err != nil {
 				return err
 			}
@@ -963,7 +970,7 @@ func (c *collection) FindOneAndDelete(ctx context.Context, filter datastore.Filt
 
 	var deletedDoc datastore.Document
 	_, err = c.backend.runInTx(ctx, c.owner, func(tx pgx.Tx) error {
-		locked, err := c.selectForUpdate(ctx, tx, meta.tableName, compiled, filter, len(opts.Sort) == 0)
+		locked, err := c.selectForUpdate(ctx, tx, meta.tableName, compiled, filter, len(opts.Sort) == 0, nil)
 		if err != nil {
 			return err
 		}
@@ -1037,7 +1044,7 @@ func (c *collection) DeleteOne(ctx context.Context, filter datastore.Filter) (in
 
 	var deleted int64
 	_, err = c.backend.runInTx(ctx, c.owner, func(tx pgx.Tx) error {
-		locked, err := c.selectForUpdate(ctx, tx, meta.tableName, compiled, filter, true)
+		locked, err := c.selectForUpdate(ctx, tx, meta.tableName, compiled, filter, true, nil)
 		if err != nil {
 			return err
 		}
@@ -1083,7 +1090,7 @@ func (c *collection) DeleteMany(ctx context.Context, filter datastore.Filter) (i
 
 	var deleted int64
 	_, err = c.backend.runInTx(ctx, c.owner, func(tx pgx.Tx) error {
-		locked, err := c.selectForUpdate(ctx, tx, meta.tableName, compiled, filter, false)
+		locked, err := c.selectForUpdate(ctx, tx, meta.tableName, compiled, filter, false, nil)
 		if err != nil {
 			return err
 		}

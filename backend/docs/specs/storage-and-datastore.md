@@ -44,7 +44,7 @@
 | **主键与时间精度** | 字符串主键 `_id`（默认小写 UUIDv7），`time.Time` 统一归口 UTC 毫秒精度 | 保证 SQLite JSON 文本、PostgreSQL JSONB 与 MongoDB 文档三端排序、游标比较和迁移 SHA-256 摘要逐字节一致。 |
 | **声明式索引（`IndexSpec`）** | `Keys`（`Asc`/`Desc`）、`Unique`、`PartialGTZeroFields`、`MultikeyField`、`ExpireAfter`、`RetentionAt` | 唯一冲突在三路驱动中统一映射为 `datastore.ErrDuplicateKey`；`PartialGTZeroFields` 支撑草稿态 `videoId == 0` 免占号与正式号唯一约束；`Inspect` 在三端返回一致的逻辑索引视图。 |
 | **过滤、变更与聚合** | `Filter`（比较、逻辑、数组包含、前缀/子串匹配）、`Mutation`（`Set`/`Inc`/`Max`/`AddToSet`/`Pull` 等）、`FindOneAndUpdate` CAS、`BulkWrite`、`AggregateGroup` | 字段路径在编译期与执行前经 `ValidateFieldPath` 白名单校验，阻断操作符注入与原始 SQL 拼接。 |
-| **单调序列** | `NextSequence(ctx, key)`、`EnsureSequenceAtLeast(ctx, key, floor)` | 序列命名空间按扩展 `owner` 隔离；当 `floor <= 0` 时，三路驱动均执行纯只读查询（未初始化返回 `0`），不触发写操作或隐式建表，供只读运维身份执行 `datamaintain plan/verify`。 |
+| **单调序列** | `NextSequence(ctx, key, step)`、`EnsureSequenceAtLeast(ctx, key, floor)` | 序列命名空间按扩展 `owner` 隔离；当 `floor <= 0` 时，三路驱动均执行纯只读查询（未初始化返回 `0`），不触发写操作或隐式建表，供只读运维身份执行 `datamaintain plan/verify`。 |
 
 ---
 
@@ -58,12 +58,12 @@
 - `bootstrap.master_key`
 - `bootstrap.cluster_mode`
 
-除上述自举指针与进程监听套接字外，存储实例注册表（`store.*`）、角色与业务域槽位绑定（`storage.*`）、平台安全策略（`platform.webpolicy`）、19 路外部上游集成（`integrations.<leaf>`）及 30 余个业务域动态参数共 **49 个 `runtimecfg.schemas@1` 命名空间**均可在运行期通过管理后台动态读写、乐观锁校验（`expectedVersion`）与按版本审计回滚。
+控制面以 `system.topology` 保存实例与绑定。`serverfull` 装配 49 个动态配置命名空间，包括平台、外部集成及业务域配置。管理端通过 `expectedVersion` 检查并发修改，并保留版本历史。
 
 ### 2. 凭据信封加密与多副本无缺口同步
 
 - **敏感字段静态加密**：Schema 中标记 `Sensitive: true` 的字段及存储拓扑中的数据库密码、Bearer 令牌与私钥，在写入 [`system/controlconfig`](../../extensions/system/controlconfig/extension.json) 前使用 `CONFIG_MASTER_KEY` 执行 AES-256-GCM 信封加密（绑定 `namespace/field` 作为 AAD）；所有 `GET` 管理接口固定返回脱敏占位，更新请求未重传敏感字段时自动保留原密文。
-- **跨节点变更收敛**：每次配置或拓扑变更在同一控制库事务内递增 `change_seq`；多副本节点通过引擎实时通知（PostgreSQL `LISTEN/NOTIFY`、MongoDB `ChangeStream` 或 `integrations/pubsub` 唤醒通道）结合水位追赶（`change_seq > appliedSeq`）与周期反熵轮询刷新本地 `runtimecfg.Snapshot[T]`（`atomic.Pointer` 无锁读取）及 `DynamicRouter`。
+- **跨节点同步**。控制库在同一事务中写入配置、版本和变更事件。PostgreSQL 串行分配变更序号，MongoDB 通过事务更新计数器，控制库需要副本集或分片集群。启动时先取水位再加载快照。本地提交、通知与定时轮询均触发按序追赶。只有整批刷新成功才推进水位，监听重连期间由轮询补齐。
 
 ---
 
@@ -73,27 +73,87 @@
 
 1. **连通性预探测（`POST /stores/probe`）**：按目标 `driver` 调度已注册的 `storage.probers@1` 执行真实握手、版本识别与延迟测量，不污染当前活跃连接池。
 2. **引用计数代际热切换（`EpochPool`）**：
-   - 拓扑绑定变更下发后，协调器先在后台打开目标存储新连接池、完成 `Ping` 与所属扩展 `EnsureSchema` 预热；若预热失败则中止切换并保留原代际服务，上报 `LastSwapError`。
+   - 管理端持久化新绑定前先打开目标池、探测连通性、建立索引并执行所属域的初始化回调。预热失败时操作报错，旧池继续服务。其他节点应用已提交版本失败时保留旧代际并重试。
    - 预热成功后原子替换活跃代际指针；新请求立即路由至新代际，旧代际进入 `draining` 状态直至所有已固定（Pinned）的在途请求与本地事务归零后异步关闭。
-3. **非空库防误切与五阶段在线跨引擎迁移（`POST /migrations`）**：
-   - 直接调用 `PUT /bindings` 重绑已存有业务记录的作用域且未显式声明覆盖时，返回 `409 runtimeconfig.migration_required` 防止误切导致数据不可见。
-   - 在线迁移器支持任意驱动组合（如单机 `sqlite` → 生产 `postgresql` 或 `mongodb`，以及反向回迁），按五阶段推进：
-     1. `copying`：在目标库建表/建索引并按批流式全量复制文档与当前序列水位（源库保持正常读写）；
-     2. `freezing`：仅对被迁移作用域施加短暂写冻结屏障（读请求与其他业务域不受影响），补齐增量写入并清理目标库陈旧主键；
-     3. `verifying`：逐集合比对有效文档计数与规范化 JSON 流式 SHA-256 校验和，不一致立即中止并恢复源库读写；
-     4. `completed`：校验一致后持久化新拓扑绑定、原子切流至目标池并解除写冻结。
+3. **迁移与非空保护（`POST /migrations`）**
+   - 活跃作用域已有文档或序列水位且未启用 `forceNonEmpty` 时，直接改绑受 `409 runtimeconfig.migration_required` 保护。迁移仅允许单进程写入环境，需先停止访问同一源库的其他写入进程。`stateless_ha` 下所有迁移请求均被拒绝。
+   - 同一协调器一次处理一个迁移。`copyOnly=true` 将源记录按主键覆盖到目标并补齐序列下限，保留目标独有记录，不冻结、清理或切流。并发写入期间的单遍复制不提供一致性快照。
+   - 常规迁移先准备目标集合及索引，分批复制源数据。共享事件表只迁移所选生产者和消费方的记录。
+   - 冻结期等待在途写入结束。迁移共享事件表时，屏障覆盖源端点上的全部写入槽位。迁移器比对每个集合的源端和目标端摘要。仅对摘要不一致的集合再次复制、分批清理所选分区的陈旧记录并复验。冻结时长随扫描量和差异量增加。
+   - 校验覆盖集合名、主键、规范化正文和过期时间。逐条 SHA-512 摘要累加后连同总数计算 SHA-256。所属域声明的序列按源端和目标端的较高值恢复，初始化回调再根据业务记录补足下限。
+   - 确认预热、拓扑写入和目标代际激活均成功后，迁移状态才转为 `completed`。所有退出路径均解除本次写冻结。
 
 ---
 
 ## 五、单域本地事务边界与事务发件箱（`eventbus`）
 
 1. **跨叶共享事务禁令**：
-   - 每个扩展叶的 `Store.WithinTx` 绑定自身 `ManifestID` 所有权标签；任何尝试跨业务叶复用外层数据库事务的调用均由归属防火墙拒绝并返回 `transaction.ErrCrossOwnerTransaction`（允许将不同业务域拆至不同物理数据库或不同数据库引擎而不破环事务语义）。
+   - 每个扩展叶的 `Store.WithinTx` 绑定自身 `ManifestID` 所有权标签；任何尝试跨业务叶复用外层数据库事务的调用均由归属防火墙拒绝并返回 `transaction.ErrCrossOwnerTransaction`（允许将不同业务域拆至不同物理数据库或不同数据库引擎而不破坏事务语义）。
    - 同步跨叶写调用（如媒体资产 `Attach`/`Detach` 或账号注册串联）必须在调用方本地 `WithinTx` 提交之外执行，并通过幂等补偿回滚处理失败分支，同时避免单文件 SQLite 下的单写者锁自死锁。
 2. **事务发件箱与幂等消费（[`extensions/system/eventbus`](../../extensions/system/eventbus/extension.json)）**：
    - 生产者通过 `eventbus.publisher@1` 在自身 `WithinTx` 本地事务内将领域事件原子写入同库 `_outbox_events` 集合；
    - 后台中继器通过多副本安全的 `FindOneAndUpdate` 原子租约抢占待投递事件，分发至进程内订阅者并可选经 `eventbus.wakeup-broker@1` 唤醒其他副本；
-   - 消费者侧依托 `_inbox_processed`（按 `(subscriber, eventId)` 唯一键去重）保证至少一次投递下的业务幂等，超限失败事件携带最后错误摘要转入 `dead_letter` 状态待查。
+   - 三路驱动按声明建立发件箱和收件箱及其索引。无订阅者匹配的事件进入 `unrouted`，独立统计且不记录投递时间。启用去重时，`_inbox_processed` 的 `(consumer, eventId)` 唯一凭据与处理器对本域的写入在同一事务提交。外部副作用仍需独立幂等。超限失败事件进入 `dead_letter`。
+
+## 六、驱动查询与序列
+
+### SQLite 文档查询
+
+[查询实现](../../extensions/integrations/datastore_sqlite/internal/driver/page.go) · [回归测试与基准](../../extensions/integrations/datastore_sqlite/internal/driver/pushdown_test.go)
+
+#### 分页与计数
+
+`Find` 将标量筛选、排序、跳过条数和页长交给 SQLite。排序键相同时沿用 `rowid` 插入顺序。候选临时表只保存行号、比较键及其类型，按页取回完整文档后执行字段投影。`FindOne` 和单行更新最多选中一条记录。`Count` 对可精确判断的条件执行 `COUNT(*)`。
+
+数组路径、异构排序键、非规范时间或无法等价编译的条件可能需要逐条复核。分页查询在同一 SQL 快照中检测歧义，有歧义时重新读取候选并按文档契约先过滤和排序，再截取页面。计数回退时逐行累加。
+
+#### 任务领取
+
+`FindOneAndUpdate` 在写事务内选择并修改同一行。整数尝试次数采用字段间比较。UTC 时间的截止条件使用去除末尾 `Z` 的 RFC3339Nano 键，保留整秒与小数秒的先后关系和纳秒精度。带时区偏移的字符串与毫秒数仍由文档比较器复核。
+
+#### 迁移建表
+
+[批量准备](../../extensions/integrations/datastore_mongo/internal/driver/migration_schema.go)仅处理迁移计划中按名称去重的集合。MongoDB 最多同时准备四个集合，每个集合合并创建缺失索引。任一操作出错后取消其余操作并等待退出。未提供批量准备能力的引擎按计划顺序逐个建表。
+
+#### 序列归属
+
+`_dokidoki_sequences` 以 `(owner, seq_key)` 为主键。[迁移扫描](../../extensions/integrations/datastore_sqlite/internal/driver/sequence_scan.go) 按归属和序列键每页读取至多 128 条，关闭游标后执行迁移回调。业务记录删除后，已分配的序列高水位仍随归属迁移。
+
+### PostgreSQL 文档存储
+
+[过滤条件](../../extensions/integrations/datastore_postgres/internal/driver/predicates.go) · [分页](../../extensions/integrations/datastore_postgres/internal/driver/window.go) · [实库测试与基准](../../extensions/integrations/datastore_postgres/internal/driver/window_test.go)
+
+#### 分页与计数
+
+顶层标量条件、直接数组成员匹配、字段间比较及时间边界由 SQL 判断。时间比较保留纳秒精度，支持 RFC3339 时区偏移及毫秒时间戳。正则表达式和跨数组的嵌套路径需要在 Go 中复核。
+
+条件可精确判断时，`Find` 在数据库中排序、分页并读取投影所需的顶层字段，`FindOne` 使用 `LIMIT 1`，`Count` 使用 `COUNT(*)`。排序字段含复合值或混合类型时，驱动回到文档比较器排序。复核计数按行累加。
+
+#### 任务领取
+
+任务队列和事务发件箱通过 `SkipLocked` 请求单条领取。数据库按业务优先级排序，以 `_id` 打破平局，并通过 `LIMIT 1 FOR UPDATE SKIP LOCKED` 跳过在途领取。没有可用行时返回 `ErrNotFound`。该选项与插入式更新互斥，仅支持可精确编译的筛选条件。
+
+#### 索引与序列
+
+`_dokidoki_collections.index_directory` 保存逻辑索引名及字段。检查结果以 PostgreSQL 实际存在的索引为准，混合索引的 GIN 部分使用 `_gin` 后缀。序列按 `(owner, seq_key)` 隔离，[扫描器](../../extensions/integrations/datastore_postgres/internal/driver/sequence_scan.go) 在同一归属内按键逐页读取，每页至多 128 条，关闭结果集后再调用迁移回调。
+
+### MongoDB 文档存储
+
+[序列实现](../../extensions/integrations/datastore_mongo/internal/driver/sequences.go) · [副本集测试](../../extensions/integrations/datastore_mongo/internal/driver/sequence_scan_test.go)
+
+#### 迁移建表
+
+[批量准备](../../extensions/integrations/datastore_mongo/internal/driver/migration_schema.go)仅处理迁移计划中按名称去重的集合。MongoDB 最多同时准备四个集合，每个集合合并创建缺失索引。任一操作出错后取消其余操作并等待退出。未提供批量准备能力的引擎按计划顺序逐个建表。
+
+#### 序列归属
+
+`_dokidoki_sequences` 的新记录使用按 `owner`、`key` 排列的嵌入文档作为主键。不同归属可以独立使用同名序列。首次写入继承旧字符串主键的高水位，并在原子更新中取号或抬高下限。只读查询不会创建记录。事务内取号随本地事务提交或回滚。
+
+[迁移扫描](../../extensions/integrations/datastore_mongo/internal/driver/sequences.go) 合并当前归属与旧字符串主键两个有序游标，每批 128 条。同名键只返回较高值。迁移计划按集合声明的序列名称和前缀筛选旧键。
+
+#### 版本切换
+
+切换前停止旧版写入并排空在途事务。旧版仅操作裸键，新版按归属更新，两者并发发号可能重复。回切前同样需要停写，按各归属最高已发值抬高对应的旧键后再恢复旧版进程。
 
 ---
 

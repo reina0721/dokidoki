@@ -9,23 +9,23 @@ import (
 type CmpOp string
 
 const (
-	OpEq         CmpOp = "eq"
-	OpNe         CmpOp = "ne"
-	OpGt         CmpOp = "gt"
-	OpGte        CmpOp = "gte"
-	OpLt         CmpOp = "lt"
-	OpLte        CmpOp = "lte"
-	OpIn         CmpOp = "in"
-	OpNin        CmpOp = "nin"
-	OpExists     CmpOp = "exists"
-	OpContains   CmpOp = "contains"
-	OpPrefix     CmpOp = "prefix"
-	OpRegex      CmpOp = "regex"
-	OpElemMatch  CmpOp = "elem_match"
-	OpFieldCmp   CmpOp = "field_cmp"
-	OpAnd        CmpOp = "and"
-	OpOr         CmpOp = "or"
-	OpNot        CmpOp = "not"
+	OpEq        CmpOp = "eq"
+	OpNe        CmpOp = "ne"
+	OpGt        CmpOp = "gt"
+	OpGte       CmpOp = "gte"
+	OpLt        CmpOp = "lt"
+	OpLte       CmpOp = "lte"
+	OpIn        CmpOp = "in"
+	OpNin       CmpOp = "nin"
+	OpExists    CmpOp = "exists"
+	OpContains  CmpOp = "contains"
+	OpPrefix    CmpOp = "prefix"
+	OpRegex     CmpOp = "regex"
+	OpElemMatch CmpOp = "elem_match"
+	OpFieldCmp  CmpOp = "field_cmp"
+	OpAnd       CmpOp = "and"
+	OpOr        CmpOp = "or"
+	OpNot       CmpOp = "not"
 )
 
 // Filter is an immutable, engine-neutral predicate tree compiled natively by every driver.
@@ -46,13 +46,13 @@ func (f Filter) IsEmpty() bool {
 	return f.Op == "" && len(f.Children) == 0
 }
 
-func All() Filter                           { return Filter{} }
-func Eq(field string, val any) Filter       { return Filter{Op: OpEq, Field: field, Value: val} }
-func Ne(field string, val any) Filter       { return Filter{Op: OpNe, Field: field, Value: val} }
-func Gt(field string, val any) Filter       { return Filter{Op: OpGt, Field: field, Value: val} }
-func Gte(field string, val any) Filter      { return Filter{Op: OpGte, Field: field, Value: val} }
-func Lt(field string, val any) Filter       { return Filter{Op: OpLt, Field: field, Value: val} }
-func Lte(field string, val any) Filter      { return Filter{Op: OpLte, Field: field, Value: val} }
+func All() Filter                      { return Filter{} }
+func Eq(field string, val any) Filter  { return Filter{Op: OpEq, Field: field, Value: val} }
+func Ne(field string, val any) Filter  { return Filter{Op: OpNe, Field: field, Value: val} }
+func Gt(field string, val any) Filter  { return Filter{Op: OpGt, Field: field, Value: val} }
+func Gte(field string, val any) Filter { return Filter{Op: OpGte, Field: field, Value: val} }
+func Lt(field string, val any) Filter  { return Filter{Op: OpLt, Field: field, Value: val} }
+func Lte(field string, val any) Filter { return Filter{Op: OpLte, Field: field, Value: val} }
 func Exists(field string, exists bool) Filter {
 	return Filter{Op: OpExists, Field: field, Value: exists}
 }
@@ -271,6 +271,9 @@ type FindOptions struct {
 
 // FindOneAndUpdateOptions configures atomic find-and-modify operations.
 type FindOneAndUpdateOptions struct {
+	// SkipLocked permits a queue claim to skip rows locked by another worker.
+	// Only valid for non-upsert claims. Serial writers may wait for the writer lock.
+	SkipLocked  bool
 	Sort        []SortField
 	Upsert      bool
 	ReturnAfter bool

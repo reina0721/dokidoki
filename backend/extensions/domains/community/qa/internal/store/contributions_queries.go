@@ -337,31 +337,34 @@ func (s *QAStore) ModerationRemoveQuestion(ctx context.Context, questionID, _ st
 		return err
 	}
 	col := ds.Collection(questionsCollection)
-	var cur questionDoc
-	err = col.FindOne(ctx, datastore.Eq("questionId", strings.TrimSpace(questionID)), datastore.FindOneOptions{}, &cur)
-	if errors.Is(err, datastore.ErrNotFound) {
-		return api.ErrQuestionNotFound
+	id := strings.TrimSpace(questionID)
+	for {
+		var cur questionDoc
+		err = col.FindOne(ctx, datastore.Eq("questionId", id), datastore.FindOneOptions{}, &cur)
+		if errors.Is(err, datastore.ErrNotFound) {
+			return api.ErrQuestionNotFound
+		}
+		if err != nil || cur.Status == api.QuestionStatusDeleted {
+			return err
+		}
+		prior := cur.Status
+		if prior == "" {
+			prior = api.QuestionStatusOpen
+		}
+		filter := datastore.And(datastore.Eq("questionId", id), datastore.Eq("status", cur.Status))
+		mut := datastore.NewMutation().Set("status", api.QuestionStatusDeleted).Set("priorStatus", prior).Set("updatedAt", s.nowMillis(now))
+		if cur.BountyStatus == api.BountyStatusHeld && cur.BountyDecisionKey == "" {
+			filter = datastore.And(filter, datastore.Eq("bountyStatus", api.BountyStatusHeld), datastore.Exists("bountyDecisionKey", false))
+			mut = mut.Set("bountyDecisionKey", api.BountyRefundIdempotencyKey(id))
+		}
+		res, err := col.UpdateOne(ctx, filter, mut, false)
+		if err != nil || res.Matched > 0 {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 	}
-	if err != nil {
-		return err
-	}
-	if cur.Status == api.QuestionStatusDeleted {
-		return nil
-	}
-	prior := cur.Status
-	if prior == "" {
-		prior = api.QuestionStatusOpen
-	}
-	_, err = col.UpdateOne(
-		ctx,
-		datastore.Eq("questionId", cur.QuestionID),
-		datastore.NewMutation().
-			Set("status", api.QuestionStatusDeleted).
-			Set("priorStatus", prior).
-			Set("updatedAt", s.nowMillis(now)),
-		false,
-	)
-	return err
 }
 
 // ModerationRestoreQuestion restores a previously moderation-removed question.

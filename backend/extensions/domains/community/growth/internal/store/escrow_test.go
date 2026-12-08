@@ -284,6 +284,7 @@ func TestMongoStoreEscrowHoldSettleConservationAndIdempotency(t *testing.T) {
 
 	// Idempotent replay by holdIdempotencyKey and by escrowId must not debit again.
 	heldReplayKey, err := st.Hold(ctx, api.EscrowHoldInput{
+		RefKind: "bounty", RefID: "b-100",
 		EscrowID:       "esc-bounty-1",
 		PayerAccountID: "payer-1",
 		Amount:         60,
@@ -295,6 +296,7 @@ func TestMongoStoreEscrowHoldSettleConservationAndIdempotency(t *testing.T) {
 		t.Fatalf("expected idempotent hold replay by key: %+v err=%v", heldReplayKey, err)
 	}
 	heldReplayID, err := st.Hold(ctx, api.EscrowHoldInput{
+		RefKind: "bounty", RefID: "b-100",
 		EscrowID:       "esc-bounty-1",
 		PayerAccountID: "payer-1",
 		Amount:         60,
@@ -349,6 +351,33 @@ func TestMongoStoreEscrowHoldSettleConservationAndIdempotency(t *testing.T) {
 	}
 	if settled.Status != api.EscrowStatusSettled || settled.Idempotent || settled.SettledAt != now+3000 {
 		t.Fatalf("unexpected settled record: %+v", settled)
+	}
+
+	for _, bad := range [][]api.EscrowPayout{
+		{{RecipientAccountID: "winner-3", Amount: 60}},
+		{{RecipientAccountID: "winner-1", Amount: 35}, {RecipientAccountID: "winner-2", Amount: 25}},
+	} {
+		if _, err := st.Settle(ctx, api.EscrowSettleInput{
+			EscrowID: held.EscrowID, IdempotencyKey: "settle-bounty-1", Payouts: bad,
+		}); !errors.Is(err, api.ErrInvalidIdempotencyKey) {
+			t.Errorf("changed payout replay: got %v, want ErrInvalidIdempotencyKey", err)
+		}
+	}
+	if _, err := st.Hold(ctx, api.EscrowHoldInput{
+		EscrowID: held.EscrowID, IdempotencyKey: "hold-bounty-1", PayerAccountID: "other", Amount: 60,
+		Reason: api.CoinReasonBounty, RefKind: "bounty", RefID: "b-100",
+	}); !errors.Is(err, api.ErrInvalidIdempotencyKey) {
+		t.Errorf("changed payer replay: got %v, want ErrInvalidIdempotencyKey", err)
+	}
+
+	page, err := st.ListEscrows(ctx, api.CoinReasonBounty, "bounty", "", now+2000, 1)
+	if err != nil || len(page) != 1 || page[0].SettleIdempotencyKey != "settle-bounty-1" || len(page[0].Payouts) != 2 ||
+		page[0].Payouts[0].RecipientAccountID != "winner-1" || page[0].Payouts[0].Amount != 25 || page[0].Payouts[1].Amount != 35 {
+		t.Fatalf("ledger audit page: %+v err=%v", page, err)
+	}
+	tail, err := st.ListEscrows(ctx, api.CoinReasonBounty, "bounty", page[0].EscrowID, now+2000, 1)
+	if err != nil || len(tail) != 0 {
+		t.Fatalf("replayed cursor: %+v err=%v", tail, err)
 	}
 
 	// Verify recipient balances and double-entry credit journal rows.

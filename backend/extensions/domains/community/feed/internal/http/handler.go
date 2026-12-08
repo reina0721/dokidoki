@@ -203,6 +203,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 			Path:           "/api/v1/feed",
 			OperationOwner: "feed",
 			OperationName:  "GET /api/v1/feed",
+			PATScope:       "feed:read",
 			Handle:         h.Guard.RequireSession(h.getFeed),
 		},
 		{
@@ -219,6 +220,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 			Path:           "/api/v1/feed/unread-count",
 			OperationOwner: "feed",
 			OperationName:  "GET /api/v1/feed/unread-count",
+			PATScope:       "feed:read",
 			Handle:         h.Guard.RequireSession(h.getUnreadCount),
 		},
 	} {

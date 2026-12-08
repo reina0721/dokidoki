@@ -8,7 +8,7 @@
 
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
-| `POST /api/v1/realtime/tickets` | `RequireSession`（Cookie / Bearer / PAT；Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 | 签发 `30s` 有效期的单次连接票据，并默认自动注入当前账号专属频道 `user:<accountId>` |
+| `POST /api/v1/realtime/tickets` | `RequireSession`（Cookie / 会话 Bearer；Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 | 签发 `30s` 有效期的单次连接票据，并默认自动注入当前账号专属频道 `user:<accountId>` |
 | `GET /api/v1/realtime/ws` | `Origin` 防 CSWSH 校验 + 可选 `?ticket=` 单次核销（无 `ticket` 为匿名公开流） | 流式升级 · `admission.Interaction` 限流 | 升级为双向 WebSocket 连接（单帧上限 `16 KiB`，默认 `25s` 心跳，支持运行期动态增减频道） |
 | `GET /api/v1/realtime/sse` | `Origin` 校验 + 可选 `?ticket=` 单次核销（无 `ticket` 为匿名公开流） | 流式长连接 · `admission.Interaction` 限流 | 建立 `text/event-stream` 单向下行流（适合仅接收通知或弱网代理降级场景） |
 

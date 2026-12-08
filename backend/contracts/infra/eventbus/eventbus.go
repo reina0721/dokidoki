@@ -63,10 +63,12 @@ type Handler func(ctx context.Context, ev Event) error
 
 // Subscription is contributed passively by consuming extensions to slot "eventbus.subscribers@1".
 type Subscription struct {
-	ID          string
-	Topic       string
-	Consumer    string
-	MaxRetries  int
+	ID         string
+	Topic      string
+	Consumer   string
+	MaxRetries int
+	// Deduplicate runs Handle and the inbox marker in one consumer-owned transaction.
+	// External effects still require an idempotency key.
 	Deduplicate bool
 	Handle      Handler
 }
@@ -79,6 +81,7 @@ type SubscriberSink interface {
 // DeliveryStats summarizes outbox and dead-letter health for diagnostics and Console APIs.
 type DeliveryStats struct {
 	PendingCount    int64 `json:"pendingCount"`
+	UnroutedCount   int64 `json:"unroutedCount"`
 	DeliveredCount  int64 `json:"deliveredCount"`
 	DeadLetterCount int64 `json:"deadLetterCount"`
 }

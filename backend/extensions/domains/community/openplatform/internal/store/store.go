@@ -11,6 +11,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/openplatform/api"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/openplatform/internal/config"
 )
 
 // OpenPlatformStore implements api.Store on engine-agnostic datastore collections owned by domains.openplatform.
@@ -41,18 +42,6 @@ func (s *OpenPlatformStore) CreateWebhook(ctx context.Context, in api.CreateWebh
 	if err := s.requireStore(); err != nil {
 		return api.WebhookRecord{}, err
 	}
-	if in.MaxAllowed > 0 {
-		cnt, err := s.col(colWebhooks).Count(ctx, datastore.And(
-			datastore.Eq("ownerType", in.OwnerType),
-			datastore.Eq("ownerId", in.OwnerID),
-		))
-		if err != nil {
-			return api.WebhookRecord{}, err
-		}
-		if int(cnt) >= in.MaxAllowed {
-			return api.WebhookRecord{}, api.ErrLimitReached
-		}
-	}
 	id, err := s.newID()
 	if err != nil {
 		return api.WebhookRecord{}, err
@@ -70,13 +59,64 @@ func (s *OpenPlatformStore) CreateWebhook(ctx context.Context, in api.CreateWebh
 		CreatedAt:        in.Now,
 		UpdatedAt:        in.Now,
 	}
-	if err := s.col(colWebhooks).InsertOne(ctx, doc); err != nil {
-		if errors.Is(err, datastore.ErrDuplicateKey) {
+	if in.MaxAllowed <= 0 {
+		in.MaxAllowed = config.DefaultMaxWebhooksPerCreator
+		if in.OwnerType == api.OwnerCircle {
+			in.MaxAllowed = config.DefaultMaxWebhooksPerCircle
+		}
+	}
+	// Two concurrent creators can observe the same free slot. The index arbitrates that race.
+	col := s.col(colWebhooks)
+	for attempt := 0; attempt <= in.MaxAllowed; attempt++ {
+		slot, err := s.freeWebhookSlot(ctx, in)
+		if err != nil {
+			return api.WebhookRecord{}, err
+		}
+		doc.QuotaSlot = slot
+		err = col.InsertOne(ctx, doc)
+		if err == nil {
+			return doc.toAPI(), nil
+		}
+		if !errors.Is(err, datastore.ErrDuplicateKey) {
+			return api.WebhookRecord{}, err
+		}
+		if _, exists, err := s.GetWebhook(ctx, id); err != nil {
+			return api.WebhookRecord{}, err
+		} else if exists {
 			return api.WebhookRecord{}, api.ErrDuplicate
 		}
-		return api.WebhookRecord{}, err
 	}
-	return doc.toAPI(), nil
+	return api.WebhookRecord{}, api.ErrLimitReached
+}
+
+func (s *OpenPlatformStore) freeWebhookSlot(ctx context.Context, in api.CreateWebhookInput) (int, error) {
+	filter := datastore.And(datastore.Eq("ownerType", in.OwnerType), datastore.Eq("ownerId", in.OwnerID))
+	sign := 1
+	if in.OwnerType == api.OwnerCircle {
+		// Unverified records have no slot. They remain visible for removal and cannot be dispatched.
+		filter = datastore.And(filter, datastore.Exists("quotaSlot", true), datastore.Eq("enabled", in.Enabled))
+		if !in.Enabled {
+			sign = -1
+		}
+	}
+	var rows []webhookDoc
+	err := s.col(colWebhooks).Find(ctx, filter, datastore.FindOptions{Projection: []string{"webhookId", "quotaSlot"}, Limit: int64(in.MaxAllowed)}, &rows)
+	if err != nil {
+		return 0, err
+	}
+	if len(rows) >= in.MaxAllowed {
+		return 0, api.ErrLimitReached
+	}
+	used := make(map[int]bool, len(rows))
+	for _, row := range rows {
+		used[row.QuotaSlot] = true
+	}
+	for i := 1; i <= in.MaxAllowed; i++ {
+		if !used[sign*i] {
+			return sign * i, nil
+		}
+	}
+	return 0, api.ErrLimitReached
 }
 
 func (s *OpenPlatformStore) ListWebhooks(ctx context.Context, ownerType, ownerID string) ([]api.WebhookRecord, error) {
@@ -121,6 +161,9 @@ func (s *OpenPlatformStore) UpdateWebhook(ctx context.Context, webhookID, ownerT
 	if err := s.requireStore(); err != nil {
 		return api.WebhookRecord{}, err
 	}
+	if ownerType != api.OwnerCreator {
+		return api.WebhookRecord{}, api.ErrNotFound
+	}
 	mut := datastore.NewMutation().Set("updatedAt", in.Now)
 	if in.Name != nil {
 		mut = mut.Set("name", *in.Name)
@@ -159,19 +202,17 @@ func (s *OpenPlatformStore) DeleteWebhook(ctx context.Context, webhookID, ownerT
 	if err := s.requireStore(); err != nil {
 		return err
 	}
-	deleted, err := s.col(colWebhooks).DeleteOne(ctx, datastore.And(
-		datastore.Eq("webhookId", webhookID),
-		datastore.Eq("ownerType", ownerType),
-		datastore.Eq("ownerId", ownerID),
-	))
-	if err != nil {
+	return s.Store.WithinTx(ctx, func(tx context.Context) error {
+		deleted, err := s.col(colWebhooks).DeleteOne(tx, datastore.And(datastore.Eq("webhookId", webhookID), datastore.Eq("ownerType", ownerType), datastore.Eq("ownerId", ownerID)))
+		if err != nil {
+			return err
+		}
+		if deleted == 0 {
+			return api.ErrNotFound
+		}
+		_, err = s.col(colWebhookDeliveries).DeleteMany(tx, datastore.Eq("webhookId", webhookID))
 		return err
-	}
-	if deleted == 0 {
-		return api.ErrNotFound
-	}
-	_, _ = s.col(colWebhookDeliveries).DeleteMany(ctx, datastore.Eq("webhookId", webhookID))
-	return nil
+	})
 }
 
 func (s *OpenPlatformStore) CreateDelivery(ctx context.Context, d api.WebhookDelivery) (api.WebhookDelivery, error) {
@@ -521,21 +562,19 @@ func (s *OpenPlatformStore) CleanupAccountData(ctx context.Context, accountID st
 	if err := s.requireStore(); err != nil {
 		return err
 	}
-	hooks, err := s.ListWebhooks(ctx, api.OwnerCreator, accountID)
-	if err != nil {
+	filter := datastore.Or(
+		datastore.And(datastore.Eq("ownerType", api.OwnerCreator), datastore.Eq("ownerId", accountID)),
+		datastore.And(datastore.Eq("ownerType", api.OwnerCircle), datastore.Eq("creatorAccountId", accountID)),
+	)
+	var hooks []webhookDoc
+	if err := s.col(colWebhooks).Find(ctx, filter, datastore.FindOptions{Projection: []string{"webhookId", "ownerType", "ownerId"}}, &hooks); err != nil {
 		return err
 	}
 	for _, h := range hooks {
-		_, _ = s.col(colWebhookDeliveries).DeleteMany(ctx, datastore.Eq("webhookId", h.WebhookID))
+		if err := s.DeleteWebhook(ctx, h.WebhookID, h.OwnerType, h.OwnerID); err != nil && !errors.Is(err, api.ErrNotFound) {
+			return err
+		}
 	}
-	if _, err := s.col(colWebhooks).DeleteMany(ctx, datastore.And(
-		datastore.Eq("ownerType", api.OwnerCreator),
-		datastore.Eq("ownerId", accountID),
-	)); err != nil {
-		return err
-	}
-	if _, err := s.col(colBotCommands).DeleteMany(ctx, datastore.Eq("actorAccountId", accountID)); err != nil {
-		return err
-	}
-	return nil
+	_, err := s.col(colBotCommands).DeleteMany(ctx, datastore.Eq("actorAccountId", accountID))
+	return err
 }

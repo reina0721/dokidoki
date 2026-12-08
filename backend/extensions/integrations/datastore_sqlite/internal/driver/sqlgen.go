@@ -181,17 +181,6 @@ func arrayGuardClauses(field string, includeLeaf bool) ([]string, error) {
 	return clauses, nil
 }
 
-func wrapWithArrayGuards(base string, field string, includeLeaf bool) (string, error) {
-	guards, err := arrayGuardClauses(field, includeLeaf)
-	if err != nil {
-		return "", err
-	}
-	if len(guards) == 0 {
-		return base, nil
-	}
-	return "(" + base + " OR " + strings.Join(guards, " OR ") + ")", nil
-}
-
 // validateFilter checks structural and syntactic validity of f before executing queries,
 // ensuring malformed filters fail deterministically even on empty collections.
 func validateFilter(f datastore.Filter) error {
@@ -315,176 +304,6 @@ func validateFilterSub(f datastore.Filter) error {
 	}
 }
 
-// compilePushdownWhere compiles a sound superset SQLite WHERE predicate using bound
-// parameters. Every returned candidate is still verified by datastore.MatchFilter,
-// guaranteeing zero false positives and zero false negatives.
-func compilePushdownWhere(f datastore.Filter) (string, []any, bool) {
-	if f.IsEmpty() {
-		return "", nil, false
-	}
-	switch f.Op {
-	case datastore.OpAnd:
-		var clauses []string
-		var args []any
-		for _, child := range f.Children {
-			c, a, ok := compilePushdownWhere(child)
-			if ok && c != "" {
-				clauses = append(clauses, "("+c+")")
-				args = append(args, a...)
-			}
-		}
-		if len(clauses) == 0 {
-			return "", nil, false
-		}
-		return strings.Join(clauses, " AND "), args, true
-	case datastore.OpOr:
-		if len(f.Children) == 0 {
-			return "", nil, false
-		}
-		var clauses []string
-		var args []any
-		for _, child := range f.Children {
-			c, a, ok := compilePushdownWhere(child)
-			if !ok || c == "" {
-				return "", nil, false
-			}
-			clauses = append(clauses, "("+c+")")
-			args = append(args, a...)
-		}
-		return strings.Join(clauses, " OR "), args, true
-	case datastore.OpExists:
-		want, _ := f.Value.(bool)
-		tExpr, err := jsonTypeExpr(f.Field)
-		if err != nil {
-			return "", nil, false
-		}
-		var base string
-		if want {
-			base = tExpr + " IS NOT NULL"
-		} else {
-			base = tExpr + " IS NULL"
-		}
-		wrapped, err := wrapWithArrayGuards(base, f.Field, false)
-		if err != nil {
-			return "", nil, false
-		}
-		return wrapped, nil, true
-	case datastore.OpEq:
-		if f.Field == "_id" {
-			if s, ok := f.Value.(string); ok {
-				return "_id = ?", []any{s}, true
-			}
-		}
-		if f.Value == nil {
-			eExpr, err := jsonExtractExpr(f.Field)
-			if err != nil {
-				return "", nil, false
-			}
-			wrapped, err := wrapWithArrayGuards(eExpr+" IS NULL", f.Field, true)
-			if err != nil {
-				return "", nil, false
-			}
-			return wrapped, nil, true
-		}
-		if b, ok := f.Value.(bool); ok {
-			tExpr, err := jsonTypeExpr(f.Field)
-			if err != nil {
-				return "", nil, false
-			}
-			want := "'false'"
-			if b {
-				want = "'true'"
-			}
-			wrapped, err := wrapWithArrayGuards(tExpr+" = "+want, f.Field, true)
-			if err != nil {
-				return "", nil, false
-			}
-			return wrapped, nil, true
-		}
-		bindVal, ok := normalizeSQLBindScalar(f.Value)
-		if !ok {
-			return "", nil, false
-		}
-		eExpr, err := jsonExtractExpr(f.Field)
-		if err != nil {
-			return "", nil, false
-		}
-		wrapped, err := wrapWithArrayGuards(eExpr+" = ?", f.Field, true)
-		if err != nil {
-			return "", nil, false
-		}
-		return wrapped, []any{bindVal}, true
-	case datastore.OpGt, datastore.OpGte, datastore.OpLt, datastore.OpLte:
-		sqlOp := sqlCmpOp(f.Op)
-		if sqlOp == "" {
-			return "", nil, false
-		}
-		if f.Field == "_id" {
-			if s, ok := f.Value.(string); ok {
-				return "_id " + sqlOp + " ?", []any{s}, true
-			}
-		}
-		bindVal, ok := normalizeSQLBindScalar(f.Value)
-		if !ok {
-			return "", nil, false
-		}
-		eExpr, err := jsonExtractExpr(f.Field)
-		if err != nil {
-			return "", nil, false
-		}
-		wrapped, err := wrapWithArrayGuards(eExpr+" "+sqlOp+" ?", f.Field, true)
-		if err != nil {
-			return "", nil, false
-		}
-		return wrapped, []any{bindVal}, true
-	case datastore.OpIn:
-		if len(f.Values) == 0 {
-			return "1 = 0", nil, true
-		}
-		if len(f.Values) > 500 {
-			return "", nil, false
-		}
-		if f.Field == "_id" {
-			args := make([]any, 0, len(f.Values))
-			allStrings := true
-			for _, v := range f.Values {
-				s, ok := v.(string)
-				if !ok {
-					allStrings = false
-					break
-				}
-				args = append(args, s)
-			}
-			if allStrings {
-				placeholders := strings.Repeat("?,", len(args))
-				placeholders = placeholders[:len(placeholders)-1]
-				return "_id IN (" + placeholders + ")", args, true
-			}
-		}
-		args := make([]any, 0, len(f.Values))
-		for _, v := range f.Values {
-			bindVal, ok := normalizeSQLBindScalar(v)
-			if !ok {
-				return "", nil, false
-			}
-			args = append(args, bindVal)
-		}
-		eExpr, err := jsonExtractExpr(f.Field)
-		if err != nil {
-			return "", nil, false
-		}
-		placeholders := strings.Repeat("?,", len(args))
-		placeholders = placeholders[:len(placeholders)-1]
-		wrapped, err := wrapWithArrayGuards(eExpr+" IN ("+placeholders+")", f.Field, true)
-		if err != nil {
-			return "", nil, false
-		}
-		return wrapped, args, true
-	default:
-		return "", nil, false
-	}
-}
-
 func sqlCmpOp(op datastore.CmpOp) string {
 	switch op {
 	case datastore.OpEq:
@@ -504,9 +323,8 @@ func sqlCmpOp(op datastore.CmpOp) string {
 	}
 }
 
-// normalizeSQLBindScalar converts Go string and numeric values into exact SQLite bind
-// arguments. Timestamps, booleans, slices, maps, and uint64 > MaxInt64 are excluded so
-// exact semantics stay in Go evaluation or specialized json_type checks.
+// normalizeSQLBindScalar converts ordinary text and numbers for type-checked predicates.
+// Temporal comparisons use a separate UTC key to preserve subsecond precision.
 func normalizeSQLBindScalar(v any) (any, bool) {
 	switch x := v.(type) {
 	case string:

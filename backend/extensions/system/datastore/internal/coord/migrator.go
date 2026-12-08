@@ -4,10 +4,12 @@ import (
 	"cmp"
 	"context"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"maps"
+	"math/big"
 	"slices"
 	"strings"
 	"sync"
@@ -46,13 +48,15 @@ func newDataMigrator(c *Coordinator) *DataMigrator {
 }
 
 type migrationCollection struct {
-	owner string
-	spec  datastoreport.CollectionSpec
+	owner  string
+	spec   datastoreport.CollectionSpec
+	owners []string
 }
 
 type migrationPlan struct {
 	slots       []*scopeSlot
 	collections []migrationCollection
+	sequences   map[string][]string
 }
 
 // HasPersistedData reports whether any collection belonging to scopes matching
@@ -71,8 +75,19 @@ func (m *DataMigrator) HasPersistedData(ctx context.Context, scopeKind, target s
 
 	top := m.coord.router.Snapshot()
 	plan := m.resolveMigrationPlan(top, scopeKind, target)
-	if len(plan.collections) == 0 {
-		return false, nil
+	for _, slot := range plan.slots {
+		if names := plan.sequences[slot.owner]; len(names) > 0 {
+			gen, err := slot.acquire()
+			if err != nil {
+				return false, err
+			}
+			found := false
+			err = scanSequences(ctx, gen.backend, slot.owner, names, func(_ string, value int64) error { found = found || value > 0; return nil })
+			gen.release()
+			if err != nil || found {
+				return found, err
+			}
+		}
 	}
 
 	slotByOwner := make(map[string]*scopeSlot, len(plan.slots))
@@ -92,7 +107,7 @@ func (m *DataMigrator) HasPersistedData(ctx context.Context, scopeKind, target s
 			}
 			return false, err
 		}
-		count, countErr := gen.backend.Collection(mc.owner, mc.spec.Name).Count(ctx, datastoreport.All())
+		count, countErr := gen.backend.Collection(mc.owner, mc.spec.Name).Count(ctx, mc.filter())
 		gen.release()
 		if countErr != nil {
 			return false, fmt.Errorf("count collection %q (%s): %w", mc.spec.Name, mc.owner, countErr)
@@ -148,7 +163,11 @@ func (m *DataMigrator) ExecuteMigration(
 	}
 
 	m.mu.Lock()
-	if m.active[conflictKey] {
+	if m.coord.router.ClusterMode() == storageport.ClusterStatelessHA {
+		m.mu.Unlock()
+		return storageport.MigrationStatus{}, storageport.ErrMigrationClusterUnsafe
+	}
+	if len(m.active) > 0 {
 		m.mu.Unlock()
 		return storageport.MigrationStatus{}, fmt.Errorf("%w: %s", storageport.ErrMigrationConflict, conflictKey)
 	}
@@ -164,8 +183,8 @@ func (m *DataMigrator) ExecuteMigration(
 
 	fail := func(cause error) (storageport.MigrationStatus, error) {
 		ts := m.coord.now().UnixMilli()
+		status.Error = "migration failed during " + status.State
 		status.State = "failed"
-		status.Error = cause.Error()
 		status.UpdatedAt = ts
 		status.CompletedAt = ts
 		m.saveStatus(status)
@@ -187,6 +206,14 @@ func (m *DataMigrator) ExecuteMigration(
 		return fail(fmt.Errorf("%w: source and target store %q must differ", storageport.ErrInvalidStorageState, sourceStoreID))
 	}
 
+	if len(plan.slots) == 0 {
+		return fail(fmt.Errorf("%w: no active scope for %s", storageport.ErrInvalidStorageState, target))
+	}
+	for _, slot := range plan.slots {
+		if g := slot.active.Load(); g == nil || g.endpoint.ID != sourceStoreID {
+			return fail(fmt.Errorf("%w: source changed for %s", storageport.ErrMigrationConflict, slot.owner))
+		}
+	}
 	targetEP, ok := top.Stores[targetStoreID]
 	if !ok {
 		return fail(fmt.Errorf("%w: target store %q", storageport.ErrStoreNotFound, targetStoreID))
@@ -222,9 +249,19 @@ func (m *DataMigrator) ExecuteMigration(
 	if err := targetBackend.Ping(ctx); err != nil {
 		return fail(fmt.Errorf("ping target store %q: %w", targetStoreID, err))
 	}
-	for _, mc := range plan.collections {
-		if err := targetBackend.EnsureCollection(ctx, mc.spec); err != nil {
-			return fail(fmt.Errorf("prepare target collection %q: %w", mc.spec.Name, err))
+	if batch, ok := targetBackend.(datastoreport.CollectionBatchPreparer); ok {
+		specs := make([]datastoreport.CollectionSpec, len(plan.collections))
+		for i, mc := range plan.collections {
+			specs[i] = mc.spec
+		}
+		if err := batch.EnsureCollections(ctx, specs); err != nil {
+			return fail(fmt.Errorf("prepare target collections: %w", err))
+		}
+	} else {
+		for _, mc := range plan.collections {
+			if err := targetBackend.EnsureCollection(ctx, mc.spec); err != nil {
+				return fail(fmt.Errorf("prepare target collection %q: %w", mc.spec.Name, err))
+			}
 		}
 	}
 
@@ -235,11 +272,11 @@ func (m *DataMigrator) ExecuteMigration(
 
 	var copied int64
 	for idx, mc := range plan.collections {
-		err := sourceBackend.ScanCollection(ctx, mc.spec.Name, m.batchSize, func(batch []datastoreport.RawDoc) error {
+		err := mc.scan(ctx, sourceBackend, m.batchSize, func(batch []datastoreport.RawDoc) error {
 			if len(batch) == 0 {
 				return nil
 			}
-			if err := targetBackend.UpsertRawBatch(ctx, mc.spec.Name, batch); err != nil {
+			if err := mc.upsert(ctx, targetBackend, batch); err != nil {
 				return err
 			}
 			copied += int64(len(batch))
@@ -256,94 +293,13 @@ func (m *DataMigrator) ExecuteMigration(
 		m.saveStatus(status)
 	}
 
-	// Stage 3: freezing — block new writes on matching scopes and wait for in-flight writes.
-	status.State = "freezing"
-	status.UpdatedAt = m.coord.now().UnixMilli()
-	m.saveStatus(status)
-
-	frozen := make([]*scopeSlot, 0, len(plan.slots))
-	unfreezeAll := func() {
-		for i := len(frozen) - 1; i >= 0; i-- {
-			frozen[i].unfreezeWrites()
-		}
-		frozen = nil
-	}
-	defer unfreezeAll()
-
-	for _, slot := range plan.slots {
-		if err := slot.freezeWrites(ctx); err != nil {
-			return fail(fmt.Errorf("freeze writes for scope %q: %w", slot.owner, err))
-		}
-		frozen = append(frozen, slot)
-	}
-
-	// Stage 4: verifying — perform final delta sync and deterministic SHA-256 verification.
-	status.State = "verifying"
-	status.UpdatedAt = m.coord.now().UnixMilli()
-	m.saveStatus(status)
-
-	for _, mc := range plan.collections {
-		liveIDs := map[string]struct{}{}
-		err := sourceBackend.ScanCollection(ctx, mc.spec.Name, m.batchSize, func(batch []datastoreport.RawDoc) error {
-			for _, doc := range batch {
-				liveIDs[doc.ID] = struct{}{}
-			}
-			if len(batch) == 0 {
-				return nil
-			}
-			return targetBackend.UpsertRawBatch(ctx, mc.spec.Name, batch)
-		})
-		if err != nil {
-			return fail(fmt.Errorf("delta sync collection %q: %w", mc.spec.Name, err))
-		}
-		if err := m.pruneDeletedTargetDocs(ctx, targetBackend, mc, liveIDs); err != nil {
-			return fail(fmt.Errorf("prune stale target docs in %q: %w", mc.spec.Name, err))
-		}
-	}
-
-	colNames := make([]string, 0, len(plan.collections))
-	for _, mc := range plan.collections {
-		colNames = append(colNames, mc.spec.Name)
-	}
-	slices.Sort(colNames)
-
-	sourceHash, sourceCount, err := computeCollectionsChecksum(ctx, sourceBackend, colNames, m.batchSize)
-	if err != nil {
-		return fail(fmt.Errorf("checksum source store %q: %w", sourceStoreID, err))
-	}
-	targetHash, targetCount, err := computeCollectionsChecksum(ctx, targetBackend, colNames, m.batchSize)
-	if err != nil {
-		return fail(fmt.Errorf("checksum target store %q: %w", targetStoreID, err))
-	}
-	if sourceCount != targetCount || sourceHash != targetHash {
-		return fail(fmt.Errorf(
-			"migration verification mismatch: source(count=%d, sha256=%s) != target(count=%d, sha256=%s)",
-			sourceCount, sourceHash, targetCount, targetHash,
-		))
-	}
-	status.VerifiedChecksum = sourceHash
-	status.CopiedDocuments = sourceCount
-	status.UpdatedAt = m.coord.now().UnixMilli()
-	m.saveStatus(status)
-
-	// Release any temporary target handle before cutover so file-backed engines
-	// (such as SQLite) do not hold duplicate handles while EpochPool warms up.
-	releaseTargetOnce()
-
-	// Stage 5: cutting_over — invoke caller's cutover callback while writes remain frozen.
 	if !req.CopyOnly {
-		status.State = "cutting_over"
-		status.UpdatedAt = m.coord.now().UnixMilli()
-		m.saveStatus(status)
-
-		if onCutover != nil {
-			if err := onCutover(ctx); err != nil {
-				return fail(fmt.Errorf("migration cutover failed: %w", err))
-			}
+		if err := m.finishCutover(ctx, plan, sourceBackend, targetBackend, &status, releaseTargetOnce, onCutover); err != nil {
+			return fail(err)
 		}
+	} else if err := plan.recoverSequences(ctx, m.coord, sourceBackend, targetBackend); err != nil {
+		return fail(err)
 	}
-
-	unfreezeAll()
 
 	doneAt := m.coord.now().UnixMilli()
 	status.State = "completed"
@@ -453,30 +409,34 @@ func (m *DataMigrator) resolveMigrationPlan(top storageport.Topology, scopeKind,
 	}
 	m.coord.mu.RUnlock()
 
-	schemas := m.coord.schemaList()
-	seenCol := map[string]bool{}
-	var cols []migrationCollection
-	for _, sc := range schemas {
-		if !scopeMatchesTarget(top, sc.Scope, scopeKind, target) {
-			continue
-		}
+	plan := migrationPlan{slots: slots, sequences: map[string][]string{}}
+	var selected []string
+	for _, slot := range slots {
+		selected = append(selected, slot.owner)
+	}
+	seen := map[string]bool{}
+	for _, sc := range m.coord.schemaList() {
 		owner := scopeOwner(sc.Scope)
-		for _, colSpec := range sc.Spec.Collections {
-			if seenCol[colSpec.Name] {
+		match := scopeMatchesTarget(top, sc.Scope, scopeKind, target)
+		if match && len(sc.Spec.SequencePrefixes) > 0 {
+			plan.sequences[owner] = append(plan.sequences[owner], sc.Spec.SequencePrefixes...)
+		}
+		for _, spec := range sc.Spec.Collections {
+			if seen[spec.Name] {
 				continue
 			}
-			seenCol[colSpec.Name] = true
-			cols = append(cols, migrationCollection{
-				owner: owner,
-				spec:  colSpec,
-			})
+			mc := migrationCollection{owner: owner, spec: spec}
+			if spec.OwnerField != "" && len(selected) > 0 {
+				mc.owner = selected[0]
+				mc.owners = selected
+			} else if !match {
+				continue
+			}
+			seen[spec.Name] = true
+			plan.collections = append(plan.collections, mc)
 		}
 	}
-
-	return migrationPlan{
-		slots:       slots,
-		collections: cols,
-	}
+	return plan
 }
 
 func scopeMatchesTarget(top storageport.Topology, scope spi.ConsumerScope, scopeKind, target string) bool {
@@ -599,76 +559,208 @@ func (m *DataMigrator) acquireBackendForStore(
 	return backend, release, nil
 }
 
-func (m *DataMigrator) pruneDeletedTargetDocs(
-	ctx context.Context,
-	target datastoreport.Backend,
-	mc migrationCollection,
-	liveIDs map[string]struct{},
-) error {
-	var staleIDs []string
-	err := target.ScanCollection(ctx, mc.spec.Name, m.batchSize, func(batch []datastoreport.RawDoc) error {
-		for _, doc := range batch {
-			if _, alive := liveIDs[doc.ID]; !alive {
-				staleIDs = append(staleIDs, doc.ID)
+func (m *DataMigrator) finishCutover(ctx context.Context, plan migrationPlan, source, target datastoreport.Backend, status *storageport.MigrationStatus, releaseTarget func(), cutover func(context.Context) error) error {
+	stage := func(name string) {
+		status.State = name
+		status.UpdatedAt = m.coord.now().UnixMilli()
+		m.saveStatus(*status)
+	}
+	stage("freezing")
+	// A physical relay can claim through any proxy on the source endpoint.
+	// Drain all of those writers while copying shared partitions.
+	frozen := make([]*scopeSlot, 0, len(plan.slots))
+	defer func() {
+		for i := len(frozen) - 1; i >= 0; i-- {
+			frozen[i].unfreezeWrites()
+		}
+	}()
+	slots := plan.slots
+	if slices.ContainsFunc(plan.collections, func(mc migrationCollection) bool { return mc.spec.OwnerField != "" }) {
+		m.coord.mu.RLock()
+		slots = nil
+		for _, key := range slices.Sorted(maps.Keys(m.coord.slots)) {
+			slot := m.coord.slots[key]
+			if g := slot.active.Load(); g != nil && g.endpoint.ID == status.SourceStoreID {
+				slots = append(slots, slot)
 			}
 		}
-		return nil
-	})
-	if err != nil {
+		m.coord.mu.RUnlock()
+	}
+	for _, slot := range slots {
+		if err := slot.freezeWrites(ctx); err != nil {
+			return fmt.Errorf("freeze writes for %s: %w", slot.owner, err)
+		}
+		frozen = append(frozen, slot)
+	}
+	for _, slot := range plan.slots {
+		if g := slot.active.Load(); g == nil || g.backend != source {
+			return storageport.ErrMigrationConflict
+		}
+	}
+	stage("verifying")
+	var verified migrationDigest
+	for _, mc := range plan.collections {
+		want, err := mc.digest(ctx, source, m.batchSize)
+		if err != nil {
+			return fmt.Errorf("verify source %q: %w", mc.spec.Name, err)
+		}
+		got, err := mc.digest(ctx, target, m.batchSize)
+		if err != nil {
+			return fmt.Errorf("verify target %q: %w", mc.spec.Name, err)
+		}
+		// A stable collection needs no second write, key lookup or delete.
+		if !want.equal(got) {
+			if err := mc.scan(ctx, source, m.batchSize, func(batch []datastoreport.RawDoc) error { return mc.upsert(ctx, target, batch) }); err != nil {
+				return fmt.Errorf("delta sync %q: %w", mc.spec.Name, err)
+			}
+			if err := mc.prune(ctx, source, target, m.batchSize); err != nil {
+				return fmt.Errorf("prune %q: %w", mc.spec.Name, err)
+			}
+			got, err = mc.digest(ctx, target, m.batchSize)
+			if err != nil {
+				return fmt.Errorf("verify after delta %q: %w", mc.spec.Name, err)
+			}
+			if !want.equal(got) {
+				return fmt.Errorf("migration verification mismatch for %q: source (%d, %s), target (%d, %s)", mc.spec.Name, want.count, want.checksum(), got.count, got.checksum())
+			}
+		}
+		verified.count += want.count
+		verified.sum.Add(&verified.sum, &want.sum)
+	}
+	if err := plan.recoverSequences(ctx, m.coord, source, target); err != nil {
 		return err
 	}
-	if len(staleIDs) == 0 {
-		return nil
+	status.VerifiedChecksum = verified.checksum()
+	status.CopiedDocuments = verified.count
+	releaseTarget()
+	stage("cutting_over")
+	if cutover == nil {
+		return fmt.Errorf("%w: missing cutover", storageport.ErrInvalidStorageState)
 	}
-	pk := mc.spec.PrimaryKey
-	if pk == "" {
-		pk = "_id"
+	if err := cutover(ctx); err != nil {
+		return fmt.Errorf("migration cutover failed: %w", err)
 	}
-	_, err = target.Collection(mc.owner, mc.spec.Name).DeleteMany(ctx, datastoreport.In(pk, staleIDs))
-	return err
+	for _, slot := range plan.slots {
+		if g := slot.active.Load(); g == nil || g.endpoint.ID != status.TargetStoreID {
+			return fmt.Errorf("migration cutover did not activate %q for %s", status.TargetStoreID, slot.owner)
+		}
+	}
+	return nil
 }
 
-func computeCollectionsChecksum(
-	ctx context.Context,
-	backend datastoreport.Backend,
-	sortedCollections []string,
-	batchSize int,
-) (string, int64, error) {
-	hasher := sha256.New()
-	var total int64
+func (mc migrationCollection) filter() datastoreport.Filter {
+	if mc.spec.OwnerField == "" {
+		return datastoreport.All()
+	}
+	return datastoreport.In(mc.spec.OwnerField, mc.owners)
+}
 
-	for _, colName := range sortedCollections {
-		var docs []datastoreport.RawDoc
-		err := backend.ScanCollection(ctx, colName, batchSize, func(batch []datastoreport.RawDoc) error {
-			docs = append(docs, batch...)
-			return nil
-		})
-		if err != nil {
-			return "", 0, fmt.Errorf("scan collection %q: %w", colName, err)
+func (mc migrationCollection) scan(ctx context.Context, b datastoreport.Backend, size int, fn func([]datastoreport.RawDoc) error) error {
+	return b.ScanCollection(ctx, mc.spec.Name, size, func(batch []datastoreport.RawDoc) error {
+		if mc.spec.OwnerField != "" {
+			selected := make([]datastoreport.RawDoc, 0, len(batch))
+			for _, doc := range batch {
+				owner, _ := doc.Doc[mc.spec.OwnerField].(string)
+				if slices.Contains(mc.owners, owner) {
+					selected = append(selected, doc)
+				}
+			}
+			batch = selected
 		}
-		slices.SortFunc(docs, func(a, b datastoreport.RawDoc) int {
-			return strings.Compare(a.ID, b.ID)
-		})
+		if len(batch) == 0 {
+			return nil
+		}
+		return fn(batch)
+	})
+}
 
-		_, _ = hasher.Write([]byte("collection:"))
-		_, _ = hasher.Write([]byte(colName))
-		_, _ = hasher.Write([]byte{'\n'})
-
-		for _, rawDoc := range docs {
-			canonical, err := datastoreport.MarshalCanonicalJSON(rawDoc.Doc)
-			if err != nil {
-				return "", 0, fmt.Errorf("marshal canonical JSON for %s/%s: %w", colName, rawDoc.ID, err)
+func (mc migrationCollection) upsert(ctx context.Context, b datastoreport.Backend, batch []datastoreport.RawDoc) error {
+	if field := mc.spec.OwnerField; field != "" {
+		ids := make([]string, len(batch))
+		owners := map[string]any{}
+		for i, d := range batch {
+			ids[i] = d.ID
+			owners[d.ID] = d.Doc[field]
+		}
+		var prior []datastoreport.Document
+		if err := b.Collection(mc.owner, mc.spec.Name).Find(ctx, datastoreport.In("_id", ids), datastoreport.FindOptions{Projection: []string{"_id", field}}, &prior); err != nil {
+			return err
+		}
+		for _, doc := range prior {
+			if doc[field] != owners[fmt.Sprint(doc["_id"])] {
+				return fmt.Errorf("%w: shared collection %s owner collision", storageport.ErrMigrationConflict, mc.spec.Name)
 			}
-			_, _ = hasher.Write([]byte(rawDoc.ID))
-			_, _ = hasher.Write([]byte{0})
-			_, _ = hasher.Write(canonical)
-			if rawDoc.ExpiresAt != nil {
-				_, _ = hasher.Write([]byte{0})
-				_, _ = hasher.Write([]byte(rawDoc.ExpiresAt.UTC().Format(time.RFC3339Nano)))
-			}
-			_, _ = hasher.Write([]byte{'\n'})
-			total++
 		}
 	}
-	return hex.EncodeToString(hasher.Sum(nil)), total, nil
+	return b.UpsertRawBatch(ctx, mc.spec.Name, batch)
+}
+
+// prune checks a bounded page of target IDs against the frozen source.
+func (mc migrationCollection) prune(ctx context.Context, source, target datastoreport.Backend, size int) error {
+	return mc.scan(ctx, target, size, func(batch []datastoreport.RawDoc) error {
+		ids := make([]string, len(batch))
+		for i, d := range batch {
+			ids[i] = d.ID
+		}
+		var matches []datastoreport.Document
+		q := datastoreport.And(mc.filter(), datastoreport.In("_id", ids))
+		if err := source.Collection(mc.owner, mc.spec.Name).Find(ctx, q, datastoreport.FindOptions{Projection: []string{"_id"}}, &matches); err != nil {
+			return err
+		}
+		alive := map[string]bool{}
+		for _, d := range matches {
+			alive[fmt.Sprint(d["_id"])] = true
+		}
+		ids = slices.DeleteFunc(ids, func(id string) bool { return alive[id] })
+		if len(ids) == 0 {
+			return nil
+		}
+		_, err := target.Collection(mc.owner, mc.spec.Name).DeleteMany(ctx, datastoreport.And(mc.filter(), datastoreport.In("_id", ids)))
+		return err
+	})
+}
+
+// Driver scan order differs. Sum length-delimited record hashes to compare
+// multisets without retaining all document bodies or identifiers.
+type migrationDigest struct {
+	sum   big.Int
+	count int64
+}
+
+func (mc migrationCollection) digest(ctx context.Context, b datastoreport.Backend, size int) (*migrationDigest, error) {
+	d := new(migrationDigest)
+	err := mc.scan(ctx, b, size, func(batch []datastoreport.RawDoc) error { return d.add(mc.spec.Name, batch) })
+	return d, err
+}
+
+func (d *migrationDigest) equal(other *migrationDigest) bool {
+	return d.count == other.count && d.sum.Cmp(&other.sum) == 0
+}
+
+func (d *migrationDigest) add(name string, batch []datastoreport.RawDoc) error {
+	for _, item := range batch {
+		body, err := datastoreport.MarshalCanonicalJSON(item.Doc)
+		if err != nil {
+			return err
+		}
+		expiry := ""
+		if item.ExpiresAt != nil {
+			expiry = item.ExpiresAt.UTC().Format(time.RFC3339Nano)
+		}
+		h := sha512.New()
+		if _, err := fmt.Fprintf(h, "%q %q %q ", name, item.ID, expiry); err != nil {
+			return err
+		}
+		if _, err := h.Write(body); err != nil {
+			return err
+		}
+		d.sum.Add(&d.sum, new(big.Int).SetBytes(h.Sum(nil)))
+		d.count++
+	}
+	return nil
+}
+
+func (d *migrationDigest) checksum() string {
+	sum := sha256.Sum256(fmt.Appendf(nil, "%d:%x", d.count, d.sum.Bytes()))
+	return hex.EncodeToString(sum[:])
 }

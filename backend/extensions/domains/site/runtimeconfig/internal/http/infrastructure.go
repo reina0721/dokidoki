@@ -72,7 +72,7 @@ type startMigrationRequest struct {
 }
 
 func (h Handlers) enrichTopologyView(view storageport.TopologyView) storageport.TopologyView {
-	if h.Manager != nil {
+	if h.Manager != nil && len(view.Slots) == 0 {
 		if slots := h.Manager.SlotStatuses(); len(slots) > 0 {
 			view.Slots = slots
 		}
@@ -447,6 +447,14 @@ func (h Handlers) startMigration(w http.ResponseWriter, r *http.Request, p acces
 		_ = audit.Emit(r.Context(), h.Audit, ev)
 		transport.ReportResult(r.Context(), transport.Succeeded)
 		h.Responder.OK(w, r, status)
+	case errors.Is(err, storageport.ErrMigrationClusterUnsafe):
+		ev.Outcome = audit.Denied
+		_ = audit.Emit(r.Context(), h.Audit, ev)
+		h.writeErr(w, r, http.StatusConflict, "runtimeconfig.migration_cluster_unsafe", nil)
+	case errors.Is(err, runtimecfg.ErrVersionConflict):
+		ev.Outcome = audit.Denied
+		_ = audit.Emit(r.Context(), h.Audit, ev)
+		h.writeErr(w, r, http.StatusConflict, "runtimeconfig.version_conflict", nil)
 	case errors.Is(err, storageport.ErrMigrationConflict):
 		ev.Outcome = audit.Denied
 		_ = audit.Emit(r.Context(), h.Audit, ev)

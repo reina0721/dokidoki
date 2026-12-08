@@ -134,7 +134,7 @@ func (e *fakeEscrow) Hold(_ context.Context, in ports.EscrowHoldInput) (ports.Es
 		return ports.EscrowRecord{}, errors.New("insufficient virtual coin balance")
 	}
 	e.balances[in.PayerAccountID] -= in.Amount
-	rec := ports.EscrowRecord{EscrowID: in.EscrowID, PayerAccountID: in.PayerAccountID, Amount: in.Amount, Status: "held", CreatedAt: in.Now}
+	rec := ports.EscrowRecord{EscrowID: in.EscrowID, PayerAccountID: in.PayerAccountID, Amount: in.Amount, Status: "held", Reason: in.Reason, RefKind: in.RefKind, RefID: in.RefID, CreatedAt: in.Now}
 	e.escrows[in.EscrowID] = rec
 	return rec, nil
 }
@@ -153,6 +153,8 @@ func (e *fakeEscrow) Settle(_ context.Context, in ports.EscrowSettleInput) (port
 		e.balances[p.RecipientAccountID] += p.Amount
 	}
 	rec.Status = "settled"
+	rec.Payouts = in.Payouts
+	rec.SettleIdempotencyKey = in.IdempotencyKey
 	rec.SettledAt = in.Now
 	e.escrows[in.EscrowID] = rec
 	return rec, nil
@@ -164,6 +166,8 @@ func (e *fakeEscrow) Refund(_ context.Context, in ports.EscrowRefundInput) (port
 	rec := e.escrows[in.EscrowID]
 	e.balances[rec.PayerAccountID] += rec.Amount
 	rec.Status = "refunded"
+	rec.SettleIdempotencyKey = in.IdempotencyKey
+	rec.SettledAt = in.Now
 	e.escrows[in.EscrowID] = rec
 	return rec, nil
 }
@@ -568,4 +572,8 @@ func TestQAHTTPWorkflowEndToEnd(t *testing.T) {
 	if len(jb.canceled) != 1 || jb.canceled[0] != api.BountyExpireDedupeKey(qid) {
 		t.Fatalf("expected expiry job canceled, got %+v", jb.canceled)
 	}
+}
+
+func (e *fakeEscrow) ListEscrows(context.Context, string, string, string, int64, int) ([]ports.EscrowRecord, error) {
+	return nil, nil
 }

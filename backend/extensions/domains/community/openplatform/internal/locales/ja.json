@@ -5,7 +5,7 @@
   "openplatform.cfg_feed_max_items": "RSS、Atom、または JSON Feed あたりの最大出力件数。",
   "openplatform.cfg_feed_site_base_url": "シンジケーションフィードのリンク生成に使う正規ベース URL。",
   "openplatform.cfg_feeds_enabled": "公開 RSS、Atom、JSON Feed エンドポイントを有効にします。",
-  "openplatform.cfg_max_webhooks_per_circle": "サークルあたり作成可能な Webhook の上限数。",
+  "openplatform.cfg_max_webhooks_per_circle": "サークルごとの Webhook の上限数。有効な登録と無効な登録にそれぞれ適用されます。",
   "openplatform.cfg_max_webhooks_per_creator": "クリエイターアカウントあたり作成可能な Webhook の上限数。",
   "openplatform.cfg_webhook_max_retries": "Webhook 配信失敗時の最大指数バックオフリトライ回数。",
   "openplatform.cfg_webhook_timeout_ms": "Webhook 送信1回あたりの HTTP タイムアウト（ミリ秒）。",

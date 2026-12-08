@@ -248,9 +248,20 @@ func (m *Manager) SlotStatuses() []storageport.SlotStatus {
 
 // RedactedView returns the credential-safe topology snapshot enriched with live SlotStatuses.
 func (m *Manager) RedactedView() storageport.TopologyView {
-	view := m.router.RedactedView()
-	view.Slots = m.SlotStatuses()
-	return view
+	for {
+		view := m.router.RedactedView()
+		view.Slots = m.SlotStatuses()
+		if m.router.Snapshot().Version != view.Version {
+			continue
+		}
+		for i := range view.Slots {
+			if view.Slots[i].LastSwapError != "" {
+				// Driver errors may include connection strings and credentials.
+				view.Slots[i].LastSwapError = "storage pool update failed"
+			}
+		}
+		return view
+	}
 }
 
 // ProbeEndpoint dispatches live connectivity testing to the matching driver EndpointProber.
@@ -474,6 +485,13 @@ func (m *Manager) StartMigration(ctx context.Context, req storageport.MigrationR
 	if err := ctx.Err(); err != nil {
 		return storageport.MigrationStatus{}, err
 	}
+	if m.router.ClusterMode() == storageport.ClusterStatelessHA {
+		return storageport.MigrationStatus{}, storageport.ErrMigrationClusterUnsafe
+	}
+	if !m.opMu.TryLock() {
+		return storageport.MigrationStatus{}, storageport.ErrMigrationConflict
+	}
+	defer m.opMu.Unlock()
 	if m.migrator == nil {
 		return storageport.MigrationStatus{}, fmt.Errorf("%w: datastore migrator is unavailable", storageport.ErrInvalidStorageState)
 	}
@@ -508,10 +526,6 @@ func (m *Manager) StartMigration(ctx context.Context, req storageport.MigrationR
 	if !storageport.IsDataStoreKind(targetEP.Kind) {
 		return storageport.MigrationStatus{}, fmt.Errorf("%w: target store %q has non-datastore kind %s", storageport.ErrEngineIncompatible, targetStoreID, targetEP.Kind)
 	}
-	if cur.ClusterMode == storageport.ClusterStatelessHA && targetEP.Locality == storageport.LocalityEmbeddedLocal {
-		return storageport.MigrationStatus{}, fmt.Errorf("%w: target store %q is embedded_local in stateless_ha mode", storageport.ErrClusterLocalStore, targetStoreID)
-	}
-
 	sourceStoreID, err := m.resolveMigrationSourceStore(cur, scopeKind, target)
 	if err != nil {
 		return storageport.MigrationStatus{}, err
@@ -528,10 +542,10 @@ func (m *Manager) StartMigration(ctx context.Context, req storageport.MigrationR
 	}
 
 	onCutover := func(cutCtx context.Context) error {
-		m.opMu.Lock()
-		defer m.opMu.Unlock()
-
 		latest := m.router.Snapshot()
+		if !topologiesEqual(cur, latest) {
+			return runtimecfg.ErrVersionConflict
+		}
 		ep, exists := latest.Stores[targetStoreID]
 		if !exists {
 			return fmt.Errorf("%w: target store %q disappeared before cutover", storageport.ErrStoreNotFound, targetStoreID)
@@ -570,13 +584,8 @@ func (m *Manager) StartMigration(ctx context.Context, req storageport.MigrationR
 			return err
 		}
 
-		var expectedVer *int64
-		if latest.Version > 0 {
-			v := latest.Version
-			expectedVer = &v
-		}
 		note := fmt.Sprintf("migration cutover %s:%s -> %s", scopeKind, target, targetStoreID)
-		return m.persistAndApplyLocked(cutCtx, next, expectedVer, actor, note)
+		return m.persistAndApplyLocked(cutCtx, next, &latest.Version, actor, note)
 	}
 
 	return m.migrator.ExecuteMigration(ctx, normalizedReq, sourceStoreID, strings.TrimSpace(actor), onCutover)
@@ -627,16 +636,23 @@ func (m *Manager) persistAndApplyLocked(ctx context.Context, next storageport.To
 	if err != nil {
 		return err
 	}
-	rec, err := m.admin.PutNamespace(ctx, Namespace, values, runtimecfg.PutNamespaceOptions{
-		ExpectedVersion: expectedVersion,
-		ActorAccountID:  strings.TrimSpace(actor),
-		ChangeNote:      strings.TrimSpace(note),
-	})
-	if err != nil {
-		return err
+	base := next.Version
+	if expectedVersion != nil && *expectedVersion != base {
+		return runtimecfg.ErrVersionConflict
 	}
-	next.Version = rec.Version
-	return m.mutator.Apply(next)
+	next.Version++
+	return m.mutator.PersistAndApply(ctx, next, func() (bool, error) {
+		rec, err := m.admin.PutNamespace(ctx, Namespace, values, runtimecfg.PutNamespaceOptions{
+			ExpectedVersion: &base, ActorAccountID: strings.TrimSpace(actor), ChangeNote: strings.TrimSpace(note),
+		})
+		if rec.Version == next.Version && rec.Namespace == Namespace {
+			return true, err
+		}
+		if err == nil {
+			err = runtimecfg.ErrVersionConflict
+		}
+		return false, err
+	})
 }
 
 func (m *Manager) resolveMigrationSourceStore(cur storageport.Topology, scopeKind, target string) (string, error) {

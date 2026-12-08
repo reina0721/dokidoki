@@ -8,9 +8,9 @@
 
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
-| `GET /api/v1/me/realname-verification` | `RequireSession`（Cookie / Bearer / PAT；禁言账号可查询自身合规状态） | 只读 · `Cache-Control: no-store` | 查询当前账号脱敏实名认证状态、成年标记与认证时间 |
+| `GET /api/v1/me/realname-verification` | `RequireSession`（Cookie / 会话 Bearer；禁言账号可查询自身合规状态） | 只读 · `Cache-Control: no-store` | 查询当前账号脱敏实名认证状态、成年标记与认证时间 |
 | `POST /api/v1/me/realname-verification` | `RequireSession`（Cookie 写校验同源 `Origin`） | 非幂等（单账号单次生效）· `admission.Credentials` 限流 + 写审计 `compliance.realname.verify` | 提交姓名与证件信息完成实名认证，仅持久化脱敏信息与证件摘要 |
-| `GET /api/v1/me/youth-mode` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · `Cache-Control: no-store` | 查询青少年模式开关、宵禁时段、今日已用/剩余秒数及当前锁定原因 |
+| `GET /api/v1/me/youth-mode` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 查询青少年模式开关、宵禁时段、今日已用/剩余秒数及当前锁定原因 |
 | `PUT /api/v1/me/youth-mode` | `RequireSession`（Cookie 写校验同源 `Origin`） | 幂等状态更新 · `admission.Credentials` 限流 + 写审计 `compliance.youth_mode.update` | 校验或设置 4–6 位监护人 PIN，开启、修改或关闭青少年模式 |
 | `POST /api/v1/me/youth-mode/heartbeat` | `RequireSession`（Cookie 写校验同源 `Origin`） | 非幂等累加 | 上报 `1–300` 秒前台活跃时长并返回最新剩余配额与锁定状态 |
 | `POST /api/v1/me/youth-mode/extend` | `RequireSession`（Cookie 写校验同源 `Origin`） | 非幂等覆写到期时间 · `admission.Credentials` 限流 + 写审计 `compliance.youth_mode.extend` | 验证监护人 PIN 后临时豁免宵禁与配额锁定 `1–120` 分钟 |

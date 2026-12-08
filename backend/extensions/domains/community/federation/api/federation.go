@@ -28,6 +28,7 @@ var (
 	ErrActorNotOptedIn  = errors.New("account has not opted into federation")
 	ErrDomainBlocked    = errors.New("remote domain is blocked by instance policy")
 	ErrUnsupportedType  = errors.New("unsupported activity type")
+	ErrInvalidActivity  = errors.New("invalid inbox activity")
 	ErrInvalidSignature = errors.New("invalid http signature")
 )
 
@@ -64,6 +65,7 @@ type UpsertActorInput struct {
 
 // FollowerRecord represents a remote federated actor following a local actor.
 type FollowerRecord struct {
+	FollowID       string
 	LocalHandle    string
 	RemoteActorID  string
 	RemoteInboxURL string
@@ -109,6 +111,9 @@ type DomainDecision struct {
 
 // InboxActivityInput carries validated inbound ActivityPub inbox fields.
 type InboxActivityInput struct {
+	ObjectType     string
+	ObjectActor    string
+	ObjectTarget   string
 	LocalHandle    string
 	ActivityID     string
 	ActivityType   string
@@ -142,8 +147,14 @@ type ExportBundle struct {
 // Implemented in the root package using github.com/go-fed/httpsig + outboundhttp.safe-client@1.
 type SignedDeliverFunc func(ctx context.Context, inboxURL, keyID, privateKeyPEM string, body []byte, now time.Time) (statusCode int, err error)
 
-// RemoteKeyFetcher fetches a remote actor's publicKeyPem for HTTP Signature verification.
-type RemoteKeyFetcher func(ctx context.Context, keyID string) (publicKeyPEM string, err error)
+// RemoteKey binds a signing key to its owner's advertised delivery address.
+type RemoteKey struct {
+	PublicKeyPEM string
+	InboxURL     string
+}
+
+// RemoteKeyFetcher validates the actor document against the requested key ID.
+type RemoteKeyFetcher func(ctx context.Context, keyID string) (RemoteKey, error)
 
 // Store defines persistence operations owned by domains.federation.
 type Store interface {
@@ -151,8 +162,8 @@ type Store interface {
 	GetActorByAccount(ctx context.Context, accountID string) (ActorRecord, bool, error)
 	GetActorByHandle(ctx context.Context, handle string) (ActorRecord, bool, error)
 
-	UpsertFollower(ctx context.Context, rec FollowerRecord) error
-	RemoveFollower(ctx context.Context, localHandle, remoteActorID string) error
+	ApplyInbox(ctx context.Context, rec ActivityRecord, inboxURL string) (acceptPending bool, err error)
+	MarkAcceptQueued(ctx context.Context, rec ActivityRecord) error
 	ListFollowers(ctx context.Context, localHandle string, limit int) ([]FollowerRecord, error)
 	CountFollowers(ctx context.Context, localHandle string) (int64, error)
 
@@ -176,5 +187,5 @@ type Engine interface {
 	ProcessInboxActivity(ctx context.Context, in InboxActivityInput) (ActivityRecord, error)
 	PublishNote(ctx context.Context, in PublishNoteInput) (ActivityRecord, int, error)
 	DeliverJob(ctx context.Context, payload []byte) error
-	FetchRemotePublicKey(ctx context.Context, keyID string) (string, error)
+	FetchRemotePublicKey(ctx context.Context, keyID string) (RemoteKey, error)
 }

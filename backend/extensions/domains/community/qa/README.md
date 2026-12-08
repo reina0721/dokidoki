@@ -2,14 +2,14 @@
 
 [← 业务域目录](../../../../docs/specs/domain-catalog.md) · [HTTP 协议与认证规范](../../../../docs/specs/http-and-auth.md) · [OpenAPI 契约](openapi.yaml)
 
-管理 DokiDoki 结构化问答发布、问题补充、定向邀请回答、硬币悬赏托管采纳与超时最大余数法自动平分、单用户单题单答约束、不可变回答修订历史、Wilson 加权排序及低质量自动/人工折叠；所有 `{questionId}` 与 `{answerId}` 均为不可变 `UUIDv7`，邀请目标 `inviteeUid` 与筛选参数 `authorUid` 使用公开正整数 `uid`，并由 `runtimecfg` 命名空间 `qa` 控制动态阈值。
+管理 DokiDoki 结构化问答发布、问题补充、定向邀请回答、硬币悬赏托管采纳与到期最大余数法按票分赏、单用户单题单答约束、不可变回答修订历史、Wilson 加权排序及低质量自动/人工折叠；所有 `{questionId}` 与 `{answerId}` 均为不可变 `UUIDv7`，邀请目标 `inviteeUid` 与筛选参数 `authorUid` 使用公开正整数 `uid`，并由 `runtimecfg` 命名空间 `qa` 控制动态阈值。
 
 ## 接口与鉴权
 
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
 | `POST /api/v1/questions/image-upload-sessions` | `RequireActiveSession`（校验上传签名 `Origin`） | 非幂等 · `BeginSigningWithRetry` | 签发 `qa-image` 配图直传授权 |
-| `POST /api/v1/questions` | `RequireActiveSession`（校验 `qa.enabled` 与悬赏配置） | 非幂等 · `admission.Guarded` | 发布问题；当 `bountyCoins > 0` 时原子锁定托管并调度超时任务 |
+| `POST /api/v1/questions` | `RequireActiveSession`（校验 `qa.enabled` 与悬赏配置） | 非幂等 · `admission.Guarded` | 发布问题。悬赏问题先冻结硬币，建题成功后调度到期任务 |
 | `GET /api/v1/questions` | `Optional`（登录态自动过滤已拉黑作者与标签） | 只读 · `admission.Lookup` | 分页浏览问题列表，支持话题、标签、悬赏、状态、作者及排序 |
 | `GET /api/v1/questions/{questionId}` | `Optional` | 只读 | 获取问题详情、净化后 HTML、补充列表、规范标签及悬赏结算记录 |
 | `PATCH /api/v1/questions/{questionId}` | `RequireActiveSession`（仅提问者本人） | 幂等 | 局部编辑问题内容、话题、标签、配图或开关状态 |
@@ -88,17 +88,15 @@ Cookie: dokidoki_session=<opaque-session>
 }
 ```
 
-### 悬赏托管采纳与超时自动平分
+### 悬赏托管与结算
 
-- **托管冻结与补偿 Saga**：
-  发布 `bountyCoins > 0` 的问题前校验 `qa.bountyEnabled`、`minBountyCoins`（默认 `1`）、`maxBountyCoins`（默认 `10000`）与 `bountyTTLHours`（省略取 `defaultBountyTTLHours = 168`，上限 `maxBountyTTLHours = 720`）。服务端先调用 `growth.escrow@1.Hold` 冻结提问者硬币再写入 `qa-questions`；若写库失败立即触发 `growth.escrow@1.Refund` 补偿解冻，并投递延迟到期任务 `qa.bounty-expire`（`DedupeKey: "qa:bounty-expire:" + questionId`）。
-- **采纳结算**：
-  提问者调用 `POST /api/v1/questions/{questionId}/accept-answer` 采纳非本人、未删除的有效回答时，服务端以幂等键 `qa:bounty:accept:<questionId>` 调用 `growth.escrow@1.Settle` 向答主全额放款，随后在单叶事务内原子写入 `acceptedAnswerId`、`status: "resolved"`、`bountyStatus: "settled_accepted"` 与 `bountyPayouts`，并调用 `jobs.enqueuer@1.CancelByDedupe` 取消待执行超时任务。
-- **超时最大余数法自动平分与零合格兜底**：
-  `domains.qa.worker` 监听延迟任务 `qa.bounty-expire` 并每 5 分钟执行 `qa.bounty-sweep` 兜底巡检：
-  - 筛选未删除、未折叠、非提问者本人且净赞数 `netVotes = upvotes - downvotes > 0` 的合格回答；
-  - 若存在合格回答，采用精确整数最大余数法按 `netVotes` 比例分配 `bountyCoins`（同余数按更早 `createdAt`、再按字典序更小 `answerId` 决出，严格保证 `sum == bountyCoins` 且每条发放额 `> 0`），经 `growth.escrow@1.Settle` 原子结算为 `settled_auto_split` 并向获奖答主发送通知；
-  - 若无合格回答，按 `qa.timeoutZeroEligiblePolicy` 处理：默认 `refund` 全额退还提问者（`bountyStatus: "refunded"`），设为 `treasury` 时结算至 `system:treasury`。
+发布悬赏须启用 `qa.bountyEnabled`。金额范围由 `minBountyCoins`（默认 1）和 `maxBountyCoins`（默认 10000）控制。`bountyTTLHours` 默认取 `defaultBountyTTLHours`（168 小时），上限为 `maxBountyTTLHours`（720 小时）。
+
+1. **冻结与建题**。服务端调用 `growth.escrow@1.Hold` 冻结提问者硬币，写入 `qa-questions` 后投递 `qa.bounty-expire`，任务去重键为 `qa:bounty-expire:<questionId>`。冻结与建题共用 2 分钟上限。写入失败时，服务端在独立的 10 秒期限内确认问题不存在并退款。写入结果不明时保留托管，等待对账。
+2. **采纳与分赏**。采纳、到期任务和审核下架竞争同一条问题记录。首次写入的 `bountyDecisionKey` 和 `bountyDecisionPayouts` 固定处理方式、回答、收款人、金额与票数。后续请求继续执行原决定。未结清时仍显示 `held`。审核下架先取得处理权时全额退款，恢复问题不重新扣款。
+3. **账本与展示**。采纳使用 `qa:bounty:accept:<questionId>` 全额支付给非提问者的有效回答作者。问答侧核对实际收款明细和结算时间后，在本地事务内写入 `acceptedAnswerId`、`resolved`、`settled_accepted` 与 `bountyPayouts`，更新回答置顶权重并清除待处理记录。采纳成功后取消待执行的到期任务。并发改选失败时返回 409。
+4. **到期政策**。未删除、未折叠、非提问者本人且 `netVotes > 0` 的回答按净赞数比例分配。整数最大余数法以 `createdAt` 较早、`answerId` 字典序较小为同余数优先顺序。只记录正额份额，合计等于悬赏金额，状态为 `settled_auto_split`。无合格回答时，`qa.timeoutZeroEligiblePolicy` 默认为 `refund`（全额退还提问者，状态为 `refunded`），`treasury` 则结算至 `system:treasury`。
+5. **周期对账**。`domains.qa.worker` 每 5 分钟执行 `qa.bounty-sweep`，重试到期、下架与已选定但未完成的结算。另按托管编号巡检创建满 15 分钟的问答账目，每轮最多 10 页、每页 100 条，进度保存在 `qa-bounty-reconciliation`。缺失问题的在押托管退回原付款人。已结清的旧账按实际收款人和金额修复展示、采纳标记与权重。旧账缺少获奖回答快照时按收款账号追溯结算时已存在的最近回答，不使用当前票数重新分配。
 
 ### 单题单答、修订历史、Wilson 加权排序与折叠
 

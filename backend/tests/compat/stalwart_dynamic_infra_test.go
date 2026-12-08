@@ -74,7 +74,12 @@ func doRawJSON(t *testing.T, srv *fixtures.Server, method, path, bearer string, 
 	if bearer != "" {
 		fixtures.SetBearer(req, bearer)
 	}
-	resp, err := srv.Client().Do(req)
+	client := *srv.Client()
+	if method == http.MethodPost && path == "/api/v1/admin/runtime-config/migrations" {
+		// The synchronous command includes DDL for the entire group.
+		client.Timeout = 25 * time.Second
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		t.Fatalf("%s %s failed: %v", method, path, err)
 	}
@@ -422,6 +427,19 @@ func TestLiveCrossEngineMigrationSQLiteAndMongo(t *testing.T) {
 	admin := seedRuntimeConfigAdmin(t, ctx, store, 9201)
 	peer := seedUserWithSession(t, ctx, store, 9202, nil)
 
+	const sequence = "playgrounds_ach:archived"
+	source := srv.DataStoreFor(t, "domains.playgrounds")
+	if _, err := source.EnsureSequenceAtLeast(ctx, sequence, 192); err != nil {
+		t.Fatal(err)
+	}
+	checkSequence := func(ds datastore.Store, want int64) {
+		t.Helper()
+		n, err := ds.NextSequence(ctx, sequence, 1)
+		if err != nil || n != want {
+			t.Fatalf("sequence after migration = %d, want %d: %v", n, want, err)
+		}
+	}
+
 	// Seed real community-group records via live HTTP before migrating.
 	for _, kw := range []string{"mig-alpha", "mig-beta"} {
 		st, raw, _ := doRawJSON(t, srv, http.MethodPost, "/api/v1/me/blocks", admin.token, map[string]any{
@@ -436,12 +454,13 @@ func TestLiveCrossEngineMigrationSQLiteAndMongo(t *testing.T) {
 		t.Fatalf("seed following status=%d body=%s", st, raw)
 	}
 
-	runGroupMigration := func(targetStoreID string) storage.MigrationStatus {
+	runGroupMigration := func(targetStoreID string, copyOnly bool) storage.MigrationStatus {
 		t.Helper()
 		st, raw, _ := doRawJSON(t, srv, http.MethodPost, "/api/v1/admin/runtime-config/migrations", admin.token, map[string]any{
 			"scopeKind":     "group",
 			"target":        "community",
 			"targetStoreId": targetStoreID,
+			"copyOnly":      copyOnly,
 		})
 		if st != http.StatusOK {
 			t.Fatalf("POST /migrations -> %s status=%d body=%s", targetStoreID, st, raw)
@@ -479,7 +498,7 @@ func TestLiveCrossEngineMigrationSQLiteAndMongo(t *testing.T) {
 		if last.State != "completed" {
 			t.Fatalf("migration %s did not complete in time: %+v", startEnv.Data.ID, last)
 		}
-		if len(last.VerifiedChecksum) != 64 || last.CopiedDocuments < 3 {
+		if last.CopyOnly != copyOnly || (copyOnly && last.VerifiedChecksum != "") || (!copyOnly && len(last.VerifiedChecksum) != 64) || last.CopiedDocuments < 3 {
 			t.Fatalf("unexpected migration verification metadata: %+v", last)
 		}
 		return last
@@ -498,7 +517,37 @@ func TestLiveCrossEngineMigrationSQLiteAndMongo(t *testing.T) {
 		t.Fatalf("PUT sqlite_isolated_domain status=%d body=%s", st, raw)
 	}
 
-	mig1 := runGroupMigration("sqlite_isolated_domain")
+	sqliteTarget := storage.Endpoint{
+		ID:       "sqlite_isolated_domain",
+		Driver:   "sqlite",
+		Kind:     storage.KindRelational,
+		Locality: storage.LocalityEmbeddedLocal,
+		Path:     sqliteTargetPath,
+	}
+	copyTarget := datastoretest.OpenEndpoint(t, "domains.playgrounds", sqliteTarget, datastore.SchemaSpec{ID: "block", Collections: []datastore.CollectionSpec{{Name: "blocklists", PrimaryKey: "_id"}}})
+
+	targetOnly := datastore.NewID()
+	blocks := copyTarget.Collection("blocklists")
+	if err := blocks.InsertOne(ctx, datastore.Document{"_id": targetOnly, "ruleId": targetOnly, "type": "keyword", "operatorUUID": admin.accountID, "value": "target-only"}); err != nil {
+		t.Fatal(err)
+	}
+	checkTargetOnly := func(want int64) {
+		t.Helper()
+		if n, err := blocks.Count(ctx, datastore.Eq("value", "target-only")); err != nil || n != want {
+			t.Fatalf("target-only rules = %d, want %d: %v", n, want, err)
+		}
+	}
+	runGroupMigration("sqlite_isolated_domain", true)
+	checkTargetOnly(1)
+	if n, err := blocks.Count(ctx, datastore.Eq("operatorUUID", admin.accountID)); err != nil || n != 3 {
+		t.Fatalf("copy-only rules = %d, want 3: %v", n, err)
+	}
+	if n, err := copyTarget.EnsureSequenceAtLeast(ctx, sequence, 1); err != nil || n != 192 {
+		t.Fatalf("copy-only sequence = %d, want 192: %v", n, err)
+	}
+	assertBlockKeywords(t, srv, admin.token, "mig-alpha", "mig-beta")
+
+	mig1 := runGroupMigration("sqlite_isolated_domain", false)
 	t.Logf("SQLite->SQLite migration completed: id=%s docs=%d sha256=%s", mig1.ID, mig1.CopiedDocuments, mig1.VerifiedChecksum)
 
 	// Confirm GET /migrations lists mig1.
@@ -508,13 +557,9 @@ func TestLiveCrossEngineMigrationSQLiteAndMongo(t *testing.T) {
 	}
 
 	// Confirm records physically exist in target SQLite file and live HTTP reads/writes hit it.
-	targetSQLiteStore := datastoretest.OpenEndpoint(t, "test.mig.sqlite1", storage.Endpoint{
-		ID:       "sqlite_isolated_domain",
-		Driver:   "sqlite",
-		Kind:     storage.KindRelational,
-		Locality: storage.LocalityEmbeddedLocal,
-		Path:     sqliteTargetPath,
-	})
+	checkTargetOnly(0)
+	targetSQLiteStore := datastoretest.OpenEndpoint(t, "domains.playgrounds", sqliteTarget)
+	checkSequence(targetSQLiteStore, 193)
 	cnt, err := targetSQLiteStore.Collection("blocklists").Count(ctx, datastore.Eq("operatorUUID", admin.accountID))
 	if err != nil || cnt != 2 {
 		t.Fatalf("expected 2 migrated blocklist docs in target SQLite file, got count=%d err=%v", cnt, err)
@@ -574,7 +619,7 @@ func TestLiveCrossEngineMigrationSQLiteAndMongo(t *testing.T) {
 	if st != http.StatusOK {
 		t.Fatalf("PUT mongo_community status=%d body=%s", st, raw)
 	}
-	mig2 := runGroupMigration("mongo_community")
+	mig2 := runGroupMigration("mongo_community", false)
 	t.Logf("SQLite->MongoDB migration completed: id=%s docs=%d sha256=%s", mig2.ID, mig2.CopiedDocuments, mig2.VerifiedChecksum)
 
 	assertBlockKeywords(t, srv, admin.token, "mig-alpha", "mig-beta", "mig-gamma-sqlite")
@@ -586,7 +631,7 @@ func TestLiveCrossEngineMigrationSQLiteAndMongo(t *testing.T) {
 	}
 	assertBlockKeywords(t, srv, admin.token, "mig-alpha", "mig-beta", "mig-gamma-sqlite", "mig-delta-mongo")
 
-	mongoInspector := datastoretest.OpenEndpoint(t, "test.mig.mongo", storage.Endpoint{
+	mongoInspector := datastoretest.OpenEndpoint(t, "domains.playgrounds", storage.Endpoint{
 		ID:       "mongo_community",
 		Driver:   "mongodb",
 		Kind:     storage.KindDocument,
@@ -594,6 +639,7 @@ func TestLiveCrossEngineMigrationSQLiteAndMongo(t *testing.T) {
 		URI:      mongoURI,
 		Database: mongoDBName,
 	})
+	checkSequence(mongoInspector, 194)
 	mongoCnt, err := mongoInspector.Collection("blocklists").Count(ctx, datastore.Eq("value", "mig-delta-mongo"))
 	if err != nil || mongoCnt != 1 {
 		t.Fatalf("expected mig-delta-mongo persisted in MongoDB, got count=%d err=%v", mongoCnt, err)
@@ -611,17 +657,18 @@ func TestLiveCrossEngineMigrationSQLiteAndMongo(t *testing.T) {
 	if st != http.StatusOK {
 		t.Fatalf("PUT sqlite_roundtrip status=%d body=%s", st, raw)
 	}
-	mig3 := runGroupMigration("sqlite_roundtrip")
+	mig3 := runGroupMigration("sqlite_roundtrip", false)
 	t.Logf("MongoDB->SQLite roundtrip completed: id=%s docs=%d sha256=%s", mig3.ID, mig3.CopiedDocuments, mig3.VerifiedChecksum)
 
 	assertBlockKeywords(t, srv, admin.token, "mig-alpha", "mig-beta", "mig-gamma-sqlite", "mig-delta-mongo")
-	roundtripStore := datastoretest.OpenEndpoint(t, "test.mig.sqlite2", storage.Endpoint{
+	roundtripStore := datastoretest.OpenEndpoint(t, "domains.playgrounds", storage.Endpoint{
 		ID:       "sqlite_roundtrip",
 		Driver:   "sqlite",
 		Kind:     storage.KindRelational,
 		Locality: storage.LocalityEmbeddedLocal,
 		Path:     roundtripPath,
 	})
+	checkSequence(roundtripStore, 195)
 	rtCnt, err := roundtripStore.Collection("blocklists").Count(ctx, datastore.Eq("operatorUUID", admin.accountID))
 	if err != nil || rtCnt != 4 {
 		t.Fatalf("expected all 4 blocklist docs after MongoDB->SQLite roundtrip, got count=%d err=%v", rtCnt, err)
@@ -629,12 +676,12 @@ func TestLiveCrossEngineMigrationSQLiteAndMongo(t *testing.T) {
 }
 
 // TestStatelessClusterSyncAndSplitBrainGuard verifies:
-// 1. CLUSTER_MODE=stateless_ha rejects embedded_local endpoints fail-closed at startup/topology
-//    validation and rejects missing CONFIG_MASTER_KEY;
-// 2. When MongoDB is available, a live stateless_ha node rejects embedded_local stores/bindings
-//    via Console API with 422 runtimeconfig.cluster_local_store_forbidden;
-// 3. Two live serverfull instances sharing one ConfigStore automatically synchronize topology
-//    mutations and Revision updates across nodes within a bounded wait.
+//  1. CLUSTER_MODE=stateless_ha rejects embedded_local endpoints fail-closed at startup/topology
+//     validation and rejects missing CONFIG_MASTER_KEY;
+//  2. When MongoDB is available, a live stateless_ha node rejects embedded_local stores/bindings
+//     via Console API with 422 runtimeconfig.cluster_local_store_forbidden;
+//  3. Two live serverfull instances sharing one ConfigStore automatically synchronize topology
+//     mutations and Revision updates across nodes within a bounded wait.
 func TestStatelessClusterSyncAndSplitBrainGuard(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()

@@ -121,11 +121,13 @@
 
 ### 1. 单 Cookie 会话、Bearer 双通道与阶梯账号状态拦截
 - **浏览器单 Cookie（`dokidoki_session`）**：登录或注册成功后仅下发 **1 枚不透明高熵令牌 Cookie**（`HttpOnly; Secure; SameSite=Lax; Path=/`），服务端在 `accounts` 的 `user_sessions` 集合中仅持久化令牌 SHA-256 摘要，支持多设备并存、设备列表查询与单设备吊销、登录轮换、单设备登出及改密/找回密码吊销全设备会话，**绝不在响应 JSON Body 中回传会话令牌**。
-- **Bearer 通道、个人访问令牌（PAT）与 `RequireBearerOnly` 直查主库**：[`platform/sessionguard`](../../extensions/platform/sessionguard/extension.go) 同时支持 `Authorization: Bearer <token>` 与 `dk_pat_` 前缀个人访问令牌（经 `sessionguard.pat-resolver@1` 校验细粒度 `ScopeList` 并自动施加 `admission.OpenAPI` 独立限流，超限返回 `429 auth.openapi_rate_limited`）；针对管理端密钥读取（`GET /api/v1/admin/secrets/{resource}`）与审计检索/导出（`/api/v1/admin/audit-logs*`）等极高敏接口启用 `RequireBearerOnly()`，显式拒收任何 Cookie 与 PAT，强制通过绕缓存直查主库端口完成实时会话与权限核验。
+- **会话 Bearer 与个人访问令牌**。[`platform/sessionguard`](../../extensions/platform/sessionguard/extension.go) 通过 `Authorization: Bearer <token>` 识别 `dk_pat_` 令牌。每次请求校验令牌、账号限制和生命周期。封禁、禁言、冻结或令牌撤销后，存量 PAT 无法继续使用。通过校验的 PAT 受 `admission.OpenAPI` 限流，超限返回 `429 auth.openapi_rate_limited`。
+- **操作范围**。`Route.PATScope` 与 OpenAPI 的 `x-pat-scope` 声明同一范围，按签发列表逐项精确匹配，不支持通配符。携带有效 PAT 访问未声明的会话操作、范围不匹配的操作或 `RequirePermission` 管理操作均返回 `403 auth.scope_forbidden`，包括可选会话操作，不回退到 Cookie 或游客身份。令牌管理需要交互式会话。
+- **主库核验**。`RequireBearerOnly` 仅接受会话 Bearer，管理密钥与审计导出等操作拒绝 Cookie 和 PAT 并直查会话与权限。
 - **可选扩展守卫与全站安全响应头**：`sessionguard` 另提供 `sessionguard.capability-guard@1`（单项能力限制）、`sessionguard.captcha-guard@1`（自适应人机验证 `X-Captcha-Token`）与 `sessionguard.level-guard@1`（社区等级门槛）三个 `0..1` 可选槽；`platform/webpolicy` 全局注入安全响应头层（`Strict-Transport-Security`、`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、`Permissions-Policy`）并支持经 `site/runtimeconfig` 控制台热覆盖。
 - **阶梯禁言与封禁策略（`RequireActiveSession`）**：
   - **禁言（`muted`）**：允许正常登录、浏览、登出、查看会话与修改密码；全部 UGC 与互动写边界通过 `RequireActiveSession()` 统一拦截并返回 `403`。
-  - **封禁（`banned`）**：管理端执行封禁时立即吊销该账号全部设备会话并清理缓存，拒绝新登录；可选会话接口携带已失效/封禁令牌时安全降级为游客只读浏览。
+  - **封禁（`banned`）**：管理端执行封禁时立即吊销该账号全部设备会话并清理缓存，拒绝新登录；可选会话接口携带已失效或封禁的普通会话凭据时安全降级为游客只读浏览。
   - **角色变更失效（`SetRoles`）**：修改角色必定清理对应账号权限缓存，仅在降权或撤销管理角色时强踢全端会话。
 - **密码哈希标准**：HTTPS 传输原始密码（校验字节上限），服务端统一采用 **Argon2id**（参数由 `ACCOUNTS_PASSWORD_*` 配置并受并发槽位保护）。
 

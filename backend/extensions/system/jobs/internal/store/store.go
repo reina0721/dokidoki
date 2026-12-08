@@ -476,6 +476,7 @@ func (s *Store) Claim(ctx context.Context, targetQueue string, defaultLease time
 		dueFilter,
 		claimMut,
 		datastore.FindOneAndUpdateOptions{
+			SkipLocked: true,
 			Sort: []datastore.SortField{
 				datastore.Desc("priority"),
 				datastore.Asc("runAt"),

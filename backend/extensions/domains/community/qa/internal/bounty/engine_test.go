@@ -4,10 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"sort"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/qa/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/qa/internal/ports"
@@ -92,6 +96,8 @@ func (m *memEscrow) Settle(_ context.Context, in ports.EscrowSettleInput) (ports
 		m.balances[p.RecipientAccountID] += p.Amount
 	}
 	rec.Status = "settled"
+	rec.Payouts = in.Payouts
+	rec.SettleIdempotencyKey = in.IdempotencyKey
 	rec.SettledAt = in.Now
 	m.escrows[in.EscrowID] = rec
 	if in.IdempotencyKey != "" {
@@ -117,6 +123,7 @@ func (m *memEscrow) Refund(_ context.Context, in ports.EscrowRefundInput) (ports
 	}
 	m.balances[rec.PayerAccountID] += rec.Amount
 	rec.Status = "refunded"
+	rec.SettleIdempotencyKey = in.IdempotencyKey
 	rec.SettledAt = in.Now
 	m.escrows[in.EscrowID] = rec
 	if in.IdempotencyKey != "" {
@@ -385,5 +392,322 @@ func TestBountySagaCompensateAcceptAutoSplitAndZeroEligiblePolicies(t *testing.T
 	resTreas, err := treasuryEng.ExpireQuestionBounty(ctx, qTreas.QuestionID)
 	if err != nil || resTreas.Skipped || esc.balances[api.SystemTreasuryAccount] != 25 {
 		t.Fatalf("expected 25 coins settled to system:treasury, res=%+v bal=%d err=%v", resTreas, esc.balances[api.SystemTreasuryAccount], err)
+	}
+}
+
+type canceledInsert struct {
+	api.Store
+	cancel context.CancelFunc
+}
+
+func (s canceledInsert) CreateQuestion(ctx context.Context, _ api.CreateQuestionInput) (api.Question, error) {
+	s.cancel()
+	return api.Question{}, ctx.Err()
+}
+
+type brokenRefund struct {
+	*memEscrow
+	fail error
+}
+
+func (e *brokenRefund) Refund(ctx context.Context, in ports.EscrowRefundInput) (ports.EscrowRecord, error) {
+	if err := ctx.Err(); err != nil {
+		return ports.EscrowRecord{}, err
+	}
+	if e.fail != nil {
+		return ports.EscrowRecord{}, e.fail
+	}
+	return e.memEscrow.Refund(ctx, in)
+}
+
+func TestReconcileCanceledCreateAndModeration(t *testing.T) {
+	clk := &fixedClock{t: time.UnixMilli(1810000000000)}
+	st := &store.QAStore{Store: datastoretest.NewStore(t, "domains.qa", store.Schema()), Clock: clk}
+	esc := &brokenRefund{memEscrow: newMemEscrow(map[string]int64{"payer": 100}), fail: errors.New("ledger offline")}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	eng := Engine{Store: canceledInsert{Store: st, cancel: cancel}, Escrow: esc, Clock: clk}
+	in := api.CreateQuestionInput{QuestionID: "orphan", AuthorAccountID: "payer", BountyCoins: 20, Title: "q", BodyMarkdown: "?"}
+	if _, err := eng.CreateQuestion(ctx, in, 24); !errors.Is(err, context.Canceled) || !errors.Is(err, esc.fail) {
+		t.Errorf("lost insert or compensation error: %v", err)
+	}
+	esc.fail = nil
+	eng.Store = st
+	in.QuestionID = "moderated"
+	q, err := eng.CreateQuestion(t.Context(), in, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ModerationRemoveQuestion(t.Context(), q.QuestionID, "", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	clk.t = clk.t.Add(30 * time.Minute)
+	for range 2 {
+		if _, err := eng.SweepExpiredBounties(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := st.GetQuestion(t.Context(), q.QuestionID)
+	if err != nil || got.Status != api.QuestionStatusDeleted || got.BountyStatus != api.BountyStatusRefunded || esc.balances["payer"] != 100 {
+		t.Fatalf("refund after deletion and canceled insert: q=%+v balances=%v err=%v", got, esc.balances, err)
+	}
+}
+
+func (m *memEscrow) ListEscrows(_ context.Context, reason, refKind, after string, before int64, limit int) ([]ports.EscrowRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var rows []ports.EscrowRecord
+	for _, r := range m.escrows {
+		if r.Reason == reason && r.RefKind == refKind && r.EscrowID > after && r.CreatedAt <= before {
+			rows = append(rows, r)
+		}
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].EscrowID < rows[j].EscrowID })
+	return rows[:min(len(rows), limit)], nil
+}
+
+type lostSettlement struct {
+	*memEscrow
+	lost bool
+}
+
+func (e *lostSettlement) Settle(ctx context.Context, in ports.EscrowSettleInput) (ports.EscrowRecord, error) {
+	r, err := e.memEscrow.Settle(ctx, in)
+	if e.lost && err == nil {
+		return ports.EscrowRecord{}, context.DeadlineExceeded
+	}
+	return r, err
+}
+
+func TestSettlementAcknowledgementLost(t *testing.T) {
+	for _, mode := range []string{"accept", "split"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := t.Context()
+			clk := &fixedClock{t: time.UnixMilli(1810000000000)}
+			st := &store.QAStore{Store: datastoretest.NewStore(t, "domains.qa", store.Schema()), Clock: clk}
+			esc := &lostSettlement{memEscrow: newMemEscrow(map[string]int64{"payer": 100}), lost: true}
+			eng := Engine{Store: st, Escrow: esc, Clock: clk}
+			q, err := eng.CreateQuestion(ctx, api.CreateQuestionInput{AuthorAccountID: "payer", BountyCoins: 30, Title: "question"}, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			makeAnswer := func(user string) api.Answer {
+				a, err := st.CreateAnswer(ctx, api.CreateAnswerInput{QuestionID: q.QuestionID, AuthorAccountID: user, BodyMarkdown: "answer"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return a
+			}
+			a, b := makeAnswer("alice"), makeAnswer("bob")
+			vote := func(id string, v int) {
+				if _, err := st.VoteAnswer(ctx, api.VoteAnswerInput{AnswerID: id, AccountID: "voter", Value: v, LowQualityMinDownvotes: 5, LowQualityDownvoteRatio: 0.65}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if mode == "accept" {
+				_, _, err = eng.AcceptAnswer(ctx, q, a, 0)
+			} else {
+				vote(a.AnswerID, 1)
+				clk.t = clk.t.Add(2 * time.Hour)
+				_, err = eng.ExpireQuestionBounty(ctx, q.QuestionID)
+			}
+			if !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("fault: %v", err)
+			}
+			esc.lost = false
+			if mode == "accept" {
+				if _, _, err = eng.AcceptAnswer(ctx, q, b, 0); err == nil {
+					t.Error("changed recipient accepted")
+				}
+			} else {
+				vote(b.AnswerID, 1)
+				if _, err = eng.ExpireQuestionBounty(ctx, q.QuestionID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err = eng.SweepExpiredBounties(ctx); err != nil {
+				t.Fatal(err)
+			}
+			got, err := st.GetQuestion(ctx, q.QuestionID)
+			if err != nil || len(got.BountyPayouts) != 1 || got.BountyPayouts[0].AnswerID != a.AnswerID || got.BountyPayouts[0].Amount != 30 || esc.balances["alice"] != 30 || esc.balances["bob"] != 0 ||
+				(mode == "accept" && got.AcceptedAnswerID != a.AnswerID) {
+				t.Fatalf("ledger and QA diverged: q=%+v balances=%v err=%v", got, esc.balances, err)
+			}
+		})
+	}
+}
+
+// The first dispatch stops after claiming the decision, before the escrow write.
+type gatedSettlement struct {
+	*memEscrow
+	dispatched chan struct{}
+	release    chan struct{}
+	attempts   atomic.Int32
+}
+
+func (e *gatedSettlement) Settle(ctx context.Context, in ports.EscrowSettleInput) (ports.EscrowRecord, error) {
+	if e.attempts.Add(1) == 1 {
+		close(e.dispatched)
+		select {
+		case <-ctx.Done():
+			return ports.EscrowRecord{}, ctx.Err()
+		case <-e.release:
+		}
+	}
+	return e.memEscrow.Settle(ctx, in)
+}
+
+func TestBountyConcurrentDecisionAndHistoricalRepair(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	clk := &fixedClock{t: time.UnixMilli(1810000000000)}
+	st := &store.QAStore{Store: datastoretest.NewStore(t, "domains.qa", store.Schema()), Clock: clk}
+	esc := &gatedSettlement{memEscrow: newMemEscrow(map[string]int64{"payer": 100}), dispatched: make(chan struct{}), release: make(chan struct{})}
+	eng := Engine{Store: st, Escrow: esc, Clock: clk}
+	q, err := eng.CreateQuestion(ctx, api.CreateQuestionInput{AuthorAccountID: "payer", BountyCoins: 30, Title: "question"}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	createAnswer := func(name string) api.Answer {
+		a, err := st.CreateAnswer(ctx, api.CreateAnswerInput{QuestionID: q.QuestionID, AuthorAccountID: name, BodyMarkdown: "answer"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	a, b := createAnswer("alice"), createAnswer("bob")
+	done := make(chan error, 1)
+	go func() { _, _, err := eng.AcceptAnswer(ctx, q, a, 0); done <- err }()
+	select {
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	case err := <-done:
+		t.Fatalf("first acceptance did not reach ledger: %v", err)
+	case <-esc.dispatched:
+	}
+	if err := st.DeleteAnswer(ctx, a.AnswerID, 0); !errors.Is(err, api.ErrCannotDeleteAccepted) {
+		t.Errorf("removed pending winner: %v", err)
+	}
+	_, _, competing := eng.AcceptAnswer(ctx, q, b, 0)
+	expired, expireErr := eng.ExpireQuestionBounty(ctx, q.QuestionID)
+	close(esc.release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(competing, api.ErrBountyAlreadySettled) || expireErr != nil || !expired.Skipped {
+		t.Fatalf("competing acceptance=%v expiry=%+v err=%v", competing, expired, expireErr)
+	}
+	check := func() {
+		t.Helper()
+		got, err := st.GetQuestion(ctx, q.QuestionID)
+		if err != nil || got.AcceptedAnswerID != a.AnswerID || len(got.BountyPayouts) != 1 || got.BountyPayouts[0].RecipientAccountID != "alice" || esc.balances["alice"] != 30 || esc.balances["bob"] != 0 {
+			t.Fatalf("question=%+v ledger=%v err=%v", got, esc.balances, err)
+		}
+		for id, want := range map[string]bool{a.AnswerID: true, b.AnswerID: false} {
+			answer, err := st.GetAnswer(ctx, id)
+			if err != nil || answer.Accepted != want {
+				t.Fatalf("answer=%+v want accepted=%t err=%v", answer, want, err)
+			}
+		}
+	}
+	check()
+	_, _, err = st.ProjectBounty(ctx, api.BountySettlement{QuestionID: q.QuestionID, Status: api.BountyStatusSettledAccepted, Now: clk.Now().UnixMilli(),
+		Payouts: []api.BountyPayoutRecord{{AnswerID: b.AnswerID, RecipientAccountID: b.AuthorAccountID, Amount: 30, SettledAt: clk.Now().UnixMilli()}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	clk.t = clk.t.Add(time.Hour)
+	for range 2 {
+		if _, err := eng.SweepExpiredBounties(ctx); err != nil {
+			t.Fatal(err)
+		}
+		check()
+	}
+}
+
+func TestBountyAuditCursorSurvivesRestart(t *testing.T) {
+	ctx := t.Context()
+	clk := &fixedClock{t: time.UnixMilli(1810000000000)}
+	ds := datastoretest.NewStore(t, "domains.qa", store.Schema())
+	esc := newMemEscrow(map[string]int64{"payer": 0})
+	for i := range sweepBatchSize * sweepMaxBatches {
+		id := fmt.Sprintf("foreign-%05d", i)
+		esc.escrows[id] = ports.EscrowRecord{EscrowID: id, Reason: api.CoinReasonBounty, RefKind: api.TargetKindQuestion, RefID: id, Status: "held"}
+	}
+	orphan := api.BountyEscrowID("orphan")
+	esc.escrows[orphan] = ports.EscrowRecord{EscrowID: orphan, Reason: api.CoinReasonBounty, RefKind: api.TargetKindQuestion, RefID: "orphan", PayerAccountID: "payer", Amount: 50, Status: "held"}
+	run := func() string {
+		st := &store.QAStore{Store: ds, Clock: clk}
+		if _, err := (Engine{Store: st, Escrow: esc, Clock: clk}).SweepExpiredBounties(ctx); err != nil {
+			t.Fatal(err)
+		}
+		after, err := st.BountyAuditCursor(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return after
+	}
+	if after := run(); after == "" || esc.balances["payer"] != 0 {
+		t.Fatalf("first pass cursor=%q balance=%d", after, esc.balances["payer"])
+	}
+	if after := run(); after != "" || esc.balances["payer"] != 50 {
+		t.Fatalf("resumed cursor=%q balance=%d", after, esc.balances["payer"])
+	}
+}
+
+func TestBountyEmptyAuditLeavesNoCursor(t *testing.T) {
+	ds := datastoretest.NewStore(t, "domains.qa", store.Schema())
+	eng := Engine{Store: &store.QAStore{Store: ds}, Escrow: newMemEscrow(nil)}
+	if _, err := eng.SweepExpiredBounties(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := ds.Collection("qa-bounty-reconciliation").Count(t.Context(), datastore.Eq("_id", "escrow")); err != nil || n != 0 {
+		t.Fatalf("empty audit created %d cursors: %v", n, err)
+	}
+}
+
+func TestBountyDelayedExpiryAndSweepShareDecision(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	clk := &fixedClock{t: time.UnixMilli(1810000000000)}
+	st := &store.QAStore{Store: datastoretest.NewStore(t, "domains.qa", store.Schema()), Clock: clk}
+	esc := &gatedSettlement{memEscrow: newMemEscrow(map[string]int64{"payer": 100}), dispatched: make(chan struct{}), release: make(chan struct{})}
+	eng := Engine{Store: st, Escrow: esc, Clock: clk}
+	q, err := eng.CreateQuestion(ctx, api.CreateQuestionInput{AuthorAccountID: "payer", BountyCoins: 30, Title: "question"}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	voteAnswer := func(account string) string {
+		a, err := st.CreateAnswer(ctx, api.CreateAnswerInput{QuestionID: q.QuestionID, AuthorAccountID: account, BodyMarkdown: "answer"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = st.VoteAnswer(ctx, api.VoteAnswerInput{AnswerID: a.AnswerID, AccountID: "voter", Value: 1, LowQualityMinDownvotes: 5, LowQualityDownvoteRatio: 0.65})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.AnswerID
+	}
+	first := voteAnswer("alice")
+	clk.t = clk.t.Add(2 * time.Hour)
+	done := make(chan error, 1)
+	go func() { _, err := eng.ExpireQuestionBounty(ctx, q.QuestionID); done <- err }()
+	select {
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	case err := <-done:
+		t.Fatalf("delayed expiry did not reach escrow: %v", err)
+	case <-esc.dispatched:
+	}
+	voteAnswer("bob")
+	_, sweepErr := eng.SweepExpiredBounties(ctx)
+	close(esc.release)
+	if err := <-done; err != nil || sweepErr != nil {
+		t.Fatalf("delay=%v sweep=%v", err, sweepErr)
+	}
+	got, err := st.GetQuestion(ctx, q.QuestionID)
+	if err != nil || got.BountyStatus != api.BountyStatusSettledAutoSplit || len(got.BountyPayouts) != 1 || got.BountyPayouts[0].AnswerID != first ||
+		got.BountyPayouts[0].Amount != 30 || esc.balances["alice"] != 30 || esc.balances["bob"] != 0 {
+		t.Fatalf("delayed and sweep diverged: q=%+v balances=%v err=%v", got, esc.balances, err)
 	}
 }

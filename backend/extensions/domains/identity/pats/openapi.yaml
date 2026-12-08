@@ -4,6 +4,7 @@ paths:
       operationId: patsListMyTokens
       tags: [identity, pats]
       summary: List the authenticated user's Personal Access Tokens without hashes or plaintext secrets
+      description: Requires an interactive session. Personal Access Tokens are rejected.
       security:
         - sessionCookie: []
         - bearerAuth: []
@@ -20,12 +21,15 @@ paths:
                     $ref: '#/components/schemas/PatsTokenListData'
         "401":
           $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
         "503":
           $ref: '#/components/responses/Error'
     post:
       operationId: patsCreateToken
       tags: [identity, pats]
       summary: Create a scoped Personal Access Token and return the plaintext secret once
+      description: Requires an interactive session. Personal Access Tokens are rejected.
       security:
         - sessionCookie: []
         - bearerAuth: []
@@ -65,7 +69,8 @@ paths:
     delete:
       operationId: patsRevokeToken
       tags: [identity, pats]
-      summary: Revoke a Personal Access Token owned by the authenticated user and evict its lookup cache
+      summary: Revoke a Personal Access Token owned by the authenticated user
+      description: Requires an interactive session. Personal Access Tokens are rejected.
       security:
         - sessionCookie: []
         - bearerAuth: []
@@ -97,6 +102,11 @@ paths:
       operationId: patsListScopes
       tags: [identity, pats]
       summary: List allowed Personal Access Token scopes and localized descriptions
+      description: Anonymous or interactive session. Personal Access Tokens are rejected.
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
       responses:
         "200":
           description: Allowed Personal Access Token scope catalog
@@ -108,6 +118,12 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/PatsScopeListData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
 
 components:
   schemas:
@@ -126,7 +142,8 @@ components:
           minItems: 1
           items:
             type: string
-          description: Non-empty list of allowed scopes from GET /api/v1/pats/scopes.
+            enum: ["profile:read", "videos:read", "videos:write", "comments:write", "feed:read", "webhooks:manage", "notifications:read"]
+          description: Each element is one scope currently enabled in GET /api/v1/pats/scopes. Wildcards are rejected.
         expiresInDays:
           type: integer
           minimum: 1

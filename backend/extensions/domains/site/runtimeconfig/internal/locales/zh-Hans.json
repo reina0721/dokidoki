@@ -12,7 +12,8 @@
   "runtimeconfig.invalid_rollback": "回滚目标版本号必须为正整数。",
   "runtimeconfig.invalid_topology": "存储端点或拓扑绑定参数不合法。",
   "runtimeconfig.invalid_values": "一项或多项配置值不符合命名空间模式约束。",
-  "runtimeconfig.migration_conflict": "相同目标范围已有正在进行的在线迁移任务。",
+  "runtimeconfig.migration_cluster_unsafe": "在线迁移需要单进程写入，stateless_ha 集群不支持此操作。",
+  "runtimeconfig.migration_conflict": "另一项存储变更正在进行，请稍后重试。",
   "runtimeconfig.migration_not_found": "未找到指定的存储迁移任务。",
   "runtimeconfig.migration_required": "当前源存储包含已持久化数据，切换绑定前须先执行受控在线迁移。",
   "runtimeconfig.namespace_not_found": "配置命名空间未注册。",
@@ -22,5 +23,6 @@
   "runtimeconfig.store_in_use": "该存储端点仍被活跃的拓扑绑定引用，无法删除。",
   "runtimeconfig.store_not_found": "未找到指定的存储端点。",
   "runtimeconfig.too_many_keys": "单次请求最多评估 {max} 个功能开关。",
+  "runtimeconfig.topology_managed": "存储拓扑只能通过专用的存储端点、绑定和迁移接口修改。",
   "runtimeconfig.version_conflict": "配置版本冲突，请刷新最新版本后重试。"
 }

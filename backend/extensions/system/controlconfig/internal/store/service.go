@@ -57,10 +57,14 @@ type liveRawSnapshot struct {
 	mu       sync.Mutex
 	nextID   uint64
 	watchers map[uint64]func(raw []byte, version int64)
+	checked  map[uint64]func(context.Context, []byte, int64) error
 }
 
 func newLiveRawSnapshot() *liveRawSnapshot {
-	s := &liveRawSnapshot{watchers: map[uint64]func(raw []byte, version int64){}}
+	s := &liveRawSnapshot{
+		watchers: map[uint64]func([]byte, int64){},
+		checked:  map[uint64]func(context.Context, []byte, int64) error{},
+	}
 	s.current.Store(&rawState{})
 	return s
 }
@@ -89,18 +93,56 @@ func (s *liveRawSnapshot) WatchRaw(fn func(raw []byte, version int64)) func() {
 	}
 }
 
-func (s *liveRawSnapshot) publish(raw []byte, version int64) {
-	cloned := slices.Clone(raw)
-	s.current.Store(&rawState{raw: cloned, version: version})
+func (s *liveRawSnapshot) WatchRawChecked(fn func(context.Context, []byte, int64) error) func() {
+	if fn == nil {
+		return func() {}
+	}
 	s.mu.Lock()
+	s.nextID++
+	id := s.nextID
+	s.checked[id] = fn
+	s.mu.Unlock()
+	return func() {
+		s.mu.Lock()
+		delete(s.checked, id)
+		s.mu.Unlock()
+	}
+}
+
+func (s *liveRawSnapshot) publish(ctx context.Context, raw []byte, version int64) error {
+	// A subscriber can register while another consumer prepares the change.
+	// Include those registrations before atomically publishing to ordinary readers.
+	var checkedThrough uint64
+	s.mu.Lock()
+	for checkedThrough < s.nextID {
+		checks := make([]func(context.Context, []byte, int64) error, 0, len(s.checked))
+		for id, fn := range s.checked {
+			if id > checkedThrough {
+				checks = append(checks, fn)
+			}
+		}
+		if len(checks) == 0 {
+			break
+		}
+		checkedThrough = s.nextID
+		s.mu.Unlock()
+		for _, fn := range checks {
+			if err := fn(ctx, slices.Clone(raw), version); err != nil {
+				return err
+			}
+		}
+		s.mu.Lock()
+	}
+	s.current.Store(&rawState{raw: slices.Clone(raw), version: version})
 	cbs := make([]func([]byte, int64), 0, len(s.watchers))
 	for _, fn := range s.watchers {
 		cbs = append(cbs, fn)
 	}
 	s.mu.Unlock()
 	for _, fn := range cbs {
-		fn(slices.Clone(cloned), version)
+		fn(slices.Clone(raw), version)
 	}
+	return nil
 }
 
 // Options configures Service construction.
@@ -143,12 +185,12 @@ type Service struct {
 	appliedSeq      atomic.Int64
 	restartRequired atomic.Bool
 
-	snapMu    sync.RWMutex
-	snapshots map[string]*liveRawSnapshot
+	snapshots map[string]*liveRawSnapshot // guarded by syncMu
 
-	syncMu  sync.Mutex
-	wakeCh  chan struct{}
-	readyOK atomic.Bool
+	syncMu   sync.Mutex
+	retryAll bool
+	wakeCh   chan struct{}
+	readyOK  atomic.Bool
 }
 
 // OpenBackend instantiates the matching ConfigStore driver from a storage.Endpoint,
@@ -309,14 +351,16 @@ func (s *Service) Unit(id string) host.Unit {
 			}); err != nil {
 				return errors.Join(err, s.backend.Close(ctx))
 			}
+			s.syncMu.Lock()
+			defer s.syncMu.Unlock()
 			seq, err := s.backend.LatestChangeSeq(ctx)
 			if err != nil {
 				return err
 			}
-			s.appliedSeq.Store(seq)
 			if err := s.hydrateAllSnapshots(ctx); err != nil {
 				return err
 			}
+			s.appliedSeq.Store(seq)
 			s.readyOK.Store(true)
 			return nil
 		},
@@ -372,20 +416,26 @@ func (s *Service) runSyncLoop(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-s.wakeCh:
-			_, _ = s.SyncNow(ctx)
 		case <-ticker.C:
-			_, _ = s.SyncNow(ctx)
+		}
+		if _, err := s.SyncNow(ctx); err != nil && ctx.Err() == nil && s.logger != nil {
+			s.logger.Warn("control configuration synchronization failed", "appliedSeq", s.appliedSeq.Load(), "error", err)
 		}
 	}
 }
 
 func (s *Service) hydrateAllSnapshots(ctx context.Context) error {
-	s.snapMu.RLock()
+	if s.settingsCache != nil {
+		s.settingsCache.Purge()
+	}
+	if s.flagsCache != nil {
+		s.flagsCache.Purge()
+	}
 	namespaces := make([]string, 0, len(s.snapshots))
 	for ns := range s.snapshots {
 		namespaces = append(namespaces, ns)
 	}
-	s.snapMu.RUnlock()
+	slices.Sort(namespaces)
 	for _, ns := range namespaces {
 		if err := s.refreshNamespaceSnapshot(ctx, ns); err != nil {
 			return err
@@ -402,17 +452,14 @@ func (s *Service) refreshNamespaceSnapshot(ctx context.Context, namespace string
 	if err != nil {
 		return err
 	}
-	s.snapMu.RLock()
 	snap := s.snapshots[namespace]
-	s.snapMu.RUnlock()
-	if snap != nil {
-		if found {
-			snap.publish(raw, ver)
-		} else {
-			snap.publish(nil, 0)
-		}
+	if snap == nil {
+		return nil
 	}
-	return nil
+	if !found {
+		return snap.publish(ctx, nil, 0)
+	}
+	return snap.publish(ctx, raw, ver)
 }
 
 // SyncNow drains all monotonic change_seq events newer than appliedSeq and converges
@@ -420,23 +467,27 @@ func (s *Service) refreshNamespaceSnapshot(ctx context.Context, namespace string
 func (s *Service) SyncNow(ctx context.Context) (runtimecfg.ClusterStatus, error) {
 	s.syncMu.Lock()
 	defer s.syncMu.Unlock()
+	return s.syncLocked(ctx)
+}
 
+func (s *Service) syncLocked(ctx context.Context) (runtimecfg.ClusterStatus, error) {
+	const pageSize = 256
 	for {
 		after := s.appliedSeq.Load()
-		events, err := s.backend.ListChangeEventsSince(ctx, after, 256)
+		events, err := s.backend.ListChangeEventsSince(ctx, after, pageSize)
 		if err != nil {
 			return s.ClusterStatus(), err
 		}
-		if len(events) == 0 {
-			return s.ClusterStatus(), nil
-		}
 		seenNS := map[string]bool{}
-		seenFlags := map[string]bool{}
 		maxSeq := after
 		for _, ev := range events {
-			if ev.Seq > maxSeq {
-				maxSeq = ev.Seq
+			if ev.Seq <= maxSeq {
+				return s.ClusterStatus(), fmt.Errorf("%w: non-monotonic configuration journal", runtimecfg.ErrUnavailable)
 			}
+			if ev.Seq != maxSeq+1 {
+				s.retryAll = true
+			}
+			maxSeq = ev.Seq
 			if ev.ReloadMode == runtimecfg.ReloadRestartRequired {
 				s.restartRequired.Store(true)
 			}
@@ -444,24 +495,42 @@ func (s *Service) SyncNow(ctx context.Context) (runtimecfg.ClusterStatus, error)
 			case "namespace":
 				seenNS[ev.TargetKey] = true
 			case "flag":
-				seenFlags[ev.TargetKey] = true
+				if s.flagsCache != nil {
+					s.flagsCache.Delete(ev.TargetKey)
+				}
 			}
 		}
-		for ns := range seenNS {
-			if err := s.refreshNamespaceSnapshot(ctx, ns); err != nil {
+		if s.retryAll {
+			if err := s.hydrateAllSnapshots(ctx); err != nil {
 				return s.ClusterStatus(), err
 			}
-		}
-		for key := range seenFlags {
-			if s.flagsCache != nil {
-				s.flagsCache.Delete(key)
+			s.retryAll = false
+		} else {
+			for ns := range seenNS {
+				if err := s.refreshNamespaceSnapshot(ctx, ns); err != nil {
+					return s.ClusterStatus(), err
+				}
 			}
 		}
 		s.appliedSeq.Store(maxSeq)
-		if len(events) < 256 {
+		if len(events) < pageSize {
 			return s.ClusterStatus(), nil
 		}
 	}
+}
+
+// A local commit triggers the same ordered replay as a remote wakeup.
+func (s *Service) applyCommitted(ctx context.Context, seq int64) error {
+	s.notifyCluster(ctx, seq)
+	status, err := s.SyncNow(ctx)
+	if err == nil && status.AppliedSeq < seq {
+		err = runtimecfg.ErrUnavailable
+	}
+	if err != nil {
+		s.signalWakeup()
+		return fmt.Errorf("configuration change %d committed but not applied: %w", seq, err)
+	}
+	return nil
 }
 
 func (s *Service) notifyCluster(ctx context.Context, seq int64) {
@@ -495,7 +564,10 @@ func (s *Service) ClusterStatus() runtimecfg.ClusterStatus {
 }
 
 func (s *Service) Reload(ctx context.Context) (runtimecfg.ClusterStatus, error) {
-	st, err := s.SyncNow(ctx)
+	s.syncMu.Lock()
+	s.retryAll = true
+	st, err := s.syncLocked(ctx)
+	s.syncMu.Unlock()
 	if err != nil {
 		return st, err
 	}
@@ -505,17 +577,20 @@ func (s *Service) Reload(ctx context.Context) (runtimecfg.ClusterStatus, error) 
 
 // SubscribeNamespace returns a live lock-free RawSnapshot synchronized with ConfigStore updates.
 func (s *Service) SubscribeNamespace(namespace string) runtimecfg.RawSnapshot {
-	s.snapMu.Lock()
+	s.syncMu.Lock()
+	defer s.syncMu.Unlock()
 	snap, ok := s.snapshots[namespace]
 	if !ok {
 		snap = newLiveRawSnapshot()
 		s.snapshots[namespace] = snap
 	}
-	s.snapMu.Unlock()
-	if s.readyOK.Load() {
+	if !ok && s.readyOK.Load() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		_ = s.refreshNamespaceSnapshot(ctx, namespace)
+		if err := s.refreshNamespaceSnapshot(ctx, namespace); err != nil {
+			s.retryAll = true
+			s.signalWakeup()
+		}
 	}
 	return snap
 }
@@ -663,21 +738,18 @@ func (s *Service) PutNamespace(ctx context.Context, namespace string, values map
 		Action:         "update",
 		CreatedAtMilli: now,
 	}
-	seq, err := s.backend.SaveNamespace(ctx, rec, rev, opts.ExpectedVersion, reloadMode)
+	if opts.ExpectedVersion != nil && *opts.ExpectedVersion != cur.Version {
+		return runtimecfg.NamespaceRecord{}, runtimecfg.ErrVersionConflict
+	}
+	seq, err := s.backend.SaveNamespace(ctx, rec, rev, &cur.Version, reloadMode)
 	if err != nil {
 		return runtimecfg.NamespaceRecord{}, err
 	}
-	if reloadMode == runtimecfg.ReloadRestartRequired {
-		s.restartRequired.Store(true)
-	}
-	_ = s.refreshNamespaceSnapshot(ctx, namespace)
-	if seq > s.appliedSeq.Load() {
-		s.appliedSeq.Store(seq)
-	}
-	s.notifyCluster(ctx, seq)
+	// The revision is durable even when a local subscriber cannot refresh.
+	// A prepared resource cutover must finish before its write barrier opens.
 	rec.Values = schemas.RedactSensitive(spec, rec.Values)
 	rec.RawJSON = redactRecordJSON(rec.Values)
-	return rec, nil
+	return rec, s.applyCommitted(ctx, seq)
 }
 
 func (s *Service) ListNamespaceRevisions(ctx context.Context, namespace string, page, pageSize int) ([]runtimecfg.NamespaceRevision, int64, error) {
@@ -760,15 +832,13 @@ func (s *Service) RollbackNamespace(ctx context.Context, namespace string, targe
 		RestoredFrom:   targetVersion,
 		CreatedAtMilli: now,
 	}
-	seq, err := s.backend.SaveNamespace(ctx, rec, rev, nil, runtimecfg.ReloadHot)
+	seq, err := s.backend.SaveNamespace(ctx, rec, rev, &cur.Version, runtimecfg.ReloadHot)
 	if err != nil {
 		return runtimecfg.NamespaceRecord{}, err
 	}
-	_ = s.refreshNamespaceSnapshot(ctx, namespace)
-	if seq > s.appliedSeq.Load() {
-		s.appliedSeq.Store(seq)
+	if err := s.applyCommitted(ctx, seq); err != nil {
+		return runtimecfg.NamespaceRecord{}, err
 	}
-	s.notifyCluster(ctx, seq)
 	rec.Values = schemas.RedactSensitive(spec, rec.Values)
 	rec.RawJSON = redactRecordJSON(rec.Values)
 	return rec, nil
@@ -820,13 +890,9 @@ func (s *Service) CreateFlag(ctx context.Context, in runtimecfg.CreateFlagInput)
 	if err != nil {
 		return runtimecfg.FeatureFlag{}, err
 	}
-	if s.flagsCache != nil {
-		s.flagsCache.Delete(key)
+	if err := s.applyCommitted(ctx, seq); err != nil {
+		return runtimecfg.FeatureFlag{}, err
 	}
-	if seq > s.appliedSeq.Load() {
-		s.appliedSeq.Store(seq)
-	}
-	s.notifyCluster(ctx, seq)
 	return flag, nil
 }
 
@@ -882,13 +948,9 @@ func (s *Service) UpdateFlag(ctx context.Context, key string, in runtimecfg.Patc
 	if err != nil {
 		return runtimecfg.FeatureFlag{}, err
 	}
-	if s.flagsCache != nil {
-		s.flagsCache.Delete(key)
+	if err := s.applyCommitted(ctx, seq); err != nil {
+		return runtimecfg.FeatureFlag{}, err
 	}
-	if seq > s.appliedSeq.Load() {
-		s.appliedSeq.Store(seq)
-	}
-	s.notifyCluster(ctx, seq)
 	return cur, nil
 }
 
@@ -913,14 +975,7 @@ func (s *Service) DeleteFlag(ctx context.Context, key, actorAccountID, reason st
 	if err != nil {
 		return err
 	}
-	if s.flagsCache != nil {
-		s.flagsCache.Delete(key)
-	}
-	if seq > s.appliedSeq.Load() {
-		s.appliedSeq.Store(seq)
-	}
-	s.notifyCluster(ctx, seq)
-	return nil
+	return s.applyCommitted(ctx, seq)
 }
 
 func (s *Service) SetKillSwitch(ctx context.Context, key string, active bool, actorAccountID, reason string) (runtimecfg.FeatureFlag, error) {
@@ -949,12 +1004,8 @@ func (s *Service) SetKillSwitch(ctx context.Context, key string, active bool, ac
 	if err != nil {
 		return runtimecfg.FeatureFlag{}, err
 	}
-	if s.flagsCache != nil {
-		s.flagsCache.Delete(key)
+	if err := s.applyCommitted(ctx, seq); err != nil {
+		return runtimecfg.FeatureFlag{}, err
 	}
-	if seq > s.appliedSeq.Load() {
-		s.appliedSeq.Store(seq)
-	}
-	s.notifyCluster(ctx, seq)
 	return cur, nil
 }

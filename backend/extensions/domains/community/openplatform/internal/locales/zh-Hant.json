@@ -5,7 +5,7 @@
   "openplatform.cfg_feed_max_items": "單一 RSS、Atom 或 JSON Feed 最多輸出的項目數。",
   "openplatform.cfg_feed_site_base_url": "用於產生訂閱來源連結的站點標準基礎 URL。",
   "openplatform.cfg_feeds_enabled": "是否啟用公開 RSS、Atom 與 JSON Feed 訂閱端點。",
-  "openplatform.cfg_max_webhooks_per_circle": "每個圈子允許建立的 Webhook 數量上限。",
+  "openplatform.cfg_max_webhooks_per_circle": "每個圈子的 Webhook 數量上限，啟用和停用訂閱分別計數。",
   "openplatform.cfg_max_webhooks_per_creator": "每個創作者帳號允許建立的 Webhook 數量上限。",
   "openplatform.cfg_webhook_max_retries": "Webhook 投遞失敗後的最大指數退避重試次數。",
   "openplatform.cfg_webhook_timeout_ms": "單次 Webhook 外發請求的逾時時間（毫秒）。",

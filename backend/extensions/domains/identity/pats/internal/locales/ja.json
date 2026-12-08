@@ -10,8 +10,6 @@
   "pats.invalid_scope": "許可されていないスコープが含まれています。",
   "pats.limit_reached": "有効な個人アクセストークンの上限に達しました。",
   "pats.not_found": "個人アクセストークンが見つかりません。",
-  "pats.pat_cannot_create_pat": "個人アクセストークンを使って別の個人アクセストークンを作成することはできません。",
-  "pats.pat_cannot_revoke_other": "個人アクセストークンは自身のみ失効できます。他のトークンを失効するには通常セッションを使用してください。",
   "pats.rate_limited": "トークン操作が多すぎます。しばらくしてから再試行してください。",
   "pats.scope_comments_write": "コメントの投稿および管理を行います。",
   "pats.scope_custom": "インスタンスポリシーで定義されたカスタム OpenAPI スコープです。",

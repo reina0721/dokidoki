@@ -109,13 +109,13 @@ type Handlers struct {
 // Register contributes all HTTP routes owned by domains.notifications.
 func (h Handlers) Register(routes transport.Routes) error {
 	for _, rt := range []transport.Route{
-		{Method: http.MethodGet, Path: "/api/v1/me/notifications", Handle: h.Guard.RequireSession(h.listNotifications)},
-		{Method: http.MethodGet, Path: "/api/v1/me/notifications/unread-count", Handle: h.Guard.RequireSession(h.getUnreadCount)},
+		{Method: http.MethodGet, Path: "/api/v1/me/notifications", PATScope: "notifications:read", Handle: h.Guard.RequireSession(h.listNotifications)},
+		{Method: http.MethodGet, Path: "/api/v1/me/notifications/unread-count", PATScope: "notifications:read", Handle: h.Guard.RequireSession(h.getUnreadCount)},
 		{Method: http.MethodPost, Path: "/api/v1/me/notifications/{notificationId}/read", Handle: h.Guard.RequireSession(h.markRead)},
 		{Method: http.MethodPost, Path: "/api/v1/me/notifications/read-all", Handle: h.Guard.RequireSession(h.markAllRead)},
 		{Method: http.MethodDelete, Path: "/api/v1/me/notifications/{notificationId}", Handle: h.Guard.RequireSession(h.deleteNotification)},
 
-		{Method: http.MethodGet, Path: "/api/v1/me/notification-settings", Handle: h.Guard.RequireSession(h.getSettings)},
+		{Method: http.MethodGet, Path: "/api/v1/me/notification-settings", PATScope: "notifications:read", Handle: h.Guard.RequireSession(h.getSettings)},
 		{Method: http.MethodPut, Path: "/api/v1/me/notification-settings", Handle: h.Guard.RequireSession(h.updateSettings)},
 		{Method: http.MethodPost, Path: "/api/v1/me/notifications/digest/preview", Handle: h.Guard.RequireSession(h.previewDigest)},
 

@@ -14,7 +14,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
@@ -27,8 +26,7 @@ import (
 )
 
 type Guard = httpapi.Guard
-type AccountDirectory = api.AccountDirectory
-type AccountLifecycle = api.AccountLifecycle
+type AccountRestrictions = api.AccountRestrictions
 
 // PATResolverSink structurally matches the sessionguard.pat-resolver@1 contribution sink.
 type PATResolverSink interface {
@@ -58,12 +56,8 @@ func RegisterSchema(in SchemaInputs) error {
 }
 
 type StoreInputs struct {
-	Store     datastore.Store
-	HotCache  hotcache.Factory
-	Accounts  AccountDirectory
-	Lifecycle AccountLifecycle
-	Clock     clock.Source
-	Random    io.Reader
+	Store  datastore.Store
+	Random io.Reader
 }
 
 type StoreOutputs struct {
@@ -71,75 +65,65 @@ type StoreOutputs struct {
 }
 
 func BindStore(in StoreInputs) (out StoreOutputs, err error) {
-	st, err := store.NewPATStore(in.Store, in.HotCache, in.Accounts, in.Lifecycle, in.Clock, in.Random)
-	if err != nil {
-		return StoreOutputs{}, err
-	}
-	return StoreOutputs{Store: st}, nil
+	return StoreOutputs{Store: &store.PATStore{DS: in.Store, Random: in.Random}}, nil
 }
 
 type ResolverInputs struct {
 	Units        spi.UnitSink
 	Store        api.Store
-	HotCache     hotcache.Factory
+	Restrictions AccountRestrictions
 	RuntimeCfg   runtimecfg.Reader
 	Clock        clock.Source
 	Logger       *slog.Logger
 	PATResolvers PATResolverSink
 }
 
-type ResolverOutputs struct {
-	Invalidator api.CacheInvalidator
-}
-
-func RegisterResolver(in ResolverInputs) (out ResolverOutputs, err error) {
+func RegisterResolver(in ResolverInputs) error {
 	res, err := resolver.New(resolver.Options{
-		Store:      in.Store,
-		HotCache:   in.HotCache,
-		RuntimeCfg: in.RuntimeCfg,
-		Clock:      in.Clock,
-		Logger:     in.Logger,
+		Store:        in.Store,
+		Restrictions: in.Restrictions,
+		RuntimeCfg:   in.RuntimeCfg,
+		Clock:        in.Clock,
+		Logger:       in.Logger,
 	})
 	if err != nil {
-		return ResolverOutputs{}, err
+		return err
 	}
 	if in.Units != nil {
 		if err := in.Units.Add(res.Unit("domains.pats.resolver")); err != nil {
-			return ResolverOutputs{}, err
+			return err
 		}
 	}
 	if in.PATResolvers != nil {
 		if err := in.PATResolvers.AddPATResolver(res.ResolverFunc()); err != nil {
-			return ResolverOutputs{}, err
+			return err
 		}
 	}
-	return ResolverOutputs{Invalidator: res}, nil
+	return nil
 }
 
 type RouteInputs struct {
-	Routes      transport.Routes
-	Store       api.Store
-	Invalidator api.CacheInvalidator
-	RuntimeCfg  runtimecfg.Reader
-	Guard       Guard
-	Responder   transport.Responder
-	Audit       audit.Recorder
-	Admission   admission.Policy
-	Clock       clock.Source
-	Random      io.Reader
+	Routes     transport.Routes
+	Store      api.Store
+	RuntimeCfg runtimecfg.Reader
+	Guard      Guard
+	Responder  transport.Responder
+	Audit      audit.Recorder
+	Admission  admission.Policy
+	Clock      clock.Source
+	Random     io.Reader
 }
 
 func RegisterHTTP(in RouteInputs) error {
 	return httpapi.Handlers{
-		Store:       in.Store,
-		Invalidator: in.Invalidator,
-		RuntimeCfg:  in.RuntimeCfg,
-		Guard:       in.Guard,
-		Responder:   in.Responder,
-		Audit:       in.Audit,
-		Admission:   in.Admission,
-		Clock:       in.Clock,
-		Random:      in.Random,
+		Store:      in.Store,
+		RuntimeCfg: in.RuntimeCfg,
+		Guard:      in.Guard,
+		Responder:  in.Responder,
+		Audit:      in.Audit,
+		Admission:  in.Admission,
+		Clock:      in.Clock,
+		Random:     in.Random,
 	}.Register(in.Routes)
 }
 
@@ -156,14 +140,13 @@ func RegisterExport(in ExportInputs) error {
 }
 
 type CleanupInputs struct {
-	Store       api.Store
-	Invalidator api.CacheInvalidator
-	Hooks       content.CleanupSink
+	Store api.Store
+	Hooks content.CleanupSink
 }
 
 func RegisterCleanup(in CleanupInputs) error {
 	if in.Hooks == nil {
 		return errors.New("domains.pats.cleanup requires account cleanup sink")
 	}
-	return in.Hooks.AddCleanupHook(contributions.NewCleanupHook(in.Store, in.Invalidator))
+	return in.Hooks.AddCleanupHook(contributions.NewCleanupHook(in.Store))
 }

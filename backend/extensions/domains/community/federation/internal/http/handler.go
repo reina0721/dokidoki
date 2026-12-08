@@ -128,6 +128,7 @@ func (h Handlers) writeRawJSON(w http.ResponseWriter, status int, contentType st
 func (h Handlers) admitWrite(w http.ResponseWriter, r *http.Request, subject string) (func(), bool) {
 	release, allowed, retrySec := admission.BeginWithRetry(r.Context(), h.Admission, admission.Interaction, admission.VerifiedUUID(subject))
 	if !allowed {
+		release()
 		w.Header().Set("Cache-Control", "no-store")
 		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retrySec, "federation.rate_limited", nil)
 		return nil, false
@@ -468,6 +469,20 @@ func (h Handlers) postActorInbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	release, allowed := h.admitWrite(w, r, "")
+	if !allowed {
+		return
+	}
+	defer release()
+	local, found, err := h.Store.GetActorByHandle(r.Context(), handle)
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "federation.unavailable")
+		return
+	}
+	if !found || !local.Enabled {
+		h.writeErr(w, r, http.StatusNotFound, "federation.not_found")
+		return
+	}
 	limit := int64(cfg.MaxInboxBodyBytes)
 	bodyBytes, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
 	if err != nil {
@@ -479,37 +494,40 @@ func (h Handlers) postActorInbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var sigHost string
-	if cfg.RequireHTTPSignature {
-		_, host, sigErr := VerifyInboundSignature(r.Context(), r, bodyBytes, h.Engine.FetchRemotePublicKey)
-		if sigErr != nil {
-			if errors.Is(sigErr, api.ErrDomainBlocked) {
+	var payload inboxActivityPayload
+	if err := json.Unmarshal(bodyBytes, &payload); err != nil {
+		h.writeErr(w, r, http.StatusBadRequest, "federation.invalid_input")
+		return
+	}
+	actorURI := payload.Actor
+	parsedActor, err := url.Parse(actorURI)
+	if err != nil || !strings.EqualFold(parsedActor.Scheme, "https") || parsedActor.Hostname() == "" || parsedActor.User != nil ||
+		strings.Contains(actorURI, "#") || len(actorURI) > 1024 || strings.TrimSpace(payload.ID) == "" || strings.ContainsRune(payload.ID, '\x00') || len(payload.ID) > 1024 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "federation.invalid_input")
+		return
+	}
+	actorDomain := strings.ToLower(parsedActor.Hostname())
+	kind := strings.TrimSpace(payload.Type)
+	var remote api.RemoteKey
+	if cfg.RequireHTTPSignature || kind == "Follow" || kind == "Undo" || r.Header.Get("Signature") != "" || r.Header.Get("Authorization") != "" {
+		if !strings.EqualFold(r.Host, cfg.InstanceDomain) {
+			h.writeErr(w, r, http.StatusUnauthorized, "federation.invalid_signature")
+			return
+		}
+		remote, err = VerifyInboundSignature(r.Context(), r, bodyBytes, actorURI, clock.Now(h.Clock), h.Engine.FetchRemotePublicKey)
+		if err != nil {
+			if errors.Is(err, api.ErrDomainBlocked) {
 				h.writeErr(w, r, http.StatusForbidden, "federation.domain_blocked")
 				return
 			}
 			h.writeErr(w, r, http.StatusUnauthorized, "federation.invalid_signature")
 			return
 		}
-		sigHost = host
 	}
-
-	var payload inboxActivityPayload
-	if err := json.Unmarshal(bodyBytes, &payload); err != nil {
-		h.writeErr(w, r, http.StatusBadRequest, "federation.invalid_input")
-		return
-	}
-	actorURI := strings.TrimSpace(payload.Actor)
-	parsedActor, err := url.Parse(actorURI)
-	if err != nil || !strings.EqualFold(parsedActor.Scheme, "https") || parsedActor.Hostname() == "" {
-		h.writeErr(w, r, http.StatusUnprocessableEntity, "federation.invalid_input")
-		return
-	}
-	actorDomain := strings.ToLower(parsedActor.Hostname())
-	if sigHost != "" && sigHost != actorDomain {
-		h.writeErr(w, r, http.StatusUnauthorized, "federation.invalid_signature")
-		return
-	}
-
+	obj, _ := payload.Object.(map[string]any)
+	objectType, _ := obj["type"].(string)
+	objectActor, _ := obj["actor"].(string)
+	objectTarget, _, _, _ := extractObjectFields(obj["object"])
 	objectID, noteContent, noteSummary, inReplyTo := extractObjectFields(payload.Object)
 	if noteContent == "" {
 		noteContent = payload.Content
@@ -519,16 +537,20 @@ func (h Handlers) postActorInbox(w http.ResponseWriter, r *http.Request) {
 	}
 
 	_, err = h.Engine.ProcessInboxActivity(r.Context(), api.InboxActivityInput{
-		LocalHandle:   handle,
-		ActivityID:    strings.TrimSpace(payload.ID),
-		ActivityType:  strings.TrimSpace(payload.Type),
-		RemoteActorID: actorURI,
-		RemoteDomain:  actorDomain,
-		ObjectID:      objectID,
-		Content:       noteContent,
-		Summary:       noteSummary,
-		InReplyTo:     inReplyTo,
-		RawPayload:    bodyBytes,
+		LocalHandle:    handle,
+		ActivityID:     strings.TrimSpace(payload.ID),
+		ActivityType:   kind,
+		RemoteInboxURL: remote.InboxURL,
+		ObjectType:     objectType,
+		ObjectActor:    objectActor,
+		ObjectTarget:   objectTarget,
+		RemoteActorID:  actorURI,
+		RemoteDomain:   actorDomain,
+		ObjectID:       objectID,
+		Content:        noteContent,
+		Summary:        noteSummary,
+		InReplyTo:      inReplyTo,
+		RawPayload:     bodyBytes,
 	})
 	if err != nil {
 		switch {
@@ -538,6 +560,8 @@ func (h Handlers) postActorInbox(w http.ResponseWriter, r *http.Request) {
 			h.writeErr(w, r, http.StatusNotFound, "federation.not_found")
 		case errors.Is(err, api.ErrDomainBlocked):
 			h.writeErr(w, r, http.StatusForbidden, "federation.domain_blocked")
+		case errors.Is(err, api.ErrInvalidActivity):
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "federation.invalid_input")
 		case errors.Is(err, api.ErrUnsupportedType):
 			h.writeErr(w, r, http.StatusUnprocessableEntity, "federation.unsupported_activity")
 		default:

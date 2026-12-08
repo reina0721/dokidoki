@@ -87,6 +87,14 @@ type RawSnapshot interface {
 	WatchRaw(fn func(raw []byte, version int64)) (unsubscribe func())
 }
 
+// CheckedRawSnapshot supports subscribers whose successful application is a
+// prerequisite for publishing a new snapshot and confirming the change sequence.
+// Callbacks must tolerate retries and must not reenter configuration mutations.
+type CheckedRawSnapshot interface {
+	RawSnapshot
+	WatchRawChecked(fn func(context.Context, []byte, int64) error) (unsubscribe func())
+}
+
 // SnapshotProvider is an optional capability implemented by dynamic configuration
 // engines that maintain live in-memory atomic snapshots synchronized across replicas.
 type SnapshotProvider interface {
@@ -128,18 +136,23 @@ func NewSnapshot[T any](reader Reader, namespace string, defaults T) Snapshot[T]
 	if sp, ok := reader.(SnapshotProvider); ok && sp != nil && namespace != "" {
 		rawSnap := sp.SubscribeNamespace(namespace)
 		if rawSnap != nil {
-			if raw, ver := rawSnap.Raw(); len(raw) > 0 {
-				s.applyRaw(raw, ver, false)
-			}
+			initial := s.current.Load()
 			s.unsub = rawSnap.WatchRaw(func(raw []byte, ver int64) {
-				s.applyRaw(raw, ver, true)
+				s.applyRaw(raw, ver)
 			})
+			// A publication during Raw takes precedence over its earlier result.
+			if raw, ver := rawSnap.Raw(); len(raw) > 0 {
+				next := defaults
+				if err := json.Unmarshal(raw, &next); err == nil {
+					s.current.CompareAndSwap(initial, &typedState[T]{value: next, version: ver})
+				}
+			}
 		}
 	}
 	return s
 }
 
-func (s *typedSnapshot[T]) applyRaw(raw []byte, version int64, notify bool) {
+func (s *typedSnapshot[T]) applyRaw(raw []byte, version int64) {
 	nextVal := s.defaults
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &nextVal); err != nil {
@@ -147,9 +160,6 @@ func (s *typedSnapshot[T]) applyRaw(raw []byte, version int64, notify bool) {
 		}
 	}
 	prev := s.current.Swap(&typedState[T]{value: nextVal, version: version})
-	if !notify {
-		return
-	}
 	var prevVal T
 	if prev != nil {
 		prevVal = prev.value

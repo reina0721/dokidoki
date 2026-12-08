@@ -40,6 +40,7 @@ type collectionMeta struct {
 	tableName  string
 	primaryKey string
 	ttlRules   []ttlRule
+	indexes    map[string]datastore.IndexInfo
 }
 
 func (m *collectionMeta) hasTTL() bool {
@@ -326,6 +327,32 @@ func (b *Backend) runInTx(ctx context.Context, owner string, fn func(tx pgx.Tx) 
 	return false, nil
 }
 
+// indexDirectory maps the physical B-tree and GIN indexes back to the declared field names.
+func indexDirectory(table string, spec datastore.CollectionSpec) map[string]datastore.IndexInfo {
+	out := make(map[string]datastore.IndexInfo)
+	for _, idx := range spec.Indexes {
+		name := deriveIndexName(idx)
+		var scalar, multi []string
+		for _, key := range idx.Keys {
+			if key.Direction == datastore.KeyMultikey && idx.ExpireAfter == 0 {
+				multi = append(multi, key.Field)
+			} else {
+				scalar = append(scalar, key.Field)
+			}
+		}
+		if len(scalar) > 0 {
+			out[indexIdent(table, name)] = datastore.IndexInfo{Name: name, Keys: scalar}
+		}
+		if len(multi) > 0 {
+			if len(scalar) > 0 {
+				name += "_gin"
+			}
+			out[indexIdent(table, name)] = datastore.IndexInfo{Name: name, Keys: multi}
+		}
+	}
+	return out
+}
+
 // EnsureCollection creates the physical JSONB table, declarative secondary/unique/GIN/TTL indexes,
 // and persists collection metadata idempotently.
 func (b *Backend) EnsureCollection(ctx context.Context, spec datastore.CollectionSpec) error {
@@ -347,6 +374,11 @@ func (b *Backend) EnsureCollection(ctx context.Context, spec datastore.Collectio
 	if pk == "" {
 		pk = "_id"
 	}
+	indexes := indexDirectory(tableName, spec)
+	indexJSON, err := json.Marshal(indexes)
+	if err != nil {
+		return err
+	}
 	rules := extractTTLRules(spec)
 	rulesJSON, err := json.Marshal(rules)
 	if err != nil {
@@ -359,16 +391,17 @@ func (b *Backend) EnsureCollection(ctx context.Context, spec datastore.Collectio
 		}
 	}
 
-	const upsertMetaSQL = `INSERT INTO "` + metaCollectionsTable + `" ("name", "table_name", "primary_key", "retention_at", "ttl_rules", "updated_at") ` +
-		`VALUES ($1, $2, $3, $4, $5::jsonb, NOW()) ` +
+	const upsertMetaSQL = `INSERT INTO "` + metaCollectionsTable + `" ("name", "table_name", "primary_key", "retention_at", "ttl_rules", "index_directory", "updated_at") ` +
+		`VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, NOW()) ` +
 		`ON CONFLICT ("name") DO UPDATE SET ` +
 		`"table_name" = EXCLUDED."table_name", ` +
 		`"primary_key" = EXCLUDED."primary_key", ` +
 		`"retention_at" = EXCLUDED."retention_at", ` +
 		`"ttl_rules" = EXCLUDED."ttl_rules", ` +
+		`"index_directory" = EXCLUDED."index_directory", ` +
 		`"updated_at" = NOW()`
 
-	if _, err := b.pool.Exec(ctx, upsertMetaSQL, spec.Name, tableName, pk, spec.RetentionAt, string(rulesJSON)); err != nil {
+	if _, err := b.pool.Exec(ctx, upsertMetaSQL, spec.Name, tableName, pk, spec.RetentionAt, string(rulesJSON), string(indexJSON)); err != nil {
 		return fmt.Errorf("record collection metadata %q: %w", spec.Name, MapPgError(err))
 	}
 
@@ -377,6 +410,7 @@ func (b *Backend) EnsureCollection(ctx context.Context, spec datastore.Collectio
 		tableName:  tableName,
 		primaryKey: pk,
 		ttlRules:   rules,
+		indexes:    indexes,
 	}
 	b.mu.Lock()
 	b.metas[spec.Name] = meta
@@ -408,9 +442,9 @@ func (b *Backend) getCollectionMeta(ctx context.Context, name string) (*collecti
 	}
 
 	var storedTable, pk string
-	var rulesRaw []byte
-	const q = `SELECT "table_name", "primary_key", "ttl_rules" FROM "` + metaCollectionsTable + `" WHERE "name" = $1`
-	err = b.pool.QueryRow(ctx, q, name).Scan(&storedTable, &pk, &rulesRaw)
+	var rulesRaw, indexRaw []byte
+	const q = `SELECT "table_name", "primary_key", "ttl_rules", "index_directory" FROM "` + metaCollectionsTable + `" WHERE "name" = $1`
+	err = b.pool.QueryRow(ctx, q, name).Scan(&storedTable, &pk, &rulesRaw, &indexRaw)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return &collectionMeta{
@@ -424,6 +458,10 @@ func (b *Backend) getCollectionMeta(ctx context.Context, name string) (*collecti
 	if pk == "" {
 		pk = "_id"
 	}
+	var indexes map[string]datastore.IndexInfo
+	if err := json.Unmarshal(indexRaw, &indexes); err != nil {
+		return nil, fmt.Errorf("decode index directory: %w", err)
+	}
 	var rules []ttlRule
 	if len(rulesRaw) > 0 {
 		_ = json.Unmarshal(rulesRaw, &rules)
@@ -433,6 +471,7 @@ func (b *Backend) getCollectionMeta(ctx context.Context, name string) (*collecti
 		tableName:  storedTable,
 		primaryKey: pk,
 		ttlRules:   rules,
+		indexes:    indexes,
 	}
 	b.mu.Lock()
 	b.metas[name] = meta
@@ -593,6 +632,10 @@ func (b *Backend) Inspect(ctx context.Context, name string) (datastore.Collectio
 		return datastore.CollectionStats{}, MapPgError(err)
 	}
 
+	meta, err := b.getCollectionMeta(ctx, name)
+	if err != nil {
+		return datastore.CollectionStats{}, err
+	}
 	const idxSQL = `SELECT ic.relname, ix.indisunique, pg_get_indexdef(ix.indexrelid) ` +
 		`FROM pg_index ix ` +
 		`JOIN pg_class tc ON tc.oid = ix.indrelid ` +
@@ -616,6 +659,10 @@ func (b *Backend) Inspect(ctx context.Context, name string) (datastore.Collectio
 			return datastore.CollectionStats{}, MapPgError(err)
 		}
 		keys := parseIndexDefKeys(idxDef)
+		if info, ok := meta.indexes[idxName]; ok {
+			idxName = info.Name
+			keys = append([]string(nil), info.Keys...)
+		}
 		indexes = append(indexes, datastore.IndexInfo{
 			Name:   idxName,
 			Unique: unique,
@@ -628,7 +675,7 @@ func (b *Backend) Inspect(ctx context.Context, name string) (datastore.Collectio
 	if err := rows.Err(); err != nil {
 		return datastore.CollectionStats{}, MapPgError(err)
 	}
-	if meta, metaErr := b.getCollectionMeta(ctx, name); metaErr == nil && meta != nil {
+	if meta.hasTTL() {
 		for _, rule := range meta.ttlRules {
 			if rule.Field != "" && !reportedKey[rule.Field] {
 				indexes = append(indexes, datastore.IndexInfo{

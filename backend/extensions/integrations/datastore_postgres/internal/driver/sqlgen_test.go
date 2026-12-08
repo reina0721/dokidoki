@@ -14,8 +14,8 @@ import (
 
 func TestInitMetaTablesDDL(t *testing.T) {
 	ddls := InitMetaTablesDDL()
-	if len(ddls) != 2 {
-		t.Fatalf("expected 2 metadata DDL statements, got %d", len(ddls))
+	if len(ddls) != 3 || !strings.Contains(ddls[2], `ADD COLUMN IF NOT EXISTS "index_directory"`) {
+		t.Fatalf("expected index directory upgrade in metadata DDL statements, got %d", len(ddls))
 	}
 	if !strings.Contains(ddls[0], `CREATE TABLE IF NOT EXISTS "_dokidoki_collections"`) {
 		t.Fatalf("unexpected collections meta DDL: %s", ddls[0])
@@ -360,7 +360,7 @@ func TestCompileFilterParameterizedPredicates(t *testing.T) {
 			`(_doc->'status') ?| $2::text[]`,
 			`(_doc#>>'{tags}') = ANY($3::text[])`,
 			`(_doc->'tags') ?| $3::text[]`,
-			`(_doc#>>'{stats,views}')::numeric`,
+			`((_doc#>'{stats,views}') #>> '{}')::numeric`,
 			`jsonb_typeof(_doc->'stats') = 'array'`,
 			`($4)::numeric`,
 		} {
@@ -387,7 +387,7 @@ func TestCompileFilterParameterizedPredicates(t *testing.T) {
 		}
 
 		// Approximate inner predicate must NOT be negated in SQL (avoid false negatives).
-		cApprox, err := CompileFilter(datastore.Not(datastore.Eq("tags", "nsfw")))
+		cApprox, err := CompileFilter(datastore.Not(datastore.Eq("tags.name", "nsfw")))
 		if err != nil {
 			t.Fatalf("CompileFilter Not(Eq): %v", err)
 		}
@@ -427,20 +427,20 @@ func TestCompileFilterParameterizedPredicates(t *testing.T) {
 		}
 	})
 
-	t.Run("timestamp range uses sound UTC prefix bounds", func(t *testing.T) {
+	t.Run("timestamp range retains nanosecond precision", func(t *testing.T) {
 		ts := time.Date(2026, 12, 8, 10, 20, 30, 500000000, time.UTC)
 		cGt, err := CompileFilter(datastore.Gt("createdAt", ts))
 		if err != nil {
 			t.Fatalf("CompileFilter Gt time: %v", err)
 		}
-		if cGt.Exact || len(cGt.Args) != 1 || cGt.Args[0] != "2026-12-08T10:20:30" {
+		if !cGt.Exact || len(cGt.Args) != 3 || cGt.Args[0] != ts.Unix() || cGt.Args[1] != ts.Nanosecond() || cGt.Args[2] != "2026-12-08T10:20:30.5" {
 			t.Fatalf("unexpected Gt time compilation: %+v", cGt)
 		}
 		cLt, err := CompileFilter(datastore.Lt("createdAt", ts))
 		if err != nil {
 			t.Fatalf("CompileFilter Lt time: %v", err)
 		}
-		if cLt.Exact || len(cLt.Args) != 1 || cLt.Args[0] != "2026-12-08T10:20:31" {
+		if !cLt.Exact || len(cLt.Args) != 3 || cLt.Args[0] != ts.Unix() || cLt.Args[1] != ts.Nanosecond() || cLt.Args[2] != "2026-12-08T10:20:30.5" {
 			t.Fatalf("unexpected Lt time compilation: %+v", cLt)
 		}
 	})

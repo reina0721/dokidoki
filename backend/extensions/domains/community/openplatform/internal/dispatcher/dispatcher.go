@@ -130,6 +130,7 @@ func ValidatePublicHTTPSURL(raw string) error {
 
 // Options configures a Dispatcher service.
 type Options struct {
+	Circles            api.CircleAuthority
 	Store              api.Store
 	SyndicationSources *SyndicationRegistry
 	Poster             api.HTTPPoster
@@ -144,6 +145,7 @@ type Options struct {
 
 // Service implements api.Dispatcher cleanly without net/http imports.
 type Service struct {
+	circles      api.CircleAuthority
 	store        api.Store
 	syndication  *SyndicationRegistry
 	poster       api.HTTPPoster
@@ -163,6 +165,7 @@ func New(opts Options) *Service {
 		reg = NewSyndicationSources().Seal()
 	}
 	return &Service{
+		circles:      opts.Circles,
 		store:        opts.Store,
 		syndication:  reg,
 		poster:       opts.Poster,
@@ -178,6 +181,17 @@ func New(opts Options) *Service {
 
 func (s *Service) now() time.Time {
 	return clock.Now(s.clk).UTC()
+}
+
+func (s *Service) canDeliver(ctx context.Context, hook api.WebhookRecord) (bool, error) {
+	if hook.OwnerType != api.OwnerCircle {
+		return hook.OwnerType == api.OwnerCreator, nil
+	}
+	if s.circles == nil {
+		return false, errors.New("circle authority unavailable")
+	}
+	active, admin, err := s.circles.CheckCircleAdmin(ctx, hook.OwnerID, hook.CreatorAccountID)
+	return active && admin, err
 }
 
 func (s *Service) DispatchEvent(ctx context.Context, ownerType, ownerID, event string, payload []byte) ([]api.WebhookDelivery, error) {
@@ -196,6 +210,13 @@ func (s *Service) DispatchEvent(ctx context.Context, ownerType, ownerID, event s
 	var created []api.WebhookDelivery
 	for _, hook := range hooks {
 		if !hook.Enabled || !slices.Contains(hook.Events, event) {
+			continue
+		}
+		allowed, err := s.canDeliver(ctx, hook)
+		if err != nil {
+			return created, err
+		}
+		if !allowed {
 			continue
 		}
 		del, err := s.enqueueDelivery(ctx, hook, event, payload, nowMs)
@@ -300,6 +321,13 @@ func (s *Service) DeliverAttempt(ctx context.Context, deliveryID string) error {
 		return s.store.UpdateDeliveryAttempt(ctx, del.DeliveryID, api.DeliveryStatusFailed, del.Attempts+1, 0, 0, "webhooks_disabled", nil, nil, nowMs)
 	}
 
+	allowed, err := s.canDeliver(ctx, hook)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return s.store.UpdateDeliveryAttempt(ctx, del.DeliveryID, api.DeliveryStatusFailed, del.Attempts+1, 0, 0, "webhook_forbidden", nil, nil, nowMs)
+	}
 	attempt := del.Attempts + 1
 	timeout := time.Duration(cfg.WebhookTimeoutMs) * time.Millisecond
 	sig := SignPayload(hook.SigningSecret, del.Payload)

@@ -231,7 +231,7 @@ func TestUnregisteredGuardsPassThrough(t *testing.T) {
 		t.Fatal("nil LevelGuard must pass through")
 	}
 
-	// PAT prefix without registered PATResolver falls through to SessionResolver (401).
+	// PAT prefix without registered PATResolver is rejected (401).
 	reqPAT := httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
 	reqPAT.Header.Set("Authorization", "Bearer dk_pat_unknown")
 	wPAT := httptest.NewRecorder()
@@ -287,6 +287,7 @@ func TestPATCapabilityCaptchaAndLevelGuardsAllowAndDeny(t *testing.T) {
 	var resolved access.Principal
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/videos", nil)
 	req.Header.Set("Authorization", "Bearer dk_pat_readonly")
+	req = req.WithContext(transport.Route{PATScope: "videos:read"}.Dispatch(req.Context()))
 	req = req.WithContext(transport.WithAcceptedLocales(req.Context(), []string{"zh-Hans", "en"}))
 	w := httptest.NewRecorder()
 	auth.RequireSession(func(w http.ResponseWriter, r *http.Request, p access.Principal) {
@@ -308,18 +309,28 @@ func TestPATCapabilityCaptchaAndLevelGuardsAllowAndDeny(t *testing.T) {
 		t.Fatalf("scope denial = code %d lang %q env %+v", w.Code, w.Header().Get("Content-Language"), env)
 	}
 
-	// Wildcard PAT passes any scope and works on Optional too.
-	reqStar := httptest.NewRequest(http.MethodGet, "/api/v1/videos", nil)
-	reqStar.Header.Set("Authorization", "Bearer dk_pat_star")
-	wStar := httptest.NewRecorder()
-	auth.Optional(func(w http.ResponseWriter, r *http.Request, p *access.Principal) {
-		if p == nil || p.AuthMethod != access.AuthPAT || !auth.RequireScope(w, r, *p, "anything:write") {
-			t.Fatalf("wildcard PAT failed: %+v", p)
+	for _, tc := range []struct {
+		token, scope, path string
+		want               int
+	}{
+		{"dk_pat_readonly", "videos:read", "/api/v1/videos", 200},
+		{"dk_pat_readonly", "videos:write", "/api/v1/videos", 403},
+		{"dk_pat_star", "videos:read", "/api/v1/videos", 403},
+		{"dk_pat_readonly", "videos:read", "/api/v1/admin/videos", 403},
+	} {
+		r := httptest.NewRequest("GET", tc.path, nil)
+		r.Header.Set("Authorization", "Bearer "+tc.token)
+		r = r.WithContext(transport.Route{Path: tc.path, PATScope: tc.scope}.Dispatch(r.Context()))
+		rec := httptest.NewRecorder()
+		auth.Optional(func(w http.ResponseWriter, _ *http.Request, p *access.Principal) {
+			if p == nil || p.AuthMethod != access.AuthPAT {
+				t.Error("lost PAT")
+			}
+			w.WriteHeader(200)
+		}).ServeHTTP(rec, r)
+		if rec.Code != tc.want {
+			t.Errorf("%+v = %d", tc, rec.Code)
 		}
-		w.WriteHeader(http.StatusOK)
-	}).ServeHTTP(wStar, reqStar)
-	if wStar.Code != http.StatusOK {
-		t.Fatalf("wildcard Optional = %d, want 200", wStar.Code)
 	}
 
 	// 2. CapabilityGuard allow & deny.
@@ -365,5 +376,35 @@ func TestPATCapabilityCaptchaAndLevelGuardsAllowAndDeny(t *testing.T) {
 	}
 	if wLvlDeny.Code != http.StatusForbidden || json.Unmarshal(wLvlDeny.Body.Bytes(), &env) != nil || env.Error.Code != "auth.level_insufficient" {
 		t.Fatalf("level denial = %d %+v", wLvlDeny.Code, env)
+	}
+}
+
+func TestUndeclaredPATNeverReachesHandler(t *testing.T) {
+	resolve := func(context.Context, string) (access.Principal, bool, error) {
+		return access.Principal{AccountID: "admin", ScopeList: "profile:read *"}, true, nil
+	}
+	auth := NewModernAuthWithOptions(Options{PATResolver: resolve, Resolver: resolve, PermCheck: func(context.Context, access.Principal, string) (bool, error) {
+		t.Error("PAT reached RBAC")
+		return true, nil
+	}})
+	handler := func(w http.ResponseWriter, _ *http.Request, _ access.Principal) { w.WriteHeader(204) }
+	for name, h := range map[string]http.HandlerFunc{
+		"optional": auth.Optional(func(w http.ResponseWriter, _ *http.Request, _ *access.Principal) { w.WriteHeader(204) }),
+		"session":  auth.RequireSession(handler),
+		"active":   auth.RequireActiveSession(handler),
+		"rbac":     auth.RequirePermission("admin.users.read", handler),
+		"direct":   auth.RequireBearerOnly("", handler),
+	} {
+		req := httptest.NewRequest("GET", "/api/v1/me", nil)
+		req.Header.Set("Authorization", "Bearer dk_pat_readonly")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != 403 && !(name == "direct" && w.Code == 401) {
+			t.Errorf("%s returned %d", name, w.Code)
+		}
+	}
+	p := access.Principal{AuthMethod: access.AuthPAT, ScopeList: "profile:read *"}
+	if p.HasScope("") || p.HasScope("videos:write") || p.HasScope("*") {
+		t.Error("empty or wildcard scope authorized")
 	}
 }

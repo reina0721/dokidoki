@@ -389,17 +389,17 @@ func TestRSSAtomJSONFeedsAndPassiveSources(t *testing.T) {
 		Scope: api.FeedScopeUser,
 		Fetch: func(_ context.Context, ref string, _ int) (content.SyndicationFeedMeta, []content.SyndicationItem, bool, error) {
 			return content.SyndicationFeedMeta{
-					Description: "Creator updates",
-					LinkPath:    "/users/" + ref,
-				}, []content.SyndicationItem{
-					{
-						ID:        "passive-1",
-						Title:     "Passive Moment",
-						Summary:   "From passive slot",
-						LinkPath:  "/moments/m1",
-						CreatedAt: base.Add(-time.Hour).UnixMilli(),
-					},
-				}, true, nil
+				Description: "Creator updates",
+				LinkPath:    "/users/" + ref,
+			}, []content.SyndicationItem{
+				{
+					ID:        "passive-1",
+					Title:     "Passive Moment",
+					Summary:   "From passive slot",
+					LinkPath:  "/moments/m1",
+					CreatedAt: base.Add(-time.Hour).UnixMilli(),
+				},
+			}, true, nil
 		},
 	}); err != nil {
 		t.Fatalf("AddSyndicationSource: %v", err)
@@ -500,5 +500,64 @@ func TestBotCommandDispatchAndURLValidation(t *testing.T) {
 		Command: "forbidden",
 	}); !errors.Is(err, api.ErrUnsupportedCommand) {
 		t.Fatalf("expected ErrUnsupportedCommand, got %v", err)
+	}
+}
+
+func TestCircleWebhookDeliveryWithoutAuthority(t *testing.T) {
+	st := newMemStore()
+	hook := api.WebhookRecord{WebhookID: "w", OwnerType: api.OwnerCircle, OwnerID: "c", CreatorAccountID: "former-admin", Enabled: true, Events: []string{"circle.post.created"}}
+	st.webhooks["w"] = hook
+	st.deliveries["queued"] = api.WebhookDelivery{DeliveryID: "queued", WebhookID: "w", Event: "circle.post.created", Status: api.DeliveryStatusPending}
+	calls := 0
+	d := New(Options{Store: st, Poster: func(context.Context, string, map[string]string, []byte, time.Duration) (int, string, error) {
+		calls++
+		return 200, "", nil
+	}})
+	if _, err := d.DispatchEvent(t.Context(), api.OwnerCircle, "c", "circle.post.created", []byte("{}")); err == nil {
+		t.Error("missing authority did not fail closed")
+	}
+	if err := d.DeliverAttempt(t.Context(), "queued"); err == nil {
+		t.Error("queued delivery lacked authority")
+	}
+	if calls != 0 || len(st.deliveries) != 1 {
+		t.Errorf("posts=%d deliveries=%d", calls, len(st.deliveries))
+	}
+}
+
+type circleRoles struct{ admin bool }
+
+func (c *circleRoles) CheckCircleAdmin(_ context.Context, circleID, accountID string) (bool, bool, error) {
+	return circleID == "c", accountID == "owner" && c.admin, nil
+}
+func TestCircleWebhookRechecksBeforeRetry(t *testing.T) {
+	ctx := t.Context()
+	st := newMemStore()
+	roles := &circleRoles{admin: true}
+	st.webhooks["w"] = api.WebhookRecord{WebhookID: "w", OwnerType: api.OwnerCircle, OwnerID: "c", CreatorAccountID: "owner", Enabled: true, Events: []string{"circle.post.created"}}
+	posts := 0
+	d := New(Options{Circles: roles, Store: st, Jobs: &fakeJobs{}, Poster: func(context.Context, string, map[string]string, []byte, time.Duration) (int, string, error) {
+		posts++
+		return 500, "", nil
+	}})
+	queued, err := d.DispatchEvent(ctx, api.OwnerCircle, "c", "circle.post.created", []byte("{}"))
+	if err != nil || len(queued) != 1 {
+		t.Fatalf("enqueue=%v err=%v", queued, err)
+	}
+	id := queued[0].DeliveryID
+	if err := d.DeliverAttempt(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if posts != 1 || st.deliveries[id].Status != api.DeliveryStatusRetrying {
+		t.Fatal("first attempt did not schedule a retry")
+	}
+	roles.admin = false
+	if err := d.DeliverAttempt(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if posts != 1 || st.deliveries[id].Status != api.DeliveryStatusFailed || st.deliveries[id].OutcomeCode != "webhook_forbidden" {
+		t.Errorf("revoked admin posts=%d state=%+v", posts, st.deliveries[id])
+	}
+	if next, err := d.DispatchEvent(ctx, api.OwnerCircle, "c", "circle.post.created", []byte("{}")); err != nil || len(next) != 0 {
+		t.Errorf("revoked enqueue=%v err=%v", next, err)
 	}
 }

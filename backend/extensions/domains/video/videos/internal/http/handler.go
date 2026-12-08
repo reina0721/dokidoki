@@ -213,15 +213,15 @@ type Handlers struct {
 
 func (h Handlers) Register(routes transport.Routes) error {
 	for _, rt := range []transport.Route{
-		{Method: http.MethodGet, Path: "/api/v1/videos", Handle: h.Guard.Optional(h.listVideos)},
-		{Method: http.MethodGet, Path: "/api/v1/me/videos", Handle: h.Guard.RequireSession(h.listMyVideos)},
-		{Method: http.MethodGet, Path: "/api/v1/videos/{videoRef}", Handle: h.Guard.Optional(h.getVideo)},
+		{Method: http.MethodGet, Path: "/api/v1/videos", PATScope: "videos:read", Handle: h.Guard.Optional(h.listVideos)},
+		{Method: http.MethodGet, Path: "/api/v1/me/videos", PATScope: "videos:read", Handle: h.Guard.RequireSession(h.listMyVideos)},
+		{Method: http.MethodGet, Path: "/api/v1/videos/{videoRef}", PATScope: "videos:read", Handle: h.Guard.Optional(h.getVideo)},
 		{Method: http.MethodPost, Path: "/api/v1/videos/{videoRef}/views", Handle: h.Guard.Optional(h.recordView)},
-		{Method: http.MethodPost, Path: "/api/v1/videos", Handle: h.Guard.RequireActiveSession(h.createDraft)},
-		{Method: http.MethodPatch, Path: "/api/v1/videos/{videoUuid}", Handle: h.Guard.RequireActiveSession(h.updateVideo)},
-		{Method: http.MethodDelete, Path: "/api/v1/videos/{videoUuid}", Handle: h.Guard.RequireSession(h.deleteOwned)},
-		{Method: http.MethodPost, Path: "/api/v1/videos/upload-sessions", Handle: h.Guard.RequireActiveSession(h.createUploadSession)},
-		{Method: http.MethodPost, Path: "/api/v1/videos/cover-upload-sessions", Handle: h.Guard.RequireActiveSession(h.createCoverSession)},
+		{Method: http.MethodPost, Path: "/api/v1/videos", PATScope: "videos:write", Handle: h.Guard.RequireActiveSession(h.createDraft)},
+		{Method: http.MethodPatch, Path: "/api/v1/videos/{videoUuid}", PATScope: "videos:write", Handle: h.Guard.RequireActiveSession(h.updateVideo)},
+		{Method: http.MethodDelete, Path: "/api/v1/videos/{videoUuid}", PATScope: "videos:write", Handle: h.Guard.RequireSession(h.deleteOwned)},
+		{Method: http.MethodPost, Path: "/api/v1/videos/upload-sessions", PATScope: "videos:write", Handle: h.Guard.RequireActiveSession(h.createUploadSession)},
+		{Method: http.MethodPost, Path: "/api/v1/videos/cover-upload-sessions", PATScope: "videos:write", Handle: h.Guard.RequireActiveSession(h.createCoverSession)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/videos/pending", Permission: "admin.videos.moderate", Handle: h.Guard.RequirePermission("admin.videos.moderate", h.adminListPending)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/videos/{videoUuid}/approve", Permission: "admin.videos.moderate", Handle: h.Guard.RequirePermission("admin.videos.moderate", h.adminApprove)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/videos/{videoUuid}/reject", Permission: "admin.videos.moderate", Handle: h.Guard.RequirePermission("admin.videos.moderate", h.adminReject)},

@@ -344,7 +344,15 @@ func (s *QAStore) DeleteAnswer(ctx context.Context, answerID string, now int64) 
 
 		qCol := ds.Collection(questionsCollection)
 		var qDoc questionDoc
-		if err := qCol.FindOne(txCtx, datastore.Eq("questionId", oldAns.QuestionID), datastore.FindOneOptions{}, &qDoc); err == nil {
+		err = qCol.FindOne(txCtx, datastore.Eq("questionId", oldAns.QuestionID), datastore.FindOneOptions{}, &qDoc)
+		if err != nil && !errors.Is(err, datastore.ErrNotFound) {
+			return err
+		}
+		if err == nil {
+			if qDoc.BountyDecisionKey == api.BountyAcceptIdempotencyKey(oldAns.QuestionID) && len(qDoc.BountyDecisionPayouts) == 1 &&
+				qDoc.BountyDecisionPayouts[0].AnswerID == oldAns.AnswerID {
+				return api.ErrCannotDeleteAccepted
+			}
 			nextCount := max(int64(0), qDoc.AnswerCount-1)
 			nextHot := ranking.QuestionHotScore(nextCount, qDoc.ViewCount, qDoc.BountyCoins, qDoc.CreatedAt)
 			if _, err := qCol.UpdateOne(
@@ -647,11 +655,8 @@ func (s *QAStore) AcceptAnswer(ctx context.Context, in api.AcceptAnswerInput) (a
 			Set("acceptedAnswerId", aDoc.AnswerID).
 			Set("status", api.QuestionStatusResolved).
 			Set("updatedAt", now)
-		if in.BountyStatus != "" {
-			qMut = qMut.Set("bountyStatus", in.BountyStatus)
-		}
-		if len(in.BountyPayouts) > 0 {
-			qMut = qMut.Set("bountyPayouts", toBountyPayoutDocs(in.BountyPayouts))
+		if qDoc.BountyStatus == api.BountyStatusHeld {
+			return api.ErrQuestionHasHeldBounty
 		}
 
 		var afterQ questionDoc
@@ -699,7 +704,7 @@ func (s *QAStore) AcceptAnswer(ctx context.Context, in api.AcceptAnswerInput) (a
 	return updatedQ, updatedA, nil
 }
 
-// ListExpiredHeldBountyIDs returns bounded question IDs whose held bounties have reached expiry without acceptance.
+// ListExpiredHeldBountyIDs returns bounded question IDs with due, removed or unfinished bounties.
 func (s *QAStore) ListExpiredHeldBountyIDs(ctx context.Context, now int64, limit int) ([]string, error) {
 	ds, err := s.requireStore()
 	if err != nil {
@@ -715,10 +720,11 @@ func (s *QAStore) ListExpiredHeldBountyIDs(ctx context.Context, now int64, limit
 		ctx,
 		datastore.And(
 			datastore.Eq("bountyStatus", api.BountyStatusHeld),
-			datastore.Gt("bountyExpiresAt", int64(0)),
-			datastore.Lte("bountyExpiresAt", now),
-			noAcceptedAnswerFilter(),
-			datastore.Ne("status", api.QuestionStatusDeleted),
+			datastore.Or(
+				datastore.And(datastore.Gt("bountyExpiresAt", int64(0)), datastore.Lte("bountyExpiresAt", now)),
+				datastore.Eq("status", api.QuestionStatusDeleted),
+				datastore.Exists("bountyDecisionKey", true),
+			),
 		),
 		datastore.FindOptions{
 			Sort:       []datastore.SortField{datastore.Asc("bountyExpiresAt"), datastore.Asc("questionId")},
@@ -769,35 +775,4 @@ func (s *QAStore) ListEligibleBountyAnswers(ctx context.Context, questionID, exc
 		items = append(items, toAnswer(doc))
 	}
 	return items, nil
-}
-
-// FinalizeExpiredBounty conditionally records timeout settlement or refund on a still-held bounty question.
-func (s *QAStore) FinalizeExpiredBounty(ctx context.Context, in api.FinalizeExpiredBountyInput) (api.Question, bool, error) {
-	ds, err := s.requireStore()
-	if err != nil {
-		return api.Question{}, false, err
-	}
-	now := s.nowMillis(in.Now)
-	var after questionDoc
-	err = ds.Collection(questionsCollection).FindOneAndUpdate(
-		ctx,
-		datastore.And(
-			datastore.Eq("questionId", strings.TrimSpace(in.QuestionID)),
-			datastore.Eq("bountyStatus", api.BountyStatusHeld),
-			noAcceptedAnswerFilter(),
-		),
-		datastore.NewMutation().
-			Set("bountyStatus", in.BountyStatus).
-			Set("bountyPayouts", toBountyPayoutDocs(in.BountyPayouts)).
-			Set("updatedAt", now),
-		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
-		&after,
-	)
-	if errors.Is(err, datastore.ErrNotFound) {
-		return api.Question{}, false, nil
-	}
-	if err != nil {
-		return api.Question{}, false, err
-	}
-	return toQuestion(after), true, nil
 }

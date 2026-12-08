@@ -367,6 +367,7 @@ func newInfraTestServer(t *testing.T, mgr storageport.Manager, topo storageport.
 	admin := &stubAdmin{
 		schemas: map[string]runtimecfg.SchemaSpec{
 			"security.headers": api.DefaultSecurityHeadersSchema(),
+			"system.topology":  {Namespace: "system.topology"},
 		},
 		records: map[string]runtimecfg.NamespaceRecord{},
 		flags:   map[string]runtimecfg.FeatureFlag{},

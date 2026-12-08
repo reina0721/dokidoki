@@ -10,7 +10,7 @@
 |---|---|---|---|
 | `GET /api/v1/articles` | `Optional`（自动应用青少年模式过滤） | 只读 · `admission.Lookup` | 分页查询公开已发布长文，支持关键词、标签与作者 `authorUid` 筛选 |
 | `POST /api/v1/articles` | `RequireActiveSession`（非禁言；Cookie 写校验 `Origin`） | 非幂等 · `admission.Guarded` | 创建 Markdown 或 AST 长文并生成修订快照 `#1` |
-| `GET /api/v1/me/articles` | `RequireSession`（Cookie / Bearer / PAT） | 只读 | 分页查询当前作者名下各状态（草稿/待审/已发布/已驳回/已归档）长文 |
+| `GET /api/v1/me/articles` | `RequireSession`（Cookie / 会话 Bearer） | 只读 | 分页查询当前作者名下各状态（草稿/待审/已发布/已驳回/已归档）长文 |
 | `POST /api/v1/articles/image-upload-sessions` | `RequireActiveSession`（校验上传签名 `Origin`） | 非幂等 · `BeginSigningWithRetry` | 签发长文封面或正文插图对象存储直传授权 |
 | `GET /api/v1/articles/{articleId}` | `Optional`（校验可见性、关注、拉黑与合规分级） | 只读 | 获取长文详情、净化 HTML、TOC 目录、段落哈希与内嵌卡片，按作者隐私输出 `X-Robots-Tag` |
 | `PATCH /api/v1/articles/{articleId}` | `RequireActiveSession`（仅作者本人） | 非幂等 · `admission.Guarded` | 更新长文元数据或正文；正文变更时自动追加不可变修订快照 |

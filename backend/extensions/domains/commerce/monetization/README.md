@@ -35,6 +35,10 @@
 | `GET /api/v1/me/split-agreements` | `RequireSession` | 只读 · `Cache-Control: no-store` | 分页查询当前账号参与的全部联合创作分账协议，支持按 `status` 筛选 |
 | `GET /api/v1/creator/split-ledger` | `RequireSession` | 只读 · `Cache-Control: no-store` | 分页查询当前创作者作为联合分账收款方入账的逐笔分成明细 |
 
+## 支付与托管重试
+
+同一支付幂等键绑定付款人、收款人、金额、业务对象和分账明细。收款人顺序不影响明细摘要。托管释放与退款重试还需匹配原托管单及请求金额。旧记录缺少用于验证的分账或托管字段时，无法证明等价的请求返回冲突，已有账本保持不变。
+
 ## 能力详解与调用示例
 
 ### 预付钱包、Bearer-Only 管理充值与 HMAC-SHA256 回调结算

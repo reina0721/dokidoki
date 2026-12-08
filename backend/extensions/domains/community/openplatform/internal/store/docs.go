@@ -7,6 +7,8 @@ import (
 )
 
 type webhookDoc struct {
+	// Positive slots reserve creator or active circle capacity. Negative slots bound disabled circle subscriptions.
+	QuotaSlot        int      `store:"quotaSlot,omitempty"`
 	WebhookID        string   `store:"webhookId"`
 	OwnerType        string   `store:"ownerType"`
 	OwnerID          string   `store:"ownerId"`
@@ -30,7 +32,7 @@ func (d webhookDoc) toAPI() api.WebhookRecord {
 		TargetURL:        d.TargetURL,
 		Events:           slices.Clone(d.Events),
 		SigningSecret:    d.SigningSecret,
-		Enabled:          d.Enabled,
+		Enabled:          d.Enabled && (d.OwnerType != api.OwnerCircle || d.QuotaSlot > 0),
 		CreatedAt:        d.CreatedAt,
 		UpdatedAt:        d.UpdatedAt,
 	}

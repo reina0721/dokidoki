@@ -2,6 +2,7 @@ paths:
   /api/v1/videos:
     get:
       operationId: videosListPublished
+      x-pat-scope: videos:read
       tags: [video, videos]
       summary: List or search published public videos with optional partition, category, tag, and author filters
       parameters:
@@ -86,6 +87,7 @@ paths:
           $ref: '#/components/responses/Error'
     post:
       operationId: videosCreate
+      x-pat-scope: videos:write
       tags: [video, videos]
       summary: Create a private video draft or submit a new video bound to a UUIDv7 videoUuid
       security:
@@ -120,6 +122,7 @@ paths:
   /api/v1/me/videos:
     get:
       operationId: videosListMine
+      x-pat-scope: videos:read
       tags: [video, videos]
       summary: List authenticated creator's own videos across draft, pending, rejected, scheduled, and published states
       security:
@@ -165,6 +168,7 @@ paths:
   /api/v1/videos/{videoRef}:
     get:
       operationId: videosGetDetail
+      x-pat-scope: videos:read
       tags: [video, videos]
       summary: Get video details by videoId, DK1 shortcode, or videoUuid with visibility and compliance checks
       parameters:
@@ -268,6 +272,7 @@ paths:
   /api/v1/videos/{videoUuid}:
     patch:
       operationId: videosUpdate
+      x-pat-scope: videos:write
       tags: [video, videos]
       summary: Partially update an owned video draft, rejected submission, scheduled video, or published metadata
       security:
@@ -309,6 +314,7 @@ paths:
           $ref: '#/components/responses/Error'
     delete:
       operationId: videosDelete
+      x-pat-scope: videos:write
       tags: [video, videos]
       summary: Delete an owned video draft or published video by videoUuid
       security:
@@ -340,6 +346,7 @@ paths:
   /api/v1/videos/{videoUuid}/submit:
     post:
       operationId: videosSubmitDraft
+      x-pat-scope: videos:write
       tags: [video, videos]
       summary: Validate metadata and parts on a draft or rejected video and submit it for moderation review
       security:
@@ -377,6 +384,7 @@ paths:
   /api/v1/videos/{videoUuid}/schedule:
     post:
       operationId: videosSchedulePublish
+      x-pat-scope: videos:write
       tags: [video, videos]
       summary: Set or update a future automatic publication timestamp on an unpublished owned video
       security:
@@ -420,6 +428,7 @@ paths:
           $ref: '#/components/responses/Error'
     delete:
       operationId: videosCancelSchedule
+      x-pat-scope: videos:write
       tags: [video, videos]
       summary: Cancel a scheduled future publication on an owned video
       security:
@@ -457,6 +466,7 @@ paths:
   /api/v1/shorts:
     get:
       operationId: videosListShorts
+      x-pat-scope: videos:read
       tags: [video, videos]
       summary: List published public vertical short videos with cursor pagination
       parameters:
@@ -490,6 +500,7 @@ paths:
   /api/v1/stories:
     get:
       operationId: videosListStories
+      x-pat-scope: videos:read
       tags: [video, videos]
       summary: List active unexpired public timed stories
       parameters:
@@ -525,6 +536,7 @@ paths:
   /api/v1/users/{uid}/stories:
     get:
       operationId: videosListUserStories
+      x-pat-scope: videos:read
       tags: [video, videos]
       summary: List active unexpired timed stories for a specific creator
       parameters:
@@ -567,6 +579,7 @@ paths:
   /api/v1/me/stories/archive:
     get:
       operationId: videosListMyArchivedStories
+      x-pat-scope: videos:read
       tags: [video, videos]
       summary: List authenticated creator's expired archived private stories
       security:
@@ -688,6 +701,7 @@ paths:
   /api/v1/me/video-collaborations:
     get:
       operationId: videosListMyCollaborations
+      x-pat-scope: videos:read
       tags: [video, videos]
       summary: List video collaboration invitations and memberships for the authenticated user
       security:
@@ -807,6 +821,7 @@ paths:
   /api/v1/videos/{videoRef}/parts/{partId}/chapters:
     get:
       operationId: videosGetPartChapters
+      x-pat-scope: videos:read
       tags: [video, videos]
       summary: Get chapter markers and intro/outro skip segments for a video part
       parameters:
@@ -843,6 +858,7 @@ paths:
           $ref: '#/components/responses/Error'
     put:
       operationId: videosReplacePartChapters
+      x-pat-scope: videos:write
       tags: [video, videos]
       summary: Replace chapter markers and intro/outro skip segments for a video part
       security:
@@ -935,6 +951,7 @@ paths:
   /api/v1/videos/{videoRef}/parts/{partId}/heatmap:
     get:
       operationId: videosGetPartHeatmap
+      x-pat-scope: videos:read
       tags: [video, videos]
       summary: Get normalized 100-bucket high-energy replay/seek curve and peak bucket indices for a video part
       parameters:
@@ -973,6 +990,7 @@ paths:
   /api/v1/videos/upload-sessions:
     post:
       operationId: videosCreateUploadSession
+      x-pat-scope: videos:write
       tags: [video, videos]
       summary: Create a TUS 1.0.0 resumable video stream upload session
       security:
@@ -1007,6 +1025,7 @@ paths:
   /api/v1/videos/cover-upload-sessions:
     post:
       operationId: videosCreateCoverUploadSession
+      x-pat-scope: videos:write
       tags: [video, videos]
       summary: Create a direct upload grant for a video cover image
       security:

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/federation/api"
 	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
@@ -129,5 +130,45 @@ func TestFederationStorePartialDIDUniqueAndRoundTrip(t *testing.T) {
 	after, err := st.ExportAccountData(ctx, "acc-1")
 	if err != nil || after.Actor != nil {
 		t.Fatalf("expected cleaned up actor, got %+v err=%v", after, err)
+	}
+}
+
+func TestInboxLegacyReceiptScopeAndDelayedUndo(t *testing.T) {
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.federation", Schema())
+	st := &FederationStore{Store: ds}
+	const inbox = "https://remote.example/inbox"
+	rec := api.ActivityRecord{LocalHandle: "Alice", AccountID: "a", ActivityID: "follow-1", Direction: api.DirectionInbound, ActorURI: "https://remote.example/bob", ActivityType: "Follow"}
+	if err := ds.Collection(colActivities).InsertOne(ctx, activityDocument(rec)); err != nil {
+		t.Fatal(err)
+	}
+	apply := func(rec api.ActivityRecord, want bool) {
+		t.Helper()
+		pending, err := st.ApplyInbox(ctx, rec, inbox)
+		if err != nil || pending != want {
+			t.Fatalf("apply %+v pending=%v want %v err=%v", rec, pending, want, err)
+		}
+	}
+	rec.LocalHandle = "ALICE"
+	apply(rec, false)
+	rec.LocalHandle = "Eve"
+	rec.AccountID = "e"
+	apply(rec, true)
+	rec.ActivityID = "follow-2"
+	apply(rec, true)
+	undo := rec
+	undo.ActivityID = "undo-1"
+	undo.ActivityType = "Undo"
+	undo.ObjectID = "follow-1"
+	apply(undo, false)
+	followers, err := st.ListFollowers(ctx, "eve", 10)
+	if err != nil || len(followers) != 1 || followers[0].FollowID != "follow-2" {
+		t.Fatalf("delayed Undo removed a new follow: %+v, %v", followers, err)
+	}
+	if err := st.CleanupAccountData(ctx, "e"); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := ds.Collection(colInbox).Count(ctx, datastore.All()); err != nil || n != 0 {
+		t.Fatalf("inbox count after cleanup=%d, %v", n, err)
 	}
 }

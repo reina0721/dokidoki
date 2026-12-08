@@ -151,7 +151,6 @@ type memScopedStore struct {
 
 var (
 	_ datastoreport.Store = (*memScopedStore)(nil)
-	_ collectionEnsurer   = (*memScopedStore)(nil)
 )
 
 func (s *memScopedStore) Owner() string        { return s.owner }
@@ -635,6 +634,15 @@ func newMemRegistry() *memRegistry {
 
 func (r *memRegistry) register(manifestID string, st datastoreport.Store) {
 	r.mu.Lock()
+	if mem, ok := st.(*memScopedStore); ok {
+		for _, spec := range Schema().Collections {
+			if mem.backend.ensureCount(spec.Name) == 0 {
+				if err := mem.EnsureCollection(context.Background(), spec); err != nil {
+					panic(err)
+				}
+			}
+		}
+	}
 	r.stores[manifestID] = st
 	r.mu.Unlock()
 }
@@ -802,7 +810,7 @@ func TestTransactionalOutboxCommitAndRollback(t *testing.T) {
 		t.Fatalf("unexpected stats after sweep: %+v", stats)
 	}
 	if ordersPhysical.ensureCount(OutboxCollection) != 1 {
-		t.Fatalf("expected lazy outbox EnsureCollection count=1, got %d", ordersPhysical.ensureCount(OutboxCollection))
+		t.Fatalf("expected declarative outbox EnsureCollection count=1, got %d", ordersPhysical.ensureCount(OutboxCollection))
 	}
 }
 
@@ -834,7 +842,7 @@ func TestConsumerIdempotentDeduplicationAndPartialRetry(t *testing.T) {
 			Consumer:    "domains.billing",
 			Deduplicate: true,
 			Handle: func(ctx context.Context, _ eventbusport.Event) error {
-				if transaction.OwnerFrom(ctx) != "" {
+				if transaction.OwnerFrom(ctx) != "domains.billing" {
 					sawTxOwner.Store(true)
 				}
 				billingRuns.Add(1)
@@ -889,7 +897,7 @@ func TestConsumerIdempotentDeduplicationAndPartialRetry(t *testing.T) {
 		t.Fatalf("after attempt 1: billing=%d notify=%d, want 1,1", billingRuns.Load(), notifyRuns.Load())
 	}
 	if sawTxOwner.Load() {
-		t.Fatal("consumer handler unexpectedly observed non-empty producer transaction owner")
+		t.Fatal("handler lacks its consumer transaction")
 	}
 
 	// Attempt 2 after backoff: billing is skipped by _inbox_processed, notify succeeds!
@@ -920,7 +928,7 @@ func TestConsumerIdempotentDeduplicationAndPartialRetry(t *testing.T) {
 		t.Fatalf("replay broke idempotency: billing=%d notify=%d, want 1,2", billingRuns.Load(), notifyRuns.Load())
 	}
 
-	// Verify lazy idempotent index creation on consumer inbox stores.
+	// Verify declarative index creation on consumer inbox stores.
 	if billingPhysical.ensureCount(InboxCollection) != 1 || notifyPhysical.ensureCount(InboxCollection) != 1 {
 		t.Fatalf("inbox EnsureCollection counts: billing=%d notify=%d, want 1,1",
 			billingPhysical.ensureCount(InboxCollection), notifyPhysical.ensureCount(InboxCollection))
@@ -1125,6 +1133,12 @@ func TestWildcardMatchingAndSharedStoreDeduplication(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// A copy left on the old shared store after a producer cutover is inert.
+	if err := ordersStore.Collection(OutboxCollection).InsertOne(t.Context(), outboxRecord{
+		DocID: "stale", ID: "stale", Topic: "order.paid", Producer: "domains.audit", Status: StatusPending,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	// Stats must deduplicate shared-primary so pending count is 4 (3 on shared + 1 on secondary), not 7!
 	stats, err := r.Stats(t.Context())
 	if err != nil {

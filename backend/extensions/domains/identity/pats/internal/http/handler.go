@@ -2,7 +2,6 @@
 package httpapi
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -45,15 +44,14 @@ type Guard interface {
 
 // Handlers binds all HTTP routes owned by domains.pats.
 type Handlers struct {
-	Store       api.Store
-	Invalidator api.CacheInvalidator
-	RuntimeCfg  runtimecfg.Reader
-	Guard       Guard
-	Responder   transport.Responder
-	Audit       audit.Recorder
-	Admission   admission.Policy
-	Clock       clock.Source
-	Random      io.Reader
+	Store      api.Store
+	RuntimeCfg runtimecfg.Reader
+	Guard      Guard
+	Responder  transport.Responder
+	Audit      audit.Recorder
+	Admission  admission.Policy
+	Clock      clock.Source
+	Random     io.Reader
 }
 
 // Register contributes all HTTP routes owned by domains.pats.
@@ -76,10 +74,6 @@ func (h Handlers) Register(routes transport.Routes) error {
 
 func (h Handlers) nowMillis() int64 {
 	return clock.Now(h.Clock).UTC().UnixMilli()
-}
-
-func (h Handlers) settings(ctx context.Context) config.Settings {
-	return config.Load(ctx, h.RuntimeCfg)
 }
 
 func (h Handlers) writeErr(w http.ResponseWriter, r *http.Request, status int, code string, details ...transport.FieldError) {
@@ -143,16 +137,16 @@ func (h Handlers) createMyToken(w http.ResponseWriter, r *http.Request, p access
 	}
 	defer release()
 
-	if p.AuthMethod == access.AuthPAT {
-		h.writeErr(w, r, http.StatusForbidden, "pats.pat_cannot_create_pat")
-		return
-	}
 	if h.Store == nil {
 		h.writeErr(w, r, http.StatusServiceUnavailable, "pats.unavailable")
 		return
 	}
 
-	cfg := h.settings(r.Context())
+	cfg, err := config.Load(r.Context(), h.RuntimeCfg)
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "pats.unavailable")
+		return
+	}
 	if !cfg.Enabled {
 		h.writeErr(w, r, http.StatusForbidden, "pats.disabled")
 		return
@@ -263,10 +257,6 @@ func (h Handlers) revokeMyToken(w http.ResponseWriter, r *http.Request, p access
 		h.writeErr(w, r, http.StatusBadRequest, "pats.invalid_input")
 		return
 	}
-	if p.AuthMethod == access.AuthPAT && p.TokenID != tokenID {
-		h.writeErr(w, r, http.StatusForbidden, "pats.pat_cannot_revoke_other")
-		return
-	}
 	if h.Store == nil {
 		h.writeErr(w, r, http.StatusServiceUnavailable, "pats.unavailable")
 		return
@@ -283,10 +273,6 @@ func (h Handlers) revokeMyToken(w http.ResponseWriter, r *http.Request, p access
 		return
 	}
 
-	if h.Invalidator != nil && rec.TokenHash != "" {
-		h.Invalidator.InvalidateHash(rec.TokenHash)
-	}
-
 	// Audit recorder handles its own durability alerts; do not mask a committed PAT revocation.
 	_ = audit.Emit(r.Context(), h.Audit, audit.Event{
 		Action:  auditTokenRevoke,
@@ -299,7 +285,11 @@ func (h Handlers) revokeMyToken(w http.ResponseWriter, r *http.Request, p access
 }
 
 func (h Handlers) listScopes(w http.ResponseWriter, r *http.Request, _ *access.Principal) {
-	cfg := h.settings(r.Context())
+	cfg, err := config.Load(r.Context(), h.RuntimeCfg)
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "pats.unavailable")
+		return
+	}
 	scopes := config.ParseAllowedScopes(cfg.AllowedScopes)
 	accepted := transport.AcceptedLocales(r.Context())
 	out := make([]scopeItemDTO, 0, len(scopes))

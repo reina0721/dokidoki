@@ -71,25 +71,25 @@ const (
 )
 
 var (
-	ErrQuestionNotFound          = errors.New("question not found")
-	ErrQuestionClosed            = errors.New("question is closed or deleted")
-	ErrQuestionAlreadyResolved   = errors.New("question already has an accepted answer")
-	ErrQuestionHasHeldBounty     = errors.New("question with active held bounty cannot be deleted")
-	ErrAnswerNotFound            = errors.New("answer not found")
-	ErrAnswerAlreadyExists       = errors.New("user already has an active answer for this question")
-	ErrCannotAcceptOwnAnswer     = errors.New("question author cannot accept own answer")
-	ErrCannotDeleteAccepted      = errors.New("accepted answer cannot be deleted")
-	ErrInvitationAlreadyExists   = errors.New("user has already been invited to this question")
-	ErrInvitationLimitReached    = errors.New("question invitation limit reached")
-	ErrCannotInviteSelf          = errors.New("cannot invite self to answer question")
-	ErrAssetOwnershipMismatch    = errors.New("asset ownership mismatch")
-	ErrInvalidVote               = errors.New("invalid answer vote value")
-	ErrInvalidInput              = errors.New("invalid qa input")
-	ErrBountyAlreadySettled      = errors.New("question bounty already settled")
-	ErrInsufficientCoins         = errors.New("insufficient virtual coin balance")
-	ErrEscrowUnavailable         = errors.New("coin escrow service unavailable")
-	ErrConflict                  = errors.New("qa state conflict")
-	ErrStorageUnavailable        = errors.New("qa storage unavailable")
+	ErrQuestionNotFound        = errors.New("question not found")
+	ErrQuestionClosed          = errors.New("question is closed or deleted")
+	ErrQuestionAlreadyResolved = errors.New("question already has an accepted answer")
+	ErrQuestionHasHeldBounty   = errors.New("question with active held bounty cannot be deleted")
+	ErrAnswerNotFound          = errors.New("answer not found")
+	ErrAnswerAlreadyExists     = errors.New("user already has an active answer for this question")
+	ErrCannotAcceptOwnAnswer   = errors.New("question author cannot accept own answer")
+	ErrCannotDeleteAccepted    = errors.New("accepted answer cannot be deleted")
+	ErrInvitationAlreadyExists = errors.New("user has already been invited to this question")
+	ErrInvitationLimitReached  = errors.New("question invitation limit reached")
+	ErrCannotInviteSelf        = errors.New("cannot invite self to answer question")
+	ErrAssetOwnershipMismatch  = errors.New("asset ownership mismatch")
+	ErrInvalidVote             = errors.New("invalid answer vote value")
+	ErrInvalidInput            = errors.New("invalid qa input")
+	ErrBountyAlreadySettled    = errors.New("question bounty already settled")
+	ErrInsufficientCoins       = errors.New("insufficient virtual coin balance")
+	ErrEscrowUnavailable       = errors.New("coin escrow service unavailable")
+	ErrConflict                = errors.New("qa state conflict")
+	ErrStorageUnavailable      = errors.New("qa storage unavailable")
 )
 
 // BountyExpireDedupeKey returns the canonical job deduplication key for a question's delayed expiry job.
@@ -168,6 +168,7 @@ type Question struct {
 	BountyStatus     string
 	BountyExpiresAt  int64
 	BountyPayouts    []BountyPayoutRecord
+	BountyDecision   BountyDecision
 	AcceptedAnswerID string
 	AnswerCount      int64
 	ViewCount        int64
@@ -354,21 +355,25 @@ type VoteAnswerOutcome struct {
 	ViewerVote int
 }
 
-// AcceptAnswerInput atomically marks a question resolved with an accepted answer and optional bounty payout.
+// AcceptAnswerInput marks a question resolved when no funds remain held.
 type AcceptAnswerInput struct {
-	QuestionID    string
-	AnswerID      string
-	BountyStatus  string
-	BountyPayouts []BountyPayoutRecord
-	Now           int64
+	QuestionID string
+	AnswerID   string
+	Now        int64
 }
 
-// FinalizeExpiredBountyInput transitions a held bounty on timeout settlement or refund.
-type FinalizeExpiredBountyInput struct {
-	QuestionID    string
-	BountyStatus  string
-	BountyPayouts []BountyPayoutRecord
-	Now           int64
+// BountyDecision freezes one settlement request before the first external write.
+type BountyDecision struct {
+	Key     string
+	Payouts []BountyPayoutRecord
+}
+
+// BountySettlement projects the authoritative escrow outcome into QA.
+type BountySettlement struct {
+	QuestionID string
+	Status     string
+	Payouts    []BountyPayoutRecord
+	Now        int64
 }
 
 // SetAnswerCollapseInput applies or clears moderator manual collapse state.
@@ -425,7 +430,11 @@ type Store interface {
 	AcceptAnswer(ctx context.Context, in AcceptAnswerInput) (Question, Answer, error)
 	ListExpiredHeldBountyIDs(ctx context.Context, now int64, limit int) ([]string, error)
 	ListEligibleBountyAnswers(ctx context.Context, questionID, excludeAuthorAccountID string) ([]Answer, error)
-	FinalizeExpiredBounty(ctx context.Context, in FinalizeExpiredBountyInput) (Question, bool, error)
+	ClaimBounty(ctx context.Context, questionID string, decision BountyDecision) (Question, error)
+	ProjectBounty(ctx context.Context, settlement BountySettlement) (Question, bool, error)
+	FindBountyAnswer(ctx context.Context, questionID, accountID string, at int64) (Answer, error)
+	BountyAuditCursor(ctx context.Context) (string, error)
+	SetBountyAuditCursor(ctx context.Context, afterID string) error
 
 	// Answers CRUD, revisions, voting & moderation collapse
 	CreateAnswer(ctx context.Context, in CreateAnswerInput) (Answer, error)

@@ -7,6 +7,7 @@ import (
 const (
 	colActors         = "federation-actors"
 	colFollowers      = "federation-followers"
+	colInbox          = "federation-inbox"
 	colActivities     = "federation-activities"
 	colDomainPolicies = "federation-domain-policies"
 )
@@ -31,6 +32,13 @@ func collections() []datastore.CollectionSpec {
 			Indexes: []datastore.IndexSpec{
 				{Name: "handle_remoteActor_unique", Keys: []datastore.IndexKey{datastore.AscKey("localHandleLower"), datastore.AscKey("remoteActorId")}, Unique: true},
 				{Name: "handle_status_created", Keys: []datastore.IndexKey{datastore.AscKey("localHandleLower"), datastore.AscKey("status"), datastore.DescKey("createdAt")}},
+			},
+		},
+		{
+			Name: colInbox,
+			Indexes: []datastore.IndexSpec{
+				{Name: "recipient_actor_activity_unique", Keys: []datastore.IndexKey{datastore.AscKey("localHandleLower"), datastore.AscKey("actorUri"), datastore.AscKey("activityId")}, Unique: true},
+				{Name: "inbox_account", Keys: []datastore.IndexKey{datastore.AscKey("accountId")}},
 			},
 		},
 		{

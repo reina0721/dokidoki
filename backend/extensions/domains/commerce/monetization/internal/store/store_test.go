@@ -238,6 +238,15 @@ func TestMongoEscrowFreezePartialReleaseAndRefund(t *testing.T) {
 		t.Fatalf("partial release replay mismatch: %+v err=%v", rel1Replay, err)
 	}
 
+	for _, in := range []api.EscrowReleaseInput{
+		{EscrowID: "esc-1", RecipientAccountID: "artist-1", CommissionBps: 1000, AmountCents: 401, IdempotencyKey: "rel-m1"},
+		{EscrowID: "esc-1", RecipientAccountID: "artist-2", CommissionBps: 1000, AmountCents: 400, IdempotencyKey: "rel-m1"},
+	} {
+		if _, err := st.ReleaseEscrow(ctx, in); !errors.Is(err, api.ErrIdempotencyConflict) {
+			t.Errorf("changed release accepted: %v", err)
+		}
+	}
+
 	// Over-release rejected.
 	if _, err := st.ReleaseEscrow(ctx, api.EscrowReleaseInput{
 		EscrowID: "esc-1", RecipientAccountID: "artist-1", CommissionBps: 1000,
@@ -252,6 +261,9 @@ func TestMongoEscrowFreezePartialReleaseAndRefund(t *testing.T) {
 	})
 	if err != nil || ref.Status != api.EscrowStatusRefunded || ref.GrossCents != 600 || ref.BuyerBalanceAfter != 1600 {
 		t.Fatalf("RefundEscrow failed: %+v err=%v", ref, err)
+	}
+	if _, err := st.RefundEscrow(ctx, api.EscrowRefundInput{EscrowID: "esc-1", AmountCents: 12, IdempotencyKey: "ref-rem"}); !errors.Is(err, api.ErrIdempotencyConflict) {
+		t.Errorf("changed refund accepted: %v", err)
 	}
 	payerWallet, _, _, err := st.GetWalletAndLedger(ctx, api.WalletLedgerQuery{AccountID: "payer-esc", Currency: "CNY"})
 	if err != nil || payerWallet.BalanceCents != 1600 || payerWallet.FrozenCents != 0 {
@@ -783,5 +795,29 @@ func TestDatastoreOutboxEventsAndAtomicRollback(t *testing.T) {
 	}
 	if balAfter != balBefore {
 		t.Fatalf("atomic rollback failed: balance before=%d after=%d", balBefore, balAfter)
+	}
+}
+
+func TestChargeReplayBindsSplitAndRecipient(t *testing.T) {
+	ctx, _, st := newTestStore(t, Dependencies{})
+	if _, err := st.AdminCreditWallet(ctx, api.AdminCreditInput{TargetAccountID: "buyer", AmountCents: 1000, IdempotencyKey: "initial"}); err != nil {
+		t.Fatal(err)
+	}
+	in := api.ChargeBuyerInput{BuyerAccountID: "buyer", RecipientAccountID: "author", AmountCents: 100, Category: api.CategoryTipCharge, Currency: "CNY", IdempotencyKey: "tip", ExtraSplit: []api.SettlementLeg{{RecipientAccountID: "a", AmountCents: 40}, {RecipientAccountID: "b", AmountCents: 60}}}
+	if _, err := st.ChargeBuyer(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	in.ExtraSplit[0], in.ExtraSplit[1] = in.ExtraSplit[1], in.ExtraSplit[0]
+	if result, err := st.ChargeBuyer(ctx, in); err != nil || !result.Idempotent {
+		t.Fatalf("replay: %+v %v", result, err)
+	}
+	in.RecipientAccountID = "other"
+	if _, err := st.ChargeBuyer(ctx, in); !errors.Is(err, api.ErrIdempotencyConflict) {
+		t.Errorf("changed payee accepted: %v", err)
+	}
+	in.RecipientAccountID = "author"
+	in.ExtraSplit[0].RecipientAccountID = "c"
+	if _, err := st.ChargeBuyer(ctx, in); !errors.Is(err, api.ErrIdempotencyConflict) {
+		t.Errorf("changed split accepted: %v", err)
 	}
 }

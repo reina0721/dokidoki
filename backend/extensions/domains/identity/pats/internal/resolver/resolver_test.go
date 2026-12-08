@@ -2,6 +2,7 @@ package resolver
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -9,7 +10,6 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/pats/api"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 )
@@ -42,67 +42,14 @@ func (f fakeRuntimeCfg) GetRaw(_ context.Context, ns string) ([]byte, int64, boo
 	return f.raw, 1, true, nil
 }
 
-type memCacheFactory struct {
-	mu sync.Mutex
-	ns *memCacheNS
+type accessReader struct {
+	state   api.AccountAccessState
+	missing bool
+	err     error
 }
 
-func (f *memCacheFactory) Namespace(_ hotcache.Spec) (hotcache.Namespace, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.ns == nil {
-		f.ns = &memCacheNS{entries: make(map[string]any)}
-	}
-	return f.ns, nil
-}
-
-type memCacheNS struct {
-	mu      sync.Mutex
-	entries map[string]any
-}
-
-func (n *memCacheNS) GetOrLoad(ctx context.Context, key string, load func(context.Context) (hotcache.Entry, error)) (any, error) {
-	n.mu.Lock()
-	if v, ok := n.entries[key]; ok {
-		n.mu.Unlock()
-		return v, nil
-	}
-	n.mu.Unlock()
-	entry, err := load(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if entry.TTL >= 0 {
-		n.mu.Lock()
-		n.entries[key] = entry.Value
-		n.mu.Unlock()
-	}
-	return entry.Value, nil
-}
-
-func (n *memCacheNS) Get(_ context.Context, key string) (any, bool) {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	v, ok := n.entries[key]
-	return v, ok
-}
-
-func (n *memCacheNS) Set(_ context.Context, key string, entry hotcache.Entry) {
-	n.mu.Lock()
-	n.entries[key] = entry.Value
-	n.mu.Unlock()
-}
-
-func (n *memCacheNS) Delete(key string) {
-	n.mu.Lock()
-	delete(n.entries, key)
-	n.mu.Unlock()
-}
-
-func (n *memCacheNS) Purge() {
-	n.mu.Lock()
-	clear(n.entries)
-	n.mu.Unlock()
+func (r *accessReader) LookupAccessState(context.Context, string) (api.AccountAccessState, bool, error) {
+	return r.state, !r.missing, r.err
 }
 
 type fakeStore struct {
@@ -150,15 +97,14 @@ func (s *fakeStore) BatchUpdateLastUsed(_ context.Context, updates map[string]in
 func (s *fakeStore) ExportAccountData(context.Context, string) ([]api.TokenRecord, error) {
 	return nil, nil
 }
-func (s *fakeStore) CleanupAccountData(context.Context, string) ([]string, error) {
-	return nil, nil
+func (s *fakeStore) CleanupAccountData(context.Context, string) error {
+	return nil
 }
 
-func TestResolveCacheInvalidationAndExpiry(t *testing.T) {
+func TestResolveCrossInstanceRevocationAndExpiry(t *testing.T) {
 	baseTime := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 	clk := &fakeClock{now: baseTime}
 	st := newFakeStore()
-	cache := &memCacheFactory{}
 
 	raw, prefix, hash, err := GenerateToken(nil)
 	if err != nil {
@@ -168,22 +114,20 @@ func TestResolveCacheInvalidationAndExpiry(t *testing.T) {
 		t.Fatalf("unexpected token/prefix: %q / %q", raw, prefix)
 	}
 	st.byHash[hash] = api.TokenRecord{
-		TokenID:        "tok-1",
-		AccountID:      "acct-1",
-		UID:            42,
-		Name:           "cli-key",
-		TokenPrefix:    prefix,
-		TokenHash:      hash,
-		Scopes:         []string{"videos:read", "feed:read"},
-		ExpiresAt:      baseTime.Add(24 * time.Hour).UnixMilli(),
-		CreatedAt:      baseTime.UnixMilli(),
-		LifecycleState: access.LifecycleActive,
+		TokenID:     "tok-1",
+		AccountID:   "acct-1",
+		UID:         42,
+		Name:        "cli-key",
+		TokenPrefix: prefix,
+		TokenHash:   hash,
+		Scopes:      []string{"videos:read", "feed:read"},
+		ExpiresAt:   baseTime.Add(24 * time.Hour).UnixMilli(),
+		CreatedAt:   baseTime.UnixMilli(),
 	}
 
-	res, err := New(Options{
-		Store:    st,
-		HotCache: cache,
-		Clock:    clk,
+	res, err := New(Options{Restrictions: &accessReader{state: api.AccountAccessState{UID: 42}},
+		Store: st,
+		Clock: clk,
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -197,7 +141,7 @@ func TestResolveCacheInvalidationAndExpiry(t *testing.T) {
 		t.Fatalf("expected 0 store calls for non-PAT, got %d", st.findCalls.Load())
 	}
 
-	// Valid PAT hits store once, then serves from L1 cache.
+	// Each lookup sees the latest token row.
 	p1, ok, err := res.Resolve(t.Context(), raw)
 	if err != nil || !ok {
 		t.Fatalf("expected valid PAT resolution, got ok=%v err=%v", ok, err)
@@ -212,16 +156,15 @@ func TestResolveCacheInvalidationAndExpiry(t *testing.T) {
 	if _, ok, err := res.Resolve(t.Context(), raw); err != nil || !ok {
 		t.Fatalf("second resolve failed: ok=%v err=%v", ok, err)
 	}
-	if st.findCalls.Load() != 1 {
-		t.Fatalf("expected cache hit (1 store call), got %d", st.findCalls.Load())
+	if st.findCalls.Load() != 2 {
+		t.Errorf("expected two primary reads, got %d", st.findCalls.Load())
 	}
 
-	// Revoke in store and invalidate cache -> immediate rejection.
+	// A different node revokes the token without local invalidation.
 	revokedAt := baseTime.Add(1 * time.Minute).UnixMilli()
 	rec := st.byHash[hash]
 	rec.RevokedAt = &revokedAt
 	st.byHash[hash] = rec
-	res.InvalidateHash(hash)
 
 	if _, ok, err := res.Resolve(t.Context(), raw); err != nil || ok {
 		t.Fatalf("expected revoked PAT rejection, got ok=%v err=%v", ok, err)
@@ -230,7 +173,6 @@ func TestResolveCacheInvalidationAndExpiry(t *testing.T) {
 	// Unrevoke and advance past ExpiresAt -> expired rejection.
 	rec.RevokedAt = nil
 	st.byHash[hash] = rec
-	res.InvalidateHash(hash)
 	clk.Advance(25 * time.Hour)
 	if _, ok, err := res.Resolve(t.Context(), raw); err != nil || ok {
 		t.Fatalf("expected expired PAT rejection, got ok=%v err=%v", ok, err)
@@ -251,7 +193,7 @@ func TestResolveDisabledViaRuntimeCfg(t *testing.T) {
 		ExpiresAt:   baseTime.Add(time.Hour).UnixMilli(),
 	}
 
-	res, err := New(Options{
+	res, err := New(Options{Restrictions: &accessReader{state: api.AccountAccessState{UID: 42}},
 		Store:      st,
 		RuntimeCfg: fakeRuntimeCfg{raw: []byte(`{"enabled":false}`)},
 		Clock:      &fakeClock{now: baseTime},
@@ -279,7 +221,7 @@ func TestLastUsedThrottleAndQuiesceDrain(t *testing.T) {
 		ExpiresAt:   baseTime.Add(24 * time.Hour).UnixMilli(),
 	}
 
-	res, err := New(Options{
+	res, err := New(Options{Restrictions: &accessReader{state: api.AccountAccessState{UID: 42}},
 		Store:         st,
 		Clock:         clk,
 		FlushInterval: time.Hour, // relies on Quiesce to drain deterministically
@@ -317,5 +259,107 @@ func TestLastUsedThrottleAndQuiesceDrain(t *testing.T) {
 	st.mu.Unlock()
 	if gotTS != baseTime.UnixMilli() {
 		t.Fatalf("expected throttled drained lastUsedAt=%d, got %d", baseTime.UnixMilli(), gotTS)
+	}
+}
+
+func TestResolveRejectsAmbiguousGrants(t *testing.T) {
+	clk := &fakeClock{now: time.Unix(1770000000, 0)}
+	st := newFakeStore()
+	raw, _, hash, err := GenerateToken(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := New(Options{Restrictions: &accessReader{state: api.AccountAccessState{UID: 42}}, Store: st, Clock: clk})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, scopes := range [][]string{nil, {"*"}, {"videos:read videos:write"}, {"admin:all"}, {"profile:read", "*"}} {
+		st.byHash[hash] = api.TokenRecord{TokenID: "tok", AccountID: "acct", UID: 1, Scopes: scopes, ExpiresAt: clk.Now().Add(time.Hour).UnixMilli()}
+		if p, ok, err := res.Resolve(t.Context(), raw); err != nil || ok {
+			t.Errorf("ambiguous scopes %q yielded %+v, ok=%v err=%v", scopes, p, ok, err)
+		}
+	}
+}
+
+func TestAccountStateReloadAndFailure(t *testing.T) {
+	clk := &fakeClock{now: time.Unix(1770000000, 0)}
+	st := newFakeStore()
+	raw, _, hash, err := GenerateToken(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.byHash[hash] = api.TokenRecord{TokenID: "token", AccountID: "acct", UID: 10, Scopes: []string{"videos:read"}, ExpiresAt: clk.Now().Add(time.Hour).UnixMilli()}
+	if _, err := New(Options{Store: st, Clock: clk}); err == nil {
+		t.Fatal("missing restrictions reader accepted")
+	}
+	reader := &accessReader{state: api.AccountAccessState{UID: 42}}
+	res, err := New(Options{Store: st, Clock: clk, Restrictions: reader})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolve := func() access.Principal {
+		t.Helper()
+		p, ok, err := res.Resolve(t.Context(), raw)
+		if err != nil || !ok || p.UID != 42 {
+			t.Fatalf("principal=%+v ok=%v err=%v", p, ok, err)
+		}
+		return p
+	}
+	now := clk.Now().UnixMilli()
+	if p := resolve(); p.IsBanned(now) || p.IsMuted(now) || p.IsFrozen() {
+		t.Fatalf("initial=%+v", p)
+	}
+	reader.state.MutedUntil = new(int64)
+	if !resolve().IsMuted(now) {
+		t.Fatal("stale mute")
+	}
+	reader.state.MutedUntil = nil
+	reader.state.BannedUntil = new(int64)
+	if p := resolve(); !p.IsBanned(now) || p.IsMuted(now) {
+		t.Fatalf("ban=%+v", p)
+	}
+	reader.state.BannedUntil = nil
+	reader.state.LifecycleState = access.LifecycleDeactivating
+	if p := resolve(); !p.IsFrozen() || p.IsBanned(now) {
+		t.Fatalf("freeze=%+v", p)
+	}
+	reader.missing = true
+	if _, ok, err := res.Resolve(t.Context(), raw); ok || err != nil {
+		t.Fatalf("missing owner ok=%v err=%v", ok, err)
+	}
+	reader.missing = false
+	reader.err = errors.New("accounts unavailable")
+	if _, ok, err := res.Resolve(t.Context(), raw); ok || !errors.Is(err, reader.err) {
+		t.Fatalf("unavailable owner ok=%v err=%v", ok, err)
+	}
+}
+
+func TestResolvePolicyErrorsAndScopeNarrowing(t *testing.T) {
+	clk := &fakeClock{now: time.Unix(1770000000, 0)}
+	st := newFakeStore()
+	raw, _, hash, err := GenerateToken(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.byHash[hash] = api.TokenRecord{TokenID: "tok", AccountID: "account", Scopes: []string{"videos:read", "profile:read"}, ExpiresAt: clk.Now().Add(time.Hour).UnixMilli()}
+	cfg := &fakeRuntimeCfg{}
+	res, err := New(Options{Store: st, Clock: clk, RuntimeCfg: cfg, Restrictions: &accessReader{state: api.AccountAccessState{UID: 1}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		raw        string
+		ok, failed bool
+	}{
+		{`{"allowedScopes":"videos:read,profile:read"}`, true, false},
+		{`{"allowedScopes":"videos:read"}`, false, false},
+		{`{"allowedScopes":"*"}`, false, false},
+		{`{"allowedScopes":""}`, false, false},
+		{`{"enabled":"invalid"}`, false, true},
+	} {
+		cfg.raw = []byte(tc.raw)
+		if _, ok, err := res.Resolve(t.Context(), raw); ok != tc.ok || (err != nil) != tc.failed {
+			t.Errorf("policy %q resolved ok=%v err=%v", tc.raw, ok, err)
+		}
 	}
 }

@@ -9,7 +9,7 @@
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
 | `POST /api/v1/me/official-verification` | `RequireActiveSession`（非禁言/非封禁；Cookie 写校验同源 `Origin`） | 非幂等（单账号至多 1 条 `pending`）· `admission.Guarded` 限流 | 提交官方认证工单，支持文本说明与最多 `10` 个证明材料资源键 |
-| `GET /api/v1/me/official-verification` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · `Cache-Control: no-store` | 查询当前账号生效中的官方认证标识（未持有或已过期时 `active: null`）与历史申请列表 |
+| `GET /api/v1/me/official-verification` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 查询当前账号生效中的官方认证标识（未持有或已过期时 `active: null`）与历史申请列表 |
 | `GET /api/v1/admin/official-verifications/applications` | `RequirePermission` + `admin.verifications.read` | 只读 · `Cache-Control: no-store` | 按状态（`pending` / `approved` / `rejected`）筛选并按申请时间升序分页查看审核队列 |
 | `POST /api/v1/admin/official-verifications/applications/{applicationId}/approve` | `RequirePermission` + `admin.verifications.write`（Cookie 写校验同源 `Origin`） | 非幂等（仅 `pending` 工单可批）· 写审计 `badges.application.approve` | 在单事务内通过申请并授予/更新目标账号的官方认证标识 |
 | `POST /api/v1/admin/official-verifications/applications/{applicationId}/reject` | `RequirePermission` + `admin.verifications.write`（Cookie 写校验同源 `Origin`） | 非幂等（仅 `pending` 工单可驳）· 写审计 `badges.application.reject` | 驳回待审核申请并记录审核备注 |

@@ -14,7 +14,7 @@
   "auth.youth_curfew": "目前處於青少年模式夜間宵禁時段，暫時無法存取。",
   "auth.youth_quota_exceeded": "今日青少年模式使用時數已達上限。",
   "auth.youth_pool_only": "青少年模式下僅可存取已入選青少年內容池的作品。",
-  "auth.scope_forbidden": "目前存取權杖未包含所需的權限範圍（{scope}）。",
+  "auth.scope_forbidden": "目前的個人存取權杖無權執行此操作。",
   "auth.capability_restricted": "目前帳號暫被限制使用 {capability} 功能。",
   "auth.captcha_required": "執行此操作前需要完成額外的人機驗證。",
   "auth.level_insufficient": "執行此操作需要社區等級達到 Lv.{requiredLevel}（目前 Lv.{currentLevel}）。",

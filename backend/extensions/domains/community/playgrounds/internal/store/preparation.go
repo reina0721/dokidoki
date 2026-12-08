@@ -7,9 +7,10 @@ import (
 // Schema returns the engine-agnostic datastore.schemas@1 specification for domains.playgrounds.
 func Schema() datastore.SchemaSpec {
 	return datastore.SchemaSpec{
-		ID:          "playgrounds",
-		Order:       59,
-		Suborder:    4,
-		Collections: collections(),
+		SequencePrefixes: []string{"playgrounds_ach:"},
+		ID:               "playgrounds",
+		Order:            59,
+		Suborder:         4,
+		Collections:      collections(),
 	}
 }

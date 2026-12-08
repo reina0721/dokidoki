@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/openplatform/api"
 	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
@@ -126,5 +127,88 @@ func TestOpenPlatformStoreRoundTrip(t *testing.T) {
 	afterCleanup, err := st.ExportAccountData(ctx, "u-1")
 	if err != nil || len(afterCleanup.Webhooks) != 0 || len(afterCleanup.Invocations) != 0 {
 		t.Fatalf("expected empty export after cleanup, got %+v err=%v", afterCleanup, err)
+	}
+}
+
+func TestCircleWebhookQuotasAndCleanup(t *testing.T) {
+	ctx := t.Context()
+	circleID := datastore.NewID()
+	ds := datastoretest.NewStore(t, "domains.openplatform", Schema())
+	st := &OpenPlatformStore{Store: ds}
+	in := api.CreateWebhookInput{OwnerType: api.OwnerCircle, OwnerID: circleID, CreatorAccountID: "a", MaxAllowed: 1}
+	if _, err := st.CreateWebhook(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	in.Enabled = true
+	hook, err := st.CreateWebhook(ctx, in)
+	if err != nil {
+		t.Fatalf("disabled subscription occupied active quota: %v", err)
+	}
+	del, err := st.CreateDelivery(ctx, api.WebhookDelivery{WebhookID: hook.WebhookID, Status: api.DeliveryStatusPending})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CleanupAccountData(ctx, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := st.ListWebhooks(ctx, api.OwnerCircle, circleID); err != nil || len(rows) != 0 {
+		t.Fatalf("remaining hooks = %v err=%v", rows, err)
+	}
+	if _, ok, err := st.GetDelivery(ctx, del.DeliveryID); err != nil || ok {
+		t.Fatalf("remaining delivery = %v err=%v", ok, err)
+	}
+}
+func TestConcurrentCircleWebhookQuota(t *testing.T) {
+	ctx := t.Context()
+	circleID := datastore.NewID()
+	ds := datastoretest.NewStore(t, "domains.openplatform", Schema())
+	const n = 12
+	ready, start, results := make(chan struct{}, n), make(chan struct{}), make(chan error, n)
+	for i := range n {
+		go func() {
+			st := &OpenPlatformStore{Store: ds}
+			ready <- struct{}{}
+			<-start
+			_, err := st.CreateWebhook(ctx, api.CreateWebhookInput{OwnerType: api.OwnerCircle, OwnerID: circleID, CreatorAccountID: string(rune('a' + i)), Enabled: true, MaxAllowed: 2})
+			results <- err
+		}()
+	}
+	for range n {
+		<-ready
+	}
+	close(start)
+	var created int
+	for range n {
+		err := <-results
+		if err == nil {
+			created++
+		} else if !errors.Is(err, api.ErrLimitReached) {
+			t.Error(err)
+		}
+	}
+	if created != 2 {
+		t.Fatalf("created %d, want exactly two", created)
+	}
+}
+func TestLegacyCircleWebhookQuarantine(t *testing.T) {
+	ctx := t.Context()
+	circleID := datastore.NewID()
+	ds := datastoretest.NewStore(t, "domains.openplatform", Schema())
+	st := &OpenPlatformStore{Store: ds}
+	if err := ds.Collection(colWebhooks).InsertOne(ctx, webhookDoc{WebhookID: circleID, OwnerType: api.OwnerCircle, OwnerID: circleID, CreatorAccountID: "stranger", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	got, found, err := st.GetWebhook(ctx, circleID)
+	if err != nil || !found || got.Enabled {
+		t.Errorf("legacy found=%v enabled=%v err=%v", found, got.Enabled, err)
+	}
+	if _, err := st.CreateWebhook(ctx, api.CreateWebhookInput{OwnerType: api.OwnerCircle, OwnerID: circleID, CreatorAccountID: "owner", Enabled: true, MaxAllowed: 1}); err != nil {
+		t.Errorf("legacy blocked verified subscription: %v", err)
+	}
+	if err := st.CleanupAccountData(ctx, "stranger"); err != nil {
+		t.Fatal(err)
+	}
+	if _, exists, err := st.GetWebhook(ctx, circleID); err != nil || exists {
+		t.Errorf("legacy survived cleanup: %v %v", exists, err)
 	}
 }

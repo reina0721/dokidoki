@@ -7,9 +7,10 @@ import (
 // Schema declares all collections and indexes owned by the comments domain.
 func Schema() datastore.SchemaSpec {
 	return datastore.SchemaSpec{
-		ID:       "video-comment",
-		Order:    90,
-		Suborder: 0,
+		SequencePrefixes: []string{"video-comment:", "comment:"},
+		ID:               "video-comment",
+		Order:            90,
+		Suborder:         0,
 		Collections: []datastore.CollectionSpec{
 			{
 				Name: "video-comments",

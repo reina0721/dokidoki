@@ -17,6 +17,7 @@ func collections() []datastore.CollectionSpec {
 		{
 			Name: colWebhooks,
 			Indexes: []datastore.IndexSpec{
+				{Name: "owner_quota_slot", Keys: []datastore.IndexKey{datastore.AscKey("ownerType"), datastore.AscKey("ownerId"), datastore.AscKey("quotaSlot")}, Unique: true, PartialFilter: datastore.Exists("quotaSlot", true)},
 				{Name: "webhookId_unique", Keys: []datastore.IndexKey{datastore.AscKey("webhookId")}, Unique: true},
 				{Name: "owner_created", Keys: []datastore.IndexKey{datastore.AscKey("ownerType"), datastore.AscKey("ownerId"), datastore.DescKey("createdAt")}},
 				{Name: "creator_created", Keys: []datastore.IndexKey{datastore.AscKey("creatorAccountId"), datastore.DescKey("createdAt")}},

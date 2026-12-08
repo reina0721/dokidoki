@@ -120,7 +120,7 @@ func TestQAContributionsEndToEnd(t *testing.T) {
 	}
 
 	// 7. moderation.targets@1 snapshot, remove, restore.
-	modQ := NewQuestionModerationTarget(st, nil)
+	modQ := NewQuestionModerationTarget(st, nil, nil)
 	snap, ok, err := modQ.Snapshot(ctx, q.QuestionID)
 	if err != nil || !ok || snap.Title != q.Title {
 		t.Fatalf("modQ.Snapshot: %+v ok=%v err=%v", snap, ok, err)

@@ -2,6 +2,8 @@
 
 [← 业务域目录](../../../../docs/specs/domain-catalog.md) · [HTTP 协议与认证规范](../../../../docs/specs/http-and-auth.md) · [OpenAPI 契约](openapi.yaml)
 
+个人访问令牌仅适用于 OpenAPI 标有 `x-pat-scope` 的操作，所需范围为 `profile:read`，按操作精确匹配。
+
 管理用户公开主页与个人资料（用户名、昵称、签名、横幅焦点裁剪、置顶代表作、所有权验真外部链接、在线状态、定时过期心情签名、空间访客足迹）、冷启动兴趣引导、细粒度关系与爬虫隐私偏好，以及管理端资料审核与违规清空，向全站输出带 L1 缓存的 `profiles.cards@1`、`profiles.relationship-privacy@1` 与 `profiles.interaction-privacy@1` 端口。
 
 ## 接口与鉴权

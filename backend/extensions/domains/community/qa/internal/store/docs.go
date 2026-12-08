@@ -23,29 +23,31 @@ type bountyPayoutDoc struct {
 }
 
 type questionDoc struct {
-	QuestionID       string            `store:"questionId"`
-	AuthorAccountID  string            `store:"authorAccountId"`
-	AuthorUID        int64             `store:"authorUid"`
-	Title            string            `store:"title"`
-	BodyMarkdown     string            `store:"bodyMarkdown"`
-	BodyHTML         string            `store:"bodyHtml"`
-	Supplements      []supplementDoc   `store:"supplements"`
-	Topics           []string          `store:"topics"`
-	TagIDs           []int64           `store:"tagIds"`
-	ImageKeys        []string          `store:"imageKeys"`
-	Status           string            `store:"status"`
-	PriorStatus      string            `store:"priorStatus,omitempty"`
-	BountyCoins      int64             `store:"bountyCoins"`
-	BountyEscrowID   string            `store:"bountyEscrowId,omitempty"`
-	BountyStatus     string            `store:"bountyStatus"`
-	BountyExpiresAt  int64             `store:"bountyExpiresAt,omitempty"`
-	BountyPayouts    []bountyPayoutDoc `store:"bountyPayouts,omitempty"`
-	AcceptedAnswerID string            `store:"acceptedAnswerId,omitempty"`
-	AnswerCount      int64             `store:"answerCount"`
-	ViewCount        int64             `store:"viewCount"`
-	HotScore         float64           `store:"hotScore"`
-	CreatedAt        int64             `store:"createdAt"`
-	UpdatedAt        int64             `store:"updatedAt"`
+	BountyDecisionKey     string            `store:"bountyDecisionKey,omitempty"`
+	BountyDecisionPayouts []bountyPayoutDoc `store:"bountyDecisionPayouts,omitempty"`
+	QuestionID            string            `store:"questionId"`
+	AuthorAccountID       string            `store:"authorAccountId"`
+	AuthorUID             int64             `store:"authorUid"`
+	Title                 string            `store:"title"`
+	BodyMarkdown          string            `store:"bodyMarkdown"`
+	BodyHTML              string            `store:"bodyHtml"`
+	Supplements           []supplementDoc   `store:"supplements"`
+	Topics                []string          `store:"topics"`
+	TagIDs                []int64           `store:"tagIds"`
+	ImageKeys             []string          `store:"imageKeys"`
+	Status                string            `store:"status"`
+	PriorStatus           string            `store:"priorStatus,omitempty"`
+	BountyCoins           int64             `store:"bountyCoins"`
+	BountyEscrowID        string            `store:"bountyEscrowId,omitempty"`
+	BountyStatus          string            `store:"bountyStatus"`
+	BountyExpiresAt       int64             `store:"bountyExpiresAt,omitempty"`
+	BountyPayouts         []bountyPayoutDoc `store:"bountyPayouts,omitempty"`
+	AcceptedAnswerID      string            `store:"acceptedAnswerId,omitempty"`
+	AnswerCount           int64             `store:"answerCount"`
+	ViewCount             int64             `store:"viewCount"`
+	HotScore              float64           `store:"hotScore"`
+	CreatedAt             int64             `store:"createdAt"`
+	UpdatedAt             int64             `store:"updatedAt"`
 }
 
 type invitationDoc struct {
@@ -114,17 +116,6 @@ func toQuestion(d questionDoc) api.Question {
 			CreatedAt:    s.CreatedAt,
 		})
 	}
-	payouts := make([]api.BountyPayoutRecord, 0, len(d.BountyPayouts))
-	for _, p := range d.BountyPayouts {
-		payouts = append(payouts, api.BountyPayoutRecord{
-			AnswerID:           p.AnswerID,
-			RecipientAccountID: p.RecipientAccountID,
-			RecipientUID:       p.RecipientUID,
-			Amount:             p.Amount,
-			NetVotes:           p.NetVotes,
-			SettledAt:          p.SettledAt,
-		})
-	}
 	topics := slices.Clone(d.Topics)
 	if topics == nil {
 		topics = []string{}
@@ -157,7 +148,8 @@ func toQuestion(d questionDoc) api.Question {
 		BountyEscrowID:   d.BountyEscrowID,
 		BountyStatus:     bountyStatus,
 		BountyExpiresAt:  d.BountyExpiresAt,
-		BountyPayouts:    payouts,
+		BountyPayouts:    fromBountyPayoutDocs(d.BountyPayouts),
+		BountyDecision:   api.BountyDecision{Key: d.BountyDecisionKey, Payouts: fromBountyPayoutDocs(d.BountyDecisionPayouts)},
 		AcceptedAnswerID: d.AcceptedAnswerID,
 		AnswerCount:      d.AnswerCount,
 		ViewCount:        d.ViewCount,
@@ -252,4 +244,19 @@ func toAnswerVote(d answerVoteDoc) api.AnswerVote {
 		CreatedAt:  d.CreatedAt,
 		UpdatedAt:  d.UpdatedAt,
 	}
+}
+
+func fromBountyPayoutDocs(docs []bountyPayoutDoc) []api.BountyPayoutRecord {
+	payouts := make([]api.BountyPayoutRecord, 0, len(docs))
+	for _, p := range docs {
+		payouts = append(payouts, api.BountyPayoutRecord{
+			AnswerID:           p.AnswerID,
+			RecipientAccountID: p.RecipientAccountID,
+			RecipientUID:       p.RecipientUID,
+			Amount:             p.Amount,
+			NetVotes:           p.NetVotes,
+			SettledAt:          p.SettledAt,
+		})
+	}
+	return payouts
 }

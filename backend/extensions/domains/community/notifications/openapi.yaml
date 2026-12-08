@@ -2,6 +2,7 @@ paths:
   /api/v1/me/notifications:
     get:
       operationId: notificationsListMine
+      x-pat-scope: notifications:read
       tags: [community, notifications]
       summary: List cursor-paginated inbox notifications with category filter, unread filter, and folded recent actor cards
       security:
@@ -61,6 +62,7 @@ paths:
   /api/v1/me/notifications/unread-count:
     get:
       operationId: notificationsGetUnreadCount
+      x-pat-scope: notifications:read
       tags: [community, notifications]
       summary: Get atomic total and per-category unread notification counts
       security:
@@ -183,6 +185,7 @@ paths:
   /api/v1/me/notification-settings:
     get:
       operationId: notificationsGetSettings
+      x-pat-scope: notifications:read
       tags: [community, notifications]
       summary: Get the authenticated user's Type x Channel preference matrix, email digest schedule, and DND quiet hours
       security:

@@ -10,7 +10,7 @@
 |---|---|---|---|
 | `POST /api/v1/me/passkeys/register/begin` | `RequireActiveSession`（非禁言；需交互式登录会话，不接受 PAT；Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 · `Cache-Control: no-store` | 检查单账号配额并生成排除已有凭据的 FIDO2 注册挑战与 `PublicKeyCredentialCreationOptions` |
 | `POST /api/v1/me/passkeys/register/finish` | `RequireActiveSession`（非禁言；需交互式登录会话，不接受 PAT；Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 · `Cache-Control: no-store` | 原子核销一次性注册挑战、校验 WebAuthn Attestation 并持久化通行密钥 |
-| `GET /api/v1/me/passkeys` | `RequireSession`（支持会话 Cookie、会话 Bearer 或 PAT） | 只读 · `Cache-Control: no-store` | 列出当前账号名下已绑定的全部通行密钥摘要元数据（不返回原始公钥字节） |
+| `GET /api/v1/me/passkeys` | `RequireSession`（支持会话 Cookie、会话 Bearer） | 只读 · `Cache-Control: no-store` | 列出当前账号名下已绑定的全部通行密钥摘要元数据（不返回原始公钥字节） |
 | `PATCH /api/v1/me/passkeys/{credentialId}` | `RequireActiveSession`（非禁言；需交互式登录会话，不接受 PAT；Cookie 写校验 `Origin`） | 幂等 · `admission.Interaction` 限流 · `Cache-Control: no-store` | 修改指定通行密钥的显示备注名称（去首尾空白后 `1–64` 个 Unicode 字符） |
 | `DELETE /api/v1/me/passkeys/{credentialId}` | `RequireActiveSession`（非禁言；需交互式登录会话，不接受 PAT；Cookie 写校验 `Origin`） | 非幂等（重复删除或不存在返回 `404`）· `admission.Interaction` 限流 | 吊销并删除当前账号名下的指定通行密钥并记录审计日志 |
 | `POST /api/v1/auth/passkeys/login/begin` | 公开匿名端点（校验 `admission.Login` `Origin`） | 非幂等 · `admission.Login` 限流 · `Cache-Control: no-store` | 签发一次性登录挑战，支持空 `identifier` 的免用户名可发现登录或按邮箱/UID/用户名限定的非可发现登录 |

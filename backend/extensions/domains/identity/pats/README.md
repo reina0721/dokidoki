@@ -2,29 +2,29 @@
 
 [← 业务域目录](../../../../docs/specs/domain-catalog.md) · [HTTP 协议与认证规范](../../../../docs/specs/http-and-auth.md) · [OpenAPI 契约](openapi.yaml)
 
-管理面向脚本、CLI 与自动化工具的 `dk_pat_` 细粒度个人访问令牌（PAT）签发、列表查看、即时吊销与作用域目录查询，向会话守卫贡献带 `15s` L1 缓存与节流异步活跃时间戳刷盘的 `sessionguard.pat-resolver@1` 解析器。
+管理面向脚本、CLI 与自动化工具的 `dk_pat_` 细粒度个人访问令牌（PAT）签发、列表查看、即时吊销与作用域目录查询，通过 `sessionguard.pat-resolver@1` 逐次验证令牌和账号状态。仅 `lastUsedAt` 活跃时间戳采用节流异步写入。
 
 ## 接口与鉴权
 
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
-| `GET /api/v1/pats/scopes` | `Optional`（匿名与已登录均可调用） | 只读 | 查询当前实例允许申请的 PAT 作用域列表及按 `Accept-Language` 本地化的说明文案 |
-| `GET /api/v1/me/tokens` | `RequireSession`（支持会话 Cookie、会话 Bearer 或 PAT） | 只读 · `Cache-Control: no-store` | 列出当前账号名下全部令牌元数据与前 12 位展示前缀（不含哈希与明文密钥） |
-| `POST /api/v1/me/tokens` | `RequireActiveSession`（非禁言；**禁止使用 PAT 自举签发**；Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 · `Cache-Control: no-store` | 创建指定作用域与有效期的 PAT，**仅在本次响应单次返回** `dk_pat_` 明文令牌 |
-| `DELETE /api/v1/me/tokens/{tokenId}` | `RequireSession`（PAT 仅允许吊销自身；Cookie 写校验 `Origin`） | 非幂等（重复吊销或不存在返回 `404`）· `admission.Interaction` 限流 | 吊销本人名下的指定令牌并立即驱逐 L1 解析缓存条目 |
+| `GET /api/v1/pats/scopes` | `Optional`（匿名或普通会话） | 只读 | 查询当前实例允许申请的 PAT 作用域列表及按 `Accept-Language` 本地化的说明文案 |
+| `GET /api/v1/me/tokens` | `RequireSession`（会话 Cookie 或会话 Bearer） | 只读 · `Cache-Control: no-store` | 列出当前账号名下全部令牌元数据与前 12 位展示前缀（不含哈希与明文密钥） |
+| `POST /api/v1/me/tokens` | `RequireActiveSession`（非禁言；**仅普通会话**；Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 · `Cache-Control: no-store` | 创建指定作用域与有效期的 PAT，**仅在本次响应单次返回** `dk_pat_` 明文令牌 |
+| `DELETE /api/v1/me/tokens/{tokenId}` | `RequireSession`（仅普通会话，Cookie 写校验 `Origin`） | 重复吊销返回 `204` · `admission.Interaction` 限流 | 吊销本人名下的指定令牌，各实例后续解析立即生效 |
 
 ## 能力详解与调用示例
 
 ### 作用域发现、令牌签发与单次明文展示
 
 - **前置条件与自举隔离**：
-  1. 签发令牌（`POST /api/v1/me/tokens`）必须使用完整的交互式登录会话（浏览器 `dokidoki_session` Cookie 或登录会话 Bearer 令牌），且账号未处于禁言状态；若请求本身携带 `dk_pat_` 令牌调用创建接口，服务端直接拦截返回 `403 pats.pat_cannot_create_pat`，杜绝泄露令牌横向派生新令牌。
+  1. 签发令牌（`POST /api/v1/me/tokens`）必须使用完整的交互式登录会话（浏览器 `dokidoki_session` Cookie 或登录会话 Bearer 令牌），且账号未处于禁言状态。使用有效 PAT 访问令牌管理接口时返回 `403 auth.scope_forbidden`。
   2. 实例运行时配置 `pats.enabled` 为 `true`（默认开启；动态热关闭时签发接口返回 `403 pats.disabled`，且全局 PAT 解析器同步拒绝一切 PAT 请求）。
 - **多步调用时序与字段约束**：
   1. 先调用 `GET /api/v1/pats/scopes` 拉取当前实例动态白名单允许的 `scopes`（默认内置 `profile:read`、`videos:read`、`videos:write`、`comments:write`、`feed:read`、`webhooks:manage`、`notifications:read`）。
   2. 调用 `POST /api/v1/me/tokens` 提交：
      - `name`：去首尾空白后 `1–80` 个 Unicode 字符的用途备注名；
-     - `scopes`：至少包含 `1` 项白名单内的合法作用域（服务端自动去重）；
+     - `scopes`：至少包含一项白名单内的独立作用域。服务端去重并拒绝通配符、未知名称及在单个元素内拼接多个范围的写法。
      - 过期策略（二选一，**不可同时传入** `expiresInDays` 与 `expiresAt`）：
        - `expiresInDays`：`1` 至 `pats.maxExpiryDays`（默认上限 `365` 天）之间的正整数天数；
        - `expiresAt`：未来的 Unix 毫秒时间戳（距当前时间差值不得超过 `maxExpiryDays`）；
@@ -72,14 +72,16 @@ Cookie: dokidoki_session=<opaque-session>
 
 - **令牌使用方式与边界**：
   - 客户端在业务请求头携带 `Authorization: Bearer dk_pat_<secret>`；会话守卫识别 `dk_pat_` 前缀后交由 `domains.pats` 解析并注入令牌绑定的 `scopes`。
-  - **高敏管理端点隔离**：凡标注 `RequireBearerOnly` 的管理控制台或高敏接口（如逻辑密钥检视）仅接受直查主库的交互式登录会话令牌，一律拒收 `dk_pat_` 个人访问令牌。
-- **节流活跃度追踪与缓存失效窗口**：
+  - 仅显式声明 PAT 范围的业务操作接受此令牌，所需范围须与签发范围逐项精确匹配。后台管理、令牌管理和未声明范围的操作均拒绝 PAT。
+  - `pats.allowedScopes` 只能从内置范围中选择。空白配置不开放任何范围。任一已签发范围被移出当前白名单时，含该范围的整枚令牌暂停使用。
+  - 解析器每次读取令牌记录，再通过 `accounts.restrictions@1` 直查账号 UID、封禁、禁言及生命周期。封禁、禁言、注销冷静期与纪念态均阻止存量令牌访问。账号不存在时认证失败，查询出错时返回 `503 auth.unavailable`。
+- **活跃时间与吊销**：
   - 解析器命中有效令牌后，内存级按每令牌默认 `60` 秒（`pats.lastUsedFlushSeconds`）节流合并，由受宿主监管的后台任务每 `5` 秒批量写回 `lastUsedAt`（停机排空期自动冲刷在途缓冲），避免高频 API 调用放大主库写负载。
-  - 调用 `DELETE /api/v1/me/tokens/{tokenId}` 吊销成功后返回 `204 No Content`，当场同步驱逐本节点 `pats-token-lookup` L1 缓存；多副本部署下其他节点的缓存最长在 `15` 秒 TTL 内自然失效。若使用某枚 PAT 调用吊销接口，仅允许传入该 PAT 自身的 `{tokenId}` 执行自毁（尝试吊销同账号下其他令牌返回 `403 pats.pat_cannot_revoke_other`）。
+  - 普通会话调用 `DELETE /api/v1/me/tokens/{tokenId}` 成功后返回 `204 No Content`。吊销提交后，各实例对该令牌的下一次认证均返回 `401 auth.unauthenticated`。
 
 ## 错误示范与排障
 
-### 使用现有 `dk_pat_` 令牌尝试签发新令牌或吊销其他令牌
+### PAT 管理权限
 
 - **错误写法**：自动化脚本拿已有的 `dk_pat_...` 作为 `Authorization: Bearer` 凭据调用 `POST /api/v1/me/tokens` 轮换新令牌：
   ```http
@@ -96,13 +98,13 @@ Cookie: dokidoki_session=<opaque-session>
   ```json
   {
     "error": {
-      "code": "pats.pat_cannot_create_pat",
-      "message": "A Personal Access Token cannot be used to create another Personal Access Token.",
+      "code": "auth.scope_forbidden",
+      "message": "The personal access token does not authorize this operation.",
       "requestId": "2a91f4c08d724e19b3048a72e1c50d33"
     }
   }
   ```
-- **原因与正确写法**：PAT 仅限消费其授权范围内的业务资源，不可自举增殖或越权管理同账号其他 PAT（用 PAT 吊销另一 `tokenId` 会返回 `403 pats.pat_cannot_revoke_other`）。签发新令牌或管理全量令牌须引导用户在浏览器或客户端完成交互式登录会话后操作。
+- **原因与正确写法**：PAT 不能签发、列出或吊销令牌，包括吊销自身。令牌管理需要交互式登录会话。
 
 ### 同时传入 `expiresInDays` 与 `expiresAt` 或误传秒级/字符串时间戳
 
@@ -133,10 +135,9 @@ Cookie: dokidoki_session=<opaque-session>
 | `pats.invalid_input` | `400` / `422` | 请求体为空、JSON 语法/字段类型错误、包含未知属性、路径 `{tokenId}` 为空（`400`），或 `name` 去空白后为空/超过 `80` 个 Unicode 字符（`422`） | 校验 JSON 字段名与类型，限制令牌名称在 `1–80` 字符内 |
 | `pats.invalid_scope` | `422` | `scopes` 为空数组，或包含未在 `GET /api/v1/pats/scopes` 实例白名单中开放的作用域 | 重新读取 `/api/v1/pats/scopes` 并仅提交白名单内的作用域标识 |
 | `pats.invalid_expiry` | `422` | 同时传入 `expiresInDays` 与 `expiresAt`、`expiresInDays` 超出 `[1, maxExpiryDays]`，或 `expiresAt`（毫秒）不大于当前时间/超出最大允许寿命 | 仅传其一，并确保时间戳采用 Unix 毫秒且落在允许天数窗口内 |
-| `pats.pat_cannot_create_pat` | `403` | 使用 `dk_pat_` 个人访问令牌作为认证凭据调用 `POST /api/v1/me/tokens` | 切换为完整用户登录会话（Cookie 或会话 Bearer）后再创建令牌 |
-| `pats.pat_cannot_revoke_other` | `403` | 使用 `dk_pat_` 个人访问令牌调用 `DELETE /api/v1/me/tokens/{tokenId}` 尝试吊销另一枚令牌 | 使用完整登录会话吊销其他令牌（PAT 仅可传入自身 `tokenId` 自毁） |
+| `auth.scope_forbidden` | `403` | 使用 PAT 调用令牌管理或作用域目录接口 | 令牌管理使用普通会话。查询作用域目录时可省略凭据 |
 | `pats.disabled` | `403` | 实例运行时配置已关闭个人访问令牌功能（`enabled = false`） | 隐藏或禁用客户端个人访问令牌签发入口 |
 | `pats.limit_reached` | `409` | 当前账号未过期且未吊销的活跃令牌数量已达 `maxTokensPerUser` 上限（默认 `20`） | 引导用户在令牌列表中吊销不再使用的旧令牌后再创建 |
-| `pats.not_found` | `404` | 待吊销的 `{tokenId}` 不存在、已吊销或不属于当前登录账号 | 刷新 `GET /api/v1/me/tokens` 列表同步最新状态 |
+| `pats.not_found` | `404` | 待吊销的 `{tokenId}` 不存在或不属于当前登录账号 | 刷新 `GET /api/v1/me/tokens` 列表同步最新状态 |
 | `pats.rate_limited` | `429` | 令牌创建或吊销请求触发账号级 `admission.Interaction` 频控（附 `Retry-After` 头） | 读取 `Retry-After` 秒数退避等待后重试 |
-| `pats.unavailable` | `503` | 令牌存储层或随机数熵源暂时不可用 | 提示服务暂不可用，稍后重试 |
+| `pats.unavailable` | `503` | 配置读取、令牌存储或随机数熵源暂时不可用 | 提示服务暂不可用，稍后重试 |

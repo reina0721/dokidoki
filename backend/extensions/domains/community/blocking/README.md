@@ -8,7 +8,7 @@
 
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
-| `GET /api/v1/me/blocks` | `RequireSession`（Cookie / Bearer / PAT；禁言账号允许管理自身屏蔽列表） | 只读 · `Cache-Control: no-store` | 按类别筛选并分页查询当前账号的屏蔽规则，自动水合目标用户资料卡或标签显示名 |
+| `GET /api/v1/me/blocks` | `RequireSession`（Cookie / 会话 Bearer；禁言账号允许管理自身屏蔽列表） | 只读 · `Cache-Control: no-store` | 按类别筛选并分页查询当前账号的屏蔽规则，自动水合目标用户资料卡或标签显示名 |
 | `POST /api/v1/me/blocks` | `RequireSession`（Cookie 写请求强制校验同源 `Origin`） | 非幂等 · `admission.Guarded` 账号级限流 | 新增一条用户拉黑、用户隐藏、标签、关键词或正则屏蔽规则 |
 | `DELETE /api/v1/me/blocks/{ruleId}` | `RequireSession`（Cookie 写请求强制校验同源 `Origin`） | 非幂等（重复删除返回 `404`）· `admission.Guarded` 限流 | 按规则 `UUIDv7` 删除当前账号名下的指定屏蔽规则 |
 

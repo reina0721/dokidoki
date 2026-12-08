@@ -16,7 +16,16 @@ type RestrictedAccount = struct {
 	RestrictedAt      *int64
 }
 
-// Restrictions exposes paginated queries over currently muted or banned accounts.
+// AccountAccessState is the current account projection for credential checks.
+type AccountAccessState = struct {
+	UID            int64
+	MutedUntil     *int64
+	BannedUntil    *int64
+	LifecycleState string
+}
+
+// Restrictions exposes account access state and paginated moderation queries.
 type Restrictions interface {
+	LookupAccessState(ctx context.Context, accountID string) (AccountAccessState, bool, error)
 	ListRestricted(ctx context.Context, state string, page, pageSize int, now int64) ([]RestrictedAccount, int64, error)
 }

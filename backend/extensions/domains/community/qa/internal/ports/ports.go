@@ -39,20 +39,23 @@ type EscrowRefundInput = struct {
 
 // EscrowRecord structurally matches growth.escrow@1.
 type EscrowRecord = struct {
-	EscrowID       string
-	PayerAccountID string
-	Amount         int64
-	Reason         string
-	RefKind        string
-	RefID          string
-	Status         string
-	CreatedAt      int64
-	SettledAt      int64
-	Idempotent     bool
+	Payouts              []EscrowPayout
+	SettleIdempotencyKey string
+	EscrowID             string
+	PayerAccountID       string
+	Amount               int64
+	Reason               string
+	RefKind              string
+	RefID                string
+	Status               string
+	CreatedAt            int64
+	SettledAt            int64
+	Idempotent           bool
 }
 
 // CoinEscrow structurally matches growth.escrow@1.0.0.
 type CoinEscrow interface {
+	ListEscrows(ctx context.Context, reason, refKind, afterID string, createdBefore int64, limit int) ([]EscrowRecord, error)
 	Hold(ctx context.Context, in EscrowHoldInput) (EscrowRecord, error)
 	Settle(ctx context.Context, in EscrowSettleInput) (EscrowRecord, error)
 	Refund(ctx context.Context, in EscrowRefundInput) (EscrowRecord, error)

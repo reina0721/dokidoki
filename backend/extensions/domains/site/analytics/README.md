@@ -8,7 +8,7 @@
 
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
-| `GET /api/v1/admin/bi/overview` | `RequirePermission` + `admin.bi.read`（Cookie / Bearer / PAT） | 只读 · `admission.Guarded` 账号级限流 · `Cache-Control: no-store` | 查询指定 UTC 日期区间的 DAU、MAU、黏性系数（`dau/mau`）、新增用户、活跃创作者曲线及环比涨跌幅（`deltas`） |
+| `GET /api/v1/admin/bi/overview` | `RequirePermission` + `admin.bi.read`（Cookie / 会话 Bearer） | 只读 · `admission.Guarded` 账号级限流 · `Cache-Control: no-store` | 查询指定 UTC 日期区间的 DAU、MAU、黏性系数（`dau/mau`）、新增用户、活跃创作者曲线及环比涨跌幅（`deltas`） |
 | `GET /api/v1/admin/bi/retention` | `RequirePermission` + `admin.bi.read` | 只读 · `admission.Guarded` 限流 · `Cache-Control: no-store` | 查询各注册自然日队列的 `D1`、`D7`、`D30` 留存人数、留存率及按队列规模加权的平均留存率 |
 | `GET /api/v1/admin/bi/content-flow` | `RequirePermission` + `admin.bi.read` | 只读 · `admission.Guarded` 限流 · `Cache-Control: no-store` | 查询按体裁（`createdByGenre`）拆分的内容新增量、观看/播放/阅读消费量与日均活跃创作者数 |
 | `GET /api/v1/admin/bi/moderation-sla` | `RequirePermission` + `admin.bi.read` | 只读 · `admission.Guarded` 限流 · `Cache-Control: no-store` | 查询审核待办积压量（`backlog`）、已结单量、平均处理耗时（秒）、SLA 超时单数与超时率（含当前 `slaTargetSeconds` 阈值） |

@@ -40,6 +40,7 @@ func InitMetaTablesDDL() []string {
 			`"val" BIGINT NOT NULL, ` +
 			`PRIMARY KEY ("owner", "seq_key")` +
 			`)`,
+		`ALTER TABLE "` + metaCollectionsTable + `" ADD COLUMN IF NOT EXISTS "index_directory" JSONB NOT NULL DEFAULT '{}'::jsonb`,
 	}
 }
 
@@ -645,6 +646,7 @@ func (w *whereCompiler) compile(f datastore.Filter) (string, bool, error) {
 	}
 	switch f.Op {
 	case datastore.OpAnd:
+		snap := len(w.args)
 		var clauses []string
 		exact := true
 		for _, ch := range f.Children {
@@ -656,6 +658,7 @@ func (w *whereCompiler) compile(f datastore.Filter) (string, bool, error) {
 				exact = false
 			}
 			if sql == "FALSE" {
+				w.args = w.args[:snap]
 				return "FALSE", true, nil
 			}
 			if sql != "" && sql != "TRUE" {
@@ -668,6 +671,7 @@ func (w *whereCompiler) compile(f datastore.Filter) (string, bool, error) {
 		return strings.Join(clauses, " AND "), exact, nil
 
 	case datastore.OpOr:
+		snap := len(w.args)
 		if len(f.Children) == 0 {
 			return "TRUE", true, nil
 		}
@@ -682,7 +686,7 @@ func (w *whereCompiler) compile(f datastore.Filter) (string, bool, error) {
 				exact = false
 			}
 			if sql == "" || sql == "TRUE" {
-				// Any non-pushable OR branch makes the entire OR unconstrained at SQL level.
+				w.args = w.args[:snap]
 				return "TRUE", false, nil
 			}
 			if sql != "FALSE" {
@@ -768,246 +772,14 @@ func (w *whereCompiler) compile(f datastore.Filter) (string, bool, error) {
 		}
 		return wrapPrefixArrayGuard(fmt.Sprintf("jsonb_typeof(%s) = 'array'", valExpr), parts), false, nil
 
-	case datastore.OpRegex, datastore.OpFieldCmp:
+	case datastore.OpFieldCmp:
+		return compareFields(f)
+	case datastore.OpRegex:
 		return "TRUE", false, nil
 
 	default:
 		return "", false, fmt.Errorf("%w: unknown filter operator %q", datastore.ErrInvalidQuery, f.Op)
 	}
-}
-
-func (w *whereCompiler) compileEq(field string, val any) (string, bool, error) {
-	if field == "_id" {
-		if val == nil {
-			return "FALSE", true, nil
-		}
-		ph := w.addArg(fmt.Sprint(val))
-		return fmt.Sprintf(`"_id" = %s`, ph), true, nil
-	}
-
-	textExpr, err := jsonbTextExpr(field)
-	if err != nil {
-		return "", false, err
-	}
-	valExpr, err := jsonbValueExpr(field)
-	if err != nil {
-		return "", false, err
-	}
-	parts := strings.Split(field, ".")
-
-	if val == nil {
-		base := fmt.Sprintf("(%s IS NULL OR (jsonb_typeof(%s) = 'array' AND %s @> '[null]'::jsonb))", textExpr, valExpr, valExpr)
-		return wrapPrefixArrayGuard(base, parts), false, nil
-	}
-
-	switch v := val.(type) {
-	case string:
-		pScalar := w.addArg(v)
-		pArr := w.addArg([]string{v})
-		base := fmt.Sprintf("(%s = %s OR %s ?| %s::text[])", textExpr, pScalar, valExpr, pArr)
-		return wrapPrefixArrayGuard(base, parts), false, nil
-	case bool:
-		bJSON := "false"
-		if v {
-			bJSON = "true"
-		}
-		pVal := w.addArg(bJSON)
-		pArr := w.addArg("[" + bJSON + "]")
-		base := fmt.Sprintf("(%s = %s::jsonb OR (jsonb_typeof(%s) = 'array' AND %s @> %s::jsonb))", valExpr, pVal, valExpr, valExpr, pArr)
-		return wrapPrefixArrayGuard(base, parts), false, nil
-	case time.Time:
-		ts := v.UTC().Format(time.RFC3339Nano)
-		pScalar := w.addArg(ts)
-		pArr := w.addArg([]string{ts})
-		// Also include numeric epoch-ms candidates if stored as numbers; MatchFilter verifies exact instant.
-		base := fmt.Sprintf("(%s = %s OR %s ?| %s::text[] OR jsonb_typeof(%s) = 'number')", textExpr, pScalar, valExpr, pArr, valExpr)
-		return wrapPrefixArrayGuard(base, parts), false, nil
-	default:
-		if numLit, ok := formatNumericLiteral(val); ok {
-			pVal := w.addArg(numLit)
-			pArr := w.addArg("[" + numLit + "]")
-			base := fmt.Sprintf("(%s = %s::jsonb OR (jsonb_typeof(%s) = 'array' AND %s @> %s::jsonb))", valExpr, pVal, valExpr, valExpr, pArr)
-			return wrapPrefixArrayGuard(base, parts), false, nil
-		}
-		return "TRUE", false, nil
-	}
-}
-
-func (w *whereCompiler) compileNe(field string, val any) (string, bool, error) {
-	if field == "_id" {
-		if val == nil {
-			return "TRUE", true, nil
-		}
-		ph := w.addArg(fmt.Sprint(val))
-		return fmt.Sprintf(`"_id" <> %s`, ph), true, nil
-	}
-	textExpr, err := jsonbTextExpr(field)
-	if err != nil {
-		return "", false, err
-	}
-	valExpr, err := jsonbValueExpr(field)
-	if err != nil {
-		return "", false, err
-	}
-	parts := strings.Split(field, ".")
-	if val == nil {
-		return wrapPrefixArrayGuard(textExpr+" IS NOT NULL", parts), false, nil
-	}
-	if s, ok := val.(string); ok {
-		ph := w.addArg(s)
-		base := fmt.Sprintf("(%s IS NULL OR %s <> %s OR jsonb_typeof(%s) = 'array')", textExpr, textExpr, ph, valExpr)
-		return wrapPrefixArrayGuard(base, parts), false, nil
-	}
-	return "TRUE", false, nil
-}
-
-func (w *whereCompiler) compileIn(field string, vals []any) (string, bool, error) {
-	if len(vals) == 0 {
-		return "FALSE", true, nil
-	}
-	if field == "_id" {
-		ids := make([]string, 0, len(vals))
-		for _, v := range vals {
-			if v != nil {
-				ids = append(ids, fmt.Sprint(v))
-			}
-		}
-		if len(ids) == 0 {
-			return "FALSE", true, nil
-		}
-		ph := w.addArg(ids)
-		return fmt.Sprintf(`"_id" = ANY(%s::text[])`, ph), true, nil
-	}
-
-	textExpr, err := jsonbTextExpr(field)
-	if err != nil {
-		return "", false, err
-	}
-	valExpr, err := jsonbValueExpr(field)
-	if err != nil {
-		return "", false, err
-	}
-	parts := strings.Split(field, ".")
-
-	allStrings := true
-	strs := make([]string, 0, len(vals))
-	for _, v := range vals {
-		s, ok := v.(string)
-		if !ok {
-			allStrings = false
-			break
-		}
-		strs = append(strs, s)
-	}
-	if allStrings {
-		ph := w.addArg(strs)
-		base := fmt.Sprintf("(%s = ANY(%s::text[]) OR %s ?| %s::text[])", textExpr, ph, valExpr, ph)
-		return wrapPrefixArrayGuard(base, parts), false, nil
-	}
-
-	// Handle numeric/bool/mixed IN lists using JSONB values while staying array-sound.
-	hasNil := false
-	jsonElems := make([]string, 0, len(vals))
-	for _, v := range vals {
-		if v == nil {
-			hasNil = true
-			continue
-		}
-		if t, ok := v.(time.Time); ok {
-			v = t.UTC().Format(time.RFC3339Nano)
-		}
-		raw, err := json.Marshal(v)
-		if err != nil {
-			return "TRUE", false, nil
-		}
-		jsonElems = append(jsonElems, string(raw))
-	}
-	var branches []string
-	if hasNil {
-		branches = append(branches, textExpr+" IS NULL")
-	}
-	if len(jsonElems) > 0 {
-		phs := make([]string, 0, len(jsonElems))
-		for _, elem := range jsonElems {
-			phs = append(phs, w.addArg(elem)+"::jsonb")
-		}
-		branches = append(branches, fmt.Sprintf("%s IN (%s)", valExpr, strings.Join(phs, ", ")))
-	}
-	branches = append(branches, fmt.Sprintf("jsonb_typeof(%s) = 'array'", valExpr))
-	return wrapPrefixArrayGuard("("+strings.Join(branches, " OR ")+")", parts), false, nil
-}
-
-func (w *whereCompiler) compileNin(field string, vals []any) (string, bool, error) {
-	if len(vals) == 0 {
-		return "TRUE", true, nil
-	}
-	if field == "_id" {
-		ids := make([]string, 0, len(vals))
-		for _, v := range vals {
-			if v != nil {
-				ids = append(ids, fmt.Sprint(v))
-			}
-		}
-		if len(ids) == 0 {
-			return "TRUE", true, nil
-		}
-		ph := w.addArg(ids)
-		return fmt.Sprintf(`NOT ("_id" = ANY(%s::text[]))`, ph), true, nil
-	}
-	return "TRUE", false, nil
-}
-
-func (w *whereCompiler) compileRange(field string, op datastore.CmpOp, val any) (string, bool, error) {
-	if val == nil {
-		return "FALSE", true, nil
-	}
-	sqlOp := sqlComparisonOp(op)
-	if field == "_id" {
-		if s, ok := val.(string); ok {
-			ph := w.addArg(s)
-			return fmt.Sprintf(`"_id" COLLATE "C" %s %s`, sqlOp, ph), true, nil
-		}
-		return "FALSE", true, nil
-	}
-
-	textExpr, err := jsonbTextExpr(field)
-	if err != nil {
-		return "", false, err
-	}
-	valExpr, err := jsonbValueExpr(field)
-	if err != nil {
-		return "", false, err
-	}
-	parts := strings.Split(field, ".")
-
-	if numLit, ok := formatNumericLiteral(val); ok {
-		ph := w.addArg(numLit)
-		base := fmt.Sprintf("((CASE WHEN jsonb_typeof(%s) = 'number' THEN %s::numeric END) %s (%s)::numeric OR jsonb_typeof(%s) = 'array')", valExpr, textExpr, sqlOp, ph, valExpr)
-		return wrapPrefixArrayGuard(base, parts), false, nil
-	}
-	if s, ok := val.(string); ok {
-		ph := w.addArg(s)
-		base := fmt.Sprintf("((jsonb_typeof(%s) = 'string' AND %s COLLATE \"C\" %s %s) OR jsonb_typeof(%s) = 'array')", valExpr, textExpr, sqlOp, ph, valExpr)
-		return wrapPrefixArrayGuard(base, parts), false, nil
-	}
-	if t, ok := val.(time.Time); ok {
-		// RFC3339Nano omits trailing zeros ('.' < 'Z' in ASCII). Use 1-second truncated UTC prefix
-		// bounds so SQL pruning stays 100% sound while datastore.MatchFilter verifies exact nanoseconds.
-		utc := t.UTC()
-		var bound, boundOp string
-		switch op {
-		case datastore.OpGt, datastore.OpGte:
-			bound = utc.Truncate(time.Second).Format("2006-01-02T15:04:05")
-			boundOp = ">="
-		case datastore.OpLt, datastore.OpLte:
-			bound = utc.Truncate(time.Second).Add(time.Second).Format("2006-01-02T15:04:05")
-			boundOp = "<"
-		}
-		ph := w.addArg(bound)
-		base := fmt.Sprintf("((jsonb_typeof(%s) = 'string' AND %s COLLATE \"C\" %s %s) OR jsonb_typeof(%s) IN ('number', 'array'))", valExpr, textExpr, boundOp, ph, valExpr)
-		return wrapPrefixArrayGuard(base, parts), false, nil
-	}
-	return "TRUE", false, nil
 }
 
 func (w *whereCompiler) compileLike(field, pattern string, prefixOnly, caseInsensitive bool) (string, bool, error) {

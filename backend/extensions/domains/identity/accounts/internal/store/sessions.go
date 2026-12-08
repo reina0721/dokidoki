@@ -151,49 +151,12 @@ func (s *Store) loadSessionPrimary(ctx context.Context, tokenHash string, now in
 		return access.Principal{}, 0, false, err
 	}
 
-	// Hydrate current UID, restriction state (mutedUntil / bannedUntil), and lifecycle state from user-auths.
-	var acct struct {
-		UID              *int64 `store:"uid"`
-		RestrictionState string `store:"restrictionState"`
-		MutedUntil       *int64 `store:"mutedUntil"`
-		BannedUntil      *int64 `store:"bannedUntil"`
-		LifecycleState   string `store:"lifecycleState"`
+	acct, found, err := s.LookupAccessState(ctx, doc.AccountID)
+	if err != nil || !found {
+		return access.Principal{}, 0, false, err
 	}
-	acctErr := s.accounts().FindOne(
-		ctx,
-		datastore.Eq("UUID", doc.AccountID),
-		datastore.FindOneOptions{Projection: []string{"uid", "restrictionState", "mutedUntil", "bannedUntil", "lifecycleState"}},
-		&acct,
-	)
-	if errors.Is(acctErr, datastore.ErrNotFound) {
-		return access.Principal{}, 0, false, nil
-	}
-	if acctErr != nil {
-		return access.Principal{}, 0, false, acctErr
-	}
-	effectiveUID := doc.UID
-	if acct.UID != nil && *acct.UID > 0 {
-		effectiveUID = *acct.UID
-	}
-
-	var mutedUntil, bannedUntil *int64
-	if acct.RestrictionState == "muted" || acct.MutedUntil != nil {
-		if acct.MutedUntil != nil {
-			v := *acct.MutedUntil
-			mutedUntil = &v
-		} else {
-			zero := int64(0)
-			mutedUntil = &zero
-		}
-	}
-	if acct.RestrictionState == "banned" || acct.BannedUntil != nil {
-		if acct.BannedUntil != nil {
-			v := *acct.BannedUntil
-			bannedUntil = &v
-		} else {
-			zero := int64(0)
-			bannedUntil = &zero
-		}
+	if acct.UID <= 0 {
+		acct.UID = doc.UID
 	}
 
 	// Throttled best-effort lastSeenAt touch (at most once per 5 minutes per session).
@@ -208,12 +171,54 @@ func (s *Store) loadSessionPrimary(ctx context.Context, tokenHash string, now in
 
 	return access.Principal{
 		AccountID:      doc.AccountID,
-		UID:            effectiveUID,
+		UID:            acct.UID,
 		SessionID:      doc.SessionID,
-		MutedUntil:     mutedUntil,
-		BannedUntil:    bannedUntil,
+		MutedUntil:     acct.MutedUntil,
+		BannedUntil:    acct.BannedUntil,
 		LifecycleState: acct.LifecycleState,
 	}, doc.ExpiresAt, true, nil
+}
+
+// LookupAccessState reads the complete restriction and lifecycle projection in one primary read.
+func (s *Store) LookupAccessState(ctx context.Context, accountID string) (api.AccountAccessState, bool, error) {
+	if accountID == "" {
+		return api.AccountAccessState{}, false, nil
+	}
+	var acct struct {
+		UID              *int64 `store:"uid"`
+		RestrictionState string `store:"restrictionState"`
+		MutedUntil       *int64 `store:"mutedUntil"`
+		BannedUntil      *int64 `store:"bannedUntil"`
+		LifecycleState   string `store:"lifecycleState"`
+	}
+	acctErr := s.accounts().FindOne(
+		ctx,
+		datastore.Eq("UUID", accountID),
+		datastore.FindOneOptions{Projection: []string{"uid", "restrictionState", "mutedUntil", "bannedUntil", "lifecycleState"}},
+		&acct,
+	)
+	if errors.Is(acctErr, datastore.ErrNotFound) {
+		return api.AccountAccessState{}, false, nil
+	}
+	if acctErr != nil {
+		return api.AccountAccessState{}, false, acctErr
+	}
+	state := api.AccountAccessState{
+		MutedUntil:     acct.MutedUntil,
+		BannedUntil:    acct.BannedUntil,
+		LifecycleState: acct.LifecycleState,
+	}
+	if acct.UID != nil {
+		state.UID = *acct.UID
+	}
+	// Legacy permanent restrictions can omit the corresponding deadline.
+	if acct.RestrictionState == "muted" && state.MutedUntil == nil {
+		state.MutedUntil = new(int64)
+	}
+	if acct.RestrictionState == "banned" && state.BannedUntil == nil {
+		state.BannedUntil = new(int64)
+	}
+	return state, true, nil
 }
 
 // ListActiveSessions lists all non-revoked, non-expired sessions for accountID (newest first).

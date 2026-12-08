@@ -21,6 +21,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/federation"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/federation/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/federation/internal/engine"
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/community/federation/internal/http"
 	"go.yaml.in/yaml/v3"
@@ -139,11 +140,14 @@ func TestFederationExtensionRegistrationManifestParityAndSignRoundTrip(t *testin
 	if err := federation.SignActivityPubRequest(req, body, "https://doki.example/api/v1/federation/actors/alice#main-key", privPEM, time.Now().UTC()); err != nil {
 		t.Fatalf("SignActivityPubRequest: %v", err)
 	}
-	keyID, keyHost, err := httpapi.VerifyInboundSignature(t.Context(), req, body, func(_ context.Context, _ string) (string, error) {
-		return pubPEM, nil
+	remote, err := httpapi.VerifyInboundSignature(t.Context(), req, body, "https://doki.example/api/v1/federation/actors/alice", time.Now(), func(_ context.Context, keyID string) (api.RemoteKey, error) {
+		if keyID != "https://doki.example/api/v1/federation/actors/alice#main-key" {
+			t.Fatalf("unexpected key ID: %q", keyID)
+		}
+		return api.RemoteKey{PublicKeyPEM: pubPEM}, nil
 	})
-	if err != nil || keyHost != "doki.example" || !strings.HasSuffix(keyID, "#main-key") {
-		t.Fatalf("VerifyInboundSignature round-trip failed: keyID=%q host=%q err=%v", keyID, keyHost, err)
+	if err != nil || remote.PublicKeyPEM != pubPEM {
+		t.Fatalf("VerifyInboundSignature failed: %v", err)
 	}
 
 	rawManifest, err := os.ReadFile("extension.json")

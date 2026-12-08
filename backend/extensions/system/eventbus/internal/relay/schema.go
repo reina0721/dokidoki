@@ -3,7 +3,6 @@
 package relay
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -20,6 +19,7 @@ const (
 
 	StatusPending    = "pending"
 	StatusProcessing = "processing"
+	StatusUnrouted   = "unrouted"
 	StatusDelivered  = "delivered"
 	StatusDeadLetter = "dead_letter"
 )
@@ -73,6 +73,7 @@ func (r outboxRecord) toEvent() eventbusport.Event {
 
 // inboxRecord is the persisted idempotency marker in a consumer's _inbox_processed collection.
 type inboxRecord struct {
+	Owner       string `json:"owner" store:"owner"`
 	DocID       string `json:"_id" store:"_id"`
 	Consumer    string `json:"consumer" store:"consumer"`
 	EventID     string `json:"eventId" store:"eventId"`
@@ -88,7 +89,7 @@ func inboxDocID(consumer, eventID string) string {
 // OutboxCollectionSpec returns the declarative collection and index specification for _outbox_events.
 func OutboxCollectionSpec() datastoreport.CollectionSpec {
 	return datastoreport.CollectionSpec{
-		Name:       OutboxCollection,
+		Name: OutboxCollection, OwnerField: "producer",
 		PrimaryKey: "_id",
 		Indexes: []datastoreport.IndexSpec{
 			{
@@ -119,7 +120,7 @@ func OutboxCollectionSpec() datastoreport.CollectionSpec {
 // InboxCollectionSpec returns the declarative collection and unique index specification for _inbox_processed.
 func InboxCollectionSpec() datastoreport.CollectionSpec {
 	return datastoreport.CollectionSpec{
-		Name:       InboxCollection,
+		Name: InboxCollection, OwnerField: "owner",
 		PrimaryKey: "_id",
 		Indexes: []datastoreport.IndexSpec{
 			{
@@ -134,13 +135,7 @@ func InboxCollectionSpec() datastoreport.CollectionSpec {
 	}
 }
 
-// collectionEnsurer is an optional capability implemented by stores that support
-// lazy runtime collection and index preparation.
-type collectionEnsurer interface {
-	EnsureCollection(ctx context.Context, spec datastoreport.CollectionSpec) error
-}
-
-type ensureKey struct {
-	storeID    string
-	collection string
+// Schema declares both sides of the relay on every routed data endpoint.
+func Schema() datastoreport.SchemaSpec {
+	return datastoreport.SchemaSpec{ID: "eventbus", Collections: []datastoreport.CollectionSpec{OutboxCollectionSpec(), InboxCollectionSpec()}}
 }

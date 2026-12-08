@@ -113,6 +113,8 @@ func (s *FederationStore) UpsertFollower(ctx context.Context, rec api.FollowerRe
 	}
 	lower := strings.ToLower(strings.TrimSpace(rec.LocalHandle))
 	mut := datastore.NewMutation().
+		Set("followId", rec.FollowID).
+		Set("acceptPending", rec.FollowID != "").
 		Set("localHandle", rec.LocalHandle).
 		Set("localHandleLower", lower).
 		Set("remoteInboxUrl", rec.RemoteInboxURL).
@@ -128,18 +130,6 @@ func (s *FederationStore) UpsertFollower(ctx context.Context, rec api.FollowerRe
 		mut,
 		true,
 	)
-	return err
-}
-
-func (s *FederationStore) RemoveFollower(ctx context.Context, localHandle, remoteActorID string) error {
-	if err := s.requireStore(); err != nil {
-		return err
-	}
-	lower := strings.ToLower(strings.TrimSpace(localHandle))
-	_, err := s.col(colFollowers).DeleteOne(ctx, datastore.And(
-		datastore.Eq("localHandleLower", lower),
-		datastore.Eq("remoteActorId", remoteActorID),
-	))
 	return err
 }
 
@@ -187,7 +177,20 @@ func (s *FederationStore) SaveActivity(ctx context.Context, rec api.ActivityReco
 	if err := s.requireStore(); err != nil {
 		return false, err
 	}
-	doc := activityDoc{
+	if rec.Direction != api.DirectionOutbound {
+		return false, api.ErrInvalidActivity
+	}
+	if err := s.col(colActivities).InsertOne(ctx, activityDocument(rec)); err != nil {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
+func activityDocument(rec api.ActivityRecord) activityDoc {
+	return activityDoc{
 		ActivityID:       rec.ActivityID,
 		LocalHandle:      rec.LocalHandle,
 		LocalHandleLower: strings.ToLower(strings.TrimSpace(rec.LocalHandle)),
@@ -204,13 +207,79 @@ func (s *FederationStore) SaveActivity(ctx context.Context, rec api.ActivityReco
 		DeliveryStatus:   rec.DeliveryStatus,
 		CreatedAt:        rec.CreatedAt,
 	}
-	if err := s.col(colActivities).InsertOne(ctx, doc); err != nil {
-		if errors.Is(err, datastore.ErrDuplicateKey) {
-			return false, nil
-		}
+}
+
+func followFilter(rec api.ActivityRecord) datastore.Filter {
+	return datastore.And(datastore.Eq("localHandleLower", strings.ToLower(rec.LocalHandle)), datastore.Eq("remoteActorId", rec.ActorURI))
+}
+
+// ApplyInbox commits receipt and follower state together. A duplicate insert must
+// abort the transaction before reading pending work on PostgreSQL and MongoDB.
+func (s *FederationStore) ApplyInbox(ctx context.Context, rec api.ActivityRecord, inboxURL string) (bool, error) {
+	if err := s.requireStore(); err != nil {
 		return false, err
 	}
-	return true, nil
+	if rec.Direction != api.DirectionInbound || rec.ActivityID == "" || rec.ActorURI == "" {
+		return false, api.ErrInvalidActivity
+	}
+	doc := activityDocument(rec)
+	// Legacy rows share the outbox's global activity ID index. Only a matching
+	// recipient and signer can suppress delivery to this inbox.
+	legacy := datastore.And(
+		datastore.Eq("activityId", rec.ActivityID),
+		datastore.Eq("direction", api.DirectionInbound),
+		datastore.Eq("actorUri", rec.ActorURI),
+		datastore.Eq("localHandleLower", doc.LocalHandleLower),
+	)
+	duplicate := errors.New("activity already received")
+	err := s.Store.WithinTx(ctx, func(tx context.Context) error {
+		var old activityDoc
+		if err := s.col(colActivities).FindOne(tx, legacy, datastore.FindOneOptions{}, &old); err == nil {
+			return duplicate
+		} else if !errors.Is(err, datastore.ErrNotFound) {
+			return err
+		}
+		if err := s.col(colInbox).InsertOne(tx, doc); err != nil {
+			if errors.Is(err, datastore.ErrDuplicateKey) {
+				return duplicate
+			}
+			return err
+		}
+		switch rec.ActivityType {
+		case "Follow":
+			return s.UpsertFollower(tx, api.FollowerRecord{
+				LocalHandle:    rec.LocalHandle,
+				RemoteActorID:  rec.ActorURI,
+				FollowID:       rec.ActivityID,
+				RemoteInboxURL: inboxURL,
+				RemoteDomain:   rec.RemoteDomain,
+				Status:         api.FollowerStatusAccepted,
+				CreatedAt:      rec.CreatedAt,
+				UpdatedAt:      rec.CreatedAt,
+			})
+		case "Undo":
+			// Legacy followers predate followId. A delayed Undo must never remove a newer Follow.
+			_, err := s.col(colFollowers).DeleteOne(tx, datastore.And(followFilter(rec), datastore.Or(datastore.Eq("followId", rec.ObjectID), datastore.Exists("followId", false))))
+			return err
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, duplicate) {
+		return false, err
+	}
+	if rec.ActivityType != "Follow" {
+		return false, nil
+	}
+	if err == nil {
+		return true, nil
+	}
+	n, err := s.col(colFollowers).Count(ctx, datastore.And(followFilter(rec), datastore.Eq("followId", rec.ActivityID), datastore.Eq("acceptPending", true)))
+	return n > 0, err
+}
+
+func (s *FederationStore) MarkAcceptQueued(ctx context.Context, rec api.ActivityRecord) error {
+	_, err := s.col(colFollowers).UpdateOne(ctx, datastore.And(followFilter(rec), datastore.Eq("followId", rec.ActivityID)), datastore.NewMutation().Set("acceptPending", false), false)
+	return err
 }
 
 func (s *FederationStore) ListOutboxActivities(ctx context.Context, localHandle string, limit int) ([]api.ActivityRecord, error) {
@@ -365,12 +434,19 @@ func (s *FederationStore) CleanupAccountData(ctx context.Context, accountID stri
 	}
 	if found {
 		lower := strings.ToLower(strings.TrimSpace(actor.Handle))
-		_, _ = s.col(colFollowers).DeleteMany(ctx, datastore.Eq("localHandleLower", lower))
-		_, _ = s.col(colActivities).DeleteMany(ctx, datastore.Eq("localHandleLower", lower))
+		for _, col := range []string{colFollowers, colActivities, colInbox} {
+			if _, err := s.col(col).DeleteMany(ctx, datastore.Eq("localHandleLower", lower)); err != nil {
+				return err
+			}
+		}
 	}
 	if _, err := s.col(colActors).DeleteOne(ctx, datastore.Eq("accountId", accountID)); err != nil {
 		return err
 	}
-	_, _ = s.col(colActivities).DeleteMany(ctx, datastore.Eq("accountId", accountID))
+	for _, col := range []string{colActivities, colInbox} {
+		if _, err := s.col(col).DeleteMany(ctx, datastore.Eq("accountId", accountID)); err != nil {
+			return err
+		}
+	}
 	return nil
 }

@@ -7,7 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"net/http"
-	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -44,41 +44,72 @@ func SignRequest(req *http.Request, body []byte, keyID, privateKeyPEM string, no
 	return signer.SignRequest(privKey, keyID, req, body)
 }
 
-// VerifyInboundSignature verifies an ActivityPub inbox HTTP Signature via github.com/go-fed/httpsig
-// and validates the SHA-256 Digest header against bodyBytes to prevent payload tampering.
-func VerifyInboundSignature(ctx context.Context, r *http.Request, bodyBytes []byte, fetchKey func(ctx context.Context, keyID string) (string, error)) (keyID string, keyHost string, err error) {
+// VerifyInboundSignature binds the signed target and body to one remote actor.
+func VerifyInboundSignature(ctx context.Context, r *http.Request, bodyBytes []byte, actor string, now time.Time, fetchKey api.RemoteKeyFetcher) (api.RemoteKey, error) {
+	invalid := api.ErrInvalidSignature
+	if fetchKey == nil || r.Host == "" || len(r.Header.Values("Date")) != 1 || len(r.Header.Values("Digest")) != 1 ||
+		len(r.Header.Values("Host")) > 1 || (len(r.Header.Values("Host")) == 1 && r.Header.Get("Host") != r.Host) {
+		return api.RemoteKey{}, invalid
+	}
+	date, err := http.ParseTime(r.Header.Get("Date"))
+	if err != nil || now.Sub(date).Abs() > 5*time.Minute || !signedInboxHeaders(r.Header) {
+		return api.RemoteKey{}, invalid
+	}
 	verifier, err := httpsig.NewVerifier(r)
 	if err != nil {
-		return "", "", api.ErrInvalidSignature
+		return api.RemoteKey{}, invalid
 	}
-	keyID = strings.TrimSpace(verifier.KeyId())
-	if keyID == "" {
-		return "", "", api.ErrInvalidSignature
+	keyID := verifier.KeyId()
+	owner, fragment, ok := strings.Cut(keyID, "#")
+	if !ok || fragment == "" || owner != actor || len(keyID) > 2048 {
+		return api.RemoteKey{}, invalid
 	}
-	u, err := url.Parse(keyID)
-	if err != nil || !strings.EqualFold(u.Scheme, "https") || u.Hostname() == "" {
-		return "", "", api.ErrInvalidSignature
-	}
-	keyHost = strings.ToLower(u.Hostname())
-
 	if err := verifySHA256Digest(r.Header.Get("Digest"), bodyBytes); err != nil {
-		return "", "", err
+		return api.RemoteKey{}, err
 	}
-	if fetchKey == nil {
-		return "", "", api.ErrInvalidSignature
-	}
-	pubPEM, err := fetchKey(ctx, keyID)
+	key, err := fetchKey(ctx, keyID)
 	if err != nil {
-		return "", "", err
+		return api.RemoteKey{}, err
 	}
-	pubKey, err := engine.ParseRSAPublicKeyPEM(pubPEM)
-	if err != nil {
-		return "", "", api.ErrInvalidSignature
+	pubKey, err := engine.ParseRSAPublicKeyPEM(key.PublicKeyPEM)
+	if err != nil || verifier.Verify(pubKey, httpsig.RSA_SHA256) != nil {
+		return api.RemoteKey{}, invalid
 	}
-	if err := verifier.Verify(pubKey, httpsig.RSA_SHA256); err != nil {
-		return "", "", api.ErrInvalidSignature
+	return key, nil
+}
+
+// go-fed/httpsig splits parameters on commas and defaults to signing Date alone.
+// Reject ambiguous parameters before passing the same header to its verifier.
+func signedInboxHeaders(h http.Header) bool {
+	if len(h.Values("Signature"))+len(h.Values("Authorization")) != 1 {
+		return false
 	}
-	return keyID, keyHost, nil
+	raw := h.Get("Signature")
+	if raw == "" {
+		var ok bool
+		raw, ok = strings.CutPrefix(h.Get("Authorization"), "Signature ")
+		if !ok {
+			return false
+		}
+	}
+	params := make(map[string]string)
+	for part := range strings.SplitSeq(raw, ",") {
+		name, value, ok := strings.Cut(part, "=")
+		if !ok || name == "" || strings.TrimSpace(name) != name {
+			return false
+		}
+		if _, dup := params[name]; dup {
+			return false
+		}
+		params[name] = strings.Trim(value, `"`)
+	}
+	fields := strings.Split(strings.ToLower(params["headers"]), " ")
+	for _, field := range []string{httpsig.RequestTarget, "host", "date", "digest"} {
+		if !slices.Contains(fields, field) {
+			return false
+		}
+	}
+	return true
 }
 
 func verifySHA256Digest(headerVal string, body []byte) error {

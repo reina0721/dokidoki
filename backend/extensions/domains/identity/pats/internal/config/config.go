@@ -49,13 +49,13 @@ func Defaults() Settings {
 }
 
 // Load reads namespace "pats" from reader and normalizes values into safe bounds.
-func Load(ctx context.Context, reader runtimecfg.Reader) Settings {
+func Load(ctx context.Context, reader runtimecfg.Reader) (Settings, error) {
 	def := Defaults()
 	loaded, _, err := runtimecfg.Load(ctx, reader, Namespace, def)
 	if err != nil {
-		return def
+		return Settings{}, err
 	}
-	return normalize(loaded)
+	return normalize(loaded), nil
 }
 
 func normalize(s Settings) Settings {
@@ -78,19 +78,17 @@ func normalize(s Settings) Settings {
 	if s.LastUsedFlushSeconds > MaxLastUsedFlushSeconds {
 		s.LastUsedFlushSeconds = MaxLastUsedFlushSeconds
 	}
-	if strings.TrimSpace(s.AllowedScopes) == "" {
-		s.AllowedScopes = def.AllowedScopes
-	}
 	return s
 }
 
-// ParseAllowedScopes splits the comma-separated allowlist into normalized unique scope tokens.
+// ParseAllowedScopes permits only supported grants, even if a policy contains wildcards or whitespace-separated bundles.
 func ParseAllowedScopes(raw string) []string {
+	supported := strings.Split(DefaultAllowedScopes, ",")
 	parts := strings.Split(raw, ",")
 	out := make([]string, 0, len(parts))
 	for _, part := range parts {
 		scope := strings.TrimSpace(part)
-		if scope == "" || slices.Contains(out, scope) {
+		if !slices.Contains(supported, scope) || slices.Contains(out, scope) {
 			continue
 		}
 		out = append(out, scope)

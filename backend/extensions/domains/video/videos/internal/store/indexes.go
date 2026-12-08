@@ -10,9 +10,10 @@ import (
 // Schema declares all collections, indexes, and sequence seed logic owned by the videos domain.
 func Schema() datastore.SchemaSpec {
 	return datastore.SchemaSpec{
-		ID:       "video-management",
-		Order:    50,
-		Suborder: 0,
+		SequencePrefixes: []string{"video"},
+		ID:               "video-management",
+		Order:            50,
+		Suborder:         0,
 		Collections: []datastore.CollectionSpec{
 			{
 				Name: "videos",

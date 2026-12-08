@@ -14,7 +14,7 @@
   "auth.youth_curfew": "청소년 보호 모드 야간 이용 제한 시간에는 접근할 수 없습니다.",
   "auth.youth_quota_exceeded": "오늘의 청소년 보호 모드 이용 시간 한도에 도달했습니다.",
   "auth.youth_pool_only": "청소년 보호 모드가 활성화된 상태에서는 이 콘텐츠를 이용할 수 없습니다.",
-  "auth.scope_forbidden": "이 액세스 토큰에는 필요한 권한 범위({scope})가 포함되어 있지 않습니다.",
+  "auth.scope_forbidden": "개인 액세스 토큰에 이 작업을 수행할 권한이 없습니다.",
   "auth.capability_restricted": "이 계정은 현재 {capability} 기능 사용이 제한되어 있습니다.",
   "auth.captcha_required": "이 작업을 수행하기 전에 추가 본인 확인(CAPTCHA)이 필요합니다.",
   "auth.level_insufficient": "이 작업에는 커뮤니티 레벨 Lv.{requiredLevel} 이상이 필요합니다(현재 레벨: Lv.{currentLevel}).",

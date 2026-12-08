@@ -16,6 +16,15 @@ import (
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 )
 
+type SchemaInputs struct{ Schemas datastoreport.SchemaSink }
+
+func RegisterSchema(in SchemaInputs) error {
+	if in.Schemas == nil {
+		return errors.New("eventbus requires datastore schema receiver")
+	}
+	return in.Schemas.AddSchema(relay.Schema())
+}
+
 // StoreRegistry exposes active scoped DataStore handles for cross-store outbox relays.
 // Matches system.datastore's StoreRegistry structurally without cross-leaf imports.
 type StoreRegistry interface {

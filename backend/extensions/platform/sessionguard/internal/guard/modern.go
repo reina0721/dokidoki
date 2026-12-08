@@ -108,7 +108,7 @@ func (a *Auth) recordRejection(ctx context.Context, action audit.Action, outcome
 }
 
 // Optional resolves the caller if Bearer (including PAT) or session cookie is present, passing nil when anonymous.
-// Banned credentials degrade to guest read-only access on Optional public endpoints.
+// Banned interactive sessions degrade to guest read-only access on Optional public endpoints.
 func (a *Auth) Optional(next func(http.ResponseWriter, *http.Request, *access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		raw, method, ok := extractAnyCredential(r)
@@ -116,21 +116,22 @@ func (a *Auth) Optional(next func(http.ResponseWriter, *http.Request, *access.Pr
 			next(w, r, nil)
 			return
 		}
-		var (
-			principal access.Principal
-			valid     bool
-			err       error
-		)
-		if method == access.AuthBearer && strings.HasPrefix(raw, patTokenPrefix) && a.patResolver != nil {
-			principal, valid, err = a.patResolver(r.Context(), raw)
-			method = access.AuthPAT
-		} else {
-			if a.resolver == nil {
-				next(w, r, nil)
+		if method == access.AuthBearer && strings.HasPrefix(raw, patTokenPrefix) {
+			p, release, ok := a.authenticateAny(w, r, true)
+			if !ok {
 				return
 			}
-			principal, valid, err = a.resolver(r.Context(), raw)
+			if release != nil {
+				defer release()
+			}
+			next(w, r, &p)
+			return
 		}
+		if a.resolver == nil {
+			next(w, r, nil)
+			return
+		}
+		principal, valid, err := a.resolver(r.Context(), raw)
 		if err != nil {
 			a.writeModernError(w, r, http.StatusServiceUnavailable, "auth.unavailable", nil)
 			return
@@ -149,7 +150,7 @@ func (a *Auth) Optional(next func(http.ResponseWriter, *http.Request, *access.Pr
 // or delete their own history/content.
 func (a *Auth) RequireSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		principal, release, ok := a.authenticateAny(w, r)
+		principal, release, ok := a.authenticateAny(w, r, true)
 		if !ok {
 			return
 		}
@@ -167,7 +168,7 @@ func (a *Auth) RequireSession(next func(http.ResponseWriter, *http.Request, acce
 // Use on community UGC write endpoints (videos, comments, danmaku, votes, follows, tags, profiles, uploads, etc.).
 func (a *Auth) RequireActiveSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		principal, release, ok := a.authenticateAny(w, r)
+		principal, release, ok := a.authenticateAny(w, r, true)
 		if !ok {
 			return
 		}
@@ -189,7 +190,7 @@ func (a *Auth) RequireActiveSession(next func(http.ResponseWriter, *http.Request
 // RequirePermission enforces Stages 1 (Authenticate + not banned), 2 (Cookie-mutation Origin), and 3 (RBAC permission code).
 func (a *Auth) RequirePermission(permission string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		principal, release, ok := a.authenticateAny(w, r)
+		principal, release, ok := a.authenticateAny(w, r, false)
 		if !ok {
 			return
 		}
@@ -212,7 +213,7 @@ func (a *Auth) RequirePermission(permission string, next func(http.ResponseWrite
 func (a *Auth) RequireBearerOnly(permission string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token, hasBearer := cookie.ReadBearer(r)
-		if !hasBearer {
+		if !hasBearer || strings.HasPrefix(token, patTokenPrefix) {
 			a.recordRejection(r.Context(), sessionDecision, audit.Denied)
 			if cookie.ReadSession(r) != "" {
 				a.writeModernError(w, r, http.StatusUnauthorized, "auth.bearer_required", nil)
@@ -262,7 +263,7 @@ func (a *Auth) RequireBearerOnly(permission string, next func(http.ResponseWrite
 	}
 }
 
-func (a *Auth) authenticateAny(w http.ResponseWriter, r *http.Request) (access.Principal, func(), bool) {
+func (a *Auth) authenticateAny(w http.ResponseWriter, r *http.Request, allowPAT bool) (access.Principal, func(), bool) {
 	raw, method, ok := extractAnyCredential(r)
 	if !ok {
 		a.recordRejection(r.Context(), sessionDecision, audit.Denied)
@@ -274,7 +275,12 @@ func (a *Auth) authenticateAny(w http.ResponseWriter, r *http.Request) (access.P
 		valid     bool
 		err       error
 	)
-	if method == access.AuthBearer && strings.HasPrefix(raw, patTokenPrefix) && a.patResolver != nil {
+	if method == access.AuthBearer && strings.HasPrefix(raw, patTokenPrefix) {
+		if a.patResolver == nil {
+			a.recordRejection(r.Context(), sessionDecision, audit.Denied)
+			a.writeModernError(w, r, http.StatusUnauthorized, "auth.unauthenticated", nil)
+			return access.Principal{}, nil, false
+		}
 		principal, valid, err = a.patResolver(r.Context(), raw)
 		method = access.AuthPAT
 	} else {
@@ -303,6 +309,21 @@ func (a *Auth) authenticateAny(w http.ResponseWriter, r *http.Request) (access.P
 	if !a.checkLifecycleState(w, r, principal) {
 		return access.Principal{}, nil, false
 	}
+	principal.AuthMethod = method
+	if method == access.AuthPAT {
+		scope := transport.PATScope(r.Context())
+		if !allowPAT {
+			scope = ""
+		}
+		if !a.RequireScope(w, r, principal, scope) {
+			return access.Principal{}, nil, false
+		}
+		if principal.IsMuted(a.nowMillis()) {
+			a.recordRejection(r.Context(), sessionDecision, audit.Denied)
+			a.writeRestrictionError(w, r, "auth.account_muted", "auth.account_muted_until", principal.MutedUntil)
+			return access.Principal{}, nil, false
+		}
+	}
 	var release func()
 	if method == access.AuthPAT && a.policy != nil {
 		rel, allowed, retryAfter := admission.BeginWithRetry(r.Context(), a.policy, admission.OpenAPI, admission.VerifiedUUID(principal.AccountID))
@@ -317,7 +338,6 @@ func (a *Auth) authenticateAny(w http.ResponseWriter, r *http.Request) (access.P
 		}
 		release = rel
 	}
-	principal.AuthMethod = method
 	return principal, release, true
 }
 

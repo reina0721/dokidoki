@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
+
 	"sync"
 	"sync/atomic"
 	"time"
@@ -71,9 +71,6 @@ type Relay struct {
 
 	nudgeCh chan struct{}
 	closed  atomic.Bool
-
-	ensuredMu sync.RWMutex
-	ensured   map[ensureKey]bool
 
 	subsMu        sync.RWMutex
 	frozenSubs    []ScopedSubscription
@@ -147,8 +144,8 @@ func New(opts Options) *Relay {
 		opTimeout:         opTimeout,
 		batchLimit:        batchLimit,
 		nudgeCh:           make(chan struct{}, 1),
-		ensured:           map[ensureKey]bool{},
-		drained:           make(chan struct{}),
+
+		drained: make(chan struct{}),
 	}
 }
 
@@ -174,15 +171,12 @@ func (r *Relay) BindPublisher(scope spi.ConsumerScope) (eventbusport.Publisher, 
 	}, nil
 }
 
-// Init freezes collected subscriptions and prepares outbox/inbox indexes on active stores.
+// Init freezes collected subscriptions.
 func (r *Relay) Init(ctx context.Context, _ host.ResourceScope, _ host.TaskScope) error {
 	if r.registry == nil {
 		return errors.New("eventbus relay requires datastore.registry")
 	}
 	r.freezeSubscriptions()
-	for _, st := range r.uniqueActiveStores() {
-		r.ensureOutbox(ctx, st)
-	}
 	return nil
 }
 
@@ -455,7 +449,7 @@ func (r *Relay) sweepAll(claimCtx, deliverCtx context.Context) (int, bool, error
 		if claimCtx.Err() != nil {
 			break
 		}
-		r.ensureOutbox(claimCtx, st)
+
 		perStore := 0
 		for range r.batchLimit {
 			if claimCtx.Err() != nil {
@@ -485,7 +479,7 @@ func (r *Relay) sweepAll(claimCtx, deliverCtx context.Context) (int, bool, error
 	return total, hitLimit, errors.Join(errs...)
 }
 
-func (r *Relay) claimNext(ctx context.Context, st datastoreport.Store) (outboxRecord, bool, error) {
+func (r *Relay) claimNext(ctx context.Context, st routedStore) (outboxRecord, bool, error) {
 	opCtx, cancel := context.WithTimeout(st.DetachTx(ctx), r.opTimeout)
 	defer cancel()
 
@@ -512,9 +506,10 @@ func (r *Relay) claimNext(ctx context.Context, st datastoreport.Store) (outboxRe
 	var rec outboxRecord
 	err := st.Collection(OutboxCollection).FindOneAndUpdate(
 		opCtx,
-		filter,
+		datastoreport.And(st.producers, filter),
 		mutation,
 		datastoreport.FindOneAndUpdateOptions{
+			SkipLocked: true,
 			Sort: []datastoreport.SortField{
 				datastoreport.Asc("nextAttemptAt"),
 				datastoreport.Asc("createdAt"),
@@ -561,6 +556,13 @@ func (r *Relay) dispatchAndSettle(deliverCtx context.Context, producerStore data
 	)
 	nowMs := r.nowMillis()
 
+	if len(subs) == 0 {
+		mut := datastoreport.NewMutation().Set("status", StatusUnrouted).Unset("leaseUntil", "leaseToken", "lastError", "deliveredAt")
+		if _, err := producerStore.Collection(OutboxCollection).UpdateOne(settleCtx, claimFilter, mut, false); err != nil {
+			return fmt.Errorf("mark outbox event %q unrouted: %w", rec.recordID(), err)
+		}
+		return nil
+	}
 	if len(dispatchErrs) == 0 {
 		mut := datastoreport.NewMutation().
 			Set("status", StatusDelivered).
@@ -605,81 +607,49 @@ func (r *Relay) dispatchAndSettle(deliverCtx context.Context, producerStore data
 }
 
 func (r *Relay) deliverToSubscriber(ctx context.Context, producerStore datastoreport.Store, sub ScopedSubscription, ev eventbusport.Event) error {
-	var consumerStore datastoreport.Store
-	if sub.Sub.Deduplicate {
-		consumerStore = r.resolveConsumerStore(sub)
+	ctx = producerStore.DetachTx(ctx)
+	if !sub.Sub.Deduplicate {
+		return invokeHandler(ctx, sub.Sub.Handle, ev)
 	}
-
-	var consumerCtx context.Context
-	if consumerStore != nil {
-		consumerCtx = consumerStore.DetachTx(ctx)
-	} else {
-		consumerCtx = producerStore.DetachTx(ctx)
+	if scopeOwner(sub.Scope) == "" || r.registry == nil {
+		return datastoreport.ErrUnavailable
 	}
-
-	consumerName := sub.Sub.Consumer
-	if consumerName == "" {
-		consumerName = sub.Sub.ID
+	store, err := r.registry.StoreForScope(sub.Scope)
+	if err != nil {
+		return fmt.Errorf("resolve inbox for %q: %w", sub.Sub.ID, err)
 	}
-
-	if sub.Sub.Deduplicate && consumerStore != nil {
-		r.ensureInbox(consumerCtx, consumerStore)
-		docID := inboxDocID(consumerName, ev.ID)
-		var existing inboxRecord
-		err := consumerStore.Collection(InboxCollection).FindOne(
-			consumerCtx,
-			datastoreport.Eq("_id", docID),
-			datastoreport.FindOneOptions{},
-			&existing,
-		)
-		if err == nil {
-			return nil
+	if store == nil {
+		return datastoreport.ErrUnavailable
+	}
+	consumer := sub.Sub.Consumer
+	if consumer == "" {
+		consumer = sub.Sub.ID
+	}
+	rec := inboxRecord{DocID: inboxDocID(consumer, ev.ID), Owner: store.Owner(), Consumer: consumer, EventID: ev.ID, Topic: ev.Topic, ProcessedAt: r.nowMillis()}
+	inbox := store.Collection(InboxCollection)
+	// Only a duplicate of the marker can indicate a replay. A duplicate
+	// returned by the handler is a normal delivery failure.
+	duplicate := errors.New("inbox marker already exists")
+	err = store.WithinTx(ctx, func(tx context.Context) error {
+		if err := inbox.InsertOne(tx, rec); err != nil {
+			if errors.Is(err, datastoreport.ErrDuplicateKey) {
+				return duplicate
+			}
+			return fmt.Errorf("reserve inbox for %q: %w", consumer, err)
 		}
-		if !errors.Is(err, datastoreport.ErrNotFound) {
-			return fmt.Errorf("check inbox for consumer %q event %q: %w", consumerName, ev.ID, err)
-		}
-	}
-
-	if err := invokeHandler(consumerCtx, sub.Sub.Handle, ev); err != nil {
+		return invokeHandler(tx, sub.Sub.Handle, ev)
+	})
+	if !errors.Is(err, duplicate) {
 		return err
 	}
-
-	if sub.Sub.Deduplicate && consumerStore != nil {
-		docID := inboxDocID(consumerName, ev.ID)
-		rec := inboxRecord{
-			DocID:       docID,
-			Consumer:    consumerName,
-			EventID:     ev.ID,
-			Topic:       ev.Topic,
-			ProcessedAt: r.nowMillis(),
-		}
-		if err := consumerStore.Collection(InboxCollection).InsertOne(consumerCtx, rec); err != nil {
-			if !errors.Is(err, datastoreport.ErrDuplicateKey) {
-				return fmt.Errorf("record inbox for consumer %q event %q: %w", consumerName, ev.ID, err)
-			}
-		}
+	var prior inboxRecord
+	if err := inbox.FindOne(ctx, datastoreport.Eq("_id", rec.DocID), datastoreport.FindOneOptions{}, &prior); err != nil {
+		return fmt.Errorf("verify inbox for %q: %w", consumer, err)
+	}
+	if prior.Consumer != consumer || prior.EventID != ev.ID || (prior.Owner != "" && prior.Owner != rec.Owner) {
+		return duplicate
 	}
 	return nil
-}
-
-func (r *Relay) resolveConsumerStore(sub ScopedSubscription) datastoreport.Store {
-	if r.registry == nil {
-		return nil
-	}
-	scope := sub.Scope
-	if strings.TrimSpace(scope.ManifestID) == "" && strings.TrimSpace(sub.Sub.Consumer) != "" {
-		scope.ManifestID = strings.TrimSpace(sub.Sub.Consumer)
-	}
-	if strings.TrimSpace(scope.ManifestID) == "" && strings.TrimSpace(scope.UnitID) == "" {
-		return nil
-	}
-	st, err := r.registry.StoreForScope(scope)
-	if err != nil {
-		r.logDebug("eventbus consumer store unavailable for deduplication",
-			"consumer", sub.Sub.Consumer, "subscription", sub.Sub.ID, "error", err)
-		return nil
-	}
-	return st
 }
 
 func (r *Relay) matchingSubscriptions(topic string) []ScopedSubscription {
@@ -714,19 +684,24 @@ func (r *Relay) Stats(ctx context.Context) (eventbusport.DeliveryStats, error) {
 		readCtx := st.DetachTx(ctx)
 		col := st.Collection(OutboxCollection)
 
-		pending, err := col.Count(readCtx, datastoreport.In("status", []string{StatusPending, StatusProcessing}))
+		pending, err := col.Count(readCtx, datastoreport.And(st.producers, datastoreport.In("status", []string{StatusPending, StatusProcessing})))
 		if err != nil {
 			return eventbusport.DeliveryStats{}, fmt.Errorf("count pending outbox on store %q: %w", st.StoreID(), err)
 		}
-		delivered, err := col.Count(readCtx, datastoreport.Eq("status", StatusDelivered))
+		delivered, err := col.Count(readCtx, datastoreport.And(st.producers, datastoreport.Eq("status", StatusDelivered)))
 		if err != nil {
 			return eventbusport.DeliveryStats{}, fmt.Errorf("count delivered outbox on store %q: %w", st.StoreID(), err)
 		}
-		deadLetter, err := col.Count(readCtx, datastoreport.Eq("status", StatusDeadLetter))
+		deadLetter, err := col.Count(readCtx, datastoreport.And(st.producers, datastoreport.Eq("status", StatusDeadLetter)))
 		if err != nil {
 			return eventbusport.DeliveryStats{}, fmt.Errorf("count dead_letter outbox on store %q: %w", st.StoreID(), err)
 		}
 
+		unrouted, err := col.Count(readCtx, datastoreport.And(st.producers, datastoreport.Eq("status", StatusUnrouted)))
+		if err != nil {
+			return eventbusport.DeliveryStats{}, fmt.Errorf("count unrouted outbox on store %q: %w", st.StoreID(), err)
+		}
+		stats.UnroutedCount += unrouted
 		stats.PendingCount += pending
 		stats.DeliveredCount += delivered
 		stats.DeadLetterCount += deadLetter
@@ -734,80 +709,38 @@ func (r *Relay) Stats(ctx context.Context) (eventbusport.DeliveryStats, error) {
 	return stats, nil
 }
 
-func (r *Relay) uniqueActiveStores() []datastoreport.Store {
+type routedStore struct {
+	datastoreport.Store
+	producers datastoreport.Filter
+}
+
+// Old copies retained on a shared source after cutover are not active events.
+func (r *Relay) uniqueActiveStores() []routedStore {
 	if r.registry == nil {
 		return nil
 	}
-	raw := r.registry.ActiveStores()
-	if len(raw) == 0 {
-		return nil
+	owners := map[string][]string{}
+	var stores []routedStore
+	key := func(st datastoreport.Store) string {
+		if st.StoreID() == "" {
+			return "owner:" + st.Owner()
+		}
+		return "store:" + st.StoreID()
 	}
-	seenID := make(map[string]bool, len(raw))
-	seenOwner := make(map[string]bool, len(raw))
-	out := make([]datastoreport.Store, 0, len(raw))
-	for _, st := range raw {
+	for _, st := range r.registry.ActiveStores() {
 		if st == nil {
 			continue
 		}
-		if id := strings.TrimSpace(st.StoreID()); id != "" {
-			if seenID[id] {
-				continue
-			}
-			seenID[id] = true
-			out = append(out, st)
-			continue
+		id := key(st)
+		if len(owners[id]) == 0 {
+			stores = append(stores, routedStore{Store: st})
 		}
-		owner := strings.TrimSpace(st.Owner())
-		if owner != "" && seenOwner[owner] {
-			continue
-		}
-		if owner != "" {
-			seenOwner[owner] = true
-		}
-		out = append(out, st)
+		owners[id] = append(owners[id], st.Owner())
 	}
-	return out
-}
-
-func (r *Relay) ensureOutbox(ctx context.Context, st datastoreport.Store) {
-	r.ensureCollection(ctx, st, OutboxCollectionSpec())
-}
-
-func (r *Relay) ensureInbox(ctx context.Context, st datastoreport.Store) {
-	r.ensureCollection(ctx, st, InboxCollectionSpec())
-}
-
-func (r *Relay) ensureCollection(ctx context.Context, st datastoreport.Store, spec datastoreport.CollectionSpec) {
-	if st == nil {
-		return
+	for i := range stores {
+		stores[i].producers = datastoreport.In("producer", owners[key(stores[i])])
 	}
-	ensurer, ok := st.(collectionEnsurer)
-	if !ok {
-		return
-	}
-	storeID := strings.TrimSpace(st.StoreID())
-	if storeID == "" {
-		return
-	}
-	key := ensureKey{storeID: storeID, collection: spec.Name}
-
-	r.ensuredMu.RLock()
-	done := r.ensured[key]
-	r.ensuredMu.RUnlock()
-	if done {
-		return
-	}
-
-	opCtx, cancel := context.WithTimeout(st.DetachTx(ctx), r.opTimeout)
-	defer cancel()
-	if err := ensurer.EnsureCollection(opCtx, spec); err != nil {
-		r.logWarn("eventbus ensure collection failed", "storeId", storeID, "collection", spec.Name, "error", err)
-		return
-	}
-
-	r.ensuredMu.Lock()
-	r.ensured[key] = true
-	r.ensuredMu.Unlock()
+	return stores
 }
 
 func (r *Relay) computeBackoff(attempt int) time.Duration {

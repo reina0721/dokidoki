@@ -6,6 +6,8 @@
 
 ## 接口与鉴权
 
+创作者与圈子 Webhook 接口接受带 `webhooks:manage` 范围的 PAT。账号封禁、禁言和圈内权限检查同样适用。机器人、后台和聚合源接口不接受该凭据。
+
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
 | `GET /api/v1/me/webhooks` | `RequireActiveSession` | 只读 · `Cache-Control: no-store` | 查询当前登录创作者名下的 Webhook 订阅列表（不含签名密钥） |
@@ -14,9 +16,9 @@
 | `DELETE /api/v1/me/webhooks/{webhookId}` | `RequireActiveSession`（Cookie 写校验 `Origin`） | 非幂等（不存在返回 `404`）· `admission.Interaction` 限流 | 删除创作者名下的指定 Webhook 及其投递日志 |
 | `POST /api/v1/me/webhooks/{webhookId}/test` | `RequireActiveSession`（Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 | 向创作者 Webhook 触发一次带签名的 `ping` 连通性测试投递 |
 | `GET /api/v1/me/webhooks/{webhookId}/deliveries` | `RequireActiveSession` | 只读 · `Cache-Control: no-store` | 查询创作者指定 Webhook 最近投递记录、耗时与下次重试时间戳（`limit <= 100`） |
-| `GET /api/v1/circles/{circleId}/webhooks` | `RequireActiveSession` | 只读 · `Cache-Control: no-store` | 列出当前用户在指定同好圈下创建的 Webhook 订阅 |
-| `POST /api/v1/circles/{circleId}/webhooks` | `RequireActiveSession`（Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 | 为指定同好圈创建公网 HTTPS Webhook 并一次性返回签名密钥 |
-| `DELETE /api/v1/circles/{circleId}/webhooks/{webhookId}` | `RequireActiveSession`（仅创建者本人可删） | 非幂等 · `admission.Interaction` 限流 | 删除指定同好圈下由当前用户创建的 Webhook |
+| `GET /api/v1/circles/{circleId}/webhooks` | `RequireActiveSession` + 圈主或管理员 | 只读 · `Cache-Control: no-store` | 列出该圈全部订阅，包括停用和待清理的历史条目 |
+| `POST /api/v1/circles/{circleId}/webhooks` | `RequireActiveSession` + 圈主或管理员（Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 | 为指定同好圈创建公网 HTTPS Webhook 并一次性返回签名密钥 |
+| `DELETE /api/v1/circles/{circleId}/webhooks/{webhookId}` | `RequireActiveSession` + 圈主或管理员 | 非幂等 · `admission.Interaction` 限流 | 删除该圈任一订阅及其投递记录 |
 | `GET /api/v1/admin/bots` | `RequirePermission("admin.openplatform.manage")` | 只读 · `Cache-Control: no-store` | 列出全站官方机器人（含停用机器人与后台 `callbackUrl`） |
 | `POST /api/v1/admin/bots` | `RequirePermission("admin.openplatform.manage")` | 非幂等 · 记录持久审计事件 | 注册新官方机器人、允许的斜杠命令白名单及可选外部 HTTPS 回调 |
 | `PATCH /api/v1/admin/bots/{botId}` | `RequirePermission("admin.openplatform.manage")` | 幂等局部更新 · 记录持久审计事件 | 更新官方机器人名称、简介、回调地址、命令白名单或激活态 |
@@ -35,7 +37,10 @@
 
 - **地址安全门槛与配额**：
   - `targetUrl` 在入库与出站阶段接受双重 SSRF 校验：必须采用 `https://` 协议、禁止携带 URL 用户凭据（`user:pass@`）、拒绝 `localhost` / `*.local` / `*.localhost` / `*.internal` 以及回环、RFC 1918 私网、链路本地、多播与 `100.64.0.0/10` CGNAT 地址，出站请求统一经 `outboundhttp.safe-client@1` 发送。
-  - 可订阅事件枚举固定为 9 类：`video.published`、`video.updated`、`comment.created`、`article.published`、`moment.created`、`circle.post.created`、`circle.member.joined`、`follower.created`、`ping`。单创作者默认上限 `10` 个（`maxWebhooksPerCreator`），单同好圈默认上限 `10` 个（`maxWebhooksPerCircle`）。
+  - 圈子接口使用不可变的 `circleId`。可先以 `slug` 获取[圈子详情](../circles/README.md)，再使用响应中的圈子 ID。只有处于 `active` 状态且调用者为未受圈内处罚的 `owner` 或 `admin` 时，接口才允许列出、创建和删除订阅。权限查询失败返回 `503`。
+  - 创作者全部订阅共用 `maxWebhooksPerCreator`。同一圈子的所有管理员共享配额，启用与停用订阅分别限 `maxWebhooksPerCircle` 条，两项设置默认均为 `10`。并发请求争用最后一个名额时仅一项成功。账号注销清理其创建的个人与圈子订阅及投递记录。
+  - 未经圈内鉴权的历史订阅以停用状态列出，不占用配额，也不会投递。圈主或管理员核对地址后可删除并重新创建，接收端同步更换密钥。圈子投递在入队和每次出站前复查创建者权限，权限撤销后停止投递。
+  - 允许登记的事件包括 `video.published`、`video.updated`、`comment.created`、`article.published`、`moment.created`、`circle.post.created`、`circle.member.joined`、`follower.created`、`ping`。当前仅创作者测试接口触发 `ping`，其余业务事件未接入自动推送。
 - **一次性密钥与接收端验签规则**：
   `POST /api/v1/me/webhooks` 与 `POST /api/v1/circles/{circleId}/webhooks` 仅在 `201 Created` 响应体中返回一次 `whsec_` 前缀的 `signingSecret`，后续 `GET` 列表与 `PATCH` 响应永不回显明文密钥。每次出站 `POST` 投递携带以下固定请求头：
   - `X-DokiDoki-Event`：触发事件名（如 `video.published` 或 `ping`）；
@@ -153,13 +158,13 @@ Origin: https://dokidoki.example
 | `openplatform.invalid_url` | `422` | Webhook `targetUrl` 或机器人 `callbackUrl` 非 `https://`、含内嵌账号密码或指向私网/回环/保留地址 | 更换为公网 HTTPS 回调域名地址 |
 | `openplatform.invalid_events` | `422` | Webhook `events` 为空，或包含不在 9 类受支持事件清单中的名称 | 仅从契约声明的受支持事件枚举中选择订阅项 |
 | `openplatform.command_unsupported` | `422` | 请求执行的斜杠命令不在目标机器人的 `allowedCommands` 白名单中 | 刷新 `/api/v1/bots` 命令列表并限制可选命令 |
-| `openplatform.forbidden` | `403` | 尝试删除同好圈内由其他成员创建的 Webhook | 仅对当前登录账号本人创建的条目展示删除操作 |
+| `openplatform.forbidden` | `403` | 同好圈管理资格不足或受圈内处罚 | 由未受限的圈主或管理员处理 |
 | `openplatform.webhooks_disabled` | `403` | 站点动态配置已将 `webhooksEnabled` 设为 `false` | 提示 Webhook 功能当前已停用并隐藏创建/测试按钮 |
 | `openplatform.bots_disabled` | `403` | 站点动态配置已将 `botsEnabled` 设为 `false` | 隐藏官方机器人目录与斜杠命令入口 |
 | `openplatform.feeds_disabled` | `403` | 站点动态配置已将 `feedsEnabled` 设为 `false` | 隐藏页面 RSS/Atom/JSON Feed 订阅图标 |
 | `openplatform.bot_inactive` | `403` | 目标官方机器人已被管理员置为停用状态（`active: false`） | 刷新 `/api/v1/bots` 目录，移除已停用机器人 |
-| `openplatform.not_found` | `404` | 指定的 `webhookId`（或不属于当前所有者）或 `botId` 不存在 | 提示目标资源不存在并刷新列表 |
-| `openplatform.limit_reached` | `409` | 当前创作者或同好圈名下的 Webhook 数量已达配额上限（默认各 `10` 个） | 引导用户先删除不再使用的旧 Webhook |
+| `openplatform.not_found` | `404` | 圈子不存在或未激活，或目标订阅、机器人不存在或归属不匹配 | 提示目标资源不存在并刷新列表 |
+| `openplatform.limit_reached` | `409` | 创作者订阅数或圈内同一启用状态的订阅数达到上限 | 引导用户先删除不再使用的旧 Webhook |
 | `openplatform.duplicate` | `409` | 官方机器人 `handle` 或唯一资源标识符与既有记录冲突 | 更换唯一的机器人 `handle` 后重新提交 |
 | `openplatform.rate_limited` | `429` | Webhook 增删改测或机器人命令调用触发 `Interaction` 频控（附 `Retry-After` 头） | 读取 `Retry-After` 秒数延迟重试 |
 | `openplatform.unavailable` | `503` | 存储层、分发器组件或随机数源暂时不可用 | 保留表单输入并提示稍后重试 |

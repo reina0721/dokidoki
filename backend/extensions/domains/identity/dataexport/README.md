@@ -8,8 +8,8 @@
 
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
-| `POST /api/v1/me/data-exports` | `RequireSession`（Cookie / Bearer / PAT；Cookie 写校验同源 `Origin`） | 非幂等 · `admission.Guarded` 限流 + `24h` 冷却 + 写审计 `dataexport.request` | 创建异步个人数据导出任务（无请求体），当场返回唯一一次明文解压口令 `archivePassword` |
-| `GET /api/v1/me/data-exports` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · `Cache-Control: no-store` | 按创建时间倒序分页查询当前账号的导出任务状态、口令掩码提示与过期时间（`pageSize` 上限 `50`） |
+| `POST /api/v1/me/data-exports` | `RequireSession`（Cookie / 会话 Bearer；Cookie 写校验同源 `Origin`） | 非幂等 · `admission.Guarded` 限流 + `24h` 冷却 + 写审计 `dataexport.request` | 创建异步个人数据导出任务（无请求体），当场返回唯一一次明文解压口令 `archivePassword` |
+| `GET /api/v1/me/data-exports` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 按创建时间倒序分页查询当前账号的导出任务状态、口令掩码提示与过期时间（`pageSize` 上限 `50`） |
 | `GET /api/v1/me/data-exports/{exportId}/download` | `RequireSession`（严格校验归属账号） | 只读签发预签名 URL · `Cache-Control: no-store` + 写审计 `dataexport.download` | 为处于 `ready` 且未过期的导出归档签发有效期 `5` 分钟的对象存储直连下载链接 |
 
 ## 能力详解与调用示例

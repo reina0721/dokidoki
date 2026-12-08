@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -279,11 +280,13 @@ func TestSingleNodeZeroConfigAutoMasterKeyEncryptsTopologyAndSurvivesRestart(t *
 		t.Fatalf("app1.Start: %v", err)
 	}
 
+	defer func() { _ = app1.Stop(t.Context()) }()
 	info, err := os.Stat(keyPath)
 	if err != nil {
 		t.Fatalf("expected auto-generated master.key: %v", err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
+	// Windows enforces the service identity DACL in TestMasterKeyProtectedDACL.
+	if perm := info.Mode().Perm(); runtime.GOOS != "windows" && perm != 0o600 {
 		t.Fatalf("expected master.key perm 0600, got %04o", perm)
 	}
 

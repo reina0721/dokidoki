@@ -1,19 +1,22 @@
 package topology
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"slices"
 	"sync"
 	"sync/atomic"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	storageport "github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 )
 
 // RouterMutator exposes controlled atomic topology mutation to system.storage.sync
 // and system.storage.manager without letting arbitrary consumers replace the topology.
 type RouterMutator interface {
-	Apply(next storageport.Topology) error
+	ApplyContext(ctx context.Context, next storageport.Topology) error
+	PersistAndApply(ctx context.Context, next storageport.Topology, persist func() (bool, error)) error
 	BootstrapConfigStoreID() string
 }
 
@@ -27,7 +30,10 @@ type DynamicRouter struct {
 
 	current atomic.Pointer[storageport.Topology]
 
-	applyMu sync.Mutex
+	applyMu       sync.Mutex
+	pending       *topologyChange
+	preparers     map[uint64]func(context.Context, storageport.Topology) (storageport.PreparedTopology, error)
+	nextPrepareID uint64
 
 	subMu       sync.Mutex
 	nextSubID   uint64
@@ -53,6 +59,7 @@ func NewDynamicRouter(initial storageport.Topology) *DynamicRouter {
 		bootstrapClusterMode: cp.ClusterMode,
 		bootstrapConfigID:    cp.Bindings.Config,
 		subscribers:          map[uint64]func(storageport.Topology){},
+		preparers:            map[uint64]func(context.Context, storageport.Topology) (storageport.PreparedTopology, error){},
 	}
 	if cp.Bindings.Config != "" {
 		if ep, ok := cp.Stores[cp.Bindings.Config]; ok {
@@ -159,15 +166,53 @@ func (r *DynamicRouter) RedactedView() storageport.TopologyView {
 	return cur.RedactedView()
 }
 
-// Apply validates next, enforces Tier-0 ClusterMode and Bindings.Config immutability,
-// atomically publishes the new topology snapshot, and notifies subscribers in deterministic order.
+type topologyChange struct {
+	candidate storageport.Topology
+	prepared  []storageport.PreparedTopology
+}
+
+func (ch *topologyChange) release() {
+	for i := len(ch.prepared) - 1; i >= 0; i-- {
+		if fn := ch.prepared[i].Release; fn != nil {
+			fn()
+		}
+	}
+}
+
+// SubscribePrepare pairs registration with the initial view, leaving no gap
+// for a concurrent writer to publish a generation that the host missed.
+func (r *DynamicRouter) SubscribePrepare(fn func(context.Context, storageport.Topology) (storageport.PreparedTopology, error)) (storageport.Topology, func(), error) {
+	r.applyMu.Lock()
+	defer r.applyMu.Unlock()
+	if r.pending != nil {
+		return storageport.Topology{}, nil, runtimecfg.ErrVersionConflict
+	}
+	r.nextPrepareID++
+	id := r.nextPrepareID
+	r.preparers[id] = fn
+	return r.Snapshot(), func() {
+		r.applyMu.Lock()
+		delete(r.preparers, id)
+		r.applyMu.Unlock()
+	}, nil
+}
+
 func (r *DynamicRouter) Apply(next storageport.Topology) error {
+	return r.ApplyContext(context.Background(), next)
+}
+
+func (r *DynamicRouter) ApplyContext(ctx context.Context, next storageport.Topology) error {
+	return r.PersistAndApply(ctx, next, nil)
+}
+
+// PersistAndApply prepares the complete candidate before persistence. The
+// control store may call ApplyContext synchronously with the committed revision.
+func (r *DynamicRouter) PersistAndApply(ctx context.Context, next storageport.Topology, persist func() (bool, error)) error {
 	if r == nil {
 		return storageport.ErrInvalidStorageState
 	}
 	r.applyMu.Lock()
 	defer r.applyMu.Unlock()
-
 	candidate := next.Clone()
 	if candidate.ClusterMode == "" {
 		candidate.ClusterMode = r.bootstrapClusterMode
@@ -196,13 +241,76 @@ func (r *DynamicRouter) Apply(next storageport.Topology) error {
 		return err
 	}
 
+	if err := validateBindingKinds(candidate); err != nil {
+		return err
+	}
 	cur := r.current.Load()
-	if cur != nil && topologiesEqual(*cur, candidate) {
+	if persist != nil {
+		if candidate.Version != cur.Version+1 || r.pending != nil {
+			return runtimecfg.ErrVersionConflict
+		}
+	} else {
+		if candidate.Version < cur.Version || topologiesEqual(*cur, candidate) {
+			return nil
+		}
+		if candidate.Version > 0 && candidate.Version == cur.Version {
+			return runtimecfg.ErrVersionConflict
+		}
+		if ch := r.pending; ch != nil {
+			if !topologiesEqual(ch.candidate, candidate) {
+				return runtimecfg.ErrVersionConflict
+			}
+			r.publishLocked(ch)
+			return nil
+		}
+	}
+	ch := &topologyChange{candidate: candidate}
+	for _, id := range slices.Sorted(maps.Keys(r.preparers)) {
+		prepared, err := r.preparers[id](ctx, candidate.Clone())
+		if err != nil {
+			ch.release()
+			return err
+		}
+		ch.prepared = append(ch.prepared, prepared)
+	}
+	if err := ctx.Err(); err != nil {
+		ch.release()
+		return err
+	}
+	if persist == nil {
+		r.publishLocked(ch)
 		return nil
 	}
+	r.pending = ch
+	r.applyMu.Unlock()
+	committed := false
+	defer func() {
+		r.applyMu.Lock()
+		if r.pending != ch {
+			return
+		}
+		if committed {
+			r.publishLocked(ch)
+			return
+		}
+		r.pending = nil
+		ch.release()
+	}()
+	var err error
+	committed, err = persist()
+	return err
+}
 
+func (r *DynamicRouter) publishLocked(ch *topologyChange) {
+	r.pending = nil
+	candidate := ch.candidate
+	for _, prepared := range ch.prepared {
+		if prepared.Commit != nil {
+			prepared.Commit()
+		}
+	}
 	r.current.Store(&candidate)
-
+	ch.release()
 	r.subMu.Lock()
 	ids := slices.Sorted(maps.Keys(r.subscribers))
 	callbacks := make([]func(storageport.Topology), 0, len(ids))
@@ -214,7 +322,6 @@ func (r *DynamicRouter) Apply(next storageport.Topology) error {
 	for _, fn := range callbacks {
 		fn(candidate.Clone())
 	}
-	return nil
 }
 
 func endpointsEqual(a, b storageport.Endpoint) bool {

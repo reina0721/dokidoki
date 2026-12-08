@@ -1,6 +1,7 @@
 package pats_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/expression"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
@@ -16,13 +18,20 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/pats"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/pats/api"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/pats/internal/resolver"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/pats/internal/store"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 	"go.yaml.in/yaml/v3"
 )
 
 type captureSetups struct{ items []datastore.SchemaSpec }
 
-func (c *captureSetups) AddSchema(p datastore.SchemaSpec) error { c.items = append(c.items, p); return nil }
+func (c *captureSetups) AddSchema(p datastore.SchemaSpec) error {
+	c.items = append(c.items, p)
+	return nil
+}
 
 type captureSchemas struct{ items []runtimecfg.SchemaSpec }
 
@@ -60,6 +69,12 @@ func (c *captureCleanup) AddCleanupHook(h content.CleanupHook) error {
 	return nil
 }
 
+type accountState struct{}
+
+func (accountState) LookupAccessState(context.Context, string) (api.AccountAccessState, bool, error) {
+	return api.AccountAccessState{UID: 42}, true, nil
+}
+
 type noopGuard struct{}
 
 func (noopGuard) Optional(func(http.ResponseWriter, *http.Request, *access.Principal)) http.HandlerFunc {
@@ -90,21 +105,21 @@ func TestPATsExtensionRegistrationAndManifestParity(t *testing.T) {
 
 	units := &captureUnits{}
 	patResolvers := &capturePATResolvers{}
-	resOut, err := pats.RegisterResolver(pats.ResolverInputs{
+	err = pats.RegisterResolver(pats.ResolverInputs{
+		Restrictions: accountState{},
 		Units:        units,
 		Store:        stOut.Store,
 		PATResolvers: patResolvers,
 	})
-	if err != nil || resOut.Invalidator == nil || len(patResolvers.items) != 1 || len(units.items) != 1 {
-		t.Fatalf("RegisterResolver: out=%+v resolvers=%d units=%d err=%v", resOut, len(patResolvers.items), len(units.items), err)
+	if err != nil || len(patResolvers.items) != 1 || len(units.items) != 1 {
+		t.Fatalf("RegisterResolver: resolvers=%d units=%d err=%v", len(patResolvers.items), len(units.items), err)
 	}
 
 	routes := &captureRoutes{}
 	if err := pats.RegisterHTTP(pats.RouteInputs{
-		Routes:      routes,
-		Store:       stOut.Store,
-		Invalidator: resOut.Invalidator,
-		Guard:       noopGuard{},
+		Routes: routes,
+		Store:  stOut.Store,
+		Guard:  noopGuard{},
 	}); err != nil {
 		t.Fatalf("RegisterHTTP: %v", err)
 	}
@@ -115,7 +130,7 @@ func TestPATsExtensionRegistrationAndManifestParity(t *testing.T) {
 	}
 
 	cleanups := &captureCleanup{}
-	if err := pats.RegisterCleanup(pats.CleanupInputs{Store: stOut.Store, Invalidator: resOut.Invalidator, Hooks: cleanups}); err != nil || len(cleanups.items) != 1 || cleanups.items[0].ID != "pats" {
+	if err := pats.RegisterCleanup(pats.CleanupInputs{Store: stOut.Store, Hooks: cleanups}); err != nil || len(cleanups.items) != 1 || cleanups.items[0].ID != "pats" {
 		t.Fatalf("RegisterCleanup: %+v err=%v", cleanups.items, err)
 	}
 
@@ -181,5 +196,44 @@ func TestPATsExtensionRegistrationAndManifestParity(t *testing.T) {
 	}
 	if len(keys) == 0 {
 		t.Fatal("expected non-empty pats locale catalog")
+	}
+}
+
+func TestPATRevocationAcrossResolvers(t *testing.T) {
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.pats", store.Schema())
+	primary, err := pats.BindStore(pats.StoreInputs{Store: ds})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, prefix, hash, err := resolver.GenerateToken(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	rec, err := primary.Store.CreateToken(ctx, api.CreateTokenInput{
+		AccountID: "acct-42", UID: 42, TokenPrefix: prefix, TokenHash: hash, Scopes: []string{"videos:read"},
+		ExpiresAt: now.Add(time.Hour).UnixMilli(), Now: now.UnixMilli(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote, err := pats.BindStore(pats.StoreInputs{Store: ds})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sink := &capturePATResolvers{}
+	if err := pats.RegisterResolver(pats.ResolverInputs{Store: remote.Store, Restrictions: accountState{}, PATResolvers: sink}); err != nil {
+		t.Fatal(err)
+	}
+	resolve := sink.items[0]
+	if p, ok, err := resolve(ctx, raw); err != nil || !ok || p.TokenID != rec.TokenID || !p.HasScope("videos:read") {
+		t.Fatalf("before revocation p=%+v ok=%t err=%v", p, ok, err)
+	}
+	if _, err := primary.Store.RevokeToken(ctx, rec.AccountID, rec.TokenID, now.UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := resolve(ctx, raw); err != nil || ok {
+		t.Fatalf("revoked ok=%t err=%v", ok, err)
 	}
 }

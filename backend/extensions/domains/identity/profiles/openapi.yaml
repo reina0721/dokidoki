@@ -2,6 +2,7 @@ paths:
   /api/v1/me:
     get:
       operationId: profilesGetMe
+      x-pat-scope: profile:read
       tags: [identity, profiles]
       summary: Get the authenticated user's profile and settings aggregate view
       security:
@@ -116,6 +117,7 @@ paths:
   /api/v1/users/{uid}:
     get:
       operationId: profilesGetPublicUserProfile
+      x-pat-scope: profile:read
       tags: [identity, profiles]
       summary: Get a user's public profile by UID with hydrated space cards and crawler indexing headers
       parameters:
@@ -145,6 +147,7 @@ paths:
   /api/v1/users/availability:
     get:
       operationId: profilesCheckUsernameAvailability
+      x-pat-scope: profile:read
       tags: [identity, profiles]
       summary: Check whether a normalized username is valid and available
       parameters:

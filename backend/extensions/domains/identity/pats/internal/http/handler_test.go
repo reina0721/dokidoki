@@ -122,19 +122,6 @@ func (a *testAudit) Record(_ context.Context, ev audit.Event) error {
 	return nil
 }
 
-type testInvalidator struct {
-	mu     sync.Mutex
-	hashes []string
-}
-
-func (i *testInvalidator) InvalidateHash(h string) {
-	i.mu.Lock()
-	i.hashes = append(i.hashes, h)
-	i.mu.Unlock()
-}
-
-func (i *testInvalidator) Purge() {}
-
 type memPATStore struct {
 	mu      sync.Mutex
 	seq     int
@@ -215,17 +202,15 @@ func (s *memPATStore) ExportAccountData(ctx context.Context, accountID string) (
 	return s.ListByAccount(ctx, accountID)
 }
 
-func (s *memPATStore) CleanupAccountData(_ context.Context, accountID string) ([]string, error) {
+func (s *memPATStore) CleanupAccountData(_ context.Context, accountID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var hashes []string
 	for id, r := range s.records {
 		if r.AccountID == accountID {
-			hashes = append(hashes, r.TokenHash)
 			delete(s.records, id)
 		}
 	}
-	return hashes, nil
+	return nil
 }
 
 type routeMux struct{ mux *http.ServeMux }
@@ -239,19 +224,17 @@ func TestPATLifecycleHandlersExportAndCleanup(t *testing.T) {
 	baseTime := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 	clk := &testClock{now: baseTime}
 	st := newMemPATStore()
-	inv := &testInvalidator{}
 	aud := &testAudit{}
 	guard := &testGuard{}
 	guard.Set(access.Principal{AccountID: "acct-1", UID: 1001, AuthMethod: access.AuthCookie, SessionID: "sess-1"})
 
 	mux := http.NewServeMux()
 	h := Handlers{
-		Store:       st,
-		Invalidator: inv,
-		Guard:       guard,
-		Responder:   testResponder{},
-		Audit:       aud,
-		Clock:       clk,
+		Store:     st,
+		Guard:     guard,
+		Responder: testResponder{},
+		Audit:     aud,
+		Clock:     clk,
 	}
 	if err := h.Register(routeMux{mux: mux}); err != nil {
 		t.Fatalf("Register: %v", err)
@@ -321,30 +304,22 @@ func TestPATLifecycleHandlersExportAndCleanup(t *testing.T) {
 		t.Fatalf("export leaked secret or hash: %s", string(exported))
 	}
 
-	// 7. Reject creating another PAT using AuthPAT
-	guard.Set(access.Principal{AccountID: "acct-1", UID: 1001, AuthMethod: access.AuthPAT, TokenID: tokenID, ScopeList: "videos:read"})
-	w = httptest.NewRecorder()
-	mux.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/me/tokens", bytes.NewBufferString(`{"name":"nested","scopes":["videos:read"]}`)))
-	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "pats.pat_cannot_create_pat") {
-		t.Fatalf("expected pat_cannot_create_pat 403, got status=%d body=%s", w.Code, w.Body.String())
-	}
-
-	// 8. Revoke PAT via cookie session -> 204 + invalidates hash + audit event
+	// 7. Revoke PAT via cookie session -> 204 + persisted revocation + audit event
 	guard.Set(access.Principal{AccountID: "acct-1", UID: 1001, AuthMethod: access.AuthCookie, SessionID: "sess-1"})
 	w = httptest.NewRecorder()
 	mux.ServeHTTP(w, httptest.NewRequest(http.MethodDelete, "/api/v1/me/tokens/"+tokenID, nil))
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("DELETE /api/v1/me/tokens/%s: status=%d body=%s", tokenID, w.Code, w.Body.String())
 	}
-	if !slices.Contains(inv.hashes, expectedHash) {
-		t.Fatalf("expected cache invalidation for hash %s, got %v", expectedHash, inv.hashes)
+	if rec, found, err := st.FindByHash(t.Context(), expectedHash); err != nil || !found || rec.RevokedAt == nil {
+		t.Fatalf("revocation not persisted: found=%v err=%v", found, err)
 	}
 	if len(aud.events) != 2 {
 		t.Fatalf("expected 2 audit events (create+revoke), got %d", len(aud.events))
 	}
 
-	// 9. Account cleanup deletes tokens and invalidates hashes
-	cleanup := contributions.NewCleanupHook(st, inv)
+	// 8. Account cleanup deletes tokens
+	cleanup := contributions.NewCleanupHook(st)
 	if err := cleanup.AnonymizeAccount(t.Context(), "acct-1"); err != nil {
 		t.Fatalf("AnonymizeAccount: %v", err)
 	}

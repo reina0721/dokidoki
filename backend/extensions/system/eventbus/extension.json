@@ -9,6 +9,18 @@
   },
   "units": [
     {
+      "id": "system.eventbus.schema",
+      "register": "RegisterSchema",
+      "contributes": [
+        {
+          "to": "in.Schemas",
+          "slot": "datastore.schemas",
+          "major": 1,
+          "ids": ["eventbus"]
+        }
+      ]
+    },
+    {
       "id": "system.eventbus.relay",
       "register": "Register",
       "unitSink": "in.Units",

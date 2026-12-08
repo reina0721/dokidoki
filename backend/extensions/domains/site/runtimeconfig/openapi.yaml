@@ -191,6 +191,7 @@ paths:
   /api/v1/admin/runtime-config/bindings:
     put:
       operationId: runtimeConfigUpdateStorageBindings
+      description: All affected datastore pools must prepare successfully before persistence. Warmup failure returns HTTP 503 and leaves the previous bindings in effect.
       summary: Update logical role, domain group, and extension storage bindings with hot-swap safety checks
       tags: [admin, runtime-config, infrastructure]
       security:
@@ -267,6 +268,7 @@ paths:
           $ref: '#/components/responses/Error'
     post:
       operationId: runtimeConfigStartStorageMigration
+      description: Single-writer deployments only. The stateless_ha mode rejects every migration with HTTP 409 (runtimeconfig.migration_cluster_unsafe), including copyOnly. Full migrations prepare all affected pools before updating the binding. A failed warmup returns HTTP 503 and retains the original binding.
       summary: Start a controlled online cross-engine or cross-instance storage migration
       tags: [admin, runtime-config, infrastructure]
       security:
@@ -409,6 +411,7 @@ paths:
           $ref: '#/components/responses/Error'
     put:
       operationId: runtimeConfigPutNamespace
+      description: The system.topology namespace is managed by storage APIs. Generic writes return HTTP 409 (runtimeconfig.topology_managed).
       summary: Validate and update a runtime configuration namespace and append an immutable revision
       tags: [admin, runtime-config]
       security:
@@ -514,6 +517,7 @@ paths:
   /api/v1/admin/runtime-config/{namespace}/rollback:
     post:
       operationId: runtimeConfigRollbackNamespace
+      description: The system.topology namespace is managed by storage APIs. Generic rollbacks return HTTP 409 (runtimeconfig.topology_managed).
       summary: Roll back a runtime configuration namespace to a previous immutable revision
       tags: [admin, runtime-config]
       security:
@@ -551,6 +555,8 @@ paths:
         "403":
           $ref: '#/components/responses/Error'
         "404":
+          $ref: '#/components/responses/Error'
+        "409":
           $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'
@@ -1104,6 +1110,8 @@ components:
           pattern: '^[a-z][a-z0-9_-]{1,47}$'
         copyOnly:
           type: boolean
+          default: false
+          description: Copy source records without freezing writes, deleting target-only records or switching bindings. Existing records with the same key can be overwritten.
     StorageMigrationStatus:
       type: object
       required: [id, scopeKind, target, sourceStoreId, targetStoreId, state, totalCollections, completedCollections, copiedDocuments, startedAt, updatedAt]

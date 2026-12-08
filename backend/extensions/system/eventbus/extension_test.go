@@ -239,10 +239,10 @@ func TestExtensionManifestValid(t *testing.T) {
 	if err := manifestfile.Read("extension.json", &m); err != nil {
 		t.Fatalf("manifestfile.Read(extension.json): %v", err)
 	}
-	if m.Format != spi.NamedFormat || m.ID != "system.eventbus" || len(m.Units) != 1 {
+	if m.Format != spi.NamedFormat || m.ID != "system.eventbus" || len(m.Units) != 2 || m.Units[0].ID != "system.eventbus.schema" {
 		t.Fatalf("unexpected manifest header: %+v", m)
 	}
-	u := m.Units[0]
+	u := m.Units[1]
 	if u.ID != "system.eventbus.relay" || u.Register != "Register" || u.UnitSink != "in.Units" {
 		t.Fatalf("unexpected unit declaration: %+v", u)
 	}

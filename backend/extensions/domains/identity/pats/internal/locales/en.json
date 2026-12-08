@@ -10,8 +10,6 @@
   "pats.invalid_scope": "One or more requested scopes are not allowed.",
   "pats.limit_reached": "Maximum number of active Personal Access Tokens reached.",
   "pats.not_found": "Personal Access Token not found.",
-  "pats.pat_cannot_create_pat": "A Personal Access Token cannot be used to create another Personal Access Token.",
-  "pats.pat_cannot_revoke_other": "A Personal Access Token can only revoke itself; use a full session to revoke other tokens.",
   "pats.rate_limited": "Too many token requests. Please try again later.",
   "pats.scope_comments_write": "Create and manage comments on your behalf.",
   "pats.scope_custom": "Custom OpenAPI scope granted by instance policy.",

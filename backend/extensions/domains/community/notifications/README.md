@@ -2,13 +2,15 @@
 
 [← 业务域目录](../../../../docs/specs/domain-catalog.md) · [HTTP 协议与认证规范](../../../../docs/specs/http-and-auth.md) · [OpenAPI 契约](openapi.yaml)
 
+个人访问令牌仅适用于 OpenAPI 标有 `x-pat-scope` 的操作，所需范围为 `notifications:read`，按操作精确匹配。
+
 管理六大分类（`reply`、`mention`、`interaction`、`follow`、`subscription`、`system`）与五大投递通道（站内信 `inApp`、实时总线 `realtime`、浏览器 `webPush`、移动端 `mobilePush`、离线邮件摘要 `emailDigest`）的通知收件箱、高频互动折叠聚合、本地时区免打扰（DND）偏好矩阵与设备推送凭据，并向兄弟业务域暴露异步投递与订阅扇出端口（`notifications.inbox@1`）。
 
 ## 接口与鉴权
 
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
-| `GET /api/v1/me/notifications` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · `Cache-Control: no-store` | 按分类与未读过滤游标分页查询通知列表，自动水合最近互动参与者资料卡 |
+| `GET /api/v1/me/notifications` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 按分类与未读过滤游标分页查询通知列表，自动水合最近互动参与者资料卡 |
 | `GET /api/v1/me/notifications/unread-count` | `RequireSession` | 只读 · `Cache-Control: no-store` | 获取当前账号总未读数与六个分类的原子未读计数映射 |
 | `POST /api/v1/me/notifications/{notificationId}/read` | `RequireSession`（Cookie 写校验 `Origin`） | 幂等 | 将单条通知标记为已读并同步校准最新未读计数 |
 | `POST /api/v1/me/notifications/read-all` | `RequireSession`（Cookie 写校验 `Origin`） | 幂等 | 一键将全部或指定 `category` 下的未读通知标记为已读 |

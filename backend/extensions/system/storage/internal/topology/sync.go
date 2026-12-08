@@ -189,14 +189,16 @@ func (s *Syncer) Init(ctx context.Context, res host.ResourceScope, _ host.TaskSc
 	if sp, ok := s.reader.(runtimecfg.SnapshotProvider); ok && sp != nil {
 		rawSnap := sp.SubscribeNamespace(Namespace)
 		if rawSnap != nil {
-			unsub := rawSnap.WatchRaw(func(raw []byte, version int64) {
-				if len(raw) == 0 {
-					return
-				}
-				if err := s.applyRaw(raw, version); err != nil && s.logger != nil {
-					s.logger.Warn("failed to apply synced storage topology update", "version", version, "error", err)
-				}
-			})
+			var unsub func()
+			if checked, ok := rawSnap.(runtimecfg.CheckedRawSnapshot); ok {
+				unsub = checked.WatchRawChecked(s.applyRaw)
+			} else {
+				unsub = rawSnap.WatchRaw(func(raw []byte, version int64) {
+					if err := s.applyRaw(context.Background(), raw, version); err != nil && s.logger != nil {
+						s.logger.Warn("failed to apply synced storage topology update", "version", version, "error", err)
+					}
+				})
+			}
 			s.unsubMu.Lock()
 			s.unsubFn = unsub
 			s.unsubMu.Unlock()
@@ -213,7 +215,8 @@ func (s *Syncer) Init(ctx context.Context, res host.ResourceScope, _ host.TaskSc
 
 			// Close any gap between initial GetRaw and WatchRaw registration.
 			if raw, ver := rawSnap.Raw(); len(raw) > 0 && ver > s.router.Snapshot().Version {
-				if err := s.applyRaw(raw, ver); err != nil {
+				if err := s.applyRaw(ctx, raw, ver); err != nil {
+					s.stopWatching()
 					return err
 				}
 			}
@@ -246,7 +249,7 @@ func (s *Syncer) hydrateOrSeed(ctx context.Context) error {
 		return fmt.Errorf("read %s from control config: %w", Namespace, err)
 	}
 	if found && len(raw) > 0 {
-		return s.applyRaw(raw, version)
+		return s.applyRaw(ctx, raw, version)
 	}
 	if s.admin == nil {
 		return nil
@@ -271,7 +274,7 @@ func (s *Syncer) hydrateOrSeed(ctx context.Context) error {
 				return fmt.Errorf("reload %s after concurrent seed: %w", Namespace, reloadErr)
 			}
 			if found && len(raw) > 0 {
-				return s.applyRaw(raw, version)
+				return s.applyRaw(ctx, raw, version)
 			}
 			return nil
 		}
@@ -279,13 +282,16 @@ func (s *Syncer) hydrateOrSeed(ctx context.Context) error {
 	}
 
 	initial.Version = rec.Version
-	return s.mutator.Apply(initial)
+	return s.mutator.ApplyContext(ctx, initial)
 }
 
-func (s *Syncer) applyRaw(raw []byte, version int64) error {
+func (s *Syncer) applyRaw(ctx context.Context, raw []byte, version int64) error {
+	if len(raw) == 0 {
+		return nil
+	}
 	next, err := overlayPersistedTopology(s.router.Snapshot(), s.mutator.BootstrapConfigStoreID(), raw, version)
 	if err != nil {
 		return err
 	}
-	return s.mutator.Apply(next)
+	return s.mutator.ApplyContext(ctx, next)
 }

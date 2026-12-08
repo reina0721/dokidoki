@@ -5,7 +5,7 @@
   "openplatform.cfg_feed_max_items": "Maximum number of items rendered per RSS, Atom, or JSON Feed.",
   "openplatform.cfg_feed_site_base_url": "Canonical public site base URL used for syndication feed links.",
   "openplatform.cfg_feeds_enabled": "Enable public RSS, Atom, and JSON Feed syndication endpoints.",
-  "openplatform.cfg_max_webhooks_per_circle": "Maximum number of webhooks allowed per circle.",
+  "openplatform.cfg_max_webhooks_per_circle": "Webhook limit per circle, applied separately to enabled and disabled subscriptions.",
   "openplatform.cfg_max_webhooks_per_creator": "Maximum number of webhooks allowed per creator account.",
   "openplatform.cfg_webhook_max_retries": "Maximum exponential-backoff retry attempts for failed webhook deliveries.",
   "openplatform.cfg_webhook_timeout_ms": "Per-attempt outbound webhook HTTP timeout in milliseconds.",

@@ -12,7 +12,8 @@
   "runtimeconfig.invalid_rollback": "Rollback target version must be a positive integer.",
   "runtimeconfig.invalid_topology": "Storage endpoint or topology binding parameters are invalid.",
   "runtimeconfig.invalid_values": "One or more configuration values violate the namespace schema.",
-  "runtimeconfig.migration_conflict": "Another live migration is already active for the same target scope.",
+  "runtimeconfig.migration_cluster_unsafe": "Online migration requires a single writer process and is disabled in stateless_ha mode.",
+  "runtimeconfig.migration_conflict": "Another storage change is in progress. Try again later.",
   "runtimeconfig.migration_not_found": "Requested storage migration task was not found.",
   "runtimeconfig.migration_required": "Target binding change requires a controlled live migration because the current source store contains persisted data.",
   "runtimeconfig.namespace_not_found": "Configuration namespace is not registered.",
@@ -22,5 +23,6 @@
   "runtimeconfig.store_in_use": "Storage endpoint is still referenced by active topology bindings and cannot be deleted.",
   "runtimeconfig.store_not_found": "Specified storage endpoint was not found.",
   "runtimeconfig.too_many_keys": "At most {max} feature flag keys may be evaluated per request.",
+  "runtimeconfig.topology_managed": "Use the storage endpoint, binding or migration APIs to change the storage topology.",
   "runtimeconfig.version_conflict": "Configuration version conflict; reload the latest version and retry."
 }

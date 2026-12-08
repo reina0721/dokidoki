@@ -2,6 +2,8 @@
 
 [← 业务域目录](../../../../docs/specs/domain-catalog.md) · [HTTP 协议与认证规范](../../../../docs/specs/http-and-auth.md) · [OpenAPI 契约](openapi.yaml)
 
+个人访问令牌仅适用于 OpenAPI 标有 `x-pat-scope` 的操作，所需范围为 `videos:read`、`videos:write`，按操作精确匹配。
+
 承载 DokiDoki 视频稿件全生命周期（草稿、待审、退回、定时发布、正式公开）、TUS 断点直传与封面授权、多类型寻址（`videoUuid` / `videoId` / `DK1` 短码）、可见性与商业权益守卫、商业推广强制披露叠加、标签同义词归一化与聚合贡献（`tags.content-sources@1`）、联合投稿握手、分 P 章节与片头片尾跳段、100 桶高能重播热力图以及竖屏短片与限时快拍流，并向兄弟扩展叶暴露 `videos.resolver@1`、`videos.access@1`、`videos.cards@1`、`videos.studio@1` 与 `videos.author-feed@1`。
 
 ## 接口与鉴权
@@ -10,7 +12,7 @@
 |---|---|---|---|
 | `GET /api/v1/videos` | `Optional`（联动青少年合规池与登录者屏蔽规则） | 只读 | 按分区、分类、作者、标签或全文关键词分页检索已发布公开视频 |
 | `POST /api/v1/videos` | `RequireActiveSession`（非禁言；Cookie 写校验 `Origin`） | 非幂等 · `admission.Guarded` 限流 | 创建私有草稿（`saveAsDraft=true`）或直接提交待审视频稿件 |
-| `GET /api/v1/me/videos` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · `Cache-Control: no-store` | 按状态筛选当前创作者名下的全部稿件 |
+| `GET /api/v1/me/videos` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 按状态筛选当前创作者名下的全部稿件 |
 | `GET /api/v1/videos/{videoRef}` | `Optional`（密码稿件校验 `X-Video-Access-Token`；合规分级拦截） | 只读（零播放/历史写副作用） | 按 `videoId`、`DK1` 短码或 `videoUuid` 读取稿件详情并水合作者、投票与关系状态 |
 | `POST /api/v1/videos/{videoRef}/views` | `Optional`（密码稿件校验 `X-Video-Access-Token`） | 去重幂等窗口 · `admission.Interaction` 限流 | 异步累加去重播放量，并为未关闭历史记录的登录观众写入观看历史 |
 | `POST /api/v1/videos/{videoRef}/unlock` | `Optional` | 非幂等 · `admission.Guarded` 限流 | 校验密码保护稿件的访问密码，签发 24 小时有效的 `X-Video-Access-Token` |
@@ -22,10 +24,10 @@
 | `GET /api/v1/shorts` | `Optional`（联动青少年合规池与登录者屏蔽规则） | 只读 | 基于复合游标拉取已发布公开竖屏短片（`format=short_vertical`） |
 | `GET /api/v1/stories` | `Optional`（联动青少年合规池与登录者屏蔽规则） | 只读 | 分页拉取全站未过期的公开限时快拍（`format=story`） |
 | `GET /api/v1/users/{uid}/stories` | `Optional`（本人含私密；关注者含粉丝可见） | 只读 | 分页拉取指定创作者（含联合投稿署名）未过期的限时快拍 |
-| `GET /api/v1/me/stories/archive` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · `Cache-Control: no-store` | 分页查看本人已到期自动转入私密归档的限时快拍 |
+| `GET /api/v1/me/stories/archive` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 分页查看本人已到期自动转入私密归档的限时快拍 |
 | `POST /api/v1/videos/{videoUuid}/collaborators` | `RequireActiveSession`（仅主创作者；双向拉黑拦截） | 幂等重邀 · `admission.Guarded` 限流 | 邀请指定 `uid` 作为联合创作者参与稿件（单稿上限 `10` 名待定/已接受成员） |
 | `DELETE /api/v1/videos/{videoUuid}/collaborators/{uid}` | `RequireActiveSession`（主创作者或被邀本人） | 非幂等 · `admission.Guarded` 限流 | 撤销联合创作邀请或主动退出联合署名 |
-| `GET /api/v1/me/video-collaborations` | `RequireSession`（Cookie / Bearer / PAT） | 只读 · `Cache-Control: no-store` | 按握手状态分页查询当前账号收到的联合投稿邀请与参与记录 |
+| `GET /api/v1/me/video-collaborations` | `RequireSession`（Cookie / 会话 Bearer） | 只读 · `Cache-Control: no-store` | 按握手状态分页查询当前账号收到的联合投稿邀请与参与记录 |
 | `POST /api/v1/me/video-collaborations/{videoUuid}/accept` | `RequireActiveSession`（被邀请方本人） | 非幂等 · `admission.Guarded` 限流 | 接受处于 `pending` 状态的联合投稿邀请，激活空间与联合署名展示 |
 | `POST /api/v1/me/video-collaborations/{videoUuid}/decline` | `RequireActiveSession`（被邀请方本人） | 非幂等 · `admission.Guarded` 限流 | 拒绝处于 `pending` 状态的联合投稿邀请 |
 | `GET /api/v1/videos/{videoRef}/parts/{partId}/chapters` | `Optional`（遵守稿件可见性与解锁令牌） | 只读 | 读取指定分 P 的章节时间轴标记与片头/片尾（OP/ED）跳过区间 |

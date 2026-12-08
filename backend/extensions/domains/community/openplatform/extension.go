@@ -77,6 +77,7 @@ func BindStore(in StoreInputs) (out StoreOutputs, err error) {
 }
 
 type DispatcherInputs struct {
+	Circles            api.CircleAuthority
 	Store              api.Store
 	SyndicationSources *SyndicationSources
 	SafeHTTP           SafeHTTPClient
@@ -100,6 +101,7 @@ func BindDispatcher(in DispatcherInputs) (out DispatcherOutputs, err error) {
 	}
 	return DispatcherOutputs{
 		Dispatcher: dispatcher.New(dispatcher.Options{
+			Circles:            in.Circles,
 			Store:              in.Store,
 			SyndicationSources: sources.Seal(),
 			Poster:             adaptSafeHTTPPoster(in.SafeHTTP),
@@ -128,6 +130,7 @@ func RegisterWorker(in WorkerInputs) error {
 }
 
 type RouteInputs struct {
+	Circles    api.CircleAuthority
 	Routes     transport.Routes
 	Store      api.Store
 	Dispatcher api.Dispatcher
@@ -142,6 +145,7 @@ type RouteInputs struct {
 
 func RegisterHTTP(in RouteInputs) error {
 	return httpapi.Handlers{
+		Circles:    in.Circles,
 		Store:      in.Store,
 		Dispatcher: in.Dispatcher,
 		RuntimeCfg: in.RuntimeCfg,

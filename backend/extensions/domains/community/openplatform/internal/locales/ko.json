@@ -5,7 +5,7 @@
   "openplatform.cfg_feed_max_items": "RSS, Atom 또는 JSON Feed당 최대 출력 항목 수.",
   "openplatform.cfg_feed_site_base_url": "신디케이션 피드 링크 생성에 사용되는 기본 공개 사이트 URL.",
   "openplatform.cfg_feeds_enabled": "공개 RSS, Atom 및 JSON Feed 엔드포인트 활성화 여부.",
-  "openplatform.cfg_max_webhooks_per_circle": "서클당 허용되는 최대 웹훅 개수.",
+  "openplatform.cfg_max_webhooks_per_circle": "서클별 웹훅 개수 제한입니다. 활성 구독과 비활성 구독에 각각 적용됩니다.",
   "openplatform.cfg_max_webhooks_per_creator": "크리에이터 계정당 허용되는 최대 웹훅 개수.",
   "openplatform.cfg_webhook_max_retries": "실패한 웹훅 전송에 대한 최대 지수 백오프 재시도 횟수.",
   "openplatform.cfg_webhook_timeout_ms": "단일 웹훅 아웃바운드 요청 타임아웃(밀리초).",

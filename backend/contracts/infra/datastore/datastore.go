@@ -120,6 +120,9 @@ type IndexSpec struct {
 
 // CollectionSpec declares one logical collection/table and its declarative indexes.
 type CollectionSpec struct {
+	// OwnerField partitions a shared collection by manifest ID. Such tables
+	// are prepared on every data endpoint and migrate with their owning rows.
+	OwnerField  string
 	Name        string
 	PrimaryKey  string // defaults to "_id"
 	Indexes     []IndexSpec
@@ -129,11 +132,13 @@ type CollectionSpec struct {
 // SchemaSpec is contributed passively by extensions to slot "datastore.schemas@1".
 // Both initial/hot-swap preparation and the live cross-engine migrator consume it.
 type SchemaSpec struct {
-	ID          string
-	Order       int
-	Suborder    int
-	Collections []CollectionSpec
-	Seed        func(ctx context.Context, store Store) error
+	// SequencePrefixes declares exact names and dynamic families ending in a colon.
+	SequencePrefixes []string
+	ID               string
+	Order            int
+	Suborder         int
+	Collections      []CollectionSpec
+	Seed             func(ctx context.Context, store Store) error
 }
 
 // SchemaSink collects extension persistence schemas during assembly.
@@ -153,6 +158,19 @@ type IndexInfo struct {
 	Name   string
 	Unique bool
 	Keys   []string
+}
+
+// SequenceScanner streams an owner's high-water marks, including keys whose
+// last record was deleted. The migration plan filters legacy unscoped names.
+type SequenceScanner interface {
+	ScanSequences(ctx context.Context, owner string, fn func(key string, value int64) error) error
+}
+
+// CollectionBatchPreparer is an optional engine capability for independent,
+// uniquely named migration collections. On failure all work must drain before
+// returning. Already prepared collections remain safe to retry.
+type CollectionBatchPreparer interface {
+	EnsureCollections(ctx context.Context, specs []CollectionSpec) error
 }
 
 // Backend is the low-level engine implementation instantiated by a pluggable Driver

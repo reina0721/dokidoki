@@ -425,6 +425,7 @@
     "system.controlconfig.store",
     "system.datastore.coordinator",
     "system.dependency.channels",
+    "system.eventbus.schema",
     "system.eventbus.relay",
     "system.hotcache.factory",
     "system.http.accept",

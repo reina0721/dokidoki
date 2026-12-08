@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -58,7 +59,8 @@ func TestLoadOrGenerateMasterKeyAtomicPermissionsAndIdempotency(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat master.key: %v", err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
+	// Windows enforces the service identity DACL in TestMasterKeyProtectedDACL.
+	if perm := info.Mode().Perm(); runtime.GOOS != "windows" && perm != 0o600 {
 		t.Fatalf("expected master.key mode 0600, got %04o", perm)
 	}
 

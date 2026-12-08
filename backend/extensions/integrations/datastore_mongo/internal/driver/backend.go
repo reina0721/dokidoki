@@ -509,9 +509,11 @@ func (b *Backend) WithinTx(ctx context.Context, owner string, fn func(txCtx cont
 
 type unconfirmedCommitError struct{ cause error }
 
-func (e unconfirmedCommitError) Error() string        { return transaction.ErrCommitUnconfirmed.Error() }
-func (e unconfirmedCommitError) Unwrap() error        { return e.cause }
-func (e unconfirmedCommitError) Is(target error) bool { return target == transaction.ErrCommitUnconfirmed }
+func (e unconfirmedCommitError) Error() string { return transaction.ErrCommitUnconfirmed.Error() }
+func (e unconfirmedCommitError) Unwrap() error { return e.cause }
+func (e unconfirmedCommitError) Is(target error) bool {
+	return target == transaction.ErrCommitUnconfirmed
+}
 
 func mapCommitErr(err error) error {
 	if err == nil {
@@ -597,6 +599,29 @@ func (b *Backend) EnsureCollection(ctx context.Context, spec datastore.Collectio
 		return err
 	}
 
+	// Build missing indexes together so a new collection needs a single build.
+	var missing []mongo.IndexModel
+	for _, want := range desired {
+		if !matchesAnyExistingIndex(existing, want) {
+			missing = append(missing, want.model)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	if _, createErr := coll.Indexes().CreateMany(ctx, missing); createErr == nil {
+		return nil
+	} else {
+		var cmdErr mongo.CommandError
+		if !errors.As(createErr, &cmdErr) || (cmdErr.Code != 85 && cmdErr.Code != 86) {
+			return mapMongoErr(createErr)
+		}
+	}
+	// Another installer may have built an equivalent index under a different name.
+	existing, err = listRawIndexes(ctx, coll)
+	if err != nil {
+		return err
+	}
 	for _, want := range desired {
 		if matchesAnyExistingIndex(existing, want) {
 			continue
@@ -733,71 +758,6 @@ func normalizeIndexDir(v any) int {
 	default:
 		return 0
 	}
-}
-
-func (b *Backend) NextSequence(ctx context.Context, owner, key string, step int64) (int64, error) {
-	if strings.TrimSpace(key) == "" {
-		return 0, fmt.Errorf("%w: sequence key is required", datastore.ErrInvalidQuery)
-	}
-	if step < 0 {
-		return 0, fmt.Errorf("%w: sequence step must be non-negative, got %d", datastore.ErrInvalidQuery, step)
-	}
-	if step == 0 {
-		step = 1
-	}
-	resolved, err := b.resolveCtx(ctx, owner)
-	if err != nil {
-		return 0, err
-	}
-	return b.updateSequence(resolved, key, bson.D{{Key: "$inc", Value: bson.D{{Key: "value", Value: step}}}})
-}
-
-func (b *Backend) EnsureSequenceAtLeast(ctx context.Context, owner, key string, floor int64) (int64, error) {
-	if strings.TrimSpace(key) == "" {
-		return 0, fmt.Errorf("%w: sequence key is required", datastore.ErrInvalidQuery)
-	}
-	resolved, err := b.resolveCtx(ctx, owner)
-	if err != nil {
-		return 0, err
-	}
-	if floor <= 0 {
-		coll := b.db.Collection(sequencesCollection, options.Collection().SetReadPreference(readpref.Primary()))
-		var result struct {
-			Value int64 `bson:"value"`
-		}
-		err := coll.FindOne(resolved, bson.D{{Key: "_id", Value: key}}).Decode(&result)
-		if errors.Is(err, mongo.ErrNoDocuments) {
-			return 0, nil
-		}
-		if err != nil {
-			return 0, mapMongoErr(err)
-		}
-		return result.Value, nil
-	}
-	return b.updateSequence(resolved, key, bson.D{{Key: "$max", Value: bson.D{{Key: "value", Value: floor}}}})
-}
-
-func (b *Backend) updateSequence(ctx context.Context, key string, update bson.D) (int64, error) {
-	coll := b.db.Collection(sequencesCollection, options.Collection().SetReadPreference(readpref.Primary()))
-	filter := bson.D{{Key: "_id", Value: key}}
-	opts := options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)
-
-	var lastErr error
-	for attempt := 0; attempt < maxSequenceRetries; attempt++ {
-		var result struct {
-			Value int64 `bson:"value"`
-		}
-		err := coll.FindOneAndUpdate(ctx, filter, update, opts).Decode(&result)
-		if err == nil {
-			return result.Value, nil
-		}
-		if mongo.IsDuplicateKeyError(err) && mongo.SessionFromContext(ctx) == nil {
-			lastErr = err
-			continue
-		}
-		return 0, mapMongoErr(err)
-	}
-	return 0, fmt.Errorf("%w: %w", datastore.ErrSequenceRace, lastErr)
 }
 
 func (b *Backend) Inspect(ctx context.Context, name string) (datastore.CollectionStats, error) {

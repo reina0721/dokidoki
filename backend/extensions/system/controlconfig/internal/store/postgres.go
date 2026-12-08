@@ -207,21 +207,7 @@ func (b *PostgresBackend) SaveNamespace(ctx context.Context, rec runtimecfg.Name
 	); err != nil {
 		return 0, err
 	}
-	var seq int64
-	if err := tx.QueryRow(ctx, `
-		INSERT INTO control_change_events (kind, target_key, target_version, reload_mode, created_at)
-		VALUES ('namespace', $1, $2, $3, $4) RETURNING change_seq`,
-		rec.Namespace, rec.Version, string(reloadMode), rec.UpdatedAtMilli,
-	).Scan(&seq); err != nil {
-		return 0, err
-	}
-	if _, err := tx.Exec(ctx, `SELECT pg_notify($1, $2)`, pgNotifyChannel, strconv.FormatInt(seq, 10)); err != nil {
-		return 0, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return 0, err
-	}
-	return seq, nil
+	return commitChange(ctx, tx, "namespace", rec.Namespace, rec.Version, string(reloadMode), rec.UpdatedAtMilli)
 }
 
 func (b *PostgresBackend) GetNamespaceRevision(ctx context.Context, namespace string, version int64) (runtimecfg.NamespaceRevision, bool, error) {
@@ -379,21 +365,7 @@ func (b *PostgresBackend) InsertFlag(ctx context.Context, flag runtimecfg.Featur
 	); err != nil {
 		return 0, err
 	}
-	var seq int64
-	if err := tx.QueryRow(ctx, `
-		INSERT INTO control_change_events (kind, target_key, target_version, reload_mode, created_at)
-		VALUES ('flag', $1, $2, $3, $4) RETURNING change_seq`,
-		flag.Key, flag.Version, string(runtimecfg.ReloadHot), flag.UpdatedAtMilli,
-	).Scan(&seq); err != nil {
-		return 0, err
-	}
-	if _, err := tx.Exec(ctx, `SELECT pg_notify($1, $2)`, pgNotifyChannel, strconv.FormatInt(seq, 10)); err != nil {
-		return 0, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return 0, err
-	}
-	return seq, nil
+	return commitChange(ctx, tx, "flag", flag.Key, flag.Version, string(runtimecfg.ReloadHot), flag.UpdatedAtMilli)
 }
 
 func (b *PostgresBackend) SaveFlag(ctx context.Context, flag runtimecfg.FeatureFlag, rev runtimecfg.FeatureFlagRevision, expectedVersion *int64) (int64, error) {
@@ -433,21 +405,7 @@ func (b *PostgresBackend) SaveFlag(ctx context.Context, flag runtimecfg.FeatureF
 	); err != nil {
 		return 0, err
 	}
-	var seq int64
-	if err := tx.QueryRow(ctx, `
-		INSERT INTO control_change_events (kind, target_key, target_version, reload_mode, created_at)
-		VALUES ('flag', $1, $2, $3, $4) RETURNING change_seq`,
-		flag.Key, flag.Version, string(runtimecfg.ReloadHot), flag.UpdatedAtMilli,
-	).Scan(&seq); err != nil {
-		return 0, err
-	}
-	if _, err := tx.Exec(ctx, `SELECT pg_notify($1, $2)`, pgNotifyChannel, strconv.FormatInt(seq, 10)); err != nil {
-		return 0, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return 0, err
-	}
-	return seq, nil
+	return commitChange(ctx, tx, "flag", flag.Key, flag.Version, string(runtimecfg.ReloadHot), flag.UpdatedAtMilli)
 }
 
 func (b *PostgresBackend) DeleteFlag(ctx context.Context, key string, rev runtimecfg.FeatureFlagRevision) (int64, error) {
@@ -479,12 +437,19 @@ func (b *PostgresBackend) DeleteFlag(ctx context.Context, key string, rev runtim
 	); err != nil {
 		return 0, err
 	}
+	return commitChange(ctx, tx, "flag", key, rev.Version, string(runtimecfg.ReloadHot), rev.CreatedAtMilli)
+}
+
+// commitChange serializes sequence allocation through commit. This table lock
+// also conflicts with inserts from older writers without blocking journal reads.
+func commitChange(ctx context.Context, tx pgx.Tx, kind, key string, version int64, mode string, createdAt int64) (int64, error) {
+	if _, err := tx.Exec(ctx, `LOCK TABLE control_change_events IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+		return 0, err
+	}
 	var seq int64
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO control_change_events (kind, target_key, target_version, reload_mode, created_at)
-		VALUES ('flag', $1, $2, $3, $4) RETURNING change_seq`,
-		key, rev.Version, string(runtimecfg.ReloadHot), rev.CreatedAtMilli,
-	).Scan(&seq); err != nil {
+		VALUES ($1, $2, $3, $4, $5) RETURNING change_seq`, kind, key, version, mode, createdAt).Scan(&seq); err != nil {
 		return 0, err
 	}
 	if _, err := tx.Exec(ctx, `SELECT pg_notify($1, $2)`, pgNotifyChannel, strconv.FormatInt(seq, 10)); err != nil {

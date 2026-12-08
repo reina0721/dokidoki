@@ -14,6 +14,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/qa/api"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/qa/internal/bounty"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/qa/internal/ports"
 )
 
@@ -371,7 +372,7 @@ func NewTagContentSource(st api.Store) content.TagContentSource {
 }
 
 // NewQuestionModerationTarget builds the moderation.targets@1 handler for TargetType "question".
-func NewQuestionModerationTarget(st api.Store, clk clock.Source) content.ModerationTarget {
+func NewQuestionModerationTarget(st api.Store, clk clock.Source, escrow ports.CoinEscrow) content.ModerationTarget {
 	return content.ModerationTarget{
 		TargetType: api.TargetKindQuestion,
 		Snapshot: func(ctx context.Context, targetID string) (content.ModerationSnapshot, bool, error) {
@@ -384,7 +385,11 @@ func NewQuestionModerationTarget(st api.Store, clk clock.Source) content.Moderat
 			if st == nil {
 				return api.ErrStorageUnavailable
 			}
-			return st.ModerationRemoveQuestion(ctx, targetID, moderatorID, reason, clock.Now(clk).UnixMilli())
+			if err := st.ModerationRemoveQuestion(ctx, targetID, moderatorID, reason, clock.Now(clk).UnixMilli()); err != nil {
+				return err
+			}
+			_, err := (bounty.Engine{Store: st, Escrow: escrow, Clock: clk}).ExpireQuestionBounty(ctx, targetID)
+			return err
 		},
 		Restore: func(ctx context.Context, targetID, moderatorID, reason string) error {
 			if st == nil {

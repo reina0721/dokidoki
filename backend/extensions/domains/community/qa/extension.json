@@ -314,6 +314,13 @@
       "register": "RegisterContributions",
       "requires": [
         {
+          "name": "growth.escrow",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Escrow"
+        },
+        {
           "name": "qa.store",
           "range": "1.0",
           "to": "in.Store"

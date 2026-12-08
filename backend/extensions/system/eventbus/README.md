@@ -14,12 +14,16 @@ Engine-agnostic transactional outbox publisher, leased multi-replica relay worke
 | Provides (scoped) | `eventbus.publisher` | `1.0.0` | `result.BindPublisher` |
 | Provides | `eventbus.stats` | `1.0.0` | `result.Stats` |
 
+## Storage
+
+`system.eventbus.schema` contributes both collections through `datastore.schemas@1`. Cold start and pool warmup prepare three outbox indexes and the unique consumer/event receipt index on each data endpoint. Relays claim records for producers currently bound to that endpoint.
+
 ## Runtime Model
 
 - **Transactional outbox (`_outbox_events`)**: `Publish(ctx, ev)` writes the outbox record into the producer scope's own `datastore.Store` using the caller's exact `ctx`. Calling `Publish` inside `store.WithinTx` commits or rolls back atomically with the producer's domain mutation.
 - **Multi-replica leased relay**: The supervised `host.Unit` worker deduplicates `Registry.ActiveStores()` by `StoreID()` and claims due events (`status == "pending"` and `nextAttemptAt <= nowMs`, plus expired `"processing"` leases) via atomic `FindOneAndUpdate` with a lease expiration and fencing token.
 - **Wakeup acceleration**: Successful inserts trigger a non-blocking local relay nudge and an optional cross-replica broadcast on `"eventbus:nudge"` when a wakeup broker is contributed.
-- **Wildcard dispatch and consumer inbox (`_inbox_processed`)**: Events fan out to exact topic matches and trailing `.*` prefix patterns. When `Deduplicate` is enabled and the consumer has a bound `datastore.Store`, the relay detaches the producer transaction via `DetachTx` and enforces `(consumer, eventId)` uniqueness in `_inbox_processed`.
+- **Dispatch and receipts**. Exact and trailing `.*` patterns select handlers. Unmatched records finish as `unrouted` and increment `UnroutedCount` without a delivery timestamp. Deduplicated handlers require a consumer store. The receipt and local handler writes commit together in that store after detaching the producer transaction. External effects need their own idempotency keys.
 - **Retry backoff and dead-letter**: Handler failures reschedule the outbox record to `"pending"` with capped exponential backoff (`base * 2^attempt`). Once `attempts >= maxRetries` (default `5`), the record transitions to `"dead_letter"` with `lastError` retained and surfaced through `eventbus.stats`.
 - **Quiescent shutdown**: `Quiesce` closes new `Publish` admission, unsubscribes from wakeup notifications, stops new outbox claims, and waits for any in-flight delivery to settle before returning.
 

@@ -48,7 +48,7 @@ type StoreInputs struct {
 	References AssetReferences
 }
 
-func BindStore(in StoreInputs) (result api.Store, err error) {
+func BindStore(in StoreInputs) (result api.DirectoryStore, err error) {
 	return &store.CircleStore{
 		Store:      in.Store,
 		Clock:      in.Clock,

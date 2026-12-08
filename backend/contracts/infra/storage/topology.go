@@ -60,16 +60,17 @@ const (
 )
 
 var (
-	ErrStoreNotFound       = errors.New("storage endpoint not found")
-	ErrSlotUnbound         = errors.New("storage slot is not bound")
-	ErrEngineIncompatible  = errors.New("bound storage engine kind is incompatible with consumer")
-	ErrClusterLocalStore   = errors.New("stateless_ha cluster mode forbids embedded_local store for shared role")
-	ErrInvalidStorageState = errors.New("invalid storage topology configuration")
-	ErrStoreInUse          = errors.New("storage endpoint is still referenced by active bindings")
-	ErrBootstrapStoreLock  = errors.New("tier-0 bootstrap config store cannot be deleted or replaced from runtime console")
-	ErrMigrationRequired   = errors.New("target binding change requires controlled migration for non-empty source store")
-	ErrMigrationConflict   = errors.New("another migration is already active for the same target scope")
-	ErrMigrationNotFound   = errors.New("storage migration task not found")
+	ErrStoreNotFound          = errors.New("storage endpoint not found")
+	ErrSlotUnbound            = errors.New("storage slot is not bound")
+	ErrEngineIncompatible     = errors.New("bound storage engine kind is incompatible with consumer")
+	ErrClusterLocalStore      = errors.New("stateless_ha cluster mode forbids embedded_local store for shared role")
+	ErrInvalidStorageState    = errors.New("invalid storage topology configuration")
+	ErrStoreInUse             = errors.New("storage endpoint is still referenced by active bindings")
+	ErrBootstrapStoreLock     = errors.New("tier-0 bootstrap config store cannot be deleted or replaced from runtime console")
+	ErrMigrationClusterUnsafe = errors.New("online migration requires a single writer process")
+	ErrMigrationRequired      = errors.New("target binding change requires controlled migration for non-empty source store")
+	ErrMigrationConflict      = errors.New("another migration is already active for the same target scope")
+	ErrMigrationNotFound      = errors.New("storage migration task not found")
 )
 
 // Endpoint describes one named physical store instance managed dynamically via ConfigStore
@@ -523,6 +524,21 @@ type MigrationExecutor interface {
 	ListMigrations(ctx context.Context, limit int) ([]MigrationStatus, error)
 }
 
+// PreparedTopology reserves the resources for one candidate. Commit switches
+// admission without I/O. Release runs exactly once after publication or on abort,
+// discarding new resources if Commit was never called.
+type PreparedTopology struct {
+	Commit  func()
+	Release func()
+}
+
+// PreparingRouter registers a pool host before taking its initial snapshot.
+// Preparation must leave current routes usable until all hosts are ready.
+type PreparingRouter interface {
+	Router
+	SubscribePrepare(func(context.Context, Topology) (PreparedTopology, error)) (initial Topology, unsubscribe func(), err error)
+}
+
 // Router provides live read and subscription access to the validated storage topology.
 type Router interface {
 	ClusterMode() ClusterMode
@@ -560,8 +576,8 @@ func (r *staticRouter) ClusterMode() ClusterMode {
 	}
 	return r.top.ClusterMode
 }
-func (r *staticRouter) Snapshot() Topology                     { return r.top.Clone() }
-func (r *staticRouter) Subscribe(func(Topology)) func()        { return func() {} }
+func (r *staticRouter) Snapshot() Topology                       { return r.top.Clone() }
+func (r *staticRouter) Subscribe(func(Topology)) func()          { return func() {} }
 func (r *staticRouter) ResolveRole(role string) (Endpoint, bool) { return r.top.ResolveRole(role) }
 func (r *staticRouter) ResolveExtension(manifestID, group string, supported ...EngineKind) (Endpoint, error) {
 	return r.top.ResolveExtension(manifestID, group, supported...)

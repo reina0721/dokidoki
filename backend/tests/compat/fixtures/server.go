@@ -43,7 +43,13 @@ func (s *Server) Client() *http.Client { return s.client }
 // when started against a MongoDB replica).
 func (s *Server) DataStore(t testing.TB) datastore.Store {
 	t.Helper()
-	return datastoretest.OpenEndpoint(t, "test.fixture.data", s.dataEndpoint)
+	return s.DataStoreFor(t, "test.fixture.data")
+}
+
+// DataStoreFor inspects owner-scoped sequences on the original data endpoint.
+func (s *Server) DataStoreFor(t testing.TB, owner string) datastore.Store {
+	t.Helper()
+	return datastoretest.OpenEndpoint(t, owner, s.dataEndpoint)
 }
 
 // AuditStore opens an engine-neutral datastore.Store pointing at this server's

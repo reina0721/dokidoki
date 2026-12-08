@@ -12,6 +12,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
@@ -69,6 +70,7 @@ func BindStore(in StoreInputs) (out StoreOutputs, err error) {
 }
 
 type EngineInputs struct {
+	HotCache   hotcache.Factory
 	Store      api.Store
 	SafeHTTP   SafeHTTPClient
 	Jobs       jobs.Enqueuer
@@ -83,9 +85,14 @@ type EngineOutputs struct {
 }
 
 func BindEngine(in EngineInputs) (out EngineOutputs, err error) {
+	keys, err := engine.RemoteKeys(in.HotCache)
+	if err != nil {
+		return EngineOutputs{}, err
+	}
 	return EngineOutputs{
 		Engine: engine.New(engine.Options{
 			Store:         in.Store,
+			RemoteKeys:    keys,
 			SignedDeliver: adaptSignedDeliver(in.SafeHTTP),
 			KeyFetcher:    adaptRemoteKeyFetcher(in.SafeHTTP),
 			Jobs:          in.Jobs,

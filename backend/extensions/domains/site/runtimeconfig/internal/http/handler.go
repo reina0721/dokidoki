@@ -454,6 +454,11 @@ func (h Handlers) putNamespace(w http.ResponseWriter, r *http.Request, p access.
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "runtimeconfig.invalid_namespace", nil)
 		return
 	}
+	if ns == "system.topology" {
+		_ = audit.Emit(r.Context(), h.Audit, audit.Event{Action: audit.Define("runtimeconfig.namespace.update"), Actor: audit.UUID(p.AccountID), Object: audit.Ref("runtimeconfig_namespace", ns), Outcome: audit.Denied})
+		h.writeErr(w, r, http.StatusConflict, "runtimeconfig.topology_managed", nil)
+		return
+	}
 	spec, foundSpec := h.Admin.LookupSchema(ns)
 	if !foundSpec {
 		h.writeErr(w, r, http.StatusNotFound, "runtimeconfig.namespace_not_found", nil)
@@ -589,6 +594,11 @@ func (h Handlers) rollbackNamespace(w http.ResponseWriter, r *http.Request, p ac
 	ns := strings.TrimSpace(r.PathValue("namespace"))
 	if !namespaceRe.MatchString(ns) {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "runtimeconfig.invalid_namespace", nil)
+		return
+	}
+	if ns == "system.topology" {
+		_ = audit.Emit(r.Context(), h.Audit, audit.Event{Action: audit.Define("runtimeconfig.namespace.rollback"), Actor: audit.UUID(p.AccountID), Object: audit.Ref("runtimeconfig_namespace", ns), Outcome: audit.Denied})
+		h.writeErr(w, r, http.StatusConflict, "runtimeconfig.topology_managed", nil)
 		return
 	}
 	spec, foundSpec := h.Admin.LookupSchema(ns)
