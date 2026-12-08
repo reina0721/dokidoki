@@ -18,6 +18,9 @@ const (
 	DefaultMaxExpiryDays        = 365
 	DefaultLastUsedFlushSeconds = 60
 	DefaultAllowedScopes        = "profile:read,videos:read,videos:write,comments:write,feed:read,webhooks:manage,notifications:read"
+	TempBanPolicySuspend        = "suspend"
+	TempBanPolicyRevoke         = "revoke"
+	DefaultTempBanPolicy        = TempBanPolicySuspend
 
 	MinMaxTokensPerUser     = 1
 	MaxTokensPerUserCap     = 200
@@ -35,6 +38,7 @@ type Settings struct {
 	MaxExpiryDays        int
 	LastUsedFlushSeconds int
 	AllowedScopes        string
+	TempBanPolicy        string
 }
 
 // Defaults returns the baseline pats configuration when no runtimecfg override exists.
@@ -45,6 +49,7 @@ func Defaults() Settings {
 		MaxExpiryDays:        DefaultMaxExpiryDays,
 		LastUsedFlushSeconds: DefaultLastUsedFlushSeconds,
 		AllowedScopes:        DefaultAllowedScopes,
+		TempBanPolicy:        DefaultTempBanPolicy,
 	}
 }
 
@@ -77,6 +82,12 @@ func normalize(s Settings) Settings {
 	}
 	if s.LastUsedFlushSeconds > MaxLastUsedFlushSeconds {
 		s.LastUsedFlushSeconds = MaxLastUsedFlushSeconds
+	}
+	switch strings.ToLower(strings.TrimSpace(s.TempBanPolicy)) {
+	case TempBanPolicyRevoke:
+		s.TempBanPolicy = TempBanPolicyRevoke
+	default:
+		s.TempBanPolicy = TempBanPolicySuspend
 	}
 	return s
 }
@@ -149,6 +160,14 @@ func SchemaSpec() runtimecfg.SchemaSpec {
 				Default:        DefaultAllowedScopes,
 				HotReload:      true,
 				DescriptionKey: "pats.cfg_allowed_scopes",
+			},
+			{
+				Key:            "tempBanPolicy",
+				Type:           runtimecfg.TypeString,
+				Default:        DefaultTempBanPolicy,
+				Enum:           []string{TempBanPolicySuspend, TempBanPolicyRevoke},
+				HotReload:      true,
+				DescriptionKey: "pats.cfg_temp_ban_policy",
 			},
 		},
 	}

@@ -97,11 +97,17 @@ func ActorDID(instanceDomain, handle string) string {
 // EvaluateDomain checks persisted domain policies + runtimecfg block/allow lists.
 // Deny rules always win over allow rules.
 func (s *Service) EvaluateDomain(ctx context.Context, domain string) (api.DomainDecision, error) {
+	return EvaluateDomainWith(ctx, s.store, s.runtimeCfg, domain)
+}
+
+// EvaluateDomainWith evaluates defederation policy using store + runtimecfg without
+// requiring a constructed Service (shared with outbound redirect/delivery policy checks).
+func EvaluateDomainWith(ctx context.Context, store api.Store, runtimeCfg runtimecfg.Reader, domain string) (api.DomainDecision, error) {
 	norm := strings.ToLower(strings.TrimSpace(domain))
 	if norm == "" {
 		return api.DomainDecision{Allowed: false, Action: api.DomainActionBlock}, nil
 	}
-	cfg := config.Load(ctx, s.runtimeCfg)
+	cfg := config.Load(ctx, runtimeCfg)
 	blocked := config.ParseDomainCSV(cfg.BlockedDomains)
 	if slices.Contains(blocked, norm) {
 		return api.DomainDecision{Allowed: false, Action: api.DomainActionBlock}, nil
@@ -109,8 +115,8 @@ func (s *Service) EvaluateDomain(ctx context.Context, domain string) (api.Domain
 
 	var dbPolicy api.DomainPolicy
 	var hasDB bool
-	if s.store != nil {
-		p, found, err := s.store.GetDomainPolicy(ctx, norm)
+	if store != nil {
+		p, found, err := store.GetDomainPolicy(ctx, norm)
 		if err != nil {
 			return api.DomainDecision{}, err
 		}

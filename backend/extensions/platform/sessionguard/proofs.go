@@ -18,6 +18,7 @@ type PermissionChecks struct{ check access.PermissionCheck }
 type DirectPermissionChecks struct{ check access.DirectPermissionCheck }
 type ComplianceEvaluators struct{ eval access.ComplianceEvaluator }
 type PATResolvers struct{ resolve access.PATResolver }
+type PATUseRecorders struct{ record access.PATUseRecorder }
 type CapabilityGuards struct{ guard access.CapabilityGuard }
 type CaptchaGuards struct{ guard access.CaptchaGuard }
 type LevelGuards struct{ guard access.LevelGuard }
@@ -28,6 +29,7 @@ func NewPermissionChecks() *PermissionChecks                                 { r
 func NewDirectPermissionChecks() *DirectPermissionChecks                     { return &DirectPermissionChecks{} }
 func NewComplianceEvaluators() *ComplianceEvaluators                         { return &ComplianceEvaluators{} }
 func NewPATResolvers() *PATResolvers                                         { return &PATResolvers{} }
+func NewPATUseRecorders() *PATUseRecorders                                   { return &PATUseRecorders{} }
 func NewCapabilityGuards() *CapabilityGuards                                 { return &CapabilityGuards{} }
 func NewCaptchaGuards() *CaptchaGuards                                       { return &CaptchaGuards{} }
 func NewLevelGuards() *LevelGuards                                           { return &LevelGuards{} }
@@ -37,6 +39,7 @@ func (*PermissionChecks) Identity(access.PermissionCheck) string             { r
 func (*DirectPermissionChecks) Identity(access.DirectPermissionCheck) string { return "direct-permission-check" }
 func (*ComplianceEvaluators) Identity(access.ComplianceEvaluator) string     { return "compliance-evaluator" }
 func (*PATResolvers) Identity(access.PATResolver) string                     { return "pat-resolver" }
+func (*PATUseRecorders) Identity(access.PATUseRecorder) string               { return "pat-use-recorder" }
 func (*CapabilityGuards) Identity(access.CapabilityGuard) string             { return "capability-guard" }
 func (*CaptchaGuards) Identity(access.CaptchaGuard) string                   { return "captcha-guard" }
 func (*LevelGuards) Identity(access.LevelGuard) string                       { return "level-guard" }
@@ -89,6 +92,14 @@ func (s *PATResolvers) AddPATResolver(r access.PATResolver) error {
 	return nil
 }
 
+func (s *PATUseRecorders) AddPATUseRecorder(r access.PATUseRecorder) error {
+	if r == nil || s.record != nil {
+		return errors.New("missing or duplicate pat use recorder")
+	}
+	s.record = r
+	return nil
+}
+
 func (s *CapabilityGuards) AddCapabilityGuard(g access.CapabilityGuard) error {
 	if g == nil || s.guard != nil {
 		return errors.New("missing or duplicate capability guard")
@@ -120,6 +131,7 @@ type ProofInputs struct {
 	DirectPermissionChecks *DirectPermissionChecks
 	ComplianceEvaluators   *ComplianceEvaluators
 	PATResolvers           *PATResolvers
+	PATUseRecorders        *PATUseRecorders
 	CapabilityGuards       *CapabilityGuards
 	CaptchaGuards          *CaptchaGuards
 	LevelGuards            *LevelGuards
@@ -149,6 +161,10 @@ func BindProofs(in ProofInputs) (result *api.Auth, err error) {
 	if in.PATResolvers != nil {
 		patRes = in.PATResolvers.resolve
 	}
+	var patUse access.PATUseRecorder
+	if in.PATUseRecorders != nil {
+		patUse = in.PATUseRecorders.record
+	}
 	var capGuard access.CapabilityGuard
 	if in.CapabilityGuards != nil {
 		capGuard = in.CapabilityGuards.guard
@@ -168,6 +184,7 @@ func BindProofs(in ProofInputs) (result *api.Auth, err error) {
 		DirectPerm:          directPerm,
 		ComplianceEvaluator: compliance,
 		PATResolver:         patRes,
+		PATUseRecorder:      patUse,
 		CapabilityGuard:     capGuard,
 		CaptchaGuard:        captchaGuard,
 		LevelGuard:          levelGuard,

@@ -83,6 +83,9 @@ func (s *fakeStore) FindByHash(_ context.Context, tokenHash string) (api.TokenRe
 func (s *fakeStore) RevokeToken(context.Context, string, string, int64) (api.TokenRecord, error) {
 	return api.TokenRecord{}, nil
 }
+func (s *fakeStore) RevokeAllForAccount(context.Context, string, int64) error {
+	return nil
+}
 func (s *fakeStore) BatchUpdateLastUsed(_ context.Context, updates map[string]int64) error {
 	s.batchCalls.Add(1)
 	s.mu.Lock()
@@ -240,15 +243,22 @@ func TestLastUsedThrottleAndQuiesceDrain(t *testing.T) {
 		t.Fatalf("app.Start: %v", err)
 	}
 
-	// First call records pending lastUsedAt at T0.
-	if _, ok, err := res.Resolve(t.Context(), raw); err != nil || !ok {
+	// Resolve alone must not mutate lastUsedAt (deferred until sessionguard accepts).
+	p1, ok, err := res.Resolve(t.Context(), raw)
+	if err != nil || !ok {
 		t.Fatalf("first resolve failed: ok=%v err=%v", ok, err)
 	}
-	// Second call 10s later is throttled (default flush window is 60s).
-	clk.Advance(10 * time.Second)
-	if _, ok, err := res.Resolve(t.Context(), raw); err != nil || !ok {
-		t.Fatalf("second resolve failed: ok=%v err=%v", ok, err)
+	if err := res.FlushPending(t.Context()); err != nil {
+		t.Fatalf("FlushPending after Resolve: %v", err)
 	}
+	if st.batchCalls.Load() != 0 {
+		t.Fatalf("Resolve alone must not record lastUsedAt, batchCalls=%d", st.batchCalls.Load())
+	}
+	// First accepted use records pending lastUsedAt at T0.
+	res.RecordUse(p1.TokenID, clk.Now().UTC().UnixMilli())
+	// Second accepted use 10s later is throttled (default flush window is 60s).
+	clk.Advance(10 * time.Second)
+	res.RecordUse(p1.TokenID, clk.Now().UTC().UnixMilli())
 	// Stop triggers Quiesce -> drains pending T0 write cleanly before returning.
 	if err := app.Stop(context.Background()); err != nil {
 		t.Fatalf("app.Stop: %v", err)

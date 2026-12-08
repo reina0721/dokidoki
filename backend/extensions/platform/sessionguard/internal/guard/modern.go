@@ -35,6 +35,7 @@ type Options struct {
 	DirectPerm          access.DirectPermissionCheck
 	ComplianceEvaluator access.ComplianceEvaluator
 	PATResolver         access.PATResolver
+	PATUseRecorder      access.PATUseRecorder
 	CapabilityGuard     access.CapabilityGuard
 	CaptchaGuard        access.CaptchaGuard
 	LevelGuard          access.LevelGuard
@@ -51,6 +52,7 @@ type Auth struct {
 	directPerm          access.DirectPermissionCheck
 	complianceEvaluator access.ComplianceEvaluator
 	patResolver         access.PATResolver
+	patUseRecorder      access.PATUseRecorder
 	capabilityGuard     access.CapabilityGuard
 	captchaGuard        access.CaptchaGuard
 	levelGuard          access.LevelGuard
@@ -81,6 +83,7 @@ func NewModernAuthWithOptions(opts Options) *Auth {
 		directPerm:          opts.DirectPerm,
 		complianceEvaluator: opts.ComplianceEvaluator,
 		patResolver:         opts.PATResolver,
+		patUseRecorder:      opts.PATUseRecorder,
 		capabilityGuard:     opts.CapabilityGuard,
 		captchaGuard:        opts.CaptchaGuard,
 		levelGuard:          opts.LevelGuard,
@@ -274,6 +277,7 @@ func (a *Auth) authenticateAny(w http.ResponseWriter, r *http.Request, allowPAT 
 		principal access.Principal
 		valid     bool
 		err       error
+		patScope  string
 	)
 	if method == access.AuthBearer && strings.HasPrefix(raw, patTokenPrefix) {
 		if a.patResolver == nil {
@@ -281,7 +285,33 @@ func (a *Auth) authenticateAny(w http.ResponseWriter, r *http.Request, allowPAT 
 			a.writeModernError(w, r, http.StatusUnauthorized, "auth.unauthenticated", nil)
 			return access.Principal{}, nil, false
 		}
-		principal, valid, err = a.patResolver(r.Context(), raw)
+		if allowPAT {
+			patScope = transport.PATScope(r.Context())
+		}
+		if patScope == "" || patScope == "*" {
+			a.recordRejection(r.Context(), permissionDecision, audit.Denied)
+			a.writeModernError(w, r, http.StatusForbidden, "auth.scope_forbidden", map[string]any{"scope": patScope})
+			return access.Principal{}, nil, false
+		}
+		// Enforce pre-resolution OpenAPI admission gate before touching primary PAT storage.
+		if a.policy != nil {
+			preRel, allowed, retryAfter := admission.BeginWithRetry(r.Context(), a.policy, admission.OpenAPI, admission.Subject{})
+			if !allowed {
+				if preRel != nil {
+					preRel()
+				}
+				w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+				a.recordRejection(r.Context(), sessionDecision, audit.Denied)
+				a.writeModernError(w, r, http.StatusTooManyRequests, "auth.openapi_rate_limited", map[string]any{"retryAfter": retryAfter})
+				return access.Principal{}, nil, false
+			}
+			principal, valid, err = a.patResolver(r.Context(), raw)
+			if preRel != nil {
+				preRel()
+			}
+		} else {
+			principal, valid, err = a.patResolver(r.Context(), raw)
+		}
 		method = access.AuthPAT
 	} else {
 		if a.resolver == nil {
@@ -311,11 +341,7 @@ func (a *Auth) authenticateAny(w http.ResponseWriter, r *http.Request, allowPAT 
 	}
 	principal.AuthMethod = method
 	if method == access.AuthPAT {
-		scope := transport.PATScope(r.Context())
-		if !allowPAT {
-			scope = ""
-		}
-		if !a.RequireScope(w, r, principal, scope) {
+		if !a.RequireScope(w, r, principal, patScope) {
 			return access.Principal{}, nil, false
 		}
 		if principal.IsMuted(a.nowMillis()) {
@@ -337,6 +363,9 @@ func (a *Auth) authenticateAny(w http.ResponseWriter, r *http.Request, allowPAT 
 			return access.Principal{}, nil, false
 		}
 		release = rel
+	}
+	if method == access.AuthPAT && a.patUseRecorder != nil && principal.TokenID != "" {
+		a.patUseRecorder(principal.TokenID, a.nowMillis())
 	}
 	return principal, release, true
 }

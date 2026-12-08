@@ -9,6 +9,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/identifier"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/lifecycle"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/security"
 )
 
@@ -88,7 +89,12 @@ func (s *Accounts) LogoutAll(ctx context.Context, principal access.Principal, ke
 	if keepCurrent {
 		except = principal.SessionID
 	}
-	if err := s.Store.RevokeAllSessions(ctx, principal.AccountID, except, clock.Now(s.Clock).UnixMilli()); err != nil {
+	now := clock.Now(s.Clock).UnixMilli()
+	if err := s.Store.RevokeAllSessions(ctx, principal.AccountID, except, now); err != nil {
+		event.Outcome = audit.WriteFailure(err)
+		return err
+	}
+	if err := lifecycle.RunCredentialRevocations(ctx, s.RevocationHooks, principal.AccountID, access.RevokeReasonLogoutAll, now); err != nil {
 		event.Outcome = audit.WriteFailure(err)
 		return err
 	}
@@ -104,7 +110,8 @@ func (s *Accounts) SetRestriction(ctx context.Context, actor access.Principal, u
 		Outcome: audit.Unconfirmed,
 	}
 	defer func() { audit.Emit(ctx, s.Audit, event) }()
-	res, err := s.Store.SetRestriction(ctx, uid, state, until, reason, actor.AccountID, clock.Now(s.Clock).UnixMilli())
+	now := clock.Now(s.Clock).UnixMilli()
+	res, err := s.Store.SetRestriction(ctx, uid, state, until, reason, actor.AccountID, now)
 	if err != nil {
 		if api.IsMissing(err) {
 			event.Outcome = audit.Denied
@@ -112,6 +119,16 @@ func (s *Accounts) SetRestriction(ctx context.Context, actor access.Principal, u
 			event.Outcome = audit.WriteFailure(err)
 		}
 		return api.RestrictedAccount{}, err
+	}
+	if state == "banned" && res.AccountID != "" {
+		revReason := access.RevokeReasonPermanentBan
+		if until != nil && *until > 0 {
+			revReason = access.RevokeReasonTempBan
+		}
+		if err := lifecycle.RunCredentialRevocations(ctx, s.RevocationHooks, res.AccountID, revReason, now); err != nil {
+			event.Outcome = audit.WriteFailure(err)
+			return res, err
+		}
 	}
 	event.Outcome = audit.Succeeded
 	return res, nil

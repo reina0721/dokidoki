@@ -6,8 +6,11 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/pats/api"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/pats/internal/config"
 )
 
 // NewExportSource builds the dataexport.sources@1 contributor for ID "pats".
@@ -56,6 +59,30 @@ func NewCleanupHook(st api.Store) content.CleanupHook {
 				return nil
 			}
 			return st.CleanupAccountData(ctx, accountID)
+		},
+	}
+}
+
+// NewRevocationHook builds the accounts.credential-revocation@1 contributor for ID "pats".
+// Security-critical reasons (logout_all, password_change, password_reset, permanent_ban) always
+// revoke all active PATs immediately; temp_ban honors hot-reloaded pats.tempBanPolicy.
+func NewRevocationHook(st api.Store, runtimeCfg runtimecfg.Reader) access.CredentialRevocationHook {
+	return access.CredentialRevocationHook{
+		ID: "pats",
+		RevokeAccountCredentials: func(ctx context.Context, accountID, reason string, atMillis int64) error {
+			if st == nil || accountID == "" {
+				return nil
+			}
+			if reason == access.RevokeReasonTempBan {
+				cfg, err := config.Load(ctx, runtimeCfg)
+				if err != nil {
+					return err
+				}
+				if cfg.TempBanPolicy != config.TempBanPolicyRevoke {
+					return nil
+				}
+			}
+			return st.RevokeAllForAccount(ctx, accountID, atMillis)
 		},
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
@@ -11,6 +12,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/identifier"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/lifecycle"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/security"
 )
 
@@ -25,8 +27,9 @@ type Accounts struct {
 	Admission admission.Policy
 	Passwords *Passwords
 	Audit     audit.Recorder
-	Store     api.CredentialStore
-	Proofs    Proofs
+	Store           api.CredentialStore
+	Proofs          Proofs
+	RevocationHooks []access.CredentialRevocationHook
 }
 
 func (s *Accounts) ChangeEmail(ctx context.Context, accountID string, in security.EmailChange) (reply security.Change) {
@@ -153,6 +156,10 @@ func (s *Accounts) ChangePassword(ctx context.Context, accountID, currentSession
 		event.Outcome = audit.WriteFailure(err)
 		return storeFailure(security.PasswordWriteFailed, err)
 	}
+	if err = lifecycle.RunCredentialRevocations(ctx, s.RevocationHooks, account.UUID, access.RevokeReasonPasswordChange, now); err != nil {
+		event.Outcome = audit.WriteFailure(err)
+		return storeFailure(security.PasswordWriteFailed, err)
+	}
 	return security.Change{Code: security.PasswordChanged}
 }
 
@@ -204,6 +211,9 @@ func (s *Accounts) RecoverPassword(ctx context.Context, in security.PasswordReco
 		lookup = s.rotatePassword(ctx, passwords, account, in.New, now)
 		if lookup == nil {
 			lookup = s.Store.RevokeAllSessions(ctx, account.UUID, "", now)
+		}
+		if lookup == nil {
+			lookup = lifecycle.RunCredentialRevocations(ctx, s.RevocationHooks, account.UUID, access.RevokeReasonPasswordReset, now)
 		}
 		if lookup != nil {
 			event.Outcome = audit.WriteFailure(lookup)

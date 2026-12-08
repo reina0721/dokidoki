@@ -668,7 +668,7 @@ func (h ExtendedHandlers) putPartChapters(w http.ResponseWriter, r *http.Request
 		VideoRef:       ref,
 		PartID:         partID,
 		ActorAccountID: p.AccountID,
-		IsAdmin:        h.isAdminAccount(r.Context(), p.AccountID),
+		IsAdmin:        p.AuthMethod != access.AuthPAT && h.isAdminAccount(r.Context(), p.AccountID),
 		Chapters:       chapters,
 		Segments:       seg,
 		Now:            clock.Now(h.Clock).UnixMilli(),

@@ -331,6 +331,17 @@
           "fallback": "empty"
         }
       ],
+      "accepts": [
+        {
+          "slot": "accounts.credential-revocation",
+          "major": 1,
+          "factory": "NewCredentialRevocationHooks",
+          "method": "AddCredentialRevocationHook",
+          "identity": "CredentialRevocationHookID",
+          "afterContributors": true,
+          "to": "in.RevocationHooks"
+        }
+      ],
       "contributes": [
         {
           "to": "in.Routes",

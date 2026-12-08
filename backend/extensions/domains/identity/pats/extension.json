@@ -106,6 +106,14 @@
             "pat-resolver"
           ],
           "to": "in.PATResolvers"
+        },
+        {
+          "slot": "sessionguard.pat-use-recorder",
+          "major": 1,
+          "ids": [
+            "pat-use-recorder"
+          ],
+          "to": "in.PATUseRecorders"
         }
       ]
     },
@@ -212,6 +220,34 @@
       "contributes": [
         {
           "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "pats"
+          ],
+          "to": "in.Hooks"
+        }
+      ]
+    },
+    {
+      "id": "domains.pats.revocation",
+      "register": "RegisterRevocation",
+      "requires": [
+        {
+          "name": "pats.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "accounts.credential-revocation",
           "major": 1,
           "ids": [
             "pats"

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/go-fed/httpsig"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/federation/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/federation/internal/engine"
 )
@@ -24,7 +25,9 @@ const (
 // SafeHTTPClient structurally matches outboundhttp.safe-client@1 without cross-leaf imports.
 type SafeHTTPClient interface {
 	Do(*http.Request) (*http.Response, error)
+	DoNoRedirect(*http.Request) (*http.Response, error)
 	Fetch(ctx context.Context, rawURL string, headers map[string]string, maxBytes int64) (statusCode int, finalURL string, body []byte, err error)
+	FetchWithRedirectCheck(ctx context.Context, rawURL string, headers map[string]string, maxBytes int64, allowTarget func(ctx context.Context, target *url.URL) error) (statusCode int, finalURL string, body []byte, err error)
 }
 
 // SignActivityPubRequest signs an outbound ActivityPub HTTP request using github.com/go-fed/httpsig
@@ -59,11 +62,22 @@ func SignActivityPubRequest(req *http.Request, body []byte, keyID, privateKeyPEM
 	return signer.SignRequest(privKey, keyID, req, body)
 }
 
-func adaptSignedDeliver(client SafeHTTPClient) api.SignedDeliverFunc {
+func adaptSignedDeliver(client SafeHTTPClient, store api.Store, runtimeCfg runtimecfg.Reader) api.SignedDeliverFunc {
 	if client == nil {
 		return nil
 	}
 	return func(ctx context.Context, inboxURL, keyID, privateKeyPEM string, body []byte, now time.Time) (int, error) {
+		target, err := url.Parse(inboxURL)
+		if err != nil || !strings.EqualFold(target.Scheme, "https") || target.Hostname() == "" || target.User != nil {
+			return 0, api.ErrInvalidActivity
+		}
+		dec, err := engine.EvaluateDomainWith(ctx, store, runtimeCfg, target.Hostname())
+		if err != nil {
+			return 0, err
+		}
+		if !dec.Allowed {
+			return 0, api.ErrDomainBlocked
+		}
 		reqCtx, cancel := context.WithTimeout(ctx, outboundDeliverTimeout)
 		defer cancel()
 		req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, inboxURL, bytes.NewReader(body))
@@ -75,7 +89,8 @@ func adaptSignedDeliver(client SafeHTTPClient) api.SignedDeliverFunc {
 		if err := SignActivityPubRequest(req, body, keyID, privateKeyPEM, now); err != nil {
 			return 0, err
 		}
-		resp, err := client.Do(req)
+		// Signed ActivityPub POSTs cover (request-target) and host; never follow 3xx redirects.
+		resp, err := client.DoNoRedirect(req)
 		if err != nil {
 			return 0, err
 		}
@@ -88,7 +103,7 @@ func adaptSignedDeliver(client SafeHTTPClient) api.SignedDeliverFunc {
 	}
 }
 
-func adaptRemoteKeyFetcher(client SafeHTTPClient) api.RemoteKeyFetcher {
+func adaptRemoteKeyFetcher(client SafeHTTPClient, store api.Store, runtimeCfg runtimecfg.Reader) api.RemoteKeyFetcher {
 	if client == nil {
 		return nil
 	}
@@ -100,10 +115,26 @@ func adaptRemoteKeyFetcher(client SafeHTTPClient) api.RemoteKeyFetcher {
 		}
 		reqCtx, cancel := context.WithTimeout(ctx, outboundDeliverTimeout)
 		defer cancel()
-		statusCode, finalURL, body, err := client.Fetch(reqCtx, actorURL, map[string]string{
+		allowHop := func(hopCtx context.Context, target *url.URL) error {
+			if target == nil || target.Scheme != "https" || target.User != nil || target.Hostname() == "" {
+				return api.ErrInvalidSignature
+			}
+			dec, err := engine.EvaluateDomainWith(hopCtx, store, runtimeCfg, target.Hostname())
+			if err != nil {
+				return err
+			}
+			if !dec.Allowed {
+				return api.ErrDomainBlocked
+			}
+			if !strings.EqualFold(target.Host, actor.Host) {
+				return api.ErrInvalidSignature
+			}
+			return nil
+		}
+		statusCode, finalURL, body, err := client.FetchWithRedirectCheck(reqCtx, actorURL, map[string]string{
 			"Accept":     "application/activity+json, application/ld+json",
 			"User-Agent": "DokiDoki-Federation/1.0",
-		}, maxRemoteActorBytes+1)
+		}, maxRemoteActorBytes+1, allowHop)
 		if err != nil {
 			return api.RemoteKey{}, err
 		}

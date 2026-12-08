@@ -4,6 +4,7 @@
   "pats.cfg_last_used_flush_seconds": "Minimum interval in seconds between persisting last-used timestamps per token.",
   "pats.cfg_max_expiry_days": "Maximum lifetime in days allowed for a newly created Personal Access Token.",
   "pats.cfg_max_tokens_per_user": "Maximum number of active Personal Access Tokens allowed per account.",
+  "pats.cfg_temp_ban_policy": "Personal Access Token handling during a temporary account ban (suspend or revoke).",
   "pats.disabled": "Personal Access Tokens are currently disabled.",
   "pats.invalid_expiry": "Token expiration must be within the allowed lifetime window.",
   "pats.invalid_input": "Invalid Personal Access Token request payload.",

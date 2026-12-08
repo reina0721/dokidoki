@@ -35,3 +35,15 @@ func TestDecisionShortCircuitsEmptyInputsAndChecksLogicalPermission(t *testing.T
 		t.Fatal("valid permission check failed")
 	}
 }
+
+func TestDecisionDeniesPATPrincipals(t *testing.T) {
+	l := &fakeLookup{allow: true}
+	d := Decision{Roles: l}
+	pat := access.Principal{AccountID: "admin-1", AuthMethod: access.AuthPAT, ScopeList: "videos:write"}
+	if ok, err := d.AllowedPermission(t.Context(), pat, "admin.rbac.roles.read"); ok || err != nil || l.called {
+		t.Fatalf("PAT principal must never pass AllowedPermission: ok=%v err=%v called=%v", ok, err, l.called)
+	}
+	if ok, err := d.AllowedPermissionDirect(t.Context(), pat, "admin.rbac.roles.read"); ok || err != nil || l.called {
+		t.Fatalf("PAT principal must never pass AllowedPermissionDirect: ok=%v err=%v called=%v", ok, err, l.called)
+	}
+}

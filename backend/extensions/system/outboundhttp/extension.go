@@ -2,9 +2,10 @@ package outboundhttp
 
 import (
 	"context"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"net/http"
+	"net/url"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/extensions/system/outboundhttp/internal/pool"
@@ -24,7 +25,9 @@ type Inputs struct {
 
 type SafeHTTPClient interface {
 	Do(*http.Request) (*http.Response, error)
+	DoNoRedirect(*http.Request) (*http.Response, error)
 	Fetch(ctx context.Context, rawURL string, headers map[string]string, maxBytes int64) (statusCode int, finalURL string, body []byte, err error)
+	FetchWithRedirectCheck(ctx context.Context, rawURL string, headers map[string]string, maxBytes int64, allowTarget func(ctx context.Context, target *url.URL) error) (statusCode int, finalURL string, body []byte, err error)
 }
 
 type Outputs struct {

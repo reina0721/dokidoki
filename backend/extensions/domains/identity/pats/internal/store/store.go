@@ -127,6 +127,21 @@ func (s *PATStore) RevokeToken(ctx context.Context, accountID, tokenID string, n
 	return doc.toAPI(), nil
 }
 
+func (s *PATStore) RevokeAllForAccount(ctx context.Context, accountID string, now int64) error {
+	if s.DS == nil {
+		return errors.New("pat store database unavailable")
+	}
+	if accountID == "" {
+		return nil
+	}
+	_, err := s.col().UpdateMany(
+		ctx,
+		datastore.And(datastore.Eq("accountId", accountID), datastore.Eq("revokedAt", nil)),
+		datastore.NewMutation().Set("revokedAt", now),
+	)
+	return err
+}
+
 func (s *PATStore) BatchUpdateLastUsed(ctx context.Context, updates map[string]int64) error {
 	if s.DS == nil || len(updates) == 0 {
 		return nil

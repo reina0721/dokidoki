@@ -278,6 +278,9 @@ func (s *FederationStore) ApplyInbox(ctx context.Context, rec api.ActivityRecord
 }
 
 func (s *FederationStore) MarkAcceptQueued(ctx context.Context, rec api.ActivityRecord) error {
+	if err := s.requireStore(); err != nil {
+		return err
+	}
 	_, err := s.col(colFollowers).UpdateOne(ctx, datastore.And(followFilter(rec), datastore.Eq("followId", rec.ActivityID)), datastore.NewMutation().Set("acceptPending", false), false)
 	return err
 }

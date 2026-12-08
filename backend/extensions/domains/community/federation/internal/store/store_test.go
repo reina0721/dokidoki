@@ -172,3 +172,10 @@ func TestInboxLegacyReceiptScopeAndDelayedUndo(t *testing.T) {
 		t.Fatalf("inbox count after cleanup=%d, %v", n, err)
 	}
 }
+
+func TestMarkAcceptQueuedRequiresStore(t *testing.T) {
+	st := &FederationStore{}
+	if err := st.MarkAcceptQueued(t.Context(), api.ActivityRecord{LocalHandle: "alice", ActivityID: "f-1"}); err == nil {
+		t.Fatal("expected error when store is nil")
+	}
+}

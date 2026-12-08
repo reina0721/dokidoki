@@ -93,8 +93,8 @@ func BindEngine(in EngineInputs) (out EngineOutputs, err error) {
 		Engine: engine.New(engine.Options{
 			Store:         in.Store,
 			RemoteKeys:    keys,
-			SignedDeliver: adaptSignedDeliver(in.SafeHTTP),
-			KeyFetcher:    adaptRemoteKeyFetcher(in.SafeHTTP),
+			SignedDeliver: adaptSignedDeliver(in.SafeHTTP, in.Store, in.RuntimeCfg),
+			KeyFetcher:    adaptRemoteKeyFetcher(in.SafeHTTP, in.Store, in.RuntimeCfg),
 			Jobs:          in.Jobs,
 			RuntimeCfg:    in.RuntimeCfg,
 			Clock:         in.Clock,

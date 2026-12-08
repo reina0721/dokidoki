@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
@@ -71,6 +72,7 @@ type Accounts struct {
 	UsernameLookup UsernameLookup
 	MagicLink      MagicLinkVerifier
 	SecurityAlert  SecurityAlerter
-	ActiveRegion   ActiveRegionToucher
-	Enqueuer       jobs.Enqueuer
+	ActiveRegion    ActiveRegionToucher
+	Enqueuer        jobs.Enqueuer
+	RevocationHooks []access.CredentialRevocationHook
 }

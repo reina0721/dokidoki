@@ -4,6 +4,7 @@
   "pats.cfg_last_used_flush_seconds": "トークンごとの最終利用日時を永続化する最小間隔（秒）。",
   "pats.cfg_max_expiry_days": "新規個人アクセストークンに設定できる最大有効日数。",
   "pats.cfg_max_tokens_per_user": "1アカウントあたり同時に有効化できる個人アクセストークンの上限数。",
+  "pats.cfg_temp_ban_policy": "一時凍結中の個人アクセストークン処理方針（suspend：凍結中のみ停止、revoke：即時に永久失効）。",
   "pats.disabled": "個人アクセストークン機能は現在無効です。",
   "pats.invalid_expiry": "トークンの有効期限が許可された範囲外です。",
   "pats.invalid_input": "個人アクセストークンのリクエスト内容が無効です。",

@@ -4,6 +4,7 @@
   "pats.cfg_last_used_flush_seconds": "单个令牌最近使用时间异步落盘的最小间隔秒数。",
   "pats.cfg_max_expiry_days": "新建个人访问令牌允许设置的最长有效天数。",
   "pats.cfg_max_tokens_per_user": "每个账号同时允许持有的有效个人访问令牌数量上限。",
+  "pats.cfg_temp_ban_policy": "账号处于临时封禁期间个人访问令牌的处理策略（suspend：封禁期暂停、解封自动恢复；revoke：立即永久吊销）。",
   "pats.disabled": "个人访问令牌功能当前已关闭。",
   "pats.invalid_expiry": "令牌过期时间超出允许的有效期范围。",
   "pats.invalid_input": "个人访问令牌请求参数无效。",

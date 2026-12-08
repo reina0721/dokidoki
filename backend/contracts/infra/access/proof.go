@@ -128,6 +128,32 @@ type DirectPermissionCheck func(ctx context.Context, principal Principal, permis
 // PATResolver verifies a personal access token (e.g. "dk_pat_...") and returns a scoped Principal.
 type PATResolver func(ctx context.Context, rawToken string) (Principal, bool, error)
 
+// PATUseRecorder records an accepted Personal Access Token usage timestamp after
+// authorization, account-restriction, and admission checks have all succeeded.
+type PATUseRecorder func(tokenID string, atMillis int64)
+
+const (
+	// Canonical reasons emitted over accounts.credential-revocation@1.
+	RevokeReasonLogoutAll      = "logout_all"
+	RevokeReasonPasswordChange = "password_change"
+	RevokeReasonPasswordReset  = "password_reset"
+	RevokeReasonPermanentBan   = "permanent_ban"
+	RevokeReasonTempBan        = "temp_ban"
+)
+
+// CredentialRevocationHook is contributed passively by credential/token leaves (e.g. pats)
+// to slot "accounts.credential-revocation@1" so account security lifecycle events revoke
+// auxiliary credentials without cross-leaf imports.
+type CredentialRevocationHook struct {
+	ID                       string
+	RevokeAccountCredentials func(ctx context.Context, accountID, reason string, atMillis int64) error
+}
+
+// CredentialRevocationSink collects passive accounts.credential-revocation@1 hooks.
+type CredentialRevocationSink interface {
+	AddCredentialRevocationHook(CredentialRevocationHook) error
+}
+
 // CapabilityDecision describes a fine-grained single-capability restriction outcome
 // (for example restricting "danmaku", "profile_edit", "dm", "comment", or "recommend_demote").
 type CapabilityDecision struct {

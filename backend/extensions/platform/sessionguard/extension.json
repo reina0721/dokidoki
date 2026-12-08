@@ -110,6 +110,16 @@
           "to": "in.PATResolvers"
         },
         {
+          "slot": "sessionguard.pat-use-recorder",
+          "major": 1,
+          "afterContributors": true,
+          "cardinality": "0..1",
+          "factory": "NewPATUseRecorders",
+          "method": "AddPATUseRecorder",
+          "identity": "Identity",
+          "to": "in.PATUseRecorders"
+        },
+        {
           "slot": "sessionguard.capability-guard",
           "major": 1,
           "afterContributors": true,

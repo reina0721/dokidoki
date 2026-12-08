@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
@@ -73,6 +74,7 @@ type Resolver struct {
 	logger        *slog.Logger
 	restrictions  api.AccountRestrictions
 	flushInterval time.Duration
+	lastFlushSec  atomic.Int64
 
 	mu           sync.Mutex
 	pending      map[string]int64
@@ -216,8 +218,29 @@ func (r *Resolver) ResolverFunc() access.PATResolver {
 	return r.Resolve
 }
 
-// Resolve verifies rawToken, enforces enabled/revoked/expired checks, records throttled
-// async lastUsedAt updates, and returns the scoped access.Principal.
+// RecordUseFunc returns the access.PATUseRecorder callback contributed to sessionguard.
+func (r *Resolver) RecordUseFunc() access.PATUseRecorder {
+	return r.RecordUse
+}
+
+// RecordUse buffers a throttled lastUsedAt update for an accepted PAT request.
+func (r *Resolver) RecordUse(tokenID string, atMillis int64) {
+	if tokenID == "" {
+		return
+	}
+	if atMillis <= 0 {
+		atMillis = clock.Now(r.clk).UTC().UnixMilli()
+	}
+	flushSec := int(r.lastFlushSec.Load())
+	if flushSec <= 0 {
+		flushSec = config.DefaultLastUsedFlushSeconds
+	}
+	r.recordLastUsed(tokenID, atMillis, flushSec)
+}
+
+// Resolve verifies rawToken and enforces enabled/revoked/expired checks without
+// mutating lastUsedAt; accepted usage is recorded via RecordUse after downstream
+// scope, restriction, and admission gates pass.
 func (r *Resolver) Resolve(ctx context.Context, rawToken string) (access.Principal, bool, error) {
 	if r.store == nil || !strings.HasPrefix(rawToken, api.TokenPrefix) || len(rawToken) <= len(api.TokenPrefix)+8 {
 		return access.Principal{}, false, nil
@@ -225,6 +248,9 @@ func (r *Resolver) Resolve(ctx context.Context, rawToken string) (access.Princip
 	cfg, err := config.Load(ctx, r.runtimeCfg)
 	if err != nil || !cfg.Enabled {
 		return access.Principal{}, false, err
+	}
+	if cfg.LastUsedFlushSeconds > 0 {
+		r.lastFlushSec.Store(int64(cfg.LastUsedFlushSeconds))
 	}
 
 	// Revocations and account restrictions can be committed on another node.
@@ -246,8 +272,6 @@ func (r *Resolver) Resolve(ctx context.Context, rawToken string) (access.Princip
 	if err != nil || !found || state.UID <= 0 {
 		return access.Principal{}, false, err
 	}
-
-	r.recordLastUsed(rec.TokenID, now, cfg.LastUsedFlushSeconds)
 
 	return access.Principal{
 		AccountID:      rec.AccountID,

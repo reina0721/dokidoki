@@ -7,14 +7,16 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"syscall"
 	"time"
 )
 
 var (
-	ErrBlockedAddress  = errors.New("outbound request target resolves to a blocked non-public address")
+	ErrBlockedAddress   = errors.New("outbound request target resolves to a blocked non-public address")
 	ErrDisallowedScheme = errors.New("outbound request scheme must be https")
 	ErrTooManyRedirects = errors.New("outbound request exceeded maximum redirects")
+	ErrRedirectBlocked  = errors.New("outbound request redirect blocked by policy")
 
 	cgnatPrefix     = netip.MustParsePrefix("100.64.0.0/10")
 	benchmarkPrefix = netip.MustParsePrefix("198.18.0.0/15")
@@ -83,16 +85,57 @@ func (s *SafeClient) Do(req *http.Request) (*http.Response, error) {
 	return s.client.Do(req)
 }
 
+// DoNoRedirect dispatches req using the same SSRF-hardened transport while forbidding
+// any HTTP redirect following (for signed webhooks and ActivityPub POST deliveries).
+func (s *SafeClient) DoNoRedirect(req *http.Request) (*http.Response, error) {
+	c := *s.client
+	c.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return ErrRedirectBlocked
+	}
+	return c.Do(req)
+}
+
 // Fetch performs an SSRF-hardened HTTPS GET request and reads at most maxBytes of response body.
 func (s *SafeClient) Fetch(ctx context.Context, rawURL string, headers map[string]string, maxBytes int64) (statusCode int, finalURL string, body []byte, err error) {
+	return s.FetchWithRedirectCheck(ctx, rawURL, headers, maxBytes, nil)
+}
+
+// FetchWithRedirectCheck performs an SSRF-hardened HTTPS GET request, invoking allowTarget
+// before the initial hop and before dialing every redirect hop.
+func (s *SafeClient) FetchWithRedirectCheck(
+	ctx context.Context,
+	rawURL string,
+	headers map[string]string,
+	maxBytes int64,
+	allowTarget func(ctx context.Context, target *url.URL) error,
+) (statusCode int, finalURL string, body []byte, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return 0, "", nil, err
 	}
+	if allowTarget != nil {
+		if err := allowTarget(req.Context(), req.URL); err != nil {
+			return 0, "", nil, err
+		}
+	}
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	resp, err := s.client.Do(req)
+	client := s.client
+	if allowTarget != nil {
+		cloned := *s.client
+		baseCheck := s.client.CheckRedirect
+		cloned.CheckRedirect = func(nextReq *http.Request, via []*http.Request) error {
+			if baseCheck != nil {
+				if err := baseCheck(nextReq, via); err != nil {
+					return err
+				}
+			}
+			return allowTarget(nextReq.Context(), nextReq.URL)
+		}
+		client = &cloned
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return 0, "", nil, err
 	}

@@ -4,6 +4,7 @@
   "pats.cfg_last_used_flush_seconds": "單一權杖最近使用時間非同步寫入的最小間隔秒數。",
   "pats.cfg_max_expiry_days": "新建個人存取權杖允許設定的最長有效天數。",
   "pats.cfg_max_tokens_per_user": "每個帳號同時允許持有的有效個人存取權杖數量上限。",
+  "pats.cfg_temp_ban_policy": "帳號處於臨時封禁期間個人存取權杖的處理策略（suspend：封禁期暫停、解封自動恢復；revoke：立即永久撤銷）。",
   "pats.disabled": "個人存取權杖功能目前已關閉。",
   "pats.invalid_expiry": "權杖到期時間超出允許的有效期範圍。",
   "pats.invalid_input": "個人存取權杖請求參數無效。",

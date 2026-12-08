@@ -408,3 +408,57 @@ func TestUndeclaredPATNeverReachesHandler(t *testing.T) {
 		t.Error("empty or wildcard scope authorized")
 	}
 }
+
+type denyOpenAPIPolicy struct {
+	openAPICalls int
+}
+
+func (p *denyOpenAPIPolicy) Begin(_ context.Context, class admission.Class, _ admission.Subject) (func(), bool) {
+	if class == admission.OpenAPI {
+		p.openAPICalls++
+		return func() {}, false
+	}
+	return func() {}, true
+}
+
+func (*denyOpenAPIPolicy) AllowOrigin(context.Context, admission.Class) bool { return true }
+
+func TestPATPreDBRejectionAndAdmissionOrder(t *testing.T) {
+	resolverCalls := 0
+	resolve := func(context.Context, string) (access.Principal, bool, error) {
+		resolverCalls++
+		return access.Principal{AccountID: "acct-1", TokenID: "pat-1", ScopeList: "videos:read"}, true, nil
+	}
+	pol := &denyOpenAPIPolicy{}
+	auth := NewModernAuthWithOptions(Options{
+		PATResolver: resolve,
+		Resolver:    resolve,
+		Policy:      pol,
+	})
+	handler := func(w http.ResponseWriter, _ *http.Request, _ access.Principal) { w.WriteHeader(204) }
+
+	// 1. Disallowed route (no PATScope) must reject before calling PATResolver.
+	reqNoScope := httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
+	reqNoScope.Header.Set("Authorization", "Bearer dk_pat_secret_12345")
+	wNoScope := httptest.NewRecorder()
+	auth.RequireSession(handler).ServeHTTP(wNoScope, reqNoScope)
+	if wNoScope.Code != http.StatusForbidden {
+		t.Fatalf("undeclared PAT route = %d, want 403", wNoScope.Code)
+	}
+	if resolverCalls != 0 {
+		t.Fatalf("PATResolver called %d times on undeclared route, want 0", resolverCalls)
+	}
+
+	// 2. Scoped PAT route denied by OpenAPI admission must throttle before calling PATResolver.
+	reqScoped := httptest.NewRequest(http.MethodGet, "/api/v1/videos", nil)
+	reqScoped.Header.Set("Authorization", "Bearer dk_pat_random_invalid_flood")
+	reqScoped = reqScoped.WithContext(transport.Route{Path: "/api/v1/videos", PATScope: "videos:read"}.Dispatch(reqScoped.Context()))
+	wScoped := httptest.NewRecorder()
+	auth.RequireSession(handler).ServeHTTP(wScoped, reqScoped)
+	if wScoped.Code != http.StatusTooManyRequests {
+		t.Fatalf("throttled PAT route = %d, want 429", wScoped.Code)
+	}
+	if resolverCalls != 0 || pol.openAPICalls == 0 {
+		t.Fatalf("expected OpenAPI admission gate before PATResolver: resolverCalls=%d openAPICalls=%d", resolverCalls, pol.openAPICalls)
+	}
+}

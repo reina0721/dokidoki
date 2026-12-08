@@ -70,6 +70,7 @@ type Store interface {
 	ListByAccount(ctx context.Context, accountID string) ([]TokenRecord, error)
 	FindByHash(ctx context.Context, tokenHash string) (TokenRecord, bool, error)
 	RevokeToken(ctx context.Context, accountID, tokenID string, now int64) (TokenRecord, error)
+	RevokeAllForAccount(ctx context.Context, accountID string, now int64) error
 	BatchUpdateLastUsed(ctx context.Context, updates map[string]int64) error
 	ExportAccountData(ctx context.Context, accountID string) ([]TokenRecord, error)
 	CleanupAccountData(ctx context.Context, accountID string) error

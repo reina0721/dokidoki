@@ -33,6 +33,11 @@ type PATResolverSink interface {
 	AddPATResolver(access.PATResolver) error
 }
 
+// PATUseRecorderSink structurally matches the sessionguard.pat-use-recorder@1 contribution sink.
+type PATUseRecorderSink interface {
+	AddPATUseRecorder(access.PATUseRecorder) error
+}
+
 type SetupInputs struct {
 	Schemas datastore.SchemaSink
 }
@@ -69,13 +74,14 @@ func BindStore(in StoreInputs) (out StoreOutputs, err error) {
 }
 
 type ResolverInputs struct {
-	Units        spi.UnitSink
-	Store        api.Store
-	Restrictions AccountRestrictions
-	RuntimeCfg   runtimecfg.Reader
-	Clock        clock.Source
-	Logger       *slog.Logger
-	PATResolvers PATResolverSink
+	Units           spi.UnitSink
+	Store           api.Store
+	Restrictions    AccountRestrictions
+	RuntimeCfg      runtimecfg.Reader
+	Clock           clock.Source
+	Logger          *slog.Logger
+	PATResolvers    PATResolverSink
+	PATUseRecorders PATUseRecorderSink
 }
 
 func RegisterResolver(in ResolverInputs) error {
@@ -96,6 +102,11 @@ func RegisterResolver(in ResolverInputs) error {
 	}
 	if in.PATResolvers != nil {
 		if err := in.PATResolvers.AddPATResolver(res.ResolverFunc()); err != nil {
+			return err
+		}
+	}
+	if in.PATUseRecorders != nil {
+		if err := in.PATUseRecorders.AddPATUseRecorder(res.RecordUseFunc()); err != nil {
 			return err
 		}
 	}
@@ -149,4 +160,17 @@ func RegisterCleanup(in CleanupInputs) error {
 		return errors.New("domains.pats.cleanup requires account cleanup sink")
 	}
 	return in.Hooks.AddCleanupHook(contributions.NewCleanupHook(in.Store))
+}
+
+type RevocationInputs struct {
+	Store      api.Store
+	RuntimeCfg runtimecfg.Reader
+	Hooks      access.CredentialRevocationSink
+}
+
+func RegisterRevocation(in RevocationInputs) error {
+	if in.Hooks == nil {
+		return errors.New("domains.pats.revocation requires credential revocation sink")
+	}
+	return in.Hooks.AddCredentialRevocationHook(contributions.NewRevocationHook(in.Store, in.RuntimeCfg))
 }

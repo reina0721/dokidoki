@@ -237,3 +237,98 @@ func TestPATRevocationAcrossResolvers(t *testing.T) {
 		t.Fatalf("revoked ok=%t err=%v", ok, err)
 	}
 }
+
+type captureRevocations struct {
+	items []access.CredentialRevocationHook
+}
+
+func (c *captureRevocations) AddCredentialRevocationHook(h access.CredentialRevocationHook) error {
+	c.items = append(c.items, h)
+	return nil
+}
+
+type stubPATRuntimeCfg struct {
+	raw string
+}
+
+func (s *stubPATRuntimeCfg) GetRaw(_ context.Context, ns string) ([]byte, int64, bool, error) {
+	if ns != "pats" || s.raw == "" {
+		return nil, 0, false, nil
+	}
+	return []byte(s.raw), 1, true, nil
+}
+
+func TestPATRevocationHookPolicies(t *testing.T) {
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.pats", store.Schema())
+	stOut, err := pats.BindStore(pats.StoreInputs{Store: ds})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &stubPATRuntimeCfg{}
+	revSink := &captureRevocations{}
+	if err := pats.RegisterRevocation(pats.RevocationInputs{
+		Store:      stOut.Store,
+		RuntimeCfg: cfg,
+		Hooks:      revSink,
+	}); err != nil || len(revSink.items) != 1 {
+		t.Fatalf("RegisterRevocation: items=%d err=%v", len(revSink.items), err)
+	}
+	hook := revSink.items[0]
+
+	createTok := func(acct string) string {
+		t.Helper()
+		_, prefix, hash, err := resolver.GenerateToken(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		now := time.Now().UnixMilli()
+		rec, err := stOut.Store.CreateToken(ctx, api.CreateTokenInput{
+			AccountID: acct, UID: 1, TokenPrefix: prefix, TokenHash: hash,
+			Scopes: []string{"videos:read"}, ExpiresAt: now + 3600_000, Now: now,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rec.TokenID
+	}
+
+	// 1. Default tempBanPolicy ("suspend") keeps PAT intact on temp_ban.
+	createTok("acct-temp-suspend")
+	if err := hook.RevokeAccountCredentials(ctx, "acct-temp-suspend", access.RevokeReasonTempBan, 2000); err != nil {
+		t.Fatal(err)
+	}
+	toks, err := stOut.Store.ListByAccount(ctx, "acct-temp-suspend")
+	if err != nil || len(toks) != 1 || toks[0].RevokedAt != nil {
+		t.Fatalf("expected temp_ban under suspend policy to preserve PAT, got %+v err=%v", toks, err)
+	}
+
+	// 2. Hot-reloading tempBanPolicy="revoke" revokes PAT on temp_ban.
+	cfg.raw = `{"tempBanPolicy":"revoke"}`
+	if err := hook.RevokeAccountCredentials(ctx, "acct-temp-suspend", access.RevokeReasonTempBan, 3000); err != nil {
+		t.Fatal(err)
+	}
+	toks, err = stOut.Store.ListByAccount(ctx, "acct-temp-suspend")
+	if err != nil || len(toks) != 1 || toks[0].RevokedAt == nil || *toks[0].RevokedAt != 3000 {
+		t.Fatalf("expected temp_ban under revoke policy to revoke PAT, got %+v err=%v", toks, err)
+	}
+
+	// 3. Hard security invariants always revoke even when tempBanPolicy="suspend".
+	cfg.raw = `{"tempBanPolicy":"suspend"}`
+	for _, reason := range []string{
+		access.RevokeReasonLogoutAll,
+		access.RevokeReasonPasswordChange,
+		access.RevokeReasonPasswordReset,
+		access.RevokeReasonPermanentBan,
+	} {
+		acct := "acct-" + reason
+		createTok(acct)
+		if err := hook.RevokeAccountCredentials(ctx, acct, reason, 4000); err != nil {
+			t.Fatalf("reason %s: %v", reason, err)
+		}
+		got, err := stOut.Store.ListByAccount(ctx, acct)
+		if err != nil || len(got) != 1 || got[0].RevokedAt == nil {
+			t.Fatalf("reason %s failed to revoke PAT: %+v err=%v", reason, got, err)
+		}
+	}
+}

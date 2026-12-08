@@ -4,6 +4,7 @@
   "pats.cfg_last_used_flush_seconds": "토큰별 마지막 사용 시각을 비동기 저장하는 최소 간격(초).",
   "pats.cfg_max_expiry_days": "새 개인 액세스 토큰에 허용되는 최대 유효 기간(일).",
   "pats.cfg_max_tokens_per_user": "계정당 동시에 활성화할 수 있는 개인 액세스 토큰 최대 개수.",
+  "pats.cfg_temp_ban_policy": "계정 임시 정지 기간의 개인 액세스 토큰 처리 정책(suspend: 정지 중 일시 차단, revoke: 즉시 영구 폐기).",
   "pats.disabled": "개인 액세스 토큰 기능이 현재 비활성화되어 있습니다.",
   "pats.invalid_expiry": "토큰 만료 시각이 허용된 범위를 벗어났습니다.",
   "pats.invalid_input": "개인 액세스 토큰 요청 형식이 올바르지 않습니다.",

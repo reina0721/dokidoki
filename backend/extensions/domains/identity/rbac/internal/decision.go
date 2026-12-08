@@ -14,14 +14,14 @@ type Lookup interface {
 type Decision struct{ Roles Lookup }
 
 func (d Decision) AllowedPermission(ctx context.Context, principal access.Principal, permission string) (bool, error) {
-	if d.Roles == nil || permission == "" || principal.AccountID == "" {
+	if d.Roles == nil || permission == "" || principal.AccountID == "" || principal.AuthMethod == access.AuthPAT {
 		return false, nil
 	}
 	return d.Roles.LookupPermission(ctx, principal, permission)
 }
 
 func (d Decision) AllowedPermissionDirect(ctx context.Context, principal access.Principal, permission string) (bool, error) {
-	if d.Roles == nil || permission == "" || principal.AccountID == "" {
+	if d.Roles == nil || permission == "" || principal.AccountID == "" || principal.AuthMethod == access.AuthPAT {
 		return false, nil
 	}
 	return d.Roles.LookupPermissionDirect(ctx, principal, permission)

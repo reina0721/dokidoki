@@ -196,6 +196,18 @@ func (s *memPATStore) RevokeToken(_ context.Context, accountID, tokenID string, 
 	return rec, nil
 }
 
+func (s *memPATStore) RevokeAllForAccount(_ context.Context, accountID string, now int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, rec := range s.records {
+		if rec.AccountID == accountID && rec.RevokedAt == nil {
+			rec.RevokedAt = &now
+			s.records[id] = rec
+		}
+	}
+	return nil
+}
+
 func (s *memPATStore) BatchUpdateLastUsed(_ context.Context, _ map[string]int64) error { return nil }
 
 func (s *memPATStore) ExportAccountData(ctx context.Context, accountID string) ([]api.TokenRecord, error) {

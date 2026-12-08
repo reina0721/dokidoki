@@ -27,8 +27,9 @@ import (
 )
 
 const (
-	permFederationManage = "admin.federation.manage"
-	maxJSONBodyBytes     = 256 << 10
+	permFederationManage       = "admin.federation.manage"
+	maxJSONBodyBytes           = 256 << 10
+	maxConcurrentRemoteFetches = 16
 	maxContentRunes      = 5000
 	maxSummaryRunes      = 500
 	maxReasonRunes       = 500
@@ -55,18 +56,22 @@ type Guard interface {
 
 // Handlers binds all HTTP endpoints owned by domains.federation.
 type Handlers struct {
-	Store      api.Store
-	Engine     api.Engine
-	RuntimeCfg runtimecfg.Reader
-	Guard      Guard
-	Responder  transport.Responder
-	Audit      audit.Recorder
-	Admission  admission.Policy
-	Clock      clock.Source
+	Store          api.Store
+	Engine         api.Engine
+	RuntimeCfg     runtimecfg.Reader
+	Guard          Guard
+	Responder      transport.Responder
+	Audit          audit.Recorder
+	Admission      admission.Policy
+	Clock          clock.Source
+	remoteKeyLimit chan struct{}
 }
 
 // Register contributes all HTTP endpoints owned by domains.federation.
 func (h Handlers) Register(routes transport.Routes) error {
+	if h.remoteKeyLimit == nil {
+		h.remoteKeyLimit = make(chan struct{}, maxConcurrentRemoteFetches)
+	}
 	for _, rt := range []transport.Route{
 		// Well-known & Protocol Discovery
 		{Method: http.MethodGet, Path: "/.well-known/webfinger", Handle: h.Guard.Optional(h.getWebFinger)},
@@ -469,11 +474,15 @@ func (h Handlers) postActorInbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Rate-gate inbound inbox traffic before touching remote servers, releasing the shared
+	// admission.Interaction concurrency slot immediately so slow 10s remote key fetches
+	// never starve normal community interactions.
 	release, allowed := h.admitWrite(w, r, "")
 	if !allowed {
 		return
 	}
-	defer release()
+	release()
+
 	local, found, err := h.Store.GetActorByHandle(r.Context(), handle)
 	if err != nil {
 		h.writeErr(w, r, http.StatusServiceUnavailable, "federation.unavailable")
@@ -513,6 +522,16 @@ func (h Handlers) postActorInbox(w http.ResponseWriter, r *http.Request) {
 		if !strings.EqualFold(r.Host, cfg.InstanceDomain) {
 			h.writeErr(w, r, http.StatusUnauthorized, "federation.invalid_signature")
 			return
+		}
+		if h.remoteKeyLimit != nil {
+			select {
+			case h.remoteKeyLimit <- struct{}{}:
+				defer func() { <-h.remoteKeyLimit }()
+			default:
+				w.Header().Set("Cache-Control", "no-store")
+				transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, 1, "federation.rate_limited", nil)
+				return
+			}
 		}
 		remote, err = VerifyInboundSignature(r.Context(), r, bodyBytes, actorURI, clock.Now(h.Clock), h.Engine.FetchRemotePublicKey)
 		if err != nil {

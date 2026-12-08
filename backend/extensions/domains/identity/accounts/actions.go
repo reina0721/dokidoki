@@ -14,6 +14,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/credentials"
 	endpoint "github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/http"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/lifecycle"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/registration"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/session"
 )
@@ -68,6 +69,11 @@ type UsernameLookup = session.UsernameLookup
 type MagicLinkVerifier = session.MagicLinkVerifier
 type SecurityAlerter = session.SecurityAlerter
 type ActiveRegionToucher = session.ActiveRegionToucher
+type CredentialRevocationHooks = lifecycle.CredentialRevocationHooks
+
+func NewCredentialRevocationHooks() *CredentialRevocationHooks {
+	return lifecycle.NewCredentialRevocationHooks()
+}
 
 type HTTPDependencies struct {
 	Registration Registration
@@ -102,20 +108,24 @@ type HTTPInputs struct {
 	GeoIP          geoip.Lookup
 	SecurityAlert  SecurityAlerter
 	UsernameLookup UsernameLookup
-	ActiveRegion   ActiveRegionToucher
-	Enqueuer       jobs.Enqueuer
+	ActiveRegion    ActiveRegionToucher
+	Enqueuer        jobs.Enqueuer
+	RevocationHooks *CredentialRevocationHooks
 }
 
 func BindHTTPSources(in HTTPInputs) error {
+	revocationHooks := in.RevocationHooks.Seal()
 	sessions := &session.Accounts{
 		Clock: in.Clock, Random: in.Random, Passwords: in.Passwords.accountWork(),
 		Admission: in.Admission, Audit: in.Audit, Store: in.Credentials, Proofs: in.Proofs,
 		UsernameLookup: in.UsernameLookup, SecurityAlert: in.SecurityAlert,
 		ActiveRegion: in.ActiveRegion, Enqueuer: in.Enqueuer,
+		RevocationHooks: revocationHooks,
 	}
 	changes := &credentials.Accounts{
 		Clock: in.Clock, Random: in.Random, Passwords: in.Passwords.accountWork(),
 		Admission: in.Admission, Audit: in.Audit, Store: in.Credentials, Proofs: in.Proofs,
+		RevocationHooks: revocationHooks,
 	}
 	return endpoint.Register(in.Routes, endpoint.Actions{
 		RegistrationAction: in.Registration,

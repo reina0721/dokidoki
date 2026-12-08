@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -73,6 +74,19 @@ func (s *actorServer) Fetch(_ context.Context, raw string, _ map[string]string, 
 	s.calls++
 	body, err := json.Marshal(map[string]any{"id": s.actor, "inbox": s.inbox, "publicKey": map[string]string{"id": s.key, "owner": s.owner, "publicKeyPem": s.pub}})
 	return 200, s.final, body, err
+}
+
+func (s *actorServer) FetchWithRedirectCheck(ctx context.Context, raw string, headers map[string]string, maxBytes int64, allowTarget func(context.Context, *url.URL) error) (int, string, []byte, error) {
+	if allowTarget != nil {
+		u, err := url.Parse(raw)
+		if err != nil {
+			return 0, "", nil, err
+		}
+		if err := allowTarget(ctx, u); err != nil {
+			return 0, "", nil, err
+		}
+	}
+	return s.Fetch(ctx, raw, headers, maxBytes)
 }
 
 type rejectPolicy struct{ admission.Policy }
