@@ -33,6 +33,7 @@
 | 文档 | 内容 |
 |---|---|
 | [接口收官与联调看板](plans/active-modernization.md) | 后端终验核对项，以及 `web`、`console` 客户端接入与接口对齐清单。 |
+| [前端架构设计方案](plans/frontend-architecture.md) | 面向控制台一期与未来社区前台的 Nuxt 4 Monorepo、微内核扩展协议、大体量治理底座、MD3 涟漪设计系统与架构守卫设计总索引。 |
 | [后端已实现功能清单](plans/backend-features-implemented.md) | `backend/` 已落地的服务端业务、商业化、风控治理、开放平台、动态多存储控制面与运维能力清单。 |
 | [后端待建功能勾选池](plans/backend-features-unimplemented.md) | 后端待建能力清单（剩余 36 项）。 |
 | [社区前端 `web` 待建功能勾选池](plans/web-features-unimplemented.md) | 面向用户与创作者的前端页面、播放器/阅读器与交互待建清单。 |
